@@ -28,7 +28,7 @@ settings, and `mainProtection` in `tools/release/protection.go` checks them.
 | Dismiss stale pull request approvals when new commits are pushed | on | an approval does not cover commits pushed after it |
 | Required status checks | `lint and test`, `web checks`, `task scope`, `in-repo branch` | the `go`, `web`, `scope` and `in-repo` jobs of `.github/workflows/ci.yml`; see [Pull requests from forks](#pull-requests-from-forks) |
 | Force pushes blocked | on (classic: "Allow force pushes" off; ruleset: "Block force pushes") | reviewed history cannot be rewritten |
-| Deletion blocked | on | |
+| Deletion blocked | on | `main` and its history cannot be removed |
 | Require signed commits | on | 06 § 8; merge with **squash and merge** unless every commit in the pull request is signed (GitHub signs the squash commit) |
 | No bypass | classic: "Do not allow bypassing the above settings" (`enforce_admins`) on and no bypass list for pull requests; ruleset: empty bypass list | the rules also bind administrators |
 
@@ -65,7 +65,7 @@ task directory therefore turns the check red, not green (TASK-0335).
 | Repository | Where scope and `security_critical` are enforced |
 |---|---|
 | Private repository (today) | the required `task scope` job, from the task files in the tree |
-| Public `halvo-dev/halvo` after the split | **not by its CI**: the `task scope` job there prints the skip line and passes, so as a required check it proves only that the job ran. Enforcement moves to the maintainers' side: the coordinator runs `task scope` in a working copy with the internal notes cloned (where it fails closed) before a task branch is pushed, and records the result in the task file. A contributor's pull request has no task file; the maintainer who takes it over (fork flow below) assigns one. What GitHub itself still enforces on the public repository is the review rule: CODEOWNERS sends every S-16 path, `.github/` and the repository tools to Jonas. |
+| Public `halvo-dev/halvo` after the split | **not by its CI**: the `task scope` job there prints the skip line and passes, so as a required check it proves only that the job ran. Enforcement moves to the maintainers' side: the coordinator runs `task scope` in a working copy with the internal notes cloned (where it fails closed) before a task branch is pushed, and records the result in the task file. A contributor's pull request has no task file; the maintainer who takes it over (fork flow below) assigns one. In solo mode GitHub enforces no review on the public repository; Jonas reviews and merges every pull request himself, and the [stricter mode](#stricter-mode) makes CODEOWNERS review of the S-16 paths, `.github/` and the repository tools a GitHub rule again. |
 
 The status check names are the CI job names. When a job is renamed,
 change this table, `mainProtection` in `tools/release/protection.go` and the
@@ -241,16 +241,14 @@ The other GitHub settings a release depends on (the `v*` tag ruleset, the
 `release` environment, GHCR access) are listed in
 [docs/release.md § Repository prerequisites](../release.md#repository-prerequisites-check-before-the-first-release).
 
-## Open decisions for Jonas
+## Decided by Jonas (2026-12-07)
 
-- **Who opens the pull requests.** GitHub does not count the author's own
-  approval. If agents open pull requests from Jonas's account, "review from
-  code owners" can never be met and every merge needs a bypass, which this
-  page rules out. Pull requests then have to come from a separate account.
-- **Signed commits.** Agents commit locally; with "require signed commits"
-  every commit reaching `main` must carry a verified signature, so either
-  the committing setup signs or Jonas merges with a signed merge or squash
-  commit made on GitHub.
+- **Who opens the pull requests.** Agents open pull requests from Jonas's
+  account. GitHub does not count the author's own approval, so solo mode
+  requires no approval instead of a bypass or a second account.
+- **Signed commits.** Agents commit locally without a signature, so pull
+  requests are merged with **squash and merge**; GitHub signs the squash
+  commit.
 
 ## Checking the settings
 

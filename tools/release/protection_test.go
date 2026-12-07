@@ -63,6 +63,11 @@ func TestProtectionCompare(t *testing.T) {
 		},
 		{"no protection at all", map[string]string{}, everything},
 		{
+			"classic checks without a pull request rule",
+			map[string]string{pathClassic: "classic-no-pull-request.json"},
+			[]string{"pull request before merging not required", "pull request reviews: stale approvals are not dismissed on new pushes"},
+		},
+		{
 			"classic protection too weak",
 			map[string]string{pathClassic: "classic-weak.json"},
 			[]string{

@@ -85,7 +85,7 @@ Post-v1, publicly reachable IP-only installs get a Let's Encrypt IP address cert
 
 **Context.** CODEOWNERS and the required CI checks only gate a merge when `main` is protected. The private repository `halvo-dev/halvo` is on GitHub Free, where the branch protection and rulesets API returns HTTP 403 for private repositories (verified 2026-12-04).
 
-**Decision.** Apply the protection to the public repository created by the split, where it is free, and release from there. `scripts/split/branch-protection.sh` applies the settings of [Required protection of `main`](../release/branch-protection.md): pull request with one approving review from a code owner, stale approvals dismissed, the required status checks, signed commits, no force push, no deletion and no bypass. It does a dry run by default and changes settings only with `--apply`. T-L03 stays `gap` until the script has run on the public repository and Jonas has done the S-16 review.
+**Decision.** Apply the protection to the public repository created by the split, where it is free, and release from there. `scripts/split/branch-protection.sh` applies the settings of [Required protection of `main`](../release/branch-protection.md): pull request with one approving review from a code owner (solo mode since 2026-12-07, see the amendment below), stale approvals dismissed, the required status checks, signed commits, no force push, no deletion and no bypass. It does a dry run by default and changes settings only with `--apply`. T-L03 stays `gap` until the script has run on the public repository and Jonas has done the S-16 review.
 
 **Rejected alternatives.**
 - Upgrade the private repository to a paid plan: a running cost only to protect a repository that will not be the release source.
