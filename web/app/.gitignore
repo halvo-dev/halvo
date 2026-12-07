@@ -1,0 +1,7 @@
+dist/
+dist-mock/
+playwright-report/
+test-results/
+# Compiled Lingui catalogs (written by `lingui compile` in i18n:check; Vite compiles .po on import).
+src/locales/*/messages.js
+src/locales/*/messages.mjs

@@ -1,0 +1,71 @@
+# Optional SPEC-0006 services; combine with compose.yaml. See README.md.
+# Runtime paths match the panel's absolute paths. Unix sockets never publish
+# a backend port; only each Halvo TLS proxy and the test S3 endpoint do.
+# Each proxy.json is operator-written, without target_id (README.md); panel
+# gateway sync reloads through systemd, so send SIGHUP after a sync.
+x-backup-runtime: &runtime
+  image: debian@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+  user: "${HALVO_DEV_UID:?set the runtime file owner UID}:${HALVO_DEV_GID:?set the runtime file owner GID}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+
+services:
+  backup-disk:
+    <<: *runtime
+    entrypoint: [/binaries/halvo]
+    command: [backup-gateway-upstream, --config, "${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}/${HALVO_DEV_DISK_TARGET_ID:?set disk target ID}/upstream.json"]
+    ports: ["127.0.0.1::8443"]
+    volumes:
+      - ${HALVO_DEV_HALVO_LINUX:?set Linux halvo path}:/binaries/halvo:ro
+      - ${HALVO_DEV_REST_SERVER:?set verified Linux rest-server path}:/usr/lib/halvo/bin/rest-server:ro
+      - ${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}:${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}
+      - ${HALVO_DEV_BACKUP_DISK_ROOT:?set shared disk target directory}:${HALVO_DEV_BACKUP_DISK_ROOT:?set shared disk target directory}
+
+  backup-disk-proxy:
+    <<: *runtime
+    network_mode: service:backup-disk
+    depends_on: [backup-disk]
+    entrypoint: [/binaries/halvo]
+    command: [backup-gateway-proxy, --config, "${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}/${HALVO_DEV_DISK_TARGET_ID:?set disk target ID}/proxy.json"]
+    volumes:
+      - ${HALVO_DEV_HALVO_LINUX:?set Linux halvo path}:/binaries/halvo:ro
+      - ${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}:${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}:ro
+      - ${HALVO_DEV_BACKUP_PROXY_STATE:?set private proxy state directory}:${HALVO_DEV_BACKUP_PROXY_STATE:?set private proxy state directory}
+      - ${HALVO_DEV_BACKUP_DISK_ROOT:?set shared disk target directory}:${HALVO_DEV_BACKUP_DISK_ROOT:?set shared disk target directory}
+
+  backup-s3-endpoint:
+    <<: *runtime
+    entrypoint: [/usr/lib/halvo/bin/rclone]
+    command: [serve, s3, /objects, --addr, ":9000", --cert, /runtime/s3-endpoint/cert.pem, --key, /runtime/s3-endpoint/key.pem]
+    environment:
+      # CSV-encoded quoted access-key,secret pair, never passed in argv.
+      RCLONE_AUTH_KEY: ${HALVO_DEV_S3_AUTH_KEY:?set CSV-encoded S3 authentication pair}
+    ports: ["127.0.0.1::9000"]
+    volumes:
+      - ${HALVO_DEV_RCLONE:?set verified Linux rclone path}:/usr/lib/halvo/bin/rclone:ro
+      - ${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}:/runtime:ro
+      - ${HALVO_DEV_BACKUP_S3_ROOT:?set S3 object directory}:/objects
+
+  backup-s3:
+    <<: *runtime
+    depends_on: [backup-s3-endpoint]
+    entrypoint: [/binaries/halvo]
+    command: [backup-gateway-upstream, --config, "${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}/${HALVO_DEV_S3_TARGET_ID:?set S3 target ID}/upstream.json"]
+    ports: ["127.0.0.1::8443"]
+    volumes:
+      - ${HALVO_DEV_HALVO_LINUX:?set Linux halvo path}:/binaries/halvo:ro
+      - ${HALVO_DEV_RCLONE:?set verified Linux rclone path}:/usr/lib/halvo/bin/rclone:ro
+      - ${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}:${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}
+
+  backup-s3-proxy:
+    <<: *runtime
+    network_mode: service:backup-s3
+    depends_on: [backup-s3]
+    entrypoint: [/binaries/halvo]
+    command: [backup-gateway-proxy, --config, "${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}/${HALVO_DEV_S3_TARGET_ID:?set S3 target ID}/proxy.json"]
+    volumes:
+      - ${HALVO_DEV_HALVO_LINUX:?set Linux halvo path}:/binaries/halvo:ro
+      - ${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}:${HALVO_DEV_BACKUP_RUNTIME:?set private runtime directory}:ro
+      - ${HALVO_DEV_BACKUP_PROXY_STATE:?set private proxy state directory}:${HALVO_DEV_BACKUP_PROXY_STATE:?set private proxy state directory}

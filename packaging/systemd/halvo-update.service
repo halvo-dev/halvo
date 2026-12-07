@@ -1,0 +1,31 @@
+# Root update helper of the panel (SPEC-0012 D10–D12, D29, D39, D42;
+# TASK-0113). It runs the installed /usr/bin/halvo, reads only the root-owned
+# /etc/halvo/update.env (never /etc/halvo/halvo.env), re-fetches and
+# re-verifies index, manifest and package itself and works only in
+# /var/lib/halvo-update/ (SPEC-0012 D50: root:root 0755 with public/ 0755
+# for the panel and private/ 0700; systemd creates the top directory, the
+# helper the subdirectories). A request without a pending run exits 0.
+[Unit]
+Description=Halvo Panel update helper
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/bin/halvo update apply
+UMask=0077
+StateDirectory=halvo-update
+StateDirectoryMode=0755
+# Hardening that dpkg -i, pg_dump/setpriv and the restart still allow.
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# The helper restarts halvo.service and installs a package; it must not be
+# stopped by either, so it has no dependency on halvo.service.
+TimeoutStartSec=1h

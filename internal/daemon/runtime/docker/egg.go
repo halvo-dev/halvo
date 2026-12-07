@@ -1,0 +1,353 @@
+package docker
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/netip"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/halvo/halvo/internal/daemon/image"
+	"github.com/halvo/halvo/internal/daemon/network"
+	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/mount"
+	dockernetwork "github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/api/types/registry"
+	"github.com/moby/moby/client"
+)
+
+// SecurityOptions reports Docker's security options (idmap.DockerInfo).
+func (r *Runtime) SecurityOptions(ctx context.Context) ([]string, error) {
+	info, err := r.client.Info(ctx, client.InfoOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return info.Info.SecurityOptions, nil
+}
+
+// Version is the Docker server version.
+func (r *Runtime) Version(ctx context.Context) (string, error) {
+	info, err := r.client.Info(ctx, client.InfoOptions{})
+	if err != nil {
+		return "", err
+	}
+	return info.Info.ServerVersion, nil
+}
+
+// Present reports whether an image is available locally (image.Engine).
+func (r *Runtime) Present(ctx context.Context, ref string) (bool, error) {
+	_, err := r.client.ImageInspect(ctx, ref)
+	if err == nil {
+		return true, nil
+	}
+	if isNotFound(err) {
+		return false, nil
+	}
+	return false, err
+}
+
+// Pull pulls a digest reference to completion, with the node's registry
+// login when the puller found one for it (SPEC-0014 D53). The login goes
+// only into the X-Registry-Auth header of this request, never into a log.
+func (r *Runtime) Pull(ctx context.Context, ref string, login *image.Credential) error {
+	if !strings.Contains(ref, "@sha256:") {
+		return errors.New("docker: pulls are by digest only")
+	}
+	var opts client.ImagePullOptions
+	if login != nil {
+		header, err := registryAuth(*login)
+		if err != nil {
+			return err
+		}
+		opts.RegistryAuth = header
+	}
+	res, err := r.client.ImagePull(ctx, ref, opts)
+	if err != nil {
+		return err
+	}
+	return res.Wait(ctx)
+}
+
+// registryAuth encodes a login as Docker's X-Registry-Auth value: base64url
+// of the AuthConfig JSON.
+func registryAuth(login image.Credential) (string, error) {
+	host, _, _ := strings.Cut(login.Prefix, "/")
+	b, err := json.Marshal(registry.AuthConfig{Username: login.Username, Password: login.Password.Reveal(), ServerAddress: host})
+	if err != nil {
+		return "", errors.New("docker: encoding the registry login failed")
+	}
+	defer clear(b)
+	return base64.URLEncoding.EncodeToString(b), nil
+}
+
+// Tag tags a pulled digest with the configured tag reference.
+func (r *Runtime) Tag(ctx context.Context, source, target string) error {
+	_, err := r.client.ImageTag(ctx, client.ImageTagOptions{Source: source, Target: target})
+	return err
+}
+
+// Network inspects the Halvo network (network.Docker).
+func (r *Runtime) Network(ctx context.Context, name string) (*network.NetworkInfo, error) {
+	res, err := r.client.NetworkInspect(ctx, name, client.NetworkInspectOptions{})
+	if err != nil {
+		if isNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	n := res.Network
+	if n.Name != name {
+		return nil, nil
+	}
+	info := &network.NetworkInfo{Driver: n.Driver, BridgeName: n.Options["com.docker.network.bridge.name"], IPv6Enabled: n.EnableIPv6, Internal: n.Internal,
+		ICC: n.Options["com.docker.network.bridge.enable_icc"] != "false", IPMasquerade: n.Options["com.docker.network.bridge.enable_ip_masquerade"] != "false"}
+	for _, c := range n.IPAM.Config {
+		switch {
+		case c.Subnet.Addr().Is4():
+			info.IPv4, info.GatewayIPv4 = c.Subnet, c.Gateway
+		case c.Subnet.Addr().Is6():
+			info.IPv6 = c.Subnet
+		}
+	}
+	if !info.GatewayIPv4.IsValid() && info.IPv4.IsValid() {
+		info.GatewayIPv4 = info.IPv4.Addr().Next()
+	}
+	return info, nil
+}
+
+// CreateNetwork creates the Halvo bridge exactly as D14 defines it.
+func (r *Runtime) CreateNetwork(ctx context.Context, name string, c network.Config) error {
+	yes := true
+	_, err := r.client.NetworkCreate(ctx, name, client.NetworkCreateOptions{
+		Driver: "bridge", EnableIPv4: &yes, EnableIPv6: &yes,
+		IPAM:    &dockernetwork.IPAM{Driver: "default", Config: []dockernetwork.IPAMConfig{{Subnet: c.IPv4, Gateway: c.IPv4.Addr().Next()}, {Subnet: c.IPv6}}},
+		Options: map[string]string{"com.docker.network.bridge.name": c.Bridge, "com.docker.network.bridge.enable_icc": "true", "com.docker.network.bridge.enable_ip_masquerade": "true"},
+		Labels:  map[string]string{"halvo.network": "bridge"},
+	})
+	return err
+}
+
+// Subnets lists the subnets of every other Docker network (overlap check).
+func (r *Runtime) Subnets(ctx context.Context, except string) ([]netip.Prefix, error) {
+	res, err := r.client.NetworkList(ctx, client.NetworkListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	var out []netip.Prefix
+	for _, n := range res.Items {
+		if n.Name == except {
+			continue
+		}
+		for _, c := range n.IPAM.Config {
+			if c.Subnet.IsValid() {
+				out = append(out, c.Subnet)
+			}
+		}
+	}
+	return out, nil
+}
+
+// Disconnect force-disconnects every container from the network (D42).
+func (r *Runtime) Disconnect(ctx context.Context, name string) (int, error) {
+	res, err := r.client.NetworkInspect(ctx, name, client.NetworkInspectOptions{})
+	if err != nil {
+		if isNotFound(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	n := 0
+	var errs []error
+	for id := range res.Network.Containers {
+		if _, err = r.client.NetworkDisconnect(ctx, name, client.NetworkDisconnectOptions{Container: id, Force: true}); err != nil && !isNotFound(err) {
+			errs = append(errs, err)
+			continue
+		}
+		n++
+	}
+	return n, errors.Join(errs...)
+}
+
+// validTaskName accepts only the deterministic installer and fixup names.
+func validTaskName(name string) bool {
+	rest, ok := strings.CutPrefix(name, "halvo-")
+	if !ok || len(rest) < 30 {
+		return false
+	}
+	server := rest[:30]
+	if !ids.Valid(ids.Server, server) {
+		return false
+	}
+	rest = rest[30:]
+	switch {
+	case strings.HasPrefix(rest, "-install-"):
+		return ids.Valid(ids.Command, rest[len("-install-"):])
+	case strings.HasPrefix(rest, "-fixup-"):
+		cmd, attempt, ok := strings.Cut(rest[len("-fixup-"):], "-")
+		n, err := strconv.Atoi(attempt)
+		return ok && ids.Valid(ids.Command, cmd) && err == nil && n >= 1 && n <= 3
+	}
+	return false
+}
+
+// CreateTask creates an installer or fixup container (runtime.Tasks) with the
+// hardening of § Container: CapDrop ALL plus only the requested
+// capabilities, no-new-privileges, default seccomp and AppArmor (the fixup
+// seccomp profile instead of the default seccomp for a task with
+// DAC_READ_SEARCH, T-C06), read-only rootfs, only the requested bind
+// mounts, limits, local log driver.
+func (r *Runtime) CreateTask(ctx context.Context, t runtime.TaskRequest) (string, error) {
+	if !validTaskName(t.Name) || !r.config.Policy.Images.Allowed(t.Image) || len(t.Cmd) == 0 || !t.ReadonlyRootfs {
+		return "", runtime.Failure("validation_failed")
+	}
+	host, err := taskHostConfig(t)
+	if err != nil {
+		return "", err
+	}
+	if st, err := r.InspectTask(ctx, t.Name); err != nil {
+		return "", err
+	} else if st != nil {
+		return st.ID, nil
+	}
+	labels := map[string]string{"halvo.task": "true"}
+	for k, v := range t.Labels {
+		labels[k] = v
+	}
+	res, err := r.client.ContainerCreate(ctx, client.ContainerCreateOptions{Name: t.Name, Config: &container.Config{
+		Image: t.Image, Entrypoint: append([]string{}, t.Cmd...), Cmd: []string{}, Env: append([]string{}, t.Env...), User: t.User, WorkingDir: "/mnt/server", Labels: labels, AttachStdout: true, AttachStderr: true,
+	}, HostConfig: host})
+	if err != nil {
+		return "", err
+	}
+	return res.ID, nil
+}
+
+// taskHostConfig validates a task's capabilities, mounts and limits and
+// builds its host config.
+func taskHostConfig(t runtime.TaskRequest) (*container.HostConfig, error) {
+	security := []string{"no-new-privileges:true"}
+	for _, c := range t.CapAdd {
+		switch c {
+		case "CHOWN", "DAC_OVERRIDE", "FOWNER":
+		case "DAC_READ_SEARCH":
+			// T-C06: Docker's default profile would allow
+			// open_by_handle_at with this capability.
+			if len(security) == 1 {
+				security = append(security, "seccomp="+fixupSeccomp())
+			}
+		default:
+			return nil, runtime.Failure("validation_failed")
+		}
+	}
+	var mounts []mount.Mount
+	for _, m := range t.Mounts {
+		if !strings.HasPrefix(m.Source, "/") || !strings.HasPrefix(m.Target, "/mnt/") {
+			return nil, runtime.Failure("validation_failed")
+		}
+		mounts = append(mounts, mount.Mount{Type: mount.TypeBind, Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly, BindOptions: &mount.BindOptions{Propagation: mount.PropagationRPrivate}})
+	}
+	if t.MemoryBytes > 65536<<20 || t.CPUPercent > 6400 || t.Pids < 1 || t.Pids > 4096 || !validCpuset(t.Cpuset) {
+		return nil, runtime.Failure("validation_failed")
+	}
+	pids := t.Pids
+	host := &container.HostConfig{
+		NetworkMode: "none", ReadonlyRootfs: true, CapDrop: []string{"ALL"}, CapAdd: append([]string{}, t.CapAdd...), SecurityOpt: security,
+		Tmpfs: t.Tmpfs, Mounts: mounts,
+		Resources: container.Resources{Memory: int64(t.MemoryBytes), MemorySwap: int64(t.MemoryBytes), NanoCPUs: int64(t.CPUPercent) * 10000000, CpusetCpus: t.Cpuset, PidsLimit: &pids},
+		LogConfig: container.LogConfig{Type: "local", Config: map[string]string{"max-size": "10m", "max-file": "3"}},
+	}
+	if t.Network {
+		host.NetworkMode = container.NetworkMode(networkName)
+	}
+	return host, nil
+}
+
+// InspectTask maps Docker's state to the states of § Resume tables.
+func (r *Runtime) InspectTask(ctx context.Context, name string) (*runtime.TaskState, error) {
+	res, err := r.client.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
+	if err != nil {
+		if isNotFound(err) {
+			return nil, nil
+		}
+		return &runtime.TaskState{Name: name, Status: runtime.TaskUnknown}, nil
+	}
+	c := res.Container
+	if c.State == nil || c.Config == nil || c.Config.Labels["halvo.task"] != "true" {
+		return nil, errors.New("docker: unexpected container under a task name")
+	}
+	st := &runtime.TaskState{ID: c.ID, Name: name, Labels: c.Config.Labels}
+	if created, err := time.Parse(time.RFC3339Nano, c.Created); err == nil {
+		st.Created = created
+	}
+	switch {
+	case c.State.Status == "created":
+		st.Status = runtime.TaskCreated
+	case c.State.Running && !c.State.Paused && !c.State.Restarting:
+		st.Status = runtime.TaskRunning
+	case c.State.Status == "exited":
+		st.Status = runtime.TaskExited
+		if c.State.ExitCode < 0 || c.State.ExitCode > 255 {
+			return nil, errors.New("docker: invalid exit code")
+		}
+		st.ExitCode = int32(c.State.ExitCode)
+	case c.State.Dead || c.State.Status == "dead":
+		st.Status = runtime.TaskDead
+	default:
+		st.Status = runtime.TaskUnknown
+	}
+	return st, nil
+}
+
+func (r *Runtime) StartTask(ctx context.Context, id string) error { return r.Start(ctx, id) }
+func (r *Runtime) KillTask(ctx context.Context, id string) error {
+	err := r.Kill(ctx, id)
+	if err != nil && (isNotFound(err) || strings.Contains(err.Error(), "is not running")) {
+		return nil
+	}
+	return err
+}
+func (r *Runtime) RemoveTask(ctx context.Context, id string) error {
+	_, err := r.client.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true})
+	if isNotFound(err) {
+		return nil
+	}
+	return err
+}
+
+// TaskOutput reads the task's Docker log since it started (driver local);
+// the daemon passes it only through the redactor (D41).
+func (r *Runtime) TaskOutput(ctx context.Context, id string, follow bool) (io.ReadCloser, error) {
+	res, err := r.client.ContainerLogs(ctx, id, client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true, Follow: follow, Tail: "all"})
+	if err != nil {
+		return nil, err
+	}
+	return &muxReader{reader: res, closer: res}, nil
+}
+
+func (r *Runtime) WaitTask(ctx context.Context, id string) (int32, error) { return r.Wait(ctx, id) }
+
+// ListTasks lists installer and fixup containers.
+func (r *Runtime) ListTasks(ctx context.Context) ([]runtime.TaskState, error) {
+	res, err := r.client.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", "halvo.task=true")})
+	if err != nil {
+		return nil, err
+	}
+	var out []runtime.TaskState
+	for _, c := range res.Items {
+		name := ""
+		if len(c.Names) > 0 {
+			name = strings.TrimPrefix(c.Names[0], "/")
+		}
+		if !validTaskName(name) {
+			continue
+		}
+		out = append(out, runtime.TaskState{ID: c.ID, Name: name, Labels: c.Labels, Created: time.Unix(c.Created, 0)})
+	}
+	return out, nil
+}

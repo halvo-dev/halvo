@@ -1,0 +1,5 @@
+{"version":1,"kind":"tick","phase":"pregen","tick":1,"elapsed_ms":50,"ms":15,"connected":0}
+{"version":1,"kind":"tick","phase":"bots","tick":2,"elapsed_ms":50,"ms":10,"connected":5}
+{"version":1,"kind":"tick","phase":"bots","tick":3,"elapsed_ms":100,"ms":20,"connected":5}
+{"version":1,"kind":"spark","phase":"bots","elapsed_ms":60000,"p50_ms":10,"p99_ms":20,"max_ms":30}
+{"version":1,"kind":"tick","phase":"bots","tick":4,"elapsed_ms":60050,"ms":30,"connected":4}

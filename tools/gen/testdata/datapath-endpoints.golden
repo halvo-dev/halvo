@@ -1,0 +1,24 @@
+# SPEC-0003 § Contract delta, daemon data path: operation, method, path, scope, perms, route class, token in body (SPEC-0014 D61: cookie:<name> for the session reads).
+cancelOperation POST /api/servers/{server_id}/fs/operations/{operation_id}/cancel files.write [files.archive] rest -
+changeMode POST /api/servers/{server_id}/fs/modes files.write [files.update] rest -
+copyFile POST /api/servers/{server_id}/fs/copies files.write [files.create] rest -
+createArchive POST /api/servers/{server_id}/fs/archives files.write [files.archive files.read_content] rest -
+createDirectory POST /api/servers/{server_id}/fs/directories files.write [files.create] rest -
+createDownloadSession POST /api/servers/{server_id}/fs/download-sessions files.read [files.read_content] rest token
+createPull POST /api/servers/{server_id}/fs/pulls files.write [files.create] rest -
+deleteEntries POST /api/servers/{server_id}/fs/deletions files.write [files.delete] rest -
+downloadArchive POST /api/servers/{server_id}/fs/download-archive files.read [files.read_content] transfer token
+downloadBackup POST /api/servers/{server_id}/backups/{backup_id}/download backup.download [] transfer token
+downloadFile POST /api/servers/{server_id}/fs/download files.read [files.read_content] transfer token
+extractArchive POST /api/servers/{server_id}/fs/extractions files.write [files.archive files.create] rest -
+getDownloadSession GET /api/servers/{server_id}/fs/download-sessions/{session_id} files.read [] transfer cookie:__Secure-halvo_dl
+getInstallLog GET /api/servers/{server_id}/install/log install.read [] transfer -
+getOperation GET /api/servers/{server_id}/fs/operations/{operation_id} files.write [files.archive] rest -
+headDownloadSession HEAD /api/servers/{server_id}/fs/download-sessions/{session_id} files.read [] rest cookie:__Secure-halvo_dl
+listEntries GET /api/servers/{server_id}/fs/entries files.read [] rest -
+listOperations GET /api/servers/{server_id}/fs/operations files.write [files.archive] rest -
+moveEntries POST /api/servers/{server_id}/fs/moves files.write [files.update] rest -
+readContent GET /api/servers/{server_id}/fs/content files.read [files.read_content] transfer -
+searchFiles GET /api/servers/{server_id}/fs/search files.read [] rest -
+streamTransfer POST /api/transfers/{transfer_id}/stream transfer [] transfer -
+writeContent PUT /api/servers/{server_id}/fs/content files.write mode=create:[files.create] mode=replace:[files.update] transfer -

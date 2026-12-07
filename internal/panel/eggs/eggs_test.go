@@ -1,0 +1,861 @@
+package eggs_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	genactivity "github.com/halvo/halvo/gen/activity"
+	"github.com/halvo/halvo/internal/panel/activity/activitytest"
+	"github.com/halvo/halvo/internal/panel/eggs"
+	"github.com/halvo/halvo/internal/panel/eggs/format"
+	"github.com/halvo/halvo/internal/panel/httpapi"
+	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/shared/safehttp"
+)
+
+const plcnUUID = "5da37ef6-58da-4169-90a6-e683e1721247"
+
+// sourceEgg is a PLCN_v3 egg with a source UUID; marker appears only in
+// source-only fields (it must never be stored).
+func sourceEgg(name, marker string) string {
+	return `{"_comment":"` + marker + `","exported_at":"` + marker + `","meta":{"version":"PLCN_v3","update_url":"https://example.com/egg.json"},
+	"uuid":"` + plcnUUID + `","name":"` + name + `","author":"a@example.test","description":"d",
+	"docker_images":{"Java 21":"ghcr.io/pterodactyl/yolks:java_21"},
+	"startup_commands":{"Default":"java -Xmx{{SERVER_MEMORY}}M -jar {{SERVER_JARFILE}}"},
+	"config":{"files":{"server.properties":{"parser":"properties","find":{"server-port":"{{server.build.default.port}}"}}},
+		"startup":{"done":"Done"},"stop":"stop"},
+	"scripts":{"installation":{"script":"echo hi","container":"ghcr.io/pterodactyl/installers:alpine","entrypoint":"ash"}},
+	"variables":[{"name":"Jar","env_variable":"SERVER_JARFILE","default_value":"server.jar","user_viewable":true,"user_editable":true,
+		"rules":["required","string"]},{"name":"Token","env_variable":"TOKEN","default_value":"` + marker + `-hidden","user_viewable":false,
+		"user_editable":false,"rules":["nullable","string"]}]}`
+}
+
+type env struct {
+	t     *testing.T
+	p     *paneltest.Panel
+	web   *paneltest.FakeWeb
+	root  paneltest.User
+	admin string
+	// serve is what the fake web serves at /egg.json.
+	mu    sync.Mutex
+	serve string
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	e := &env{t: t}
+	e.web = paneltest.NewFakeWeb(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		e.mu.Lock()
+		body := e.serve
+		e.mu.Unlock()
+		switch r.URL.Path {
+		case "/egg.json":
+			_, _ = w.Write([]byte(body))
+		case "/big":
+			_, _ = w.Write([]byte(strings.Repeat(" ", eggs.MaxFetchBytes+1)))
+		case "/missing":
+			http.NotFound(w, r)
+		case "/slow":
+			<-r.Context().Done()
+		default:
+			if n, ok := strings.CutPrefix(r.URL.Path, "/redirect/"); ok {
+				var k int
+				_, _ = fmt.Sscanf(n, "%d", &k)
+				target := "/egg.json"
+				if k > 1 {
+					target = fmt.Sprintf("/redirect/%d", k-1)
+				}
+				http.Redirect(w, r, target, http.StatusFound)
+				return
+			}
+			if to, ok := strings.CutPrefix(r.URL.Path, "/to/"); ok {
+				http.Redirect(w, r, "https://"+to+"/egg.json", http.StatusFound) //nolint:gosec // the test server redirects to the hosts under test on purpose
+				return
+			}
+			http.NotFound(w, r)
+		}
+	}))
+	e.web.PublicHost()
+	e.p = paneltest.New(t, paneltest.Options{EggFetch: e.web.Config})
+	e.root = e.p.CreateUser("root", true)
+	e.admin = e.p.Login(e.root)
+	e.serve = sourceEgg("Served", "SRC-MARKER")
+	return e
+}
+
+func (e *env) do(method, path string, body any) paneltest.Response {
+	e.t.Helper()
+	return e.p.Do(paneltest.Request{Method: method, Path: path, Cookie: e.admin, Body: body})
+}
+
+func (e *env) importContent(content string) paneltest.Response {
+	e.t.Helper()
+	return e.do(http.MethodPost, "/api/application/egg-imports", map[string]any{"source_kind": "content", "content": content, "url": nil})
+}
+
+func (e *env) importURL(u string) paneltest.Response {
+	e.t.Helper()
+	return e.do(http.MethodPost, "/api/application/egg-imports", map[string]any{"source_kind": "url", "content": nil, "url": u})
+}
+
+type preview struct {
+	ID         string          `json:"id"`
+	Format     string          `json:"format"`
+	Definition json.RawMessage `json:"definition"`
+	Issues     []struct {
+		Severity string `json:"severity"`
+		Code     string `json:"code"`
+	} `json:"issues"`
+	ErrorCount int `json:"error_count"`
+	Match      *struct {
+		EggID   string `json:"egg_id"`
+		Version int    `json:"version"`
+	} `json:"match"`
+	SourceUUID *string `json:"source_uuid"`
+	UpdateURL  *string `json:"update_url"`
+}
+
+type record struct {
+	ID          string          `json:"id"`
+	Version     int             `json:"version"`
+	Definition  json.RawMessage `json:"definition"`
+	ServerCount int             `json:"server_count"`
+	Source      *struct {
+		Format     string  `json:"format"`
+		SourceUUID *string `json:"source_uuid"`
+		SHA256     string  `json:"sha256"`
+	} `json:"source"`
+}
+
+func (e *env) previewOf(res paneltest.Response) preview {
+	e.t.Helper()
+	if res.Status != http.StatusCreated {
+		e.t.Fatalf("import: %d %s", res.Status, res.Body)
+	}
+	var p preview
+	res.JSON(e.t, &p)
+	return p
+}
+
+func (e *env) confirm(id string, body map[string]any) paneltest.Response {
+	e.t.Helper()
+	b := map[string]any{"target_egg_id": nil, "expected_version": nil, "definition": nil}
+	for k, v := range body {
+		b[k] = v
+	}
+	return e.do(http.MethodPost, "/api/application/egg-imports/"+id+"/confirm", b)
+}
+
+// AC: SPEC-0002 AC-12
+func TestLegacyPelicanPreviewConfirm(t *testing.T) {
+	for _, c := range []struct{ marker, file string }{
+		{"PLCN_v1", "importer/testdata/corpus/derived--pelican-eggs-minecraft--vanilla--plcn-v1.json"},
+		{"PLCN_v2", "importer/testdata/corpus/derived--pelican-eggs-minecraft--vanilla--plcn-v2.yaml"},
+	} {
+		t.Run(c.marker, func(t *testing.T) {
+			e := newEnv(t)
+			data, err := os.ReadFile(c.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := e.previewOf(e.importContent(string(data)))
+			if p.Format != c.marker || p.ErrorCount != 0 || p.SourceUUID == nil || *p.SourceUUID != plcnUUID {
+				t.Fatalf("preview: %+v", p)
+			}
+			res := e.confirm(p.ID, nil)
+			if res.Status != http.StatusCreated {
+				t.Fatalf("confirm: %d %s", res.Status, res.Body)
+			}
+			var r record
+			res.JSON(t, &r)
+			if r.Source == nil || r.Source.Format != c.marker || r.Source.SourceUUID == nil || *r.Source.SourceUUID != plcnUUID ||
+				string(r.Definition) != string(p.Definition) {
+				t.Fatalf("stored source: %s", res.Body)
+			}
+			p2 := e.previewOf(e.importContent(string(data)))
+			if p2.Match == nil || p2.Match.EggID != r.ID || p2.Match.Version != 1 {
+				t.Fatalf("source UUID match: %+v", p2.Match)
+			}
+		})
+	}
+}
+
+// AC-12: preview and confirm (§ Behavior 3).
+// AC: SPEC-0002 AC-12
+func TestPreviewConfirm(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p := e.previewOf(e.importContent(sourceEgg("First", "SRC-MARKER")))
+	if p.Format != "PLCN_v3" || p.ErrorCount != 0 || len(p.Definition) < 10 || *p.SourceUUID != plcnUUID || p.Match != nil {
+		t.Fatalf("preview: %+v", p)
+	}
+	// No raw source anywhere: the marker of the source-only fields is not
+	// stored, and the response is the translation.
+	var stored string
+	if err := e.p.Pool.QueryRow(ctx, "SELECT p::text FROM eggs.import_previews p WHERE id = $1", p.ID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stored, `SRC-MARKER"`) || strings.Contains(stored, `SRC-MARKER\"`) {
+		t.Fatalf("the raw source is stored: %s", stored)
+	}
+	// GET returns the same preview; another admin's GET is not_found.
+	if res := e.do(http.MethodGet, "/api/application/egg-imports/"+p.ID, nil); res.Status != http.StatusOK {
+		t.Fatalf("get preview: %d", res.Status)
+	}
+	other := e.p.Login(e.p.CreateUser("other", true))
+	if res := e.p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/egg-imports/" + p.ID, Cookie: other}); res.Status != http.StatusNotFound {
+		t.Fatalf("foreign preview: %d", res.Status)
+	}
+	if res := e.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/egg-imports/" + p.ID + "/confirm", Cookie: other,
+		Body: map[string]any{"target_egg_id": nil, "expected_version": nil, "definition": nil}}); res.Status != http.StatusNotFound {
+		t.Fatalf("foreign confirm: %d", res.Status)
+	}
+	// Confirm saves exactly the previewed definition; the preview is gone.
+	res := e.confirm(p.ID, nil)
+	if res.Status != http.StatusCreated {
+		t.Fatalf("confirm: %d %s", res.Status, res.Body)
+	}
+	var r record
+	res.JSON(t, &r)
+	if string(r.Definition) != string(p.Definition) || r.Version != 1 || r.Source == nil || r.Source.Format != "PLCN_v3" || *r.Source.SourceUUID != plcnUUID {
+		t.Fatalf("stored egg: %s", res.Body)
+	}
+	if res := e.do(http.MethodGet, "/api/application/egg-imports/"+p.ID, nil); res.Status != http.StatusNotFound {
+		t.Fatalf("preview after confirm: %d", res.Status)
+	}
+	// SPEC-0008 D5: the preview records admin:egg.import, its confirmation
+	// the created egg.
+	root := activitytest.Actor(genactivity.UserActor, e.root.ID)
+	activitytest.AssertOne(t, e.p.Pool, genactivity.AdminEggImport, root, activitytest.Props(map[string]any{"name": "First"}))
+	activitytest.AssertOne(t, e.p.Pool, genactivity.AdminEggCreate, root, activitytest.HasSubject("egg", r.ID), activitytest.Props(map[string]any{"name": "First"}))
+	// Upsert by source UUID: the next import matches the egg and version.
+	p2 := e.previewOf(e.importContent(sourceEgg("Second", "SRC-MARKER")))
+	if p2.Match == nil || p2.Match.EggID != r.ID || p2.Match.Version != 1 {
+		t.Fatalf("match: %+v", p2.Match)
+	}
+	if res := e.confirm(p2.ID, map[string]any{"expected_version": 7}); res.Status != http.StatusConflict || res.Code() != "conflict" {
+		t.Fatalf("stale expected_version: %d %s", res.Status, res.Body)
+	}
+	if res := e.confirm(p2.ID, nil); res.Status != http.StatusConflict {
+		t.Fatalf("match without expected_version: %d %s", res.Status, res.Body)
+	}
+	res = e.confirm(p2.ID, map[string]any{"expected_version": 1})
+	if res.Status != http.StatusOK {
+		t.Fatalf("update by match: %d %s", res.Status, res.Body)
+	}
+	res.JSON(t, &r)
+	if r.Version != 2 || !strings.Contains(string(r.Definition), `"name":"Second"`) {
+		t.Fatalf("updated egg: %s", res.Body)
+	}
+	activitytest.AssertOne(t, e.p.Pool, genactivity.AdminEggImport, activitytest.HasSubject("egg", r.ID), activitytest.Props(map[string]any{"name": "Second"}))
+	activitytest.AssertOne(t, e.p.Pool, genactivity.AdminEggUpdate, root, activitytest.HasSubject("egg", r.ID), activitytest.Props(map[string]any{"changed": []string{"definition", "source"}}))
+	// An explicit target egg (here a fresh one without a source).
+	target := e.p.CreateEgg(e.root, format.TestServer())
+	p3 := e.previewOf(e.importContent(strings.Replace(sourceEgg("Third", "X"), plcnUUID, "6da37ef6-58da-4169-90a6-e683e1721247", 1)))
+	if res := e.confirm(p3.ID, map[string]any{"target_egg_id": target.ID}); res.Status != http.StatusUnprocessableEntity {
+		t.Fatalf("target without expected_version: %d %s", res.Status, res.Body)
+	}
+	res = e.confirm(p3.ID, map[string]any{"target_egg_id": target.ID, "expected_version": 1})
+	if res.Status != http.StatusOK {
+		t.Fatalf("explicit target: %d %s", res.Status, res.Body)
+	}
+	res.JSON(t, &r)
+	if r.ID != target.ID || r.Version != 2 || !strings.Contains(string(r.Definition), `"name":"Third"`) {
+		t.Fatalf("explicit target: %s", res.Body)
+	}
+	// Errors without a valid edit → egg_import_invalid; with an edit that
+	// validates → saved; an invalid edit → validation_failed with pointers.
+	broken := strings.Replace(sourceEgg("Broken", "X"), `"stop":"stop"`, `"stop":"^SIGKILL"`, 1)
+	broken = strings.Replace(broken, plcnUUID, "7da37ef6-58da-4169-90a6-e683e1721247", 1)
+	p4 := e.previewOf(e.importContent(broken))
+	if p4.ErrorCount == 0 {
+		t.Fatal("no errors in the broken preview")
+	}
+	if res := e.confirm(p4.ID, nil); res.Status != http.StatusUnprocessableEntity || res.Code() != "egg_import_invalid" {
+		t.Fatalf("errors without edit: %d %s", res.Status, res.Body)
+	}
+	var edited map[string]any
+	_ = json.Unmarshal(p4.Definition, &edited)
+	edited["stop"] = map[string]any{"kind": "signal", "signal": "SIGTERM", "command": nil}
+	bad := map[string]any{}
+	for k, v := range edited {
+		bad[k] = v
+	}
+	bad["default_port"] = 80
+	if res := e.confirm(p4.ID, map[string]any{"definition": bad}); res.Status != http.StatusUnprocessableEntity ||
+		!strings.Contains(string(res.Body), `"pointer":"/definition/default_port"`) {
+		t.Fatalf("invalid edit: %d %s", res.Status, res.Body)
+	}
+	if res := e.confirm(p4.ID, map[string]any{"definition": edited}); res.Status != http.StatusCreated {
+		t.Fatalf("valid edit: %d %s", res.Status, res.Body)
+	}
+	// Expiry: a preview past 1 h is not_found and pruned.
+	p5 := e.previewOf(e.importContent(strings.Replace(sourceEgg("Late", "X"), plcnUUID, "8da37ef6-58da-4169-90a6-e683e1721247", 1)))
+	e.p.Clock.Advance(eggs.PreviewTTL + time.Second)
+	e.admin = e.p.Login(e.root)
+	if res := e.confirm(p5.ID, nil); res.Status != http.StatusNotFound {
+		t.Fatalf("expired confirm: %d", res.Status)
+	}
+	if err := e.p.App.Eggs.Prune(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	_ = e.p.Pool.QueryRow(ctx, "SELECT count(*) FROM eggs.import_previews").Scan(&n)
+	if n != 0 {
+		t.Fatalf("%d previews left after prune", n)
+	}
+	// Logs never contain the source (S-13).
+	if strings.Contains(e.p.Logs.String(), "SRC-MARKER") || strings.Contains(e.p.Logs.String(), "X-hidden") {
+		t.Fatal("source text in the logs")
+	}
+}
+
+// AC-12 (D26, S-11): with 19 open previews, two parallel imports give
+// exactly one 201 and one 429.
+// AC: SPEC-0002 AC-12
+func TestPreviewQuotaRace(t *testing.T) {
+	e := newEnv(t)
+	native, _ := format.Canonical(format.TestServer())
+	for range eggs.MaxOpenPreviews - 1 {
+		e.previewOf(e.importContent(string(native)))
+	}
+	var created, limited atomic.Int32
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for range 2 {
+		wg.Go(func() {
+			<-start
+			res := e.importContent(string(native))
+			switch {
+			case res.Status == http.StatusCreated:
+				created.Add(1)
+			case res.Status == http.StatusTooManyRequests && res.Code() == "rate_limited" && res.Header.Get("Retry-After") != "":
+				limited.Add(1)
+			default:
+				t.Errorf("import: %d %s", res.Status, res.Body)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	if created.Load() != 1 || limited.Load() != 1 {
+		t.Fatalf("created %d, limited %d", created.Load(), limited.Load())
+	}
+}
+
+// AC-12 (D26, S-09): at most 30 imports per minute per user, never a
+// global key.
+// AC: SPEC-0002 AC-12
+func TestImportRateLimit(t *testing.T) {
+	e := newEnv(t)
+	for i := range eggs.ImportsPerMinute {
+		if res := e.importContent("not an egg"); res.Status != http.StatusUnprocessableEntity {
+			t.Fatalf("import %d: %d %s", i, res.Status, res.Body)
+		}
+	}
+	res := e.importContent("not an egg")
+	if res.Status != http.StatusTooManyRequests || res.Header.Get("Retry-After") == "" {
+		t.Fatalf("31st import: %d %s", res.Status, res.Body)
+	}
+	other := e.p.Login(e.p.CreateUser("other", true))
+	if res := e.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/egg-imports", Cookie: other,
+		Body: map[string]any{"source_kind": "content", "content": "x", "url": nil}}); res.Status == http.StatusTooManyRequests {
+		t.Fatal("another user is limited by the first user's imports")
+	}
+	e.p.Clock.Advance(time.Minute)
+	e.admin = e.p.Login(e.root)
+	if res := e.importContent("not an egg"); res.Status != http.StatusUnprocessableEntity {
+		t.Fatalf("after the window: %d", res.Status)
+	}
+}
+
+// AC-12: the import request shape and the per-route body limits of § Limits.
+// AC: SPEC-0002 AC-12
+func TestImportRequestAndBodyLimits(t *testing.T) {
+	e := newEnv(t)
+	for name, body := range map[string]map[string]any{
+		"kind mismatch":   {"source_kind": "url", "content": "x", "url": nil},
+		"both":            {"source_kind": "content", "content": "x", "url": "https://example.com/x"},
+		"neither":         {"source_kind": "content", "content": nil, "url": nil},
+		"unknown kind":    {"source_kind": "file", "content": "x", "url": nil},
+		"missing url key": {"source_kind": "content", "content": "x"},
+		"empty content":   {"source_kind": "content", "content": "", "url": nil},
+		"extra member":    {"source_kind": "content", "content": "x", "url": nil, "x": 1},
+	} {
+		if res := e.do(http.MethodPost, "/api/application/egg-imports", body); res.Status != http.StatusUnprocessableEntity || res.Code() != "validation_failed" {
+			t.Errorf("%s: %d %s", name, res.Status, res.Body)
+		}
+	}
+	// Content of 1 MiB + 1 is rejected, 1 MiB of content fits the 2 MiB route.
+	big := strings.Repeat("a", eggs.MaxContentBytes+1)
+	if res := e.importContent(big); res.Status != http.StatusUnprocessableEntity || !strings.Contains(string(res.Body), "/content") {
+		t.Errorf("content over 1 MiB: %d", res.Status)
+	}
+	if res := e.importContent(big[:eggs.MaxContentBytes]); res.Status != http.StatusUnprocessableEntity || res.Code() != "egg_source_invalid" {
+		t.Errorf("1 MiB of content: %d %s", res.Status, res.Body)
+	}
+	over := `{"source_kind":"content","url":null,"content":"` + strings.Repeat("a", httpapi.ImportBodyLimit) + `"}`
+	if res := e.do(http.MethodPost, "/api/application/egg-imports", over); res.Status != http.StatusBadRequest {
+		t.Errorf("body over 2 MiB: %d", res.Status)
+	}
+	overEgg := `{"definition":{"name":"` + strings.Repeat("a", httpapi.EggBodyLimit) + `"}}`
+	if res := e.do(http.MethodPost, "/api/application/eggs", overEgg); res.Status != http.StatusBadRequest {
+		t.Errorf("egg body over 1 MiB: %d", res.Status)
+	}
+	for op, want := range map[string]int64{"createEgg": 1 << 20, "updateEgg": 1 << 20, "createEggImport": 2 << 20,
+		"confirmEggImport": 1 << 20, "getEgg": 64 << 10, "refreshEgg": 64 << 10, "reinstallServer": 64 << 10, "login": 8 << 10} {
+		if got := httpapi.BodyLimit(op); got != want {
+			t.Errorf("body limit of %s: %d, want %d", op, got, want)
+		}
+	}
+}
+
+// AC-13 (D27, T-B12): URL import and refresh only through safehttp.NewPublic.
+// AC: SPEC-0002 AC-13
+func TestURLImport(t *testing.T) {
+	e := newEnv(t)
+	host := "example.com"
+	// A public https URL works; confirm never fetches again (the URL now
+	// serves other content).
+	p := e.previewOf(e.importURL("https://" + host + "/egg.json"))
+	e.mu.Lock()
+	e.serve = sourceEgg("Changed", "Y")
+	e.mu.Unlock()
+	res := e.confirm(p.ID, nil)
+	var r record
+	res.JSON(t, &r)
+	if res.Status != http.StatusCreated || !strings.Contains(string(r.Definition), `"name":"Served"`) {
+		t.Fatalf("confirm after the source changed: %d %s", res.Status, res.Body)
+	}
+	// Three redirects are followed, a fourth is not.
+	e.previewOf(e.importURL("https://" + host + "/redirect/3"))
+	e.web.Resolve("loop.example", "127.0.0.1")
+	e.web.Resolve("private.example", "10.1.2.3")
+	e.web.Resolve("mixed.example", "93.184.215.14", "192.168.1.1")
+	before := len(e.web.Dials())
+	for name, u := range map[string]string{
+		"http":                 "http://" + host + "/egg.json",
+		"loopback":             "https://127.0.0.1/egg.json",
+		"private":              "https://10.0.0.1/egg.json",
+		"link-local":           "https://169.254.10.10/egg.json",
+		"metadata":             "https://169.254.169.254/latest/meta-data",
+		"IPv4-mapped":          "https://[::ffff:127.0.0.1]/egg.json",
+		"IPv6 loopback":        "https://[::1]/egg.json",
+		"loopback via DNS":     "https://loop.example/egg.json",
+		"private via DNS":      "https://private.example/egg.json",
+		"one private answer":   "https://mixed.example/egg.json",
+		"redirect to loopback": "https://" + host + "/to/127.0.0.1",
+		"redirect to metadata": "https://" + host + "/to/169.254.169.254",
+		"redirect to DNS loop": "https://" + host + "/to/loop.example",
+		"fourth redirect":      "https://" + host + "/redirect/4",
+		"body over 1 MiB":      "https://" + host + "/big",
+		"non-200":              "https://" + host + "/missing",
+		"user info":            "https://user:token@" + host + "/egg.json",
+		"unknown host":         "https://nowhere.example/egg.json",
+	} {
+		res := e.importURL(u)
+		if res.Status != http.StatusBadGateway || res.Code() != "egg_fetch_failed" {
+			t.Errorf("%s: %d %s", name, res.Status, res.Body)
+		}
+		if strings.Contains(string(res.Body), "token") || strings.Contains(e.p.Logs.String(), "user:token") {
+			t.Errorf("%s: URL echoed or logged", name)
+		}
+	}
+	// The fake dialer proves no connection to a non-public address.
+	for _, d := range e.web.Dials()[before:] {
+		if d != "93.184.215.14:443" {
+			t.Errorf("dialed a non-public address: %s", d)
+		}
+	}
+	// Refresh: without update_url conflict; with it a preview matching the
+	// egg (the served egg's update_url is https://example.com/egg.json).
+	plain := e.p.CreateEgg(e.root, format.TestServer())
+	if res := e.do(http.MethodPost, "/api/application/eggs/"+plain.ID+"/refresh", nil); res.Status != http.StatusConflict {
+		t.Fatalf("refresh without update_url: %d %s", res.Status, res.Body)
+	}
+	res = e.do(http.MethodPost, "/api/application/eggs/"+r.ID+"/refresh", nil)
+	rp := e.previewOf(res)
+	if rp.Match == nil || rp.Match.EggID != r.ID || rp.Match.Version != 1 || !strings.Contains(string(rp.Definition), `"name":"Changed"`) {
+		t.Fatalf("refresh preview: %s", res.Body)
+	}
+	if res := e.confirm(rp.ID, map[string]any{"expected_version": 1}); res.Status != http.StatusOK {
+		t.Fatalf("confirm refresh: %d %s", res.Status, res.Body)
+	}
+	// SPEC-0008 D56: admin:egg.refresh of the egg; the refused refresh
+	// records nothing.
+	activitytest.AssertOne(t, e.p.Pool, genactivity.AdminEggRefresh, activitytest.HasSubject("egg", r.ID), activitytest.Actor(genactivity.UserActor, e.root.ID), activitytest.Props(map[string]any{}))
+	activitytest.AssertNotRecorded(t, e.p.Pool, genactivity.AdminEggRefresh, activitytest.HasSubject("egg", plain.ID))
+}
+
+// AC-13: a response slower than the fetch timeout is egg_fetch_failed (the
+// production timeout is 20 s; the test shortens it for the same client).
+// AC: SPEC-0002 AC-13
+func TestURLImportSlow(t *testing.T) {
+	e := newEnv(t)
+	if eggs.FetchTimeout != 20*time.Second {
+		t.Fatal("the fetch timeout is not 20 s")
+	}
+	client, err := safehttp.NewPublic(safehttp.PublicConfig{MaxRedirects: 3, RootCAs: e.web.Config.RootCAs,
+		Resolver: e.web.Config.Resolver, Dialer: e.web.Config.Dialer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := eggs.NewService(eggs.Deps{Pool: e.p.Pool, Clock: e.p.Clock, Authz: e.p.App.Authz, Fetcher: client.Unary(), FetchTimeout: 300 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.ImportURL(context.Background(), paneltest.Subject(e.root), "https://example.com/slow")
+	if problem.CodeOf(err) != "egg_fetch_failed" {
+		t.Fatalf("slow response: %v", err)
+	}
+}
+
+func eggBody(def format.Definition) map[string]any {
+	var m map[string]any
+	b, _ := format.Canonical(def)
+	_ = json.Unmarshal(b, &m)
+	return m
+}
+
+// AC-14: egg CRUD (§ Behavior 4).
+// AC: SPEC-0002 AC-14
+func TestEggCRUD(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	def := paneltest.EggDefinition()
+	res := e.do(http.MethodPost, "/api/application/eggs", map[string]any{"definition": eggBody(def)})
+	if res.Status != http.StatusCreated {
+		t.Fatalf("create: %d %s", res.Status, res.Body)
+	}
+	var r record
+	res.JSON(t, &r)
+	canon, _ := format.Canonical(def)
+	if r.Version != 1 || string(r.Definition) != string(canon) || r.Source != nil || r.ServerCount != 0 {
+		t.Fatalf("created: %s", res.Body)
+	}
+	bad := eggBody(def)
+	bad["startup"] = []any{map[string]any{"label": "x", "argv": []any{"/bin/sh", "-c", "java"}}}
+	if res := e.do(http.MethodPost, "/api/application/eggs", map[string]any{"definition": bad}); res.Status != http.StatusUnprocessableEntity ||
+		!strings.Contains(string(res.Body), `"pointer":"/definition/startup/0/argv/0"`) {
+		t.Fatalf("program rule: %d %s", res.Status, res.Body)
+	}
+	bad = eggBody(def)
+	bad["extra"] = true
+	if res := e.do(http.MethodPost, "/api/application/eggs", map[string]any{"definition": bad}); res.Status != http.StatusUnprocessableEntity ||
+		!strings.Contains(string(res.Body), `"pointer":"/definition/extra"`) {
+		t.Fatalf("unknown member: %d %s", res.Status, res.Body)
+	}
+	if res := e.do(http.MethodGet, "/api/application/eggs/"+r.ID, nil); res.Status != http.StatusOK || !strings.Contains(string(res.Body), `"definition":{"format":"halvo.egg/v1"`) {
+		t.Fatalf("get: %d %s", res.Status, res.Body)
+	}
+	// List: summaries in ID order, cursor pagination.
+	for range 3 {
+		e.p.CreateEgg(e.root, format.TestServer())
+	}
+	res = e.do(http.MethodGet, "/api/application/eggs?limit=2", nil)
+	var list struct {
+		Data []struct {
+			ID         string   `json:"id"`
+			Name       string   `json:"name"`
+			ImageCount int      `json:"image_count"`
+			Tags       []string `json:"tags"`
+		} `json:"data"`
+		NextCursor *string `json:"next_cursor"`
+	}
+	res.JSON(t, &list)
+	if len(list.Data) != 2 || list.NextCursor == nil || list.Data[0].ID != r.ID || list.Data[0].Name != "Test egg" || list.Data[0].ImageCount != 1 || list.Data[0].Tags == nil {
+		t.Fatalf("list: %s", res.Body)
+	}
+	if strings.Contains(string(res.Body), "definition") {
+		t.Fatal("the list contains definitions")
+	}
+	res = e.do(http.MethodGet, "/api/application/eggs?limit=2&cursor="+*list.NextCursor, nil)
+	res.JSON(t, &list)
+	if len(list.Data) != 2 || list.NextCursor != nil {
+		t.Fatalf("second page: %s", res.Body)
+	}
+	// A server of the egg: update bumps its generation, refuses an
+	// incompatible definition without any change; delete is egg_in_use.
+	d := e.p.EnrollNode("crud")
+	d.MustHello(t)
+	srv := e.server(d.NodeID, r.ID, "Hello")
+	gen := func() int64 {
+		var g int64
+		_ = e.p.Pool.QueryRow(ctx, "SELECT generation FROM servers.servers WHERE id = $1", srv).Scan(&g)
+		return g
+	}
+	upd := def
+	upd.Description = "changed"
+	if res := e.do(http.MethodPut, "/api/application/eggs/"+r.ID, map[string]any{"expected_version": 5, "definition": eggBody(upd)}); res.Status != http.StatusConflict {
+		t.Fatalf("stale version: %d", res.Status)
+	}
+	res = e.do(http.MethodPut, "/api/application/eggs/"+r.ID, map[string]any{"expected_version": 1, "definition": eggBody(upd)})
+	if res.Status != http.StatusOK {
+		t.Fatalf("update: %d %s", res.Status, res.Body)
+	}
+	res.JSON(t, &r)
+	if r.Version != 2 || r.ServerCount != 1 || gen() != 2 {
+		t.Fatalf("after update: version %d count %d generation %d", r.Version, r.ServerCount, gen())
+	}
+	snapshot := func() string {
+		var s string
+		_ = e.p.Pool.QueryRow(ctx, `SELECT (SELECT definition::text || version FROM eggs.eggs WHERE id = $1) ||
+			(SELECT string_agg(env_name || value, ',' ORDER BY env_name) FROM servers.server_variables WHERE server_id = $2) ||
+			(SELECT generation::text FROM servers.servers WHERE id = $2)`, r.ID, srv).Scan(&s)
+		return s
+	}
+	before := snapshot()
+	incompatible := upd
+	incompatible.Variables = append([]format.Variable(nil), upd.Variables...)
+	incompatible.Variables[0].Rules.Patterns = []string{"^Bye$"}
+	incompatible.Variables[0].Default = "Bye"
+	if res := e.do(http.MethodPut, "/api/application/eggs/"+r.ID, map[string]any{"expected_version": 2, "definition": eggBody(incompatible)}); res.Status != http.StatusUnprocessableEntity || res.Code() != "egg_update_incompatible" {
+		t.Fatalf("incompatible: %d %s", res.Status, res.Body)
+	}
+	if after := snapshot(); after != before {
+		t.Fatalf("an incompatible update changed something:\n%s\n%s", before, after)
+	}
+	// D17: a removed label falls back to the first, a removed variable's
+	// value is deleted, a new variable gets its default.
+	next := upd
+	next.Images = []format.Image{{Label: "New", Ref: "ghcr.io/pterodactyl/yolks:java_21"}}
+	next.Variables = []format.Variable{upd.Variables[0], {EnvName: "NEW_VAR", Name: "New", Default: "d", UserAccess: "read",
+		Rules: format.Rules{Type: "string"}}}
+	if res := e.do(http.MethodPut, "/api/application/eggs/"+r.ID, map[string]any{"expected_version": 2, "definition": eggBody(next)}); res.Status != http.StatusOK {
+		t.Fatalf("update: %d %s", res.Status, res.Body)
+	}
+	var label, vars string
+	_ = e.p.Pool.QueryRow(ctx, `SELECT image_label, (SELECT string_agg(env_name || '=' || value, ',' ORDER BY env_name) FROM servers.server_variables WHERE server_id = $1)
+		FROM servers.servers WHERE id = $1`, srv).Scan(&label, &vars)
+	if label != "New" || vars != "HALVO_TEST_GREETING=Hello,NEW_VAR=d" || gen() != 3 {
+		t.Fatalf("D17: label %s vars %s generation %d", label, vars, gen())
+	}
+	if res := e.do(http.MethodDelete, "/api/application/eggs/"+r.ID, nil); res.Status != http.StatusConflict || res.Code() != "egg_in_use" {
+		t.Fatalf("delete in use: %d %s", res.Status, res.Body)
+	}
+	empty := e.p.CreateEgg(e.root, format.TestServer())
+	if res := e.do(http.MethodDelete, "/api/application/eggs/"+empty.ID, nil); res.Status != http.StatusNoContent {
+		t.Fatalf("delete: %d", res.Status)
+	}
+	if res := e.do(http.MethodGet, "/api/application/eggs/"+empty.ID, nil); res.Status != http.StatusNotFound {
+		t.Fatalf("get after delete: %d", res.Status)
+	}
+	root := activitytest.Actor(genactivity.UserActor, e.root.ID)
+	activitytest.AssertOne(t, e.p.Pool, genactivity.AdminEggCreate, root, activitytest.HasSubject("egg", r.ID), activitytest.Props(map[string]any{"name": "Test egg"}))
+	activitytest.AssertRecorded(t, e.p.Pool, genactivity.AdminEggUpdate, root, activitytest.HasSubject("egg", r.ID), activitytest.Props(map[string]any{"changed": []string{"definition"}}))
+	activitytest.AssertOne(t, e.p.Pool, genactivity.AdminEggDelete, root, activitytest.HasSubject("egg", empty.ID))
+	activitytest.AssertNotRecorded(t, e.p.Pool, genactivity.AdminEggDelete, activitytest.HasSubject("egg", r.ID)) // egg_in_use: no event
+}
+
+func (e *env) server(nodeID, eggID, greeting string) string {
+	e.t.Helper()
+	res := e.do(http.MethodPost, "/api/application/servers", map[string]any{"name": "s", "node_id": nodeID, "egg": "egg_id", "egg_id": eggID,
+		"limits":    map[string]int{"memory_mib": 1024, "cpu_percent": 100, "disk_mib": 2048},
+		"variables": []any{map[string]any{"env_name": "HALVO_TEST_GREETING", "value": greeting}}})
+	if res.Status != http.StatusCreated {
+		e.t.Fatalf("create server: %d %s", res.Status, res.Body)
+	}
+	var s struct {
+		ID string `json:"id"`
+	}
+	res.JSON(e.t, &s)
+	return s.ID
+}
+
+// AC-14: delete racing a server create never leaves a server with a
+// deleted egg; an update racing a create never stores values validated
+// against the old definition.
+// AC: SPEC-0002 AC-14
+func TestEggRaces(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	d := e.p.EnrollNode("race")
+	d.MustHello(t)
+	pause := func(set func(func(context.Context, pgx.Tx) error)) (locked, release chan struct{}) {
+		locked, release = make(chan struct{}), make(chan struct{})
+		set(func(context.Context, pgx.Tx) error {
+			close(locked)
+			<-release
+			return nil
+		})
+		return locked, release
+	}
+	// 1. The create holds FOR SHARE; the delete waits and then sees the server.
+	egg := e.p.CreateEgg(e.root, paneltest.EggDefinition())
+	locked, release := pause(e.p.App.Servers.SetBeforeCommit)
+	created := make(chan string, 1)
+	go func() { created <- e.server(d.NodeID, egg.ID, "a") }()
+	paneltest.Wait(t, locked)
+	e.p.App.Servers.SetBeforeCommit(nil)
+	deleted := make(chan paneltest.Response, 1)
+	go func() { deleted <- e.do(http.MethodDelete, "/api/application/eggs/"+egg.ID, nil) }()
+	e.p.WaitReadyOrBlocked(t, make(chan struct{}))
+	close(release)
+	<-created
+	if res := <-deleted; res.Status != http.StatusConflict || res.Code() != "egg_in_use" {
+		t.Fatalf("delete racing create: %d %s", res.Status, res.Body)
+	}
+	// 2. The delete holds FOR UPDATE; the create waits and then finds no egg.
+	egg2 := e.p.CreateEgg(e.root, paneltest.EggDefinition())
+	locked, release = pause(e.p.App.Eggs.SetBeforeCommit)
+	deleted = make(chan paneltest.Response, 1)
+	go func() { deleted <- e.do(http.MethodDelete, "/api/application/eggs/"+egg2.ID, nil) }()
+	paneltest.Wait(t, locked)
+	e.p.App.Eggs.SetBeforeCommit(nil)
+	createRes := make(chan paneltest.Response, 1)
+	go func() {
+		createRes <- e.do(http.MethodPost, "/api/application/servers", map[string]any{"name": "s", "node_id": d.NodeID, "egg": "egg_id", "egg_id": egg2.ID,
+			"limits": map[string]int{"memory_mib": 1024, "cpu_percent": 100, "disk_mib": 2048}})
+	}()
+	e.p.WaitReadyOrBlocked(t, make(chan struct{}))
+	close(release)
+	if res := <-deleted; res.Status != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", res.Status, res.Body)
+	}
+	if res := <-createRes; res.Status != http.StatusNotFound {
+		t.Fatalf("create after delete: %d %s", res.Status, res.Body)
+	}
+	var orphans int
+	_ = e.p.Pool.QueryRow(ctx, "SELECT count(*) FROM servers.servers s LEFT JOIN eggs.eggs e ON e.id = s.egg_id WHERE e.id IS NULL").Scan(&orphans)
+	if orphans != 0 {
+		t.Fatalf("%d servers without an egg", orphans)
+	}
+	// 3. The update holds FOR UPDATE with a tightened rule; a create with a
+	// value valid only under the old rules waits and is then rejected.
+	egg3 := e.p.CreateEgg(e.root, paneltest.EggDefinition())
+	tight := paneltest.EggDefinition()
+	tight.Variables[0].Rules.Patterns = []string{"^Halvo"}
+	locked, release = pause(e.p.App.Eggs.SetBeforeCommit)
+	updated := make(chan paneltest.Response, 1)
+	go func() {
+		updated <- e.do(http.MethodPut, "/api/application/eggs/"+egg3.ID, map[string]any{"expected_version": 1, "definition": eggBody(tight)})
+	}()
+	paneltest.Wait(t, locked)
+	e.p.App.Eggs.SetBeforeCommit(nil)
+	createRes = make(chan paneltest.Response, 1)
+	go func() {
+		createRes <- e.do(http.MethodPost, "/api/application/servers", map[string]any{"name": "s", "node_id": d.NodeID, "egg": "egg_id", "egg_id": egg3.ID,
+			"limits":    map[string]int{"memory_mib": 1024, "cpu_percent": 100, "disk_mib": 2048},
+			"variables": []any{map[string]any{"env_name": "HALVO_TEST_GREETING", "value": "Old rules only"}}})
+	}()
+	e.p.WaitReadyOrBlocked(t, make(chan struct{}))
+	close(release)
+	if res := <-updated; res.Status != http.StatusOK {
+		t.Fatalf("update: %d %s", res.Status, res.Body)
+	}
+	if res := <-createRes; res.Status != http.StatusUnprocessableEntity || !strings.Contains(string(res.Body), "/variables/0/value") {
+		t.Fatalf("create against the new rules: %d %s", res.Status, res.Body)
+	}
+	// 4. The create holds FOR SHARE with a value; the update waits and then
+	// refuses the tightened rule the stored value would violate.
+	egg4 := e.p.CreateEgg(e.root, paneltest.EggDefinition())
+	locked, release = pause(e.p.App.Servers.SetBeforeCommit)
+	go func() { created <- e.server(d.NodeID, egg4.ID, "Old rules only") }()
+	paneltest.Wait(t, locked)
+	e.p.App.Servers.SetBeforeCommit(nil)
+	updated = make(chan paneltest.Response, 1)
+	go func() {
+		updated <- e.do(http.MethodPut, "/api/application/eggs/"+egg4.ID, map[string]any{"expected_version": 1, "definition": eggBody(tight)})
+	}()
+	e.p.WaitReadyOrBlocked(t, make(chan struct{}))
+	close(release)
+	<-created
+	if res := <-updated; res.Status != http.StatusUnprocessableEntity || res.Code() != "egg_update_incompatible" {
+		t.Fatalf("update racing create: %d %s", res.Status, res.Body)
+	}
+
+}
+
+// pauseAt pauses the first transaction that reaches the named step until
+// release is closed.
+func pauseAt(svc interface{ SetTestPoint(func(string)) }, name string) (reached, release chan struct{}) {
+	reached, release = make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	svc.SetTestPoint(func(n string) {
+		if n != name {
+			return
+		}
+		once.Do(func() {
+			close(reached)
+			<-release
+		})
+	})
+	return reached, release
+}
+
+// TASK-0017 review, blocker 2: confirm and delete take the egg before the
+// preview (doc.go). Delete holds the egg row; confirm of a preview that
+// matches it must wait for the egg without holding the preview, so the
+// delete's ON DELETE SET NULL on the preview can proceed: no deadlock.
+func TestConfirmDeleteLockOrder(t *testing.T) {
+	e := newEnv(t)
+	first := e.previewOf(e.importContent(sourceEgg("First", "X")))
+	res := e.confirm(first.ID, nil)
+	var egg record
+	res.JSON(t, &egg)
+	p := e.previewOf(e.importContent(sourceEgg("Second", "X")))
+	if p.Match == nil || p.Match.EggID != egg.ID {
+		t.Fatalf("no match: %+v", p.Match)
+	}
+	reached, release := pauseAt(e.p.App.Eggs, "delete:egg-locked")
+	deleted := make(chan paneltest.Response, 1)
+	go func() { deleted <- e.do(http.MethodDelete, "/api/application/eggs/"+egg.ID, nil) }()
+	paneltest.Wait(t, reached)
+	confirmed := make(chan paneltest.Response, 1)
+	go func() { confirmed <- e.confirm(p.ID, map[string]any{"expected_version": 1}) }()
+	e.p.WaitReadyOrBlocked(t, make(chan struct{}))
+	select {
+	case r := <-confirmed:
+		t.Fatalf("confirm finished while the delete held the egg: %d %s", r.Status, r.Body)
+	default:
+	}
+	close(release)
+	e.p.App.Eggs.SetTestPoint(nil)
+	if r := <-deleted; r.Status != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", r.Status, r.Body)
+	}
+	// The matched egg is gone: confirm creates a new egg.
+	if r := <-confirmed; r.Status != http.StatusCreated {
+		t.Fatalf("confirm after the delete: %d %s", r.Status, r.Body)
+	}
+	if strings.Contains(e.p.Logs.String(), "40P01") || strings.Contains(e.p.Logs.String(), "deadlock") {
+		t.Fatal("a deadlock was detected")
+	}
+}
+
+// Preview creation locks the matched egg (FOR KEY SHARE) before the quota
+// row: a preview racing the egg's delete waits and ends without a match.
+func TestPreviewDeleteLockOrder(t *testing.T) {
+	e := newEnv(t)
+	first := e.previewOf(e.importContent(sourceEgg("First", "X")))
+	res := e.confirm(first.ID, nil)
+	var egg record
+	res.JSON(t, &egg)
+	reached, release := pauseAt(e.p.App.Eggs, "delete:egg-locked")
+	deleted := make(chan paneltest.Response, 1)
+	go func() { deleted <- e.do(http.MethodDelete, "/api/application/eggs/"+egg.ID, nil) }()
+	paneltest.Wait(t, reached)
+	imported := make(chan paneltest.Response, 1)
+	go func() { imported <- e.importContent(sourceEgg("Second", "X")) }()
+	e.p.WaitReadyOrBlocked(t, make(chan struct{}))
+	close(release)
+	e.p.App.Eggs.SetTestPoint(nil)
+	if r := <-deleted; r.Status != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", r.Status, r.Body)
+	}
+	p := e.previewOf(<-imported)
+	if p.Match != nil {
+		t.Fatalf("preview matches a deleted egg: %+v", p.Match)
+	}
+}

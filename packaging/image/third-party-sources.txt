@@ -1,0 +1,21 @@
+Third-party files in the Halvo panel image (SPEC-0012 D14, D46(2); TASK-0113)
+
+pg_dump and pg_restore and the shared libraries they load are copied
+unmodified from the official PostgreSQL 18.6 image (Debian 13). The binary
+packages, their versions and their Debian source packages are listed in
+/usr/share/doc/halvo/packages.txt (format: package version source
+source-version); each package's Debian copyright file is in
+/usr/share/doc/<package>/copyright. The libraries are dynamically linked and
+can be replaced.
+
+The corresponding source of the LGPL-licensed libraries:
+
+  libc6 (glibc 2.41-12+deb13u4, LGPL-2.1-or-later)
+    https://snapshot.debian.org/package/glibc/2.41-12%2Bdeb13u4/
+  libkeyutils1 (keyutils 1.6.3-6, LGPL-2.0-or-later)
+    https://snapshot.debian.org/package/keyutils/1.6.3-6/
+
+The source of every other package is at
+https://snapshot.debian.org/package/<source>/<source-version>/ (PostgreSQL:
+https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-18/).
+libzstd is used under BSD-3-Clause.

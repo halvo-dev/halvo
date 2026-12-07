@@ -1,0 +1,16 @@
+#!/bin/sh
+# Creates the device nodes /dev/loop0 … /dev/loop<N-1> that are missing in
+# the node container. A container's /dev is a snapshot taken at its start:
+# loop devices the kernel adds later (losetup --find through
+# /dev/loop-control) have no node there, so losetup fails with "device node
+# /dev/loopN is lost". On a Linux host udev or devtmpfs creates them. Takes
+# no input other than the fixed count below.
+set -eu
+count=64
+n=0
+while [ "$n" -lt "$count" ]; do
+  if [ ! -e "/dev/loop$n" ]; then
+    mknod -m 0660 "/dev/loop$n" b 7 "$n"
+  fi
+  n=$((n + 1))
+done

@@ -1,0 +1,40 @@
+package app
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	openapi "github.com/halvo/halvo/gen/openapi"
+	"github.com/halvo/halvo/internal/panel/activity"
+	authhttp "github.com/halvo/halvo/internal/panel/auth/http"
+	"github.com/halvo/halvo/internal/panel/authz"
+)
+
+// exportSources wires the module sections of the account export
+// (TASK-0148 FT-P1): the servers and memberships from authz.Subusers and
+// the account activity from the activity reader (its listAccountActivity
+// projection).
+func (a *App) exportSources(pool *pgxpool.Pool, reader *activity.Reader) authhttp.ExportSources {
+	return authhttp.ExportSources{
+		Servers: func(ctx context.Context, userID string, limit int) ([]openapi.AccountExportServer, bool, error) {
+			list, more, err := a.Subusers.ExportServers(ctx, pool, userID, limit)
+			if err != nil {
+				return nil, false, err
+			}
+			out := make([]openapi.AccountExportServer, 0, len(list))
+			for _, s := range list {
+				e := openapi.AccountExportServer{ServerId: s.ServerID, Name: s.Name, Role: openapi.AccountExportServerRole(s.Role), CreatedAt: s.CreatedAt.UTC()}
+				if s.Role == "subuser" {
+					perms := append([]openapi.Permission{}, s.Permissions...)
+					e.Permissions = &perms
+				}
+				out = append(out, e)
+			}
+			return out, more, nil
+		},
+		Activity: func(ctx context.Context, sub authz.Subject, limit int) ([]openapi.ActivityEvent, bool, error) {
+			return reader.AccountExport(ctx, sub, limit)
+		},
+	}
+}

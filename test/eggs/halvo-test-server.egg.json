@@ -1,0 +1,57 @@
+{
+    "format": "halvo.egg/v1",
+    "name": "Halvo test server",
+    "author": "Halvo E2E",
+    "description": "Halvo-native egg for the local M1 test server image (SPEC-0002 AC-40, AC-42). No install script.",
+    "tags": [
+        "halvo-test"
+    ],
+    "features": [],
+    "images": [
+        {
+            "label": "Test server",
+            "ref": "halvo/test-server:m1"
+        }
+    ],
+    "startup": [
+        {
+            "label": "Default",
+            "argv": [
+                "/halvo-test-server"
+            ]
+        }
+    ],
+    "default_port": 25565,
+    "stop": {
+        "kind": "signal",
+        "signal": "SIGTERM",
+        "command": null
+    },
+    "stop_timeout_seconds": 30,
+    "startup_timeout_seconds": 60,
+    "started": {
+        "substrings": [
+            "Halvo test server ready"
+        ],
+        "regexes": [],
+        "strip_ansi": true
+    },
+    "config_files": [
+        {
+            "path": "server.properties",
+            "parser": "properties",
+            "create": true,
+            "edits": [
+                {
+                    "key": "server-port",
+                    "value": "{{server.container_port}}",
+                    "type": "integer",
+                    "when_current_equals": null
+                }
+            ]
+        }
+    ],
+    "install": null,
+    "variables": [],
+    "file_denylist": []
+}

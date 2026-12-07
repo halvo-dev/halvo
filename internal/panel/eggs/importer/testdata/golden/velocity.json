@@ -1,0 +1,173 @@
+{
+  "format": "halvo.egg/v1",
+  "name": "Velocity",
+  "author": "parker@parkervcp.com",
+  "description": "Velocity is a Minecraft server proxy with unparalleled server support, scalability, and flexibility.",
+  "tags": [],
+  "features": [
+    "eula",
+    "java_version",
+    "pid_limit"
+  ],
+  "images": [
+    {
+      "label": "Java 8",
+      "ref": "ghcr.io/pelican-eggs/yolks:java_8"
+    },
+    {
+      "label": "Java 11",
+      "ref": "ghcr.io/pelican-eggs/yolks:java_11"
+    },
+    {
+      "label": "Java 16",
+      "ref": "ghcr.io/pelican-eggs/yolks:java_16"
+    },
+    {
+      "label": "Java 17",
+      "ref": "ghcr.io/pelican-eggs/yolks:java_17"
+    },
+    {
+      "label": "Java 21",
+      "ref": "ghcr.io/pelican-eggs/yolks:java_21"
+    },
+    {
+      "label": "Java 25",
+      "ref": "ghcr.io/pelican-eggs/yolks:java_25"
+    }
+  ],
+  "startup": [
+    {
+      "label": "Default",
+      "argv": [
+        "java",
+        "-Xms128M",
+        "-Xmx{{server.heap_mib}}M",
+        "-XX:+UseG1GC",
+        "-XX:G1HeapRegionSize=4M",
+        "-XX:+UnlockExperimentalVMOptions",
+        "-XX:+ParallelRefProcEnabled",
+        "-XX:+AlwaysPreTouch",
+        "-XX:MaxInlineLevel=15",
+        "-jar",
+        "{{var.SERVER_JARFILE}}"
+      ]
+    }
+  ],
+  "default_port": 25565,
+  "stop": {
+    "kind": "command",
+    "signal": null,
+    "command": "end"
+  },
+  "stop_timeout_seconds": 30,
+  "startup_timeout_seconds": 300,
+  "started": {
+    "substrings": [
+      "Done ("
+    ],
+    "regexes": [],
+    "strip_ansi": false
+  },
+  "config_files": [
+    {
+      "path": "velocity.toml",
+      "parser": "file",
+      "create": true,
+      "edits": [
+        {
+          "key": "bind = ",
+          "value": "bind = \"0.0.0.0:{{server.container_port}}\"",
+          "type": "auto",
+          "when_current_equals": null
+        }
+      ]
+    }
+  ],
+  "install": {
+    "image": "ghcr.io/pelican-eggs/installers:alpine",
+    "shell": "ash",
+    "script": "#!/bin/ash\n# Velocity Proxy Installation Script\n#\n# Server Files: /mnt/server\nPROJECT=velocity\n\nif [[ -z ${VELOCITY_VERSION} ]] || [[ ${VELOCITY_VERSION} == \"latest\" ]]; then\n    VELOCITY_VERSION=\"latest\"\nfi\n\nif [[ -n \"${DOWNLOAD_LINK}\" ]]; then\n    echo -e \"Using supplied download url: ${DOWNLOAD_LINK}\"\n    DOWNLOAD_URL=$(eval echo $(echo ${DL_PATH} | sed -e 's/{{/${/g' -e 's/}}/}/g'))\nelse\n    VER_EXISTS=$(curl -s https://api.papermc.io/v2/projects/${PROJECT} | jq -r --arg VERSION $VELOCITY_VERSION '.versions[] | contains($VERSION)' | grep true)\n    LATEST_VERSION=$(curl -s https://api.papermc.io/v2/projects/${PROJECT} | jq -r '.versions' | jq -r '.[-1]')\n\nif [[ \"${VER_EXISTS}\" == \"true\" ]]; then\n    echo -e \"Version is valid. Using version ${VELOCITY_VERSION}\"\nelse\n    echo -e \"Using the latest ${PROJECT} version\"\n    VELOCITY_VERSION=${LATEST_VERSION}\nfi\n\nBUILD_EXISTS=$(curl -s https://api.papermc.io/v2/projects/${PROJECT}/versions/${VELOCITY_VERSION} | jq -r --arg BUILD ${BUILD_NUMBER} '.builds[] | tostring | contains($BUILD)' | grep true)\nLATEST_BUILD=$(curl -s https://api.papermc.io/v2/projects/${PROJECT}/versions/${VELOCITY_VERSION} | jq -r '.builds' | jq -r '.[-1]')\n\nif [[ \"${BUILD_EXISTS}\" == \"true\" ]]; then\n    echo -e \"Build is valid for version ${VELOCITY_VERSION}. Using build ${BUILD_NUMBER}\"\nelse\n    echo -e \"Using the latest ${PROJECT} build for version ${VELOCITY_VERSION}\"\n    BUILD_NUMBER=${LATEST_BUILD}\nfi\n\nJAR_NAME=${PROJECT}-${VELOCITY_VERSION}-${BUILD_NUMBER}.jar\necho \"Version being downloaded\"\necho -e \"Velocity Version: ${VELOCITY_VERSION}\"\necho -e \"Build: ${BUILD_NUMBER}\"\necho -e \"JAR Name of Build: ${JAR_NAME}\"\nDOWNLOAD_URL=https://api.papermc.io/v2/projects/${PROJECT}/versions/${VELOCITY_VERSION}/builds/${BUILD_NUMBER}/downloads/${JAR_NAME}\n\nfi\ncd /mnt/server\necho -e \"Running curl -o ${SERVER_JARFILE} ${DOWNLOAD_URL}\"\n\nif [[ -f ${SERVER_JARFILE} ]]; then\nmv ${SERVER_JARFILE} ${SERVER_JARFILE}.old\nfi\n\ncurl -o ${SERVER_JARFILE} ${DOWNLOAD_URL}\n\nif [[ -f velocity.toml ]]; then\n    echo -e \"velocity config file exists\"\nelse\n    echo -e \"downloading velocity config file.\"\n    curl https://raw.githubusercontent.com/parkervcp/eggs/master/game_eggs/minecraft/proxy/java/velocity/velocity.toml -o velocity.toml\nfi\n\nif [[ -f forwarding.secret ]]; then\n    echo -e \"velocity forwarding secret file already exists\"\nelse\n    echo -e \"creating forwarding secret file\"\n    touch forwarding.secret\n    date +%s | sha256sum | base64 | head -c 12 > forwarding.secret\nfi\n\necho -e \"install complete\"",
+    "timeout_seconds": 1800
+  },
+  "variables": [
+    {
+      "env_name": "VELOCITY_VERSION",
+      "name": "Velocity Version",
+      "description": "The Velocity Proxy version to download.\r\n\r\nSet to 'latest ' the download the last stable build.",
+      "default": "latest",
+      "user_access": "read",
+      "rules": {
+        "type": "string",
+        "required": true,
+        "min_length": null,
+        "max_length": 20,
+        "patterns": [],
+        "minimum": null,
+        "maximum": null,
+        "true_value": null,
+        "false_value": null,
+        "values": []
+      }
+    },
+    {
+      "env_name": "SERVER_JARFILE",
+      "name": "Server Jar File",
+      "description": "Server Jarfile, by default this is set to 'velocity.jar'.\r\nSet it to otherwise if you wish to have a different jarfile name.",
+      "default": "velocity.jar",
+      "user_access": "read",
+      "rules": {
+        "type": "string",
+        "required": true,
+        "min_length": null,
+        "max_length": 32,
+        "patterns": [
+          "^([\\w\\d._-]+)(\\.jar)$"
+        ],
+        "minimum": null,
+        "maximum": null,
+        "true_value": null,
+        "false_value": null,
+        "values": []
+      }
+    },
+    {
+      "env_name": "DL_PATH",
+      "name": "Download Path",
+      "description": "A URL to use to download a server.jar rather than the ones in the install script. This is not user viewable.",
+      "default": "",
+      "user_access": "hidden",
+      "rules": {
+        "type": "string",
+        "required": false,
+        "min_length": null,
+        "max_length": null,
+        "patterns": [],
+        "minimum": null,
+        "maximum": null,
+        "true_value": null,
+        "false_value": null,
+        "values": []
+      }
+    },
+    {
+      "env_name": "BUILD_NUMBER",
+      "name": "Build Number",
+      "description": "The build number for the velocity release.\r\n\r\nLeave at latest to always get the latest version. Invalid versions will default to latest.",
+      "default": "latest",
+      "user_access": "write",
+      "rules": {
+        "type": "string",
+        "required": true,
+        "min_length": null,
+        "max_length": 20,
+        "patterns": [],
+        "minimum": null,
+        "maximum": null,
+        "true_value": null,
+        "false_value": null,
+        "values": []
+      }
+    }
+  ],
+  "file_denylist": []
+}

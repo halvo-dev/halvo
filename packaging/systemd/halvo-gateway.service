@@ -1,0 +1,55 @@
+# Root gateway helper of the panel (SPEC-0012 D55). It reads the requests in
+# /var/lib/halvo/gateway-spool/requests/ through a directory fd (directory and
+# files owned by halvo, no symlinks, bounded) and accepts only start,
+# restart and reload of exactly halvo-backup-gateway@bkt_<id>.service and
+# halvo-backup-gateway-proxy@bkt_<id>.service for gateway targets the panel
+# database knows. Before an upstream of a gateway_disk target starts, it
+# writes /run/systemd/system/halvo-backup-gateway@<id>.service.d/ with
+# ReadWritePaths= for the target's canonical root, after the panel's root
+# checks. Invalid requests are logged and dropped. It reads only the runtime
+# database URL credential, never halvo.env.
+[Unit]
+Description=Halvo backup gateway helper
+After=postgresql.service
+# The panel queues several requests per sync and target; the default start
+# limit (5 starts in 10 s) would fail the helper and halvo-gateway.path.
+# Each run empties the spool, so the path unit's trigger limit still bounds
+# a spool that cannot be emptied.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/bin/halvo backup-gateway-helper
+LoadCredential=database-url:/etc/halvo/credentials/database-url
+UMask=0022
+# The results the panel and the proxies wait for: /run/halvo-gateway/results
+# (root 0755, kept between runs; the helper expires them).
+RuntimeDirectory=halvo-gateway
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+# Removing the panel's requests needs DAC_OVERRIDE (the spool is halvo's);
+# PID 1 grants daemon-reload and unit operations to a caller with
+# CAP_SYS_ADMIN (there is no polkit, D55); CAP_CHOWN hands a gateway_disk
+# root the helper just created to the panel user (D57).
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN CAP_CHOWN
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=/run/systemd/system /var/lib/halvo/gateway-spool -/srv/halvo-backups /var/lib/halvo/backup-targets
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+TimeoutStartSec=5min

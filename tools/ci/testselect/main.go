@@ -1,0 +1,400 @@
+// testselect plans affected CI tests and keeps external-state tests uncached.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+func command(name string, args ...string) (*exec.Cmd, error) {
+	var cmd *exec.Cmd
+	switch name {
+	case "go":
+		cmd = exec.CommandContext(context.Background(), "go")
+	case "git":
+		cmd = exec.CommandContext(context.Background(), "git")
+	case "node":
+		cmd = exec.CommandContext(context.Background(), "node")
+	default:
+		return nil, fmt.Errorf("unsupported CI executable: %s", name)
+	}
+	// Each executable is fixed above. Arguments are separate argv entries,
+	// never shell text, including Git filenames and test-name patterns.
+	cmd.Args = append(cmd.Args, args...)
+	return cmd, nil
+}
+
+func output(name string, args ...string) ([]byte, error) {
+	c, err := command(name, args...)
+	if err != nil {
+		return nil, err
+	}
+	c.Stderr = os.Stderr
+	return c.Output()
+}
+
+func execute(args []string) error {
+	fmt.Printf("+ %s\n", strings.Join(args, " "))
+	c, err := command(args[0], args[1:]...)
+	if err != nil {
+		return err
+	}
+	c.Stdout, c.Stderr, c.Stdin = os.Stdout, os.Stderr, os.Stdin
+	return c.Run()
+}
+
+func changes(base string, force bool) ([]string, bool, error) {
+	if force || os.Getenv("HALVO_CI_FULL") == "1" || os.Getenv("HALVO_EVIDENCE_BLOCKING") == "true" || os.Getenv("GITHUB_REF_TYPE") == "tag" || strings.HasPrefix(os.Getenv("GITHUB_REF"), "refs/tags/") {
+		return nil, true, nil
+	}
+	if base == "" {
+		if os.Getenv("GITHUB_EVENT_NAME") != "pull_request" {
+			return nil, true, nil
+		}
+		file := os.Getenv("GITHUB_EVENT_PATH")
+		root, err := os.OpenRoot(filepath.Dir(file))
+		if err != nil {
+			return nil, false, err
+		}
+		defer func() { _ = root.Close() }()
+		data, err := root.ReadFile(filepath.Base(file))
+		if err != nil {
+			return nil, false, err
+		}
+		var event struct {
+			PullRequest struct {
+				Draft *bool
+				Base  struct{ SHA string }
+			} `json:"pull_request"`
+		}
+		if err := json.Unmarshal(data, &event); err != nil {
+			return nil, false, err
+		}
+		if event.PullRequest.Draft == nil {
+			return nil, false, errors.New("missing PR draft flag")
+		}
+		if !*event.PullRequest.Draft {
+			return nil, true, nil
+		}
+		base = event.PullRequest.Base.SHA
+		if len(base) != 40 && len(base) != 64 {
+			return nil, false, errors.New("invalid PR base SHA")
+		}
+		for _, c := range base {
+			if !strings.ContainsRune("0123456789abcdef", c) {
+				return nil, false, errors.New("invalid PR base SHA")
+			}
+		}
+	}
+	data, err := output("git", "diff", "--no-renames", "--name-only", "-z", base+"...HEAD", "--")
+	if err != nil {
+		return nil, false, err
+	}
+	return strings.Split(strings.TrimSuffix(string(data), "\x00"), "\x00"), false, nil
+}
+
+func listPackages(tags string, patterns []string) ([]Package, error) {
+	args := []string{"list", "-deps", "-test", "-json"}
+	if tags != "" {
+		args = append(args, "-tags", tags)
+	}
+	args = append(args, patterns...)
+	data, err := output("go", args...)
+	if err != nil {
+		return nil, err
+	}
+	return decodePackages(bytes.NewReader(data))
+}
+
+func goTests(args []string, entries []quarantine) error {
+	fs := flag.NewFlagSet("go", flag.ContinueOnError)
+	base := fs.String("base", "", "explicit merge-base ref (local dry runs)")
+	full := fs.Bool("full", false, "select every package")
+	dry := fs.Bool("dry-run", false, "list selected packages and cache policy")
+	tags := fs.String("tags", "", "Go build tags (always external-state tests)")
+	run := fs.String("run", "", "Go test name filter")
+	timeout := fs.Duration("timeout", 0, "package timeout (default 30m; root suites 25m; other tagged suites 10m)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *timeout < 0 {
+		return errors.New("test timeout must be positive")
+	}
+	if *timeout == 0 {
+		*timeout = defaultTestTimeout(*tags)
+	}
+	patterns := fs.Args()
+	if len(patterns) == 0 {
+		patterns = []string{"./..."}
+	}
+	changed, all, err := changes(*base, *full)
+	if err != nil {
+		return err
+	}
+	packages, err := listPackages(*tags, []string{"./..."})
+	if err != nil {
+		return err
+	}
+	root, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	selected := selectPackages(root, packages, changed, all)
+	requested, err := listPackages(*tags, patterns)
+	if err != nil {
+		return err
+	}
+	wanted := map[string]bool{}
+	for _, p := range requested {
+		if !p.DepOnly && p.ForTest == "" {
+			wanted[p.ImportPath] = true
+		}
+	}
+	type group struct {
+		external bool
+		skip     string
+	}
+	groups := map[group][]string{}
+	for _, p := range selected {
+		if wanted[p.ImportPath] && len(p.TestGoFiles)+len(p.XTestGoFiles) > 0 {
+			ext := externalState(p, packages, *tags)
+			var quarantined []quarantine
+			for _, e := range entries {
+				if e.Kind == "go" && filepath.Join(root, filepath.Dir(e.File)) == p.Dir {
+					quarantined = append(quarantined, e)
+				}
+			}
+			key := group{ext, skipPattern(quarantined, "go")}
+			groups[key] = append(groups[key], p.ImportPath)
+		}
+	}
+	keys := make([]group, 0, len(groups))
+	for key := range groups {
+		keys = append(keys, key)
+	}
+	slices.SortFunc(keys, func(a, b group) int {
+		if a.external != b.external {
+			if a.external {
+				return 1
+			}
+			return -1
+		}
+		return strings.Compare(a.skip, b.skip)
+	})
+	for i, key := range keys {
+		pkgs := groups[key]
+		policy := "cached"
+		if key.external {
+			policy = "external"
+		} else if all {
+			policy = "uncached"
+		}
+		if *dry {
+			for _, p := range pkgs {
+				fmt.Printf("%s\t%s\n", policy, p)
+			}
+			continue
+		}
+		argv := goTestCommand(fmt.Sprintf("go-%s-%d", policy, i), key.external, all, *tags, *run, key.skip, *timeout, pkgs)
+		if err := execute(argv); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func defaultTestTimeout(tags string) time.Duration {
+	// The timeout covers the whole package, not each test. The root Docker
+	// package had nearly spent ten minutes before TestRootPortPublishing began
+	// (TASK-0418). Root CI jobs allow at least 40m: 10m for setup/build,
+	// this 25m package alarm, then 5m for diagnostics and result upload.
+	for _, tag := range strings.FieldsFunc(tags, func(r rune) bool { return r == ',' || r == ' ' }) {
+		if tag == "halvo_root" {
+			return 25 * time.Minute
+		}
+	}
+	if tags != "" {
+		return 10 * time.Minute
+	}
+	return 30 * time.Minute
+}
+
+func goTestCommand(name string, external, full bool, tags, run, skip string, timeout time.Duration, packages []string) []string {
+	argv := []string{"go", "run", "./tools/accheck", "run", "-name", name, "-format", "gotest", "--", "go", "test"}
+	argv = append(argv, testFlags(external, full, tags, run, skip, timeout)...)
+	return append(argv, packages...)
+}
+
+func testFlags(external, full bool, tags, run, skip string, timeout time.Duration) []string {
+	args := []string{"-timeout", timeout.String()}
+	if tags == "" {
+		args = append(args, "-race")
+	} else {
+		args = append(args, "-tags", tags)
+	}
+	// Evidence must execute tests instead of trusting results in the persistent,
+	// job-writable GOCACHE. Compiled packages may still use the build cache.
+	if external || full || tags != "" {
+		args = append(args, "-count=1")
+	}
+	if external {
+		args = append(args, "-shuffle=on")
+	}
+	if skip != "a^" {
+		args = append(args, "-skip", skip)
+	}
+	if run != "" {
+		args = append(args, "-run", run)
+	}
+	return args
+}
+
+func harness(args []string, entries []quarantine) error {
+	return execute(harnessCommand(args, entries))
+}
+
+func harnessCommand(args []string, entries []quarantine) []string {
+	argv := []string{"go", "run", "./tools/accheck", "run", "-name", "harness", "-format", "node-tap", "--", "node", "--test", "--test-skip-pattern", skipPattern(entries, "node")}
+	if len(args) == 0 {
+		args = []string{"test/e2e/harness/*.test.ts"}
+	}
+	return append(argv, args...)
+}
+
+func playwright(args []string) error {
+	fs := flag.NewFlagSet("playwright", flag.ContinueOnError)
+	base := fs.String("base", "", "merge-base ref")
+	dry := fs.Bool("dry-run", false, "list specs")
+	full := fs.Bool("full", false, "all specs")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	changed, all, err := changes(*base, *full)
+	if err != nil {
+		return err
+	}
+	specs := playwrightSpecs(changed, all)
+	if *dry {
+		if specs == nil {
+			fmt.Println("all")
+		} else {
+			fmt.Println(strings.Join(specs, "\n"))
+		}
+		return nil
+	}
+	return execute(playwrightCommand(specs))
+}
+
+func playwrightCommand(specs []string) []string {
+	argv := []string{"go", "run", "./tools/accheck", "run", "-name", "e2e", "-format", "playwright", "-reporter", "./harness/reporter.ts", "--", "pnpm", "--dir", "test/e2e", "test"}
+	return append(argv, playwrightFilters(specs)...)
+}
+
+func playwrightFilters(specs []string) []string {
+	var filters []string
+	for _, spec := range specs {
+		filters = append(filters, "(^|/)"+regexp.QuoteMeta(spec)+"$")
+	}
+	return filters
+}
+
+func runQuarantine(entries []quarantine) error {
+	var failures []error
+	var report strings.Builder
+	report.WriteString("## Quarantined tests (one attempt, non-blocking)\n\n")
+	for _, e := range entries {
+		argv := []string{"go", "test", "-race", "-count=1", "-timeout", "30m", "-run", "^" + e.Test + "$", "./" + filepath.ToSlash(filepath.Dir(e.File))}
+		if e.Kind == "node" {
+			argv = []string{"node", "--test", "--test-name-pattern", "^" + e.Test + "$", e.File}
+		}
+		err := executeQuarantine(argv)
+		state := "PASS"
+		if err != nil {
+			state = "FAIL"
+			failures = append(failures, err)
+		}
+		fmt.Fprintf(&report, "- %s `%s`: %s (%s, %s).\n", state, e.Test, e.Reason, e.Owner, e.Date)
+	}
+	fmt.Print(report.String())
+	if file := os.Getenv("GITHUB_STEP_SUMMARY"); file != "" {
+		root, err := os.OpenRoot(filepath.Dir(file))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = root.Close() }()
+		f, err := root.OpenFile(filepath.Base(file), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		_, err = f.WriteString(report.String())
+		closeErr := f.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+	}
+	return errors.Join(failures...)
+}
+
+func executeQuarantine(args []string) error {
+	fmt.Printf("+ %s\n", strings.Join(args, " "))
+	c, err := command(args[0], args[1:]...)
+	if err != nil {
+		return err
+	}
+	var out bytes.Buffer
+	c.Stdout, c.Stderr, c.Stdin = io.MultiWriter(os.Stdout, &out), os.Stderr, os.Stdin
+	err = c.Run()
+	if strings.Contains(out.String(), "[no tests to run]") || strings.Contains(out.String(), "warning: no tests to run") {
+		return errors.Join(err, errors.New("quarantined test did not run"))
+	}
+	return err
+}
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: testselect go|harness|playwright|quarantine|check")
+	}
+	if args[0] == "wiring" {
+		return emitWiringPlan()
+	}
+	entries, err := loadQuarantine()
+	if err != nil {
+		return err
+	}
+	switch args[0] {
+	case "go":
+		return goTests(args[1:], entries)
+	case "harness":
+		return harness(args[1:], entries)
+	case "playwright":
+		return playwright(args[1:])
+	case "quarantine":
+		return runQuarantine(entries)
+	case "check":
+		fmt.Printf("quarantine checked: %d entries\n", len(entries))
+		return nil
+	}
+	return fmt.Errorf("unknown command %q (want %s)", args[0], strings.Join(slices.Clone([]string{"go", "harness", "playwright", "quarantine", "check"}), ", "))
+}

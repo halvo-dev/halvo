@@ -1,0 +1,9 @@
+permissions:
+  - key: server.console.read
+    group: console
+    description_en: Read the server console.
+    description_de: Serverkonsole lesen.
+  - key: server.files.update
+    group: files
+    description_en: Change your files.
+    description_de: Ihre Dateien ändern.

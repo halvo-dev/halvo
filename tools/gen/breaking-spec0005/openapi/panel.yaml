@@ -1,0 +1,4227 @@
+# OpenAPI 3.1.0: panel client and application API with RFC 9457 problem responses.
+#
+# Every operation declares its permission (x-halvo-permission, or
+# x-halvo-permission-by-field), every error code it can return
+# (x-halvo-errors) and its security requirement explicitly. tools/gen
+# rejects an operation that does not (SPEC-0001 § Contract delta, S-01).
+openapi: 3.1.0
+info:
+  title: Halvo Panel API
+  version: 0.1.0
+paths:
+  /api/client/health:
+    get:
+      operationId: getHealth
+      tags: [client]
+      security: []
+      summary: Read panel health and version
+      x-halvo-permission: none
+      x-halvo-errors: [internal, rate_limited]
+      responses:
+        '200':
+          description: The panel is healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        default:
+          description: The request failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/client/auth/login:
+    post:
+      operationId: login
+      tags: [client]
+      security: []
+      summary: Log in with a username or email and a password
+      x-halvo-permission: none
+      x-halvo-errors: [bad_request, cross_origin_rejected, internal, invalid_credentials, rate_limited, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: >-
+            Logged in. The response sets the __Host-halvo_session cookie
+            (HttpOnly, Secure, SameSite=Lax, Path=/, no Domain). Set-Cookie is
+            deliberately not a generated header: the panel writes it from its
+            own response type, so the token stays a secret.Secret (S-13).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/auth/logout:
+    post:
+      operationId: logout
+      tags: [client]
+      security:
+        - session: []
+      summary: End the current session
+      x-halvo-permission: none
+      x-halvo-errors: [bad_request, cross_origin_rejected, internal, rate_limited, unauthorized]
+      responses:
+        '204':
+          description: Logged out; the response clears the __Host-halvo_session cookie (see login).
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/auth/session:
+    get:
+      operationId: getSession
+      tags: [client]
+      security:
+        - session: []
+      summary: Read the current session
+      x-halvo-permission: none
+      x-halvo-errors: [internal, rate_limited, unauthorized]
+      responses:
+        '200':
+          description: The current session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/account/password:
+    post:
+      operationId: changePassword
+      tags: [client]
+      security:
+        - session: []
+      summary: Change the own password
+      description: >-
+        Verifies current_password, sets new_password (SPEC-0001 password
+        rules), increments the user's auth_version, ends every session of the
+        user and revokes every file, SFTP and console credential (SPEC-0003 §
+        Behavior 6, S-03). Wrong current_password counts as a failed login
+        (S-09). On success the response sets a new __Host-halvo_session cookie
+        from the panel's own response type (as login).
+      x-halvo-permission: none
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, internal, invalid_credentials, not_implemented, rate_limited, unauthorized, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+      responses:
+        '204':
+          description: Password changed; the response sets the new __Host-halvo_session cookie (see login).
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes:
+    get:
+      operationId: listNodes
+      tags: [application]
+      security:
+        - session: []
+      summary: List nodes
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [forbidden, internal, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of nodes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createNode
+      tags: [application]
+      security:
+        - session: []
+      summary: Create a node and its first enrollment token
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, forbidden, internal, rate_limited, unauthorized, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeCreateRequest'
+      responses:
+        '201':
+          description: The node was created; the enrollment token is shown only here.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeCreated'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}:
+    get:
+      operationId: getNode
+      tags: [application]
+      security:
+        - session: []
+      summary: Read a node
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      responses:
+        '200':
+          description: The node.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Node'
+        default:
+          $ref: '#/components/responses/Problem'
+    patch:
+      operationId: updateNodeSettings
+      tags: [application]
+      security:
+        - session: []
+      summary: Update node settings
+      description: Body limit 64 KiB.
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: ["bad_request", "cpu_cores_unavailable", "cross_origin_rejected", "forbidden", "internal", "not_found", "not_implemented", "rate_limited", "unauthorized", "validation_failed"]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeSettingsUpdate'
+      responses:
+        '200':
+          description: The node settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Node'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/enrollment-token:
+    post:
+      operationId: createEnrollmentToken
+      tags: [application]
+      security:
+        - session: []
+      summary: Invalidate unused enrollment tokens and issue a new one
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      responses:
+        '201':
+          description: A new enrollment token; it is shown only here.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Enrollment'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers:
+    post:
+      operationId: createServer
+      tags: [application]
+      security:
+        - session: []
+      summary: Create a server
+      x-halvo-permission: admin.servers.create
+      x-halvo-errors: [allocation_in_use, allocation_unavailable, auto_allocation_unavailable, bad_request, conflict, cross_origin_rejected, forbidden, idempotency_key_reused, internal, cpu_cores_unavailable, node_capacity_exceeded, disk_allocation_exceeded, node_full, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerCreateRequest'
+      responses:
+        '201':
+          description: The server was created; provisioning is pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Server'
+        default:
+          $ref: '#/components/responses/Problem'
+    get:
+      operationId: listAdminServers
+      tags: [application]
+      security:
+        - session: []
+      summary: List and search every server
+      description: >-
+        Search on name, ID prefix, external ID and ip:port; at most 100 per
+        page; tombstones (deletion state forced) are excluded (D22).
+      x-halvo-permission: admin.servers.read
+      x-halvo-errors: [forbidden, internal, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminServerQuery'
+        - $ref: '#/components/parameters/AdminServerNodeFilter'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of servers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminServerList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers/{server_id}:
+    get:
+      operationId: getAdminServer
+      tags: [application]
+      security:
+        - session: []
+      summary: Read any server with its variables and install status
+      description: Hidden variable values appear only here (SPEC-0002 D41).
+      x-halvo-permission: admin.servers.read
+      x-halvo-errors: [feature_unavailable, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: The server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminServer'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteServer
+      tags: [application]
+      security:
+        - session: []
+      summary: Delete a server
+      description: >-
+        Normal: deletion state pending, revocation and a DeleteServer command
+        in one transaction; the server disappears from the client API at once
+        and its allocations stay assigned until the daemon confirms (D32).
+        force=true releases desired allocation holders and subusers at once and
+        keeps a tombstone until the daemon confirms; DELETE again retries a
+        failed deletion.
+      x-halvo-permission: admin.servers.delete
+      x-halvo-errors: [conflict, cross_origin_rejected, forbidden, idempotency_key_reused, internal, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/DeleteForce'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: The DeleteServer command was queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandQueued'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers/{server_id}/resources:
+    patch:
+      operationId: updateServerResources
+      tags: [application]
+      security:
+        - session: []
+      summary: Update server resources
+      description: Body limit 64 KiB.
+      x-halvo-permission: admin.servers.resources
+      x-halvo-errors: [bad_request, conflict, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, internal, node_capacity_exceeded, node_offline, not_found, not_implemented, rate_limited, server_busy, server_deleting, server_not_ready, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerResourcesUpdate'
+      responses:
+        '202':
+          description: The resource update was queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceUpdateAccepted'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers/{server_id}/reinstall:
+    post:
+      operationId: reinstallServer
+      tags: [application]
+      security:
+        - session: []
+      summary: Run the egg's install script again
+      description: Stops a running server first; files are not wiped (SPEC-0002 D11).
+      x-halvo-permission: admin.servers.reinstall
+      x-halvo-errors: [bad_request, cross_origin_rejected, feature_unavailable, forbidden, internal, node_offline, not_found, rate_limited, server_deleting, server_installing, server_not_ready, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '202':
+          description: The install command was queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandQueued'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/eggs:
+    get:
+      operationId: listEggs
+      tags: [application]
+      security:
+        - session: []
+      summary: List eggs (summaries, ordered by ID)
+      x-halvo-permission: admin.eggs.read
+      x-halvo-errors: [feature_unavailable, forbidden, internal, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of egg summaries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggSummaryList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createEgg
+      tags: [application]
+      security:
+        - session: []
+      summary: Create an egg from a definition
+      description: Request body at most 1 MiB.
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [bad_request, cross_origin_rejected, feature_unavailable, forbidden, internal, rate_limited, unauthorized, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EggCreateRequest'
+      responses:
+        '201':
+          description: The egg was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggRecord'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/eggs/{egg_id}:
+    get:
+      operationId: getEgg
+      tags: [application]
+      security:
+        - session: []
+      summary: Read an egg with its definition
+      x-halvo-permission: admin.eggs.read
+      x-halvo-errors: [feature_unavailable, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      responses:
+        '200':
+          description: The egg.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggRecord'
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      operationId: updateEgg
+      tags: [application]
+      security:
+        - session: []
+      summary: Replace an egg's definition
+      description: >-
+        expected_version must equal the current version. The change applies to
+        every server of the egg (SPEC-0002 D17). Request body at most 1 MiB.
+        409 server_busy: a server of this egg has a pending or uncertain
+        resource update (SPEC-0004 D88).
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, egg_update_incompatible, feature_unavailable, forbidden, internal, not_found, rate_limited, server_busy, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EggUpdateRequest'
+      responses:
+        '200':
+          description: The updated egg.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggRecord'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteEgg
+      tags: [application]
+      security:
+        - session: []
+      summary: Delete an egg that no server uses
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [bad_request, cross_origin_rejected, egg_in_use, feature_unavailable, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      responses:
+        '204':
+          description: The egg was deleted.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/eggs/{egg_id}/refresh:
+    post:
+      operationId: refreshEgg
+      tags: [application]
+      security:
+        - session: []
+      summary: Fetch the egg's update_url again and return a new import preview
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, egg_fetch_failed, egg_source_invalid, feature_unavailable, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      responses:
+        '201':
+          description: A new import preview whose match is this egg.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggImportPreview'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/egg-imports:
+    post:
+      operationId: createEggImport
+      tags: [application]
+      security:
+        - session: []
+      summary: Import a Pterodactyl, Pelican or Halvo egg into a preview
+      description: Request body at most 2 MiB; nothing is saved before confirm (SPEC-0002 D6).
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [bad_request, cross_origin_rejected, egg_fetch_failed, egg_source_invalid, feature_unavailable, forbidden, internal, rate_limited, unauthorized, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EggImportRequest'
+      responses:
+        '201':
+          description: The stored import preview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggImportPreview'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/egg-imports/{import_id}:
+    get:
+      operationId: getEggImport
+      tags: [application]
+      security:
+        - session: []
+      summary: Read an open import preview of the caller
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [feature_unavailable, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggImportID'
+      responses:
+        '200':
+          description: The import preview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggImportPreview'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/egg-imports/{import_id}/confirm:
+    post:
+      operationId: confirmEggImport
+      tags: [application]
+      security:
+        - session: []
+      summary: Save an import preview as a new or updated egg
+      description: >-
+        Request body at most 1 MiB, as an egg update, because it may carry an
+        edited definition. 409 server_busy: a server of the target egg has a
+        pending or uncertain resource update (SPEC-0004 D88).
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, egg_import_invalid, egg_update_incompatible, feature_unavailable, forbidden, internal, not_found, rate_limited, server_busy, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggImportID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EggImportConfirmRequest'
+      responses:
+        '200':
+          description: An existing egg was updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggRecord'
+        '201':
+          description: A new egg was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggRecord'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers:
+    get:
+      operationId: listServers
+      tags: [client]
+      security:
+        - session: []
+      summary: List the servers the caller owns
+      description: Each item requires server.details.read on that server.
+      x-halvo-permission: server.details.read
+      x-halvo-errors: [internal, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of servers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}:
+    get:
+      operationId: getServer
+      tags: [client]
+      security:
+        - session: []
+      summary: Read a server
+      x-halvo-permission: server.details.read
+      x-halvo-errors: [internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: The server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Server'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/power:
+    post:
+      operationId: powerServer
+      tags: [client]
+      security:
+        - session: []
+      summary: Start, stop, restart or kill a server
+      description: >-
+        restart needs server.power.restart and queues RestartServer; kill needs
+        server.power.stop and queues KillServer (SPEC-0005 D31).
+      x-halvo-permission-by-field:
+        field: action
+        values:
+          start: server.power.start
+          stop: server.power.stop
+          restart: server.power.restart
+          kill: server.power.stop
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, node_offline, not_found, rate_limited, server_busy, server_installing, server_not_ready, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PowerRequest'
+      responses:
+        '202':
+          description: The power command was queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PowerAccepted'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/console-token:
+    post:
+      operationId: createConsoleToken
+      tags: [client]
+      security:
+        - session: []
+      summary: Issue a data-path token for the server console
+      description: >-
+        Requires server.console.read on the server. A caller who can see the
+        server but lacks server.console.read gets 404 not_found, the same as
+        for a server they cannot see; this operation never returns 403.
+      x-halvo-permission: server.console.read
+      x-halvo-errors: [bad_request, cross_origin_rejected, internal, node_offline, not_found, rate_limited, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: A console token and the WebSocket URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleToken'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/files-token:
+    post:
+      operationId: createFilesToken
+      tags: [client]
+      security:
+        - session: []
+      summary: Issue a data-path token for the daemon File API
+      description: >-
+        Requires server.files.read on the server; access write additionally
+        requires one of server.files.create, server.files.update,
+        server.files.delete or server.files.archive (handler rule, SPEC-0003
+        D18). Without server.details.read the answer is 404; with it but
+        without the needed permission 403. The token's scope is files.read or
+        files.write and its perms are the held file permissions allowed for
+        that scope (D25).
+      x-halvo-permission: server.files.read
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, node_offline, not_found, not_implemented, rate_limited, server_not_ready, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FilesTokenRequest'
+      responses:
+        '200':
+          description: A files token and the File API base URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilesToken'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/sftp:
+    get:
+      operationId: getSftpDetails
+      tags: [client]
+      security:
+        - session: []
+      summary: Read the SFTP connection details of a server
+      description: >-
+        Requires server.files.sftp (404 without server.details.read, 403
+        without server.files.sftp). enabled is false when the node reports no
+        SFTP listener (SPEC-0003 D37).
+      x-halvo-permission: server.files.sftp
+      x-halvo-errors: [forbidden, internal, not_found, not_implemented, rate_limited, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: The SFTP connection details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SftpDetails'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/allocations:
+    get:
+      operationId: listNodeAllocations
+      tags: [application]
+      security:
+        - session: []
+      summary: List a node's allocations
+      description: >-
+        Ordered by (ip, port), at most 500 per page; held_by_server_id is the
+        running holder (D44).
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [forbidden, internal, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+        - $ref: '#/components/parameters/AllocationIP'
+        - $ref: '#/components/parameters/AllocationPort'
+        - $ref: '#/components/parameters/AllocationAssigned'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/AllocationPageLimit'
+      responses:
+        '200':
+          description: One page of allocations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createNodeAllocations
+      tags: [application]
+      security:
+        - session: []
+      summary: Create allocations from an address, CIDR or hostname and port entries
+      description: >-
+        Addresses per D2, ports 1024–65535 per D3 (at most 64 entries, 1 000
+        ports per range, 10 000 allocations); the daemon API and SFTP ports are
+        refused (422 /ports/<i>); wildcard exclusivity per D4 (409
+        allocation_conflict); existing pairs are skipped and counted. Body
+        limit 64 KiB.
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [allocation_conflict, bad_request, cross_origin_rejected, forbidden, idempotency_key_reused, internal, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AllocationCreateRequest'
+      responses:
+        '201':
+          description: The allocations were created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationCreateResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/allocations/{allocation_id}:
+    patch:
+      operationId: updateNodeAllocation
+      tags: [application]
+      security:
+        - session: []
+      summary: Change an allocation's alias
+      description: >-
+        Body limit 64 KiB.
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+        - $ref: '#/components/parameters/AllocationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AllocationUpdateRequest'
+      responses:
+        '200':
+          description: The allocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Allocation'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteNodeAllocation
+      tags: [application]
+      security:
+        - session: []
+      summary: Delete a free allocation
+      description: >-
+        An allocation with a desired or running holder answers 409
+        allocation_in_use (D44).
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [allocation_in_use, cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+        - $ref: '#/components/parameters/AllocationID'
+      responses:
+        '204':
+          description: The allocation was deleted.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/allocations/delete:
+    post:
+      operationId: bulkDeleteNodeAllocations
+      tags: [application]
+      security:
+        - session: []
+      summary: Delete allocations by ID or by address, all or nothing
+      description: >-
+        Any allocation of the set with a desired or running holder answers 409
+        allocation_in_use with the first 20 IDs in the problem's conflicts
+        extension; nothing is deleted then. Body limit 64 KiB.
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [allocation_in_use, bad_request, cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AllocationBulkDeleteRequest'
+      responses:
+        '200':
+          description: The allocations were deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationBulkDeleteResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers/{server_id}/details:
+    patch:
+      operationId: updateServerDetails
+      tags: [application]
+      security:
+        - session: []
+      summary: Change a server's name, description, external ID and owner
+      description: >-
+        At least one field (422 /); external_id is unique (409 conflict
+        /external_id); an owner change removes the new owner's subuser row and
+        revokes every session of the server (D24, D19). Body limit 64 KiB.
+      x-halvo-permission: admin.servers.details
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, server_deleting, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerDetailsUpdate'
+      responses:
+        '200':
+          description: The changed details (narrow result, D53).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerDetailsResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers/{server_id}/allocations:
+    patch:
+      operationId: updateServerAllocations
+      tags: [application]
+      security:
+        - session: []
+      summary: Change a server's allocations, primary, limit and forced egress
+      description: >-
+        One request expresses the whole change (D9): removing the primary needs
+        a new primary_id unless every allocation is removed; force_outgoing_ip
+        needs a concrete, non-loopback primary (422 /force_outgoing_ip); a
+        stale expected_generation answers 409 conflict. Admin additions are not
+        bound by allocation_limit. Body limit 64 KiB.
+      x-halvo-permission: admin.servers.allocations
+      x-halvo-errors: [allocation_in_use, allocation_unavailable, bad_request, conflict, cross_origin_rejected, forbidden, internal, node_capacity_exceeded, not_found, not_implemented, rate_limited, server_busy, server_deleting, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerAllocationsUpdate'
+      responses:
+        '200':
+          description: The server's allocations (narrow result, D53).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerAllocationsResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers/{server_id}/startup:
+    patch:
+      operationId: updateAdminServerStartup
+      tags: [application]
+      security:
+        - session: []
+      summary: Change a server's egg, image, startup command and variables
+      description: >-
+        An egg change needs an offline server (409 server_must_be_offline);
+        every variable is editable; the result is validated like a create,
+        including the render check of D51; custom_image and image_label are
+        exclusive; reinstall true queues InstallServer in the same transaction;
+        a stale expected_generation answers 409 conflict (D26). Body limit 64
+        KiB.
+      x-halvo-permission: admin.servers.startup
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, forbidden, internal, node_offline, not_found, not_implemented, rate_limited, server_busy, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminStartupUpdate'
+      responses:
+        '200':
+          description: The changed startup (narrow result without variable values, D53).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartupUpdateResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers/{server_id}/suspension:
+    post:
+      operationId: setServerSuspension
+      tags: [application]
+      security:
+        - session: []
+      summary: Suspend or unsuspend a server
+      description: >-
+        Suspend: suspended_at, generation + 1, revocation of every session and
+        a StopServer command when the server is not offline, in one
+        transaction. Unsuspend: generation + 1, no automatic start;
+        install_state is never touched (D29, D30). Body limit 64 KiB.
+      x-halvo-permission: admin.servers.suspend
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, server_busy, server_deleting, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspensionRequest'
+      responses:
+        '200':
+          description: The suspension state (narrow result, D53).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuspensionResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers/{server_id}/install-state:
+    post:
+      operationId: setServerInstallState
+      tags: [application]
+      security:
+        - session: []
+      summary: Mark a server's install as succeeded or failed
+      description: >-
+        Only without an open install command (409 server_installing); installed
+        false stores the install error code install_state_overridden (D28).
+        Body limit 64 KiB.
+      x-halvo-permission: admin.servers.reinstall
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, server_deleting, server_installing, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallStateRequest'
+      responses:
+        '200':
+          description: The install state (narrow result, D53).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallStateResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/users:
+    get:
+      operationId: listUsers
+      tags: [application]
+      security:
+        - session: []
+      summary: Search the user directory
+      description: >-
+        Prefix search on username and email (query at least 2 characters, 422
+        otherwise), at most 100 per page (D23).
+      x-halvo-permission: admin.users.read
+      x-halvo-errors: [forbidden, internal, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/UserQuery'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDirectoryList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/allocations:
+    get:
+      operationId: listServerAllocations
+      tags: [client]
+      security:
+        - session: []
+      summary: List the server's allocations
+      description: >-
+        Primary first, then by (ip, port). The primary is also on
+        Server.primary_allocation with server.details.read.
+      x-halvo-permission: server.allocations.read
+      x-halvo-errors: [forbidden, internal, not_found, not_implemented, rate_limited, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: The server's allocations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerAllocationList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createServerAllocation
+      tags: [client]
+      security:
+        - session: []
+      summary: Add an allocation from the node's automatic range
+      description: >-
+        No body. Needs a primary and an enabled auto-allocation range: reuses
+        the lowest free allocation on the primary's address inside the range,
+        else creates one (D8); allocation_limit counts every allocation incl.
+        the primary (NULL: no self-service additions, 409
+        allocation_limit_reached). Rate limit 2 per minute per server.
+      x-halvo-permission: server.allocations.create
+      x-halvo-errors: [allocation_limit_reached, allocation_unavailable, auto_allocation_unavailable, cross_origin_rejected, forbidden, idempotency_key_reused, internal, node_capacity_exceeded, not_found, not_implemented, rate_limited, server_busy, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: The added allocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerAllocation'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/allocations/{allocation_id}:
+    patch:
+      operationId: updateServerAllocation
+      tags: [client]
+      security:
+        - session: []
+      summary: Change an allocation's notes
+      description: >-
+        Notes at most 256 characters. Body limit 64 KiB.
+      x-halvo-permission: server.allocations.update
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/AllocationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerAllocationUpdate'
+      responses:
+        '200':
+          description: The allocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerAllocation'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteServerAllocation
+      tags: [client]
+      security:
+        - session: []
+      summary: Remove a non-primary allocation from the server
+      description: >-
+        The primary answers 409 conflict (set another primary first); the notes
+        are cleared.
+      x-halvo-permission: server.allocations.delete
+      x-halvo-errors: [conflict, cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, server_busy, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/AllocationID'
+      responses:
+        '204':
+          description: The allocation was removed.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/allocations/{allocation_id}/primary:
+    post:
+      operationId: setPrimaryServerAllocation
+      tags: [client]
+      security:
+        - session: []
+      summary: Make an allocation the server's primary
+      description: >-
+        No body. Bumps the generation; applies at the next start (D7).
+      x-halvo-permission: server.allocations.update
+      x-halvo-errors: [cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, server_busy, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/AllocationID'
+      responses:
+        '200':
+          description: The new primary allocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerAllocation'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/subusers:
+    get:
+      operationId: listSubusers
+      tags: [client]
+      security:
+        - session: []
+      summary: List the server's subusers
+      description: >-
+        Ordered by email, at most 50; never a user ID (D52).
+      x-halvo-permission: server.subusers.read
+      x-halvo-errors: [forbidden, internal, not_found, not_implemented, rate_limited, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: The server's subusers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubuserList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createSubuser
+      tags: [client]
+      security:
+        - session: []
+      summary: Add a subuser by email
+      description: >-
+        An unknown email creates a passwordless account; the response has the
+        same status, shape and timing floor in both cases (D17, D52). The actor
+        must hold every granted key (D16); at most 50 subusers per server (409
+        subuser_limit_reached); an existing membership answers 409 conflict.
+        Every attempt past authorization counts against the create budgets (429
+        rate_limited). Body limit 64 KiB.
+      x-halvo-permission: server.subusers.create
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, forbidden, idempotency_key_reused, internal, not_found, not_implemented, rate_limited, server_suspended, subuser_limit_reached, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubuserCreateRequest'
+      responses:
+        '201':
+          description: The subuser membership.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subuser'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/subusers/{subuser_id}:
+    patch:
+      operationId: updateSubuser
+      tags: [client]
+      security:
+        - session: []
+      summary: Change a subuser's permissions
+      description: >-
+        The actor must hold every added and every removed key (403 forbidden
+        with /permissions/<i>); unknown, non-grantable and duplicate keys
+        answer 422; a subuser cannot change its own permissions (403). A change
+        revokes every session of the server (D16, D19). Body limit 64 KiB.
+      x-halvo-permission: server.subusers.update
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/SubuserID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubuserUpdateRequest'
+      responses:
+        '200':
+          description: The subuser membership.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subuser'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteSubuser
+      tags: [client]
+      security:
+        - session: []
+      summary: Remove a subuser, or leave the server
+      description: >-
+        Requires server.subusers.delete, with one exception: a subuser may
+        remove its own membership (Server.subuser_id) without any permission,
+        which is how it leaves the server (D16). The removal revokes every
+        session of the server (D19).
+      x-halvo-permission: server.subusers.delete
+      x-halvo-errors: [cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/SubuserID'
+      responses:
+        '204':
+          description: The membership was removed.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/startup:
+    get:
+      operationId: getServerStartup
+      tags: [client]
+      security:
+        - session: []
+      summary: Read the server's startup settings
+      description: >-
+        Image labels, the startup label with its unrendered argv templates and
+        the variables with user_access read or write; hidden variables are
+        omitted entirely (D27).
+      x-halvo-permission: server.startup.read
+      x-halvo-errors: [forbidden, internal, not_found, not_implemented, rate_limited, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: The startup settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerStartup'
+        default:
+          $ref: '#/components/responses/Problem'
+    patch:
+      operationId: updateServerStartup
+      tags: [client]
+      security:
+        - session: []
+      summary: Change editable variables and the image
+      description: >-
+        Only write variables (403 /variables/<NAME> otherwise), validated by
+        the egg rules and the render check of D51, atomically; image_label
+        additionally needs server.startup.image, checked before any field is
+        read (S-01). Clients never change the startup command. Applies at the
+        next start. Rate limit 10 per minute per server. Body limit 64 KiB.
+      x-halvo-permission: server.startup.update
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, server_busy, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerStartupUpdate'
+      responses:
+        '200':
+          description: The changed startup (narrow result without variable values, D53).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientStartupUpdateResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/settings:
+    patch:
+      operationId: updateServerSettings
+      tags: [client]
+      security:
+        - session: []
+      summary: Rename the server or change its description
+      description: >-
+        Rate limit 10 per minute per server. Body limit 64 KiB.
+      x-halvo-permission: server.settings.rename
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerSettingsUpdate'
+      responses:
+        '200':
+          description: The changed settings (narrow result, D53).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerSettingsResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/reinstall:
+    post:
+      operationId: reinstallClientServer
+      tags: [client]
+      security:
+        - session: []
+      summary: Run the egg's install script again
+      description: >-
+        Same command path as the admin reinstallServer (SPEC-0002 D11): stops a
+        running server first; files are not wiped.
+      x-halvo-permission: server.settings.reinstall
+      x-halvo-errors: [cross_origin_rejected, forbidden, internal, node_offline, not_found, not_implemented, rate_limited, server_installing, server_not_ready, server_suspended, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '202':
+          description: The install command was queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandQueued'
+        default:
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-halvo_session
+  headers:
+    RetryAfter:
+      description: Seconds until a rate-limited request may be retried.
+      schema:
+        type: integer
+        minimum: 0
+  parameters:
+    NodeID:
+      name: node_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/NodeID'
+    ServerID:
+      name: server_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ServerID'
+    EggID:
+      name: egg_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/EggID'
+    EggImportID:
+      name: import_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/EggImportID'
+    AllocationID:
+      name: allocation_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/AllocationID'
+    SubuserID:
+      name: subuser_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/SubuserID'
+    AllocationIP:
+      name: ip
+      in: query
+      required: false
+      description: Only allocations on this address.
+      schema:
+        $ref: '#/components/schemas/IPAddress'
+    AllocationPort:
+      name: port
+      in: query
+      required: false
+      description: Only allocations of this port.
+      schema:
+        $ref: '#/components/schemas/Port'
+    AllocationAssigned:
+      name: assigned
+      in: query
+      required: false
+      description: true lists only allocations with a desired holder, false only those without.
+      schema:
+        type: boolean
+    AllocationPageLimit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 100
+    AdminServerQuery:
+      name: query
+      in: query
+      required: false
+      description: Search on name, ID prefix, external ID and ip:port (D22).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    AdminServerNodeFilter:
+      name: node_id
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/NodeID'
+    UserQuery:
+      name: query
+      in: query
+      required: false
+      description: Prefix of a username or email; at least 2 characters (checked by the panel, D23).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 254
+    DeleteForce:
+      name: force
+      in: query
+      required: false
+      description: Release allocations and subusers at once and keep a tombstone until the daemon confirms (D32).
+      schema:
+        type: boolean
+        default: false
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque cursor from next_cursor of the previous page.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Same key and body return the first response; same key, different body fail with idempotency_key_reused.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: '^[ -~]+$'
+  responses:
+    Problem:
+      description: The request failed.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, version]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        version:
+          type: string
+    Problem:
+      description: RFC 9457 problem details with a catalog-backed code extension.
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+          enum:
+            - urn:halvo:problem:allocation_conflict
+            - urn:halvo:problem:allocation_in_use
+            - urn:halvo:problem:allocation_limit_reached
+            - urn:halvo:problem:allocation_unavailable
+            - urn:halvo:problem:archive_entry_unsafe
+            - urn:halvo:problem:archive_invalid
+            - urn:halvo:problem:archive_limit_exceeded
+            - urn:halvo:problem:authorization_unavailable
+            - urn:halvo:problem:auto_allocation_unavailable
+            - urn:halvo:problem:bad_request
+            - urn:halvo:problem:command_expired
+            - urn:halvo:problem:command_lost
+            - urn:halvo:problem:config_patch_failed
+            - urn:halvo:problem:config_patch_timeout
+            - urn:halvo:problem:conflict
+            - urn:halvo:problem:cpu_cores_unavailable
+            - urn:halvo:problem:cross_origin_rejected
+            - urn:halvo:problem:disk_allocation_exceeded
+            - urn:halvo:problem:disk_reserve_exceeded
+            - urn:halvo:problem:disk_usage_above_limit
+            - urn:halvo:problem:disk_usage_unknown
+            - urn:halvo:problem:egg_fetch_failed
+            - urn:halvo:problem:egg_import_invalid
+            - urn:halvo:problem:egg_in_use
+            - urn:halvo:problem:egg_source_invalid
+            - urn:halvo:problem:egg_update_incompatible
+            - urn:halvo:problem:enrollment_token_invalid
+            - urn:halvo:problem:event_buffer_full
+            - urn:halvo:problem:feature_unavailable
+            - urn:halvo:problem:file_changed
+            - urn:halvo:problem:file_exists
+            - urn:halvo:problem:file_limit_exceeded
+            - urn:halvo:problem:file_operation_timeout
+            - urn:halvo:problem:file_too_large
+            - urn:halvo:problem:file_type_unsupported
+            - urn:halvo:problem:fixup_timeout
+            - urn:halvo:problem:forbidden
+            - urn:halvo:problem:host_requirement_failed
+            - urn:halvo:problem:idempotency_key_reused
+            - urn:halvo:problem:image_not_allowed
+            - urn:halvo:problem:image_pull_failed
+            - urn:halvo:problem:image_pull_timeout
+            - urn:halvo:problem:image_too_large
+            - urn:halvo:problem:image_unavailable
+            - urn:halvo:problem:install_failed
+            - urn:halvo:problem:install_state_overridden
+            - urn:halvo:problem:install_timeout
+            - urn:halvo:problem:internal
+            - urn:halvo:problem:invalid_credentials
+            - urn:halvo:problem:message_too_large
+            - urn:halvo:problem:network_unavailable
+            - urn:halvo:problem:node_auth_failed
+            - urn:halvo:problem:node_capacity_exceeded
+            - urn:halvo:problem:node_full
+            - urn:halvo:problem:node_offline
+            - urn:halvo:problem:not_found
+            - urn:halvo:problem:not_implemented
+            - urn:halvo:problem:operation_canceled
+            - urn:halvo:problem:operation_interrupted
+            - urn:halvo:problem:process_exited
+            - urn:halvo:problem:provision_timeout
+            - urn:halvo:problem:quota_exceeded
+            - urn:halvo:problem:quota_repair_limit_exceeded
+            - urn:halvo:problem:rate_limited
+            - urn:halvo:problem:resource_update_timeout
+            - urn:halvo:problem:runtime_failed
+            - urn:halvo:problem:server_busy
+            - urn:halvo:problem:server_delete_timeout
+            - urn:halvo:problem:server_deleting
+            - urn:halvo:problem:server_installing
+            - urn:halvo:problem:server_must_be_offline
+            - urn:halvo:problem:server_not_ready
+            - urn:halvo:problem:server_not_running
+            - urn:halvo:problem:server_suspended
+            - urn:halvo:problem:session_revoked
+            - urn:halvo:problem:start_canceled
+            - urn:halvo:problem:start_timeout
+            - urn:halvo:problem:storage_failed
+            - urn:halvo:problem:storage_migration_required
+            - urn:halvo:problem:storage_migration_timeout
+            - urn:halvo:problem:subuser_limit_reached
+            - urn:halvo:problem:template_invalid
+            - urn:halvo:problem:token_expired
+            - urn:halvo:problem:token_invalid
+            - urn:halvo:problem:unauthorized
+            - urn:halvo:problem:validation_failed
+            - urn:halvo:problem:volume_failed
+        title:
+          type: string
+        status:
+          type: integer
+          enum: [400, 401, 403, 404, 409, 412, 413, 422, 429, 500, 501, 502, 503, 504, 507]
+        detail:
+          type: string
+          description: A safe explanation specific to this occurrence.
+        instance:
+          type: string
+          format: uri-reference
+        code:
+          description: Stable extension member from contracts/errors.yaml.
+          type: string
+          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, resource_update_timeout, runtime_failed, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_suspended, session_revoked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, validation_failed, volume_failed]
+          x-go-type: apierrors.Code
+          x-go-type-import:
+            path: github.com/halvo/halvo/gen/errors
+            name: apierrors
+        errors:
+          description: Field errors; present only with validation_failed (422).
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/FieldError'
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [pointer, code]
+      properties:
+        pointer:
+          description: RFC 6901 JSON Pointer into the request body.
+          type: string
+          maxLength: 1024
+        code:
+          description: A code from contracts/errors.yaml.
+          type: string
+          x-go-type: apierrors.Code
+          x-go-type-import:
+            path: github.com/halvo/halvo/gen/errors
+            name: apierrors
+    UserID:
+      type: string
+      pattern: '^usr_[0-9a-z]{26}$'
+    NodeID:
+      type: string
+      pattern: '^node_[0-9a-z]{26}$'
+    ServerID:
+      type: string
+      pattern: '^srv_[0-9a-z]{26}$'
+    CommandID:
+      type: string
+      pattern: '^cmd_[0-9a-z]{26}$'
+    NullableDateTime:
+      type: [string, 'null']
+      format: date-time
+    NullableString:
+      type: [string, 'null']
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, username, email, root_admin]
+      properties:
+        id:
+          $ref: '#/components/schemas/UserID'
+        username:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9_.-]{2,31}$'
+        email:
+          type: string
+          maxLength: 254
+        root_admin:
+          type: boolean
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [identifier, password]
+      properties:
+        identifier:
+          description: Username or email; trimmed and lowercased by the panel.
+          type: string
+          minLength: 1
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+    LoginResult:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          description: M1 always returns authenticated; mfa_required is reserved for MFA (M5).
+          type: string
+          enum: [authenticated, mfa_required]
+        user:
+          $ref: '#/components/schemas/User'
+    Session:
+      type: object
+      additionalProperties: false
+      required: [user, expires_at, idle_expires_at]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        expires_at:
+          description: Absolute expiry.
+          type: string
+          format: date-time
+        idle_expires_at:
+          description: Inactivity expiry, extended on every authenticated request.
+          type: string
+          format: date-time
+    Node:
+      description: A daemon node. Never contains a token or key.
+      type: object
+      additionalProperties: false
+      required: [id, name, public_url, status, enrolled_at, last_seen_at, daemon_version]
+      properties:
+        id:
+          $ref: '#/components/schemas/NodeID'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        public_url:
+          type: string
+          format: uri
+          maxLength: 255
+        status:
+          type: string
+          enum: [pending_enrollment, online, offline]
+        enrolled_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        last_seen_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        daemon_version:
+          $ref: '#/components/schemas/NullableString'
+        userns_remap:
+          description: Docker user namespace remapping on the node; null until the first Hello (SPEC-0002 D29).
+          type: [boolean, 'null']
+        sftp_port:
+          description: The node's SFTP port from Hello; null until then or when SFTP is disabled (SPEC-0003 D37).
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 65535
+        sftp_host_key_fingerprint:
+          description: SHA-256 fingerprint of the node's Ed25519 SFTP host key, SHA256:<base64 without padding>; null when SFTP is disabled.
+          type: [string, 'null']
+          pattern: '^SHA256:[A-Za-z0-9+/]{43}$'
+        disk_quota_mode:
+          oneOf:
+            - $ref: "#/components/schemas/DiskQuotaMode"
+            - type: "null"
+        userland_proxy:
+          oneOf:
+            - $ref: "#/components/schemas/UserlandProxy"
+            - type: "null"
+        transparent_huge_pages:
+          oneOf:
+            - $ref: "#/components/schemas/ThpMode"
+            - type: "null"
+        cpu_burst_supported:
+          type: ["boolean", "null"]
+        docker_data_root_separate:
+          type: ["boolean", "null"]
+        servers_dir_separate:
+          type: ["boolean", "null"]
+        legacy_volume_count:
+          type: ["integer", "null"]
+          minimum: 0
+        checks:
+          type: ["array", "null"]
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/NodeCheck"
+        cpu_cores:
+          type: ["array", "null"]
+          maxItems: 256
+          items:
+            $ref: "#/components/schemas/NodeCpuCore"
+        usage:
+          oneOf:
+            - $ref: "#/components/schemas/NodeUsage"
+            - type: "null"
+        settings:
+          $ref: "#/components/schemas/NodeSettings"
+        migrations:
+          type: ["array", "null"]
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/MigrationStatus"
+        allocation:
+          oneOf:
+            - $ref: "#/components/schemas/NodeAllocation"
+            - type: "null"
+        auto_allocation:
+          description: The client auto-allocation range (SPEC-0005 D8); null until set.
+          oneOf:
+            - $ref: '#/components/schemas/AutoAllocationSettings'
+            - type: "null"
+    NodeCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, public_url]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        public_url:
+          description: The node's data-path base URL; https (http only in dev mode on loopback).
+          type: string
+          format: uri
+          maxLength: 255
+    Enrollment:
+      description: Returned only by the two enrollment-token creating operations.
+      type: object
+      additionalProperties: false
+      required: [token, expires_at, command]
+      properties:
+        token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        command:
+          description: The exact halvod enroll command line.
+          type: string
+    NodeCreated:
+      type: object
+      additionalProperties: false
+      required: [node, enrollment]
+      properties:
+        node:
+          $ref: '#/components/schemas/Node'
+        enrollment:
+          $ref: '#/components/schemas/Enrollment'
+    NodeList:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Node'
+        next_cursor:
+          $ref: '#/components/schemas/NullableString'
+    ServerLimits:
+      description: Numeric limits stay positive; explicit unlimited flags default to false.
+      type: object
+      additionalProperties: false
+      required: [memory_mib, cpu_percent, disk_mib]
+      properties:
+        memory_mib:
+          description: Container RAM (memory.max), ADR-0037; the heap is derived from it.
+          type: integer
+          minimum: 128
+          maximum: 65536
+        cpu_percent:
+          description: 100 = one core; unlimited.cpu removes the ceiling, retaining weight.
+          type: integer
+          minimum: 10
+          maximum: 6400
+        disk_mib:
+          description: Enforced by a kernel project quota or by measurement (Node.disk_quota_mode); unlimited.disk removes the disk limit, retaining the host reserve.
+          type: integer
+          minimum: 256
+          maximum: 1048576
+        unlimited:
+          $ref: "#/components/schemas/ServerUnlimited"
+    Egg:
+      description: >-
+        Deprecated (SPEC-0002 D30). halvo-test-server is the migrated M1 test
+        egg; egg_id means the server uses the egg in egg_id. A later contract
+        task removes this enum (no deprecated keyword: the M1 Go code still
+        uses the generated type).
+      type: string
+      enum: [halvo-test-server, egg_id]
+      x-enum-varnames: [HalvoTestServer, EggEggId]
+    ServerCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, node_id, egg, limits]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        node_id:
+          $ref: '#/components/schemas/NodeID'
+        egg:
+          $ref: '#/components/schemas/Egg'
+        owner_id:
+          description: Defaults to the caller.
+          $ref: '#/components/schemas/UserID'
+        limits:
+          $ref: '#/components/schemas/ServerLimits'
+        egg_id:
+          description: Required with egg egg_id; omitted with halvo-test-server (SPEC-0002 D30).
+          $ref: '#/components/schemas/EggID'
+        container_port:
+          description: Defaults to the egg's default_port (SPEC-0002 D45).
+          type: integer
+          minimum: 1024
+          maximum: 65535
+        image_label:
+          description: Defaults to the egg's first image.
+          type: string
+          minLength: 1
+          maxLength: 64
+        startup_label:
+          description: Defaults to the egg's first startup command.
+          type: string
+          minLength: 1
+          maxLength: 64
+        variables:
+          description: Values of egg variables; a missing variable gets its default.
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/ServerVariableInput'
+        skip_install:
+          description: Do not run the egg's install script; install_state becomes skipped.
+          type: boolean
+        cpu:
+          $ref: "#/components/schemas/ServerCpuRequest"
+        jvm:
+          $ref: "#/components/schemas/ServerJvmSettings"
+        confirm_unlimited_cpu_contention:
+          type: "boolean"
+          description: "Defaults to false; confirms contention per current dedicated allocation (D51)."
+        allocations:
+          description: SPEC-0005 D5; without it the server has no host ports.
+          $ref: '#/components/schemas/ServerAllocationSelection'
+        allocation_limit:
+          description: Client self-service additions (D8), counting every allocation incl. the primary; null or absent disables them.
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 100
+        force_outgoing_ip:
+          description: SNAT the container's egress to the primary's concrete, non-loopback address (D10). Defaults to false.
+          type: boolean
+        description:
+          $ref: '#/components/schemas/ServerDescription'
+        external_id:
+          $ref: '#/components/schemas/NullableExternalID'
+    LastCommand:
+      type: object
+      additionalProperties: false
+      required: [id, action, status, error_type, created_at, completed_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/CommandID'
+        action:
+          description: restart and kill are the SPEC-0005 power commands (D31).
+          type: string
+          enum: [create, start, stop, install, reinstall, restart, kill]
+        status:
+          type: string
+          enum: [pending, sent, accepted, succeeded, failed, expired]
+        error_type:
+          description: Problem type URI of the failure, or null.
+          $ref: '#/components/schemas/NullableString'
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          $ref: '#/components/schemas/NullableDateTime'
+    Server:
+      type: object
+      additionalProperties: false
+      required: [id, name, node_id, owner_id, egg, limits, provisioning, provisioning_error_type, runtime_state, node_online, node_last_seen_at, last_command, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/ServerID'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        node_id:
+          $ref: '#/components/schemas/NodeID'
+        owner_id:
+          $ref: '#/components/schemas/UserID'
+        egg:
+          $ref: '#/components/schemas/Egg'
+        limits:
+          $ref: '#/components/schemas/ServerLimits'
+        provisioning:
+          type: string
+          enum: [pending, ready, failed]
+        provisioning_error_type:
+          description: Problem type URI of the provisioning failure, or null.
+          $ref: '#/components/schemas/NullableString'
+        runtime_state:
+          type: string
+          enum: [unknown, offline, starting, running, stopping]
+        node_online:
+          type: boolean
+        node_last_seen_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        last_command:
+          oneOf:
+            - $ref: '#/components/schemas/LastCommand'
+            - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+        egg_id:
+          description: Optional until a later contract task; the panel always sends it (SPEC-0002 D30).
+          $ref: '#/components/schemas/EggID'
+        image_label:
+          type: string
+          minLength: 1
+          maxLength: 64
+        startup_label:
+          type: string
+          minLength: 1
+          maxLength: 64
+        container_port:
+          type: integer
+          minimum: 1024
+          maximum: 65535
+        install_state:
+          $ref: '#/components/schemas/InstallState'
+        install_error_type:
+          description: Problem type URI of the install failure, or null.
+          $ref: '#/components/schemas/NullableString'
+        generation:
+          type: "integer"
+          minimum: 1
+        restart_required:
+          type: "boolean"
+        restart_required_fields:
+          type: "array"
+          uniqueItems: true
+          maxItems: 4
+          items:
+            type: "string"
+            enum: ["memory", "cpu", "cpuset", "jvm"]
+        pending_resource_update:
+          oneOf:
+            - $ref: "#/components/schemas/PendingResourceUpdate"
+            - type: "null"
+        applied_resources:
+          $ref: "#/components/schemas/AppliedResources"
+        quota_repair_pending:
+          type: "boolean"
+        storage_migration:
+          oneOf:
+            - $ref: "#/components/schemas/MigrationStatus"
+            - type: "null"
+        heap_mib:
+          type: "integer"
+          minimum: 0
+        cpu:
+          $ref: "#/components/schemas/ServerCpu"
+        bridge_address:
+          type: ["string", "null"]
+          maxLength: 64
+        last_exit:
+          oneOf:
+            - $ref: "#/components/schemas/ServerExit"
+            - type: "null"
+        effective_startup:
+          oneOf:
+            - $ref: "#/components/schemas/EffectiveStartup"
+            - type: "null"
+        resources:
+          oneOf:
+            - $ref: "#/components/schemas/ServerResources"
+            - type: "null"
+        description:
+          description: Optional until a later contract task; the panel always sends it (SPEC-0005).
+          $ref: '#/components/schemas/ServerDescription'
+        primary_allocation:
+          description: Visible with server.details.read.
+          oneOf:
+            - $ref: '#/components/schemas/AllocationRef'
+            - type: 'null'
+        suspended:
+          type: boolean
+        access:
+          description: How the caller reaches the server (D22).
+          type: string
+          enum: [owner, subuser, admin]
+        subuser_id:
+          description: The caller's own subuser membership (for leaving), or null (D52).
+          oneOf:
+            - $ref: '#/components/schemas/SubuserID'
+            - type: 'null'
+        effective_permissions:
+          description: >-
+            The caller's grant set on this server, including the implicit
+            server.details.read and the suspension rule (D15, D43). The SPA
+            derives server rights from it, never from owner_id.
+          type: array
+          maxItems: 64
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Permission'
+        config_pending_restart:
+          description: Running or starting with observed_generation below generation (D7).
+          type: boolean
+    ServerList:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Server'
+        next_cursor:
+          $ref: '#/components/schemas/NullableString'
+    PowerRequest:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [start, stop, restart, kill]
+    PowerAccepted:
+      type: object
+      additionalProperties: false
+      required: [command_id]
+      properties:
+        command_id:
+          $ref: '#/components/schemas/CommandID'
+    ConsoleToken:
+      type: object
+      additionalProperties: false
+      required: [token, expires_at, socket_url]
+      properties:
+        token:
+          type: string
+          maxLength: 4096
+        expires_at:
+          type: string
+          format: date-time
+        socket_url:
+          description: <node public_url>/api/servers/{server_id}/console with ws or wss.
+          type: string
+          format: uri
+    FilesTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [access]
+      properties:
+        access:
+          $ref: '#/components/schemas/FilesAccess'
+    FilesAccess:
+      description: read issues a files.read token, write a files.write token (SPEC-0003 D2).
+      type: string
+      enum: [read, write]
+      x-enum-varnames: [FilesAccessRead, FilesAccessWrite]
+    FilePermission:
+      description: A fine-grained right in a files token's perms (SPEC-0003 D25).
+      type: string
+      enum: [files.read_content, files.create, files.update, files.delete, files.archive]
+      x-enum-varnames: [FilePermissionReadContent, FilePermissionCreate, FilePermissionUpdate, FilePermissionDelete, FilePermissionArchive]
+    FilesToken:
+      type: object
+      additionalProperties: false
+      required: [token, expires_at, access, perms, base_url]
+      properties:
+        token:
+          type: string
+          maxLength: 4096
+        expires_at:
+          type: string
+          format: date-time
+        access:
+          $ref: '#/components/schemas/FilesAccess'
+        perms:
+          description: The held file permissions allowed for the token's scope; read only files.read_content.
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/FilePermission'
+        base_url:
+          description: <node public_url>/api/servers/{server_id}/fs
+          type: string
+          format: uri
+          maxLength: 512
+    SftpDetails:
+      type: object
+      additionalProperties: false
+      required: [enabled, host, port, username, host_key_fingerprint]
+      properties:
+        enabled:
+          type: boolean
+        host:
+          description: The host of the node's public_url (an IPv6 literal without brackets); null when disabled.
+          type: [string, 'null']
+          maxLength: 255
+        port:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 65535
+        username:
+          description: <username>.<server_id> (SPEC-0003 D12).
+          type: string
+          pattern: '^[a-z0-9][a-z0-9_.-]{2,31}\.srv_[0-9a-z]{26}$'
+        host_key_fingerprint:
+          description: SHA256:<base64 without padding> of the Ed25519 host key; null when disabled.
+          type: [string, 'null']
+          pattern: '^SHA256:[A-Za-z0-9+/]{43}$'
+    PasswordChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        new_password:
+          description: SPEC-0001 password rules (15–256 code points, at most 1024 bytes), checked by the panel.
+          type: string
+          minLength: 1
+          maxLength: 1024
+    EggID:
+      type: string
+      pattern: '^egg_[0-9a-z]{26}$'
+    EggImportID:
+      type: string
+      pattern: '^eim_[0-9a-z]{26}$'
+    Template:
+      description: >-
+        A startup argv element or config edit value with {{key}} placeholders,
+        rendered once by the daemon (contracts/egg/template.yaml). At most 4096
+        bytes of UTF-8; maxLength bounds characters, the panel checks bytes.
+      type: string
+      maxLength: 4096
+    ImageRef:
+      description: >-
+        [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest
+        (SPEC-0002 § Egg validation rules, rule 7; checked by the panel).
+      type: string
+      minLength: 1
+      maxLength: 255
+    EggFormat:
+      type: string
+      enum: [halvo.egg/v1]
+      x-enum-varnames: [EggFormatHalvoEggV1]
+    EggTag:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
+    EggFeature:
+      description: Stored only; nothing acts on features in SPEC-0002.
+      type: string
+      enum: [eula, java_version, gsl_token, pid_limit, steam_disk_space]
+      x-enum-varnames: [EggFeatureEula, EggFeatureJavaVersion, EggFeatureGslToken, EggFeaturePidLimit, EggFeatureSteamDiskSpace]
+    EggLabel:
+      type: string
+      minLength: 1
+      maxLength: 64
+    EggImage:
+      type: object
+      additionalProperties: false
+      required: [label, ref]
+      properties:
+        label:
+          $ref: '#/components/schemas/EggLabel'
+        ref:
+          $ref: '#/components/schemas/ImageRef'
+        java_major:
+          type: "integer"
+          minimum: 8
+          maximum: 99
+          description: "Required iff EggDefinition.runtime is jvm; forbidden without runtime."
+    EggStartupCommand:
+      description: An argv without a shell (SPEC-0002 D34); argv[0] follows the program rule (D50). With runtime jvm, exactly one whole JVM_OPTS splice is required at index >= 1 after options only; no planner-owned heap, processor count, GC or THP flags outside the splice, including after rendering (D59).
+      type: object
+      additionalProperties: false
+      required: [label, argv]
+      properties:
+        label:
+          $ref: '#/components/schemas/EggLabel'
+        argv:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/Template'
+    EggStop:
+      description: kind signal requires signal and a null command; kind command the reverse.
+      type: object
+      additionalProperties: false
+      required: [kind, signal, command]
+      properties:
+        kind:
+          type: string
+          enum: [signal, command]
+          x-enum-varnames: [EggStopKindSignal, EggStopKindCommand]
+        signal:
+          oneOf:
+            - $ref: '#/components/schemas/EggStopSignal'
+            - type: 'null'
+        command:
+          description: A console line, 1–2048 bytes without control characters.
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 2048
+    EggStopSignal:
+      type: string
+      enum: [SIGTERM, SIGINT]
+      x-enum-varnames: [EggStopSignalSIGTERM, EggStopSignalSIGINT]
+    EggStarted:
+      description: At least one substring or regex in total; regexes are RE2.
+      type: object
+      additionalProperties: false
+      required: [substrings, regexes, strip_ansi]
+      properties:
+        substrings:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+        regexes:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+        strip_ansi:
+          type: boolean
+    EggConfigEdit:
+      type: object
+      additionalProperties: false
+      required: [key, value, type, when_current_equals]
+      properties:
+        key:
+          description: A parser key (SPEC-0002 § Behavior 8); dot paths for json and yaml.
+          type: string
+          minLength: 1
+          maxLength: 255
+        value:
+          $ref: '#/components/schemas/Template'
+        type:
+          type: string
+          enum: [string, integer, boolean, auto]
+          x-enum-varnames: [EggConfigEditTypeString, EggConfigEditTypeInteger, EggConfigEditTypeBoolean, EggConfigEditTypeAuto]
+        when_current_equals:
+          description: Literal; compared with the value in the file as read.
+          type: [string, 'null']
+          maxLength: 4096
+    EggConfigFile:
+      type: object
+      additionalProperties: false
+      required: [path, parser, create, edits]
+      properties:
+        path:
+          description: Literal path relative to the server volume; never a template (S-12).
+          type: string
+          minLength: 1
+          maxLength: 255
+        parser:
+          type: string
+          enum: [properties, file, json, yaml]
+          x-enum-varnames: [EggConfigFileParserProperties, EggConfigFileParserFile, EggConfigFileParserJson, EggConfigFileParserYaml]
+        create:
+          type: boolean
+        edits:
+          type: array
+          minItems: 1
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/EggConfigEdit'
+    EggInstall:
+      description: The install script is literal and never templated (SPEC-0002 D3).
+      type: object
+      additionalProperties: false
+      required: [image, shell, script, timeout_seconds]
+      properties:
+        image:
+          $ref: '#/components/schemas/ImageRef'
+        shell:
+          type: string
+          enum: [bash, ash, sh]
+          x-enum-varnames: [EggInstallShellBash, EggInstallShellAsh, EggInstallShellSh]
+        script:
+          type: string
+          minLength: 1
+          maxLength: 262144
+        timeout_seconds:
+          type: integer
+          minimum: 60
+          maximum: 3600
+    EggVariableAccess:
+      description: hidden is not secret against the container (SPEC-0002 D19).
+      type: string
+      enum: [hidden, read, write]
+      x-enum-varnames: [EggVariableAccessHidden, EggVariableAccessRead, EggVariableAccessWrite]
+    EggVariableRules:
+      description: A closed structured rule subset per type (SPEC-0002 D5, § Egg validation rules 5).
+      type: object
+      additionalProperties: false
+      required: [type, required, min_length, max_length, patterns, minimum, maximum, true_value, false_value, values]
+      properties:
+        type:
+          type: string
+          enum: [string, integer, boolean, enum]
+          x-enum-varnames: [EggVariableRulesTypeString, EggVariableRulesTypeInteger, EggVariableRulesTypeBoolean, EggVariableRulesTypeEnum]
+        required:
+          type: boolean
+        min_length:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 4096
+        max_length:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 4096
+        patterns:
+          description: RE2 patterns, matched unanchored.
+          type: array
+          maxItems: 4
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+        minimum:
+          type: [integer, 'null']
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        maximum:
+          type: [integer, 'null']
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        true_value:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 16
+        false_value:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 16
+        values:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 256
+    EggVariable:
+      type: object
+      additionalProperties: false
+      required: [env_name, name, description, default, user_access, rules]
+      properties:
+        env_name:
+          type: string
+          pattern: '^[A-Z_][A-Z0-9_]{0,63}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        description:
+          type: string
+          maxLength: 1024
+        default:
+          type: string
+          maxLength: 4096
+        user_access:
+          $ref: '#/components/schemas/EggVariableAccess'
+        rules:
+          $ref: '#/components/schemas/EggVariableRules'
+    EggDefinition:
+      description: >-
+        The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1,
+        ADR-0012). gen/egg/egg.v1.schema.json is the standalone form of this
+        schema. Byte limits on strings are checked by the panel; maxLength
+        bounds characters.
+      type: object
+      additionalProperties: false
+      required: [format, name, author, description, tags, features, images, startup, default_port, stop, stop_timeout_seconds, startup_timeout_seconds, started, config_files, install, variables, file_denylist]
+      properties:
+        format:
+          $ref: '#/components/schemas/EggFormat'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        author:
+          description: At most 254 bytes.
+          type: string
+          maxLength: 254
+        description:
+          description: At most 4096 bytes.
+          type: string
+          maxLength: 4096
+        tags:
+          type: array
+          maxItems: 16
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/EggTag'
+        features:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/EggFeature'
+        images:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/EggImage'
+        startup:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/EggStartupCommand'
+        default_port:
+          type: integer
+          minimum: 1024
+          maximum: 65535
+        stop:
+          $ref: '#/components/schemas/EggStop'
+        stop_timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 600
+        startup_timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 600
+        started:
+          $ref: '#/components/schemas/EggStarted'
+        config_files:
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/EggConfigFile'
+        install:
+          description: null when the egg has no install script.
+          oneOf:
+            - $ref: '#/components/schemas/EggInstall'
+            - type: 'null'
+        variables:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/EggVariable'
+        file_denylist:
+          description: Stored for D-FS-12; not enforced in SPEC-0002.
+          type: array
+          maxItems: 128
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+        runtime:
+          type: "string"
+          enum: ["jvm"]
+          description: "JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer."
+    EggSourceFormat:
+      type: string
+      enum: [PTDL_v1, PTDL_v2, PLCN_v3, halvo.egg/v1]
+      x-enum-varnames: [EggSourceFormatPTDLV1, EggSourceFormatPTDLV2, EggSourceFormatPLCNV3, EggSourceFormatHalvoEggV1]
+    EggSource:
+      description: Where an imported egg came from; null for eggs created through the API.
+      type: object
+      additionalProperties: false
+      required: [format, source_uuid, update_url, sha256, imported_at]
+      properties:
+        format:
+          $ref: '#/components/schemas/EggSourceFormat'
+        source_uuid:
+          description: The PLCN_v3 uuid, the upsert key of imports.
+          type: [string, 'null']
+          pattern: '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+        update_url:
+          type: [string, 'null']
+          maxLength: 2048
+        sha256:
+          $ref: '#/components/schemas/SHA256'
+        imported_at:
+          type: string
+          format: date-time
+    SHA256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+    EggRecord:
+      description: The stored egg (SPEC-0002 D49); not the deprecated M1 enum Egg.
+      type: object
+      additionalProperties: false
+      required: [id, version, definition, source, server_count, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/EggID'
+        version:
+          type: integer
+          minimum: 1
+        definition:
+          $ref: '#/components/schemas/EggDefinition'
+        source:
+          oneOf:
+            - $ref: '#/components/schemas/EggSource'
+            - type: 'null'
+        server_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    EggSummary:
+      type: object
+      additionalProperties: false
+      required: [id, version, name, tags, image_count, server_count, source_format, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/EggID'
+        version:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        tags:
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/EggTag'
+        image_count:
+          type: integer
+          minimum: 1
+          maximum: 16
+        server_count:
+          type: integer
+          minimum: 0
+        source_format:
+          description: null for eggs created through the API.
+          oneOf:
+            - $ref: '#/components/schemas/EggSourceFormat'
+            - type: 'null'
+        updated_at:
+          type: string
+          format: date-time
+    EggSummaryList:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/EggSummary'
+        next_cursor:
+          $ref: '#/components/schemas/NullableString'
+    EggCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [definition]
+      properties:
+        definition:
+          $ref: '#/components/schemas/EggDefinition'
+    EggUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_version, definition]
+      properties:
+        expected_version:
+          type: integer
+          minimum: 1
+        definition:
+          $ref: '#/components/schemas/EggDefinition'
+    EggImportRequest:
+      description: >-
+        Exactly one of content and url is non-null, and it matches
+        source_kind; the panel checks this (422 otherwise).
+      type: object
+      additionalProperties: false
+      required: [source_kind, content, url]
+      properties:
+        source_kind:
+          type: string
+          enum: [content, url]
+          x-enum-varnames: [EggImportRequestSourceKindContent, EggImportRequestSourceKindUrl]
+        content:
+          description: The source file text, 1–1048576 bytes.
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 1048576
+        url:
+          description: An https URL, fetched through safehttp (SPEC-0002 D27).
+          type: [string, 'null']
+          maxLength: 2048
+          pattern: '^https://'
+    EggImportMatch:
+      description: The existing egg with the same source UUID, or the refreshed egg.
+      type: object
+      additionalProperties: false
+      required: [egg_id, version]
+      properties:
+        egg_id:
+          $ref: '#/components/schemas/EggID'
+        version:
+          type: integer
+          minimum: 1
+    EggImportIssueCode:
+      type: string
+      enum: [limit_exceeded, field_missing, field_invalid, field_ignored, duplicate, image_invalid, path_invalid, placeholder_rewritten, placeholder_unknown, startup_shell_construct, startup_shell_interpreter, stop_unsupported, parser_unsupported, edit_unsupported, rule_untranslatable, rule_conflict, default_invalid, variable_renamed, variable_access_adjusted, inheritance_dropped, inheritance_unresolved, script_normalized, script_references_renamed, feature_unknown, runtime_suggested]
+      x-enum-varnames: [EggImportIssueCodeLimitExceeded, EggImportIssueCodeFieldMissing, EggImportIssueCodeFieldInvalid, EggImportIssueCodeFieldIgnored, EggImportIssueCodeDuplicate, EggImportIssueCodeImageInvalid, EggImportIssueCodePathInvalid, EggImportIssueCodePlaceholderRewritten, EggImportIssueCodePlaceholderUnknown, EggImportIssueCodeStartupShellConstruct, EggImportIssueCodeStartupShellInterpreter, EggImportIssueCodeStopUnsupported, EggImportIssueCodeParserUnsupported, EggImportIssueCodeEditUnsupported, EggImportIssueCodeRuleUntranslatable, EggImportIssueCodeRuleConflict, EggImportIssueCodeDefaultInvalid, EggImportIssueCodeVariableRenamed, EggImportIssueCodeVariableAccessAdjusted, EggImportIssueCodeInheritanceDropped, EggImportIssueCodeInheritanceUnresolved, EggImportIssueCodeScriptNormalized, EggImportIssueCodeScriptReferencesRenamed, EggImportIssueCodeFeatureUnknown, EggImportIssueCodeRuntimeSuggested]
+
+    EggImportIssue:
+      type: object
+      additionalProperties: false
+      required: [severity, code, source_pointer, target_pointer, detail]
+      properties:
+        severity:
+          type: string
+          enum: [error, warning, info]
+          x-enum-varnames: [EggImportIssueSeverityError, EggImportIssueSeverityWarning, EggImportIssueSeverityInfo]
+        code:
+          $ref: '#/components/schemas/EggImportIssueCode'
+        source_pointer:
+          description: RFC 6901 JSON Pointer into the source egg.
+          type: [string, 'null']
+          maxLength: 1024
+        target_pointer:
+          description: RFC 6901 JSON Pointer into the translated definition.
+          type: [string, 'null']
+          maxLength: 1024
+        detail:
+          description: Generated text, at most 512 bytes; at most 128 bytes of it are source text.
+          type: string
+          maxLength: 512
+    EggImportPreview:
+      description: A stored import result; the raw source is not stored (SPEC-0002 D6).
+      type: object
+      additionalProperties: false
+      required: [id, format, encoding, sha256, source_uuid, update_url, definition, issues, issues_truncated, error_count, warning_count, match, expires_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/EggImportID'
+        format:
+          $ref: '#/components/schemas/EggSourceFormat'
+        encoding:
+          type: string
+          enum: [json, yaml]
+          x-enum-varnames: [EggImportPreviewEncodingJson, EggImportPreviewEncodingYaml]
+        sha256:
+          $ref: '#/components/schemas/SHA256'
+        source_uuid:
+          type: [string, 'null']
+          pattern: '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+        update_url:
+          type: [string, 'null']
+          maxLength: 2048
+        definition:
+          description: null if the translation produced no structurally complete definition.
+          oneOf:
+            - $ref: '#/components/schemas/EggDefinition'
+            - type: 'null'
+        issues:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/EggImportIssue'
+        issues_truncated:
+          type: boolean
+        error_count:
+          type: integer
+          minimum: 0
+        warning_count:
+          type: integer
+          minimum: 0
+        match:
+          oneOf:
+            - $ref: '#/components/schemas/EggImportMatch'
+            - type: 'null'
+        expires_at:
+          type: string
+          format: date-time
+    EggImportConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [target_egg_id, expected_version, definition]
+      properties:
+        target_egg_id:
+          description: Update this egg instead of the match or a new egg.
+          oneOf:
+            - $ref: '#/components/schemas/EggID'
+            - type: 'null'
+        expected_version:
+          type: [integer, 'null']
+          minimum: 1
+        definition:
+          description: An admin-edited definition, validated again; null saves the previewed one.
+          oneOf:
+            - $ref: '#/components/schemas/EggDefinition'
+            - type: 'null'
+    InstallState:
+      type: string
+      enum: [pending, running, succeeded, failed, skipped]
+      x-enum-varnames: [InstallStatePending, InstallStateRunning, InstallStateSucceeded, InstallStateFailed, InstallStateSkipped]
+    ServerVariableInput:
+      type: object
+      additionalProperties: false
+      required: [env_name, value]
+      properties:
+        env_name:
+          type: string
+          pattern: '^[A-Z_][A-Z0-9_]{0,63}$'
+        value:
+          description: At most 4096 bytes of UTF-8 without control characters.
+          type: string
+          maxLength: 4096
+    AdminServerVariable:
+      type: object
+      additionalProperties: false
+      required: [env_name, name, value, user_access]
+      properties:
+        env_name:
+          type: string
+          pattern: '^[A-Z_][A-Z0-9_]{0,63}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        value:
+          description: Also the values of hidden variables; shown only to admin.servers.read.
+          type: string
+          maxLength: 4096
+        user_access:
+          $ref: '#/components/schemas/EggVariableAccess'
+    InstallStatus:
+      type: object
+      additionalProperties: false
+      required: [state, attempt_command_id, error_type, exit_code, started_at, finished_at, log_tail, log_truncated]
+      properties:
+        state:
+          $ref: '#/components/schemas/InstallState'
+        attempt_command_id:
+          description: The command ID of the current install attempt (SPEC-0002 D43).
+          oneOf:
+            - $ref: '#/components/schemas/CommandID'
+            - type: 'null'
+        error_type:
+          description: Problem type URI of the install failure, or null.
+          $ref: '#/components/schemas/NullableString'
+        exit_code:
+          type: [integer, 'null']
+        started_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        finished_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        log_tail:
+          description: Redacted install output; at most 200 lines and 8 KiB in total.
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 8192
+        log_truncated:
+          type: boolean
+    AdminServer:
+      type: object
+      additionalProperties: false
+      required: [server, variables, install]
+      properties:
+        server:
+          $ref: '#/components/schemas/Server'
+        variables:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/AdminServerVariable'
+        install:
+          $ref: '#/components/schemas/InstallStatus'
+        jvm:
+          $ref: "#/components/schemas/ServerJvmSettings"
+        external_id:
+          $ref: '#/components/schemas/NullableExternalID'
+        allocations:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ServerAllocation'
+        allocation_limit:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 100
+        force_outgoing_ip:
+          type: boolean
+        custom_image:
+          description: An admin-set image reference instead of an egg image label (D26), or null.
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 255
+        deletion:
+          oneOf:
+            - $ref: '#/components/schemas/ServerDeletion'
+            - type: 'null'
+        generation:
+          type: integer
+          minimum: 1
+    CommandQueued:
+      type: object
+      additionalProperties: false
+      required: [command_id]
+      properties:
+        command_id:
+          $ref: '#/components/schemas/CommandID'
+
+    # SPEC-0004 resource model.
+    ServerUnlimited:
+      type: "object"
+      additionalProperties: false
+      required: ["disk", "cpu"]
+      properties:
+        disk:
+          type: "boolean"
+          description: "No disk limit; host reserve still applies. Setting or changing requires admin.servers.unlimited in addition to the operation permission (S-01)."
+        cpu:
+          type: "boolean"
+          description: "No CPU ceiling; cpu.weight stays. Setting or changing requires admin.servers.unlimited in addition (S-01)."
+    ServerCpuRequest:
+      description: "Defaults to shared. Dedicated mode requires 1–64 whole cores and cpu_percent = dedicated_cores × 100; shared requires null."
+      type: "object"
+      additionalProperties: false
+      required: ["mode", "dedicated_cores"]
+      properties:
+        mode:
+          $ref: "#/components/schemas/CpuMode"
+        dedicated_cores:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 64
+    JvmProfileID:
+      type: "string"
+      enum: ["g1-aikar", "g1-aikar-large", "zgc"]
+      x-enum-varnames: ["JvmProfileIDG1Aikar", "JvmProfileIDG1AikarLarge", "JvmProfileIDZgc"]
+    ServerJvmSettings:
+      description: "Defaults to auto. Profile mode requires a profile; extra flags cannot set planner-owned heap (including MaxHeapSize, InitialHeapSize and MaxRAM aliases), GC, processor count or THP flags except in off mode (D59). OnError and OnOutOfMemoryError hooks are forbidden in every mode (D23). Byte limits are enforced by the panel and daemon."
+      type: "object"
+      additionalProperties: false
+      required: ["mode", "profile", "extra_flags"]
+      properties:
+        mode:
+          type: "string"
+          enum: ["auto", "profile", "off"]
+          x-enum-varnames: ["ServerJvmSettingsModeAuto", "ServerJvmSettingsModeProfile", "ServerJvmSettingsModeOff"]
+        profile:
+          oneOf:
+            - $ref: "#/components/schemas/JvmProfileID"
+            - type: "null"
+        extra_flags:
+          type: "array"
+          maxItems: 32
+          items:
+            type: "string"
+            maxLength: 256
+            minLength: 2
+            pattern: '^-(X|D)[^\s]+$'
+    ServerResourcesUpdate:
+      description: "At least one of limits, cpu or jvm must be non-null (422 otherwise); each non-null part completely replaces that part. Changes to unlimited flags additionally require admin.servers.unlimited before reading those fields (S-01). Body limit 64 KiB."
+      type: "object"
+      additionalProperties: false
+      required: ["expected_generation", "limits", "cpu", "jvm", "confirm_unlimited_cpu_contention"]
+      properties:
+        expected_generation:
+          type: "integer"
+          minimum: 1
+        limits:
+          oneOf:
+            - $ref: "#/components/schemas/ServerLimits"
+            - type: "null"
+        cpu:
+          oneOf:
+            - $ref: "#/components/schemas/ServerCpuRequest"
+            - type: "null"
+        jvm:
+          oneOf:
+            - $ref: "#/components/schemas/ServerJvmSettings"
+            - type: "null"
+        confirm_unlimited_cpu_contention:
+          type: "boolean"
+    ResourceUpdateAccepted:
+      type: "object"
+      additionalProperties: false
+      required: ["command_id"]
+      properties:
+        command_id:
+          $ref: "#/components/schemas/CommandID"
+    NodeSettings:
+      type: "object"
+      additionalProperties: false
+      required: ["disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib"]
+      properties:
+        disk_overallocation_percent:
+          type: "integer"
+          minimum: 0
+          maximum: 1000
+          description: "Enforced by the daemon for disk admission and by the panel pre-check (D60)."
+        memory_overallocation_percent:
+          type: "integer"
+          minimum: 0
+          maximum: 1000
+          description: "Panel-only memory admission; not enforced by the daemon (D60)."
+        reserved_shared_cores:
+          type: "integer"
+          minimum: 1
+          maximum: 256
+          description: "Panel-only; daemon independently keeps its shared pool non-empty (D60). Upper bound is physical cores; unknown topology permits only 1."
+        memory_reserve_mib:
+          type: "integer"
+          minimum: 512
+          maximum: 1048576
+          description: "Panel-only; daemon does not enforce this reserve (D60). Panel checks at most node RAM minus 1024 MiB (D50); unknown RAM permits only 1024."
+    NodeSettingsUpdate:
+      description: "At least one field must be non-null; null preserves its value. Body limit 64 KiB. Lowering capacity below current allocation is allowed and refuses only new admissions (D42)."
+      type: "object"
+      additionalProperties: false
+      required: ["disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib"]
+      properties:
+        disk_overallocation_percent:
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 1000
+          description: "Enforced by the daemon for disk admission and by the panel pre-check (D60)."
+        memory_overallocation_percent:
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 1000
+          description: "Panel-only memory admission; not enforced by the daemon (D60)."
+        reserved_shared_cores:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 256
+          description: "Panel-only; daemon independently keeps its shared pool non-empty (D60). Upper bound is physical cores; unknown topology permits only 1."
+        memory_reserve_mib:
+          type: ["integer", "null"]
+          minimum: 512
+          maximum: 1048576
+          description: "Panel-only; daemon does not enforce this reserve (D60). Panel checks at most node RAM minus 1024 MiB (D50); unknown RAM permits only 1024."
+        auto_allocation:
+          description: "SPEC-0005 D8: the client auto-allocation range; absent or null preserves it."
+          oneOf:
+            - $ref: '#/components/schemas/AutoAllocationSettings'
+            - type: 'null'
+    PendingResourceUpdate:
+      description: "Latest pending, uncertain, failed or drift update; null on success. Uncertain updates retain reservations and fence the server until their durable command outcome arrives in Hello (7-day retention); generations alone never settle them (D74). Drift (SPEC-0004 D87): a late success that no longer fits admission; the node runs the applied values, the desired values stay, error_type holds the admission error, and a new update resolves it (drift does not fence)."
+      type: "object"
+      additionalProperties: false
+      required: ["command_id", "state", "error_type", "requested_at", "finished_at"]
+      properties:
+        command_id:
+          $ref: "#/components/schemas/CommandID"
+        state:
+          type: "string"
+          enum: ["pending", "uncertain", "failed", "drift"]
+          x-enum-varnames: ["PendingResourceUpdateStatePending", "PendingResourceUpdateStateUncertain", "PendingResourceUpdateStateFailed", "PendingResourceUpdateStateDrift"]
+        error_type:
+          description: "Problem type URI (urn:halvo:problem:<code>) or null."
+          $ref: "#/components/schemas/NullableString"
+        requested_at:
+          type: "string"
+          format: "date-time"
+        finished_at:
+          $ref: "#/components/schemas/NullableDateTime"
+    ServerCpu:
+      type: "object"
+      additionalProperties: false
+      required: ["mode", "dedicated_cores", "core_indexes"]
+      properties:
+        mode:
+          $ref: "#/components/schemas/CpuMode"
+        dedicated_cores:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 64
+        core_indexes:
+          type: "array"
+          uniqueItems: true
+          maxItems: 64
+          items:
+            type: "integer"
+            minimum: 0
+    ServerExit:
+      type: "object"
+      additionalProperties: false
+      required: ["reason", "exit_code", "occurred_at"]
+      properties:
+        reason:
+          type: "string"
+          enum: ["exited", "out_of_memory", "stopped", "killed", "disk_quota_exceeded", "disk_reserve_reached"]
+          x-enum-varnames: ["ServerExitReasonExited", "ServerExitReasonOutOfMemory", "ServerExitReasonStopped", "ServerExitReasonKilled", "ServerExitReasonDiskQuotaExceeded", "ServerExitReasonDiskReserveReached"]
+        exit_code:
+          type: ["integer", "null"]
+        occurred_at:
+          type: "string"
+          format: "date-time"
+    JvmPlan:
+      type: "object"
+      additionalProperties: false
+      required: ["profile", "heap_mib", "active_processor_count", "transparent_huge_pages", "java_major", "profiles_version"]
+      properties:
+        profile:
+          oneOf:
+            - $ref: "#/components/schemas/JvmProfileID"
+            - type: "null"
+        heap_mib:
+          type: "integer"
+          minimum: 0
+        active_processor_count:
+          type: "integer"
+          minimum: 1
+        transparent_huge_pages:
+          type: "boolean"
+        java_major:
+          type: "integer"
+          minimum: 8
+          maximum: 99
+        profiles_version:
+          type: "integer"
+          minimum: 1
+    EffectiveStartup:
+      description: "Redacted argv; at most 16 KiB total (D24), one element per planner flag; never rescanned or split (S-05)."
+      type: "object"
+      additionalProperties: false
+      required: ["argv", "argv_truncated", "jvm", "cpuset", "observed_at"]
+      properties:
+        argv:
+          type: "array"
+          maxItems: 128
+          items:
+            type: "string"
+        argv_truncated:
+          type: "boolean"
+        jvm:
+          oneOf:
+            - $ref: "#/components/schemas/JvmPlan"
+            - type: "null"
+        cpuset:
+          type: "array"
+          uniqueItems: true
+          maxItems: 512
+          items:
+            type: "integer"
+            minimum: 0
+        observed_at:
+          type: "string"
+          format: "date-time"
+    ServerResources:
+      type: "object"
+      additionalProperties: false
+      required: ["sampled_at", "window_seconds", "cpu_usage_percent", "cpu_throttled_percent", "cpu_throttled_ms", "cpu_bursts", "memory_bytes", "memory_limit_bytes", "oom_kills", "disk_used_bytes", "disk_quota_bytes", "disk_state", "disk_source", "disk_measured_at", "cpu_burst"]
+      properties:
+        sampled_at:
+          type: "string"
+          format: "date-time"
+        window_seconds:
+          type: "integer"
+          minimum: 1
+        cpu_usage_percent:
+          type: "number"
+          minimum: 0
+        cpu_throttled_percent:
+          type: "number"
+          minimum: 0
+          maximum: 100
+        cpu_throttled_ms:
+          type: "integer"
+          minimum: 0
+        cpu_bursts:
+          type: "integer"
+          minimum: 0
+        memory_bytes:
+          type: "integer"
+          minimum: 0
+        memory_limit_bytes:
+          type: "integer"
+          minimum: 0
+        oom_kills:
+          type: "integer"
+          minimum: 0
+        disk_used_bytes:
+          type: ["integer", "null"]
+          minimum: 0
+        disk_quota_bytes:
+          type: "integer"
+          minimum: 0
+        disk_state:
+          type: "string"
+          enum: ["ok", "warning", "exceeded", "unknown"]
+          x-enum-varnames: ["ServerResourcesDiskStateOk", "ServerResourcesDiskStateWarning", "ServerResourcesDiskStateExceeded", "ServerResourcesDiskStateUnknown"]
+        disk_source:
+          oneOf:
+            - $ref: "#/components/schemas/DiskSource"
+            - type: "null"
+        disk_measured_at:
+          $ref: "#/components/schemas/NullableDateTime"
+        cpu_burst:
+          type: "string"
+          enum: ["enabled", "disabled", "unsupported"]
+          x-enum-varnames: ["ServerResourcesCpuBurstEnabled", "ServerResourcesCpuBurstDisabled", "ServerResourcesCpuBurstUnsupported"]
+    AppliedContainer:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "started_at"]
+      properties:
+        id:
+          type: "string"
+          maxLength: 64
+          minLength: 1
+        started_at:
+          type: "string"
+          format: "date-time"
+    AppliedResources:
+      description: "Always present after TASK-0033, including stopped servers: container, CPU and memory values then null, storage facts remain. Applied values and per-field generations reflect read-back, including failed rollback (D74)."
+      type: "object"
+      additionalProperties: false
+      required: ["container", "cpu_mode", "memory_mib", "cpu_percent", "unlimited_cpu", "cpuset", "disk_mib", "unlimited_disk", "disk_quota_mode", "migration_phase", "quota_generation", "cpu_generation", "memory_generation", "config_hash", "update_open", "reported_at"]
+      properties:
+        container:
+          oneOf:
+            - $ref: "#/components/schemas/AppliedContainer"
+            - type: "null"
+        cpu_mode:
+          $ref: "#/components/schemas/CpuMode"
+        memory_mib:
+          type: ["integer", "null"]
+          minimum: 0
+        cpu_percent:
+          type: ["integer", "null"]
+          minimum: 10
+          maximum: 6400
+        unlimited_cpu:
+          type: "boolean"
+        cpuset:
+          type: "array"
+          uniqueItems: true
+          maxItems: 512
+          items:
+            type: "integer"
+            minimum: 0
+        disk_mib:
+          type: ["integer", "null"]
+          minimum: 0
+        unlimited_disk:
+          type: "boolean"
+        disk_quota_mode:
+          $ref: "#/components/schemas/DiskQuotaMode"
+        migration_phase:
+          oneOf:
+            - $ref: "#/components/schemas/MigrationPhase"
+            - type: "null"
+        quota_generation:
+          type: "integer"
+          minimum: 0
+        cpu_generation:
+          type: "integer"
+          minimum: 0
+        memory_generation:
+          type: "integer"
+          minimum: 0
+        config_hash:
+          type: "string"
+          pattern: "^[0-9a-f]{64}$"
+        update_open:
+          type: "boolean"
+        reported_at:
+          type: "string"
+          format: "date-time"
+    MigrationStatus:
+      description: "At most one per server of the authenticated node (S-04); at most 100 per Hello or resource report."
+      type: "object"
+      additionalProperties: false
+      required: ["server_id", "phase", "progress_permille", "bytes_done", "bytes_total", "error_type", "updated_at"]
+      properties:
+        server_id:
+          $ref: "#/components/schemas/ServerID"
+        phase:
+          $ref: "#/components/schemas/MigrationPhase"
+        progress_permille:
+          type: "integer"
+          minimum: 0
+          maximum: 1000
+        bytes_done:
+          type: "integer"
+          minimum: 0
+        bytes_total:
+          type: ["integer", "null"]
+          minimum: 0
+        error_type:
+          description: "Problem type URI (urn:halvo:problem:<code>) or null."
+          $ref: "#/components/schemas/NullableString"
+        updated_at:
+          type: "string"
+          format: "date-time"
+    NodeCheck:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "status"]
+      properties:
+        id:
+          type: "string"
+          enum: ["disk_quota", "docker_data_root", "userland_proxy", "transparent_huge_pages", "cgroup", "legacy_volumes", "memory"]
+          x-enum-varnames: ["NodeCheckIdDiskQuota", "NodeCheckIdDockerDataRoot", "NodeCheckIdUserlandProxy", "NodeCheckIdTransparentHugePages", "NodeCheckIdCgroup", "NodeCheckIdLegacyVolumes", "NodeCheckIdMemory"]
+        status:
+          type: "string"
+          enum: ["ok", "warning", "failed"]
+          x-enum-varnames: ["NodeCheckStatusOk", "NodeCheckStatusWarning", "NodeCheckStatusFailed"]
+    NodeCpuCore:
+      description: "One exclusive holder per core; release only once desired and running are false (D74). Contention confirmation lives until this allocation is released or its cores change (D51)."
+      type: "object"
+      additionalProperties: false
+      required: ["index", "logical_cpus", "server_id", "desired", "running", "contention_acknowledged"]
+      properties:
+        index:
+          type: "integer"
+          minimum: 0
+          maximum: 255
+        logical_cpus:
+          type: "array"
+          uniqueItems: true
+          maxItems: 8
+          items:
+            type: "integer"
+            minimum: 0
+          minItems: 1
+        server_id:
+          oneOf:
+            - $ref: "#/components/schemas/ServerID"
+            - type: "null"
+        desired:
+          type: "boolean"
+        running:
+          type: "boolean"
+        contention_acknowledged:
+          type: "boolean"
+    NodeUsage:
+      type: "object"
+      additionalProperties: false
+      required: ["sampled_at", "cpu_pressure_avg10", "cpu_pressure_avg60", "memory_available_bytes", "data_capacity_bytes", "data_free_bytes", "data_committed_bytes"]
+      properties:
+        sampled_at:
+          type: "string"
+          format: "date-time"
+        cpu_pressure_avg10:
+          type: "number"
+          minimum: 0
+          maximum: 100
+        cpu_pressure_avg60:
+          type: "number"
+          minimum: 0
+          maximum: 100
+        memory_available_bytes:
+          type: "integer"
+          minimum: 0
+        data_capacity_bytes:
+          type: "integer"
+          minimum: 0
+        data_free_bytes:
+          type: "integer"
+          minimum: 0
+        data_committed_bytes:
+          type: "integer"
+          minimum: 0
+        reserve_monitor_tripped:
+          type: "boolean"
+    NodeAllocation:
+      description: "Admission counts the maximum of desired, running and pending resources per server and dimension (D54)."
+      type: "object"
+      additionalProperties: false
+      required: ["disk_allocated_bytes", "disk_allowed_bytes", "disk_used_bytes", "memory_allocated_mib", "memory_allowed_mib", "memory_reserve_mib", "memory_total_mib", "unlimited_disk_servers", "over_allowed"]
+      properties:
+        disk_allocated_bytes:
+          type: "integer"
+          minimum: 0
+        disk_allowed_bytes:
+          type: ["integer", "null"]
+          minimum: 0
+        disk_used_bytes:
+          type: ["integer", "null"]
+          minimum: 0
+        memory_allocated_mib:
+          type: "integer"
+          minimum: 0
+        memory_allowed_mib:
+          type: ["integer", "null"]
+          minimum: 0
+        memory_reserve_mib:
+          type: "integer"
+          minimum: 512
+          maximum: 1048576
+        memory_total_mib:
+          type: ["integer", "null"]
+          minimum: 0
+        unlimited_disk_servers:
+          type: "integer"
+          minimum: 0
+        over_allowed:
+          type: "boolean"
+    DiskQuotaMode:
+      type: string
+      enum: ["project_quota", "project_quota_without_userns", "measured"]
+      x-enum-varnames: ["DiskQuotaModeProjectQuota", "DiskQuotaModeProjectQuotaWithoutUserns", "DiskQuotaModeMeasured"]
+    UserlandProxy:
+      type: string
+      enum: ["enabled", "disabled", "unknown"]
+      x-enum-varnames: ["UserlandProxyEnabled", "UserlandProxyDisabled", "UserlandProxyUnknown"]
+    ThpMode:
+      type: string
+      enum: ["always", "madvise", "never", "unknown"]
+      x-enum-varnames: ["ThpModeAlways", "ThpModeMadvise", "ThpModeNever", "ThpModeUnknown"]
+    DiskSource:
+      type: string
+      enum: ["quota", "scan"]
+      x-enum-varnames: ["DiskSourceQuota", "DiskSourceScan"]
+    CpuMode:
+      type: string
+      enum: ["shared", "dedicated"]
+      x-enum-varnames: ["CpuModeShared", "CpuModeDedicated"]
+    MigrationPhase:
+      type: string
+      enum: ["detected", "stopping", "source_mounted", "sized", "staged", "copying", "verifying", "quiescing", "exchanging", "finalizing", "switched", "awaiting_start", "removing_image", "done", "failed"]
+      x-enum-varnames: ["MigrationPhaseDetected", "MigrationPhaseStopping", "MigrationPhaseSourceMounted", "MigrationPhaseSized", "MigrationPhaseStaged", "MigrationPhaseCopying", "MigrationPhaseVerifying", "MigrationPhaseQuiescing", "MigrationPhaseExchanging", "MigrationPhaseFinalizing", "MigrationPhaseSwitched", "MigrationPhaseAwaitingStart", "MigrationPhaseRemovingImage", "MigrationPhaseDone", "MigrationPhaseFailed"]
+
+    # SPEC-0005 core operations (allocations, subusers, lifecycle).
+    AllocationID:
+      type: string
+      pattern: '^alloc_[0-9a-z]{26}$'
+    SubuserID:
+      description: A server-local, opaque subuser membership ID; never a user ID (D52).
+      type: string
+      pattern: '^sub_[0-9a-z]{26}$'
+    IPAddress:
+      description: >-
+        A literal IPv4 or IPv6 address in canonical netip text form (no zone,
+        no brackets); 0.0.0.0 and :: are the wildcards (D2).
+      type: string
+      minLength: 2
+      maxLength: 45
+    Port:
+      description: A host port; 1024 is allowed (D3).
+      type: integer
+      minimum: 1024
+      maximum: 65535
+    Permission:
+      description: A key of contracts/permissions.yaml.
+      type: string
+      maxLength: 64
+      pattern: '^(server|admin)(\.[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*)+$'
+    NullableAlias:
+      description: Hostname or free text without control characters; at most 255 characters.
+      type: [string, 'null']
+      maxLength: 255
+    NullableNotes:
+      description: Free text without control characters; at most 256 characters.
+      type: [string, 'null']
+      maxLength: 256
+    ServerDescription:
+      description: At most 500 characters of valid UTF-8; no control characters except a line feed (D24).
+      type: string
+      maxLength: 500
+    NullableExternalID:
+      description: Unique across servers; null clears it (D24).
+      type: [string, 'null']
+      minLength: 1
+      maxLength: 64
+      pattern: '^[A-Za-z0-9._:-]{1,64}$'
+    Allocation:
+      description: One (node, ip, port) allocation of a node (§ Behavior 1).
+      type: object
+      additionalProperties: false
+      required: [id, node_id, ip, port, alias, server_id, server_name, held_by_server_id, notes, primary]
+      properties:
+        id:
+          $ref: '#/components/schemas/AllocationID'
+        node_id:
+          $ref: '#/components/schemas/NodeID'
+        ip:
+          $ref: '#/components/schemas/IPAddress'
+        port:
+          $ref: '#/components/schemas/Port'
+        alias:
+          $ref: '#/components/schemas/NullableAlias'
+        server_id:
+          description: The desired holder (the server it is assigned to), or null.
+          oneOf:
+            - $ref: '#/components/schemas/ServerID'
+            - type: 'null'
+        server_name:
+          type: [string, 'null']
+          maxLength: 64
+        held_by_server_id:
+          description: The running holder (a container still binds it, D44), or null.
+          oneOf:
+            - $ref: '#/components/schemas/ServerID'
+            - type: 'null'
+        notes:
+          $ref: '#/components/schemas/NullableNotes'
+        primary:
+          type: boolean
+    AllocationList:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/Allocation'
+        next_cursor:
+          $ref: '#/components/schemas/NullableString'
+    AllocationCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [ip, ports, alias]
+      properties:
+        ip:
+          description: >-
+            An address, a CIDR (IPv4 /25–/32, IPv6 /121–/128) or a hostname
+            resolved once by the panel (at most 16 addresses); allowed forms
+            per D2, checked by the panel.
+          type: string
+          minLength: 1
+          maxLength: 253
+        ports:
+          description: Single ports or ranges a-b of at most 1 000 ports, 1024–65535; at most 10 000 allocations in total (D3).
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 11
+            pattern: '^\d{4,5}(-\d{4,5})?$'
+        alias:
+          $ref: '#/components/schemas/NullableAlias'
+    AllocationCreateResult:
+      type: object
+      additionalProperties: false
+      required: [created, skipped]
+      properties:
+        created:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        skipped:
+          description: Existing (ip, port) pairs of the request.
+          type: integer
+          minimum: 0
+          maximum: 10000
+    AllocationUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [alias]
+      properties:
+        alias:
+          $ref: '#/components/schemas/NullableAlias'
+    AllocationBulkDeleteRequest:
+      description: Exactly one of ids and ip is non-null (checked by the panel, 422 /).
+      type: object
+      additionalProperties: false
+      required: [ids, ip]
+      properties:
+        ids:
+          type: [array, 'null']
+          maxItems: 1000
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/AllocationID'
+        ip:
+          description: Every allocation of the node on this address.
+          oneOf:
+            - $ref: '#/components/schemas/IPAddress'
+            - type: 'null'
+    AllocationBulkDeleteResult:
+      type: object
+      additionalProperties: false
+      required: [deleted]
+      properties:
+        deleted:
+          type: integer
+          minimum: 0
+    AutoAllocationSettings:
+      description: >-
+        The node's range for client self-service additions (D8): port_start ≤
+        port_end and a span of at most 10 000 ports (checked by the panel).
+        Disabling never touches assigned allocations.
+      type: object
+      additionalProperties: false
+      required: [enabled, port_start, port_end]
+      properties:
+        enabled:
+          type: boolean
+        port_start:
+          $ref: '#/components/schemas/Port'
+        port_end:
+          $ref: '#/components/schemas/Port'
+    ServerAllocationSelection:
+      description: >-
+        Explicit free allocations of the server's node, or automatic
+        selection; at most 100 allocations per server (D5). Without
+        allocations a server has no host ports.
+      oneOf:
+        - $ref: '#/components/schemas/ServerAllocationExplicit'
+        - $ref: '#/components/schemas/ServerAllocationAuto'
+    ServerAllocationExplicit:
+      type: object
+      additionalProperties: false
+      required: [primary_id, additional_ids]
+      properties:
+        primary_id:
+          $ref: '#/components/schemas/AllocationID'
+        additional_ids:
+          type: array
+          maxItems: 99
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/AllocationID'
+    ServerAllocationAuto:
+      type: object
+      additionalProperties: false
+      required: [auto]
+      properties:
+        auto:
+          $ref: '#/components/schemas/AutoAllocationRequest'
+    AutoAllocationRequest:
+      description: >-
+        The panel picks the lowest free ports (on ip if given; on an address
+        without any assigned or held allocation if dedicated_ip; within the
+        port range if given); the first becomes the primary (D5, D46).
+      type: object
+      additionalProperties: false
+      required: [ip, port_start, port_end, dedicated_ip]
+      properties:
+        ip:
+          oneOf:
+            - $ref: '#/components/schemas/IPAddress'
+            - type: 'null'
+        port_start:
+          oneOf:
+            - $ref: '#/components/schemas/Port'
+            - type: 'null'
+        port_end:
+          oneOf:
+            - $ref: '#/components/schemas/Port'
+            - type: 'null'
+        dedicated_ip:
+          type: boolean
+        count:
+          description: Defaults to 1.
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 1
+    AllocationRef:
+      type: object
+      additionalProperties: false
+      required: [id, ip, port, alias]
+      properties:
+        id:
+          $ref: '#/components/schemas/AllocationID'
+        ip:
+          $ref: '#/components/schemas/IPAddress'
+        port:
+          $ref: '#/components/schemas/Port'
+        alias:
+          $ref: '#/components/schemas/NullableAlias'
+    ServerAllocation:
+      type: object
+      additionalProperties: false
+      required: [id, ip, port, alias, notes, primary, running]
+      properties:
+        id:
+          $ref: '#/components/schemas/AllocationID'
+        ip:
+          $ref: '#/components/schemas/IPAddress'
+        port:
+          $ref: '#/components/schemas/Port'
+        alias:
+          $ref: '#/components/schemas/NullableAlias'
+        notes:
+          $ref: '#/components/schemas/NullableNotes'
+        primary:
+          type: boolean
+        running:
+          description: The server's running container binds it (D44).
+          type: boolean
+    ServerAllocationList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ServerAllocation'
+    ServerAllocationUpdate:
+      type: object
+      additionalProperties: false
+      required: [notes]
+      properties:
+        notes:
+          $ref: '#/components/schemas/NullableNotes'
+    ServerAllocationsUpdate:
+      description: >-
+        One request expresses the whole change (D9). Body limit 64 KiB.
+      type: object
+      additionalProperties: false
+      required: [expected_generation, add_ids, remove_ids]
+      properties:
+        expected_generation:
+          type: integer
+          minimum: 1
+        add_ids:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/AllocationID'
+        remove_ids:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/AllocationID'
+        primary_id:
+          description: Absent keeps the primary; null only when every allocation is removed.
+          oneOf:
+            - $ref: '#/components/schemas/AllocationID'
+            - type: 'null'
+        allocation_limit:
+          description: Absent keeps it; null disables client self-service additions.
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 100
+        force_outgoing_ip:
+          description: Needs a concrete, non-loopback primary (D10).
+          type: boolean
+    DeletionState:
+      description: pending and failed while the daemon deletes; forced is a tombstone (D32).
+      type: string
+      enum: [pending, failed, forced]
+      x-enum-varnames: [DeletionStatePending, DeletionStateFailed, DeletionStateForced]
+    ServerDeletion:
+      type: object
+      additionalProperties: false
+      required: [state, error_type]
+      properties:
+        state:
+          $ref: '#/components/schemas/DeletionState'
+        error_type:
+          description: Problem type URI of the last failure, or null.
+          $ref: '#/components/schemas/NullableString'
+    AdminServerListItem:
+      type: object
+      additionalProperties: false
+      required: [id, name, node_id, owner_id, external_id, primary_allocation, runtime_state, suspended, deletion_state]
+      properties:
+        id:
+          $ref: '#/components/schemas/ServerID'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        node_id:
+          $ref: '#/components/schemas/NodeID'
+        owner_id:
+          $ref: '#/components/schemas/UserID'
+        external_id:
+          $ref: '#/components/schemas/NullableExternalID'
+        primary_allocation:
+          oneOf:
+            - $ref: '#/components/schemas/AllocationRef'
+            - type: 'null'
+        runtime_state:
+          type: string
+          enum: [unknown, offline, starting, running, stopping]
+        suspended:
+          type: boolean
+        deletion_state:
+          description: Null for a normal server; forced tombstones are not listed.
+          oneOf:
+            - $ref: '#/components/schemas/DeletionState'
+            - type: 'null'
+    AdminServerList:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/AdminServerListItem'
+        next_cursor:
+          $ref: '#/components/schemas/NullableString'
+    ServerDetailsUpdate:
+      description: At least one property (checked by the panel, 422 /). Body limit 64 KiB.
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        description:
+          $ref: '#/components/schemas/ServerDescription'
+        external_id:
+          $ref: '#/components/schemas/NullableExternalID'
+        owner_id:
+          $ref: '#/components/schemas/UserID'
+    ServerDetailsResult:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, external_id, owner_id]
+      properties:
+        id:
+          $ref: '#/components/schemas/ServerID'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        description:
+          $ref: '#/components/schemas/ServerDescription'
+        external_id:
+          $ref: '#/components/schemas/NullableExternalID'
+        owner_id:
+          $ref: '#/components/schemas/UserID'
+    ServerAllocationsResult:
+      type: object
+      additionalProperties: false
+      required: [generation, allocations, allocation_limit, force_outgoing_ip]
+      properties:
+        generation:
+          type: integer
+          minimum: 1
+        allocations:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ServerAllocation'
+        allocation_limit:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 100
+        force_outgoing_ip:
+          type: boolean
+    StartupVariableValues:
+      description: Variable values by environment name; at most 64, each at most 4096 bytes of UTF-8 without control characters.
+      type: object
+      maxProperties: 64
+      propertyNames:
+        pattern: '^[A-Z_][A-Z0-9_]{0,63}$'
+      additionalProperties:
+        type: string
+        maxLength: 4096
+    AdminStartupUpdate:
+      description: >-
+        image_label and custom_image are exclusive; an absent property keeps
+        its value. Every variable is editable, including hidden and read ones
+        (D26). Body limit 64 KiB.
+      type: object
+      additionalProperties: false
+      required: [expected_generation]
+      properties:
+        expected_generation:
+          type: integer
+          minimum: 1
+        egg_id:
+          $ref: '#/components/schemas/EggID'
+        image_label:
+          $ref: '#/components/schemas/EggLabel'
+        custom_image:
+          description: >-
+            Any reference of SPEC-0002 rule 7; the daemon pulls only its
+            trusted image set, so an untrusted one fails the start with
+            image_not_allowed.
+          $ref: '#/components/schemas/ImageRef'
+        startup_label:
+          $ref: '#/components/schemas/EggLabel'
+        variables:
+          $ref: '#/components/schemas/StartupVariableValues'
+        reinstall:
+          description: Queue InstallServer (reinstall) in the same transaction.
+          type: boolean
+    StartupUpdateResult:
+      description: Never carries a variable value (D53).
+      type: object
+      additionalProperties: false
+      required: [generation, egg_id, image_label, custom_image, startup_label, reinstall_command_id]
+      properties:
+        generation:
+          type: integer
+          minimum: 1
+        egg_id:
+          $ref: '#/components/schemas/EggID'
+        image_label:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 64
+        custom_image:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 255
+        startup_label:
+          $ref: '#/components/schemas/EggLabel'
+        reinstall_command_id:
+          oneOf:
+            - $ref: '#/components/schemas/CommandID'
+            - type: 'null'
+    StartupImage:
+      type: object
+      additionalProperties: false
+      required: [label]
+      properties:
+        label:
+          $ref: '#/components/schemas/EggLabel'
+    StartupVariable:
+      description: A variable with user_access read or write; hidden variables are never listed (D27).
+      type: object
+      additionalProperties: false
+      required: [env_name, name, description, value, user_access, rules]
+      properties:
+        env_name:
+          type: string
+          pattern: '^[A-Z_][A-Z0-9_]{0,63}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        description:
+          type: string
+          maxLength: 1024
+        value:
+          type: string
+          maxLength: 4096
+        user_access:
+          type: string
+          enum: [read, write]
+          x-enum-varnames: [StartupVariableUserAccessRead, StartupVariableUserAccessWrite]
+        rules:
+          $ref: '#/components/schemas/EggVariableRules'
+    ServerStartup:
+      description: >-
+        The startup argv are the egg's templates, never rendered for display
+        (D27, D51); the rendered, redacted command line is
+        Server.effective_startup.
+      type: object
+      additionalProperties: false
+      required: [image_label, custom_image, images, startup_label, startup_argv, variables]
+      properties:
+        image_label:
+          description: Null while the server runs a custom image.
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 64
+        custom_image:
+          description: The server runs an admin-set custom image (D26).
+          type: boolean
+        images:
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/StartupImage'
+        startup_label:
+          $ref: '#/components/schemas/EggLabel'
+        startup_argv:
+          type: array
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/Template'
+        variables:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/StartupVariable'
+    ServerStartupUpdate:
+      description: >-
+        variables may name only write variables; image_label needs
+        server.startup.image in addition (S-01). An absent property keeps its
+        value. Body limit 64 KiB.
+      type: object
+      additionalProperties: false
+      properties:
+        variables:
+          $ref: '#/components/schemas/StartupVariableValues'
+        image_label:
+          $ref: '#/components/schemas/EggLabel'
+    ClientStartupUpdateResult:
+      description: Never carries a variable value (D53).
+      type: object
+      additionalProperties: false
+      required: [generation, image_label]
+      properties:
+        generation:
+          type: integer
+          minimum: 1
+        image_label:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 64
+    ServerSettingsUpdate:
+      description: An absent property keeps its value. Body limit 64 KiB.
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        description:
+          $ref: '#/components/schemas/ServerDescription'
+    ServerSettingsResult:
+      type: object
+      additionalProperties: false
+      required: [name, description]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        description:
+          $ref: '#/components/schemas/ServerDescription'
+    SuspensionRequest:
+      type: object
+      additionalProperties: false
+      required: [suspended]
+      properties:
+        suspended:
+          type: boolean
+    SuspensionResult:
+      type: object
+      additionalProperties: false
+      required: [suspended, generation, stop_command_id]
+      properties:
+        suspended:
+          type: boolean
+        generation:
+          type: integer
+          minimum: 1
+        stop_command_id:
+          description: The StopServer command queued by a suspension of a server that was not offline.
+          oneOf:
+            - $ref: '#/components/schemas/CommandID'
+            - type: 'null'
+    InstallStateRequest:
+      type: object
+      additionalProperties: false
+      required: [installed]
+      properties:
+        installed:
+          type: boolean
+    InstallStateResult:
+      type: object
+      additionalProperties: false
+      required: [install_state, install_error_type]
+      properties:
+        install_state:
+          $ref: '#/components/schemas/InstallState'
+        install_error_type:
+          description: Problem type URI (urn:halvo:problem:install_state_overridden after installed false), or null.
+          $ref: '#/components/schemas/NullableString'
+    Subuser:
+      description: A subuser membership; never contains a user ID (D52).
+      type: object
+      additionalProperties: false
+      required: [id, email, permissions, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/SubuserID'
+        email:
+          type: string
+          maxLength: 254
+        permissions:
+          description: The stored grantable keys, without the implicit server.details.read (D15).
+          type: array
+          maxItems: 64
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Permission'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SubuserList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/Subuser'
+    SubuserCreateRequest:
+      description: The email is trimmed and lowercased by the panel. Body limit 64 KiB.
+      type: object
+      additionalProperties: false
+      required: [email, permissions]
+      properties:
+        email:
+          type: string
+          minLength: 3
+          maxLength: 254
+        permissions:
+          description: Unknown, non-grantable and duplicate keys answer 422 /permissions/<i> (D16), so the items are plain strings.
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 64
+    SubuserUpdateRequest:
+      description: The complete new permission set. Body limit 64 KiB.
+      type: object
+      additionalProperties: false
+      required: [permissions]
+      properties:
+        permissions:
+          description: Unknown, non-grantable and duplicate keys answer 422 /permissions/<i> (D16), so the items are plain strings.
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 64
+    UserDirectoryEntry:
+      type: object
+      additionalProperties: false
+      required: [id, username, email, root_admin, setup_pending, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/UserID'
+        username:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9_.-]{2,31}$'
+        email:
+          type: string
+          maxLength: 254
+        root_admin:
+          type: boolean
+        setup_pending:
+          description: A passwordless account created by a subuser invitation (D17).
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    UserDirectoryList:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/UserDirectoryEntry'
+        next_cursor:
+          $ref: '#/components/schemas/NullableString'

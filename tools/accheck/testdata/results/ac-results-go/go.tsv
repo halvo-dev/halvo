@@ -1,0 +1,15 @@
+# file or package	test	status	line
+example.com/fixture/internal/a	TestCovered	pass	
+example.com/fixture/internal/a	TestAbove	pass	
+example.com/fixture/internal/a	TestBlankLine	pass	
+example.com/fixture/internal/a	TestSkipped	skip	
+example.com/fixture/internal/a	TestFailed	fail	
+example.com/fixture/internal/a	TestWrongClass	pass	
+example.com/fixture/internal/a	TestInformal	pass	
+example.com/fixture/internal/a	TestRootThing	pass	
+example.com/fixture/internal/a	TestContract	pass	
+example.com/fixture/internal/a	TestPerfSmoke	pass	
+example.com/fixture/internal/a	TestReproBuild	pass	
+example.com/fixture/internal/a	TestSystemd	pass	
+example.com/fixture/internal/a	TestSuffix	pass	
+example.com/fixture/internal/a	TestSuffix/sub	pass	

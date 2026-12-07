@@ -1,0 +1,193 @@
+package servers
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/infra"
+	"github.com/halvo/halvo/internal/shared/ids"
+)
+
+// Server runtime state (SPEC-0014 D1, D2, D23, D37, D63): the latest
+// ServerRuntimeReport of a v1.10 node, a sample (the latest wins).
+
+// Crash decisions as stored and served (Server.last_crash.decision).
+var crashDecisions = map[daemonv1.RestartDecision]string{
+	daemonv1.RestartDecision_RESTART_DECISION_RESTARTED:       "restarted",
+	daemonv1.RestartDecision_RESTART_DECISION_CRASH_LOCKED:    "crash_locked",
+	daemonv1.RestartDecision_RESTART_DECISION_POLICY_DISABLED: "policy_disabled",
+}
+
+// IO weight states as stored and served (Server.io_weight_state).
+var ioWeightStates = map[daemonv1.IoWeightState]string{
+	daemonv1.IoWeightState_IO_WEIGHT_STATE_APPLIED:     "applied",
+	daemonv1.IoWeightState_IO_WEIGHT_STATE_UNSUPPORTED: "unsupported",
+	daemonv1.IoWeightState_IO_WEIGHT_STATE_PENDING:     "pending",
+}
+
+// MaxRuntimeSkew bounds how far a reported crash time may lie ahead of the
+// panel clock (as nodelink.MaxReportSkew for resource samples).
+const MaxRuntimeSkew = 5 * time.Minute
+
+// IO weight bounds and default (SPEC-0014 D23).
+const (
+	MinIOWeight     = 10
+	MaxIOWeight     = 1000
+	DefaultIOWeight = 500
+)
+
+// CrashPolicy is a server's crash policy (SPEC-0014 D1, D38); both default
+// true.
+type CrashPolicy struct {
+	Enabled          bool
+	CleanExitIsCrash bool
+}
+
+// DefaultCrashPolicy is the policy of a new server.
+func DefaultCrashPolicy() CrashPolicy { return CrashPolicy{Enabled: true, CleanExitIsCrash: true} }
+
+// Crash is Server.last_crash.
+type Crash struct {
+	At       time.Time
+	ExitCode int32
+	OOM      bool
+	Decision string
+}
+
+// Runtime is a server's runtime state of the last report.
+type Runtime struct {
+	CrashLocked     bool
+	LastCrash       *Crash
+	ConsoleDetached bool
+	// IOWeightState is applied, unsupported or pending; empty until the
+	// node reported it.
+	IOWeightState string
+}
+
+// ValidateServerRuntime checks a ServerRuntimeReport without state (S-07):
+// a bounded server ID, a valid IO weight state and, with a crash time, a
+// valid time and a crash decision (fields 3–6 describe the last crash).
+func ValidateServerRuntime(r *daemonv1.ServerRuntimeReport) error {
+	if len(r.GetServerId()) > 30 {
+		return ErrInvalidMessage
+	}
+	if _, ok := ioWeightStates[r.GetIoWeightState()]; !ok && r.GetIoWeightState() != daemonv1.IoWeightState_IO_WEIGHT_STATE_UNSPECIFIED {
+		return ErrInvalidMessage
+	}
+	// Fields 3–6 count only with a crash time (ApplyServerRuntime ignores
+	// them otherwise); with one, the decision must be one of a crash.
+	if at := r.GetLastCrashAt(); at != nil {
+		if _, decided := crashDecisions[r.GetRestartDecision()]; !at.IsValid() || !decided {
+			return ErrInvalidMessage
+		}
+	}
+	return nil
+}
+
+// ApplyServerRuntime stores a validated ServerRuntimeReport of nodeID in the
+// caller's transaction (bound to the node's epoch). A report about another
+// node's server, or a malformed ID, changes nothing (S-04) and is logged.
+func (s *Service) ApplyServerRuntime(ctx context.Context, tx pgx.Tx, nodeID string, r *daemonv1.ServerRuntimeReport) error {
+	id := r.GetServerId()
+	if !ids.Valid(ids.Server, id) {
+		s.Logger.WarnContext(ctx, "ServerRuntimeReport with a malformed server ID dropped", "node_id", nodeID)
+		return nil
+	}
+	// TASK-0136 review F6: a crash time from the future is dropped like a
+	// ResourceReport sample beyond the skew bound.
+	if ts := r.GetLastCrashAt(); ts != nil && ts.AsTime().After(s.Clock.Now().Add(MaxRuntimeSkew)) {
+		s.Logger.WarnContext(ctx, "ServerRuntimeReport with a crash time in the future dropped", "node_id", nodeID, "server_id", id)
+		return nil
+	}
+	var at *time.Time
+	var code *int32
+	var oom *bool
+	var decision, ioState *string
+	if ts := r.GetLastCrashAt(); ts != nil {
+		t, c, o, d := ts.AsTime(), r.GetLastExitCode(), r.GetLastOom(), crashDecisions[r.GetRestartDecision()]
+		at, code, oom, decision = &t, &c, &o, &d
+	}
+	if v, ok := ioWeightStates[r.GetIoWeightState()]; ok {
+		ioState = &v
+	}
+	tag, err := tx.Exec(ctx, `UPDATE servers.servers SET crash_locked = $3, console_detached = $4, io_weight_state = $5,
+last_crash_at = coalesce($6, last_crash_at), last_crash_exit_code = CASE WHEN $6::timestamptz IS NULL THEN last_crash_exit_code ELSE $7 END,
+last_crash_oom = CASE WHEN $6::timestamptz IS NULL THEN last_crash_oom ELSE $8 END,
+last_crash_decision = CASE WHEN $6::timestamptz IS NULL THEN last_crash_decision ELSE $9 END
+WHERE id = $1 AND node_id = $2`, id, nodeID, r.GetCrashLocked(), r.GetConsoleDetached(), ioState, at, code, oom, decision)
+	if err != nil {
+		return dbErr("server runtime", err)
+	}
+	if tag.RowsAffected() == 0 {
+		s.Logger.WarnContext(ctx, "ServerRuntimeReport for a server of another node dropped", "node_id", nodeID, "server_id", id)
+	}
+	return nil
+}
+
+// runtimeColumns are the servers.servers columns of runtimeFacts.scan, in
+// order.
+const runtimeColumns = `crash_policy_enabled, crash_clean_exit_is_crash, io_weight, crash_locked, console_detached, io_weight_state,
+last_crash_at, last_crash_exit_code, last_crash_oom, last_crash_decision`
+
+// runtimeFacts are the scan targets of runtimeColumns.
+type runtimeFacts struct {
+	p        CrashPolicy
+	w        int32
+	rt       Runtime
+	at       *time.Time
+	code     *int32
+	oom      *bool
+	decision *string
+	ioState  *string
+}
+
+func (f *runtimeFacts) targets() []any {
+	return []any{&f.p.Enabled, &f.p.CleanExitIsCrash, &f.w, &f.rt.CrashLocked, &f.rt.ConsoleDetached, &f.ioState, &f.at, &f.code, &f.oom, &f.decision}
+}
+
+func (f *runtimeFacts) values() (CrashPolicy, int32, Runtime) {
+	rt := f.rt
+	if f.ioState != nil {
+		rt.IOWeightState = *f.ioState
+	}
+	if f.at != nil && f.code != nil && f.oom != nil && f.decision != nil {
+		rt.LastCrash = &Crash{At: *f.at, ExitCode: *f.code, OOM: *f.oom, Decision: *f.decision}
+	}
+	return f.p, f.w, rt
+}
+
+// runtimeOf reads a server's crash policy, IO weight and runtime state.
+func runtimeOf(ctx context.Context, dbtx interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, serverID string) (CrashPolicy, int32, Runtime, error) {
+	var f runtimeFacts
+	if err := dbtx.QueryRow(ctx, `SELECT `+runtimeColumns+` FROM servers.servers WHERE id = $1`, serverID).Scan(f.targets()...); err != nil {
+		return CrashPolicy{}, 0, Runtime{}, err
+	}
+	p, w, rt := f.values()
+	return p, w, rt, nil
+}
+
+// NodeOutdated reports whether node runs the previous contract minor
+// (v1.9), so the file denylist, crash policy and IO weight are not applied
+// there (SPEC-0014 D56, Server.node_outdated).
+func NodeOutdated(node infra.Node) bool {
+	return node.ContractVersion != nil && *node.ContractVersion == infra.PreviousContractVersion
+}
+
+// addRuntimeSpec sets the server's crash policy and IO weight in spec
+// (SPEC-0014 D1, D23; ServerSpec.crash_policy = 27, io_weight = 28).
+func addRuntimeSpec(ctx context.Context, dbtx interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, spec *daemonv1.ServerSpec, serverID string) error {
+	p, w, _, err := runtimeOf(ctx, dbtx, serverID)
+	if err != nil {
+		return dbErr("server runtime", err)
+	}
+	spec.CrashPolicy = &daemonv1.CrashPolicy{Enabled: p.Enabled, CleanExitIsCrash: p.CleanExitIsCrash}
+	spec.IoWeight = uint32(w) //nolint:gosec // 10..1000 (check constraint)
+	return nil
+}

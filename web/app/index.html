@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- class="dark": the default theme (TASK-0262) is painted before any script
+     runs (the CSP allows no inline script); src/lib/theme.ts then applies a
+     stored light or system choice. -->
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- The fox (TASK-0262): SVG with its own light/dark colours, a 32 px ICO
+         fallback and the home-screen icon; rendered by scripts/brand-icons.mjs. -->
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Browser chrome in the page colour (TASK-0262: Nachtrelief / Tageskarte). -->
+    <meta name="theme-color" content="#0a0f13" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f3f1ec" media="(prefers-color-scheme: light)" />
+    <!-- The UI face (TASK-0277: Overpass latin): preloaded so the first paint uses it; the
+         fallback in styles.css is metric-matched, so the swap does not shift. -->
+    <link
+      rel="preload"
+      href="/src/assets/fonts/overpass-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <title>Halvo</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

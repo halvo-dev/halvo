@@ -1,0 +1,103 @@
+// Audit WEB-17 (TASK-0230): the dialog stays open while its request runs, so
+// Escape or Cancel cannot hide a request that continues and its error.
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useRef, useState } from "react";
+import { describe, expect, it } from "vitest";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { renderWithProviders } from "@/test/render";
+
+function deferred() {
+  let resolve: (value: string | undefined) => void = () => undefined;
+  const promise = new Promise<string | undefined>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe("ConfirmDialog while pending (audit WEB-17)", () => {
+  it("does not close on Escape or Cancel until the request has answered", async () => {
+    const user = userEvent.setup();
+    const request = deferred();
+    const changes: boolean[] = [];
+    renderWithProviders(
+      <ConfirmDialog
+        trigger="Delete"
+        title="Delete the server?"
+        description="This cannot be undone."
+        confirmLabel="Delete server"
+        pendingLabel="Deleting…"
+        destructive
+        onConfirm={() => request.promise}
+        onOpenChange={(open) => changes.push(open)}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(await screen.findByRole("button", { name: "Delete server" }));
+    expect(screen.getByRole("button", { name: "Deleting…" })).toBeDisabled();
+
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("alertdialog", { name: "Delete the server?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("alertdialog", { name: "Delete the server?" })).toBeInTheDocument();
+    expect(changes).toEqual([true]);
+
+    request.resolve("The node is offline. Try again later.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The node is offline.");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(changes).toEqual([true, false]);
+  });
+});
+
+function ControlledHost({ onConfirm }: { onConfirm: () => Promise<string | undefined> }) {
+  const [open, setOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button type="button" ref={menuButton} onClick={() => setOpen(true)}>
+        Actions
+      </button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        finalFocus={menuButton}
+        title="Remove ada@example.com?"
+        description="They lose access at once."
+        confirmLabel="Remove"
+        pendingLabel="Removing…"
+        destructive
+        onConfirm={onConfirm}
+      />
+    </>
+  );
+}
+
+// TASK-0298: a row menu item opens the dialog (no own trigger) and the focus
+// returns to the menu button, which outlives the closed menu.
+describe("ConfirmDialog in controlled mode", () => {
+  it("renders no trigger, opens from outside and returns the focus to the given element", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<ControlledHost onConfirm={async () => undefined} />);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    expect(
+      await screen.findByRole("alertdialog", { name: "Remove ada@example.com?" }),
+    ).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Actions" })).toHaveFocus();
+  });
+
+  it("closes after a successful confirm and keeps the error open otherwise", async () => {
+    const user = userEvent.setup();
+    let answer: string | undefined = "The subuser could not be removed.";
+    renderWithProviders(<ControlledHost onConfirm={async () => answer} />);
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The subuser could not be removed.");
+    answer = undefined;
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  });
+});

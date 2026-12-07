@@ -1,0 +1,5 @@
+{"config":{"rootDir":"/home/runner/work/halvo/halvo/test/e2e/specs"},"suites":[{"title":"flow.spec.ts","file":"flow.spec.ts","line":0,"specs":[],"suites":[{"title":"flow","file":"flow.spec.ts","line":3,"specs":[
+{"title":"online egg","file":"flow.spec.ts","line":5,"column":3,"ok":true,"tests":[{"expectedStatus":"passed","status":"expected","projectName":"chromium","results":[{"status":"passed"}]}]},
+{"title":"deterministic flow","file":"flow.spec.ts","line":11,"column":3,"ok":true,"tests":[{"expectedStatus":"passed","status":"flaky","projectName":"chromium","results":[{"status":"failed"},{"status":"passed"}]}]},
+{"title":"pending","file":"flow.spec.ts","line":20,"column":3,"ok":true,"tests":[{"expectedStatus":"skipped","status":"skipped","projectName":"chromium","annotations":[{"type":"fixme","description":"pending on TASK-0000"}],"results":[{"status":"skipped"}]}]}
+]}]}],"errors":[]}

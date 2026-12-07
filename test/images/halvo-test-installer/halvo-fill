@@ -1,0 +1,11 @@
+#!/bin/ash
+# halvo-fill <file> [MiB]: write zeros to <file> until done or the write
+# fails; print "fill ok" or "fill failed: <error>".
+target="$1"
+count="${2:-1048576}"
+if out=$(dd if=/dev/zero of="$target" bs=1048576 count="$count" 2>&1); then
+	echo "fill ok"
+else
+	echo "fill failed: $(echo "$out" | grep -o -e 'No space left on device' -e 'Read-only file system' -e 'Permission denied' | head -n 1)"
+	exit 1
+fi

@@ -1,0 +1,871 @@
+// Protocol Buffers proto3: versioned outbound daemon-to-panel control channel (SPEC-0001).
+syntax = "proto3";
+
+package halvo.daemon.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/halvo/halvo/gen/proto/halvo/daemon/v1;daemonv1";
+
+// NodeLink is opened by the daemon (ADR-0019). Every RPC request (Hello,
+// GetServer, and the setup request of the Connect stream) carries the node
+// assertion as the HTTP header `Authorization: Bearer <JWS>`, with a fresh jti
+// per request or stream; the panel verifies it before reading the body. Every
+// message is bound to the asserted node and its current enrollment epoch
+// (S-04, D19, D27).
+service NodeLink {
+  // Hello introduces the daemon and reports its observations and commands.
+  rpc Hello(HelloRequest) returns (HelloResponse);
+  // Connect is the bidirectional command/event stream.
+  rpc Connect(stream ConnectRequest) returns (stream ConnectResponse);
+  // GetServer pulls the current spec of a server on the asserted node.
+  rpc GetServer(GetServerRequest) returns (GetServerResponse);
+  // AuthenticateSftp checks an SFTP password login for a server on the
+  // asserted node (SPEC-0003 § Behavior 5.3, S-04, S-09). Every failure is
+  // unauthenticated + invalid_credentials or resource_exhausted +
+  // rate_limited; a server of another node fails like a wrong password.
+  rpc AuthenticateSftp(AuthenticateSftpRequest) returns (AuthenticateSftpResponse);
+  // RenewSftpSessions renews the panel lease of live SFTP sessions in one
+  // batch (§ Behavior 5.8); a lease for a server of another node is invalid.
+  rpc RenewSftpSessions(RenewSftpSessionsRequest) returns (RenewSftpSessionsResponse);
+  // GetRevocationSnapshot pages the current versions of the asserted node's
+  // users and servers when Hello cannot serve the revocation gap (D42).
+  rpc GetRevocationSnapshot(GetRevocationSnapshotRequest) returns (GetRevocationSnapshotResponse);
+}
+
+// EnrollLink is authenticated only by the one-time enrollment token in the
+// request body (EnrollRequest.enrollment_token), never by a node assertion.
+service EnrollLink {
+  // Enroll registers the node public key and returns the node identity.
+  // Less than 2048 MiB RAM fails with host_requirement_failed (D69).
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+}
+
+message SystemInfo {
+  string os = 1;
+  string arch = 2;
+  string kernel = 3;
+  string docker_version = 4;
+  uint32 cpu_count = 5;
+  uint64 memory_bytes = 6;
+  // Docker runs with user namespace remapping (SPEC-0002 D29, D37).
+  bool userns_remap = 7;
+  DiskQuotaMode disk_quota_mode = 8;
+  UserlandProxy userland_proxy = 9;
+  ThpMode transparent_huge_pages = 10;
+  repeated CpuCore cpu_cores = 11; // ≤ 256, index 0…n−1 without gaps
+  bool cpu_burst_supported = 12;
+  optional bool docker_data_root_separate = 13;
+  optional bool servers_dir_separate = 14;
+  repeated NodeCheck checks = 15; // ≤ 32, each id at most once
+  uint32 legacy_volume_count = 16;
+  // SPEC-0005 D40: the Halvo network has an IPv6 subnet; false on daemons
+  // that run without IPv6. IPv6 allocations need it (allocation_unavailable).
+  bool bridge_ipv6 = 17;
+  // SPEC-0005 D3: the daemon's data-path (API) port, 1–65535; allocations
+  // never use it nor the SFTP port (T-C10).
+  uint32 api_port = 18;
+}
+
+// Ed25519 public key, 32 bytes.
+message SigningKey {
+  string kid = 1;
+  bytes public_key = 2;
+}
+
+message EnrollRequest {
+  string enrollment_token = 1;
+  bytes node_public_key = 2;
+  string version = 3;
+  string contract_version = 4;
+  SystemInfo system = 5;
+}
+
+message EnrollResponse {
+  string node_id = 1;
+  repeated SigningKey signing_keys = 2;
+  string panel_origin = 3;
+  uint64 enrollment_epoch = 4;
+}
+
+enum ServerState {
+  SERVER_STATE_UNSPECIFIED = 0;
+  SERVER_STATE_OFFLINE = 1;
+  SERVER_STATE_STARTING = 2;
+  SERVER_STATE_RUNNING = 3;
+  SERVER_STATE_STOPPING = 4;
+}
+
+message ServerObservation {
+  string server_id = 1;
+  uint64 observed_generation = 2;
+  ServerState state = 3;
+}
+
+// A v1.4 daemon reports contract_version v1.4 (SPEC-0005 D34; the panel
+// accepts only v1.4). The whole HelloRequest is at most 1 MiB (SPEC-0005
+// D60): servers, applied_resources, migrations and applied_ports are never
+// truncated and total at most 512 KiB; the truncatable sections are the
+// command entries (install tails ≤ 256 KiB, down from 512 KiB) and the
+// start-outcome argv (≤ 64 KiB, down from 128 KiB), each flagged in
+// truncation when cut. A cut section is never read as empty: the panel keeps
+// its previous state for it.
+message HelloRequest {
+  // Daemon version.
+  string version = 1;
+  string contract_version = 2;
+  SystemInfo system = 3;
+  // At most 100 (D23).
+  repeated ServerObservation servers = 4;
+  uint64 last_event_seq = 5;
+  // Must equal the node's enrollment epoch.
+  uint64 enrollment_epoch = 6;
+  // Open commands and commands finished in the last hour, at most 1 000 in
+  // total, open commands listed first (SPEC-0002 D54); the install tails in
+  // them total at most 256 KiB (SPEC-0005 D60; 512 KiB before v1.4). The
+  // latest UpdateResources status per server is retained for 7 days, within
+  // the same 1 000-entry bound (SPEC-0004 D74). Redacted start outcomes total
+  // at most 64 KiB (SPEC-0005 D60; 128 KiB before v1.4).
+  repeated CommandStatus commands = 7;
+  // Unset: SFTP is disabled on the node (SPEC-0003 D37).
+  SftpInfo sftp = 8;
+  // The daemon's processed revocation cursor: every seq up to it is
+  // applied; 0 for a fresh state (SPEC-0003 D42).
+  uint64 revocation_cursor = 9;
+  repeated AppliedResources applied_resources = 10; // ≤ 100, every known server (D74)
+  repeated MigrationStatus migrations = 11; // ≤ 100, every migration not yet done
+  // SPEC-0005 D44, D60: the bindings of each known server's current
+  // container, one entry per known server (≤ 100), ≤ 4 000 bindings per node
+  // in total; the only port list and never truncated. The panel drops entries
+  // for another node's server and duplicate server IDs (S-04).
+  repeated ServerPorts applied_ports = 12;
+  // SPEC-0005 D60: which truncatable sections were cut.
+  HelloTruncation truncation = 13;
+}
+
+// SPEC-0005 D60: a set flag means the section was cut to its budget and must
+// not be read as complete or empty.
+message HelloTruncation {
+  bool command_entries = 1; // commands: install tails over 256 KiB
+  bool start_outcome_argv = 2; // start outcomes: argv over 64 KiB
+}
+
+// SPEC-0005 D6, D12: one published host binding, TCP and UDP. Only literal
+// addresses and ports: no host name, interface, network mode or host path
+// (T-P04). The daemon validates every binding before any Docker call
+// (validation_failed): an allowed address form of D2 (global, private and
+// shared unicast IPv4 and IPv6, IPv4 loopback 127.0.0.0/8, the wildcards;
+// never ::1, link-local, multicast, IPv4-mapped IPv6 or zones), ports
+// 1024–65535, not its own API or SFTP port, no duplicate (host_ip,
+// host_port), at most one primary, IPv6 only with SystemInfo.bridge_ipv6.
+message PortBinding {
+  string host_ip = 1; // canonical netip text; "0.0.0.0" and "::" are the wildcards
+  uint32 host_port = 2; // 1024–65535
+  uint32 container_port = 3; // the server's container_port for the primary, else host_port; 1024–65535
+  bool primary = 4; // at most one per server
+}
+
+// SPEC-0005 D44, D59: the bindings a server's current container holds.
+message ServerPorts {
+  string server_id = 1;
+  string container_id = 2; // empty: no container, no bindings, no holds
+  repeated PortBinding ports = 3; // ≤ 100; ≤ 4 000 per node in total (D60)
+}
+
+// SPEC-0005 D60, D70: identifies the published binding set without repeating
+// it. Bindings are sorted by (host_ip canonical text as bytes, host_port,
+// container_port, primary) and encoded one per line as
+// "<host_ip>|<host_port>|<container_port>|<0 or 1>\n" (UTF-8, decimal ports);
+// sha256 is the lowercase hex SHA-256 of the concatenation. The empty set is
+// e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855. Vector:
+// {203.0.113.5:25566→25565 primary, 2001:db8::5:25570→25570,
+// 127.0.0.2:25571→25571} encodes as
+// "127.0.0.2|25571|25571|0\n2001:db8::5|25570|25570|0\n203.0.113.5|25566|25565|1\n"
+// with SHA-256 f82245dbab4cff681ef53a46c740d0815c3565a247f516c7bd15cb962ab0e29a.
+message PortSetRef {
+  uint64 generation = 1; // the spec generation the bindings were published for
+  string sha256 = 2; // 64 lowercase hex characters
+}
+
+// The node's SFTP listener (SPEC-0003 § Behavior 5.1).
+message SftpInfo {
+  uint32 port = 1;
+  // "SHA256:<base64 without padding>" of the Ed25519 host key.
+  string host_key_fingerprint = 2;
+}
+
+message CommandStatus {
+  string command_id = 1;
+  bool open = 2;
+  // Unset while the command is open.
+  CommandResult result = 3;
+  google.protobuf.Timestamp execution_deadline = 4;
+}
+
+message HelloResponse {
+  // Exactly one in M1 (D5).
+  repeated SigningKey signing_keys = 1;
+  string panel_origin = 2;
+  uint32 heartbeat_interval_seconds = 3;
+  // Within enrollment_epoch.
+  uint64 acked_event_seq = 4;
+  uint64 enrollment_epoch = 5;
+  // Every revocation with revocation_cursor < seq <= revocation_head that
+  // concerns the node, ascending, at most 10 000 (SPEC-0003 D42).
+  repeated RevocationEntry revocations = 6;
+  // The log head read in the same snapshot as revocations.
+  uint64 revocation_head = 7;
+  // The gap cannot be served: call GetRevocationSnapshot.
+  bool snapshot_required = 8;
+  NodeSettings node_settings = 9;
+}
+
+// The current auth_version of a user (SPEC-0003 D28, D47).
+message UserVersion {
+  string user_id = 1;
+  uint64 auth_version = 2;
+}
+
+// The current grant_generation of a server (SPEC-0003 D47).
+message ServerVersion {
+  string server_id = 1;
+  uint64 grant_generation = 2;
+}
+
+// One entry of the panel's commit-ordered revocation log (SPEC-0003 D42):
+// it invalidates every credential of the target with an older version. An
+// entry without seq or target, with an empty ID or a version 0 is rejected.
+message RevocationEntry {
+  uint64 seq = 1;
+  oneof target {
+    UserVersion user = 2;
+    ServerVersion server = 3;
+  }
+}
+
+message GetRevocationSnapshotRequest {
+  // Empty starts a new snapshot.
+  string page_token = 1;
+}
+
+message GetRevocationSnapshotResponse {
+  // At most 10 000 entries per page in total.
+  repeated UserVersion users = 1;
+  repeated ServerVersion servers = 2;
+  // The log head of the snapshot; the processed cursor after the last page.
+  uint64 head = 3;
+  // Empty on the last page.
+  string next_page_token = 4;
+}
+
+message AuthenticateSftpRequest {
+  // At most 32 bytes.
+  string username = 1;
+  string server_id = 2;
+  // At most 1024 bytes; a secret on both sides, never logged (S-13).
+  string password = 3;
+  string client_ip = 4;
+}
+
+message AuthenticateSftpResponse {
+  string user_id = 1;
+  // A subset of files.read, files.read_content, files.create, files.update,
+  // files.delete.
+  repeated string perms = 2;
+  google.protobuf.Timestamp authenticated_at = 3;
+  // authenticated_at + 10 min.
+  google.protobuf.Timestamp lease_expires_at = 4;
+  uint64 auth_version = 5;
+  uint64 grant_generation = 6;
+}
+
+// One live SFTP session whose panel lease is renewed.
+message SftpLease {
+  string session_id = 1;
+  string user_id = 2;
+  string server_id = 3;
+  google.protobuf.Timestamp authenticated_at = 4;
+  uint64 auth_version = 5;
+  uint64 grant_generation = 6;
+}
+
+message RenewSftpSessionsRequest {
+  // 1 to 1 000.
+  repeated SftpLease leases = 1;
+}
+
+message SftpLeaseRenewal {
+  string session_id = 1;
+  bool valid = 2;
+  // Set when valid; the same subset as AuthenticateSftpResponse.perms.
+  repeated string perms = 3;
+  google.protobuf.Timestamp lease_expires_at = 4;
+}
+
+message RenewSftpSessionsResponse {
+  // One per lease, in request order.
+  repeated SftpLeaseRenewal renewals = 1;
+}
+
+// Daemon to panel on the Connect stream.
+message ConnectRequest {
+  oneof msg {
+    CommandResult command_result = 1;
+    ServerStateChanged state_changed = 2;
+    Heartbeat heartbeat = 3;
+    CommandAccepted command_accepted = 4;
+    ResourceReport resource_report = 5;
+  }
+}
+
+// Panel to daemon on the Connect stream.
+message ConnectResponse {
+  oneof msg {
+    Command command = 1;
+    Heartbeat heartbeat = 2;
+    EventAck event_ack = 3;
+  }
+}
+
+message Command {
+  string command_id = 1;
+  // Bounds delivery only; always set in M1.
+  google.protobuf.Timestamp expires_at = 2;
+  oneof action {
+    CreateServer create_server = 10;
+    StartServer start_server = 11;
+    StopServer stop_server = 12;
+    // SPEC-0002 D11.
+    InstallServer install_server = 13;
+    // SPEC-0003 D15, D42.
+    RevokeSessions revoke_sessions = 14;
+    UpdateResources update_resources = 15;
+    // SPEC-0005 D32, D47: sent only on the server's own node stream (S-04).
+    DeleteServer delete_server = 16;
+    // SPEC-0005 D31, D50.
+    RestartServer restart_server = 17;
+    // SPEC-0005 D31.
+    KillServer kill_server = 18;
+  }
+}
+
+// SPEC-0005 D31, D50: under the power lock, stop with the egg's stop method
+// (kill at the stop timeout), pull the spec and start; journaled with the
+// stop and start phases. Succeeds when the server is running; a successful
+// result carries CommandResult.start. The daemon refuses a suspended spec
+// (server_suspended).
+message RestartServer {
+  string server_id = 1;
+  uint64 generation = 2;
+}
+
+// SPEC-0005 D31: SIGKILL; bypasses the power lock, succeeds at offline, and
+// fails a waiting stop or restart with start_canceled.
+message KillServer {
+  string server_id = 1;
+}
+
+// SPEC-0005 D32, D47, D62–D64: the journaled, resumable delete protocol,
+// keyed by server ID; a server unknown to the daemon succeeds untouched
+// (idempotent). Every other command for the server fails server_deleting
+// once it is fenced.
+message DeleteServer {
+  string server_id = 1;
+}
+
+// Applies one revocation log entry and closes every session of its target
+// with an older version within 1 s (SPEC-0003 § Behavior 6.5). Never changes
+// last_command.
+message RevokeSessions {
+  RevocationEntry revocation = 1;
+}
+
+message CommandAccepted {
+  string command_id = 1;
+  google.protobuf.Timestamp execution_deadline = 2;
+}
+
+message CreateServer {
+  string server_id = 1;
+  uint64 generation = 2;
+}
+
+message StartServer {
+  string server_id = 1;
+  uint64 generation = 2;
+}
+
+message StopServer {
+  string server_id = 1;
+}
+
+// Runs the egg's install script in an installer container (SPEC-0002 D11).
+// reinstall stops a running server first; files are not wiped.
+message InstallServer {
+  string server_id = 1;
+  uint64 generation = 2;
+  bool reinstall = 3;
+}
+
+enum CommandOutcome {
+  COMMAND_OUTCOME_UNSPECIFIED = 0;
+  COMMAND_OUTCOME_SUCCEEDED = 1;
+  COMMAND_OUTCOME_FAILED = 2;
+}
+
+message CommandResult {
+  string command_id = 1;
+  CommandOutcome outcome = 2;
+  // A code from contracts/errors.yaml; empty on success.
+  string error_code = 3;
+  google.protobuf.Timestamp completed_at = 4;
+  // Set only for InstallServer.
+  InstallOutcome install = 5;
+  // Set only for a successful StartServer or RestartServer (SPEC-0005 D50);
+  // Hello start outcomes total ≤ 64 KiB (SPEC-0005 D60).
+  StartOutcome start = 6;
+  // Set only for UpdateResources, on success and failure (including rollback).
+  ResourceUpdateOutcome resource_update = 7;
+}
+
+// The result of one install attempt (SPEC-0002 D13, D39).
+message InstallOutcome {
+  // Unset when the installer never exited (dead, missing, timeout).
+  optional int32 exit_code = 1;
+  // Redacted (D41); at most 200 lines and 8 KiB in total.
+  repeated string log_tail = 2;
+  // Also set when Hello emptied the tail.
+  bool log_truncated = 3;
+}
+
+message ServerStateChanged {
+  uint64 seq = 1;
+  string server_id = 2;
+  ServerState state = 3;
+  uint64 observed_generation = 4;
+  google.protobuf.Timestamp occurred_at = 5;
+  optional int32 exit_code = 6;
+  uint64 epoch = 7;
+  optional ExitReason exit_reason = 8;
+}
+
+// Cumulative within the epoch.
+message EventAck {
+  uint64 seq = 1;
+  uint64 epoch = 2;
+}
+
+message Heartbeat {
+  google.protobuf.Timestamp sent_at = 1;
+}
+
+message GetServerRequest {
+  string server_id = 1;
+}
+
+message GetServerResponse {
+  ServerSpec server = 1;
+  NodeSettings node_settings = 2;
+}
+
+enum StopSignal {
+  STOP_SIGNAL_UNSPECIFIED = 0;
+  STOP_SIGNAL_SIGTERM = 1;
+  STOP_SIGNAL_SIGINT = 2;
+}
+
+message StopMethod {
+  oneof method {
+    StopSignal signal = 1;
+    string stdin_command = 2;
+  }
+}
+
+enum ConfigParser {
+  CONFIG_PARSER_UNSPECIFIED = 0;
+  CONFIG_PARSER_PROPERTIES = 1;
+  CONFIG_PARSER_FILE = 2;
+  CONFIG_PARSER_JSON = 3;
+  CONFIG_PARSER_YAML = 4;
+}
+
+enum ConfigValueType {
+  CONFIG_VALUE_TYPE_UNSPECIFIED = 0;
+  CONFIG_VALUE_TYPE_STRING = 1;
+  CONFIG_VALUE_TYPE_INTEGER = 2;
+  CONFIG_VALUE_TYPE_BOOLEAN = 3;
+  CONFIG_VALUE_TYPE_AUTO = 4;
+}
+
+enum InstallShell {
+  INSTALL_SHELL_UNSPECIFIED = 0;
+  INSTALL_SHELL_BASH = 1;
+  INSTALL_SHELL_ASH = 2;
+  INSTALL_SHELL_SH = 3;
+}
+
+// A console line moves the server to running if it contains any substring or
+// matches any RE2 regex (SPEC-0002 § Behavior 7).
+message StartedDetection {
+  repeated string substrings = 1;
+  repeated string regexes = 2;
+  bool strip_ansi = 3;
+}
+
+// One edit of a config file; value is a template (SPEC-0002 § Behavior 8).
+message ConfigEdit {
+  string key = 1;
+  string value = 2;
+  ConfigValueType type = 3;
+  optional string when_current_equals = 4;
+}
+
+// A config file patched before every start. path is literal and relative to
+// the server's volume root; the daemon opens it only through
+// internal/daemon/fs (S-12).
+message ConfigFile {
+  string path = 1;
+  ConfigParser parser = 2;
+  bool create = 3;
+  repeated ConfigEdit edits = 4;
+}
+
+// The egg's install script; the script is literal, never templated.
+message InstallSpec {
+  string image = 1;
+  InstallShell shell = 2;
+  string script = 3;
+  uint32 timeout_seconds = 4;
+}
+
+// Memory 128–65536 MiB; CPU 10–6400 percent; disk 256–1048576 MiB.
+// Numeric values stay positive even when the explicit unlimited flag is set.
+message ServerLimits {
+  uint64 memory_bytes = 1;
+  uint32 cpu_percent = 2;
+  uint64 disk_bytes = 3;
+  uint32 pids = 4;
+  bool unlimited_disk = 5;
+  bool unlimited_cpu = 6;
+}
+
+// The only fields the daemon receives for a server: no mounts, network
+// modes, capabilities, privileges or host paths (T-P04); ports carries only
+// literal addresses and ports (SPEC-0005 D12). For egg servers (SPEC-0002)
+// startup_argv holds the argv templates of the server's startup label (D34),
+// environment holds the egg variable values, and started_pattern is empty
+// when started is set.
+message ServerSpec {
+  string server_id = 1;
+  uint64 generation = 2;
+  string image = 3;
+  repeated string startup_argv = 4;
+  map<string, string> environment = 5;
+  ServerLimits limits = 6;
+  StopMethod stop = 7;
+  uint32 stop_timeout_seconds = 8;
+  string started_pattern = 9;
+  uint32 startup_timeout_seconds = 10;
+  // Withdrawn draft fields (startup kind and command), never to be reused.
+  reserved 11, 12;
+  StartedDetection started = 13;
+  repeated ConfigFile config_files = 14;
+  // Unset: the egg has no install script.
+  InstallSpec install = 15;
+  // The port the game binds inside the container (D45); not a host port.
+  uint32 container_port = 16;
+  // Environment keys of hidden variables, redacted in install logs (D41).
+  repeated string redacted_variables = 17;
+  // Always set by a v1.3 panel; jvm is set iff runtime is JVM.
+  EggRuntime runtime = 18;
+  CpuPlacement cpu = 19;
+  JvmSettings jvm = 20; // set iff runtime = JVM
+  // SPEC-0005 D6, D12: ≤ 100 bindings, primary first, then by (ip, port);
+  // empty: no host ports (reachable only over the Halvo bridge).
+  repeated PortBinding ports = 21;
+  // SPEC-0005 D30: the daemon refuses StartServer, RestartServer and
+  // InstallServer with server_suspended and stops a running server.
+  bool suspended = 22;
+  // SPEC-0005 D10, D48: the primary's concrete, non-loopback address the
+  // container's egress is SNATed to; empty = default egress. A literal
+  // address only, validated like PortBinding.host_ip.
+  string egress_ip = 23;
+}
+
+// Connect error detail holding a code from contracts/errors.yaml.
+message ErrorDetail {
+  string code = 1;
+}
+
+// SPEC-0004 resources contract. All enum UNSPECIFIED values are rejected unless
+// explicitly permitted below. Every report is bound to the authenticated node
+// and rejects foreign or duplicate server IDs (S-04).
+enum DiskQuotaMode {
+  DISK_QUOTA_MODE_UNSPECIFIED = 0;
+  DISK_QUOTA_MODE_PROJECT_QUOTA = 1;
+  DISK_QUOTA_MODE_PROJECT_QUOTA_WITHOUT_USERNS = 2;
+  DISK_QUOTA_MODE_MEASURED = 3;
+}
+
+enum UserlandProxy {
+  USERLAND_PROXY_UNSPECIFIED = 0;
+  USERLAND_PROXY_ENABLED = 1;
+  USERLAND_PROXY_DISABLED = 2;
+  USERLAND_PROXY_UNKNOWN = 3;
+}
+
+enum ThpMode {
+  THP_MODE_UNSPECIFIED = 0;
+  THP_MODE_ALWAYS = 1;
+  THP_MODE_MADVISE = 2;
+  THP_MODE_NEVER = 3;
+  THP_MODE_UNKNOWN = 4;
+}
+
+enum NodeCheckId {
+  NODE_CHECK_ID_UNSPECIFIED = 0;
+  NODE_CHECK_ID_DISK_QUOTA = 1;
+  NODE_CHECK_ID_DOCKER_DATA_ROOT = 2;
+  NODE_CHECK_ID_USERLAND_PROXY = 3;
+  NODE_CHECK_ID_TRANSPARENT_HUGE_PAGES = 4;
+  NODE_CHECK_ID_CGROUP = 5;
+  NODE_CHECK_ID_LEGACY_VOLUMES = 6;
+  NODE_CHECK_ID_MEMORY = 7;
+}
+
+enum CheckStatus {
+  CHECK_STATUS_UNSPECIFIED = 0;
+  CHECK_STATUS_OK = 1;
+  CHECK_STATUS_WARNING = 2;
+  CHECK_STATUS_FAILED = 3;
+}
+
+// At most 256 cores per node; each has 1–8 logical CPUs.
+message CpuCore {
+  uint32 index = 1;
+  repeated uint32 logical_cpus = 2;
+}
+
+message NodeCheck {
+  NodeCheckId id = 1;
+  CheckStatus status = 2;
+}
+
+enum EggRuntime {
+  EGG_RUNTIME_UNSPECIFIED = 0;
+  EGG_RUNTIME_NONE = 1;
+  EGG_RUNTIME_JVM = 2;
+}
+
+enum CpuMode {
+  CPU_MODE_UNSPECIFIED = 0;
+  CPU_MODE_SHARED = 1;
+  CPU_MODE_DEDICATED = 2;
+}
+
+enum JvmMode {
+  JVM_MODE_UNSPECIFIED = 0;
+  JVM_MODE_AUTO = 1;
+  JVM_MODE_PROFILE = 2;
+  JVM_MODE_OFF = 3;
+}
+
+// Only logical CPU numbers; at most 512, no host paths or access settings.
+// Empty for SHARED; DEDICATED needs whole cores or fails cpu_cores_unavailable.
+message CpuPlacement {
+  CpuMode mode = 1;
+  repeated uint32 dedicated_cpus = 2;
+}
+
+// Extra flags: at most 32, each 2–256 bytes, no planner-owned flags except OFF.
+// JVM runtime iff set; Java major 8–99; profile must be a contract ID.
+// Flags match ^-(X|D)[^\s]+$; OnError/OnOutOfMemoryError hooks are always forbidden.
+message JvmSettings {
+  JvmMode mode = 1;
+  string profile = 2;
+  repeated string extra_flags = 3;
+  uint32 java_major = 4;
+}
+
+enum ExitReason {
+  EXIT_REASON_UNSPECIFIED = 0;
+  EXIT_REASON_EXITED = 1;
+  EXIT_REASON_OOM_KILLED = 2;
+  EXIT_REASON_STOPPED = 3;
+  EXIT_REASON_KILLED = 4;
+  EXIT_REASON_DISK_QUOTA_EXCEEDED = 5;
+  EXIT_REASON_DISK_RESERVE_REACHED = 6;
+}
+
+message JvmPlan {
+  string profile = 1;
+  uint32 heap_mib = 2;
+  uint32 active_processor_count = 3;
+  bool transparent_huge_pages = 4;
+  uint32 java_major = 5;
+  uint32 profiles_version = 6;
+}
+
+// Redacted effective argv: at most 128 elements and 16 KiB total (D24).
+message StartOutcome {
+  repeated string effective_argv = 1; // redacted (D41), ≤ 128 elements, ≤ 16 KiB
+  bool argv_truncated = 2;
+  JvmPlan jvm = 3; // unset without runtime
+  repeated uint32 cpuset = 4; // effective logical CPUs; empty = all
+  AppliedResources applied = 5;
+  // SPEC-0005 D60: the binding set this start published (PortSetRef
+  // encoding); the bindings themselves are only in HelloRequest.applied_ports.
+  PortSetRef applied_port_set = 6;
+}
+
+enum DiskState {
+  DISK_STATE_UNSPECIFIED = 0;
+  DISK_STATE_OK = 1;
+  DISK_STATE_WARNING = 2;
+  DISK_STATE_EXCEEDED = 3;
+  DISK_STATE_UNKNOWN = 4;
+}
+
+enum DiskSource {
+  DISK_SOURCE_UNSPECIFIED = 0;
+  DISK_SOURCE_QUOTA = 1;
+  DISK_SOURCE_SCAN = 2;
+}
+
+message ServerResources {
+  string server_id = 1;
+  uint32 window_seconds = 2;
+  uint32 cpu_usage_permille = 3; // 1000 = one core
+  uint32 cpu_throttled_permille = 4; // 0–1000 of periods
+  uint64 cpu_throttled_us = 5;
+  uint64 cpu_bursts = 6;
+  uint64 memory_current_bytes = 7;
+  uint64 memory_max_bytes = 8;
+  uint64 oom_kills = 9;
+  optional uint64 disk_used_bytes = 10;
+  uint64 disk_quota_bytes = 11;
+  DiskState disk_state = 12;
+  DiskSource disk_source = 13; // UNSPECIFIED only with DISK_STATE_UNKNOWN
+  google.protobuf.Timestamp disk_measured_at = 14;
+  CpuBurstState cpu_burst = 15; // D67
+  bool quota_repair_pending = 16; // D61
+}
+
+enum CpuBurstState {
+  CPU_BURST_STATE_UNSPECIFIED = 0;
+  CPU_BURST_STATE_ENABLED = 1;
+  CPU_BURST_STATE_DISABLED = 2;
+  CPU_BURST_STATE_UNSUPPORTED = 3;
+}
+
+message NodeResources {
+  uint32 cpu_pressure_avg10_permille = 1; // 0–1000
+  uint32 cpu_pressure_avg60_permille = 2;
+  uint64 memory_available_bytes = 3;
+  uint64 data_capacity_bytes = 4;
+  uint64 data_free_bytes = 5;
+  uint64 data_committed_bytes = 6;
+  bool reserve_monitor_tripped = 7; // § 2
+}
+
+// At most 64 KiB and one report per 10 s per node; samples are droppable.
+message ResourceReport {
+  google.protobuf.Timestamp sampled_at = 1;
+  uint64 epoch = 2; // must equal the stream's enrollment epoch
+  NodeResources node = 3;
+  repeated ServerResources servers = 4; // ≤ 100
+  repeated MigrationStatus migrations = 5; // ≤ 100, only while migrations are not done
+}
+
+// Daemon enforces only disk overallocation and its own non-empty shared pool.
+// Memory, reserve and reserved shared cores are panel-only (D60).
+message NodeSettings {
+  uint32 disk_overallocation_percent = 1; // 0–1000, enforced by the daemon (disk admission)
+  uint32 memory_overallocation_percent = 2; // 0–1000, panel-only
+  uint32 reserved_shared_cores = 3; // 1–256, panel-only (the daemon only keeps its pool non-empty)
+  uint32 memory_reserve_mib = 4; // 512–1048576 and at most node RAM − 1024, panel-only
+}
+
+// Every known server, including stopped servers: storage facts stay populated.
+// CPU mode and container identity bind the running plan (D73–D74).
+message AppliedResources {
+  string server_id = 1;
+  uint64 generation = 2; // the spec generation of the running plan (0 without container)
+  uint64 memory_bytes = 3; // 0 without container
+  uint32 cpu_percent = 4; // 0 without container
+  bool unlimited_cpu = 5;
+  repeated uint32 cpuset = 6; // empty = shared pool / all
+  uint64 disk_bytes = 7; // the kernel or fs limit in force, also when stopped
+  bool unlimited_disk = 8;
+  bool container_running = 9;
+  bool update_open = 10; // an UpdateResources is still open for this server
+  CpuMode cpu_mode = 11;
+  string container_id = 12; // empty without container
+  google.protobuf.Timestamp container_started_at = 13;
+  uint64 quota_generation = 14; // generation whose disk values are applied
+  uint64 cpu_generation = 15; // generation whose CPU values are applied
+  uint64 memory_generation = 16; // generation whose memory values are applied
+  string config_hash = 17; // SHA-256 hex of the applied set
+  DiskQuotaMode disk_quota_mode = 18;
+  MigrationPhase migration_phase = 19; // UNSPECIFIED = no migration
+}
+
+enum MigrationPhase {
+  MIGRATION_PHASE_UNSPECIFIED = 0;
+  MIGRATION_PHASE_DETECTED = 1;
+  MIGRATION_PHASE_STOPPING = 2;
+  MIGRATION_PHASE_SOURCE_MOUNTED = 3;
+  MIGRATION_PHASE_SIZED = 4;
+  MIGRATION_PHASE_STAGED = 5;
+  MIGRATION_PHASE_COPYING = 6;
+  MIGRATION_PHASE_VERIFYING = 7;
+  MIGRATION_PHASE_QUIESCING = 8;
+  MIGRATION_PHASE_EXCHANGING = 9;
+  MIGRATION_PHASE_FINALIZING = 10;
+  MIGRATION_PHASE_SWITCHED = 11;
+  MIGRATION_PHASE_AWAITING_START = 12;
+  MIGRATION_PHASE_REMOVING_IMAGE = 13;
+  MIGRATION_PHASE_DONE = 14;
+  MIGRATION_PHASE_FAILED = 15;
+}
+
+// At most one per known server of the authenticated node, ≤ 100 per report.
+// Phase UNSPECIFIED is rejected here; only AppliedResources may use it as none.
+message MigrationStatus {
+  string server_id = 1;
+  MigrationPhase phase = 2;
+  uint32 progress_permille = 3; // 0–1000
+  uint64 bytes_done = 4;
+  optional uint64 bytes_total = 5;
+  string error_code = 6; // a catalog code, empty unless FAILED
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+// At most 64 KiB; validated like ServerSpec, execution deadline 60 s.
+// No host paths, mounts, privileges or network settings (T-P04).
+message UpdateResources {
+  string server_id = 1;
+  uint64 base_generation = 2; // the generation the update was made against
+  uint64 new_generation = 3; // the generation the panel commits on success
+  ServerLimits limits = 4;
+  CpuPlacement cpu = 5;
+  JvmSettings jvm = 6; // set iff the server's runtime is JVM
+  NodeSettings node_settings = 7;
+}
+
+enum ResourceField {
+  RESOURCE_FIELD_UNSPECIFIED = 0;
+  RESOURCE_FIELD_MEMORY = 1;
+  RESOURCE_FIELD_CPU = 2;
+  RESOURCE_FIELD_CPUSET = 3;
+  RESOURCE_FIELD_JVM = 4;
+  RESOURCE_FIELD_DISK = 5;
+}
+
+// Report actual read-back values even on failure or incomplete rollback (D74).
+// Field sets contain no duplicates; each has at most the five ResourceField values.
+message ResourceUpdateOutcome {
+  repeated ResourceField applied_live = 1;
+  repeated ResourceField on_restart = 2;
+  AppliedResources applied = 3;
+}

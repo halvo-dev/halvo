@@ -1,0 +1,470 @@
+// SPEC-0009 AC-15 (TASK-0088): the sudo dialog and the account security page.
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { navigation } from "@/features/account/identities-section";
+import type { Schemas } from "@/lib/api";
+import { makeAccount } from "@/mocks/fixtures";
+import { json, onDelete, onGet, onPatch, onPost, problem } from "@/mocks/http";
+import { renderApp, serializedQueryCache, signIn } from "@/test/app";
+import {
+  makeAuthState,
+  makeMfaStatus,
+  serveAuthState,
+  serveSudo,
+  stubCredentials,
+} from "@/test/auth";
+import { server } from "@/test/msw";
+
+const CODES = Array.from({ length: 10 }, (_, index) => `zyxwv-tsrq${String(index + 2)}`);
+
+function passkey(overrides: Partial<Schemas["Passkey"]> = {}): Schemas["Passkey"] {
+  return {
+    id: "pk_01jd0000000000000000000001",
+    name: "Laptop",
+    created_at: "2026-11-02T12:00:00Z",
+    last_used_at: null,
+    backup_eligible: true,
+    backup_state: true,
+    suspect: false,
+    ...overrides,
+  };
+}
+
+function serveSecurity({
+  mfa = makeMfaStatus(),
+  passkeys = [] as Schemas["Passkey"][],
+  identities = [] as Schemas["Identity"][],
+  sessions = [] as Schemas["AccountSession"][],
+} = {}) {
+  signIn();
+  server.use(
+    onGet("/api/client/account/mfa", () => json(mfa)),
+    onGet("/api/client/account/passkeys", () => json({ data: passkeys })),
+    onGet("/api/client/account/identities", () => json({ data: identities })),
+    onGet("/api/client/account/sessions", () => json({ data: sessions, next_cursor: null })),
+  );
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("sudo dialog (SPEC-0009 D9, D64)", () => {
+  // AC: SPEC-0009 AC-15
+  it("asks for a confirmation before TOTP setup, then shows the QR code and the codes once", async () => {
+    serveSecurity({ mfa: makeMfaStatus({ factors: [] }) });
+    serveAuthState(makeAuthState());
+    const sudoBodies: unknown[] = [];
+    server.use(
+      onPost("/api/client/auth/sudo", async ({ request }) => {
+        const body = await request.json();
+        sudoBodies.push(body);
+        if (body.password !== "correct horse battery staple") return problem("invalid_credentials");
+        serveSudo();
+        return json({ sudo_until: new Date(Date.now() + 900_000).toISOString() });
+      }),
+      onPost("/api/client/account/mfa/totp/setup", () =>
+        json({
+          secret: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
+          otpauth_uri: "otpauth://totp/Halvo:admin?secret=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
+          qr_png: "iVBORw0KGgo=",
+        }),
+      ),
+      onPost("/api/client/account/mfa/totp/confirm", () =>
+        json({ recovery_codes: { codes: CODES } }),
+      ),
+    );
+    const { user, queryClient } = renderApp("/account/security");
+    await user.click(await screen.findByRole("button", { name: "Set up authenticator app" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Confirm it is you" });
+    // Only the methods the account has: a password and an emailed code here.
+    expect(
+      within(dialog).getByLabelText("Password", { selector: "input[type=radio]" }),
+    ).toBeChecked();
+    expect(within(dialog).getByLabelText("Code by email")).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Passkey")).not.toBeInTheDocument();
+    const password = within(dialog).getByLabelText("Password", {
+      selector: "input[type=password]",
+    });
+    await user.type(password, "wrong password");
+    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "The password is not correct.",
+    );
+    await user.clear(password);
+    await user.type(password, "correct horse battery staple");
+    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+
+    const setup = await screen.findByRole("dialog", { name: "Set up an authenticator app" });
+    expect(sudoBodies.at(-1)).toEqual({
+      method: "password",
+      password: "correct horse battery staple",
+    });
+    await user.type(within(setup).getByLabelText("Code from the app"), "123456");
+    await user.click(within(setup).getByRole("button", { name: "Activate" }));
+    expect(await screen.findByRole("heading", { name: "Your recovery codes" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Recovery codes" })).toHaveTextContent(CODES[0] ?? "");
+    const cache = serializedQueryCache(queryClient);
+    expect(cache).not.toContain(CODES[0]);
+    expect(cache).not.toContain("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567");
+    expect(cache).not.toContain("correct horse battery staple");
+    await user.click(screen.getByRole("button", { name: "I have stored the codes" }));
+    expect(screen.queryByRole("heading", { name: "Your recovery codes" })).not.toBeInTheDocument();
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("cancelling the confirmation runs nothing", async () => {
+    serveSecurity();
+    serveAuthState(makeAuthState());
+    let setups = 0;
+    server.use(
+      onPost("/api/client/account/mfa/totp/setup", () => {
+        setups += 1;
+        return problem("internal");
+      }),
+    );
+    const { user } = renderApp("/account/security");
+    await user.click(await screen.findByRole("button", { name: "Set up authenticator app" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm it is you" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(setups).toBe(0);
+    expect(screen.queryByText(/request failed/)).not.toBeInTheDocument();
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("offers TOTP, recovery code and the linked provider of the account", async () => {
+    serveSecurity({
+      mfa: makeMfaStatus({ factors: ["totp"], recovery_codes_remaining: 4 }),
+    });
+    server.use(
+      onGet("/api/client/account", () =>
+        json(makeAccount({ has_password: false, email_verified: false })),
+      ),
+      onGet("/api/client/account/identities", () =>
+        json({
+          data: [
+            {
+              id: "ido_01jd0000000000000000000001",
+              idp_id: "idp_01jd0000000000000000000001",
+              idp_name: "Firmen-Login",
+              kind: "oidc" as const,
+              external_name: null,
+              created_at: "2026-11-03T12:00:00Z",
+            },
+          ],
+        }),
+      ),
+    );
+    serveAuthState(makeAuthState());
+    const { user } = renderApp("/account/security");
+    await user.click(await screen.findByRole("button", { name: "Create new codes" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm it is you" });
+    expect(within(dialog).queryByLabelText("Password")).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Code from your authenticator app")).toBeChecked();
+    expect(within(dialog).getByLabelText("Recovery code")).toBeInTheDocument();
+    await user.click(within(dialog).getByLabelText("Sign in again with Firmen-Login"));
+    expect(
+      within(dialog).getByRole("link", { name: "Continue with Firmen-Login" }),
+    ).toHaveAttribute("href", "/api/client/auth/sudo/oauth/idp_01jd0000000000000000000001/start");
+  });
+});
+
+describe("second factors (SPEC-0009 D3, D7, D90)", () => {
+  // AC: SPEC-0009 AC-15
+  it("explains mfa_last_factor next to the factor and stays on the page", async () => {
+    serveSecurity({
+      mfa: makeMfaStatus({ factors: ["totp"], required: true, recovery_codes_remaining: 10 }),
+    });
+    serveSudo();
+    server.use(onDelete("/api/client/account/mfa/totp", () => problem("mfa_last_factor")));
+    const { user, router } = renderApp("/account/security");
+    await user.click(await screen.findByRole("button", { name: "Remove authenticator app" }));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Remove the authenticator app?",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    expect(
+      await screen.findByText(/This is your last second factor, and this panel requires one/),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/account/security");
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("sends an unfinished session (403 mfa_required) to the second step instead", async () => {
+    serveSecurity({ mfa: makeMfaStatus({ factors: ["totp"], recovery_codes_remaining: 10 }) });
+    serveSudo();
+    server.use(onDelete("/api/client/account/mfa/totp", () => problem("mfa_required")));
+    const { user, router } = renderApp("/account/security");
+    await user.click(await screen.findByRole("button", { name: "Remove authenticator app" }));
+    const dialog = await screen.findByRole("alertdialog");
+    serveAuthState(makeAuthState({ state: "mfa_pending", factors: ["totp"] }));
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login/mfa"));
+    expect(router.state.location.search).toEqual({ next: "/account/security" });
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("regenerates recovery codes and shows them once", async () => {
+    serveSecurity({ mfa: makeMfaStatus({ factors: ["email"], recovery_codes_remaining: 2 }) });
+    serveSudo();
+    server.use(onPost("/api/client/account/mfa/recovery-codes", () => json({ codes: CODES })));
+    const { user } = renderApp("/account/security");
+    expect(
+      await screen.findByText("2 of 10 codes left. Each code works once."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Create new codes" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Create new recovery codes?" });
+    await user.click(within(dialog).getByRole("button", { name: "Create new codes" }));
+    expect(await screen.findByText(/Your old recovery codes no longer work/)).toBeInTheDocument();
+    expect(JSON.stringify({ ...window.sessionStorage, ...window.localStorage })).not.toContain(
+      CODES[1],
+    );
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("shows the admin notice without a second factor (ADR-0029)", async () => {
+    serveSecurity();
+    renderApp("/account/security");
+    expect(
+      await screen.findByText(/You are an administrator without a second factor/),
+    ).toBeInTheDocument();
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("shows loading and error states of the factors", async () => {
+    signIn();
+    server.use(
+      onGet("/api/client/account/mfa", () => problem("internal")),
+      onGet("/api/client/account/passkeys", () => new Promise<never>(() => {})),
+      onGet("/api/client/account/identities", () => json({ data: [] })),
+      onGet("/api/client/account/sessions", () => json({ data: [], next_cursor: null })),
+    );
+    renderApp("/account/security");
+    expect(await screen.findByText("Your second factors could not be loaded")).toBeInTheDocument();
+    expect(screen.getByText("Loading your passkeys…")).toBeInTheDocument();
+    expect(screen.getByText("No external account is linked.")).toBeInTheDocument();
+  });
+});
+
+describe("passkeys (SPEC-0009 D6, D47)", () => {
+  // AC: SPEC-0009 AC-15
+  it("adds a passkey through navigator.credentials", async () => {
+    const { create } = stubCredentials();
+    serveSecurity();
+    serveSudo();
+    let body: Schemas["PasskeyRegistration"] | undefined;
+    server.use(
+      onPost("/api/client/account/passkeys/options", () =>
+        json({
+          challenge_id: "wac_01jd0000000000000000000009",
+          expires_at: "2026-11-25T10:05:00Z",
+          public_key: {
+            rp: { id: "localhost", name: "Halvo" },
+            user: { id: "dXNy", name: "admin", displayName: "admin" },
+            challenge: "Y2hhbGxlbmdlLWJ5dGVzLTAxMjM0NTY3ODk",
+            pubKeyCredParams: [{ type: "public-key" as const, alg: -7 }],
+          },
+        }),
+      ),
+      onPost("/api/client/account/passkeys", async ({ request }) => {
+        body = await request.json();
+        return json(
+          { passkey: passkey({ name: body.name }), recovery_codes: { codes: CODES } },
+          201,
+        );
+      }),
+    );
+    const { user } = renderApp("/account/security");
+    await user.click(await screen.findByRole("button", { name: "Add passkey" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a passkey" });
+    const name = within(dialog).getByLabelText("Name of the passkey");
+    await user.clear(name);
+    await user.type(name, "Telefon");
+    await user.click(within(dialog).getByRole("button", { name: "Create passkey" }));
+    expect(await screen.findByText("The passkey “Telefon” was added.")).toBeInTheDocument();
+    expect(create).toHaveBeenCalledOnce();
+    expect(body?.name).toBe("Telefon");
+    // The first factor brings the recovery codes (FactorEnrolled, D3).
+    expect(screen.getByRole("heading", { name: "Your recovery codes" })).toBeInTheDocument();
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("renames and removes passkeys; a suspect one can only be removed", async () => {
+    stubCredentials();
+    serveSecurity({
+      passkeys: [
+        passkey(),
+        passkey({ id: "pk_01jd0000000000000000000002", name: "Alt", suspect: true }),
+      ],
+    });
+    serveSudo();
+    const renamed: unknown[] = [];
+    server.use(
+      onPatch("/api/client/account/passkeys/{passkey_id}", async ({ request, params }) => {
+        renamed.push({ id: params.passkey_id, ...(await request.json()) });
+        return json(passkey({ name: "Laptop privat" }));
+      }),
+      onDelete("/api/client/account/passkeys/{passkey_id}", () =>
+        problem("identity_last_login_method"),
+      ),
+    );
+    const { user } = renderApp("/account/security");
+    expect(await screen.findByText("Blocked")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Rename passkey Alt" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Rename passkey Laptop" }));
+    const rename = await screen.findByRole("dialog", { name: "Rename passkey" });
+    await user.clear(within(rename).getByLabelText("Name of the passkey"));
+    await user.type(within(rename).getByLabelText("Name of the passkey"), "Laptop privat");
+    await user.click(within(rename).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(renamed).toEqual([{ id: "pk_01jd0000000000000000000001", name: "Laptop privat" }]);
+
+    await user.click(screen.getByRole("button", { name: "Remove passkey Alt" }));
+    const remove = await screen.findByRole("alertdialog");
+    await user.click(within(remove).getByRole("button", { name: "Remove" }));
+    expect(await within(remove).findByRole("alert")).toHaveTextContent(
+      "This is the last way to sign in to the account.",
+    );
+  });
+});
+
+describe("linked accounts and sessions (SPEC-0009 D11, D41, D63, D72)", () => {
+  // AC: SPEC-0009 AC-15
+  it("links a provider after the sudo check by leaving for the panel's link route", async () => {
+    serveSecurity();
+    serveSudo();
+    server.use(
+      onGet("/api/client/auth/oauth/providers", () =>
+        json({
+          data: [{ id: "idp_01jd0000000000000000000002", kind: "github" as const, name: "GitHub" }],
+        }),
+      ),
+    );
+    const assign = vi.spyOn(navigation, "assign").mockImplementation(() => {});
+    const { user } = renderApp("/account/security");
+    await user.click(await screen.findByRole("button", { name: "Link GitHub" }));
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith(
+        "/api/client/account/identities/idp_01jd0000000000000000000002/link",
+      ),
+    );
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("shows the OAuth failure of a link or IdP sudo from the fragment", async () => {
+    serveSecurity();
+    renderApp("/account/security#error=oauth_failed");
+    expect(await screen.findByText("The external account could not be used")).toBeInTheDocument();
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("signs out the other sessions with the D72 warning", async () => {
+    serveSecurity({
+      sessions: [
+        {
+          id: "ses_01jd0000000000000000000001",
+          device_label: "Chrome on macOS",
+          ip: "203.0.113.24",
+          created_at: "2026-11-24T08:00:00Z",
+          last_seen_at: "2026-11-24T10:00:00Z",
+          remember: true,
+          current: true,
+          state: "authenticated",
+          auth_method: "password",
+        },
+        {
+          id: "ses_01jd0000000000000000000002",
+          device_label: "Firefox on Linux",
+          ip: null,
+          created_at: "2026-11-24T08:00:00Z",
+          last_seen_at: "2026-11-24T09:00:00Z",
+          remember: false,
+          current: false,
+          state: "authenticated",
+          auth_method: "oidc",
+        },
+      ],
+    });
+    serveSudo();
+    server.use(onPost("/api/client/account/sessions/revoke-others", () => json({ revoked: 1 })));
+    const { user } = renderApp("/account/security");
+    expect(await screen.findByText("This session")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sign out session Chrome on macOS" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sign out all other sessions" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Sign out all other sessions?" });
+    expect(dialog).toHaveTextContent("running consoles, file transfers and SFTP connections end");
+    await user.click(within(dialog).getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByText("1 session was signed out.")).toBeInTheDocument();
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("does not trust a browser clock behind the panel's for sudo (F2)", async () => {
+    serveSecurity({ mfa: makeMfaStatus({ factors: ["email"], recovery_codes_remaining: 2 }) });
+    // The panel is 5 minutes ahead; its sudo ticket ended a minute ago by its own clock.
+    const ahead = () => Date.now() + 300_000;
+    serveAuthState(makeAuthState({ sudo_until: new Date(ahead() - 60_000).toISOString() }), {
+      serverNow: ahead,
+    });
+    const { user } = renderApp("/account/security");
+    await user.click(await screen.findByRole("button", { name: "Create new codes" }));
+    expect(await screen.findByRole("dialog", { name: "Confirm it is you" })).toBeInTheDocument();
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("asks again when the sudo window ends while a dialog is open (F2)", async () => {
+    serveSecurity({
+      sessions: [
+        {
+          id: "ses_01jd0000000000000000000002",
+          device_label: "Firefox on Linux",
+          ip: null,
+          created_at: "2026-11-24T08:00:00Z",
+          last_seen_at: "2026-11-24T09:00:00Z",
+          remember: false,
+          current: false,
+          state: "authenticated",
+          auth_method: "password",
+        },
+      ],
+    });
+    serveSudo();
+    let attempts = 0;
+    server.use(
+      onDelete("/api/client/account/sessions/{session_id}", () => {
+        attempts += 1;
+        return attempts === 1 ? problem("sudo_required") : new Response(null, { status: 204 });
+      }),
+      onPost("/api/client/auth/sudo", () =>
+        json({ sudo_until: new Date(Date.now() + 900_000).toISOString() }),
+      ),
+    );
+    const { user } = renderApp("/account/security");
+    await user.click(
+      await screen.findByRole("button", { name: "Sign out session Firefox on Linux" }),
+    );
+    const confirm = await screen.findByRole("alertdialog");
+    await user.click(within(confirm).getByRole("button", { name: "Sign out" }));
+    const sudo = await screen.findByRole("dialog", { name: "Confirm it is you" });
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await user.type(
+      await within(sudo).findByLabelText("Password", { selector: "input[type=password]" }),
+      "pw",
+    );
+    await user.click(within(sudo).getByRole("button", { name: "Confirm" }));
+    expect(await screen.findByText("The session was signed out.")).toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+});
+
+it("marks old-domain passkeys and tells the owner to register a replacement", async () => {
+  stubCredentials();
+  serveSecurity({ passkeys: [passkey({ requires_reregistration: true })] });
+  renderApp("/account/security");
+  expect(await screen.findByText("Register again")).toBeInTheDocument();
+  expect(screen.getByText(/This passkey belongs to the previous panel domain/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add passkey" })).toBeEnabled();
+});

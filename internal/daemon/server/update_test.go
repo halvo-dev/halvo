@@ -1,0 +1,454 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/daemon/resources"
+	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/daemon/store"
+	"github.com/halvo/halvo/internal/shared/ids"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// fakeCgroups is one container's cgroupfs that enforces burst ≤ quota.
+type fakeCgroups struct {
+	mu    sync.Mutex
+	files map[string]string
+	log   []string
+}
+
+func newFakeCgroups() *fakeCgroups {
+	return &fakeCgroups{files: map[string]string{"cpu.weight": "100", "cpu.max": "100000 100000", "cpu.max.burst": "0", "cpu.stat": "usage_usec 0\n", "memory.events": "oom_kill 0\n"}}
+}
+func (f *fakeCgroups) Path(pid int, id string) (string, error) {
+	if pid <= 0 {
+		return "", resources.ErrCgroupPath
+	}
+	return "/sys/fs/cgroup/" + strings.ReplaceAll(id, "/", "-"), nil
+}
+func (f *fakeCgroups) Read(_, file string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	v, ok := f.files[file]
+	if !ok {
+		return nil, resources.ErrFileMissing
+	}
+	return []byte(v + "\n"), nil
+}
+func (f *fakeCgroups) Write(_, file, value string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if file == "cpu.max.burst" {
+		quota := strings.Fields(f.files["cpu.max"])[0]
+		b, _ := strconv.ParseInt(value, 10, 64)
+		if q, err := strconv.ParseInt(quota, 10, 64); err == nil && b > q {
+			return errors.New("EINVAL: burst above quota")
+		}
+	}
+	f.files[file] = value
+	f.log = append(f.log, file+"="+value)
+	return nil
+}
+func (f *fakeCgroups) get(file string) string { f.mu.Lock(); defer f.mu.Unlock(); return f.files[file] }
+
+// updRuntime adds the live Updater to the fake runtime; Docker's update of
+// NanoCPUs writes cpu.max like the real one.
+type updRuntime struct {
+	*fakeRuntime
+	cg       *fakeCgroups
+	mu       sync.Mutex
+	res      runtime.Resources
+	failNext bool
+	// failAlways fails every Update (an undo that cannot be applied).
+	failAlways bool
+	updates    []runtime.Resources
+}
+
+func (u *updRuntime) Update(_ context.Context, _ string, r runtime.Resources, _ bool) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.failNext || u.failAlways {
+		u.failNext = false
+		return errors.New("docker update failed")
+	}
+	u.updates = append(u.updates, r)
+	if r.NanoCPUs != 0 {
+		u.res.NanoCPUs = r.NanoCPUs
+		_ = u.cg.Write("", "cpu.max", strconv.FormatInt(r.NanoCPUs/10000, 10)+" 100000")
+	}
+	if r.MemoryBytes != 0 {
+		u.res.MemoryBytes, u.res.MemorySwap = r.MemoryBytes, r.MemorySwap
+	}
+	return nil
+}
+func (u *updRuntime) Resources(context.Context, string) (runtime.Resources, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.res, nil
+}
+
+// fakeDisk is the datadir side of an update.
+type fakeDisk struct {
+	mu      sync.Mutex
+	limit   int64
+	used    int64
+	policy  int64
+	blocked bool
+	retried int64
+}
+
+func (d *fakeDisk) SetLimit(_ context.Context, _ string, limit int64) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if limit != resources.UnlimitedDisk && d.used > limit {
+		return runtime.Failure("disk_usage_above_limit")
+	}
+	if limit > 4<<30 {
+		return runtime.Failure("disk_allocation_exceeded")
+	}
+	d.limit, d.policy = limit, limit
+	return nil
+}
+func (d *fakeDisk) Applied(string) int64 { d.mu.Lock(); defer d.mu.Unlock(); return d.limit }
+func (d *fakeDisk) Identity(string, int64) (int64, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.policy, false
+}
+func (d *fakeDisk) SetPolicy(_ string, q int64, _ bool) { d.mu.Lock(); d.policy = q; d.mu.Unlock() }
+func (d *fakeDisk) Blocked(string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.blocked {
+		return "storage_migration_required"
+	}
+	return ""
+}
+func (d *fakeDisk) RetryMigration(_ string, limit int64) {
+	d.mu.Lock()
+	d.retried = limit
+	d.mu.Unlock()
+}
+
+type updateHarness struct {
+	*harness
+	upd  *updRuntime
+	cg   *fakeCgroups
+	disk *fakeDisk
+}
+
+func newUpdateHarness(t *testing.T) *updateHarness {
+	t.Helper()
+	h := newHarness(t, true)
+	h.m.Close()
+	cg := newFakeCgroups()
+	upd := &updRuntime{fakeRuntime: h.rt, cg: cg, res: runtime.Resources{NanoCPUs: 1000000000, MemoryBytes: 128 << 20, MemorySwap: 128 << 20}}
+	disk := &fakeDisk{limit: 256 << 20, policy: 256 << 20}
+	h.o.Runtime = upd
+	h.o.Resources = ResourceOptions{Cgroups: cg, Burst: true, Update: disk}
+	m, err := New(context.Background(), h.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.m = m
+	return &updateHarness{harness: h, upd: upd, cg: cg, disk: disk}
+}
+
+func (u *updateHarness) restart(t *testing.T) {
+	t.Helper()
+	u.m.Close()
+	u.o.Hook = nil
+	m, err := New(context.Background(), u.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.m = m
+	synctest.Wait()
+}
+
+func updateCommand(server string, limits *daemonv1.ServerLimits, cpu *daemonv1.CpuPlacement) *daemonv1.Command {
+	if cpu == nil {
+		cpu = &daemonv1.CpuPlacement{Mode: daemonv1.CpuMode_CPU_MODE_SHARED}
+	}
+	return &daemonv1.Command{CommandId: ids.New(ids.Command), ExpiresAt: timestamppb.New(time.Now().Add(time.Minute)),
+		Action: &daemonv1.Command_UpdateResources{UpdateResources: &daemonv1.UpdateResources{ServerId: server, BaseGeneration: 1, NewGeneration: 2, Limits: limits, Cpu: cpu}}}
+}
+
+func (u *updateHarness) limits(mutate func(*daemonv1.ServerLimits)) *daemonv1.ServerLimits {
+	l := proto.Clone(u.spec.GetLimits()).(*daemonv1.ServerLimits)
+	mutate(l)
+	return l
+}
+
+func (u *updateHarness) update(t *testing.T, c *daemonv1.Command) *daemonv1.CommandResult {
+	t.Helper()
+	if _, err := u.m.Submit(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Wait()
+	r := u.result(t, c)
+	if r.Phase != "done" {
+		t.Fatalf("update not done: %+v", r)
+	}
+	return r.Result()
+}
+
+func (u *updateHarness) running(t *testing.T) {
+	t.Helper()
+	u.send(t, "create")
+	u.send(t, "start")
+	if u.state(t) != daemonv1.ServerState_SERVER_STATE_RUNNING {
+		t.Fatal("not running")
+	}
+	if u.cg.get("cpu.weight") != "100" || u.cg.get("cpu.max.burst") != "100000" {
+		t.Fatal("start apply", u.cg.files)
+	}
+}
+
+// AC-49, § 17: per effects-table row on a running server, with the live
+// values in the cgroup and the applied_live/on_restart lists.
+// AC: SPEC-0004 AC-49
+func TestUpdateRunningRows(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := newUpdateHarness(t)
+		defer u.close()
+		u.running(t)
+		// CPU ceiling up: Docker first, then the burst (D63 raise), live.
+		r := u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.CpuPercent = 200 }), nil))
+		if r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || !slices.Contains(r.GetResourceUpdate().GetAppliedLive(), daemonv1.ResourceField_RESOURCE_FIELD_CPU) {
+			t.Fatal(r)
+		}
+		if u.cg.get("cpu.weight") != "200" || u.cg.get("cpu.max.burst") != "200000" || u.cg.get("cpu.max") != "200000 100000" {
+			t.Fatal("live cpu", u.cg.files)
+		}
+		plan, _ := u.s.RunningPlan(context.Background(), u.spec.GetServerId())
+		if plan.Weight != 200 || plan.CPUGeneration != 2 || r.GetResourceUpdate().GetApplied().GetCpuGeneration() != 2 {
+			t.Fatal("running plan", plan)
+		}
+		// CPU ceiling down: burst cleared first, then Docker, then the new
+		// burst — the fake kernel refuses any other order.
+		r = u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.CpuPercent = 50 }), nil))
+		if r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || u.cg.get("cpu.max.burst") != "50000" || u.cg.get("cpu.weight") != "50" {
+			t.Fatal("lower", r, u.cg.files)
+		}
+		// Memory increase live, decrease on restart; disk live.
+		r = u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.CpuPercent = 50; l.MemoryBytes = 256 << 20; l.DiskBytes = 512 << 20 }), nil))
+		live := r.GetResourceUpdate().GetAppliedLive()
+		if !slices.Contains(live, daemonv1.ResourceField_RESOURCE_FIELD_MEMORY) || !slices.Contains(live, daemonv1.ResourceField_RESOURCE_FIELD_DISK) || u.upd.res.MemoryBytes != 256<<20 || u.disk.limit != 512<<20 {
+			t.Fatal("memory up / disk", r, u.upd.res)
+		}
+		r = u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.CpuPercent = 50; l.MemoryBytes = 128 << 20; l.DiskBytes = 512 << 20 }), nil))
+		if !slices.Contains(r.GetResourceUpdate().GetOnRestart(), daemonv1.ResourceField_RESOURCE_FIELD_MEMORY) || u.upd.res.MemoryBytes != 256<<20 {
+			t.Fatal("memory decrease applied live", r)
+		}
+		// Unlimited CPU: no ceiling, no burst, weight kept (D40).
+		r = u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.CpuPercent = 100; l.UnlimitedCpu = true; l.DiskBytes = 512 << 20 }), nil))
+		if r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || !strings.HasPrefix(u.cg.get("cpu.max"), "max") || u.cg.get("cpu.max.burst") != "0" || u.cg.get("cpu.weight") != "100" {
+			t.Fatal("unlimited cpu", r, u.cg.files)
+		}
+		// cpuset and mode changes wait for the next start.
+		r = u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.CpuPercent = 200; l.DiskBytes = 512 << 20 }), &daemonv1.CpuPlacement{Mode: daemonv1.CpuMode_CPU_MODE_DEDICATED, DedicatedCpus: []uint32{2, 3}}))
+		if !slices.Contains(r.GetResourceUpdate().GetOnRestart(), daemonv1.ResourceField_RESOURCE_FIELD_CPUSET) || slices.Contains(r.GetResourceUpdate().GetAppliedLive(), daemonv1.ResourceField_RESOURCE_FIELD_CPU) {
+			t.Fatal("mode change applied live", r)
+		}
+	})
+}
+
+// AC-49: a shrink below usage fails disk_usage_above_limit and changes
+// nothing; a growth over the allocation fails disk_allocation_exceeded; a
+// Docker failure after a quota grow rolls the quota back.
+// AC: SPEC-0004 AC-49
+func TestUpdateFailuresRollBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := newUpdateHarness(t)
+		defer u.close()
+		u.running(t)
+		u.disk.limit, u.disk.policy, u.disk.used = 1<<30, 1<<30, 600<<20
+		r := u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.DiskBytes = 512 << 20 }), nil))
+		if r.GetErrorCode() != "disk_usage_above_limit" || u.disk.limit != 1<<30 || u.cg.get("cpu.weight") != "100" {
+			t.Fatal(r, u.disk.limit)
+		}
+		r = u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.DiskBytes = 8 << 30 }), nil))
+		if r.GetErrorCode() != "disk_allocation_exceeded" || u.disk.limit != 1<<30 {
+			t.Fatal(r)
+		}
+		u.upd.failNext = true
+		r = u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.DiskBytes = 2 << 30; l.CpuPercent = 300 }), nil))
+		if r.GetErrorCode() != "runtime_failed" || u.disk.limit != 1<<30 || u.disk.policy != 1<<30 || u.cg.get("cpu.weight") != "100" || u.cg.get("cpu.max.burst") != "100000" {
+			t.Fatal("rollback", r, u.disk.limit, u.cg.files)
+		}
+		if r.GetResourceUpdate().GetApplied() == nil {
+			t.Fatal("no applied resources on failure")
+		}
+		// An update for a server this node does not know fails not_found (S-04).
+		msg, err := u.m.Submit(context.Background(), updateCommand(ids.New(ids.Server), u.spec.GetLimits(), nil))
+		if err == nil && msg.GetCommandResult().GetErrorCode() != "not_found" {
+			t.Fatal("unknown server", msg)
+		}
+		if err != nil && runtime.Code(err) != "not_found" {
+			t.Fatal(err)
+		}
+	})
+}
+
+// AC-49, D72: a crash after each step's intent resumes forward within the
+// deadline to the same end state; past the deadline it rolls back with
+// resource_update_timeout; the snapshot never changes.
+// AC: SPEC-0004 AC-49
+func TestUpdateCrashResume(t *testing.T) {
+	for _, step := range updateSteps {
+		t.Run(step, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				u := newUpdateHarness(t)
+				defer u.close()
+				u.running(t)
+				u.m.options.Hook = func(p string, _ *store.Command) error {
+					if p == "update:"+step+":intent" {
+						return ErrCrash
+					}
+					return nil
+				}
+				c := updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.CpuPercent = 200; l.DiskBytes = 512 << 20 }), nil)
+				if _, err := u.m.Submit(context.Background(), c); err != nil {
+					t.Fatal(err)
+				}
+				if err := <-u.m.Errors; !errors.Is(err, ErrCrash) {
+					t.Fatal(err)
+				}
+				before := u.result(t, c)
+				if before.ResourceUpdate == nil || before.ResourceUpdate.Snapshot == nil || before.ResourceUpdate.Snapshot.Weight != 100 {
+					t.Fatal("snapshot not journaled before the first mutation", before.ResourceUpdate)
+				}
+				u.restart(t)
+				after := u.result(t, c)
+				if after.Phase != "done" || after.Outcome != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || u.cg.get("cpu.weight") != "200" || u.disk.limit != 512<<20 || *after.ResourceUpdate.Snapshot != *before.ResourceUpdate.Snapshot {
+					t.Fatalf("resume: %+v %v", after, u.cg.files)
+				}
+			})
+		})
+	}
+	t.Run("deadline", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			u := newUpdateHarness(t)
+			defer u.close()
+			u.running(t)
+			u.m.options.Hook = func(p string, _ *store.Command) error {
+				if p == "update:docker:intent" {
+					return ErrCrash
+				}
+				return nil
+			}
+			c := updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.CpuPercent = 200; l.DiskBytes = 512 << 20 }), nil)
+			if _, err := u.m.Submit(context.Background(), c); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-u.m.Errors; !errors.Is(err, ErrCrash) {
+				t.Fatal(err)
+			}
+			synctest.Sleep(UpdateExecution + time.Second)
+			u.restart(t)
+			after := u.result(t, c)
+			if after.ErrorCode != "resource_update_timeout" || after.ResourceUpdate.Direction != "rollback" || u.disk.limit != 256<<20 || u.cg.get("cpu.weight") != "100" || u.cg.get("cpu.max.burst") != "100000" {
+				t.Fatalf("rollback after the deadline: %+v %v", after, u.cg.files)
+			}
+		})
+	})
+	t.Run("rollback crash never returns to forward", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			u := newUpdateHarness(t)
+			defer u.close()
+			u.running(t)
+			u.upd.failNext = true
+			u.m.options.Hook = func(p string, _ *store.Command) error {
+				if p == "update:undo:quota" {
+					return ErrCrash
+				}
+				return nil
+			}
+			c := updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.CpuPercent = 200; l.DiskBytes = 512 << 20 }), nil)
+			if _, err := u.m.Submit(context.Background(), c); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-u.m.Errors; !errors.Is(err, ErrCrash) {
+				t.Fatal(err)
+			}
+			mid := u.result(t, c)
+			if mid.ResourceUpdate.Direction != "rollback" || mid.ResourceUpdate.Cursor != "docker" {
+				t.Fatalf("direction/cursor not journaled before the first undo: %+v", mid.ResourceUpdate)
+			}
+			u.restart(t)
+			after := u.result(t, c)
+			if after.ErrorCode != "runtime_failed" || u.disk.limit != 256<<20 || after.ResourceUpdate.Steps["quota"].UndoDone != true {
+				t.Fatalf("%+v", after)
+			}
+		})
+	})
+}
+
+// § 17: a stopped server applies only the disk live; a migrating server
+// only stores the values and schedules the retry (D66).
+func TestUpdateStoppedAndMigrating(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := newUpdateHarness(t)
+		defer u.close()
+		u.send(t, "create")
+		r := u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.CpuPercent = 200; l.DiskBytes = 512 << 20 }), nil))
+		if !slices.Equal(r.GetResourceUpdate().GetAppliedLive(), []daemonv1.ResourceField{daemonv1.ResourceField_RESOURCE_FIELD_DISK}) || !slices.Contains(r.GetResourceUpdate().GetOnRestart(), daemonv1.ResourceField_RESOURCE_FIELD_CPU) || u.disk.limit != 512<<20 || len(u.upd.updates) != 0 {
+			t.Fatal("stopped", r)
+		}
+		u.disk.blocked = true
+		r = u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.DiskBytes = 1 << 30 }), nil))
+		if r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || u.disk.retried != 1<<30 || u.disk.limit != 512<<20 {
+			t.Fatal("migrating", r, u.disk.retried)
+		}
+		// A manipulated panel: unlimited CPU with dedicated cores (D40).
+		bad := updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.UnlimitedCpu = true; l.CpuPercent = 200 }), &daemonv1.CpuPlacement{Mode: daemonv1.CpuMode_CPU_MODE_DEDICATED, DedicatedCpus: []uint32{0, 1}})
+		if r = u.update(t, bad); r.GetErrorCode() != "validation_failed" {
+			t.Fatal(r)
+		}
+	})
+}
+
+// M5 gate (resources-update, runtime_failed): a monitor tick between the
+// cgroup and verify steps rewrote the new weight and burst to the running
+// plan, which changes only when the update ends, so verify failed. The
+// tick now leaves a server with an applying update alone, and one after
+// the update reconciles to the new plan, not to the plans it listed first.
+func TestUpdateSurvivesMonitorTick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := newUpdateHarness(t)
+		defer u.close()
+		u.running(t)
+		mo := u.m.NewMonitor()
+		ticks := 0
+		u.m.options.Hook = func(p string, _ *store.Command) error {
+			if p == "update:cgroup:done" {
+				mo.Tick(context.Background())
+				ticks++
+			}
+			return nil
+		}
+		r := u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) { l.CpuPercent = 200 }), nil))
+		if ticks != 1 {
+			t.Fatal("the hook did not tick", ticks)
+		}
+		if r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || u.cg.get("cpu.weight") != "200" || u.cg.get("cpu.max.burst") != "200000" {
+			t.Fatal("update undone by the monitor", r, u.cg.files)
+		}
+		u.m.options.Hook = nil
+		mo.Tick(context.Background())
+		if u.cg.get("cpu.weight") != "200" || u.cg.get("cpu.max.burst") != "200000" {
+			t.Fatal("a tick after the update reverted it", u.cg.files)
+		}
+	})
+}

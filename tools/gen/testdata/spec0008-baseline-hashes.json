@@ -1,0 +1,9 @@
+{
+  "activity.yaml": "44da432f33d1c489061de760dd918fd0f6b709dad0fdc1759a045d0307db442d",
+  "errors.yaml": "e1119e898e028d05714ef8dba06419bb7c535a2f51ceeec5aa1545df2c0c142b",
+  "halvo/daemon/v1/node_link.proto": "690ecab842fa7742e090760af821de1badef0aeb4e7a941d6909e49ae34b4725",
+  "openapi/daemon.yaml": "b25a0b5da5d35311a83f1265d7c23d0c5bf42c5af279789502f7ef8474270e21",
+  "openapi/panel.yaml": "36573fb1c8b289868f631806402140ccb5c640e38d922ec461d331daf0aed238",
+  "permissions.yaml": "09aa52977d012a84a48c67dd7f63416af36bd3eab2470057803548e06910bd17",
+  "settings.yaml": "f695a6edcf48a14c404b65744eb858f1c6ecf3eb06f9192dc9caec134b2a51d3"
+}

@@ -1,0 +1,135 @@
+# SPEC-0013 D10, D11, D25(17) (TASK-0120): the fixed console patterns of the
+# five egg feature ids (P-UI-04), with their conformance vectors.
+#
+# Eggs only enable ids (EggDefinition.features); they never supply a pattern
+# (S-12: no egg or user regex). Every pattern is a fixed, case-sensitive byte
+# substring; there is no regex field and tools/gen refuses unknown fields.
+#
+# Matching (the daemon's console pipeline, TASK-0122, D11): a line is the
+# console output without its line terminator ("\n" and one trailing "\r"),
+# truncated to max_line_bytes bytes before matching, then normalized: only
+# the text after the last "\r" counts (a progress line overwritten in place),
+# and ANSI CSI sequences (ESC [ parameters, intermediates, final byte, e.g.
+# SGR colors) are dropped. A pattern matches when the normalized line starts
+# with prefix (empty: no anchor) and contains contains. A
+# feature matches when any of its patterns does. The daemon emits the
+# WebSocket event feature_detected {feature} at most once per feature per
+# server start, only for ids the server's ServerSpec.features enables, and
+# never acts by itself (T-E01).
+#
+# Vectors: line is the console line; wrap: sgr wraps it in "ESC[33;1m" and
+# "ESC[0m"; progress prepends that text and a "\r"; pad_bytes prepends that
+# many "x" bytes before everything (to test the line bound); matches lists every feature id the line must
+# match, all others must not match. tools/gen runs every vector, requires a
+# positive vector for every pattern and refuses a mismatch; the generated
+# gen/egg MatchFeature implements exactly these rules.
+version: 1
+max_line_bytes: 4096
+features:
+  - id: eula
+    patterns:
+      - contains: You need to agree to the EULA in order to run the server
+  - id: java_version
+    patterns:
+      - contains: UnsupportedClassVersionError
+      - contains: has been compiled by a more recent version of the Java Runtime
+  - id: gsl_token
+    patterns:
+      - contains: Invalid server login token
+      - contains: No server login token
+  - id: pid_limit
+    patterns:
+      - contains: unable to create native thread
+      - contains: pthread_create failed
+  # D25(17): anchored to SteamCMD's line prefix; nothing else matches.
+  - id: steam_disk_space
+    patterns:
+      - prefix: "Error! App '"
+        contains: state is 0x202
+      - prefix: "Error! App '"
+        contains: Not enough disk space
+vectors:
+  # eula
+  - line: "[12:00:01] [main/WARN]: You need to agree to the EULA in order to run the server. Go to eula.txt for more info."
+    matches: [eula]
+  - line: "You need to agree to the EULA in order to run the server"
+    matches: [eula]
+  - line: "[12:00:01] [main/WARN]: you need to agree to the eula in order to run the server."
+    matches: []
+  - line: "[12:00:01] [main/INFO]: Loaded eula.txt"
+    matches: []
+  # java_version
+  - line: "Exception in thread \"main\" java.lang.UnsupportedClassVersionError: org/bukkit/craftbukkit/Main has been compiled by a more recent version of the Java Runtime (class file version 65.0), this version of the Java Runtime only recognizes class file versions up to 61.0"
+    matches: [java_version]
+  - line: "Error: LinkageError occurred while loading main class io.papermc.paperclip.Main"
+    matches: []
+  - line: "java.lang.UnsupportedClassVersionError: Main"
+    matches: [java_version]
+  - line: "Main has been compiled by a more recent version of the Java Runtime (class file version 65.0)"
+    matches: [java_version]
+  - line: "unsupportedclassversionerror"
+    matches: []
+  # gsl_token
+  - line: "Invalid server login token. Visit https://steamcommunity.com/dev/managegameservers"
+    matches: [gsl_token]
+  - line: "No server login token specified. Please set +sv_setsteamaccount"
+    matches: [gsl_token]
+  - line: "Server login token accepted"
+    matches: []
+  # pid_limit
+  - line: "[12:00:02] [Server thread/ERROR]: java.lang.OutOfMemoryError: unable to create native thread: possibly out of memory or process/resource limits reached"
+    matches: [pid_limit]
+  - line: "pthread_create failed (EAGAIN) for thread 'C2 CompilerThread0'"
+    matches: [pid_limit]
+  - line: "[12:00:02] [Server thread/INFO]: created native thread pool"
+    matches: []
+  # steam_disk_space (D25(17)): only lines starting with SteamCMD's prefix.
+  - line: "Error! App '740' state is 0x202 after update job."
+    matches: [steam_disk_space]
+  - line: "Error! App '258550' state is 0x202 after update job."
+    matches: [steam_disk_space]
+  - line: "Error! App '896660' Not enough disk space."
+    matches: [steam_disk_space]
+  - line: " Error! App '740' state is 0x202 after update job."
+    matches: []
+  - line: "<Player> Error! App '740' state is 0x202 after update job."
+    matches: []
+  - line: "Update state (0x202) after update job."
+    matches: []
+  - line: "Not enough disk space"
+    matches: []
+  - line: "[12:00:03] [Server thread/WARN]: Not enough disk space for world backup"
+    matches: []
+  - line: "error! app '740' state is 0x202 after update job."
+    matches: []
+  - line: "Error! App '740' state is 0x602 after update job."
+    matches: []
+  # Normalization: ANSI colors and progress segments before the anchor.
+  - line: "Error! App '740' state is 0x202 after update job."
+    wrap: sgr
+    matches: [steam_disk_space]
+  - line: "Error! App '740' state is 0x202 after update job."
+    progress: " Update state (0x61) downloading, progress: 99.80 (1234 / 1236)"
+    matches: [steam_disk_space]
+  - line: "[12:00:01] [main/WARN]: You need to agree to the EULA in order to run the server."
+    wrap: sgr
+    matches: [eula]
+  - line: "still downloading"
+    progress: "Error! App '740' state is 0x202 after update job."
+    matches: []
+  # Several features on one line, and none.
+  - line: "Error! App '740' state is 0x202; pthread_create failed"
+    matches: [pid_limit, steam_disk_space]
+  - line: ""
+    matches: []
+  # Line bound (D11): a pattern that ends exactly at byte 4096 matches, one
+  # that ends after it does not (truncated before matching).
+  - pad_bytes: 4068
+    line: "UnsupportedClassVersionError"
+    matches: [java_version]
+  - pad_bytes: 4069
+    line: "UnsupportedClassVersionError"
+    matches: []
+  - pad_bytes: 70000
+    line: "You need to agree to the EULA in order to run the server"
+    matches: []

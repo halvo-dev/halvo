@@ -1,0 +1,49 @@
+{
+  "format": "halvo.recovery-kat/v1",
+  "secret_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+  "words": [
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "abandon",
+    "art"
+  ],
+  "ikm_hex": "9c4e0e1e21728dfaa9ecf33c8199b4c69833ee654ebdb847f5fd87eb888f1f36",
+  "public_key_hex": "8559c569f45ffa1a04cbfee729b4624faaeb842481b9a0ef6ef4759f199c7a6c",
+  "fingerprint": "e93b8bf4bba96186180e9c26e1971019",
+  "ephemeral_ikm_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+  "password": "CONTRACT-FIXTURE-ONLY-DO-NOT-USE-AS-A-REAL-PASSWORD",
+  "file": {
+    "ciphertext": "F99IBxDvfAOq3gFOSl6kJzfiV7RAO-bveLIXRUPcq8fEkjbYsDFcM_zqhKDDqOKqmJa1Elb_Vi09wx0U-LmQh4idlQ",
+    "created_at": "2026-11-24T00:00:00Z",
+    "enc": "QYUjIP82dJX6UiyUy4OvOR5OiQGDknJbvyCY3ZMbxCQ",
+    "format": "halvo.recovery/v1",
+    "origin_server_id": "srv_01m834d12we2e8b2v8d8353hcz",
+    "recipient_fingerprint": "e93b8bf4bba96186180e9c26e1971019",
+    "repository_id": "brp_01m834d12we2e8b2v8d8353hcz",
+    "suite": {
+      "aead": "ChaCha20Poly1305",
+      "kdf": "HKDF-SHA256",
+      "kem": "DHKEM(X25519, HKDF-SHA256)"
+    }
+  }
+}

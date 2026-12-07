@@ -1,0 +1,229 @@
+package platform
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"github.com/halvo/halvo/internal/daemon/dockerconfig"
+	"github.com/halvo/halvo/internal/daemon/doctor"
+	"github.com/halvo/halvo/internal/daemon/enroll"
+	"github.com/halvo/halvo/internal/daemon/idmap"
+	"github.com/halvo/halvo/internal/daemon/image"
+	"github.com/halvo/halvo/internal/daemon/mounts"
+	"github.com/halvo/halvo/internal/daemon/platform/config"
+	"github.com/halvo/halvo/internal/daemon/quota"
+	"github.com/halvo/halvo/internal/daemon/resources"
+	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/daemon/runtime/docker"
+	"github.com/halvo/halvo/internal/daemon/store"
+)
+
+// Doctor is `halvod doctor` (§ 13): the same checks as halvod run. Without
+// --probe it writes nothing: the quota mode comes from the data
+// filesystem's mount options and is reported as not probed; with --probe it
+// runs the enforcement probe of § 1.2. It returns the exit code.
+func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
+	if c.Quick {
+		return quickDoctor(ctx, c, w)
+	}
+	f := doctor.Facts{Probed: c.Probe}
+	dockerRoot, remapped := "", false
+	var components componentVersions
+	if rt, err := openDoctorRuntime(ctx, c); err == nil {
+		f.DockerReachable, dockerRoot, components = true, rt.Root(), rt
+		if mapping, err := idmap.Detect(ctx, rt, "/etc/subuid", "/etc/subgid", c.UsernsRemapUser); err == nil {
+			remapped = mapping.Remapped
+		}
+		defer func() { _ = rt.Close() }()
+	}
+	h := gatherHost(dockerRoot, c.ServersDir)
+	f.MemoryBytes, f.Userland, f.THP, f.Controllers, f.ControllersKnown, f.Burst = h.MemTotal, h.Userland, h.THP, h.Controllers, h.ControllersKnown, h.Burst
+	f.DockerRootSeparate = h.DockerRootSeparate
+	if c.Probe {
+		f.QuotaMode = probeMode(ctx, c, remapped, &f)
+	} else {
+		f.QuotaMode = mountMode(c.ServersDir, remapped)
+	}
+	f.Migrations = legacyImages(c.VolumeDir)
+	checks := doctor.Checks(f)
+	checks = append(checks, quotaDirectoryCheck(c))
+	if status, err := os.ReadFile(filepath.Join(c.StateDir, "container-access.status")); err == nil && (string(status) == "container_access_protected" || string(status) == "network_unavailable") {
+		checks = append(checks, doctor.Check{ID: "container_access", Status: doctor.Warning, Detail: string(status), Fix: "correct database host access settings and resend the node settings"})
+	}
+	checks = append(checks, mountNamespaceCheck(c.StateDir, c.MountRoots, mounts.SameMountNamespace))
+	// Audit J-10: read only; the fix prints the allow commands.
+	checks = append(checks, firewallCheck(ctx, c, hostFirewall))
+	// SPEC-0014 D3, D7, D8, D9.
+	checks = append(checks, runtimeChecks(c)...)
+	// SPEC-0014 D2, D49.
+	checks = append(checks, lifecycleChecks(c)...)
+	// SPEC-0012 D54 (S-14): the cached advisory list, warn only.
+	checks = append(checks, advisoryDoctorCheck(ctx, c, components, h.Kernel).Check())
+	if err := doctor.Print(w, checks, c.JSON); err != nil {
+		return 2
+	}
+	return doctor.ExitCode(checks)
+}
+
+// doctorRuntime is what both doctors read from Docker.
+type doctorRuntime interface {
+	idmap.DockerInfo
+	componentVersions
+	Root() string
+	Version() string
+	Close() error
+}
+
+type dockerDoctorRuntime struct{ *docker.Runtime }
+
+func (r dockerDoctorRuntime) Root() string    { return r.RootDir }
+func (r dockerDoctorRuntime) Version() string { return r.ServerVersion }
+
+// doctorPolicy is the image policy the doctors build their Docker client
+// with: the default pull prefixes (the doctors pull nothing). An invalid
+// policy would make Docker look unreachable.
+func doctorPolicy() (runtime.Policy, error) { return runtime.NewPolicy(nil, image.DefaultPrefixes()) }
+
+// openDoctorRuntime connects to Docker for the doctors; tests replace it.
+var openDoctorRuntime = func(ctx context.Context, c config.Config) (doctorRuntime, error) {
+	policy, err := doctorPolicy()
+	if err != nil {
+		return nil, err
+	}
+	rt, err := docker.New(ctx, docker.Config{UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: "10m", LogMaxFile: 1})
+	if err != nil {
+		return nil, err
+	}
+	return dockerDoctorRuntime{rt}, nil
+}
+
+// quickDoctor is `halvod doctor --quick` (SPEC-0012 D16, D45(2)): the
+// updater runs it against the freshly installed daemon.
+func quickDoctor(ctx context.Context, c config.Config, w io.Writer) int {
+	q := doctor.QuickFacts{}
+	_, _, q.Enrollment = enroll.Load(c.StateDir)
+	if rt, err := openDoctorRuntime(ctx, c); err == nil {
+		q.Docker = RequireDocker(rt.Version())
+		_ = rt.Close()
+	} else {
+		q.Docker = err
+	}
+	h := gatherHost("", c.ServersDir)
+	q.Controllers, q.ControllersKnown, q.Burst = h.Controllers, h.ControllersKnown, h.Burst
+	checks := doctor.QuickChecks(q)
+	checks = append(checks, quotaDirectoryCheck(c))
+	if err := doctor.Print(w, checks, c.JSON); err != nil {
+		return 2
+	}
+	return doctor.ExitCode(checks)
+}
+
+// quotaDirectoryCheck reads the same metadata as quota startup. Missing
+// roots are created 0700 by startup; doctor never creates or repairs them.
+func quotaDirectoryCheck(c config.Config) doctor.Check {
+	check := doctor.Check{ID: "quota_directories", Status: doctor.OK}
+	var problems, fixes []string
+	for _, path := range []string{c.ServersDir, c.BackupsDir} {
+		if err := quota.CheckDirectory(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			problems = append(problems, err.Error())
+			fixes = append(fixes, fmt.Sprintf("%q: %s", path, quotaDirectoryFix(err)))
+		}
+	}
+	if len(problems) > 0 {
+		check.Status = doctor.Failed
+		check.Detail = strings.Join(problems, "; ")
+		check.Fix = strings.Join(fixes, "; ") + "; then restart halvod.service"
+	}
+	return check
+}
+
+func quotaDirectoryFix(err error) string {
+	switch {
+	case errors.Is(err, syscall.ELOOP):
+		return "verify the configured path and replace the symlink with a real directory"
+	case errors.Is(err, syscall.EACCES):
+		return "run halvod doctor as root to inspect the directory"
+	case errors.Is(err, syscall.ENOTDIR):
+		return "the path is not a directory or is a symlink; replace it with a real directory"
+	case errors.Is(err, quota.ErrInvalidConfig):
+		return "verify this is the intended data directory and apply the repair command in the diagnostic"
+	default:
+		return "check the configured path and filesystem for the reported error"
+	}
+}
+
+// probeMode runs quota.Detect (writes the probe directory and the probe ID
+// reservation in the state directory's store).
+func probeMode(ctx context.Context, c config.Config, remapped bool, f *doctor.Facts) string {
+	db, err := store.Open(ctx, c.StateDir, 1)
+	if err != nil {
+		f.ProbeFailed, f.ProbeReason = true, "the daemon store cannot be opened"
+		return "measured"
+	}
+	defer func() { _ = db.Close() }()
+	owner := idmap.IDs{UID: int(c.UID), GID: int(c.GID)}
+	q, report, err := quota.Detect(ctx, quota.Config{ServersDir: c.ServersDir, FirstID: c.ProjectFirstID, LastID: c.ProjectLastID, ProjidPath: "/etc/projid", Owner: owner, UsernsRemap: remapped, Store: db, MinFreeBytes: int64(c.DiskReserve)}) //nolint:gosec // bounded
+	if err != nil {
+		f.ProbeFailed, f.ProbeReason = true, err.Error()
+		return "measured"
+	}
+	defer func() { _ = q.Close() }()
+	if report.ProbeError == quota.ErrProbeIDConflict.Error() {
+		f.ProbeConflict = true
+	}
+	return modeName(q.Mode())
+}
+
+// mountMode derives the would-be quota mode from the mount options of the
+// data filesystem without writing anything.
+func mountMode(dir string, remapped bool) string {
+	m, err := os.Open("/proc/self/mountinfo")
+	if err != nil {
+		return "measured"
+	}
+	defer func() { _ = m.Close() }()
+	mounts, err := resources.ParseMountinfo(m)
+	if err != nil {
+		return "measured"
+	}
+	best := resources.Mount{}
+	for _, mt := range mounts {
+		if (dir == mt.MountPoint || strings.HasPrefix(dir, strings.TrimSuffix(mt.MountPoint, "/")+"/")) && len(mt.MountPoint) >= len(best.MountPoint) {
+			best = mt
+		}
+	}
+	quotaOn := (best.FSType == "xfs" && (resources.HasOption(best.Super, "prjquota") || resources.HasOption(best.Super, "pquota"))) || (best.FSType == "ext4" && resources.HasOption(best.Super, "prjquota"))
+	switch {
+	case !quotaOn:
+		return "measured"
+	case remapped:
+		return "project_quota"
+	}
+	return "project_quota_without_userns"
+}
+
+// legacyImages lists loop images under the deprecated --volume-dir
+// (read-only) as detected migrations for the doctor without a store.
+func legacyImages(volumeDir string) map[string]doctor.Migration {
+	out := map[string]doctor.Migration{}
+	images, err := filepath.Glob(filepath.Join(volumeDir, "*.img"))
+	if err != nil {
+		return out
+	}
+	for _, img := range images {
+		out[strings.TrimSuffix(filepath.Base(img), ".img")] = doctor.Migration{Phase: "detected"}
+	}
+	return out
+}
+
+// SetupDocker is `halvod setup-docker` (§ 5).
+func SetupDocker(c config.Config, w io.Writer) int {
+	keys := []dockerconfig.Key{{Name: "userland-proxy", Value: c.UserlandProxy == "true"}, {Name: "userns-remap", Value: c.UsernsRemap}}
+	return dockerconfig.Run(c.DockerConfig, keys, c.FreshInstall, w)
+}

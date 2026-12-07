@@ -1,0 +1,199 @@
+# Build the unsigned release artifacts before tagging (TASK-0460).
+# 0.0.0-candidate.<run_number> is reserved for workflow artifacts. It uses no
+# release tag or build metadata. Its manifest uses the candidate version as
+# its upgrade floor so it can be assembled below the normal release floor.
+# Private repositories skip all jobs and show the reason in the run title.
+# Public repositories use native hosted amd64 and arm64 image runners.
+name: release candidate
+run-name: ${{ github.event.repository.private && 'Release candidate skipped (private repository)' || 'Release candidate' }} (${{ github.sha }})
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VERSION: 0.0.0-candidate.${{ github.run_number }}
+  TASK_VERSION: 3.54.0
+  SYFT_VERSION: v1.57.0
+
+jobs:
+  build:
+    name: build artifacts
+    if: toJSON(github.event.repository.private) == 'false'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Refuse test builds
+        run: |
+          set -eu
+          if [ -e internal/shared/release/zz_testkeys.go ] || git ls-files --error-unmatch internal/shared/release/zz_testkeys.go >/dev/null 2>&1; then
+            echo "::error::internal/shared/release/zz_testkeys.go exists: refusing a halvo_testkeys build"
+            exit 1
+          fi
+          if [ -n "${GOFLAGS:-}" ] || [ -n "$(go env GOFLAGS)" ]; then
+            echo "::error::GOFLAGS is set: release builds take no build tags"
+            exit 1
+          fi
+          go mod verify
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Build (no images, no signatures)
+        run: task release:build VERSION="$VERSION" IMAGES=false MIN_UPGRADE_FROM="$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-build
+          path: dist/releases/${{ env.VERSION }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  image:
+    name: panel image (${{ matrix.arch }})
+    if: toJSON(github.event.repository.private) == 'false'
+    needs: build
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Refuse test builds
+        run: |
+          set -eu
+          if [ -e internal/shared/release/zz_testkeys.go ] || git ls-files --error-unmatch internal/shared/release/zz_testkeys.go >/dev/null 2>&1; then
+            echo "::error::internal/shared/release/zz_testkeys.go exists: refusing a halvo_testkeys build"
+            exit 1
+          fi
+          if [ -n "${GOFLAGS:-}" ] || [ -n "$(go env GOFLAGS)" ]; then
+            echo "::error::GOFLAGS is set: release builds take no build tags"
+            exit 1
+          fi
+          go mod verify
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-build
+          path: dist/releases/${{ env.VERSION }}
+      - name: Use the containerd image store
+        run: |
+          set -eu
+          echo '{"features":{"containerd-snapshotter":true}}' | sudo tee /etc/docker/daemon.json >/dev/null
+          sudo systemctl restart docker
+      - name: Build the image on the native runner
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -eu
+          task release:image VERSION="$VERSION" ARCH="$ARCH"
+          docker run --rm --entrypoint /usr/bin/pg_dump "halvo-panel:${VERSION}-${ARCH}" --version
+          docker run --rm --entrypoint /usr/bin/pg_restore "halvo-panel:${VERSION}-${ARCH}" --version
+          mkdir -p image-out
+          mv "dist/releases/$VERSION/halvo-panel_${VERSION}_linux_${ARCH}.tar" image-out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-image-${{ matrix.arch }}
+          path: image-out/
+          if-no-files-found: error
+          retention-days: 7
+
+  assemble:
+    name: SBOMs, manifest and channel index
+    if: toJSON(github.event.repository.private) == 'false'
+    needs: [build, image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Refuse test builds
+        run: |
+          set -eu
+          if [ -e internal/shared/release/zz_testkeys.go ] || git ls-files --error-unmatch internal/shared/release/zz_testkeys.go >/dev/null 2>&1; then
+            echo "::error::internal/shared/release/zz_testkeys.go exists: refusing a halvo_testkeys build"
+            exit 1
+          fi
+          if [ -n "${GOFLAGS:-}" ] || [ -n "$(go env GOFLAGS)" ]; then
+            echo "::error::GOFLAGS is set: release builds take no build tags"
+            exit 1
+          fi
+          go mod verify
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist/releases/${{ env.VERSION }}
+      - name: SBOM of the panel image (amd64)
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          image: docker-archive:dist/releases/${{ env.VERSION }}/halvo-panel_${{ env.VERSION }}_linux_amd64.tar
+          format: spdx-json
+          output-file: dist/releases/${{ env.VERSION }}/halvo-panel_${{ env.VERSION }}_linux_amd64.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+          syft-version: ${{ env.SYFT_VERSION }}
+      - name: SBOM of the panel image (arm64)
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          image: docker-archive:dist/releases/${{ env.VERSION }}/halvo-panel_${{ env.VERSION }}_linux_arm64.tar
+          format: spdx-json
+          output-file: dist/releases/${{ env.VERSION }}/halvo-panel_${{ env.VERSION }}_linux_arm64.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+          syft-version: ${{ env.SYFT_VERSION }}
+      - name: Record candidate source
+        run: |
+          set -eu
+          short_sha="${GITHUB_SHA:0:12}"
+          printf 'CANDIDATE_SHA=%s\n' "$short_sha" >> "$GITHUB_ENV"
+          printf '    commit %s\n    ref %s\n' "$short_sha" "$GITHUB_REF" >> "$GITHUB_STEP_SUMMARY"
+      - name: Unsigned manifest and channel index
+        run: |
+          set -eu
+          task release:assemble VERSION="$VERSION" MIN_UPGRADE_FROM="$VERSION"
+          cp dist/channels/beta.json "dist/releases/$VERSION/channel-beta.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-candidate-${{ env.VERSION }}-${{ env.CANDIDATE_SHA }}
+          path: dist/releases/${{ env.VERSION }}/
+          if-no-files-found: error
+          retention-days: 7

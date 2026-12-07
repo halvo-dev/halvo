@@ -1,0 +1,125 @@
+// The user picker of the admin area over the user directory (SPEC-0005 D23).
+import { useLingui } from "@lingui/react/macro";
+import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, type RefObject, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { USER_QUERY_MIN, userDirectoryQueryOptions } from "@/features/admin-servers/admin-queries";
+import type { UserDirectoryEntry } from "@/lib/api";
+import { failureText } from "@/lib/form-errors";
+
+export interface PickedUser {
+  id: string;
+  /** "username <email>", plain text. */
+  label: string;
+}
+
+/**
+ * The owner picker over the user directory (D23): a search box and a list of
+ * matches. Used by the admin details form, the owned servers of the user page
+ * and the owner filter of /admin/servers (audit J-13).
+ */
+export function OwnerPicker({
+  inputRef,
+  inputId,
+  legend,
+  status,
+  currentOwnerId,
+  chosen,
+  onChoose,
+  error,
+  errorId,
+}: {
+  inputRef?: RefObject<HTMLInputElement | null>;
+  inputId: string;
+  legend: string;
+  /** What is chosen or current, shown under the legend. */
+  status?: ReactNode;
+  /** The present owner: listed, but it cannot be picked. */
+  currentOwnerId: string | undefined;
+  chosen: PickedUser | undefined;
+  onChoose: (owner: PickedUser | undefined) => void;
+  error?: string | undefined;
+  errorId?: string;
+}) {
+  const { t, i18n } = useLingui();
+  const [search, setSearch] = useState("");
+  const trimmed = search.trim();
+  const query = useQuery(userDirectoryQueryOptions(trimmed));
+  const resultsId = `${inputId}-results`;
+  const label = (user: UserDirectoryEntry) => `${user.username} <${user.email}>`;
+
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className="mb-1 text-sm font-medium">{legend}</legend>
+      {status !== undefined && <p className="text-sm break-all text-muted-foreground">{status}</p>}
+      <Label htmlFor={inputId}>{t`Find a user by name or email`}</Label>
+      <Input
+        ref={inputRef}
+        id={inputId}
+        type="search"
+        value={search}
+        onChange={(event) => setSearch(event.currentTarget.value)}
+        autoComplete="off"
+        spellCheck={false}
+        className="h-10"
+        aria-controls={resultsId}
+        aria-invalid={error !== undefined}
+        aria-describedby={error !== undefined && errorId !== undefined ? errorId : undefined}
+      />
+      {error !== undefined && (
+        <p id={errorId} className="text-sm break-words text-destructive">
+          {error}
+        </p>
+      )}
+      <div id={resultsId} className="flex flex-col gap-1">
+        {trimmed.length < USER_QUERY_MIN ? (
+          <p className="text-sm text-muted-foreground">{t`Type at least two characters.`}</p>
+        ) : query.isPending ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t`Searching…`}
+          </p>
+        ) : query.isError ? (
+          <p className="text-sm text-destructive">
+            {failureText(i18n, query.error, t`Users could not be loaded.`)}
+          </p>
+        ) : query.data.data.length === 0 ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t`No user matches.`}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-1" aria-label={t`Matching users`}>
+            {query.data.data.map((user) => {
+              const isCurrent = user.id === currentOwnerId;
+              const isChosen = chosen?.id === user.id;
+              return (
+                <li key={user.id} className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="wrap"
+                    type="button"
+                    variant={isChosen ? "default" : "outline"}
+                    className="max-w-full justify-start text-left"
+                    disabled={isCurrent}
+                    aria-pressed={isChosen}
+                    onClick={() =>
+                      onChoose(isChosen ? undefined : { id: user.id, label: label(user) })
+                    }
+                  >
+                    <span className="min-w-0 break-all">{label(user)}</span>
+                  </Button>
+                  {isCurrent && (
+                    <span className="text-sm text-muted-foreground">{t`current owner`}</span>
+                  )}
+                  {user.setup_pending && (
+                    <span className="text-sm text-muted-foreground">{t`no password yet`}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </fieldset>
+  );
+}

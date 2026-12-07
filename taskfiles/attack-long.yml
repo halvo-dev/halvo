@@ -1,0 +1,13 @@
+# SPEC-0015 D24: local evidence only, never a nightly workflow. The caller
+# holds the Mac heavy-test lock or the halvo-test VM lock (see s-rules.md).
+version: "3"
+
+tasks:
+  attack:long:
+    desc: Long local fuzz run with D24 evidence (hold the host heavy-test lock)
+    vars:
+      FUZZTIME: '{{.FUZZTIME | default "10m"}}'
+      SHARD: '{{.SHARD | default "1/1"}}'
+      ATTACK_JOBS: '{{.ATTACK_JOBS | default "2"}}'
+    cmds:
+      - go run ./tools/attackcheck long -fuzztime '{{.FUZZTIME}}' -shard '{{.SHARD}}' -jobs '{{.ATTACK_JOBS}}'

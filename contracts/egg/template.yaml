@@ -1,0 +1,44 @@
+# Egg templating contract (SPEC-0002 § Behavior 2, § Contract delta → Templating).
+#
+# A template is scanned left to right. "{{" starts a placeholder that ends at
+# the next "}}"; the text between must be an allowlisted key that matches
+# key_pattern. A lone "{", "}" or "}}" is literal; there is no escape syntax.
+# Each placeholder is replaced once by its value, which is never scanned again
+# (single pass, S-05). Integers render as plain decimal.
+#
+# keys is the whole template context: nothing else reaches a template, and
+# tools/gen generates the allowlist only from this file. The daemon builds the
+# context from the ServerSpec fields and its bridge gateway address only,
+# never from its configuration, node key, tokens or process environment.
+version: 1
+placeholder:
+  open: "{{"
+  close: "}}"
+  key_pattern: '^(server\.(id|memory_mib|heap_mib|cpu_percent|disk_mib|container_port|ip|bridge_host|primary_ip|primary_port)|node\.gateway_ipv4|var\.[A-Z_][A-Z0-9_]{0,63})$'
+splice_pattern: ^JVM_OPTS$
+splices:
+  - {key: JVM_OPTS, location: startup_element, requires_runtime: jvm}
+keys:
+  - {key: server.id, type: string}
+  - {key: server.memory_mib, type: integer}
+  - {key: server.heap_mib, type: integer}
+  - {key: server.bridge_host, type: string}
+  - {key: server.cpu_percent, type: integer}
+  - {key: server.disk_mib, type: integer}
+  - {key: server.container_port, type: integer}
+  - {key: server.ip, type: string}
+  # SPEC-0005 D6: the primary allocation's host address (canonical text; ""
+  # without a primary) and host port (0 without a primary). SERVER_PORT stays
+  # the container port.
+  - {key: server.primary_ip, type: string}
+  - {key: server.primary_port, type: integer}
+  - {key: node.gateway_ipv4, type: string}
+  # var.NAME for every variable NAME the egg declares.
+  - {prefix: var., type: string}
+limits: {placeholders_per_template: 64, template_bytes: 4096, rendered_bytes: 65536}
+# Set by the daemon for every server (§ Container); always reserved.
+base_env: [SERVER_MEMORY, SERVER_IP, SERVER_PORT, TZ]
+# No egg variable may use these names; the importer renames them to EGG_<NAME>.
+reserved_env: [STARTUP, MODIFIED_STARTUP, SERVER_MEMORY, SERVER_IP, SERVER_PORT, SERVER_UUID, P_SERVER_UUID,
+               P_SERVER_ALLOCATION_LIMIT, UUID, INTERNAL_IP, ENV, HOME, USER, HOSTNAME, TERM, LANG, PWD, TZ,
+               TIMEZONE, PATH, SHELL, LD_PRELOAD, LD_LIBRARY_PATH]

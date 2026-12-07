@@ -1,0 +1,42 @@
+package runtime
+
+import (
+	"testing"
+
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/shared/ids"
+	"google.golang.org/protobuf/proto"
+)
+
+func validSpec() *daemonv1.ServerSpec {
+	return &daemonv1.ServerSpec{ServerId: ids.New(ids.Server), Generation: 1, Runtime: daemonv1.EggRuntime_EGG_RUNTIME_NONE, Cpu: &daemonv1.CpuPlacement{Mode: daemonv1.CpuMode_CPU_MODE_SHARED}, Image: "halvo/test-server:m1", StartupArgv: []string{"/halvo-test-server"}, Environment: map[string]string{"HALVO_TEST_GREETING": "Halvo test server"}, Limits: &daemonv1.ServerLimits{MemoryBytes: 128 << 20, CpuPercent: 100, DiskBytes: 256 << 20, Pids: 512}, Stop: &daemonv1.StopMethod{Method: &daemonv1.StopMethod_StdinCommand{StdinCommand: "stop"}}, StopTimeoutSeconds: 30, StartupTimeoutSeconds: 30, Started: &daemonv1.StartedDetection{Substrings: []string{"Halvo test server ready"}}, ContainerPort: 25565}
+}
+
+func TestAttackHostileSpecs(t *testing.T) {
+	policy := testPolicy("halvo/test-server:m1")
+	base := validSpec()
+	if err := policy.Validate(base); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]func(*daemonv1.ServerSpec){"image": func(s *daemonv1.ServerSpec) { s.Image = "attacker/image" }, "path ID": func(s *daemonv1.ServerSpec) { s.ServerId = "../../docker.sock" }, "zero generation": func(s *daemonv1.ServerSpec) { s.Generation = 0 }, "shell": func(s *daemonv1.ServerSpec) { s.StartupArgv = []string{"sh", "-c", "evil"} }, "unknown environment": func(s *daemonv1.ServerSpec) { s.Environment["LD_PRELOAD"] = "evil" }, "nul environment": func(s *daemonv1.ServerSpec) { s.Environment["HALVO_TEST_GREETING"] = "a\x00b" }, "memory lower": func(s *daemonv1.ServerSpec) { s.Limits.MemoryBytes = (128 << 20) - 1 }, "memory upper": func(s *daemonv1.ServerSpec) { s.Limits.MemoryBytes = (65536 << 20) + 1 }, "cpu lower": func(s *daemonv1.ServerSpec) { s.Limits.CpuPercent = 9 }, "cpu upper": func(s *daemonv1.ServerSpec) { s.Limits.CpuPercent = 6401 }, "disk lower": func(s *daemonv1.ServerSpec) { s.Limits.DiskBytes = 0 }, "pids": func(s *daemonv1.ServerSpec) { s.Limits.Pids = 0 }, "no stop": func(s *daemonv1.ServerSpec) { s.Stop = nil }, "unspecified stop": func(s *daemonv1.ServerSpec) {
+		s.Stop = &daemonv1.StopMethod{Method: &daemonv1.StopMethod_Signal{Signal: 0}}
+	}, "unknown stop": func(s *daemonv1.ServerSpec) {
+		s.Stop = &daemonv1.StopMethod{Method: &daemonv1.StopMethod_Signal{Signal: 99}}
+	}, "control stop": func(s *daemonv1.ServerSpec) {
+		s.Stop = &daemonv1.StopMethod{Method: &daemonv1.StopMethod_StdinCommand{StdinCommand: "stop\nkill"}}
+	}, "startup deadline": func(s *daemonv1.ServerSpec) { s.StartupTimeoutSeconds = 601 }, "stop deadline": func(s *daemonv1.ServerSpec) { s.StopTimeoutSeconds = 0 }, "empty ready": func(s *daemonv1.ServerSpec) { s.Started = &daemonv1.StartedDetection{} }}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := proto.Clone(base).(*daemonv1.ServerSpec)
+			mutate(s)
+			if policy.Validate(s) == nil {
+				t.Fatal("hostile spec accepted")
+			}
+		})
+	}
+	for _, line := range []string{"", "stop\n", "a\t", "a\x7f", "\xff"} {
+		if ValidLine(line) {
+			t.Fatalf("accepted %q", line)
+		}
+	}
+}

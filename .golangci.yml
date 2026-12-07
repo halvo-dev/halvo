@@ -1,0 +1,109 @@
+version: "2"
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - errorlint
+    - forbidigo
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - nolintlint
+    - sqlclosecheck
+    - unconvert
+  settings:
+    misspell:
+      locale: US
+      # GitHub Actions status function `cancelled()` (workflow expressions
+      # checked in tools/release tests); its name is not ours to change.
+      ignore-rules:
+        - cancelled
+    forbidigo:
+      # Method patterns (json.Decoder.Token) need the type information.
+      analyze-types: true
+      forbid:
+        - pattern: ^time\.Sleep$
+          msg: "AGENTS.md §8: no sleeps; use synctest.Sleep in a bubble or a deterministic wait"
+        - pattern: ^http\.(DefaultClient|DefaultTransport|Get|Head|Post|PostForm)$
+          msg: "AGENTS.md §6: outbound HTTP only via internal/shared/safehttp"
+        - pattern: ^http\.Transport$
+          msg: "AGENTS.md §6: outbound HTTP only via internal/shared/safehttp"
+        - pattern: ^net\.(Dial|DialTimeout)$
+          msg: "AGENTS.md §6: outbound connections only via internal/shared/safehttp"
+        # TASK-0231: one implementation per primitive (GA-02, GA-03,
+        # GA-11, GA-12); a second one fails here.
+        - pattern: ^json\.Decoder\.Token$
+          pkg: ^encoding/json$
+          msg: "GA-02: strict JSON only via internal/shared/strictjson (Decoder, Check, Unmarshal)"
+        - pattern: ^jsontext\.NewDecoder$
+          msg: "GA-02: strict JSON only via internal/shared/strictjson"
+        - pattern: ^(unix|syscall)\.Setrlimit$
+          msg: "GA-03: RLIMIT_NOFILE only via internal/shared/connlimit.RaiseNoFile"
+        - pattern: ^netutil\.LimitListener$
+          msg: "GA-03: connection caps only via internal/shared/connlimit"
+        - pattern: ^os\.(CreateTemp|Rename)$
+          msg: "GA-11: replace files only via internal/shared/atomicfile"
+        - pattern: ^os\.Root\.Rename$
+          msg: "GA-11: replace files only via internal/shared/atomicfile"
+        - pattern: ^time\.After$
+          msg: "GA-12: retries and waits via internal/shared/backoff (Wait, Backoff)"
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+  exclusions:
+    rules:
+      # The outbound rules guard production egress (SSRF). Tests, test
+      # harnesses and repository tools talk to their own local servers.
+      - linters: [forbidigo]
+        path: (_test\.go$|^internal/panel/paneltest/|^test/|^tools/)
+        text: "outbound "
+      # safehttp is the one place that builds dialers and transports.
+      - linters: [forbidigo]
+        path: ^internal/shared/safehttp/
+        text: "outbound "
+      # Documented exceptions: the S3 backup client only reaches the
+      # loopback proxy that safehttp.StartProxy enforces its policy in; the
+      # update helper's health probe only reaches the panel on loopback.
+      - linters: [forbidigo]
+        path: ^internal/panel/backups/runtime\.go$
+        text: "outbound "
+      - linters: [forbidigo]
+        path: ^internal/panel/platform/updates/helper/rollback\.go$
+        text: "outbound "
+      # With analyze-types, the Transport key of an http.Client literal
+      # resolves to "http.Transport"; only the type itself is reported with
+      # its package qualifier.
+      - linters: [forbidigo]
+        text: "use of `Transport` forbidden"
+      # TASK-0231: the one-implementation rules guard production code; tests
+      # and test harnesses arrange their own fixtures.
+      - linters: [forbidigo]
+        path: (_test\.go$|^internal/panel/paneltest/|^internal/shared/binaries/binariestest/|^test/)
+        text: "GA-(02|03|11|12): "
+      # The shared packages are the one implementation.
+      - linters: [forbidigo]
+        path: ^internal/shared/strictjson/
+        text: "GA-02: "
+      - linters: [forbidigo]
+        path: ^internal/shared/connlimit/
+        text: "GA-03: "
+      - linters: [forbidigo]
+        path: ^internal/shared/atomicfile/
+        text: "GA-11: "
+      # Renames that move a whole file or directory rather than replace a
+      # file with new data: data-directory layout migration, log rotation,
+      # quarantine of a broken certificate, promotion of the durable pending
+      # node key, a streamed download promoted into the update cache, the
+      # gateway spool hand-over across directories (a systemd path unit
+      # watches the spool) and the generator's rollback of written outputs.
+      - linters: [forbidigo]
+        path: ^(internal/daemon/layout/layout\.go|internal/daemon/platform/logfile\.go|internal/panel/tlsacme/tlsacme\.go|internal/daemon/enroll/enroll\.go|internal/daemon/selfupdate/(apply|service)\.go|internal/panel/backups/gatewayctl/client\.go|tools/gen/output\.go)$
+        text: "GA-11: "
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

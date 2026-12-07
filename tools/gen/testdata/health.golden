@@ -1,0 +1,41 @@
+# TASK-0007 AC-4: /api/client/health keeps TASK-0003's wire format byte for byte.
+# Sections: the TASK-0003 OpenAPI path item and Health schema (verbatim), the
+# generated Go type and the exact 200 response.
+== path
+  /api/client/health:
+    get:
+      operationId: getHealth
+      tags: [client]
+      security: []
+      summary: Read panel health and version
+      responses:
+        '200':
+          description: The panel is healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        default:
+          description: The request failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+== schema
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, version]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        version:
+          type: string
+== go type
+Status panel.HealthStatus `json:"status"`
+Version string `json:"version"`
+== response
+status: 200
+content-type: application/json
+body (one JSON line, newline-terminated): {"status":"ok","version":"1.2.3"}

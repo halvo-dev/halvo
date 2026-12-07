@@ -1,0 +1,97 @@
+// TASK-0125 (review L3): SudoConfirmDialog hides itself while the sudo dialog
+// asks; that hidden close must not move focus to the dialog's trigger, which
+// lies behind the sudo modal, while the password is typed. jsdom runs no exit
+// animation, so the browser's late close (the race of updates.mock.spec.ts)
+// is not reproduced here: this pins the behaviour around it (focus stays in
+// the sudo dialog, one retry, final focus on the trigger after the real close).
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { describe, expect, it } from "vitest";
+import { Button } from "@/components/ui/button";
+import { SudoConfirmDialog } from "@/features/account/account-ui";
+import { SudoProvider } from "@/features/auth/sudo";
+import { api, unwrap } from "@/lib/api";
+import { json, onDelete, onGet, onPost, problem } from "@/mocks/http";
+import { makeAuthState, serveAuthState, serveSudo } from "@/test/auth";
+import { server } from "@/test/msw";
+import { renderWithProviders } from "@/test/render";
+
+function Harness({ onDone }: { onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Delete the key</Button>
+      <SudoConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Delete the key?"
+        description="The key stops working at once."
+        confirmLabel="Delete"
+        pendingLabel="Deleting…"
+        onConfirm={async () => {
+          await unwrap(
+            api.DELETE("/api/client/account/api-keys/{key_id}", {
+              params: { path: { key_id: "key_01jd0000000000000000000001" } },
+            }),
+          );
+          onDone();
+        }}
+      />
+    </>
+  );
+}
+
+describe("SudoConfirmDialog with a sudo retry", () => {
+  it("keeps focus in the sudo dialog while it is hidden, then confirms once", async () => {
+    serveAuthState(makeAuthState());
+    let deletes = 0;
+    server.use(
+      onGet("/api/client/account/mfa", () =>
+        json({
+          factors: [],
+          passkeys: 0,
+          recovery_codes_remaining: 0,
+          required: false,
+          email_verified: false,
+        }),
+      ),
+      onGet("/api/client/account/identities", () => json({ data: [] })),
+      onPost("/api/client/auth/sudo", () => {
+        serveSudo();
+        return json({ sudo_until: new Date(Date.now() + 900_000).toISOString() });
+      }),
+      onDelete("/api/client/account/api-keys/{key_id}", () => {
+        deletes += 1;
+        return deletes === 1 ? problem("sudo_required") : new Response(null, { status: 204 });
+      }),
+    );
+    let done = 0;
+    renderWithProviders(
+      <SudoProvider>
+        <Harness onDone={() => (done += 1)} />
+      </SudoProvider>,
+    );
+    const user = userEvent.setup();
+    const trigger = screen.getByRole("button", { name: "Delete the key" });
+    await user.click(trigger);
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete the key?" });
+    await user.click(within(confirm).getByRole("button", { name: "Delete" }));
+    const sudo = await screen.findByRole("dialog", { name: "Confirm it is you" });
+    const password = await within(sudo).findByLabelText("Password", {
+      selector: "input[type=password]",
+    });
+    // The user is typing when the hidden confirmation dialog's exit animation
+    // ends; that close must not pull focus to the trigger behind the sudo modal.
+    password.focus();
+    await user.keyboard("correct horse");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(password);
+    await user.keyboard(" battery staple{Enter}");
+    await waitFor(() => expect(done).toBe(1));
+    expect(deletes).toBe(2);
+    // The real close after the retry returns focus to the trigger.
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+});

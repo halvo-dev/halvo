@@ -1,0 +1,149 @@
+{{/* Built-in English mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Set up your Halvo account{{end}}
+{{define "account_setup.text"}}Hello,
+
+an account was created for you on {{.PanelHost}}{{if .ServerName}} and you were added to the server "{{.ServerName}}"{{end}}.
+
+Choose your password with this link (valid for 7 days):
+{{.Link}}
+
+If you did not expect this mail, you can ignore it.
+{{end}}
+{{define "password_reset.subject"}}Reset your Halvo password{{end}}
+{{define "password_reset.text"}}Hello,
+
+a password reset was requested for your account on {{.PanelHost}}.
+
+Choose a new password with this link (valid for 60 minutes):
+{{.Link}}
+
+If you did not request this, you can ignore this mail; your password stays unchanged.
+{{end}}
+{{define "password_changed.subject"}}Your Halvo password was changed{{end}}
+{{define "password_changed.text"}}Hello,
+
+the password of your account on {{.PanelHost}} was changed and all sessions were signed out.
+
+If you did not do this, reset your password at once:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}You were added to the server {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Hello,
+
+you were added to the server "{{.ServerName}}" on {{.PanelHost}} with {{.PermissionCount}} permission(s).
+
+Open the server:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}You were removed from the server {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Hello,
+
+you no longer have access to the server "{{.ServerName}}" on {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Installation finished{{else}}Installation failed{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Hello,
+
+the installation of the server "{{.ServerName}}" {{if .Succeeded}}finished{{else}}failed{{end}}.
+
+Open the server:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Reinstallation finished{{else}}Reinstallation failed{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Hello,
+
+the reinstallation of the server "{{.ServerName}}" {{if .Succeeded}}finished{{else}}failed{{end}}.
+
+Open the server:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Backup finished{{else}}Backup failed{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Hello,
+
+the backup{{if .BackupName}} "{{.BackupName}}"{{end}} of the server "{{.ServerName}}" {{if .Succeeded}}finished{{else}}failed{{end}}.
+
+Open the server:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Restore finished{{else}}Restore failed{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Hello,
+
+the restore{{if .BackupName}} of the backup "{{.BackupName}}"{{end}} on the server "{{.ServerName}}" {{if .Succeeded}}finished{{else}}failed{{end}}.
+
+Open the server:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Transfer finished{{else}}Transfer failed{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Hello,
+
+the transfer of the server "{{.ServerName}}" to another node {{if .Succeeded}}finished{{else}}failed{{end}}.
+
+Open the server:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Halvo test mail{{end}}
+{{define "test.text"}}Hello,
+
+this is a test mail from {{.PanelHost}}. Mail delivery works.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}an authenticator app{{else if eq .FactorKind "email"}}email codes{{else if eq .FactorKind "passkey"}}a passkey{{else}}a second factor{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Your Halvo {{if eq .Purpose "sudo"}}confirmation{{else}}sign-in{{end}} code{{end}}
+{{define "email_mfa_code.text"}}Hello,
+
+your code to {{if eq .Purpose "sudo"}}confirm a sensitive change{{else}}sign in{{end}} on {{.PanelHost}} is:
+
+{{.Code}}
+
+The code is valid for 10 minutes and can be used once. Never share it with anyone.
+If you did not request it, someone may know your password: change it.
+{{end}}
+{{define "recovery_code_used.subject"}}A Halvo recovery code was used{{end}}
+{{define "recovery_code_used.text"}}Hello,
+
+one of your recovery codes was just used for your account on {{.PanelHost}}. Each code works only once.
+
+If this was not you, change your password and create new recovery codes at once:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}A Halvo passkey was blocked{{end}}
+{{define "passkey_suspect.text"}}Hello,
+
+a sign-in with one of your passkeys on {{.PanelHost}} was refused: the passkey reported a counter that suggests it may have been copied. The passkey is marked as suspect and cannot be used.
+
+Review your passkeys and remove the suspect one:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}A second factor was added to your Halvo account{{end}}
+{{define "factor_added.text"}}Hello,
+
+{{template "factor_name" .}} was added as a second factor to your account on {{.PanelHost}}.
+
+If this was not you, change your password and review your account security at once:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}A second factor was removed from your Halvo account{{end}}
+{{define "factor_removed.text"}}Hello,
+
+{{template "factor_name" .}} was removed as a second factor from your account on {{.PanelHost}}.
+
+If this was not you, change your password and review your account security at once:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Confirm your new Halvo email address{{end}}
+{{define "email_change_confirm.text"}}Hello,
+
+this address was entered as the new email address of an account on {{.PanelHost}}.
+
+Confirm the change with this link (valid for 24 hours):
+{{.Link}}
+
+If you did not request this, you can ignore this mail; nothing changes.
+{{end}}
+{{define "email_change_notice.subject"}}A change of your Halvo email address was requested{{end}}
+{{define "email_change_notice.text"}}Hello,
+
+a change of the email address of your account on {{.PanelHost}}{{if .NewAddress}} to {{.NewAddress}}{{end}} was requested. The change takes effect only when the new address confirms it.
+
+If this was not you, reset your password at once:
+{{.Link}}
+{{end}}

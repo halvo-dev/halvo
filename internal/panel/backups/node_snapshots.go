@@ -1,0 +1,102 @@
+package backups
+
+import (
+	"context"
+	"strings"
+
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/jackc/pgx/v5"
+)
+
+func snapshotID(id string) bool { return len(id) == 64 && strings.Trim(id, "0123456789abcdef") == "" }
+
+func (s *Service) recordMaintenance(ctx context.Context, repository, operation string, ok bool) error {
+	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		var id string
+		if err := tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, repository).Scan(&id); err != nil {
+			return domainError(err)
+		}
+		return s.recordMaintenanceTx(ctx, tx, repository, operation, ok)
+	})
+}
+
+func (s *Service) recordMaintenanceTx(ctx context.Context, q db.DBTX, repository, operation string, ok bool) error {
+	_, err := q.Exec(ctx, `WITH recorded AS (INSERT INTO backups.maintenance_results(repository_id,operation,checked_at,ok) VALUES($1,$2,$3,$4) ON CONFLICT(repository_id,operation) DO UPDATE SET checked_at=excluded.checked_at,ok=excluded.ok,event_seq=excluded.event_seq RETURNING repository_id)
+ UPDATE backups.repositories SET last_prune_at=CASE WHEN $2='prune' AND $4 THEN $3 ELSE last_prune_at END,forgets_since_prune=CASE WHEN $2='prune' AND $4 THEN 0 ELSE forgets_since_prune END,last_check_at=CASE WHEN $2='check' THEN $3 ELSE last_check_at END,last_check_ok=CASE WHEN $2='check' THEN $4 ELSE last_check_ok END,last_sample_at=CASE WHEN $2='sample' THEN $3 ELSE last_sample_at END,last_sample_ok=CASE WHEN $2='sample' THEN $4 ELSE last_sample_ok END WHERE id IN (SELECT repository_id FROM recorded)`, repository, operation, s.Clock.Now(), ok)
+	return err
+}
+
+// nodeScanSnapshots keeps the node's bounded enumeration cursor separate from
+// receipt settlement. The stable job identity reuses a result after retries.
+func (s *Service) nodeScanSnapshots(ctx context.Context, r Repository, runID string) error {
+	var cursor string
+	err := s.Pool.QueryRow(ctx, `SELECT cursor FROM backups.snapshot_cursors WHERE repository_id=$1`, r.ID).Scan(&cursor)
+	if err != nil && !db.IsNoRows(err) {
+		return err
+	}
+	access, err := s.nodeAccess(ctx, r)
+	if err != nil {
+		return err
+	}
+	res, err := s.nodeEffect(ctx, r, "scan/"+runID+"/"+cursor, "snapshots", func(c *daemonv1.Command) error {
+		c.Action = &daemonv1.Command_ListSnapshots{ListSnapshots: &daemonv1.ListSnapshots{Repository: access, Cursor: cursor, Limit: 1000}}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	list := res.GetSnapshots()
+	if list == nil {
+		return unavailable()
+	}
+	next := ""
+	if list.Truncated {
+		next = list.NextCursor
+		if next == "" || next == cursor {
+			return unavailable()
+		}
+	}
+	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		for _, info := range list.Snapshots {
+			var attempt *string
+			for _, tag := range info.Tags {
+				if strings.HasPrefix(tag, "halvo:attempt=") {
+					value := strings.TrimPrefix(tag, "halvo:attempt=")
+					attempt = &value
+				}
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO backups.suspicious_snapshots(repository_id,snapshot_id,time,tags,attempt_tag,first_seen_at) SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2) ON CONFLICT(repository_id,snapshot_id) DO NOTHING`, r.ID, info.Id, info.Time.AsTime(), info.Tags, attempt, s.Clock.Now()); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO backups.snapshot_cursors(repository_id,cursor,updated_at) VALUES($1,$2,$3) ON CONFLICT(repository_id) DO UPDATE SET cursor=excluded.cursor,updated_at=excluded.updated_at`, r.ID, next, s.Clock.Now())
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if next != "" {
+		return errNodePending
+	}
+	return nil
+}
+
+func (s *Service) nodeDeleteSuspicious(ctx context.Context, r Repository, id int64, runID string) error {
+	var snapshot string
+	if err := s.Pool.QueryRow(ctx, `SELECT snapshot_id FROM backups.suspicious_snapshots WHERE id=$1 AND repository_id=$2 AND decision='delete'`, id, r.ID).Scan(&snapshot); err != nil {
+		return domainError(err)
+	}
+	if !snapshotID(snapshot) {
+		return unavailable()
+	}
+	access, err := s.nodeAccess(ctx, r)
+	if err != nil {
+		return err
+	}
+	_, err = s.nodeEffect(ctx, r, "suspicious/"+runID, "forget", func(c *daemonv1.Command) error {
+		c.Action = &daemonv1.Command_ForgetSnapshots{ForgetSnapshots: &daemonv1.ForgetSnapshots{Repository: access, SnapshotIds: []string{snapshot}}}
+		return nil
+	})
+	return err
+}

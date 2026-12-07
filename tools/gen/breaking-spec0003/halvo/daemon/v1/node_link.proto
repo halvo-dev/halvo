@@ -1,0 +1,459 @@
+// Protocol Buffers proto3: versioned outbound daemon-to-panel control channel (SPEC-0001).
+syntax = "proto3";
+
+package halvo.daemon.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/halvo/halvo/gen/proto/halvo/daemon/v1;daemonv1";
+
+// NodeLink is opened by the daemon (ADR-0019). Every RPC request (Hello,
+// GetServer, and the setup request of the Connect stream) carries the node
+// assertion as the HTTP header `Authorization: Bearer <JWS>`, with a fresh jti
+// per request or stream; the panel verifies it before reading the body. Every
+// message is bound to the asserted node and its current enrollment epoch
+// (S-04, D19, D27).
+service NodeLink {
+  // Hello introduces the daemon and reports its observations and commands.
+  rpc Hello(HelloRequest) returns (HelloResponse);
+  // Connect is the bidirectional command/event stream.
+  rpc Connect(stream ConnectRequest) returns (stream ConnectResponse);
+  // GetServer pulls the current spec of a server on the asserted node.
+  rpc GetServer(GetServerRequest) returns (GetServerResponse);
+  // AuthenticateSftp checks an SFTP password login for a server on the
+  // asserted node (SPEC-0003 § Behavior 5.3, S-04, S-09). Every failure is
+  // unauthenticated + invalid_credentials or resource_exhausted +
+  // rate_limited; a server of another node fails like a wrong password.
+  rpc AuthenticateSftp(AuthenticateSftpRequest) returns (AuthenticateSftpResponse);
+  // RenewSftpSessions renews the panel lease of live SFTP sessions in one
+  // batch (§ Behavior 5.8); a lease for a server of another node is invalid.
+  rpc RenewSftpSessions(RenewSftpSessionsRequest) returns (RenewSftpSessionsResponse);
+  // GetRevocationSnapshot pages the current versions of the asserted node's
+  // users and servers when Hello cannot serve the revocation gap (D42).
+  rpc GetRevocationSnapshot(GetRevocationSnapshotRequest) returns (GetRevocationSnapshotResponse);
+}
+
+// EnrollLink is authenticated only by the one-time enrollment token in the
+// request body (EnrollRequest.enrollment_token), never by a node assertion.
+service EnrollLink {
+  // Enroll registers the node public key and returns the node identity.
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+}
+
+message SystemInfo {
+  string os = 1;
+  string arch = 2;
+  string kernel = 3;
+  string docker_version = 4;
+  uint32 cpu_count = 5;
+  uint64 memory_bytes = 6;
+  // Docker runs with user namespace remapping (SPEC-0002 D29, D37).
+  bool userns_remap = 7;
+}
+
+// Ed25519 public key, 32 bytes.
+message SigningKey {
+  string kid = 1;
+  bytes public_key = 2;
+}
+
+message EnrollRequest {
+  string enrollment_token = 1;
+  bytes node_public_key = 2;
+  string version = 3;
+  string contract_version = 4;
+  SystemInfo system = 5;
+}
+
+message EnrollResponse {
+  string node_id = 1;
+  repeated SigningKey signing_keys = 2;
+  string panel_origin = 3;
+  uint64 enrollment_epoch = 4;
+}
+
+enum ServerState {
+  SERVER_STATE_UNSPECIFIED = 0;
+  SERVER_STATE_OFFLINE = 1;
+  SERVER_STATE_STARTING = 2;
+  SERVER_STATE_RUNNING = 3;
+  SERVER_STATE_STOPPING = 4;
+}
+
+message ServerObservation {
+  string server_id = 1;
+  uint64 observed_generation = 2;
+  ServerState state = 3;
+}
+
+message HelloRequest {
+  // Daemon version.
+  string version = 1;
+  string contract_version = 2;
+  SystemInfo system = 3;
+  // At most 100 (D23).
+  repeated ServerObservation servers = 4;
+  uint64 last_event_seq = 5;
+  // Must equal the node's enrollment epoch.
+  uint64 enrollment_epoch = 6;
+  // Open commands and commands finished in the last hour, at most 1 000 in
+  // total, open commands listed first (SPEC-0002 D54); the install tails in
+  // them total at most 512 KiB (D39).
+  repeated CommandStatus commands = 7;
+  // Unset: SFTP is disabled on the node (SPEC-0003 D37).
+  SftpInfo sftp = 8;
+  // The daemon's processed revocation cursor: every seq up to it is
+  // applied; 0 for a fresh state (SPEC-0003 D42).
+  uint64 revocation_cursor = 9;
+}
+
+// The node's SFTP listener (SPEC-0003 § Behavior 5.1).
+message SftpInfo {
+  uint32 port = 1;
+  // "SHA256:<base64 without padding>" of the Ed25519 host key.
+  string host_key_fingerprint = 2;
+}
+
+message CommandStatus {
+  string command_id = 1;
+  bool open = 2;
+  // Unset while the command is open.
+  CommandResult result = 3;
+  google.protobuf.Timestamp execution_deadline = 4;
+}
+
+message HelloResponse {
+  // Exactly one in M1 (D5).
+  repeated SigningKey signing_keys = 1;
+  string panel_origin = 2;
+  uint32 heartbeat_interval_seconds = 3;
+  // Within enrollment_epoch.
+  uint64 acked_event_seq = 4;
+  uint64 enrollment_epoch = 5;
+  // Every revocation with revocation_cursor < seq <= revocation_head that
+  // concerns the node, ascending, at most 10 000 (SPEC-0003 D42).
+  repeated RevocationEntry revocations = 6;
+  // The log head read in the same snapshot as revocations.
+  uint64 revocation_head = 7;
+  // The gap cannot be served: call GetRevocationSnapshot.
+  bool snapshot_required = 8;
+}
+
+// The current auth_version of a user (SPEC-0003 D28, D47).
+message UserVersion {
+  string user_id = 1;
+  uint64 auth_version = 2;
+}
+
+// The current grant_generation of a server (SPEC-0003 D47).
+message ServerVersion {
+  string server_id = 1;
+  uint64 grant_generation = 2;
+}
+
+// One entry of the panel's commit-ordered revocation log (SPEC-0003 D42):
+// it invalidates every credential of the target with an older version. An
+// entry without seq or target, with an empty ID or a version 0 is rejected.
+message RevocationEntry {
+  uint64 seq = 1;
+  oneof target {
+    UserVersion user = 2;
+    ServerVersion server = 3;
+  }
+}
+
+message GetRevocationSnapshotRequest {
+  // Empty starts a new snapshot.
+  string page_token = 1;
+}
+
+message GetRevocationSnapshotResponse {
+  // At most 10 000 entries per page in total.
+  repeated UserVersion users = 1;
+  repeated ServerVersion servers = 2;
+  // The log head of the snapshot; the processed cursor after the last page.
+  uint64 head = 3;
+  // Empty on the last page.
+  string next_page_token = 4;
+}
+
+message AuthenticateSftpRequest {
+  // At most 32 bytes.
+  string username = 1;
+  string server_id = 2;
+  // At most 1024 bytes; a secret on both sides, never logged (S-13).
+  string password = 3;
+  string client_ip = 4;
+}
+
+message AuthenticateSftpResponse {
+  string user_id = 1;
+  // A subset of files.read, files.read_content, files.create, files.update,
+  // files.delete.
+  repeated string perms = 2;
+  google.protobuf.Timestamp authenticated_at = 3;
+  // authenticated_at + 10 min.
+  google.protobuf.Timestamp lease_expires_at = 4;
+  uint64 auth_version = 5;
+  uint64 grant_generation = 6;
+}
+
+// One live SFTP session whose panel lease is renewed.
+message SftpLease {
+  string session_id = 1;
+  string user_id = 2;
+  string server_id = 3;
+  google.protobuf.Timestamp authenticated_at = 4;
+  uint64 auth_version = 5;
+  uint64 grant_generation = 6;
+}
+
+message RenewSftpSessionsRequest {
+  // 1 to 1 000.
+  repeated SftpLease leases = 1;
+}
+
+message SftpLeaseRenewal {
+  string session_id = 1;
+  bool valid = 2;
+  // Set when valid; the same subset as AuthenticateSftpResponse.perms.
+  repeated string perms = 3;
+  google.protobuf.Timestamp lease_expires_at = 4;
+}
+
+message RenewSftpSessionsResponse {
+  // One per lease, in request order.
+  repeated SftpLeaseRenewal renewals = 1;
+}
+
+// Daemon to panel on the Connect stream.
+message ConnectRequest {
+  oneof msg {
+    CommandResult command_result = 1;
+    ServerStateChanged state_changed = 2;
+    Heartbeat heartbeat = 3;
+    CommandAccepted command_accepted = 4;
+  }
+}
+
+// Panel to daemon on the Connect stream.
+message ConnectResponse {
+  oneof msg {
+    Command command = 1;
+    Heartbeat heartbeat = 2;
+    EventAck event_ack = 3;
+  }
+}
+
+message Command {
+  string command_id = 1;
+  // Bounds delivery only; always set in M1.
+  google.protobuf.Timestamp expires_at = 2;
+  oneof action {
+    CreateServer create_server = 10;
+    StartServer start_server = 11;
+    StopServer stop_server = 12;
+    // SPEC-0002 D11.
+    InstallServer install_server = 13;
+    // SPEC-0003 D15, D42.
+    RevokeSessions revoke_sessions = 14;
+  }
+}
+
+// Applies one revocation log entry and closes every session of its target
+// with an older version within 1 s (SPEC-0003 § Behavior 6.5). Never changes
+// last_command.
+message RevokeSessions {
+  RevocationEntry revocation = 1;
+}
+
+message CommandAccepted {
+  string command_id = 1;
+  google.protobuf.Timestamp execution_deadline = 2;
+}
+
+message CreateServer {
+  string server_id = 1;
+  uint64 generation = 2;
+}
+
+message StartServer {
+  string server_id = 1;
+  uint64 generation = 2;
+}
+
+message StopServer {
+  string server_id = 1;
+}
+
+// Runs the egg's install script in an installer container (SPEC-0002 D11).
+// reinstall stops a running server first; files are not wiped.
+message InstallServer {
+  string server_id = 1;
+  uint64 generation = 2;
+  bool reinstall = 3;
+}
+
+enum CommandOutcome {
+  COMMAND_OUTCOME_UNSPECIFIED = 0;
+  COMMAND_OUTCOME_SUCCEEDED = 1;
+  COMMAND_OUTCOME_FAILED = 2;
+}
+
+message CommandResult {
+  string command_id = 1;
+  CommandOutcome outcome = 2;
+  // A code from contracts/errors.yaml; empty on success.
+  string error_code = 3;
+  google.protobuf.Timestamp completed_at = 4;
+  // Set only for InstallServer.
+  InstallOutcome install = 5;
+}
+
+// The result of one install attempt (SPEC-0002 D13, D39).
+message InstallOutcome {
+  // Unset when the installer never exited (dead, missing, timeout).
+  optional int32 exit_code = 1;
+  // Redacted (D41); at most 200 lines and 8 KiB in total.
+  repeated string log_tail = 2;
+  // Also set when Hello emptied the tail.
+  bool log_truncated = 3;
+}
+
+message ServerStateChanged {
+  uint64 seq = 1;
+  string server_id = 2;
+  ServerState state = 3;
+  uint64 observed_generation = 4;
+  google.protobuf.Timestamp occurred_at = 5;
+  optional int32 exit_code = 6;
+  uint64 epoch = 7;
+}
+
+// Cumulative within the epoch.
+message EventAck {
+  uint64 seq = 1;
+  uint64 epoch = 2;
+}
+
+message Heartbeat {
+  google.protobuf.Timestamp sent_at = 1;
+}
+
+message GetServerRequest {
+  string server_id = 1;
+}
+
+message GetServerResponse {
+  ServerSpec server = 1;
+}
+
+enum StopSignal {
+  STOP_SIGNAL_UNSPECIFIED = 0;
+  STOP_SIGNAL_SIGTERM = 1;
+  STOP_SIGNAL_SIGINT = 2;
+}
+
+message StopMethod {
+  oneof method {
+    StopSignal signal = 1;
+    string stdin_command = 2;
+  }
+}
+
+enum ConfigParser {
+  CONFIG_PARSER_UNSPECIFIED = 0;
+  CONFIG_PARSER_PROPERTIES = 1;
+  CONFIG_PARSER_FILE = 2;
+  CONFIG_PARSER_JSON = 3;
+  CONFIG_PARSER_YAML = 4;
+}
+
+enum ConfigValueType {
+  CONFIG_VALUE_TYPE_UNSPECIFIED = 0;
+  CONFIG_VALUE_TYPE_STRING = 1;
+  CONFIG_VALUE_TYPE_INTEGER = 2;
+  CONFIG_VALUE_TYPE_BOOLEAN = 3;
+  CONFIG_VALUE_TYPE_AUTO = 4;
+}
+
+enum InstallShell {
+  INSTALL_SHELL_UNSPECIFIED = 0;
+  INSTALL_SHELL_BASH = 1;
+  INSTALL_SHELL_ASH = 2;
+  INSTALL_SHELL_SH = 3;
+}
+
+// A console line moves the server to running if it contains any substring or
+// matches any RE2 regex (SPEC-0002 § Behavior 7).
+message StartedDetection {
+  repeated string substrings = 1;
+  repeated string regexes = 2;
+  bool strip_ansi = 3;
+}
+
+// One edit of a config file; value is a template (SPEC-0002 § Behavior 8).
+message ConfigEdit {
+  string key = 1;
+  string value = 2;
+  ConfigValueType type = 3;
+  optional string when_current_equals = 4;
+}
+
+// A config file patched before every start. path is literal and relative to
+// the server's volume root; the daemon opens it only through
+// internal/daemon/fs (S-12).
+message ConfigFile {
+  string path = 1;
+  ConfigParser parser = 2;
+  bool create = 3;
+  repeated ConfigEdit edits = 4;
+}
+
+// The egg's install script; the script is literal, never templated.
+message InstallSpec {
+  string image = 1;
+  InstallShell shell = 2;
+  string script = 3;
+  uint32 timeout_seconds = 4;
+}
+
+message ServerLimits {
+  uint64 memory_bytes = 1;
+  uint32 cpu_percent = 2;
+  uint64 disk_bytes = 3;
+  uint32 pids = 4;
+}
+
+// The only fields the daemon receives for a server: no mounts, network
+// settings, privileges or host paths (T-P04). For egg servers (SPEC-0002)
+// startup_argv holds the argv templates of the server's startup label (D34),
+// environment holds the egg variable values, and started_pattern is empty
+// when started is set.
+message ServerSpec {
+  string server_id = 1;
+  uint64 generation = 2;
+  string image = 3;
+  repeated string startup_argv = 4;
+  map<string, string> environment = 5;
+  ServerLimits limits = 6;
+  StopMethod stop = 7;
+  uint32 stop_timeout_seconds = 8;
+  string started_pattern = 9;
+  uint32 startup_timeout_seconds = 10;
+  // Withdrawn draft fields (startup kind and command), never to be reused.
+  reserved 11, 12;
+  StartedDetection started = 13;
+  repeated ConfigFile config_files = 14;
+  // Unset: the egg has no install script.
+  InstallSpec install = 15;
+  // The port the game binds inside the container (D45); not a host port.
+  uint32 container_port = 16;
+  // Environment keys of hidden variables, redacted in install logs (D41).
+  repeated string redacted_variables = 17;
+}
+
+// Connect error detail holding a code from contracts/errors.yaml.
+message ErrorDetail {
+  string code = 1;
+}

@@ -1,0 +1,9 @@
+errors:
+  - code: not_found
+    type: urn:halvo:problem:not_found
+    title: Resource not found
+    status: 404
+  - code: backup_limit_reached
+    type: urn:halvo:problem:backup_limit_reached
+    title: Backup limit reached
+    status: 409

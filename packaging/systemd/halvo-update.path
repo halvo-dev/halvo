@@ -1,0 +1,18 @@
+# Starts the root update helper when the panel writes a request
+# (SPEC-0012 D10, D29, D39; TASK-0113). The panel (user halvo) owns
+# /var/lib/halvo/update-requests/ and writes only request.json there; the
+# helper reads it through a directory fd and never writes in that directory.
+# The panel's index check also writes stage.json there when a newer release
+# is available (TASK-0291): the helper then only downloads and verifies that
+# release into its root-only cache, so the update itself installs a staged,
+# verified package.
+[Unit]
+Description=Halvo Panel update request
+
+[Path]
+PathChanged=/var/lib/halvo/update-requests/request.json
+PathChanged=/var/lib/halvo/update-requests/stage.json
+Unit=halvo-update.service
+
+[Install]
+WantedBy=multi-user.target

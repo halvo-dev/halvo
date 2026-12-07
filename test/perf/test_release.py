@@ -1,0 +1,222 @@
+"""Offline regression tests for the release benchmark entry points."""
+import argparse
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+from pathlib import Path
+import ssl
+import subprocess
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+import fixture
+import release
+from test_fixture import FakeHost
+
+
+class ReleaseTests(unittest.TestCase):
+    def test_pinned_spark_is_selected_for_paper_in_every_variant(self):
+        flags = fixture.benchmark_jvm_flags({"gc_flag": "-Xlog:gc"}, "paper")
+        self.assertEqual(flags, ["-Xlog:gc", "-Dpaper.preferSparkPlugin=true"])
+        self.assertEqual(fixture.benchmark_jvm_flags({"gc_flag": "-Xlog:gc"}, "velocity"), ["-Xlog:gc"])
+
+    def test_new_java25_defaults_still_select_the_pinned_java21_image(self):
+        raw = json.dumps({"name": "Paper", "install": {}, "images": [{"label": "Java 25", "java_major": 25, "ref": "new"}, {"label": "Java 21", "java_major": 21, "ref": "old"}]})
+        egg = fixture.benchmark_egg(raw, "paper", "pinned-java21")
+        self.assertEqual(egg["images"], [{"label": "Java 21", "java_major": 21, "ref": "pinned-java21"}])
+        self.assertIsNone(egg["install"])
+        self.assertEqual(json.loads(raw)["images"][0]["java_major"], 25)
+
+    def test_single_backend_removes_upstream_forced_hosts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "downloads").mkdir()
+            (root / "plugin/build").mkdir(parents=True)
+            for name in ("paper", "velocity", "chunky", "spark"):
+                (root / "downloads" / name).write_bytes(b"fixture")
+            (root / "plugin/build/HalvoBenchProbe.jar").write_bytes(b"probe")
+            item = fixture.Fixture.__new__(fixture.Fixture)
+            item.root, item.args = root, argparse.Namespace(profile="smoke")
+            item.settings = {"server_properties": {}, "paper_port": 25565, "velocity_port": 25577}
+            item.route = {"spawn": {"x": 0, "y": 100, "z": 0, "spacing": 2}}
+            item.defaults = {"velocity/velocity.toml": 'bind = "0.0.0.0:25577"\nonline-mode = true\nforce-key-authentication = true\nplayer-info-forwarding-mode = "none"\nlogin-ratelimit = 3000\n[servers]\nlobby = "127.0.0.1:30000"\ntry = ["lobby"]\n[forced-hosts]\n"games.example.test" = ["removed-server"]\n[advanced]\ncompression-threshold = 256\n'}
+            writes = {}
+            item.own_file = lambda directory, relative, content: writes.update({relative: content})
+            item.configure_games(root / "paper", root / "velocity", "srv-" + "0" * 26 + ":25565")
+            self.assertNotIn("removed-server", writes["velocity.toml"])
+            self.assertIn('[servers]\nlobby = "srv-', writes["velocity.toml"])
+            self.assertIn("[advanced]", writes["velocity.toml"])
+
+    def test_velocity_gets_a_published_loopback_allocation(self):
+        calls = []
+        class API:
+            def call(self, method, path, body=None):
+                calls.append((method, path, body))
+                if method == "POST":
+                    return {"created": 1, "skipped": 0}
+                return {"data": [{"id": "alloc_" + "0" * 26, "ip": "127.0.0.1", "port": 41000}]}
+        item = fixture.Fixture.__new__(fixture.Fixture)
+        item.api = API()
+        with patch.object(fixture, "free_port", return_value=41000):
+            selection = item.proxy_allocation("node_" + "0" * 26)
+        self.assertEqual(selection, {"primary_id": "alloc_" + "0" * 26, "additional_ids": []})
+        self.assertEqual(calls[0][2], {"ip": "127.0.0.1", "ports": ["41000"], "alias": None})
+
+    def test_container_lookup_survives_removed_fixup_between_list_and_inspect(self):
+        item = fixture.Fixture.__new__(fixture.Fixture)
+        item.args = argparse.Namespace(variant="halvod-default")
+        server, helper, game = "srv_" + "0" * 26, "a" * 64, "b" * 64
+        item.server_ids, item.containers = [server], []
+        def docker(argv, **_kwargs):
+            if argv[3] == "ps":
+                return subprocess.CompletedProcess(argv, 0, (helper + "\n" + game + "\n").encode(), b"")
+            if argv[-1] == helper:
+                return subprocess.CompletedProcess(argv, 1, b"[]", b"Error: No such object: removed fixup")
+            return subprocess.CompletedProcess(argv, 0, json.dumps([{"Config": {"Labels": {}}, "State": {"Running": True}}]).encode(), b"")
+        with patch.object(fixture.subprocess, "run", docker):
+            self.assertEqual(item.game_container(server, "label=halvo.server_id="), game)
+        self.assertEqual(item.containers, [game])
+
+    def test_xfs_fixture_root_has_required_private_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            item = fixture.Fixture.__new__(fixture.Fixture)
+            item.work = Path(tmp)
+            item.config = {"disk_mib": 4096}
+            item.mounts = []
+            item.command = lambda *_args, **_kwargs: b""
+            mount = item.xfs()
+            self.assertEqual(mount.stat().st_mode & 0o777, 0o700)
+
+    def test_evidence_can_be_regenerated_but_dirty_source_refuses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def git(*args):
+                subprocess.run(["git", *args], cwd=root, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            git("init")
+            (root / ".gitignore").write_text("/test/perf/results/\n")
+            source = root / "README.md"
+            source.write_text("committed source\n")
+            git("add", ".")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "fixture")
+            evidence = root / "docs/release/evidence/perf-smoke/previous.md"
+            evidence.parent.mkdir(parents=True)
+            evidence.write_text("previous failed run\n")
+            with patch.object(release, "ROOT", root), patch.object(release, "BENCH", root / "test/perf"):
+                runner = release.Runner("smoke", root / "config.json")
+                runner.log.close()
+                source.write_text("uncommitted change\n")
+                with self.assertRaisesRegex(RuntimeError, "Commit the source"):
+                    release.Runner("smoke", root / "config.json")
+
+    def test_halvo_https_session_keeps_secure_cookie_and_verifies_certificate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cert, key = Path(tmp) / "cert.pem", Path(tmp) / "key.pem"
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", str(key), "-out", str(cert)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+            class Handler(BaseHTTPRequestHandler):
+                def do_POST(self):
+                    self.send_response(200)
+                    self.send_header("Set-Cookie", "__Host-halvo_session=fixture; Secure; HttpOnly; Path=/; SameSite=Lax")
+                    self.end_headers()
+                    self.wfile.write(b'{"state":"full"}')
+
+                def do_GET(self):
+                    self.send_response(200 if self.headers.get("Cookie") == "__Host-halvo_session=fixture" else 401)
+                    self.end_headers()
+                    self.wfile.write(b'{"authenticated":true}')
+
+                def log_message(self, *_args):
+                    pass
+
+            server = HTTPServer(("127.0.0.1", 0), Handler)
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(cert, key)
+            server.socket = context.wrap_socket(server.socket, server_side=True)
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                url = "https://127.0.0.1:" + str(server.server_port)
+                api = fixture.API(url, cafile=cert)
+                self.assertEqual(api.call("POST", "/login")["state"], "full")
+                self.assertTrue(api.call("GET", "/nodes")["authenticated"])
+                with self.assertRaises(fixture.urllib.error.URLError):
+                    fixture.API(url).call("GET", "/nodes")
+            finally:
+                server.shutdown()
+                thread.join()
+                server.server_close()
+
+    def test_smoke_profile_matches_driver_and_skips_pelican(self):
+        self.assertEqual(fixture.get_profile("smoke"), {"name": "smoke", "radius": 32, "bots": 2, "warmup_seconds": 10, "measure_seconds": 60, "repetitions": 1})
+        artifacts = json.loads((release.BENCH / "artifacts.lock").read_text())["artifacts"]
+        selected = fixture.profile_artifacts(artifacts, "smoke")
+        self.assertEqual(len(selected), len(artifacts) - 6)
+        self.assertFalse({"wings", "panel", "php", "mariadb", "paper-egg", "velocity-egg"} & {a["id"] for a in selected})
+        self.assertEqual(fixture.profile_artifacts(artifacts, "gate"), artifacts)
+
+    def test_smoke_direct_fixture_rejects_wrong_variant_and_repetition(self):
+        for variant, repetition in (("wings-default", 1), ("all", 1), ("halvod-default", 2)):
+            item = fixture.Fixture.__new__(fixture.Fixture)
+            item.args = argparse.Namespace(profile="smoke", variant=variant, repetition=repetition)
+            with self.assertRaisesRegex(RuntimeError, "one halvod-default"):
+                item.preflight()
+
+    def test_preflight_host_only_reads_without_download_or_restart(self):
+        with tempfile.TemporaryDirectory() as tmp, FakeHost(tmp) as host:
+            item = host.fixture()
+            item.lock()
+            try:
+                item.host_preflight()
+            finally:
+                item.unlock()
+            self.assertEqual(host.mutations(), [])
+            self.assertTrue(any("ps" in c for c in host.calls))
+        with tempfile.TemporaryDirectory() as tmp, FakeHost(tmp, all_containers=b"f" * 64) as host:
+            with self.assertRaisesRegex(RuntimeError, "existing Docker containers"):
+                host.fixture().host_preflight()
+            self.assertEqual(host.mutations(), [])
+
+    def test_gate_report_rejects_smoke_preserves_m3_and_records_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "perf.md"
+            original = "**Release gate: NOT RUN. No passing performance gate is claimed.**\nM3 gate: never passed; finding.\n" + release.GATE_MARKER + "\nold result\n"
+            path.write_text(original)
+            with self.assertRaisesRegex(RuntimeError, "Only the gate profile"):
+                release.write_gate(path, {"profile": "smoke", "gate_numbers": False}, "smoke", "abc123")
+            self.assertEqual(path.read_text(), original)
+            report = {"profile": "gate", "gate_numbers": True, "d32": {"evaluated": True, "passed": False}, "runs": [{"manifest": {"artifacts": [{"id": "paper", "version": "test-build"}], "kernel": "linux-test", "docker": "29", "seed": 731993, "container_ram_mib": 4096, "cpu_percent": 200}}]}
+            with patch("release.socket.gethostname", return_value="dedicated"):
+                release.write_gate(path, report, "D32 failed\n", "abc123")
+            output = path.read_text()
+            for value in ("M3 gate: never passed", "FAIL", "linux-test", "paper test-build", "731993", "abc123", "dedicated"):
+                self.assertIn(value, output)
+            self.assertNotIn("old result", output)
+            self.assertNotIn("NOT RUN", output)
+            self.assertIn("**Release gate: FAIL / incomplete", output)
+            report["d32"]["passed"] = True
+            release.write_gate(path, report, "D32 passed\n", "def456")
+            self.assertIn("**Release gate: PASS", path.read_text())
+            self.assertIn("M3 gate: never passed", path.read_text())
+            self.assertNotIn("**Release gate: FAIL", path.read_text())
+
+
+class InternalNotesTests(unittest.TestCase):
+    """Task: TASK-0324 AC-01: where the D24 perf-smoke record goes."""
+
+    def test_evidence_dir_root_internal_notes_and_public_mode(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(release.os.environ, {"HALVO_INTERNAL_DIR": ""}):
+            root = Path(tmp)
+            dest, private = release.evidence_dir(root, "perf-smoke")
+            self.assertFalse(private)
+            self.assertFalse(dest.is_relative_to(root))
+            self.assertTrue(dest.is_dir())
+            dest.rmdir()
+            (root / "internal-notes").mkdir()
+            self.assertEqual(release.evidence_dir(root, "perf-smoke"), (root / "internal-notes/docs/release/evidence" / "perf-smoke", True))
+            (root / "docs/release/evidence").mkdir(parents=True)
+            self.assertEqual(release.evidence_dir(root, "perf-smoke"), (root / "docs/release/evidence" / "perf-smoke", True))
+
+
+if __name__ == "__main__":
+    unittest.main()

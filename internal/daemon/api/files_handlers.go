@@ -1,0 +1,1041 @@
+package api
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	iofs "io/fs"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	gen "github.com/halvo/halvo/gen/activity"
+	"github.com/halvo/halvo/gen/daemonapi"
+	apierrors "github.com/halvo/halvo/gen/errors"
+	"github.com/halvo/halvo/internal/daemon/activity"
+	"github.com/halvo/halvo/internal/daemon/fileops"
+	"github.com/halvo/halvo/internal/daemon/fs"
+	"github.com/halvo/halvo/internal/daemon/revocation"
+	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/daemon/store"
+)
+
+var errEOF = io.EOF
+
+// --- shared helpers ---
+
+// acquire looks up the server and acquires its root (after verification).
+func (f *Files) acquire(req *request) (*fs.Root, func(), bool) {
+	root, release, err := f.Roots.Acquire(req.ctx, req.serverID)
+	if err != nil {
+		switch runtime.Code(err) {
+		case "not_found":
+			f.problem(req.w, req.r, apierrors.NotFound, nil, true)
+		case "server_not_ready":
+			f.problem(req.w, req.r, apierrors.ServerNotReady, nil, true)
+		// SPEC-0005 D47 (2), D73: the root of a server being deleted is
+		// retired.
+		case "server_deleting":
+			f.problem(req.w, req.r, apierrors.ServerDeleting, nil, true)
+		// SPEC-0004 § 1.9: an unfinished migration, a failed Verify.
+		case "storage_migration_required":
+			f.problem(req.w, req.r, apierrors.StorageMigrationRequired, nil, true)
+		case "storage_failed":
+			f.problem(req.w, req.r, apierrors.StorageFailed, nil, true)
+		default:
+			if f.ended(req) {
+				return nil, nil, false
+			}
+			f.logger().Error("server root not acquired", "server_id", req.serverID, "error_code", runtime.Code(err))
+			f.problem(req.w, req.r, apierrors.Internal, nil, true)
+		}
+		return nil, nil, false
+	}
+	return root, release, true
+}
+
+// ended answers a request whose context a revocation or staleness ended.
+func (f *Files) ended(req *request) bool {
+	cause := context.Cause(req.ctx)
+	if errors.Is(cause, revocation.ErrRevoked) || errors.Is(cause, revocation.ErrStale) {
+		f.revoked(req.w, req.r, cause)
+		return true
+	}
+	return false
+}
+
+// fsCode maps an fs error to a catalog code (§ Error cases); no fs detail
+// or host path ever reaches the response.
+func fsCode(err error) (apierrors.Code, string) {
+	switch {
+	// SPEC-0014 D15: a denied path (or a list not loaded yet, which fails
+	// closed) is 403 file_denied.
+	case errors.Is(err, fs.ErrDenied):
+		return apierrors.FileDenied, ""
+	case errors.Is(err, fs.ErrNameExhausted):
+		return apierrors.NameExhausted, ""
+	case errors.Is(err, fs.ErrUsageUnknown):
+		return apierrors.DiskUsageUnknown, "30"
+	case errors.Is(err, fs.ErrNotFound), errors.Is(err, fs.ErrOutsideRoot):
+		return apierrors.NotFound, ""
+	case errors.Is(err, fs.ErrInvalidPath), errors.Is(err, fs.ErrInvalidArgument):
+		return apierrors.ValidationFailed, ""
+	case errors.Is(err, fs.ErrSymlinkRefused), errors.Is(err, fs.ErrHardlinkRefused), errors.Is(err, fs.ErrNotRegular), errors.Is(err, fs.ErrNotEmpty):
+		return apierrors.FileTypeUnsupported, ""
+	case errors.Is(err, fs.ErrExists):
+		return apierrors.FileExists, ""
+	case errors.Is(err, fs.ErrQuotaExceeded):
+		return apierrors.QuotaExceeded, ""
+	case errors.Is(err, fs.ErrNoSpace):
+		return apierrors.DiskReserveExceeded, ""
+	case errors.Is(err, fs.ErrLimitExceeded):
+		return apierrors.FileLimitExceeded, ""
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, os.ErrDeadlineExceeded):
+		return apierrors.FileOperationTimeout, ""
+	case errors.Is(err, fs.ErrBusy):
+		// A write waited 10 s for a quota repair's gate (SPEC-0004 D61,
+		// D89: the seven File API writers declare server_busy).
+		return apierrors.ServerBusy, "10"
+	}
+	return apierrors.Internal, ""
+}
+
+func (f *Files) fsError(req *request, err error) {
+	if f.ended(req) {
+		return
+	}
+	code, retry := fsCode(err)
+	if code == apierrors.Internal {
+		f.logger().Error("file operation failed", "server_id", req.serverID, "operation", req.ep.OperationID, "error", err.Error())
+	}
+	if retry != "" {
+		req.w.Header().Set("Retry-After", retry)
+	}
+	if code == apierrors.ValidationFailed {
+		f.validation(req.w, req.r, "/path")
+		return
+	}
+	f.problem(req.w, req.r, code, nil, false)
+}
+
+// retryable is the § Error cases rule: ErrIO, ErrUnsupported, ErrPermission
+// and ErrClosed are retried once before they are internal.
+func retryable(err error) bool {
+	return errors.Is(err, fs.ErrIO) || errors.Is(err, fs.ErrUnsupported) || errors.Is(err, fs.ErrPermission) || errors.Is(err, fs.ErrClosed)
+}
+
+func lstat(ctx context.Context, root *fs.Root, name string) (fs.Entry, error) {
+	e, err := root.Lstat(ctx, name)
+	if err != nil && retryable(err) {
+		e, err = root.Lstat(ctx, name)
+	}
+	return e, err
+}
+
+// validPath checks a tenant path; "." is the root only where rootOK.
+func validPath(p string, rootOK bool) bool {
+	if p == "." {
+		return rootOK
+	}
+	return fs.ValidatePath(p) == nil
+}
+
+func entryType(e fs.Entry) daemonapi.EntryType {
+	switch {
+	case e.IsDir():
+		return "directory"
+	case e.IsRegular():
+		return "file"
+	case e.IsSymlink():
+		return "symlink"
+	}
+	return "other"
+}
+
+func modeString(e fs.Entry) string { return fmt.Sprintf("%04o", e.Mode&0o777) }
+
+func toEntry(name string, e fs.Entry) daemonapi.Entry {
+	return daemonapi.Entry{Name: name, Type: entryType(e), Size: e.Size, Mode: modeString(e), ModifiedAt: e.ModTime.UTC(), Addressable: e.Addressable}
+}
+
+// etag is the opaque validator of D35 over identity, size and mtime (ns).
+func etag(e fs.Entry) string {
+	sum := sha256.Sum256([]byte(string(e.Identity) + "|" + strconv.FormatInt(e.Size, 10) + "|" + strconv.FormatInt(e.ModTime.UnixNano(), 10)))
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
+}
+
+func baseName(p string) string { return path.Base(p) }
+
+// contentFile checks that name is a single-link regular file.
+func contentFile(e fs.Entry) bool { return e.IsRegular() && e.Links <= 1 }
+
+// decode reads a JSON body (REST limit, no unknown fields).
+func (f *Files) decode(req *request, v any) bool {
+	dec := json.NewDecoder(req.r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		var tooLarge *http.MaxBytesError
+		var syntax *json.SyntaxError
+		var typeErr *json.UnmarshalTypeError
+		switch {
+		case errors.As(err, &tooLarge), errors.As(err, &syntax), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
+			f.problem(req.w, req.r, apierrors.BadRequest, nil, true)
+		case errors.As(err, &typeErr):
+			f.validation(req.w, req.r, "/"+strings.ReplaceAll(typeErr.Field, ".", "/"))
+		default:
+			f.validation(req.w, req.r, "")
+		}
+		return false
+	}
+	if dec.More() {
+		f.problem(req.w, req.r, apierrors.BadRequest, nil, true)
+		return false
+	}
+	return true
+}
+
+func (f *Files) writeJSON(req *request, status int, v any) {
+	req.w.Header().Set("Content-Type", "application/json")
+	req.w.WriteHeader(status)
+	_ = json.NewEncoder(req.w).Encode(v)
+}
+
+// --- 3.1 List ---
+
+func (f *Files) listEntries(req *request) {
+	p := req.r.URL.Query().Get("path")
+	if !validPath(p, true) {
+		f.validation(req.w, req.r, "/path")
+		return
+	}
+	root, release, ok := f.acquire(req)
+	if !ok {
+		return
+	}
+	defer release()
+	if p != "." {
+		e, err := lstat(req.ctx, root, p)
+		if err != nil {
+			f.fsError(req, err)
+			return
+		}
+		if !e.IsDir() {
+			f.problem(req.w, req.r, apierrors.FileTypeUnsupported, nil, false)
+			return
+		}
+	}
+	entries, truncated, err := listDir(req.ctx, root, p)
+	if err != nil {
+		f.fsError(req, err)
+		return
+	}
+	list := daemonapi.EntryList{Path: p, Entries: entries, Truncated: truncated, Usage: f.usage(req.serverID, root)}
+	f.writeJSON(req, http.StatusOK, list)
+}
+
+// listDir reads OpenDir pages until ListLimit+1 entries or the end and
+// returns directories first, then byte order of the name (D7).
+func listDir(ctx context.Context, root *fs.Root, p string) ([]daemonapi.Entry, bool, error) {
+	dir, err := root.OpenDir(ctx, p)
+	if err != nil && retryable(err) {
+		dir, err = root.OpenDir(ctx, p)
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = dir.Close() }()
+	var all []fs.Entry
+	for len(all) <= ListLimit {
+		page, err := dir.Next(ctx, 256)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return nil, false, err
+		}
+		all = append(all, page...)
+		if len(page) == 0 || errors.Is(err, io.EOF) {
+			break
+		}
+	}
+	slices.SortFunc(all, func(a, b fs.Entry) int {
+		if a.IsDir() != b.IsDir() {
+			if a.IsDir() {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	truncated := len(all) > ListLimit
+	if truncated {
+		all = all[:ListLimit]
+	}
+	out := make([]daemonapi.Entry, 0, len(all))
+	for _, e := range all {
+		out = append(out, toEntry(e.Name, e))
+	}
+	return out, truncated, nil
+}
+
+func (f *Files) usage(serverID string, root *fs.Root) daemonapi.Usage {
+	used, quota, at, ok := f.Roots.Usage(serverID)
+	if !ok {
+		_, used, at = root.UsageState()
+		quota = root.QuotaBytes()
+	}
+	u := daemonapi.Usage{UsedBytes: used, QuotaBytes: quota}
+	if !at.IsZero() {
+		t := at.UTC()
+		u.ReconciledAt = &t
+	}
+	return u
+}
+
+// --- 3.2 Read content ---
+
+func (f *Files) readContent(req *request) {
+	p := req.r.URL.Query().Get("path")
+	if !validPath(p, false) {
+		f.validation(req.w, req.r, "/path")
+		return
+	}
+	root, release, ok := f.acquire(req)
+	if !ok {
+		return
+	}
+	defer release()
+	e, err := lstat(req.ctx, root, p)
+	if err != nil {
+		f.fsError(req, err)
+		return
+	}
+	if !contentFile(e) {
+		f.problem(req.w, req.r, apierrors.FileTypeUnsupported, nil, false)
+		return
+	}
+	if e.Size > ContentReadLimit {
+		f.problem(req.w, req.r, apierrors.FileTooLarge, nil, false)
+		return
+	}
+	reader, err := root.Open(req.ctx, p, ContentReadLimit)
+	if err != nil {
+		if errors.Is(err, fs.ErrLimitExceeded) {
+			f.problem(req.w, req.r, apierrors.FileTooLarge, nil, false)
+			return
+		}
+		f.fsError(req, err)
+		return
+	}
+	defer func() { _ = reader.Close() }()
+	st := reader.Stat()
+	h := req.w.Header()
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("Content-Length", strconv.FormatInt(st.Size, 10))
+	h.Set("Last-Modified", st.ModTime.UTC().Format(http.TimeFormat))
+	h.Set("ETag", etag(st))
+	h.Set("X-Halvo-File-Mode", modeString(st))
+	req.w.WriteHeader(http.StatusOK)
+	if _, err = io.CopyN(req.w, reader, st.Size); err != nil {
+		panic(http.ErrAbortHandler) // reset: a partial body must not look complete
+	}
+}
+
+// --- 3.3 Write content ---
+
+// exactBody yields exactly n bytes of the request body; a shorter body
+// fails (nothing is published, § 3.3).
+type exactBody struct {
+	r         io.Reader
+	remaining int64
+	short     bool
+	timeout   bool
+}
+
+func (b *exactBody) Read(p []byte) (int, error) {
+	if b.remaining <= 0 {
+		return 0, io.EOF
+	}
+	if int64(len(p)) > b.remaining {
+		p = p[:b.remaining]
+	}
+	n, err := b.r.Read(p)
+	b.remaining -= int64(n)
+	if err != nil {
+		// net/http reports a body that ends before its Content-Length as
+		// io.ErrUnexpectedEOF, not io.EOF: both are a short body (400).
+		if errors.Is(err, io.ErrUnexpectedEOF) || (errors.Is(err, io.EOF) && b.remaining > 0) {
+			b.short = true
+			return n, io.ErrUnexpectedEOF
+		}
+		if errors.Is(err, io.EOF) {
+			return n, io.EOF
+		}
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			b.timeout = true
+		}
+		return n, err
+	}
+	return n, nil
+}
+
+// ReadContext honors the fs stream context; the transfer route's rolling
+// read deadline bounds a blocked read (30 s idle).
+func (b *exactBody) ReadContext(ctx context.Context, p []byte) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	return b.Read(p)
+}
+
+func (f *Files) writeContent(req *request) {
+	q := req.r.URL.Query()
+	p, mode := q.Get("path"), q.Get("mode")
+	if !validPath(p, false) {
+		f.validation(req.w, req.r, "/path")
+		return
+	}
+	ifMatch := req.r.Header.Get("If-Match")
+	if mode == "create" && ifMatch != "" {
+		f.validation(req.w, req.r, "/If-Match")
+		return
+	}
+	if req.r.ContentLength < 0 || len(req.r.TransferEncoding) > 0 {
+		f.problem(req.w, req.r, apierrors.BadRequest, nil, true)
+		return
+	}
+	if mt := strings.TrimSpace(strings.SplitN(req.r.Header.Get("Content-Type"), ";", 2)[0]); mt != "" && !strings.EqualFold(mt, "application/octet-stream") {
+		f.problem(req.w, req.r, apierrors.BadRequest, nil, true)
+		return
+	}
+	release, ok := f.slot(f.writes, &f.writesAll, req.serverID, WritesPerServer, WritesPerNode)
+	if !ok {
+		req.w.Header().Set("Retry-After", "1")
+		f.problem(req.w, req.r, apierrors.RateLimited, nil, true)
+		return
+	}
+	defer release()
+	root, releaseRoot, ok := f.acquire(req)
+	if !ok {
+		return
+	}
+	defer releaseRoot()
+	body := &exactBody{r: req.r.Body, remaining: req.r.ContentLength}
+	var err error
+	status := http.StatusCreated
+	if mode == "create" {
+		err = root.Create(req.ctx, p, body, req.r.ContentLength, 0)
+	} else {
+		status = http.StatusOK
+		current, e := lstat(req.ctx, root, p)
+		if e != nil && !errors.Is(e, fs.ErrNotFound) {
+			f.fsError(req, e)
+			return
+		}
+		if e == nil && !contentFile(current) {
+			f.problem(req.w, req.r, apierrors.FileTypeUnsupported, nil, false)
+			return
+		}
+		if ifMatch != "" && (e != nil || etag(current) != ifMatch) {
+			f.problem(req.w, req.r, apierrors.FileChanged, nil, true)
+			return
+		}
+		err = root.WriteFile(req.ctx, p, body, req.r.ContentLength, 0)
+	}
+	if err != nil {
+		switch {
+		case f.ended(req):
+		case body.short:
+			f.problem(req.w, req.r, apierrors.BadRequest, nil, true)
+		case body.timeout:
+			f.problem(req.w, req.r, apierrors.FileOperationTimeout, nil, true)
+		default:
+			f.fsError(req, err)
+		}
+		return
+	}
+	e, err := lstat(req.ctx, root, p)
+	if err != nil {
+		f.fsError(req, err)
+		return
+	}
+	req.w.Header().Set("ETag", etag(e))
+	f.writeJSON(req, status, toEntry(baseName(p), e))
+	f.record(req, gen.ServerFileWrite, p)
+}
+
+// --- 3.4 Download ---
+
+func (f *Files) downloadFile(req *request) {
+	p := req.form.Get("path")
+	if !validPath(p, false) {
+		f.validation(req.w, req.r, "/path")
+		return
+	}
+	release, ok := f.slot(f.downs, &f.downsAll, req.serverID, DownloadsPerServer, DownloadsPerNode)
+	if !ok {
+		req.w.Header().Set("Retry-After", "1")
+		f.problem(req.w, req.r, apierrors.RateLimited, nil, true)
+		return
+	}
+	defer release()
+	root, releaseRoot, ok := f.acquire(req)
+	if !ok {
+		return
+	}
+	defer releaseRoot()
+	e, err := lstat(req.ctx, root, p)
+	if err != nil {
+		f.fsError(req, err)
+		return
+	}
+	if !contentFile(e) {
+		f.problem(req.w, req.r, apierrors.FileTypeUnsupported, nil, false)
+		return
+	}
+	reader, err := root.Open(req.ctx, p, 1<<62)
+	if err != nil {
+		f.fsError(req, err)
+		return
+	}
+	defer func() { _ = reader.Close() }()
+	st := reader.Stat()
+	h := req.w.Header()
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("Content-Length", strconv.FormatInt(st.Size, 10))
+	h.Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(baseName(p)))
+	req.w.WriteHeader(http.StatusOK)
+	// SPEC-0008 D60: the download is recorded once its first byte is sent,
+	// so an aborted or revoked transfer still leaves its event.
+	out := &firstByte{w: req.w, sent: func() { f.record(req, gen.ServerFileDownload, p) }}
+	if _, err = io.CopyN(out, ctxReader{ctx: req.ctx, r: reader}, st.Size); err != nil {
+		if cause := context.Cause(req.ctx); cause != nil {
+			f.logger().Info("download stopped", "server_id", req.serverID, "reason", cause.Error())
+		}
+		panic(http.ErrAbortHandler) // reset the stream: never a short "complete" file
+	}
+	out.done() // an empty file has no first byte
+}
+
+// firstByte calls sent once, after the first byte reached the response.
+type firstByte struct {
+	w     io.Writer
+	sent  func()
+	fired bool
+	n     int64 // bytes written
+}
+
+func (b *firstByte) Write(p []byte) (int, error) {
+	n, err := b.w.Write(p)
+	b.n += int64(n)
+	if n > 0 {
+		b.done()
+	}
+	return n, err
+}
+
+func (b *firstByte) done() {
+	if !b.fired {
+		b.fired = true
+		b.sent()
+	}
+}
+
+// ctxReader stops a copy once the request's authorization lease ended.
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
+}
+
+// --- 3.5 Move ---
+
+func (f *Files) moveEntries(req *request) {
+	var body daemonapi.MoveRequest
+	if !f.decode(req, &body) {
+		return
+	}
+	if len(body.Items) < 1 || len(body.Items) > BatchLimit {
+		f.validation(req.w, req.r, "/items")
+		return
+	}
+	for i, it := range body.Items {
+		if !validPath(it.From, false) {
+			f.validation(req.w, req.r, fmt.Sprintf("/items/%d/from", i))
+			return
+		}
+		if !validPath(it.To, false) {
+			f.validation(req.w, req.r, fmt.Sprintf("/items/%d/to", i))
+			return
+		}
+	}
+	root, release, ok := f.acquire(req)
+	if !ok {
+		return
+	}
+	defer release()
+	results := make([]daemonapi.MoveResult, 0, len(body.Items))
+	var moved []string
+	for _, it := range body.Items {
+		r := daemonapi.MoveResult{From: it.From, To: it.To}
+		var code apierrors.Code
+		if it.To == it.From || strings.HasPrefix(it.To, it.From+"/") {
+			code = apierrors.ValidationFailed
+		} else if err := root.Rename(req.ctx, it.From, it.To); err != nil {
+			if f.ended(req) {
+				return
+			}
+			code, _ = fsCode(err)
+		}
+		if code != "" {
+			s := string(code)
+			r.Error = &s
+		} else {
+			moved = append(moved, it.From)
+		}
+		results = append(results, r)
+	}
+	f.writeJSON(req, http.StatusOK, daemonapi.MoveResults{Results: results})
+	f.record(req, gen.ServerFileRename, moved...)
+}
+
+// --- 3.6 Delete ---
+
+func (f *Files) deleteEntries(req *request) {
+	var body daemonapi.DeleteRequest
+	if !f.decode(req, &body) {
+		return
+	}
+	if len(body.Paths) < 1 || len(body.Paths) > BatchLimit {
+		f.validation(req.w, req.r, "/paths")
+		return
+	}
+	for i, p := range body.Paths {
+		if !validPath(p, false) {
+			f.validation(req.w, req.r, fmt.Sprintf("/paths/%d", i))
+			return
+		}
+	}
+	root, release, ok := f.acquire(req)
+	if !ok {
+		return
+	}
+	defer release()
+	limit := f.DeleteDeadline
+	if limit <= 0 {
+		limit = DeleteDeadline
+	}
+	var (
+		ctx    context.Context
+		cancel context.CancelFunc
+		step   func()
+	)
+	if f.deleteStep != nil {
+		ctx, cancel = context.WithCancel(req.ctx)
+		step = func() { f.deleteStep(cancel) }
+	} else {
+		ctx, cancel = context.WithTimeout(req.ctx, limit)
+	}
+	defer cancel()
+	results := make([]daemonapi.DeleteResult, 0, len(body.Paths))
+	var removed []string
+	for _, p := range body.Paths {
+		r := daemonapi.DeleteResult{Path: p}
+		deleted, err := removeEntry(ctx, root, p, step)
+		r.DeletedEntries = deleted
+		if err != nil {
+			if f.ended(req) {
+				return
+			}
+			var code apierrors.Code
+			if ctx.Err() != nil {
+				code, r.Partial = apierrors.FileLimitExceeded, true
+			} else {
+				code, _ = fsCode(err)
+				r.Partial = deleted > 0
+			}
+			s := string(code)
+			r.Error = &s
+		}
+		if r.Error == nil || deleted > 0 {
+			removed = append(removed, p)
+		}
+		results = append(results, r)
+	}
+	f.writeJSON(req, http.StatusOK, daemonapi.DeleteResults{Results: results})
+	f.record(req, gen.ServerFileDelete, removed...)
+}
+
+// removeEntry removes a file, or a directory tree in repeated bounded steps
+// of at most fs.DefaultLimits().RemoveEntries visits until it is gone or ctx
+// ends, counting every entry removed. step, if not nil, runs between steps.
+func removeEntry(ctx context.Context, root *fs.Root, p string, step func()) (int64, error) {
+	e, err := lstat(ctx, root, p)
+	if err != nil {
+		return 0, err
+	}
+	if !e.IsDir() {
+		if err = root.Remove(ctx, p); err != nil {
+			return 0, err
+		}
+		return 1, nil
+	}
+	var deleted int64
+	for {
+		budget := fs.DefaultLimits().RemoveEntries
+		gone, err := removeTree(ctx, root, p, &budget, &deleted)
+		if err != nil {
+			return deleted, err
+		}
+		if gone {
+			return deleted, nil
+		}
+		if step != nil {
+			step()
+		}
+		if err = ctx.Err(); err != nil {
+			return deleted, err
+		}
+	}
+}
+
+// removeTree is one bounded step below dir: it removes entries page by
+// page (re-reading the directory, since removals move the cursor) and dir
+// itself once empty. Names the path policy rejects are removed through
+// their parent with fs.RemoveAll (one bounded fs step each).
+func removeTree(ctx context.Context, root *fs.Root, dir string, budget *int, deleted *int64) (bool, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		d, err := root.OpenDir(ctx, dir)
+		if err != nil {
+			return false, err
+		}
+		page, err := d.Next(ctx, 256)
+		_ = d.Close()
+		if err != nil && !errors.Is(err, io.EOF) {
+			return false, err
+		}
+		if len(page) == 0 {
+			if err = root.Remove(ctx, dir); err != nil {
+				return false, err
+			}
+			*deleted++
+			return true, nil
+		}
+		for _, e := range page {
+			if *budget <= 0 {
+				return false, nil
+			}
+			*budget--
+			if !e.Addressable {
+				// One bounded fs step removes the rest of dir; its entries
+				// cannot be named individually.
+				if err = root.RemoveAll(ctx, dir); err != nil && !errors.Is(err, fs.ErrLimitExceeded) {
+					return false, err
+				}
+				*deleted++
+				if _, e := root.Lstat(ctx, dir); errors.Is(e, fs.ErrNotFound) {
+					return true, nil
+				}
+				return false, nil
+			}
+			child := dir + "/" + e.Name
+			if e.IsDir() {
+				gone, err := removeTree(ctx, root, child, budget, deleted)
+				if err != nil || !gone {
+					return false, err
+				}
+				continue
+			}
+			if err = root.Remove(ctx, child); err != nil && !errors.Is(err, fs.ErrNotFound) {
+				return false, err
+			}
+			*deleted++
+		}
+	}
+}
+
+// --- 3.7 Directories ---
+
+func (f *Files) createDirectory(req *request) {
+	var body daemonapi.DirectoryRequest
+	if !f.decode(req, &body) {
+		return
+	}
+	if !validPath(body.Path, false) {
+		f.validation(req.w, req.r, "/path")
+		return
+	}
+	root, release, ok := f.acquire(req)
+	if !ok {
+		return
+	}
+	defer release()
+	if err := root.Mkdir(req.ctx, body.Path, 0); err != nil {
+		f.fsError(req, err)
+		return
+	}
+	e, err := lstat(req.ctx, root, body.Path)
+	if err != nil {
+		f.fsError(req, err)
+		return
+	}
+	f.writeJSON(req, http.StatusCreated, toEntry(baseName(body.Path), e))
+	f.record(req, gen.ServerFileCreateDirectory, body.Path)
+}
+
+// --- 3.8 Modes ---
+
+var modePattern = regexp.MustCompile(`^0?[0-7]{3}$`)
+
+func (f *Files) changeMode(req *request) {
+	var body daemonapi.ModeRequest
+	if !f.decode(req, &body) {
+		return
+	}
+	if !validPath(body.Path, false) {
+		f.validation(req.w, req.r, "/path")
+		return
+	}
+	if !modePattern.MatchString(body.Mode) {
+		f.validation(req.w, req.r, "/mode")
+		return
+	}
+	bits, _ := strconv.ParseUint(body.Mode, 8, 32)
+	root, release, ok := f.acquire(req)
+	if !ok {
+		return
+	}
+	defer release()
+	e, err := lstat(req.ctx, root, body.Path)
+	if err != nil {
+		f.fsError(req, err)
+		return
+	}
+	if !e.IsDir() && !contentFile(e) {
+		f.problem(req.w, req.r, apierrors.FileTypeUnsupported, nil, false)
+		return
+	}
+	if err = root.Chmod(req.ctx, body.Path, iofs.FileMode(bits)); err != nil {
+		f.fsError(req, err)
+		return
+	}
+	if e, err = lstat(req.ctx, root, body.Path); err != nil {
+		f.fsError(req, err)
+		return
+	}
+	f.writeJSON(req, http.StatusOK, toEntry(baseName(body.Path), e))
+	f.record(req, gen.ServerFileChmod, body.Path)
+}
+
+// --- 3.9 / 3.10 Archives ---
+
+func (f *Files) createArchive(req *request) {
+	var body daemonapi.ArchiveRequest
+	if !f.decode(req, &body) {
+		return
+	}
+	if len(body.Paths) < 1 || len(body.Paths) > BatchLimit {
+		f.validation(req.w, req.r, "/paths")
+		return
+	}
+	if body.Format != "zip" && body.Format != "tar.gz" {
+		f.validation(req.w, req.r, "/format")
+		return
+	}
+	if !validPath(body.Destination, false) {
+		f.validation(req.w, req.r, "/destination")
+		return
+	}
+	names := map[string]bool{}
+	for i, p := range body.Paths {
+		if !validPath(p, false) {
+			f.validation(req.w, req.r, fmt.Sprintf("/paths/%d", i))
+			return
+		}
+		if names[baseName(p)] {
+			f.validation(req.w, req.r, fmt.Sprintf("/paths/%d", i))
+			return
+		}
+		names[baseName(p)] = true
+		for j, q := range body.Paths {
+			if i != j && (p == q || strings.HasPrefix(q, p+"/")) {
+				f.validation(req.w, req.r, fmt.Sprintf("/paths/%d", j))
+				return
+			}
+		}
+		if body.Destination == p || strings.HasPrefix(body.Destination, p+"/") {
+			f.validation(req.w, req.r, "/destination")
+			return
+		}
+	}
+	root, release, ok := f.acquire(req)
+	if !ok {
+		return
+	}
+	defer release()
+	for _, p := range body.Paths {
+		if _, err := lstat(req.ctx, root, p); err != nil {
+			f.fsError(req, err)
+			return
+		}
+	}
+	if !f.destinationFree(req, root, body.Destination) {
+		return
+	}
+	f.submit(req, "compress", body.Paths, body.Destination, string(body.Format))
+}
+
+func (f *Files) extractArchive(req *request) {
+	var body daemonapi.ExtractionRequest
+	if !f.decode(req, &body) {
+		return
+	}
+	if !validPath(body.Path, false) {
+		f.validation(req.w, req.r, "/path")
+		return
+	}
+	if !validPath(body.Destination, false) {
+		f.validation(req.w, req.r, "/destination")
+		return
+	}
+	root, release, ok := f.acquire(req)
+	if !ok {
+		return
+	}
+	defer release()
+	e, err := lstat(req.ctx, root, body.Path)
+	if err != nil {
+		f.fsError(req, err)
+		return
+	}
+	if !contentFile(e) {
+		f.problem(req.w, req.r, apierrors.FileTypeUnsupported, nil, false)
+		return
+	}
+	if !f.destinationFree(req, root, body.Destination) {
+		return
+	}
+	f.submit(req, "extract", []string{body.Path}, body.Destination, "")
+}
+
+func (f *Files) destinationFree(req *request, root *fs.Root, dest string) bool {
+	_, err := lstat(req.ctx, root, dest)
+	switch {
+	case err == nil:
+		f.problem(req.w, req.r, apierrors.FileExists, nil, false)
+		return false
+	case errors.Is(err, fs.ErrNotFound):
+		return true
+	}
+	f.fsError(req, err)
+	return false
+}
+
+func (f *Files) submit(req *request, kind string, inputs []string, dest, format string) {
+	op := &store.FileOperation{ServerID: req.serverID, Kind: kind, Inputs: inputs, Destination: dest, Format: format,
+		DenylistBypass: req.claims.DenylistBypass, UserID: req.claims.UserID, AuthVersion: req.claims.AuthVersion, GrantGeneration: req.claims.GrantGeneration, JTI: req.claims.ID}
+	if err := f.Ops.Submit(req.ctx, op); err != nil {
+		if errors.Is(err, fileops.ErrBusy) {
+			req.w.Header().Set("Retry-After", "1")
+			f.problem(req.w, req.r, apierrors.RateLimited, nil, false)
+			return
+		}
+		if errors.Is(err, fileops.ErrDeleting) {
+			f.problem(req.w, req.r, apierrors.ServerDeleting, nil, false)
+			return
+		}
+		f.logger().Error("file operation not journaled", "server_id", req.serverID, "error", err.Error())
+		f.problem(req.w, req.r, apierrors.Internal, nil, false)
+		return
+	}
+	f.writeJSON(req, http.StatusAccepted, toOperation(op))
+	name := gen.ServerFileCompress
+	if kind == "extract" {
+		name = gen.ServerFileDecompress
+	}
+	f.record(req, name, inputs...)
+}
+
+// record writes the File API request's activity event (SPEC-0008 D10: one
+// event per request, the affected paths as samples). Recording never
+// changes the response.
+func (f *Files) record(req *request, name gen.Name, paths ...string) {
+	f.Activity.Files(req.ctx, name, req.serverID, req.claims.UserID, clientAddr(req), paths)
+}
+
+// clientAddr is the request's event IP.
+func clientAddr(req *request) string { return activity.ClientIP(req.r.RemoteAddr) }
+
+// --- 3.11 Operations ---
+
+func (f *Files) listOperations(req *request) {
+	ops, err := f.Ops.List(req.ctx, req.serverID)
+	if err != nil {
+		f.problem(req.w, req.r, apierrors.Internal, nil, false)
+		return
+	}
+	out := daemonapi.FileOperationList{Operations: make([]daemonapi.FileOperation, 0, len(ops))}
+	for _, op := range ops {
+		out.Operations = append(out.Operations, toOperation(op))
+	}
+	f.writeJSON(req, http.StatusOK, out)
+}
+
+func (f *Files) getOperation(req *request) {
+	op, err := f.Ops.Get(req.ctx, req.serverID, req.r.PathValue("operation_id"))
+	f.operation(req, op, err)
+}
+
+func (f *Files) cancelOperation(req *request) {
+	op, err := f.Ops.Cancel(req.ctx, req.serverID, req.r.PathValue("operation_id"))
+	f.operation(req, op, err)
+}
+
+func (f *Files) operation(req *request, op *store.FileOperation, err error) {
+	switch {
+	case errors.Is(err, fileops.ErrNotFound):
+		f.problem(req.w, req.r, apierrors.NotFound, nil, false)
+	case err != nil:
+		f.problem(req.w, req.r, apierrors.Internal, nil, false)
+	default:
+		f.writeJSON(req, http.StatusOK, toOperation(op))
+	}
+}
+
+func toOperation(op *store.FileOperation) daemonapi.FileOperation {
+	out := daemonapi.FileOperation{Id: op.ID, Kind: daemonapi.FileOperationKind(op.Kind), State: daemonapi.FileOperationState(op.State), CreatedAt: op.CreatedAt.UTC(), SkippedEntries: op.Skipped,
+		Progress: daemonapi.FileOperationProgress{Entries: op.Entries, ProcessedBytes: op.ProcessedBytes}}
+	if op.TotalBytes >= 0 {
+		t := op.TotalBytes
+		out.Progress.TotalBytes = &t
+	}
+	if op.ErrorType != "" && op.State != store.OpSucceeded {
+		code := op.ErrorType
+		out.ErrorType = &code
+	}
+	if !op.FinishedAt.IsZero() {
+		t := op.FinishedAt.UTC()
+		out.FinishedAt = &t
+	}
+	if op.Kind == "pull" && op.Target != "" {
+		// SPEC-0014 D13: the pull's published path once its name is decided.
+		t := op.Target
+		out.Target = &t
+	}
+	return out
+}

@@ -1,0 +1,9 @@
+# Buf v2 workspace configuration, passed explicitly from the repository root.
+version: v2
+modules:
+  - path: contracts/proto
+lint:
+  use: [STANDARD]
+  service_suffix: Link
+breaking:
+  use: [FILE]

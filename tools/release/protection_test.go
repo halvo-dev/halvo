@@ -1,0 +1,204 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// fakeAPI serves fixture files by API path; an unlisted path is a 404.
+// The tests never call gh or the network.
+func fakeAPI(t *testing.T, files map[string]string) apiGet {
+	t.Helper()
+	return func(_ context.Context, path string) ([]byte, error) {
+		name, ok := files[path]
+		if !ok {
+			return nil, errAPINotFound
+		}
+		if msg, ok := strings.CutPrefix(name, "error:"); ok {
+			return nil, errors.New(msg)
+		}
+		return os.ReadFile(filepath.Join("testdata", "protection", name)) //nolint:gosec // fixture names of this test
+	}
+}
+
+const (
+	pathClassic   = "repos/octo/halvo/branches/main/protection"
+	pathRules     = "repos/octo/halvo/rules/branches/main?per_page=100"
+	pathRuleset42 = "repos/octo/halvo/rulesets/42"
+	pathRuleset7  = "repos/octo/halvo/rulesets/7"
+)
+
+// T-L03 (G6-2): the comparison accepts the recorded protection from either
+// source (or both combined) and reports every missing or bypassable rule.
+func TestProtectionCompare(t *testing.T) {
+	everything := []string{
+		"pull request reviews: at least 1 approval(s) not required",
+		"pull request reviews: review from code owners (.github/CODEOWNERS) not required",
+		"pull request reviews: stale approvals are not dismissed on new pushes",
+		`status checks: "lint and test" not required`,
+		`status checks: "web checks" not required`,
+		`status checks: "task scope" not required`,
+		`status checks: "in-repo branch" not required`,
+		`status checks: "acceptance-criteria coverage" not required`,
+		`status checks: "release evidence" not required`,
+		"force pushes are allowed",
+		"branch deletion is allowed",
+		"signed commits not required",
+	}
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{"classic protection complete", map[string]string{pathClassic: "classic-ok.json"}, nil},
+		{"ruleset complete", map[string]string{pathRules: "rules-full.json", pathRuleset42: "ruleset-42-active.json"}, nil},
+		{
+			"classic reviews and checks plus a history ruleset",
+			map[string]string{pathClassic: "classic-reviews-only.json", pathRules: "rules-hygiene.json", pathRuleset7: "ruleset-7-active.json"},
+			nil,
+		},
+		{"no protection at all", map[string]string{}, everything},
+		{
+			"classic protection too weak",
+			map[string]string{pathClassic: "classic-weak.json"},
+			[]string{
+				"pull request reviews: review from code owners (.github/CODEOWNERS) not required",
+				"pull request reviews: stale approvals are not dismissed on new pushes",
+				`status checks: "web checks" not required`,
+				`status checks: "task scope" not required`,
+				`status checks: "in-repo branch" not required`,
+				`status checks: "acceptance-criteria coverage" not required`,
+				`status checks: "release evidence" not required`,
+				"force pushes are allowed",
+				"signed commits not required",
+			},
+		},
+		{
+			"classic protection with admin and pull request bypass",
+			map[string]string{pathClassic: "classic-admin-bypass.json"},
+			append([]string{"classic branch protection can be bypassed by repository administrators (enforce_admins off), user octo-bot; its rules are not counted"}, everything...),
+		},
+		{
+			"ruleset with a bypass actor",
+			map[string]string{pathRules: "rules-full.json", pathRuleset42: "ruleset-42-bypass.json"},
+			append([]string{`ruleset "main" (42) can be bypassed by RepositoryRole 5; its rules are not counted`}, everything...),
+		},
+		{
+			"ruleset only evaluated",
+			map[string]string{pathRules: "rules-full.json", pathRuleset42: "ruleset-42-evaluate.json"},
+			everything,
+		},
+		{
+			"classic reviews only, history rules missing",
+			map[string]string{pathClassic: "classic-reviews-only.json"},
+			[]string{"force pushes are allowed", "branch deletion is allowed", "signed commits not required"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sources, err := readProtection(t.Context(), fakeAPI(t, tt.files), "octo/halvo", "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := mainProtection.compare(sources)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("problems:\n got %q\nwant %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// An API failure other than a 404 (no token, no permission, rate limit) is
+// an error, never an empty protection that merely reports gaps.
+func TestProtectionAPIErrors(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"classic":  {pathClassic: "error:HTTP 403"},
+		"rules":    {pathClassic: "classic-ok.json", pathRules: "error:HTTP 403"},
+		"ruleset":  {pathRules: "rules-full.json", pathRuleset42: "error:HTTP 500"},
+		"bad json": {pathClassic: "rules-full.json"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := readProtection(t.Context(), fakeAPI(t, files), "octo/halvo", "main"); err == nil {
+				t.Fatal("readProtection succeeded")
+			}
+		})
+	}
+}
+
+// The policy in code, the record in docs/release/branch-protection.md and
+// the CI job names it requires stay equal.
+func TestProtectionPolicyDocumented(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join(repoRoot, "docs", "release", "branch-protection.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ci, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Name string `yaml:"name"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(ci, &wf); err != nil {
+		t.Fatal(err)
+	}
+	var jobNames []string
+	for _, j := range wf.Jobs {
+		jobNames = append(jobNames, j.Name)
+	}
+	for _, check := range mainProtection.RequiredChecks {
+		if !slices.Contains(jobNames, check) {
+			t.Errorf("required check %q is no job name in .github/workflows/ci.yml", check)
+		}
+		if !strings.Contains(string(doc), "`"+check+"`") {
+			t.Errorf("branch-protection.md does not list the required check `%s`", check)
+		}
+	}
+	for _, phrase := range []string{
+		"at least 1 approving review",
+		"review from code owners",
+		"dismiss stale",
+		"force pushes blocked",
+		"deletion blocked",
+		"signed commits",
+		"no bypass",
+	} {
+		if !strings.Contains(strings.ToLower(string(doc)), phrase) {
+			t.Errorf("branch-protection.md does not state %q", phrase)
+		}
+	}
+}
+
+// T-L03 (G6-2): the files that decide what CI runs, the release tool and
+// the update policy need Jonas's review like the S-16 paths.
+func TestCodeOwnersCoverReleaseGates(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot, ".github", "CODEOWNERS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners := map[string][]string{}
+	for line := range strings.SplitSeq(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		owners[fields[0]] = fields[1:]
+	}
+	for _, path := range []string{
+		"/.github/", "/deploy/ci-runner/", "/Taskfile.yml", "/taskfiles/", "/tools/release/", "/tools/repocheck/",
+		"/renovate.json", "/docs/release/branch-protection.md",
+	} {
+		if !slices.Equal(owners[path], []string{"@fackelmeyer"}) {
+			t.Errorf("CODEOWNERS: %s owned by %q, want exactly @fackelmeyer", path, owners[path])
+		}
+	}
+}

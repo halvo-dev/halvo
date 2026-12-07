@@ -1,0 +1,18 @@
+# SPEC-0015 D20/D27. This task builds unsigned local artifacts only.
+version: "3"
+
+tasks:
+  release:check:
+    desc: Report all 17 release criteria; the final release decision stays with Jonas
+    env:
+      HALVO_RELEASE_CHECK_RESULTS: '{{.RESULTS | default ""}}'
+      HALVO_RELEASE_CHECK_FRESH_VM: '{{.FRESH_VM | default ""}}'
+      HALVO_RELEASE_CHECK_VERSION: '{{.RELEASE_VERSION | default "1.0.0-rc.1"}}'
+      HALVO_RELEASE_CHECK_TIMEOUT: '{{.CHECK_TIMEOUT | default "30m"}}'
+    cmds:
+      - >-
+        go run ./tools/releasecheck
+        -results "$HALVO_RELEASE_CHECK_RESULTS"
+        -fresh-vm "$HALVO_RELEASE_CHECK_FRESH_VM"
+        -version "$HALVO_RELEASE_CHECK_VERSION"
+        -timeout "$HALVO_RELEASE_CHECK_TIMEOUT"

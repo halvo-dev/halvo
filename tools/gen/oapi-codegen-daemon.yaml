@@ -1,0 +1,8 @@
+# oapi-codegen v2.8.2 configuration for the daemon File API (SPEC-0003 D22);
+# generated transport adapters only. Octet-stream bodies are io.Reader.
+package: daemonapi
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+output: gen/.codegen-stage/daemonapi/daemon.gen.go

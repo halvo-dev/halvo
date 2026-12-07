@@ -1,0 +1,1359 @@
+# CI quality gates for Halvo. See AGENTS.md §3 and §4.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    # TASK-0238: a release candidate tag runs the whole suite at its commit,
+    # including the fresh-VM job below.
+    tags: ["v*-rc.*"]
+  pull_request:
+    # TASK-0349: drafts run a reduced matrix. TASK-0350: ready_for_review and
+    # edited (a base-branch change, changes.base.ref) start a run in which the
+    # release-evidence gates block a PR that now targets main (SPEC-0015 D35).
+    # An edit without a base change runs the full workflow again: skipping
+    # the jobs instead would report them as passed over an earlier failure.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
+  # TASK-0238: manual runs, e.g. the fresh-VM job on demand.
+  workflow_dispatch:
+    inputs:
+      evidence:
+        description: "Release evidence: make the ac-coverage and release-evidence jobs blocking (SPEC-0015 D35)"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # SPEC-0015 D35 (TASK-0350): the release-evidence gates (ac-coverage,
+  # release-evidence) block only for a release candidate tag, a manual run
+  # with the evidence input and a non-draft PR to main; elsewhere they report.
+  # Trigger matrix: docs/dev/release-evidence.md.
+  HALVO_EVIDENCE_BLOCKING: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.evidence) || (github.event_name == 'pull_request' && github.base_ref == 'main' && !github.event.pull_request.draft) }}
+  GOLANGCI_LINT_VERSION: v2.15.0
+  # SPEC-0012 D37 (docs/licenses.md): CI-lint-only exception, exact version.
+  SHELLCHECK_VERSION: v0.11.0
+  SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+  GOVULNCHECK_VERSION: v1.10.0
+  TASK_VERSION: 3.54.0
+  # SPEC-0015 D15: each test job sets AC_RESULTS_DIR and uploads its results
+  # as ac-results-<job>[--<leg>] for the ac-coverage job.
+  # Bound peak compiler/linker disk and memory use on four-core runners.
+  GOFLAGS: -p=4
+
+# TASK-0325: a job that can run on a self-hosted runner (HALVO_LINUX_RUNNER,
+# HALVO_ROOT_RUNNER) starts with this condition, so a pull request from a fork
+# never runs on the maintainers' machines; its heavy checks run once a
+# maintainer pushes the branch into this repository. `task lint` (tools/release
+# check) refuses a job without it. docs/release/branch-protection.md.
+jobs:
+  changes:
+    name: CI plan
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    outputs:
+      install_scripts: ${{ steps.plan.outputs.install_scripts }}
+      daemon_root: ${{ steps.plan.outputs.daemon_root }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      distro: ${{ steps.plan.outputs.distro }}
+      root_matrix: ${{ steps.plan.outputs.root_matrix }}
+      tier_matrix: ${{ steps.plan.outputs.tier_matrix }}
+      egg_userns: ${{ steps.plan.outputs.egg_userns }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Plan matrices and draft path filters
+        id: plan
+        run: bash tools/release/ci-plan.sh >> "$GITHUB_OUTPUT"
+
+  go:
+    name: lint and test
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      # Node and pnpm before task gen: it also generates the TS client.
+      # pnpm's version comes from packageManager in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - name: Install tools
+        run: |
+          go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
+          go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+      - run: task gen:check
+      - run: task lint
+      # TASK-0225: with four packages at once the race-instrumented binaries
+      # and their own PostgreSQL containers (internal/panel/httpapi's sharded
+      # matrices alone: ~0.9 GiB plus ~2.8 GiB) exhausted halvo-ci's 8 GiB
+      # machine, and the kernel OOM killer ended the httpapi binary.
+      - run: task test
+        env:
+          GOFLAGS: -p=2
+      - name: Validate quarantine policy
+        if: ${{ !cancelled() }}
+        run: go run ./tools/ci/testselect check
+      - name: Report quarantined tests (one attempt)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: task test:quarantine
+        env:
+          GOFLAGS: -p=2
+      # task attack also executes the SPEC-0006 real-restic fuzz corpus.
+      - run: go run ./tools/binaries fetch
+      - run: task attack
+      - run: task vuln
+      - run: task build
+      # TASK-0130 AC-3: the denylist against git check-ignore as an oracle
+      # (build tag halvo_gitoracle; needs only git, fails without it).
+      # TASK-0226: against the pinned git of tools/ci/oracle-git.sh; distro
+      # gits (2.43.0, 2.47.3) mis-match "a**/" patterns and are refused.
+      - name: Install the oracle git's build requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends make gcc libc6-dev zlib1g-dev xz-utils
+      - name: Denylist git oracle
+        run: |
+          oracle_git=$(bash tools/ci/oracle-git.sh "${RUNNER_TEMP}/oracle-git")
+          PATH="${oracle_git}:${PATH}" go run ./tools/accheck run -name gitoracle -format gotest -- go test -count=1 -tags halvo_gitoracle -run TestDenylistGitOracle ./internal/daemon/fs/
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-go
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  # SPEC-0006 AC-36, D70: separate jobs keep shared, panel and privileged
+  # daemon evidence distinct. Fetch verifies the lock's hashes before tests.
+  restic-shared:
+    name: restic shared tests
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - run: go run ./tools/binaries fetch
+      - run: go run ./tools/ci/testselect go -tags halvo_restic -- ./internal/shared/...
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-restic-shared
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  restic-panel:
+    name: restic panel tests
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - run: go run ./tools/binaries fetch
+      # The sharded permission matrices alone need over ten minutes on two
+      # cores, Go's default package timeout; stay below the job's 30 minutes.
+      # TASK-0226: as for task test (TASK-0225), four packages at once
+      # exhausted halvo-ci's 8 GiB; the kernel OOM killer ended the
+      # internal/panel/httpapi binary (FAIL without a test line).
+      - run: go run ./tools/ci/testselect go -tags halvo_restic -timeout 25m -- ./internal/panel/...
+        env:
+          GOFLAGS: -p=2
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-restic-panel
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  restic-daemon-root:
+    name: restic daemon root tests
+    # TASK-0247: loop-backed root suites need host block devices, absent in
+    # halvo-ci; HALVO_ROOT_RUNNER routes them to halvo-root (maintainer runner notes).
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    # TASK-0418: allow setup/compilation before the 25m package alarm,
+    # then retain time for diagnostics and the !cancelled() AC upload.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs xfsprogs dmsetup
+      - run: go run ./tools/binaries fetch
+      - run: sudo --preserve-env=AC_RESULTS_DIR,GITHUB_EVENT_NAME,GITHUB_EVENT_PATH,HALVO_CI_FULL env "PATH=$PATH" "GOCACHE=${HALVO_CI_ROOT_GOCACHE:-/root/.cache/go-build}" "GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}" go run ./tools/ci/testselect go -tags halvo_root,halvo_restic -- ./internal/daemon/...
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-restic-daemon-root
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  # SPEC-0007 AC-18, D57 (TASK-0066): the halvo_dbhost suites against the
+  # MySQL 8.0.46, MySQL 8.0.15 and MariaDB 10.11.19 images pinned by digest
+  # (linux/amd64, internal/panel/databases/engines_test.go), pulled at test
+  # time and never shipped, plus FuzzDatabaseIdentifiers through the real
+  # engines' SQL parsers.
+  dbhost:
+    name: database host tests
+    # TASK-0247: MySQL 8.0.15 is pinned to linux/amd64; it runs under Rosetta in halvo-root.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - run: task test:dbhost
+      # SPEC-0012 D36, D52: the ACME suites against the Pebble test CA
+      # (pinned by digest, started by testcontainers on the runner's Docker;
+      # build tag halvo_acme, a missing Docker fails, nothing skips).
+      - name: ACME suites against Pebble
+        run: go run ./tools/ci/testselect go -tags halvo_acme -- ./internal/shared/acmecert/... ./internal/panel/tlsacme/... ./internal/daemon/platform/...
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-dbhost
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  web:
+    name: web checks
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # SPEC-0015 D15 (TASK-0139): web:check records the Vitest results
+      # through `go run ./tools/accheck run`.
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: task web:install
+      - run: task web:check
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-web
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  # SPEC-0002 § Setup, AC-44: daemon tests that need root (loop volumes,
+  # nftables, volume and fs ownership) with the build tag halvo_root. They
+  # fail, never skip, without root or Docker.
+  # SPEC-0004 AC-45 (TASK-0036): the root tests create their own loop-backed
+  # XFS (prjquota), ext4 (project,quota) and ext4 without project (D37), so
+  # every leg covers all three filesystems; the matrix runs them with
+  # Docker's userns-remap off and on (D3: project_quota_without_userns vs
+  # project_quota).
+  # SPEC-0005 AC-40, D56 (TASK-0046): the same two legs run dockerd's
+  # userland proxy on and off, with HALVO_EXPECT_USERLAND_PROXY set to match,
+  # so the port-publishing suite fails if the effective setting differs. Each
+  # value of each setting is covered once; the pairing keeps two jobs.
+  daemon-root:
+    name: daemon root tests (userns-remap ${{ matrix.userns }}, userland proxy ${{ matrix.userland_proxy }})
+    needs: changes
+    # TASK-0247: loop devices and project quotas need a full VM (halvo-root).
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.daemon_root == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Drafts keep one leg; ready_for_review restores the full matrix.
+        include: ${{ fromJSON(needs.changes.outputs.root_matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      # TASK-0431: the systemd step's results are the `I, systemd container`
+      # job's (SPEC-0015 D22), in their own directory and artifact.
+      - name: Initialize systemd AC results
+        run: bash tools/ci/ac-results.sh AC_SYSTEMD_RESULTS_DIR
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      # SPEC-0002 D47: nft and mkfs.ext4 are host requirements of halvod;
+      # SPEC-0004 D37: mkfs.xfs for the XFS test filesystems; dmsetup for the
+      # delayed probe filesystem (TASK-0274).
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs xfsprogs dmsetup jq
+      - name: Configure Docker userns-remap
+        env:
+          USERNS: ${{ matrix.userns }}
+        run: |
+          # TASK-0225: dockerd restarts right after prepare-host's; reset
+          # docker.service's start limit (3 starts per 60 s) first.
+          sudo systemctl reset-failed docker.service
+          .github/workflows/scripts/docker-userns.sh "$USERNS"
+          # TASK-0226: the graph driver decides whether the legacy builder's
+          # naive-diff userns defect applies; keep it in the log.
+          docker info --format 'storage driver: {{.Driver}} {{json .DriverStatus}}'
+      - name: Configure dockerd's userland proxy
+        env:
+          USERLAND_PROXY: ${{ matrix.userland_proxy }}
+        run: |
+          # TASK-0225: dockerd restarts right after prepare-host's; reset
+          # docker.service's start limit (3 starts per 60 s) first.
+          sudo systemctl reset-failed docker.service
+          .github/workflows/scripts/docker-userland-proxy.sh "$USERLAND_PROXY"
+      - name: Daemon root tests
+        env:
+          HALVO_EXPECT_USERLAND_PROXY: ${{ matrix.userland_proxy }}
+        run: task test:daemon-root
+      # SPEC-0012 AC-04, AC-05, D36, D47(3): panel update and daemon
+      # self-update in privileged systemd containers (build tag
+      # halvo_systemd, skips count as failures). Only on the leg with
+      # userns-remap off: a privileged container needs the host user namespace.
+      - name: systemd update suites
+        if: matrix.userns == 'off'
+        run: AC_RESULTS_DIR="$AC_SYSTEMD_RESULTS_DIR" go run ./tools/ci/testselect go -tags halvo_systemd -timeout 45m -- ./internal/panel/platform/updates/helper/ ./internal/daemon/selfupdate/
+      - name: Upload systemd AC results
+        if: ${{ !cancelled() && matrix.userns == 'off' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-systemd--userns-${{ matrix.userns }}-proxy-${{ matrix.userland_proxy }}
+          path: ${{ env.AC_SYSTEMD_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-daemon-root--userns-${{ matrix.userns }}-proxy-${{ matrix.userland_proxy }}
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  # SPEC-0004 D84 (wired by TASK-0046): license and cooldown audit of the
+  # benchmark bot lockfile closure (test/perf/bots) against docs/licenses.md
+  # and npm's exact-version metadata. Reads the registry; installs nothing.
+  bot-licenses:
+    name: bot license audit
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: task audit:bots
+
+  # SPEC-0001 AC-48 to AC-50, SPEC-0002 AC-39 (E), AC-40, AC-42, AC-43 and
+  # SPEC-0003 AC-42 (E), AC-43 (E), AC-44 to AC-48 (test/e2e/specs/m3-files.spec.ts:
+  # file manager, SFTP on loopback, revocation): Playwright against the
+  # shipped `halvo serve` panel, the daemon as root (sudo), Docker and
+  # PostgreSQL; local test images only (SPEC-0002 D22). The one network use is
+  # node preparation's `go run ./tools/binaries fetch`, which downloads the
+  # pinned restic/rest-server/rclone and verifies their lock hashes (SPEC-0006
+  # D14): every halvod verifies its --restic-path at startup. Dev mode (plain
+  # HTTP on loopback) only here and in the harness.
+  e2e:
+    name: end-to-end
+    needs: [go, web, changes]
+    # TASK-0247: in the halvo-root VM (loop devices, AppArmor). TASK-0264: the
+    # suite deletes the servers each project no longer needs
+    # (test/e2e/harness/cleanup.ts), so it fits the VM's 6 GiB at the node's
+    # default memory admission (maintainer runner notes).
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+      - run: task web:install
+      - name: Install the Playwright browser
+        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - run: task e2e
+      # Traces and HAR files are redacted by the harness and scanned for the
+      # run's secrets before this step; they are kept only for failed runs.
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-e2e
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload redacted E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts
+          path: test/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # SPEC-0006 AC-30 (E), AC-31 to AC-35, AC-38 scans (TASK-0059): real
+  # gateways (rest-server and rclone serve restic, each behind the shipped
+  # `halvo backup-gateway-proxy` CLI), backups, restores, protection and
+  # offline recovery. Only this job and e2e-transfers run the e2e-backuppanel
+  # composition; the earlier suites above stay on `halvo serve`. Same
+  # pinned-binary fetch.
+  e2e-backups:
+    name: end-to-end (backups)
+    needs: [go, web, changes]
+    # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+      - run: task web:install
+      - name: Install the Playwright browser
+        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - run: task e2e:backups
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-e2e-backups
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload redacted E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts-backups
+          path: test/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # SPEC-0007 AC-16, AC-17 (TASK-0066): schedules on the schedpanel
+  # composition (the shipped serve composition with a harness-controlled
+  # schedule clock, test/e2e/tools/schedpanel) and databases on the pinned
+  # MariaDB 10.11 image (D57) on the node: container_access, the push and
+  # revoke of D67, D72 fail closed (no grant on a daemon restarted without
+  # the panel, back once the link is up; the nft-level drop until Hello is
+  # AC-14, TASK-0064). The earlier suites above
+  # stay on `halvo serve`.
+  e2e-sched-db:
+    name: end-to-end (schedules and databases)
+    # TASK-0247: the MariaDB fixture requests linux/amd64 (Rosetta in halvo-root).
+    needs: [go, web, changes]
+    # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+      - run: task web:install
+      - name: Install the Playwright browser
+        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - run: task e2e:sched-db
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-e2e-sched-db
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload redacted E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts-sched-db
+          path: test/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # SPEC-0008 AC-15, AC-23 (TASK-0075): mail into a loopback SMTP sink
+  # (account setup, password reset through the SPA), a global webhook on a
+  # loopback receiver (signatures, rotation, deactivation after 50
+  # failures), SFTP aggregation and the D39 planted-value scan, on the
+  # shipped `halvo serve`. Local images and loopback only.
+  e2e-activity:
+    name: end-to-end (activity, mail and webhooks)
+    needs: [go, web, changes]
+    # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+      - run: task web:install
+      - name: Install the Playwright browser
+        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - run: task e2e:activity
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-e2e-activity
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload redacted E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts-activity
+          path: test/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # SPEC-0009 AC-16 (TASK-0089): TOTP with harness-computed codes, passkeys
+  # through Chromium's virtual authenticator (public URL on localhost), OIDC
+  # against the fake IdP (tools/fakeidp, TLS from a per-run CA on loopback),
+  # SFTP with an Ed25519 key, MFA enforcement and the D41 revocation of a
+  # console, a file download and a backup download, on the shipped
+  # `halvo serve`. Steps of unmerged M5 tasks are reported as pending.
+  e2e-auth:
+    name: end-to-end (authentication and account)
+    needs: [go, web, changes]
+    # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+      - run: task web:install
+      - name: Install the Playwright browser
+        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - run: task e2e:auth
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-e2e-auth
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload redacted E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts-auth
+          path: test/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # SPEC-0010 AC-07 (TASK-0096): node-restricted admins, demotion, the
+  # /health probe and the panel log download on the shipped panel.
+  e2e-admin:
+    name: end-to-end (administration)
+    needs: [go, web, changes]
+    # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+      - run: task web:install
+      - name: Install the Playwright browser
+        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - run: task e2e:admin
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-e2e-admin
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload redacted E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts-admin
+          path: test/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # SPEC-0011 AC-08 (TASK-0110): transfers between the run's node and a
+  # second node in a privileged docker:dind container (own dockerd, nft
+  # table and halvo network, D43) on the backup fixture panel, and an admin
+  # mount. The earlier suites above stay on their own compositions.
+  e2e-transfers:
+    name: end-to-end (transfers)
+    needs: [go, web, changes]
+    # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+      - run: task web:install
+      - name: Install the Playwright browser
+        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - run: task e2e:transfers
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-e2e-transfers
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload redacted E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts-transfers
+          path: test/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # SPEC-0013 AC-07 (TASK-0126, D29): the macvlan smoke test in the sudo
+  # node mode on the D29 veth topology (halvo-mvp0 as --macvlan-parent, the
+  # gateway netns halvo-lan); the runner's kernel has the netdev egress hook
+  # (CONFIG_NETFILTER_EGRESS) the parent filter needs (D23). nsenter comes
+  # with util-linux.
+  e2e-network:
+    name: end-to-end (macvlan network)
+    needs: [go, web, changes]
+    # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs util-linux iproute2
+      - run: task web:install
+      - name: Install the Playwright browser
+        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - run: task e2e:network
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-e2e-network
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload redacted E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts-network
+          path: test/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # SPEC-0014 AC-11 (TASK-0138): pull from a local test origin (halvo_e2e
+  # halvod), the egg file denylist in the File API and SFTP, the crash loop,
+  # auto-deploy by tags with a second node in docker:dind (TASK-0110
+  # harness), chart data, and a Range resume inside a download session with
+  # the panel on localhost and the node on 127.0.0.1.
+  e2e-parity:
+    name: end-to-end (parity remainder)
+    needs: [go, web, changes]
+    # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+      - run: task web:install
+      - name: Install the Playwright browser
+        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - run: task e2e:parity
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-e2e-parity
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload redacted E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts-parity
+          path: test/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # SPEC-0004 AC-41, AC-42 and AC-44 (TASK-0036): the deterministic suite
+  # with --servers-dir on a loop-backed data filesystem (harness/datafs.ts):
+  # XFS prjquota with userns-remap on (hard quotas, resources-hard) and ext4
+  # without project (measured mode, resources-measured). The M1, egg and M3
+  # flows run on both tiers too.
+  e2e-tiers:
+    name: end-to-end (${{ matrix.data_fs }}, userns-remap ${{ matrix.userns }})
+    needs: [go, web, changes]
+    # TASK-0247: in the halvo-root VM (loop devices, AppArmor). TASK-0264: the
+    # suite deletes the servers each project no longer needs
+    # (test/e2e/harness/cleanup.ts), so it fits the VM's 6 GiB at the node's
+    # default memory admission (maintainer runner notes).
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.tier_matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs xfsprogs jq
+      - name: Configure Docker userns-remap
+        env:
+          USERNS: ${{ matrix.userns }}
+        run: |
+          # TASK-0225: dockerd restarts right after prepare-host's; reset
+          # docker.service's start limit (3 starts per 60 s) first.
+          sudo systemctl reset-failed docker.service
+          .github/workflows/scripts/docker-userns.sh "$USERNS"
+      - run: task web:install
+      - name: Install the Playwright browser
+        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - name: Deterministic suite on the data filesystem tier
+        env:
+          DATA_FS: ${{ matrix.data_fs }}
+        run: task e2e:tier DATA_FS="$DATA_FS"
+      # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
+      # the ac-coverage job (results.tsv only; raw reports never leave the job).
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-e2e-tiers--${{ matrix.data_fs }}-userns-${{ matrix.userns }}
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload redacted E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts-${{ matrix.data_fs }}-userns-${{ matrix.userns }}
+          path: test/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # SPEC-0012 AC-07, AC-09, D36 (TASK-0119): shellcheck 0.11.0 (pinned by
+  # SHA-256, never shipped) over the install, Compose and test scripts, then
+  # the installer's bats tests in a container per distribution of the OS
+  # matrix (D18). The tests need root and create users, so each distribution
+  # runs in its own disposable container (deploy/install/README.md).
+  install-scripts:
+    name: install scripts (${{ matrix.distro }})
+    needs: changes
+    # TASK-0247: the approved ShellCheck archive is x86_64; Rosetta runs it in halvo-root.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.install_scripts == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ${{ fromJSON(needs.changes.outputs.distro) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # TASK-0431: the bats results (TAP) are the S class's (SPEC-0015 D22).
+      - name: Initialize job AC results
+        env:
+          DISTRO: ${{ matrix.distro }}
+        run: |
+          bash tools/ci/ac-results.sh
+          echo "AC_LEG=${DISTRO//:/-}" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - name: Install shellcheck (pinned)
+        run: |
+          curl -fsSL --proto '=https' -o "${RUNNER_TEMP}/shellcheck.tar.xz" \
+            "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          echo "${SHELLCHECK_SHA256}  ${RUNNER_TEMP}/shellcheck.tar.xz" | sha256sum -c -
+          tar -xJf "${RUNNER_TEMP}/shellcheck.tar.xz" -C "${RUNNER_TEMP}"
+          sudo install -m 0755 "${RUNNER_TEMP}/shellcheck-${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
+      - name: shellcheck and bats
+        env:
+          DISTRO: ${{ matrix.distro }}
+        run: task test:install DISTROS="$DISTRO"
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-install-scripts--${{ env.AC_LEG }}
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      # The runner provisioning is a maintainer note (TASK-0324): the public
+      # repository and its forks do not have it.
+      - name: Runner provisioning scripts
+        run: |
+          if compgen -G 'deploy/ci-runner/*.sh' >/dev/null; then
+            shellcheck deploy/ci-runner/*.sh
+          else
+            echo "internal notes not present: runner provisioning shellcheck skipped"
+          fi
+
+  # SPEC-0012 AC-09, D25, D38(13), D38(14), D47(4) (TASK-0119): an Ubuntu
+  # 24.04 cloud image (pinned by SHA-256) boots under KVM inside the runner,
+  # installs panel and node with the one command from artifacts built and
+  # signed in this job with a throwaway key (-tags halvo_testkeys; the key
+  # never leaves the job), completes the wizard through the API, runs Paper
+  # from a local signed egg index within 10 minutes, updates panel and daemon
+  # with Paper running and rolls a broken release back; a tampered package,
+  # an expired index and downgrades are refused. qemu-system-x86 and
+  # cloud-image-utils are the non-shipped exceptions of docs/licenses.md.
+  fresh-vm:
+    name: fresh-VM install and update (KVM)
+    needs: [go, web]
+    # TASK-0247: needs nested x86 KVM, which neither halvo-ci nor halvo-root
+    # has, so it stays on a GitHub host and runs only when asked for or for a
+    # release candidate. The per-commit proof is the D24 fresh-vm evidence
+    # from the maintainers' test VM (TASK-0214, fresh-vm release evidence).
+    if: github.event_name == 'workflow_dispatch' || (github.ref_type == 'tag' && contains(github.ref_name, '-rc.'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Enable KVM for the runner user
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-halvo-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install the fresh-VM tooling (exact versions, docs/licenses.md)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86=1:8.2.2+ds-0ubuntu1.18 cloud-image-utils=0.33-1
+      - run: task web:install
+      - run: task test:fresh-vm WORK="${RUNNER_TEMP}/fresh-vm"
+      - name: Job summary
+        if: always()
+        run: cat "${RUNNER_TEMP}/fresh-vm/artifacts/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+      # The artifacts hold logs, the guest's journal and the public layout;
+      # the key directory stays out (it is removed with the runner).
+      - name: Upload the fresh-VM logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fresh-vm-artifacts
+          path: ${{ runner.temp }}/fresh-vm/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  scope:
+    name: task scope
+    # Staging evidence PRs aggregate already scoped task branches; one task's
+    # allowlist cannot describe their combined diff. Task PRs keep this gate.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integration/'))
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - name: Changed files stay inside the task's allowed_paths
+        env:
+          # Passed through env, never interpolated into the script (script injection).
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git show "${BASE_SHA}:go.mod" > "${RUNNER_TEMP}/base-go.mod" 2>/dev/null || cp go.mod "${RUNNER_TEMP}/base-go.mod"
+          git show "${BASE_SHA}:tools/gen/toolchain.mod" > "${RUNNER_TEMP}/base-toolchain.mod" 2>/dev/null \
+            || cp tools/gen/toolchain.mod "${RUNNER_TEMP}/base-toolchain.mod"
+          git diff --name-only "${BASE_SHA}...HEAD" \
+            | go run ./tools/repocheck scope -title "${PR_TITLE}" \
+              -base-gomod "${RUNNER_TEMP}/base-go.mod" -base-toolchain-mod "${RUNNER_TEMP}/base-toolchain.mod"
+
+  # SPEC-0015 D15, D22, D24 (TASK-0139): after every test job, every spec AC
+  # must be covered by a referencing test that passed in a job of its class
+  # (the ac-results-* artifacts), by a D24 evidence file of this tree, or by
+  # a manual entry; ACs still open are listed in test/ac-gaps.yaml
+  # (TASK-0140). The full history lets accheck compare an evidence file's
+  # commit with HEAD.
+  ac-coverage:
+    name: acceptance-criteria coverage
+    needs: [go, restic-shared, restic-panel, restic-daemon-root, dbhost, web, daemon-root, install-scripts, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers]
+    # Reduced draft runs cannot provide full D15/D24 evidence. TASK-0350: it
+    # also runs when a test job failed or was skipped (!cancelled()), so a
+    # required check never passes as "skipped" because evidence is missing;
+    # missing results then fail it where it blocks (SPEC-0015 D35).
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft))
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    # TASK-0431: reads the AC artifacts of the e2e-eggs run of the same commit.
+    permissions:
+      contents: read
+      actions: read
+    # The wait for that run (at most 40 minutes) included.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        # No artifact (every test job failed) leaves accheck to report the gap.
+        continue-on-error: true
+        with:
+          pattern: ac-results-*
+          path: ${{ runner.temp }}/ac-results
+      # TASK-0431 (SPEC-0015 D22, D24): `E, online` passes only in
+      # e2e-eggs.yml, a workflow of its own. Where the gate blocks, wait for
+      # that workflow's newest run of the same head commit and read its AC
+      # results. Without one, accheck reports the gap (a D24 e2e-eggs
+      # evidence file of this tree still counts).
+      - name: Same-commit e2e-eggs run
+        id: online
+        if: env.HALVO_EVIDENCE_BLOCKING == 'true'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # Passed through env, never interpolated into the script. Only a
+          # successful run of this repository's e2e-eggs.yml for the same
+          # pull request and branch (or the same ref) counts.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number || 0 }}
+        run: go run ./tools/ci/peerrun -workflow e2e-eggs.yml -sha "$HEAD_SHA" -event "$EVENT_NAME" -ref "$HEAD_REF" -pr "$PR_NUMBER" -wait 40m
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.online.outputs.run_id != ''
+        continue-on-error: true
+        with:
+          pattern: ac-results-e2e-eggs--*
+          path: ${{ runner.temp }}/ac-results
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.online.outputs.run_id }}
+      - name: AC coverage of this run
+        id: coverage
+        # SPEC-0015 D35: reports on other runs, blocks on release contexts.
+        continue-on-error: ${{ env.HALVO_EVIDENCE_BLOCKING != 'true' }}
+        run: go run ./tools/accheck -results "${RUNNER_TEMP}/ac-results" -report "${RUNNER_TEMP}/ac-report.md"
+      - name: Job summary
+        if: always()
+        run: cat "${RUNNER_TEMP}/ac-report.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Non-blocking result
+        if: steps.coverage.outcome == 'failure'
+        run: echo "::warning title=AC coverage (non-blocking)::AC coverage has findings; they block a release candidate, a manual evidence run and the PR to main (SPEC-0015 D35)."
+
+  # SPEC-0015 D3, D5, D12, D25, D35 (TASK-0350): threat-model and walk-through
+  # completeness, threat ownership and S-rule coverage (tools/attackcheck
+  # check). On pull requests it runs only when its inputs change and only
+  # reports; it blocks for a release candidate tag, a manual run with the
+  # evidence input and a non-draft PR to main (HALVO_EVIDENCE_BLOCKING).
+  release-evidence:
+    name: release evidence
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inputs changed
+        id: inputs
+        env:
+          # Passed through env, never interpolated into the script.
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$HALVO_EVIDENCE_BLOCKING" = true ] || [ "$EVENT_NAME" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "${BASE_SHA}...HEAD")"
+          if grep -qE '^(specs/|docs/architecture/threat-model\.md$|docs/security/|test/ac-[a-z-]+\.yaml$|tools/(accheck|attackcheck|internal)/|Taskfile\.yml$|taskfiles/|AGENTS\.md$|\.github/workflows/ci\.yml$)|_test\.go$' <<< "$changed"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No release-evidence input changed; skipped (SPEC-0015 D35)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.inputs.outputs.run == 'true'
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - name: Threat model, walk-through and S-rule evidence
+        id: evidence
+        if: steps.inputs.outputs.run == 'true'
+        continue-on-error: ${{ env.HALVO_EVIDENCE_BLOCKING != 'true' }}
+        run: |
+          set -o pipefail
+          go run ./tools/attackcheck check | tee "${RUNNER_TEMP}/release-evidence.txt"
+      - name: Job summary
+        if: always() && steps.inputs.outputs.run == 'true'
+        run: |
+          { echo '```'; tail -n 200 "${RUNNER_TEMP}/release-evidence.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Non-blocking result
+        if: steps.evidence.outcome == 'failure'
+        run: echo "::warning title=Release evidence (non-blocking)::attackcheck has findings; they block a release candidate, a manual evidence run and the PR to main (SPEC-0015 D35)."
+
+  # TASK-0325: the self-hosted jobs above skip a pull request from a fork, and
+  # GitHub counts a skipped required check as passed. This GitHub-hosted
+  # required check fails such a pull request instead, so it cannot be merged
+  # until a maintainer pushes its branch into this repository and the full
+  # suite runs there. It checks out nothing and holds no token permission.
+  in-repo:
+    name: in-repo branch
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: The pull request comes from a branch of this repository
+        env:
+          # Passed through env, never interpolated into the script.
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ] && [ "$HEAD_REPO" != "$BASE_REPO" ]; then
+            echo "::error title=Fork pull request::The self-hosted checks do not run for pull requests from forks. A maintainer pushes this branch into ${BASE_REPO} to run them (CONTRIBUTING.md, Continuous integration)."
+            exit 1
+          fi
+          echo "branch of ${BASE_REPO}: the full suite runs"

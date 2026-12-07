@@ -1,0 +1,513 @@
+import { Trans, useLingui } from "@lingui/react/macro";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useBlocker } from "@tanstack/react-router";
+import { ArrowLeftIcon, CircleAlertIcon, DownloadIcon, SaveIcon } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { LoadError } from "@/components/load-error";
+import { NodeTrustHint } from "@/components/node-trust-hint";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { RestoreBanner } from "@/features/backups/backup-ui";
+import {
+  CodeEditor,
+  type EditorHandle,
+  supportsShadowEditor,
+  TextareaEditor,
+} from "@/features/files/code-editor";
+import { isDaemonError } from "@/features/files/daemon";
+import { fileErrorMessage } from "@/features/files/file-messages";
+import type { FilesApi } from "@/features/files/files-api";
+import { ConnectionLostAlert, FilesUnavailable } from "@/features/files/files-page";
+import { baseName, parentPath } from "@/features/files/paths";
+import { hasParityRemainder } from "@/features/files/remainder";
+import { useFilesApi } from "@/features/files/use-files-api";
+import { NodeMaintenanceBanner } from "@/features/servers/node-maintenance-banner";
+import { ServerHeader } from "@/features/servers/server-frame";
+import { isRestoring, serverQueryOptions } from "@/features/servers/server-queries";
+import { ServerTabs } from "@/features/servers/server-tabs";
+import { saveTextFile } from "@/lib/download";
+import { formatBytes } from "@/lib/format";
+import { isNodeCertificateError } from "@/lib/node-trust";
+
+/** Files up to this size can be edited (§ 7.6, the daemon's editor read limit). */
+export const MAX_EDITABLE_BYTES = 4 * 1024 * 1024;
+
+export type NotEditableReason = "too_large" | "not_utf8" | "binary";
+
+export type Decoded =
+  | { kind: "text"; text: string }
+  | { kind: "not_editable"; reason: NotEditableReason };
+
+/** Editable = ≤ 4 MiB, valid UTF-8, no NUL (§ 7.6). A BOM is kept as it is. */
+export function decodeEditable(bytes: ArrayBuffer): Decoded {
+  if (bytes.byteLength > MAX_EDITABLE_BYTES) return { kind: "not_editable", reason: "too_large" };
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return { kind: "not_editable", reason: "not_utf8" };
+  }
+  if (text.includes("\u0000")) return { kind: "not_editable", reason: "binary" };
+  return { kind: "text", text };
+}
+
+type Loaded =
+  | { kind: "loading" }
+  | { kind: "text"; text: string; etag: string | null; version: number }
+  | { kind: "not_editable"; reason: NotEditableReason }
+  | { kind: "error"; error: unknown };
+
+/** Saves a text as a local file ("Download my version"); no token or server involved. */
+function saveLocally(text: string, name: string): void {
+  saveTextFile(name, text, "text/plain;charset=utf-8");
+}
+
+/** `/servers/$serverId/files/edit?path=<file>` (§ 7.6). */
+export function EditorPage({ serverId, path }: { serverId: string; path: string }) {
+  const { t } = useLingui();
+  const server = useQuery(serverQueryOptions(serverId));
+  const { state, retry, reconnect } = useFilesApi(serverId);
+  const name = baseName(path);
+
+  let body: ReactNode;
+  if (state.kind === "loading") {
+    body = <EditorSkeleton />;
+  } else if (state.kind === "error") {
+    body = <FilesUnavailable error={state.error} onRetry={retry} />;
+  } else {
+    // The editor stays mounted when the tokens are lost: its buffer and its
+    // unsaved-changes guard do not depend on token state (review finding 3).
+    body = (
+      <FileEditor
+        api={state.api}
+        path={path}
+        lost={state.lost}
+        onReconnect={reconnect}
+        restoring={server.data !== undefined && isRestoring(server.data)}
+        resumable={hasParityRemainder(server.data)}
+      />
+    );
+  }
+  return (
+    <>
+      {/* TASK-0298 (P-02): the server header, with the file as the page. */}
+      <ServerHeader
+        title={name}
+        server={server.data}
+        serverName={server.data?.name ?? t`Server`}
+        trail={[
+          {
+            label: t`Files`,
+            link: (
+              <Link
+                to="/servers/$serverId/files"
+                params={{ serverId }}
+                search={{ path: parentPath(path) }}
+                className="rounded-sm hover:text-foreground hover:underline hover:underline-offset-4"
+              >
+                <Trans>Files</Trans>
+              </Link>
+            ),
+          },
+          { label: name },
+        ]}
+      />
+      <ServerTabs serverId={serverId} server={server.data} />
+      {server.data !== undefined && <RestoreBanner server={server.data} />}
+      {server.data !== undefined && <NodeMaintenanceBanner server={server.data} />}
+      <Link
+        to="/servers/$serverId/files"
+        params={{ serverId }}
+        search={{ path: parentPath(path) }}
+        className={buttonVariants({ variant: "ghost", className: "mb-4 self-start" })}
+      >
+        <ArrowLeftIcon aria-hidden="true" />
+        <Trans>Back to the folder</Trans>
+      </Link>
+      {body}
+    </>
+  );
+}
+
+function EditorSkeleton() {
+  const { t } = useLingui();
+  return (
+    <div aria-busy="true" className="flex flex-col gap-2">
+      <p role="status" className="sr-only">
+        {t`Opening the file…`}
+      </p>
+      <Skeleton className="h-10 w-full" />
+      <Skeleton className="h-96 w-full" />
+    </div>
+  );
+}
+
+function FileEditor({
+  api,
+  path,
+  lost,
+  onReconnect,
+  restoring = false,
+  resumable = false,
+}: {
+  api: FilesApi;
+  path: string;
+  lost: unknown;
+  onReconnect: () => Promise<void>;
+  /** SPEC-0006 D32: saving waits for the restore; the buffer stays as it is. */
+  restoring?: boolean;
+  /** SPEC-0014 D34, D56: downloads through a download session (not on an outdated node). */
+  resumable?: boolean;
+}) {
+  const { t, i18n } = useLingui();
+  const editableMax = formatBytes(MAX_EDITABLE_BYTES, i18n.locale);
+  const id = useId();
+  const name = baseName(path);
+  const canSave = api.capabilities.update;
+  const connected = lost === undefined;
+  const connectedRef = useRef(connected);
+  connectedRef.current = connected;
+  const restoringRef = useRef(restoring);
+  restoringRef.current = restoring;
+  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
+  const [generation, setGeneration] = useState(0);
+  const [dirty, setDirty] = useState(false);
+  const dirtyRef = useRef(false);
+  // Counts document changes; a save marks only the revision it sent as saved.
+  const revisionRef = useRef(0);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [status, setStatus] = useState<string | undefined>(undefined);
+  const [saveError, setSaveError] = useState<string | undefined>(undefined);
+  const [conflict, setConflict] = useState(false);
+  const [tabIndents, setTabIndents] = useState(false);
+  const handle = useRef<EditorHandle | null>(null);
+  const etagRef = useRef<string | null>(null);
+  const [useShadow] = useState(supportsShadowEditor);
+
+  const markDirty = useCallback((value: boolean) => {
+    dirtyRef.current = value;
+    setDirty(value);
+  }, []);
+
+  useEffect(() => {
+    void generation;
+    const controller = new AbortController();
+    setLoaded({ kind: "loading" });
+    markDirty(false);
+    api
+      .readContent(path, controller.signal)
+      .then((content) => {
+        const decoded = decodeEditable(content.bytes);
+        etagRef.current = content.etag;
+        setLoaded(
+          decoded.kind === "text"
+            ? { kind: "text", text: decoded.text, etag: content.etag, version: Date.now() }
+            : decoded,
+        );
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoaded(
+          isDaemonError(error, "file_too_large")
+            ? { kind: "not_editable", reason: "too_large" }
+            : { kind: "error", error },
+        );
+      });
+    return () => controller.abort();
+  }, [api, path, generation, markDirty]);
+
+  // Unsaved changes are guarded on navigation and on leaving the page (§ 7.6).
+  useBlocker({
+    shouldBlockFn: () => dirtyRef.current && !window.confirm(t`Discard your unsaved changes?`),
+    enableBeforeUnload: () => dirtyRef.current,
+  });
+
+  const save = useCallback(
+    async (overwrite = false) => {
+      if (
+        !canSave ||
+        !connectedRef.current ||
+        restoringRef.current ||
+        savingRef.current ||
+        handle.current === null
+      ) {
+        return;
+      }
+      const text = handle.current.getValue();
+      const revision = revisionRef.current;
+      savingRef.current = true;
+      setSaving(true);
+      setSaveError(undefined);
+      setStatus(undefined);
+      try {
+        const etag = etagRef.current;
+        const result = await api.writeContent({
+          path,
+          mode: "replace",
+          body: text,
+          ...(!overwrite && etag !== null ? { ifMatch: etag } : {}),
+        });
+        etagRef.current = result.etag;
+        setConflict(false);
+        // Text typed while the request was in flight was not sent: it stays unsaved.
+        if (revisionRef.current === revision) {
+          markDirty(false);
+          setStatus(t`Saved.`);
+        }
+      } catch (error) {
+        if (isDaemonError(error, "file_changed")) setConflict(true);
+        // The buffer stays as it is on every error (§ 7.6).
+        else setSaveError(fileErrorMessage(i18n, error));
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+    },
+    [api, canSave, i18n, markDirty, path, t],
+  );
+
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const onSave = useCallback(() => void saveRef.current(), []);
+  const onChange = useCallback(() => {
+    revisionRef.current += 1;
+    if (!dirtyRef.current) markDirty(true);
+    setStatus(undefined);
+  }, [markDirty]);
+
+  // Ctrl/Cmd+S also saves while focus is outside the editor.
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      // The editor handles its own shortcut and marks the event as handled.
+      if (event.defaultPrevented) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        onSave();
+      }
+    };
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [onSave]);
+
+  if (loaded.kind === "loading") return <EditorSkeleton />;
+  if (loaded.kind === "error") {
+    if (isNodeCertificateError(loaded.error)) {
+      return (
+        <NodeTrustHint
+          origin={loaded.error.origin}
+          onRetry={() => setGeneration((value) => value + 1)}
+        />
+      );
+    }
+    // SPEC-0014 D15: a file the egg's denylist covers; trying again cannot help.
+    const denied = isDaemonError(loaded.error, "file_denied");
+    return (
+      <LoadError
+        data-file-denied={denied ? "" : undefined}
+        title={
+          denied
+            ? t`The egg of this server blocks access to this file`
+            : t`The file could not be opened`
+        }
+        description={
+          denied
+            ? t`The server's egg lists this file as protected, so it cannot be opened, changed or downloaded here. An admin can change the egg's file denylist.`
+            : fileErrorMessage(i18n, loaded.error)
+        }
+        {...(denied ? {} : { onRetry: () => setGeneration((value) => value + 1) })}
+      />
+    );
+  }
+  if (loaded.kind === "not_editable") {
+    const reason =
+      loaded.reason === "too_large"
+        ? t`The file is larger than ${editableMax}.`
+        : loaded.reason === "binary"
+          ? t`The file contains binary data.`
+          : t`The file is not valid UTF-8 text.`;
+    return (
+      <Alert>
+        <CircleAlertIcon aria-hidden="true" />
+        <AlertTitle>
+          <Trans>This file cannot be edited in the browser</Trans>
+        </AlertTitle>
+        <AlertDescription className="flex flex-col items-start gap-3">
+          <p>{reason}</p>
+          {api.capabilities.readContent && (
+            <Button variant="outline" onClick={() => void api.download(path, { resumable })}>
+              <DownloadIcon aria-hidden="true" />
+              <Trans>Download</Trans>
+            </Button>
+          )}
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  const Editor = useShadow ? CodeEditor : TextareaEditor;
+  const toggleId = `${id}-tab`;
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {!connected && (
+        <ConnectionLostAlert error={lost} onReconnect={onReconnect}>
+          <Button
+            variant="outline"
+            onClick={() => saveLocally(handle.current?.getValue() ?? "", name)}
+          >
+            <DownloadIcon aria-hidden="true" />
+            <Trans>Download my version</Trans>
+          </Button>
+        </ConnectionLostAlert>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {canSave && (
+          <Button
+            onClick={() => void save()}
+            aria-busy={saving}
+            disabled={saving || !connected || restoring}
+            aria-describedby={restoring ? `${id}-restoring` : undefined}
+          >
+            <SaveIcon aria-hidden="true" />
+            {saving ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}
+          </Button>
+        )}
+        <Button variant="outline" onClick={() => void api.download(path, { resumable })}>
+          <DownloadIcon aria-hidden="true" />
+          <Trans>Download</Trans>
+        </Button>
+        <label htmlFor={toggleId} className="flex min-h-10 items-center gap-2 text-sm">
+          <input
+            id={toggleId}
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={tabIndents}
+            onChange={(event) => setTabIndents(event.target.checked)}
+          />
+          <Trans>Tab inserts indentation</Trans>
+        </label>
+        <p role="status" className="text-sm text-muted-foreground">
+          {dirty ? t`Unsaved changes` : (status ?? "")}
+        </p>
+      </div>
+      {restoring && canSave && (
+        <p id={`${id}-restoring`} className="text-sm text-muted-foreground">
+          <Trans>
+            Saving is possible again after the restore. Your changes stay in the editor; download
+            your version to keep a copy.
+          </Trans>
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        {tabIndents ? (
+          <Trans>Press Esc, then Tab, to leave the editor with the keyboard.</Trans>
+        ) : (
+          <Trans>
+            Tab moves the focus out of the editor. Turn on "Tab inserts indentation" to indent with
+            Tab.
+          </Trans>
+        )}{" "}
+        {canSave ? (
+          <Trans>Save with Ctrl+S or ⌘S.</Trans>
+        ) : (
+          <Trans>You can only view this file.</Trans>
+        )}
+      </p>
+      {saveError !== undefined && (
+        <Alert variant="destructive">
+          <CircleAlertIcon aria-hidden="true" />
+          <AlertTitle>
+            <Trans>The file was not saved</Trans>
+          </AlertTitle>
+          <AlertDescription>
+            <p>{saveError}</p>
+            <p>
+              <Trans>Your changes are still in the editor.</Trans>
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
+      <Editor
+        key={loaded.version}
+        initialValue={loaded.text}
+        label={t`Content of ${name}`}
+        fileName={name}
+        readOnly={!canSave}
+        tabIndents={tabIndents}
+        onChange={onChange}
+        onSave={onSave}
+        handleRef={handle}
+      />
+      {conflict && (
+        <ConflictDialog
+          name={name}
+          saving={saving || !connected}
+          onReload={() => {
+            setConflict(false);
+            markDirty(false);
+            setGeneration((value) => value + 1);
+          }}
+          onOverwrite={() => void save(true)}
+          onDownload={() => saveLocally(handle.current?.getValue() ?? "", name)}
+          onClose={() => setConflict(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** 412 `file_changed`: "Reload", "Overwrite" or "Download my version" (D35, § 7.6). */
+function ConflictDialog({
+  name,
+  saving,
+  onReload,
+  onOverwrite,
+  onDownload,
+  onClose,
+}: {
+  name: string;
+  saving: boolean;
+  onReload: () => void;
+  onOverwrite: () => void;
+  onDownload: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useLingui();
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <AlertDialogContent size="md">
+        <AlertDialogTitle>{t`${name} was changed elsewhere`}</AlertDialogTitle>
+        <AlertDialogDescription>
+          <Trans>
+            Someone changed the file since you opened it, for example over SFTP. Reload discards
+            your changes, Overwrite replaces the other version with yours.
+          </Trans>
+        </AlertDialogDescription>
+        <AlertDialogFooter className="sm:flex-wrap">
+          <Button variant="outline" onClick={onDownload}>
+            <Trans>Download my version</Trans>
+          </Button>
+          <Button variant="outline" onClick={onReload}>
+            <Trans>Reload</Trans>
+          </Button>
+          <Button variant="destructive" aria-busy={saving} disabled={saving} onClick={onOverwrite}>
+            <Trans>Overwrite</Trans>
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

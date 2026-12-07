@@ -1,0 +1,111 @@
+# Troubleshooting by error code
+
+API errors are RFC 9457 problem responses: the `code` field is stable and listed with its HTTP status in the generated [error code reference](reference/errors.md); the web interface shows a translated message for it. The `detail` field (English) names the concrete cause. This page covers the codes an operator meets most often.
+
+First steps for any problem:
+
+1. `sudo halvo doctor` on the panel host and `sudo halvod doctor` on the node ([Doctor output](doctor.md)).
+2. The logs: `journalctl -u halvo.service`, `journalctl -u halvod.service`, and for the installers `/var/log/halvo-install.log` and `/var/log/halvo-node-install.log`.
+3. For a support request, attach `halvo doctor --json` and `halvod doctor --json`; both are redacted.
+
+## Installation and setup
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `release_keys_missing` | The build has no production release keys, so it can neither install nor update. | Use an official release; development builds cannot install. |
+| `release_signature_invalid` | A downloaded index, manifest or package did not verify. | Do not work around it. Retry later; if it persists, the download host or the path to it is serving something else. |
+| `setup_not_initialized` | The wizard was opened before `halvo setup code` ran. | Run `halvo setup code` ([Configuration](configuration.md#running-halvo-commands-from-a-shell)). |
+| `setup_code_invalid` | Wrong or expired code (valid 24 hours). | Check for typos; `halvo setup code --regenerate` issues a new one. Repeated failures are delayed, never locked. |
+| `setup_step_done` | That wizard step is already done or skipped. | Continue with the next step. |
+| `setup_completed` | Setup is finished; every setup endpoint is closed. | Sign in normally. |
+| `enrollment_token_invalid` | The node's token is wrong, used or older than 1 hour. | Issue a new token with **New enrollment token** (**Neues Registrierungstoken**) on the node's card under **Infrastructure → Nodes** (or `halvo node token NODE_ID`) and re-run `node.sh`. |
+| `node_auth_failed` | The panel refused a node's identity (unknown node, replaced key, replayed assertion). | If the node was deleted or reinstalled, enroll it again with a new token (`halvod enroll --force`). |
+
+A panel that does not start: `journalctl -u halvo.service` shows the reason. Common ones are a missing `app.public_url` with no `HALVO_INITIAL_PUBLIC_URL` seed, an unknown or secret key in `halvo.env`, an env file with wrong owner or mode ([Configuration](configuration.md#rules-of-an-env-file)), or `schema_too_new`.
+
+### Installer and uninstaller messages
+
+These codes are not API errors: `install.sh`, `node.sh`, `halvo uninstall` and `halvod uninstall` print them in their error message (the installers also write them to their log).
+
+| Code | Printed by | Meaning | What to do |
+|---|---|---|---|
+| `dpkg_locked` | `install.sh`, `node.sh` | Another package manager (often `unattended-upgrades` right after a server's first boot) held the dpkg lock for the whole 10 minutes the installer waited. The installer changed nothing. | Wait until the process named in the message has finished (`ps -p <pid>` prints nothing any more), then run the script again. Check with `sudo fuser /var/lib/dpkg/lock-frontend` that nothing holds the lock. Do not delete the lock files. |
+| `dpkg_locked` | `halvo uninstall`, `halvod uninstall` | Same cause, at the uninstaller's `dpkg` step (it also waits up to 10 minutes). The panel uninstaller has stopped `halvo.service` but deleted nothing. The node uninstaller leaves the `halvod` package installed and exits 1; with `--purge` it still carried out its other steps. | Wait for the named process as above, then run the same uninstall command again. A re-run is safe: it removes only what is left ([Uninstall](uninstall.md)). |
+| `dpkg_interrupted` | `install.sh`, `node.sh` | An earlier `dpkg` run was interrupted (power loss, a killed `apt`), so `/var/lib/dpkg/updates/` still holds unfinished journal files and `apt-get` cannot install anything. The installer stopped before its first `apt-get` and changed nothing. | Run `sudo dpkg --configure -a`, then the script again. If that fails with `parsing file /var/lib/dpkg/updates/...` and the message says those files contain only zero bytes, the server image is broken: reinstall the server from another image or ask the hosting provider for a fixed one. |
+
+## Updates
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `update_index_expired` | The signed channel index expired: "update information outdated". | Check that the panel reaches `update.base_url` over HTTPS; the next check fetches a fresh index. |
+| `update_preflight_failed` | A preflight check failed (platform, minimum version, disk space, `pg_dump` version, another run). | The `detail` and **Checks before the update** on the **Updates** page name the check; fix it and start again. |
+| `update_in_progress` | Another update run is active. | Wait for it; see **Latest updates** on the **Updates** page. |
+| `update_unsupported_platform` | The release has no package for this distribution or architecture. | Use a supported OS ([Installation](install.md#requirements)). |
+| `update_panel_first` | A node was to get a release whose contract is newer than the panel's. | Update the panel, then the node. |
+| `maintenance` (503) | The panel is updating. | Wait; admins with `admin.updates.manage` can still follow the update. If it stays on, `halvo doctor` check `update` shows whether a rollback failed ([Updates](updates.md#rollback)). |
+| `schema_too_new` (503) | The database schema is newer than this binary, typically after starting an older version. | Start the newer version again, or restore the dump of the update you are undoing ([Updates](updates.md#rollback)). |
+
+## Nodes and servers
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `node_offline` | The node's daemon is not connected. | On the node: `systemctl status halvod`, `journalctl -u halvod.service`; check that the node reaches the panel's HTTPS port. |
+| `invalid project quota configuration: quota directory ...` (daemon startup error) | The named servers or backups directory has the wrong mode or owner. The message prints the actual mode and numeric UID:GID; both roots require `0700`, owned by UID `0` (`root`), even in measured quota mode. Any GID is accepted because group permissions are zero. | Verify that the path is the intended Halvo data root, then apply the exact `chown` and `chmod` commands in the message. See the directory repair steps below. |
+| `node_maintenance` | The node is in maintenance mode; client actions on its servers are refused, also for root admins. | Turn maintenance off when your work is done ([Nodes](nodes.md#node-maintenance-mode)). |
+| `node_full`, `node_capacity_exceeded` | The node has no free server slot or not enough memory, CPU or disk for the request. | Choose another node, or raise the node's limits or overallocation in its settings. |
+| `disk_allocation_exceeded`, `disk_reserve_exceeded` (507) | The requested disk does not fit without dipping into the node's reserve (`--disk-reserve`, default 1 GiB). | Free disk on the node or lower the request; Halvo never overcommits disk. |
+| Node shows **Disk limits are only measured, not enforced** (no error code) | At start the quota probe failed: the servers directory has no project quotas, or a probe write exceeded its 30 s bound on a slow or busy disk. The daemon log says which (`disk quota probe not enforced`, field `reason`). | Put the servers directory on an XFS (or ext4 with `project`) volume mounted with `prjquota` ([Nodes](nodes.md#getting-hard-quotas)); for a timeout, restart `halvod` when the disk is idle and check with `sudo halvod doctor --probe`. |
+| `quota_repair_limit_exceeded` | In `project_quota_without_userns`, the start-time quota repair exceeded `--repair-max-entries` or `--repair-max-duration`; the server stays stopped. | Raise the bound for that node, or enable userns-remap so no repair is needed ([Nodes](nodes.md#quota-modes)). |
+| `image_not_allowed`, `image_unavailable`, `image_pull_failed` | The node's image policy refuses the image, it is missing locally, or the pull failed. | Allow the registry prefix (`--allowed-image-prefix`), add registry credentials ([Configuration](configuration.md#registry-credentials)), check the node's outbound access. |
+| `runtime_failed`, `start_timeout` | Docker failed to create or start the container, or the start did not finish in time. | `journalctl -u halvod.service` and the server's console. |
+| `crash_locked` | The server crashed twice within 60 seconds and is not restarted automatically (crash loop). | Read the console output, fix the cause, start the server by hand. |
+| `config_patch_failed` | An egg's config file could not be patched; for ini, xml and toml files this is only a warning in the start log and the server starts. | Fix the file or the egg's config definition. |
+| `network_guard_failed` (503) | A macvlan server's network guard could not be verified; the server is stopped. | Check nftables and the node's address changes ([Mounts and macvlan](mounts-and-macvlan.md#how-s-15-holds-on-macvlan)). |
+| `mount_shares_filesystem` | A writable mount lies on the same filesystem as the servers, backups or state directory. | Move the mount root to its own filesystem ([Mounts](mounts-and-macvlan.md#turning-mounts-on-for-a-node)). |
+| `pull_target_forbidden` | A pull from a URL was refused: not `https://`, or a private, loopback or link-local address. | Use a public `https://` URL ([Nodes](nodes.md#pulling-files-from-a-url)). |
+| `pull_disabled` | Pulls are off (`files.pull_enabled` or the node's `--no-remote-download`). | Turn them on if you want them. |
+| `remote_settings_disabled` | The node runs with `--no-remote-settings`; that field is managed on the node. | Change it in `halvod.env`, or remove the flag. |
+
+### Node data directory permissions
+
+If the node stays offline after installation, run `sudo halvod doctor` and inspect `journalctl -u halvod.service`. The `quota_directories` check in both the full and quick doctor reads the servers and backups roots without writing a quota probe. A pre-existing `0755 root:root` servers directory fails this check and daemon startup. Doctor exits 2 for failures; exit 1 denotes warnings.
+
+Halvod creates missing data directories with mode `0700`. It never chmods or chowns an existing directory, including one created by an earlier Halvo run: the configured path may be an operator's shared directory or a mounted volume. Choose a dedicated Halvo directory and verify the path before changing its permissions. Repair only the directory named in the error; do not apply recursive ownership changes to server files.
+
+For the default servers root:
+
+```sh
+sudo stat -c '%a %u:%g %n' -- /var/lib/halvod/servers
+sudo chown 0 -- /var/lib/halvod/servers
+sudo chmod 0700 -- /var/lib/halvod/servers
+sudo halvod doctor
+sudo systemctl restart halvod.service
+```
+
+Use the path from the error for a custom `--servers-dir` or backups root. Re-run `node.sh` after resolving failures. The installer now stops on any failed doctor check, including failures outside `quota_directories`; advisory warnings remain non-fatal. It waits up to 120 seconds for the active daemon's API listener before printing `halvod is running`. This confirms local startup; the panel's node page confirms the connection to the panel. If the wait times out, inspect the journal and the configured listen address; a successful `systemctl restart` alone does not mean initialization finished.
+
+## Backups
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `backup_target_unavailable` | The node cannot reach the backup target or gateway. | Check the gateway services and TLS ([Backups](backups.md#backup-targets)). |
+| `backup_storage_limit`, `backup_limit_reached` | The target's budget or the server's backup limit is used up. | Delete old backups or raise the limit. |
+| `backup_busy`, `backup_locked` | Another backup or restore of this server runs, or the backup is locked against deletion. | Wait, or unlock it first. |
+
+A restore that succeeded but skipped absolute symlinks is not an error; see [restore drills](backups.md#drill-1-restore-in-the-panel).
+
+## Console or files stay blank in the browser
+
+The panel shows **Your browser does not trust this node yet** (**Ihr Browser vertraut diesem Knoten noch nicht**) when the browser cannot reach a node over TLS. With the default self-signed data-path certificate, the user opens the node's address once in a new tab, accepts the certificate and selects **Try again** (**Erneut versuchen**); see [One-time browser trust](tls-and-domains.md#one-time-browser-trust). If the certificate is already accepted, the cause is the node itself: check that `halvod` runs (`sudo halvod doctor`), that the data-path port (`8443` by default) is open in the firewall, and that the node's public URL in the panel names the host and port the browser can reach. A node with a trusted certificate (`--tls-acme-domain` or your own files) needs no browser step.
+
+**Safari: the console works, the files do not.** In current Safari, accepting the node's certificate in a tab makes the console work, but the file manager keeps showing the hint. Safari does not apply the exception to file requests, which run without cookies on their own connection. Trust the node's certificate in the macOS keychain (Keychain Access, **Always Trust**, or `security add-trusted-cert`), after you compare its fingerprint; see [Safari: trust the node certificate in the keychain](tls-and-domains.md#safari-trust-the-node-certificate-in-the-keychain). A domain with Let's Encrypt for the node removes the step.
+
+## Accounts and access
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `mfa_required` | The user falls under `auth.mfa_required` and has no second factor, or tried to remove the last one. | Enroll a factor. An admin locked out of their factors: `halvo auth recover USERNAME` prints a one-time recovery link, `halvo user disable-mfa EMAIL` removes the factors. |
+| `sudo_required`, `root_session_required` | The action needs a fresh password confirmation, or a human root session. | Confirm in the dialog; API keys cannot do these actions. |
+| `setting_locked` | The setting is set in `halvo.env` or the environment and therefore read-only. | Change or remove the variable ([Configuration](configuration.md#instance-settings-from-the-environment)). |
+| `rate_limited`, `mfa_locked` | Too many requests or second-factor attempts. | Wait. If all users behind a proxy are limited together, set [trusted proxies](security.md#trusted-proxies). |
+| `cross_origin_rejected` | A browser request came from another origin. | Open the panel through its own URL; a reverse proxy must keep the `Host` and `Origin` headers. |

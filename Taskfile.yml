@@ -1,0 +1,677 @@
+# Task runner for Halvo (https://taskfile.dev). See AGENTS.md §3.
+version: "3"
+
+# SPEC-0015 D27 (TASK-0139): each M7 task owns its own taskfiles/<name>.yml;
+# flatten keeps the task names unchanged, optional lets a file not exist yet.
+# testcontainers-go v0.45: under host load the Ryuk handshake can fail and
+# Ryuk then reaps the test PostgreSQL mid-run (TASK-0188 evidence). Longer
+# timeouts keep Ryuk enabled and stop the spurious reaping. Override in env.
+env:
+  RYUK_CONNECTION_TIMEOUT: '{{.RYUK_CONNECTION_TIMEOUT | default "5m"}}'
+  RYUK_RECONNECTION_TIMEOUT: '{{.RYUK_RECONNECTION_TIMEOUT | default "30s"}}'
+
+includes:
+  demo:
+    taskfile: ./taskfiles/demo.yml
+    flatten: true
+    optional: true
+  attack-long:
+    taskfile: ./taskfiles/attack-long.yml
+    flatten: true
+    optional: true
+  perf:
+    taskfile: ./taskfiles/perf.yml
+    flatten: true
+    optional: true
+  docs:
+    taskfile: ./taskfiles/docs.yml
+    flatten: true
+    optional: true
+  upgrade:
+    taskfile: ./taskfiles/upgrade.yml
+    flatten: true
+    optional: true
+  release:
+    taskfile: ./taskfiles/release.yml
+    flatten: true
+    optional: true
+  release-check:
+    taskfile: ./taskfiles/release-check.yml
+    flatten: true
+    optional: true
+
+vars:
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  COMMIT:
+    sh: git rev-parse --short HEAD 2>/dev/null || echo unknown
+  LDFLAGS: >-
+    -s -w
+    -X github.com/halvo/halvo/internal/shared/version.Version={{.VERSION}}
+    -X github.com/halvo/halvo/internal/shared/version.Commit={{.COMMIT}}
+
+tasks:
+  default:
+    desc: Run the local quality gates (gen, lint, test)
+    cmds:
+      - task: gen
+      - task: lint
+      - task: test
+
+  gen:
+    desc: Generate contract bindings and panel sqlc stores (needs pnpm install)
+    cmds:
+      # tools/gen stages all Go and TS contract outputs together, so a failing
+      # contract step publishes nothing.
+      - go run ./tools/gen
+      # The panel directive runs every store in sqlc.yaml through the sqlc
+      # tool pinned in tools/gen/toolchain.mod; no global sqlc is required.
+      - go generate ./internal/panel
+
+  gen:check:
+    desc: Regenerate contracts and panel stores and reject stale generated code
+    vars:
+      # Git expands this quoted pathspec, including future panel store modules.
+      GENERATED: gen/ web/api-client/src/ web/ws-types/src/ web/permissions/src/ ':(glob)internal/panel/**/store/**'
+    cmds:
+      - task: gen
+      - git diff --exit-code -- {{.GENERATED}}
+      # Also reject staged drift, without hiding an indexed orphan that the
+      # generator removed from the worktree (tools/gen/check-stale.sh).
+      - git diff --cached --exit-code -- {{.GENERATED}}
+      # git diff alone does not detect a newly generated, untracked file.
+      - test -z "$(git ls-files --others --exclude-standard -- {{.GENERATED}})"
+
+  lint:
+    desc: Formatting, linters, import boundaries and task files
+    cmds:
+      - golangci-lint run ./...
+      # TASK-0233: the root, restic and systemd tests and helpers are Linux
+      # files behind build tags; lint them too, on any host.
+      - GOOS=linux golangci-lint run --build-tags halvo_root,halvo_restic,halvo_systemd ./...
+      - go run ./tools/repocheck imports
+      - go run ./tools/repocheck tasks
+      # S-13: no credential-like log field without secret.Secret.
+      - go run ./tools/repocheck secrets
+      # AGENTS.md §8, parity D3-01: SPA data only through the generated
+      # client; fetch/XMLHttpRequest only in its wrapper and the upload adapter.
+      - go run ./tools/repocheck webfetch
+      # TASK-0324: no public file links to a private path or names an
+      # internal host (scripts/split/private-paths.txt).
+      - go run ./tools/repocheck public
+      # SPEC-0013 D18, D26 (TASK-0126): complete DE/EN catalogs for errors,
+      # permissions, mail templates, notification and banner kinds, and the
+      # unit-literal check (TASK-0124's tools/i18ncheck, catalogs of TASK-0125).
+      - go run ./tools/i18ncheck
+      # SPEC-0015 D2, D21 (TASK-0139): every spec AC has a test reference or
+      # a test/ac-manual.yaml entry; the first report's gaps are listed in
+      # test/ac-gaps.yaml until TASK-0140 closes them.
+      - go run ./tools/accheck
+      # SPEC-0015 D7 (TASK-0157): operator guide drift, coverage, links, hygiene.
+      - task: docs:check
+      # SPEC-0012 (TASK-0113): the separate release tool module, its static
+      # checks of release.yml and of OpenPGP tooling (D31, D32, D46(1)), and
+      # actionlint pinned to an exact version (D36, D46(3)).
+      - cd tools/release && golangci-lint run ./...
+      - cd tools/release && go run . check -root ../..
+      # SPEC-0012 D47(4) (TASK-0119): every workflow, including the jobs
+      # workers cannot run (fresh-vm), is actionlint-clean.
+      - go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/*.yml
+
+  test:
+    desc: Unit and integration tests
+    cmds:
+      # ./... includes test/perf/... (the benchmark's unit tests, SPEC-0004
+      # AC-45); the benchmark itself is never run here (TASK-0036 "Do not").
+      # SPEC-0015 D15 (TASK-0139): `accheck run` runs the command unchanged;
+      # with AC_RESULTS_DIR set (CI) it also records each test's result.
+      - go run ./tools/ci/testselect go
+      # SPEC-0012 AC-03 (TASK-0113): tools/release is its own module. Its sign
+      # and reproducibility tests rebuild halvo/halvod and outlast go test's
+      # default 10-minute timeout under -race (G6 walk-through, open point 3);
+      # on a loaded macOS host the package needed more than 45 minutes.
+      - go run ./tools/accheck run -name go-release -format gotest -C tools/release -- go test -race -shuffle=on -timeout 90m ./...
+
+  test:quarantine:
+    desc: Report quarantined tests once (caller decides whether failures block)
+    cmds:
+      - go run ./tools/ci/testselect quarantine
+
+  binaries:
+    desc: Fetch and verify the pinned restic, rest-server and rclone binaries (SPEC-0006 D14)
+    cmds:
+      - go run ./tools/binaries fetch
+
+  test:restic:shared:
+    desc: Shared backup suites against the pinned binaries (SPEC-0006 D70)
+    deps: [binaries]
+    cmds:
+      - go test -count=1 -tags halvo_restic ./internal/shared/...
+
+  test:restic:panel:
+    desc: Panel backup suites against real gateways (SPEC-0006 D70)
+    deps: [binaries]
+    cmds:
+      - go test -count=1 -tags halvo_restic ./internal/panel/... -timeout 25m
+
+  test:restic:daemon-root:
+    desc: Root daemon backup suites against the pinned binaries (Linux; SPEC-0006 D70)
+    deps: [binaries]
+    cmds:
+      - sudo env "PATH=$PATH" go test -count=1 -tags halvo_root,halvo_restic ./internal/daemon/...
+
+  test:dbhost:
+    desc: Database host suites against the pinned MySQL 8.0.46, MySQL 8.0.15 and MariaDB 10.11.19 images (SPEC-0007 D57)
+    cmds:
+      # The images are pinned by digest (linux/amd64) in
+      # internal/panel/databases/engines_test.go, pulled at test time by
+      # testcontainers and never shipped (D57, docs/licenses.md).
+      - go run ./tools/ci/testselect go -tags halvo_dbhost -timeout 40m -- ./internal/panel/databases/...
+      # AC-10: with the tag, FuzzDatabaseIdentifiers runs every accepted
+      # identifier and remote through the real engines' SQL parsers.
+      - go test -tags halvo_dbhost -run '^$' -fuzz '^FuzzDatabaseIdentifiers$' -fuzztime=60s -parallel=1 -timeout=5m ./internal/panel/databases
+
+  web:install:
+    desc: Install the frontend workspace (web/*, test/e2e) from the lockfile
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  web:check:
+    desc: Build, type-check, lint, test and i18n-check the SPA in web/app
+    dir: web/app
+    cmds:
+      - pnpm run build
+      - pnpm run typecheck
+      - pnpm run lint
+      # SPEC-0015 D15 (TASK-0139): with AC_RESULTS_DIR set, the Vitest JSON results.
+      - go run ../../tools/accheck run -name web -format vitest -root ../.. -- pnpm run test
+      - pnpm run i18n:check
+      # TASK-0299: fail when React Compiler skips a function the baseline does not allow.
+      - pnpm run compiler:check
+
+  test:image:
+    desc: Build the local test images halvo/test-server:m1 and halvo/test-installer:m2 (SPEC-0001 § Test egg, SPEC-0002 AC-40)
+    cmds:
+      - docker build --file test/images/halvo-test-server/Dockerfile --tag halvo/test-server:m1 test/images/halvo-test-server
+      # Owned by TASK-0018 (test/images/**); exact, local-only image of the egg suites (D15).
+      - docker build --file test/images/halvo-test-installer/Dockerfile --tag halvo/test-installer:m2 test/images/halvo-test-installer
+
+  test:daemon-root:
+    desc: Daemon tests that need root (loop volumes, nftables, ownership; SPEC-0002 § Setup; quota test filesystems, SPEC-0004 D37)
+    cmds:
+      # SPEC-0004 D37: the root tests create their own loop-backed XFS
+      # (prjquota), ext4 (project,quota) and ext4 without project; mkfs.xfs
+      # (xfsprogs) and mkfs.ext4 must exist. CI runs this with Docker's
+      # userns-remap off and on (AC-45).
+      - command -v mkfs.xfs mkfs.ext4 >/dev/null || { echo "test:daemon-root needs mkfs.xfs (xfsprogs) and mkfs.ext4 (e2fsprogs)" >&2; exit 1; }
+      # sudo resets PATH; the Go toolchain of the caller is passed explicitly.
+      # Root uses separate bounded caches so the runner's shared caches stay
+      # writable immediately after sudo. Local runs use root's own defaults.
+      # With the tag the tests fail, never skip, without root or Docker.
+      # SPEC-0005 D56: sudo drops the caller's environment, so
+      # HALVO_EXPECT_USERLAND_PROXY (on|off; empty = no expectation) is passed
+      # explicitly; the port-publishing suite fails if dockerd's effective
+      # userland proxy differs. CI runs this with the proxy on and off.
+      # SPEC-0015 D15 (TASK-0139): preserve AC_RESULTS_DIR for accheck evidence.
+      - sudo --preserve-env=AC_RESULTS_DIR,GITHUB_EVENT_NAME,GITHUB_EVENT_PATH,HALVO_CI_FULL env "PATH=$PATH" "GOCACHE=${HALVO_CI_ROOT_GOCACHE:-/root/.cache/go-build}" "GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}" "HALVO_EXPECT_USERLAND_PROXY=${HALVO_EXPECT_USERLAND_PROXY:-}" go run ./tools/ci/testselect go -tags halvo_root -- ./internal/daemon/... ./internal/shared/envfile/...
+
+  test:install:
+    desc: 'shellcheck 0.11.0 and the installer bats tests in a container per distribution (SPEC-0012 AC-07, D36), e.g. task test:install DISTROS="debian:12"'
+    vars:
+      DISTROS: '{{.DISTROS | default "ubuntu:24.04 ubuntu:26.04 debian:12 debian:13"}}'
+    cmds:
+      # D37: shellcheck is a CI-lint-only exception at exactly this version.
+      - |
+        shellcheck --version | grep -qx 'version: 0.11.0' || { echo "test:install needs shellcheck 0.11.0 (docs/licenses.md)" >&2; exit 1; }
+      - shellcheck deploy/install/*.sh deploy/compose/*.sh test/install/*.sh .github/workflows/scripts/*.sh
+      # The tests need root and create users: one disposable container per
+      # distribution, bats-core from the distribution (docs/licenses.md).
+      # TASK-0431: bats prints TAP, which `accheck run` records for SPEC-0015
+      # D15 when AC_RESULTS_DIR is set (CI); otherwise the command is unchanged.
+      - |
+        set -eu
+        for img in {{.DISTROS}}; do
+          echo "== bats deploy/install/test on $img"
+          go run ./tools/accheck run -name bats -format bats-tap -- docker run --rm -v "$PWD":/src -w /src "$img" bash -c \
+            'apt-get update -qq && apt-get install -y -qq bats >/dev/null && bats --tap deploy/install/test'
+        done
+
+  test:fresh-vm:
+    desc: 'Fresh-VM acceptance of SPEC-0012 (D25, AC-09): build and sign test artifacts, boot Ubuntu 24.04 under KVM, install, update, roll back, e.g. task test:fresh-vm WORK=/tmp/halvo-fresh-vm'
+    vars:
+      WORK: '{{.WORK | default "/tmp/halvo-fresh-vm"}}'
+    cmds:
+      # Needs Go, pnpm, /dev/kvm, qemu-system-x86 and cloud-image-utils
+      # (docs/licenses.md exceptions). `fresh-vm.sh build` and `run` can run
+      # on different hosts; the private test key stays in WORK/key of the
+      # build host (test/install/README.md).
+      - test/install/fresh-vm.sh all "{{.WORK}}"
+
+  e2e:
+    desc: End-to-end tests (Playwright against a real panel, daemon, Docker and PostgreSQL)
+    env:
+      # The global setup skips its own build: this task builds first.
+      # The shipped `halvo serve` runs the panel. The SPEC-0006 backup
+      # fixture panel (HALVO_E2E_BACKUP_FIXTURE) runs only in e2e:backups.
+      HALVO_E2E_SKIP_BUILD: "1"
+    cmds:
+      # Unit tests of the harness itself (redaction, trace rewriting).
+      - go run ./tools/ci/testselect harness
+      - task: build
+      - task: test:image
+      # Deterministic suite (SPEC-0001 + SPEC-0002 AC-39 E, AC-40, AC-42, AC-43
+      # + SPEC-0003 AC-42 E, AC-43 E, AC-44 to AC-47): local test images only,
+      # no internet. halvod runs as root: through passwordless sudo on Linux,
+      # in the OrbStack node container on macOS (test/e2e/README.md). The
+      # global setup builds the SFTP client (test/e2e/tools/sftpclient).
+      - go run ./tools/ci/testselect playwright
+
+  e2e:tier:
+    desc: 'Deterministic suite with --servers-dir on a SPEC-0004 data filesystem tier, e.g. task e2e:tier DATA_FS=xfs-prjquota (xfs-prjquota, ext4-project, ext4-noproject)'
+    requires:
+      vars: [DATA_FS]
+    env:
+      HALVO_E2E_SKIP_BUILD: "1"
+      # harness/datafs.ts: a loop-backed XFS (prjquota) or ext4 (with or
+      # without project) mounted at --servers-dir (SPEC-0004 D37). The
+      # resources-hard project runs on the two quota tiers (AC-41), the
+      # resources-measured project on ext4-noproject (AC-42); the M1, egg and
+      # M3 flows run on every tier (AC-44).
+      HALVO_E2E_DATA_FS: "{{.DATA_FS}}"
+    cmds:
+      - go run ./tools/ci/testselect harness
+      - task: build
+      - task: test:image
+      - go run ./tools/ci/testselect playwright
+
+  e2e:backups:
+    desc: Real SPEC-0006 gateways, backups, restores, protection and offline recovery
+    env:
+      # The only suite on the e2e-backuppanel composition: the real panel app
+      # plus run-local gateways, each behind the shipped
+      # `halvo backup-gateway-proxy` CLI (test/e2e/tools/backuppanel).
+      HALVO_E2E_SKIP_BUILD: "1"
+      HALVO_E2E_BACKUP_FIXTURE: "1"
+      HALVO_E2E_ONLY_BACKUPS: "1"
+    cmds:
+      - go run ./tools/ci/testselect harness
+      - task: build
+      - task: test:image
+      - go run ./tools/ci/testselect playwright
+
+  e2e:sched-db:
+    desc: SPEC-0007 schedules (injected schedule clock) and databases (a pinned MariaDB host on the node) end to end
+    env:
+      # The global setup runs test/e2e/tools/schedpanel: the shipped serve
+      # composition whose schedule service reads a harness-controlled clock
+      # (AC-16: no sleeps). It pulls the pinned MariaDB 10.11 image (D57).
+      HALVO_E2E_SKIP_BUILD: "1"
+      HALVO_E2E_SCHED_DB: "1"
+    cmds:
+      - go run ./tools/ci/testselect harness
+      - task: build
+      - task: test:image
+      - go run ./tools/ci/testselect playwright
+
+  e2e:activity:
+    desc: SPEC-0008 activity, mail and webhooks end to end (loopback SMTP sink and webhook receiver)
+    env:
+      # The shipped `halvo serve`, M1, then test/e2e/specs/mail-flow.spec.ts
+      # (SMTP sink, account setup, password reset) and activity-flow.spec.ts
+      # (global webhook receiver, signatures, deactivation, SFTP aggregation,
+      # the D39 scan), then the artifact scan (AC-15, AC-23). Local images
+      # and loopback only, no internet.
+      HALVO_E2E_SKIP_BUILD: "1"
+      HALVO_E2E_ACTIVITY: "1"
+    cmds:
+      - go run ./tools/ci/testselect harness
+      - task: build
+      - task: test:image
+      - go run ./tools/ci/testselect playwright
+
+  e2e:auth:
+    desc: SPEC-0009 authentication and account end to end (TOTP, passkeys, OIDC against a fake IdP, SFTP keys, enforcement, D41 revocation)
+    env:
+      # The shipped `halvo serve` with HALVO_PUBLIC_URL on localhost (D6), M1,
+      # then test/e2e/specs/auth-*.spec.ts (AC-16): TOTP with harness-computed
+      # codes, passkeys through Chromium's virtual authenticator, OIDC against
+      # tools/fakeidp (TLS from a per-run CA on loopback, D78), SFTP with an
+      # Ed25519 key, enforcement `admins`, and the D41 revocation of a console,
+      # a file download and a backup download; then the artifact scan.
+      # Steps of unmerged M5 tasks are pending (test/e2e/harness/pending.ts).
+      # Local images and loopback only, no internet.
+      HALVO_E2E_SKIP_BUILD: "1"
+      HALVO_E2E_AUTH: "1"
+    cmds:
+      - go run ./tools/ci/testselect harness
+      - task: build
+      - task: test:image
+      - go run ./tools/ci/testselect playwright
+
+  e2e:admin:
+    desc: SPEC-0010 administration end to end (node-restricted admins, demotion, the /health probe, panel logs)
+    env:
+      # The shipped `halvo serve` with HALVO_LOG_DIR in the run directory
+      # (D50), M1, then test/e2e/specs/admin-roles.spec.ts (node-restricted
+      # roles, the delegated admin's servers, revocation on role change,
+      # demotion and root revocation) and admin-health-logs.spec.ts (/health
+      # with the token of `halvo health token rotate`, the panel log
+      # download), then the artifact scan with the panel's log files (AC-07).
+      # Steps of unmerged M5 tasks are pending (test/e2e/harness/pending.ts).
+      # Local images and loopback only, no internet.
+      HALVO_E2E_SKIP_BUILD: "1"
+      HALVO_E2E_ADMIN: "1"
+    cmds:
+      - go run ./tools/ci/testselect harness
+      - task: build
+      - task: test:image
+      - go run ./tools/ci/testselect playwright
+
+  e2e:transfers:
+    desc: SPEC-0011 transfers between two nodes (the second in docker:dind) and an admin mount, end to end
+    env:
+      # M1, then test/e2e/specs/transfers-flow.spec.ts on the backup fixture
+      # panel (real gateways; its servers clock reaches CommitGiveUp, D24),
+      # with a second node in a privileged docker:dind container: its own
+      # dockerd, `inet halvo` table and `halvo` network (harness/node2.ts,
+      # D43). The nodenet relays hold, cut or redirect its NodeLink and data
+      # path (test/e2e/tools/nodenet). Needs a Linux host in the sudo node
+      # mode (CI, halvo-test under the VM lock); pulls the pinned docker:dind
+      # image and its Alpine packages.
+      HALVO_E2E_SKIP_BUILD: "1"
+      HALVO_E2E_BACKUP_FIXTURE: "1"
+      HALVO_E2E_TRANSFERS: "1"
+    cmds:
+      - go run ./tools/ci/testselect harness
+      - task: build
+      - task: test:image
+      - go run ./tools/ci/testselect playwright
+
+  e2e:network:
+    desc: SPEC-0013 macvlan smoke test end to end (Linux, sudo node mode, the D29 veth topology; halvo-test or CI)
+    env:
+      # The shipped `halvo serve`, M1 with halvod started with
+      # --macvlan-parent halvo-mvp0, then test/e2e/specs/network-macvlan.spec.ts
+      # (AC-07, D29): the node's pool, two macvlan servers, the routed
+      # pool-to-pool and daemon-port probes through the LAN gateway netns
+      # halvo-lan, then the artifact scan. The global setup builds the veth
+      # topology (harness/macvlan.ts) and the teardown removes it with
+      # netdev halvo_macvlan and halvo-macvlan. Only the sudo node mode: the
+      # netdev egress hook of OrbStack's VM is unverified (D29). Local images
+      # and run-local addresses only, no internet.
+      HALVO_E2E_SKIP_BUILD: "1"
+      HALVO_E2E_NETWORK: "1"
+      HALVO_E2E_NODE: sudo
+    cmds:
+      - go run ./tools/ci/testselect harness
+      - task: build
+      - task: test:image
+      - go run ./tools/ci/testselect playwright
+
+  e2e:parity:
+    desc: SPEC-0014 parity remainder end to end (pull, denylist, crash loop, auto-deploy on two nodes, charts, download sessions across sites)
+    env:
+      # M1, then test/e2e/specs/parity-flow.spec.ts on the shipped
+      # `halvo serve` with its public URL on localhost and the node's data
+      # path on 127.0.0.1 (two sites, D61), the first node's halvod a
+      # halvo_e2e build whose pulls reach only the run's test origin
+      # (HALVO_PULL_TEST_ORIGINS, D39, D76), and the TASK-0110 second node
+      # in a privileged docker:dind container for auto-deploy by tags. Needs
+      # a Linux host in the sudo node mode (CI, halvo-test under the VM
+      # lock; two nodes cannot share one dockerd, SPEC-0011 D43); pulls the
+      # pinned docker:dind image and its Alpine packages.
+      HALVO_E2E_SKIP_BUILD: "1"
+      HALVO_E2E_PARITY: "1"
+    cmds:
+      - go run ./tools/ci/testselect harness
+      - task: build
+      # D39: the pull test needs the halvo_e2e test-origin client; bin/halvod
+      # stays the release build (harness/parity.ts PARITY_HALVOD).
+      - go build -trimpath -tags halvo_e2e -ldflags "{{.LDFLAGS}}" -o bin/e2e/halvod ./cmd/halvod
+      - task: test:image
+      - go run ./tools/ci/testselect playwright
+
+  e2e:eggs:
+    desc: Online egg suite (community Paper, Vanilla and Velocity eggs, real pulls and downloads; SPEC-0002 AC-41, D22)
+    env:
+      HALVO_E2E_SKIP_BUILD: "1"
+      HALVO_E2E_SUITE: online
+    cmds:
+      - go run ./tools/ci/testselect harness
+      - task: build
+      - task: test:image
+      - go run ./tools/ci/testselect playwright
+
+  attack:
+    desc: Attack corpus and a short fuzzing run (required for security_critical tasks)
+    # TASK-0149: short and long runs share this manifest and strict runner.
+    # Missing targets always fail (SPEC-0009 owners are merged; WAITS_FOR is empty).
+    vars:
+      ATTACK_JOBS: '{{.ATTACK_JOBS | default "2"}}'
+      # Targets in a named package. No existence guard beyond the build and
+      # the binary's own listing: a missing package or target must fail.
+      FUZZ_PACKAGED:
+        # SPEC-0001 AC-44, contract part (TASK-0007).
+        - ./tools/gen FuzzCatalogs
+        - ./tools/gen FuzzWSSchema
+        # SPEC-0001 AC-44: both token parsers and the opaque token parser.
+        - ./internal/shared/tokens FuzzVerifyDataPath
+        - ./internal/shared/tokens FuzzVerifyDataPathBypass
+        - ./internal/shared/tokens FuzzVerifyNodeAssertion
+        - ./internal/shared/tokens FuzzParseOpaque
+        # SPEC-0001 AC-44, daemon part (TASK-0009): WebSocket message decoder
+        # and command handling.
+        - ./internal/daemon/api FuzzWebSocketDecoder
+        - ./internal/daemon/server FuzzCommand
+        # SPEC-0001 AC-44, panel part (TASK-0008): request bodies and the
+        # NodeLink Connect request.
+        - ./internal/panel/auth/http FuzzLoginBody
+        - ./internal/panel/servers/http FuzzServerBodies
+        - ./internal/panel/nodelink FuzzConnectRequest
+        # TASK-0197: production S-16 packages, including generated SQL
+        # binding boundaries and the revocation job scheduling decision.
+        - ./internal/daemon/selfupdate FuzzDaemonUpdatePlatform
+        - ./internal/panel/auth/clientip FuzzClientIPResolve
+        - ./internal/panel/auth/store FuzzAuthIdentityBindings
+        - ./internal/panel/authz/jobs FuzzRevocationScheduling
+        - ./internal/panel/authz/store FuzzSubuserDeleteBindings
+        - ./internal/panel/platform/updates FuzzPanelUpdateRequest
+        - ./internal/panel/platform/updates FuzzUpdatePGConn
+        - ./internal/panel/platform/updates/helper FuzzHelperRequest
+        - ./tools/gen/checkjvm FuzzJVMPlatformCommand
+        # TASK-0231 GA-02 (wired by TASK-0239): the shared strict JSON
+        # checker behind every token walker and strict struct decoder.
+        - ./internal/shared/strictjson FuzzCheck
+        # SPEC-0006 D116, D117 (TASK-0415; wired by TASK-0417): the panel
+        # profile envelope parser.
+        - ./internal/shared/recovery FuzzProfileFile
+      # SPEC-0002 AC-09, AC-22, AC-23, AC-34 (TASK-0016 to TASK-0018) and
+      # SPEC-0003 AC-48 (TASK-0026), same budget per target. Each target is
+      # located by its definition; a target that is missing or defined in
+      # more than one package fails the run.
+      FUZZ_LOCATED:
+        - FuzzTemplateContract
+        - FuzzImportJSON
+        - FuzzImportYAML
+        - FuzzRuleTranslate
+        - FuzzRegexTranslate
+        - FuzzStartupTokenize
+        - FuzzTemplateValidate
+        - FuzzRender
+        - FuzzProperties
+        - FuzzFileParser
+        - FuzzJSONConfig
+        - FuzzYAMLConfig
+        - FuzzManifest
+        - FuzzServerSpecPolicy
+        # SPEC-0003 AC-11, AC-19, AC-33, AC-40, AC-48 (TASK-0022 to
+        # TASK-0024; wired by TASK-0026): archive extraction, the SFTP
+        # request handlers, username pre-filter and packet framing, the
+        # daemon File API and the panel's AuthenticateSftp.
+        - FuzzExtractZip
+        - FuzzExtractTar
+        - FuzzSFTPRequests
+        - FuzzDenylist
+        - FuzzSFTPUsername
+        - FuzzSFTPFraming
+        - FuzzFileAPIRequests
+        - FuzzAuthenticateSftp
+        # SPEC-0015 T-D03 (walk-through G1 daemon gap): the SFTP pre-auth
+        # SSH handshake and auth.
+        - FuzzSFTPHandshake
+        # SPEC-0015 T-D05 (walk-through G1 daemon gap; recorded by
+        # TASK-0046): the fs path resolution and operations layer.
+        - FuzzPathResolution
+        - FuzzOperations
+        # SPEC-0004 AC-24, AC-45 (TASK-0031: FuzzProjid, FuzzJVMInput;
+        # TASK-0032: the other four; wired by TASK-0036).
+        - FuzzProjid
+        - FuzzJVMInput
+        - FuzzDaemonJSON
+        - FuzzCgroupStat
+        - FuzzMountinfo
+        - FuzzCPUTopology
+        # SPEC-0004 D19, AC-24 (TASK-0227): the kernel log's oom-kill records.
+        - FuzzKernelOOMRecord
+        # SPEC-0005 AC-40, D71 (wired by TASK-0046): the subuser grant
+        # check (TASK-0042), the allocation input parser (TASK-0043) and
+        # the purge cursor (TASK-0050).
+        - FuzzSubuserPermissions
+        - FuzzAllocationInput
+        - FuzzPurgeCursor
+        # SPEC-0006 AC-36: recovery files (TASK-0053), restic output
+        # (TASK-0076) and restore streams (TASK-0054). Missing targets fail.
+        - FuzzRecoveryFile
+        - FuzzResticJSON
+        - FuzzExtractStream
+        # SPEC-0007 AC-18 (wired by TASK-0066): the cron parser (TASK-0062),
+        # database identifiers and remotes (TASK-0099; the real-engine
+        # oracle runs in test:dbhost) and the database host dial policy
+        # (TASK-0097, D33).
+        - FuzzCronParse
+        - FuzzDatabaseIdentifiers
+        - FuzzDialPolicy
+        # SPEC-0008 AC-16 (wired by TASK-0075): webhook templates and
+        # their rendering (TASK-0071), the panel's activity batch ingest
+        # (TASK-0068), the daemon's ack handling and SFTP aggregation
+        # (TASK-0073).
+        - FuzzWebhookTemplate
+        - FuzzWebhookRender
+        - FuzzActivityBatch
+        - FuzzActivityAck
+        - FuzzSFTPAggregate
+        # SPEC-0009 AC-12, AC-17 (wired by TASK-0089 once their owners
+        # merged): TOTP input (TASK-0150), API keys (TASK-0084), SSH keys
+        # (TASK-0151), the proof of work (TASK-0152), identity-provider
+        # bodies (TASK-0083) and passkey bodies (TASK-0082). Missing
+        # targets fail.
+        - FuzzTotpInput
+        - FuzzApiKeyParse
+        - FuzzSshKeyParse
+        - FuzzPowProof
+        - FuzzProviderBodies
+        - FuzzPasskeyBodies
+        # SPEC-0012 D46(6): the release verifier's minisign signature,
+        # manifest and channel index parsers (TASK-0112).
+        - FuzzMinisignSignature
+        - FuzzReleaseManifest
+        - FuzzChannelIndex
+        - FuzzVerifySigned
+        # SPEC-0011 D43 (wired by TASK-0110): the transfer stream trailer
+        # (TASK-0104), the pinned transfer peer (TASK-0161) and the stream
+        # section header (TASK-0107). Missing targets fail.
+        - FuzzStreamTrailer
+        - FuzzPinnedPeer
+        - FuzzSectionHeader
+        # SPEC-0014 (wired by TASK-0138): the bounded env-file parser
+        # (TASK-0131), the ini, xml and toml config editors (TASK-0134,
+        # S-07 per D46); the denylist matcher (TASK-0130) is FuzzDenylist
+        # above. Missing targets fail.
+        - FuzzEnvFile
+        - FuzzIniEdit
+        - FuzzXmlEdit
+        - FuzzTomlEdit
+    cmds:
+      - go run ./tools/attackcheck short -jobs {{.ATTACK_JOBS}}
+
+  audit:bots:
+    desc: License and cooldown audit of the benchmark bot lockfile closure (SPEC-0004 D84; needs npm registry access)
+    cmds:
+      # The policy's own unit tests, then the full closure audit of
+      # test/perf/bots/pnpm-lock.yaml against docs/licenses.md, npm's
+      # exact-version metadata and the 14-day cooldown (TASK-0030).
+      - node --test tools/gen/bot-license-policy.test.mjs
+      - node tools/gen/check-bots.mjs
+
+  scope:
+    desc: 'Check changed files against a task file, e.g. task scope TITLE="TASK-0001: ..." BASE=main'
+    requires:
+      vars: [TITLE]
+    vars:
+      BASE: '{{.BASE | default "main"}}'
+    cmds:
+      - git show {{.BASE}}:go.mod > .scope-base-go.mod 2>/dev/null || cp go.mod .scope-base-go.mod
+      - defer: rm -f .scope-base-go.mod
+      - git show {{.BASE}}:tools/gen/toolchain.mod > .scope-base-toolchain.mod 2>/dev/null || cp tools/gen/toolchain.mod .scope-base-toolchain.mod
+      - defer: rm -f .scope-base-toolchain.mod
+      - >-
+        git diff --name-only {{.BASE}}...HEAD | go run ./tools/repocheck scope -title "{{.TITLE}}"
+        -base-gomod .scope-base-go.mod -base-toolchain-mod .scope-base-toolchain.mod
+
+  # SPEC-0012 D5–D7, D31, D32, D46 (TASK-0113; docs/release.md). The
+  # release tool is the separate module tools/release; none of these tasks
+  # pushes an image, a tag or a release (D46(4)).
+  release:build:
+    desc: 'Build a release into dist/ (reproducible binaries, .deb packages, tarballs, panel images, SBOMs, unsigned manifest and index), e.g. task release:build VERSION=1.2.0'
+    requires:
+      vars: [VERSION]
+    vars:
+      ARCHES: '{{.ARCHES | default "amd64,arm64"}}'
+      IMAGES: '{{.IMAGES | default "true"}}'
+    cmds:
+      - for arch in {{.ARCHES | replace "," " "}}; do go run ./tools/binaries fetch -platform "linux/$arch" -dir ".cache/binaries/release/linux_$arch"; done
+      # Task also reads MIN_UPGRADE_FROM from the environment. Leave it unset
+      # for tagged releases so the tool uses packaging/min-upgrade-from.
+      - cd tools/release && go run . build -src ../.. -out ../../dist -version "{{.VERSION}}" -arches "{{.ARCHES}}" -images={{.IMAGES}} -backup-binaries ../../.cache/binaries/release{{if .MIN_UPGRADE_FROM}} -min-upgrade-from "{{.MIN_UPGRADE_FROM}}"{{end}}
+
+  release:image:
+    desc: 'Build the panel image of one architecture from dist/ (release.yml, native runner), e.g. task release:image VERSION=1.2.0 ARCH=arm64'
+    requires:
+      vars: [VERSION, ARCH]
+    cmds:
+      - cd tools/release && go run . image -src ../.. -dir ../../dist -version "{{.VERSION}}" -arch "{{.ARCH}}"
+
+  release:assemble:
+    desc: 'Write the unsigned manifest and channel index of dist/releases/VERSION (release.yml), e.g. task release:assemble VERSION=1.2.0 [PREVIOUS=old-index.json]'
+    requires:
+      vars: [VERSION]
+    cmds:
+      # Task also reads MIN_UPGRADE_FROM from the environment. Leave it unset
+      # for tagged releases so the tool uses packaging/min-upgrade-from.
+      - cd tools/release && go run . assemble -src ../.. -dir ../../dist -version "{{.VERSION}}"{{if .PREVIOUS}} -previous "{{.PREVIOUS}}"{{end}}{{if .MIN_UPGRADE_FROM}} -min-upgrade-from "{{.MIN_UPGRADE_FROM}}"{{end}}
+
+  # release:rebuild and release:sign live in taskfiles/release.yml
+  # (TASK-0337: signing runs no build code of the tag).
+
+  release:verify:
+    desc: 'Verify a signed release layout against the release keys of this source (the publish gate), e.g. task release:verify VERSION=1.2.0 [DIR=dist]'
+    requires:
+      vars: [VERSION]
+    vars:
+      DIR: '{{.DIR | default "dist"}}'
+    cmds:
+      - cd tools/release && go run . verify -src ../.. -dir "{{if isAbs .DIR}}{{.DIR}}{{else}}../../{{.DIR}}{{end}}" -version "{{.VERSION}}"
+
+  build:
+    desc: Build the SPA, embed it into the panel and build halvo and halvod into bin/
+    vars:
+      WEBUI_DIST: internal/panel/webui/dist
+    cmds:
+      # SPEC-0001 § Setup: the panel embeds web/app/dist via go:embed. The copy
+      # is build output only; internal/panel/webui/.gitignore keeps it out of git.
+      - pnpm --dir web/app run build
+      - mkdir -p {{.WEBUI_DIST}}
+      # Remove copies of an earlier build (ignored files only; tracked files stay).
+      - git clean -fdXq -- {{.WEBUI_DIST}}
+      - cp -R web/app/dist/. {{.WEBUI_DIST}}/
+      - go build -trimpath -ldflags "{{.LDFLAGS}}" -o bin/ ./cmd/...

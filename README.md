@@ -1,0 +1,141 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/halvo-icon-on-dark-256.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/brand/halvo-icon-on-light-256.png">
+  <img alt="Halvo fox logo" src="docs/brand/halvo-icon-on-light-256.png" width="112">
+</picture>
+
+# Halvo
+
+**Self-hosted game servers without the weekend of setup.**<br>
+A web panel and a node daemon for Minecraft networks and other Docker-based game servers.<br>
+One command to install, a setup wizard in the browser, signed updates with one click.
+
+[Install](#install) · [Features](#features) · [Docs](docs/README.md) · [Operator guide](docs/operator/README.md) · [Security](SECURITY.md)
+
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+![Status: pre-1.0](https://img.shields.io/badge/status-pre--1.0-orange)
+![Go](https://img.shields.io/badge/backend-Go-00ADD8)
+![React](https://img.shields.io/badge/frontend-React-61DAFB)
+
+</div>
+
+> [!WARNING]
+> Halvo is working towards v1 (feature parity with Pelican 1.0, without plugins). There is no stable release yet. Please do not run it in production.
+
+## Why Halvo
+
+Panels like Pterodactyl and Pelican made game server hosting accessible. Halvo keeps that model, a panel plus a daemon on every node, and changes the parts that hurt in practice:
+
+- **Setup.** One script installs the panel with PostgreSQL. Domain, TLS, the first admin, backups and the first node are steps in a wizard in your browser.
+- **Shared hosts.** Every server runs in its own container. On a fresh node, root inside a container is an unprivileged user on the host, and the kernel enforces disk quotas. Where a limit is only measured, the panel says so.
+- **Updates.** Releases are reproducible and signed offline. Panel and nodes check every download against keys built into the binary, and you can roll an update back.
+- **Backups.** Each server gets an encrypted, deduplicated restic repository, optionally on an append-only target. 24 recovery words open your backups even when the panel and its database are gone.
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**For players and server owners**
+
+- Live console with command history, power controls and a clear crash summary
+- File manager and SFTP with host key fingerprints
+- Backups and restores, with a comparison and a safety backup before you restore
+- Subusers with fine-grained permissions
+- Schedules, databases and an activity log
+- German and English UI, light and dark mode, and a high-contrast theme
+
+</td>
+<td width="50%" valign="top">
+
+**For admins and hosters**
+
+- Paper, Vanilla and Velocity eggs included; import Pterodactyl and Pelican eggs (PTDL and PLCN)
+- Velocity networks with private bridge addresses between servers on a node
+- Nodes with quota modes, resource limits and transfers between nodes
+- Two-factor authentication with TOTP, email codes or passkeys
+- Mail notifications and webhooks
+- `halvo doctor` and `halvod doctor` for diagnostics, error codes with fixes
+
+</td>
+</tr>
+</table>
+
+## Install
+
+On a fresh Ubuntu or Debian server:
+
+```bash
+curl -fsSL https://get.halvo.dev/install.sh | sudo bash
+```
+
+Then open the address the installer prints and follow the setup wizard. Add game server hosts with `node.sh`; the panel shows the exact command for each node.
+
+<details>
+<summary><b>Verify the installer before you run it</b></summary>
+
+<br>
+
+The installer is signed with the Halvo release key (minisign). The public keys are listed in [docs/release/release-keys.md](docs/release/release-keys.md).
+
+```bash
+curl -fsSLO https://get.halvo.dev/install.sh
+curl -fsSLO https://get.halvo.dev/install.sh.minisig
+minisign -Vm install.sh -P '<Halvo release public key>' && sudo bash install.sh
+```
+
+</details>
+
+Docker Compose, TLS options and node setup are covered in the [installation guide](docs/operator/install.md).
+
+## How it fits together
+
+```text
+   Browser ──────────────► halvo  (panel + CLI, PostgreSQL)
+      │                       ▲
+      │ console, files, SFTP  │ outbound connection from each node
+      ▼                       │
+   halvod  (node daemon) ─────┘
+      │
+      ▼
+   Docker containers: one per game server
+```
+
+- **`halvo`** is the panel and the admin CLI. It runs on one host next to PostgreSQL.
+- **`halvod`** runs on every host with game servers. It connects out to the panel, so nodes need no inbound port for the panel. Browsers talk to the node directly for the console, files and SFTP.
+- One machine can run both.
+
+## Documentation
+
+| I want to… | Read |
+|---|---|
+| install and run Halvo | [Operator guide](docs/operator/README.md) |
+| set up a Velocity network | [Velocity networks](docs/operator/velocity-network.md) |
+| understand backups and recovery | [Backups and recovery](docs/operator/backups.md) |
+| harden a production host | [Security hardening](docs/operator/security.md) |
+| look up an error code | [Troubleshooting](docs/operator/troubleshooting.md) |
+| read the design and threat model | [docs/](docs/README.md) |
+
+## Development
+
+You need Go (version in `go.mod`), Node.js (version in `.nvmrc`) with pnpm, [Task](https://taskfile.dev) and Docker.
+
+```bash
+task web:install   # frontend dependencies from the lockfile
+task build         # web app, panel (halvo) and daemon (halvod) into bin/
+task lint          # linters and repository checks
+task test          # unit and integration tests (needs Docker)
+```
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first pull request. The rules for contributors and coding agents are in [AGENTS.md](AGENTS.md).
+
+## Security
+
+Halvo runs code from many tenants on shared hosts, so security reports get priority. Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
+## License
+
+Halvo is free software under the [GNU Affero General Public License v3.0](LICENSE). Contributions are accepted under a Contributor License Agreement (ADR-0015).

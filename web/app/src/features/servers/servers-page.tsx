@@ -1,0 +1,48 @@
+import { Trans, useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
+import { PlusIcon } from "lucide-react";
+import { useMinuteNow } from "@/components/incident-callout";
+import { PageHeader } from "@/components/layout/page-header";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  SinceLastVisitError,
+  SinceLastVisitLine,
+  useAdminLanding,
+  useSinceLastVisit,
+} from "@/features/account/since-last-visit";
+import { ServerList } from "@/features/servers/server-list";
+import { canPerform } from "@/lib/permissions";
+import { useCurrentUser } from "@/lib/session";
+
+export function ServersPage() {
+  const { t } = useLingui();
+  const user = useCurrentUser();
+  // TASK-0455 (SPEC-0015 D37): without admin rights this is the landing page,
+  // so the since-last-visit line takes the description's place here.
+  const visit = useSinceLastVisit(useAdminLanding() === false);
+  const now = useMinuteNow();
+  return (
+    <>
+      <PageHeader
+        title={t`Servers`}
+        description={
+          visit.status === "loading" || visit.status === "ready" ? (
+            <SinceLastVisitLine visit={visit} now={now} />
+          ) : (
+            <Trans>All game servers you have access to.</Trans>
+          )
+        }
+        action={
+          canPerform(user, "admin.servers.create") ? (
+            <Link to="/admin/servers/new" className={buttonVariants()}>
+              <PlusIcon aria-hidden="true" />
+              <Trans>Create server</Trans>
+            </Link>
+          ) : undefined
+        }
+      />
+      {visit.status === "error" && <SinceLastVisitError visit={visit} className="mb-4" />}
+      <ServerList />
+    </>
+  );
+}

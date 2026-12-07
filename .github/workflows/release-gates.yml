@@ -1,0 +1,56 @@
+# Cheap SPEC-0015 D14/D24 gates only. Never tags, signs, publishes or starts
+# release.yml; reproducibility evidence is collected locally under the lock.
+name: release gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-gates-${{ github.ref }}
+  cancel-in-progress: true
+
+# TASK-0325: a job that can run on a self-hosted runner (HALVO_LINUX_RUNNER,
+# HALVO_ROOT_RUNNER) starts with this condition, so a pull request from a fork
+# never runs on the maintainers' machines; its heavy checks run once a
+# maintainer pushes the branch into this repository. `task lint` (tools/release
+# check) refuses a job without it. docs/release/branch-protection.md.
+jobs:
+  release-gates:
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.54.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: task license:audit
+      - run: task vuln
+      - run: task release:sbom
+      - run: task i18n:check
+      - run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - run: task release:gates:test
+      - run: task a11y
+      - name: Upload unsigned source SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-gates-source-sbom
+          path: .task/release-gates/sbom.spdx.json
+          if-no-files-found: error
+          retention-days: 7

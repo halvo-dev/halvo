@@ -1,0 +1,41 @@
+version: 1
+heap:
+  g1:  {reserve_min_mib: 768, reserve_percent: 15}
+  zgc: {reserve_min_mib: 768, reserve_percent: 25}
+  small_limit: {below_mib: 1024, heap_divisor: 4}
+  jvm_min_limit_mib: 1024
+selection:
+  zgc: {min_heap_mib: 16384, min_processors: 4, min_java_major: 21}
+  g1_large: {min_heap_mib: 12288}
+generated:
+  heap: ["-Xms{heap}M", "-Xmx{heap}M"]
+  active_processor_count: "-XX:ActiveProcessorCount={n}"
+  thp: "-XX:+UseTransparentHugePages"
+profiles:
+  - id: g1-aikar
+    gc: g1
+    variants:
+      - java_major: {min: 8, max: 99}
+        flags: [-XX:+UseG1GC, -XX:+ParallelRefProcEnabled, -XX:MaxGCPauseMillis=200, -XX:+UnlockExperimentalVMOptions,
+                -XX:+DisableExplicitGC, -XX:+AlwaysPreTouch, -XX:G1NewSizePercent=30, -XX:G1MaxNewSizePercent=40,
+                -XX:G1HeapRegionSize=8M, -XX:G1ReservePercent=20, -XX:G1HeapWastePercent=5, -XX:G1MixedGCCountTarget=4,
+                -XX:InitiatingHeapOccupancyPercent=15, -XX:G1MixedGCLiveThresholdPercent=90,
+                -XX:G1RSetUpdatingPauseTimePercent=5, -XX:SurvivorRatio=32, -XX:+PerfDisableSharedMem,
+                -XX:MaxTenuringThreshold=1, -Dusing.aikars.flags=https://mcflags.emc.gs, -Daikars.new.flags=true]
+  - id: g1-aikar-large
+    gc: g1
+    variants:
+      - java_major: {min: 8, max: 99}
+        flags: [-XX:+UseG1GC, -XX:+ParallelRefProcEnabled, -XX:MaxGCPauseMillis=200, -XX:+UnlockExperimentalVMOptions,
+                -XX:+DisableExplicitGC, -XX:+AlwaysPreTouch, -XX:G1NewSizePercent=40, -XX:G1MaxNewSizePercent=50,
+                -XX:G1HeapRegionSize=16M, -XX:G1ReservePercent=15, -XX:G1HeapWastePercent=5, -XX:G1MixedGCCountTarget=4,
+                -XX:InitiatingHeapOccupancyPercent=20, -XX:G1MixedGCLiveThresholdPercent=90,
+                -XX:G1RSetUpdatingPauseTimePercent=5, -XX:SurvivorRatio=32, -XX:+PerfDisableSharedMem,
+                -XX:MaxTenuringThreshold=1, -Dusing.aikars.flags=https://mcflags.emc.gs, -Daikars.new.flags=true]
+  - id: zgc
+    gc: zgc
+    variants:
+      - java_major: {min: 21, max: 22}
+        flags: [-XX:+UseZGC, -XX:+ZGenerational, -XX:+AlwaysPreTouch, -XX:+DisableExplicitGC, -XX:+PerfDisableSharedMem]
+      - java_major: {min: 23, max: 99}
+        flags: [-XX:+UseZGC, -XX:+AlwaysPreTouch, -XX:+DisableExplicitGC, -XX:+PerfDisableSharedMem]

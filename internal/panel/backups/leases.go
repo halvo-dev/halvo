@@ -1,0 +1,239 @@
+package backups
+
+import (
+	"context"
+	"math"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/shared/ids"
+)
+
+// ClockAllowance is the D83 allowance before a remote deadline proves expiry.
+const ClockAllowance = 2 * time.Minute
+
+// Lease is the durable admission record for an operation. Epoch changes never
+// imply process termination; a previous epoch's row remains a blocker.
+type Lease struct {
+	ID, RepositoryID, Kind, NodeID, AttemptID string
+	Epoch                                     int64
+	Duration                                  time.Duration
+	CommandExpiresAt                          time.Time
+	// SnapshotIDs guards known-ID forget admission while holding the repository
+	// lock shared with from-backup creation and restore admission.
+	SnapshotIDs []string
+	// YieldToAdmitted marks routine maintenance (measurement, sampling): it
+	// refuses while an admitted backup, restore or download awaits its build,
+	// which would otherwise settle as backup_repository_busy (D113, TASK-0234).
+	YieldToAdmitted bool
+}
+
+// lockIdle follows the repository lock order. Expiry alone is not proof until
+// the confirmed deadline (or delivery expiry plus maximum duration) + allowance.
+func (s *Service) lockIdle(ctx context.Context, tx pgx.Tx, repo string) error {
+	var locked string
+	if err := tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, repo).Scan(&locked); err != nil {
+		return domainError(err)
+	}
+	var active bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.repository_leases WHERE repository_id=$1 AND ended_at IS NULL
+ AND $2 <= coalesce(confirmed_deadline,command_expires_at+make_interval(secs=>max_duration_seconds::double precision))+interval '2 minutes')`, repo, s.Clock.Now()).Scan(&active); err != nil {
+		return err
+	}
+	if active {
+		return busy()
+	}
+	return nil
+}
+
+// AcquireLeaseTx must be called after any node/server locks in the caller's
+// transaction. Shared admissions refuse a pending exclusive operation.
+func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (string, error) {
+	if l.Duration <= 0 || l.Duration > 54*time.Hour || l.Epoch < 0 {
+		return "", validation("/lease")
+	}
+	if l.Kind == "exclusive" || l.Kind == "management" {
+		if err := s.lockIdle(ctx, tx, l.RepositoryID); err != nil {
+			return "", err
+		}
+		if l.YieldToAdmitted {
+			var admitted bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.operation_commands WHERE repository_id=$1 AND state='pending' AND lease_id IS NULL AND expires_at>$2)`, l.RepositoryID, s.Clock.Now()).Scan(&admitted); err != nil {
+				return "", err
+			}
+			if admitted {
+				return "", busy()
+			}
+		}
+		if len(l.SnapshotIDs) != 0 {
+			var referenced bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.backups b WHERE b.repository_id=$1 AND b.snapshot_id=ANY($2::text[]) AND (
+ EXISTS(SELECT 1 FROM backups.restores r JOIN servers.servers s ON s.restore_id=r.id WHERE r.backup_id=b.id AND s.restore_state IS NOT NULL)
+ OR EXISTS(SELECT 1 FROM servers.servers s WHERE s.from_backup_id=b.id AND s.provisioning='pending')))`, l.RepositoryID, l.SnapshotIDs).Scan(&referenced); err != nil {
+				return "", err
+			}
+			if referenced {
+				return "", busy()
+			}
+		}
+	} else {
+		if err := s.checkSharedAdmissionTx(ctx, tx, l.RepositoryID); err != nil {
+			return "", err
+		}
+	}
+	if l.ID == "" {
+		l.ID = ids.New(ids.RepositoryLease)
+	}
+	l.CommandExpiresAt = l.CommandExpiresAt.Truncate(time.Microsecond)
+	_, err := tx.Exec(ctx, `INSERT INTO backups.repository_leases(id,repository_id,kind,node_id,epoch,attempt_id,max_duration_seconds,command_expires_at,state,created_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9)`, l.ID, l.RepositoryID, l.Kind, l.NodeID, l.Epoch, l.AttemptID, int64(l.Duration/time.Second), l.CommandExpiresAt, s.Clock.Now())
+	return l.ID, err
+}
+
+// checkSharedAdmissionTx closes the API admission race without reserving an
+// execution lease before repository initialization or restore-size measurement.
+// The build transaction repeats it when acquiring the execution lease (D113).
+func (s *Service) checkSharedAdmissionTx(ctx context.Context, tx pgx.Tx, repo string) error {
+	var op *string
+	if err := tx.QueryRow(ctx, `SELECT exclusive_op FROM backups.repositories WHERE id=$1 FOR UPDATE`, repo).Scan(&op); err != nil {
+		return domainError(err)
+	}
+	var active bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.repository_leases WHERE repository_id=$1 AND kind IN ('exclusive','management') AND ended_at IS NULL
+ AND $2 <= coalesce(confirmed_deadline,command_expires_at+make_interval(secs=>max_duration_seconds::double precision))+interval '2 minutes')`, repo, s.Clock.Now()).Scan(&active); err != nil {
+		return err
+	}
+	if op != nil && !active {
+		if _, err := tx.Exec(ctx, `UPDATE backups.repositories r SET exclusive_op=NULL WHERE r.id=$1 AND EXISTS(SELECT 1 FROM backups.repository_leases l WHERE l.id=r.exclusive_op AND (l.ended_at IS NOT NULL OR $2>coalesce(l.confirmed_deadline,l.command_expires_at+make_interval(secs=>l.max_duration_seconds::double precision))+interval '2 minutes'))`, repo, s.Clock.Now()); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT exclusive_op FROM backups.repositories WHERE id=$1`, repo).Scan(&op); err != nil {
+			return err
+		}
+	}
+	if op != nil || active {
+		return busy()
+	}
+	return nil
+}
+
+// ApplyLeaseEventTx is called inside the node's epoch-checked transaction.
+// seq is from the independent durable OperationEvent sequence (D96).
+func (s *Service) ApplyLeaseEventTx(ctx context.Context, tx pgx.Tx, node string, epoch, seq int64, e *daemonv1.LeaseEvent) error {
+	if epoch < 0 {
+		return validation("/lease")
+	}
+	if e == nil || seq < 1 || e.GetEpoch() > math.MaxInt64 || e.GetEpoch() != uint64(epoch) || !e.GetAt().IsValid() {
+		return validation("/lease")
+	}
+	var id, repo, kind, state string
+	var duration int64
+	var expiry time.Time
+	var confirmed *time.Time
+	// Implicit management leases are identified by cmd_ attempt. Explicit leases
+	// must match both the supplied ID and attempt, never an arbitrary repository.
+	err := tx.QueryRow(ctx, `SELECT id,repository_id,kind,state,max_duration_seconds,command_expires_at,confirmed_deadline FROM backups.repository_leases
+ WHERE node_id=$1 AND epoch=$2 AND attempt_id=$3 AND repository_id=$4 AND (id=$5 OR kind='management')`, node, epoch, e.GetAttemptId(), e.GetRepositoryId(), e.GetLeaseId()).Scan(&id, &repo, &kind, &state, &duration, &expiry, &confirmed)
+	if db.IsNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var locked string
+	if err := tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, repo).Scan(&locked); err != nil {
+		return err
+	}
+	name := ""
+	switch e.GetKind() {
+	case daemonv1.LeaseEventKind_LEASE_EVENT_KIND_STARTED:
+		name = "started"
+	case daemonv1.LeaseEventKind_LEASE_EVENT_KIND_RENEWED:
+		name = "renewed"
+	case daemonv1.LeaseEventKind_LEASE_EVENT_KIND_ENDED:
+		name = "ended"
+	case daemonv1.LeaseEventKind_LEASE_EVENT_KIND_KILLED_AT_DEADLINE:
+		name = "killed_at_deadline"
+	default:
+		return validation("/lease/kind")
+	}
+	var deadline *time.Time
+	if e.GetDeadline() != nil {
+		if !e.GetDeadline().IsValid() {
+			return validation("/lease/deadline")
+		}
+		// PostgreSQL timestamptz stores microseconds; daemon clocks may report
+		// nanoseconds, including when echoing a pre-upgrade command envelope.
+		d := e.GetDeadline().AsTime().Truncate(time.Microsecond)
+		latest := expiry.Add(time.Duration(duration) * time.Second)
+		if kind == "management" {
+			latest = expiry
+		}
+		if d.After(latest.Truncate(time.Microsecond)) || confirmed != nil && !confirmed.Truncate(time.Microsecond).Equal(d) {
+			return validation("/lease/deadline")
+		}
+		deadline = &d
+	}
+	if name == "started" && deadline == nil {
+		return validation("/lease/deadline")
+	}
+	ended := name == "ended" || name == "killed_at_deadline"
+	if ended && !e.GetProcessEnded() {
+		return validation("/lease/process_ended")
+	}
+	if name == "renewed" && confirmed == nil {
+		return validation("/lease/deadline")
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO backups.repository_lease_events(lease_id,seq,epoch,kind,deadline,at,process_ended) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, id, seq, epoch, name, deadline, e.GetAt().AsTime(), e.GetProcessEnded()); err != nil {
+		return err
+	}
+	if state == "ended" || state == "killed_at_deadline" || state == "fenced" {
+		return nil
+	}
+	_, err = tx.Exec(ctx, `UPDATE backups.repository_leases SET state=$2,confirmed_deadline=coalesce(confirmed_deadline,$3),ended_at=CASE WHEN $4 THEN $5 ELSE ended_at END WHERE id=$1`, id, name, deadline, ended, s.Clock.Now())
+	return err
+}
+
+// FenceAttemptTx accepts only a same-or-later epoch Hello proving this node's
+// attempt has no processes left. Re-enrollment itself never calls this method.
+func (s *Service) FenceAttemptTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, attempt string) error {
+	_, err := tx.Exec(ctx, `UPDATE backups.repository_leases SET state='fenced',ended_at=$4 WHERE node_id=$1 AND epoch<=$2 AND attempt_id=$3 AND ended_at IS NULL`, node, epoch, attempt, s.Clock.Now())
+	return err
+}
+
+// ExclusiveDuration is the hard maximum of a management operation (D63/D103).
+func ExclusiveDuration(op string) time.Duration {
+	switch op {
+	case "forget":
+		return 30 * time.Minute
+	case "prune", "check", "sample":
+		return 6 * time.Hour
+	case "unlock", "stats", "measure", "snapshots":
+		return 5 * time.Minute
+	case "suspicious_delete":
+		return 30 * time.Minute
+	case "delete":
+		return 2 * time.Hour
+	default:
+		return 10 * time.Minute
+	}
+}
+
+// beginRead protects panel-side enumeration/statistics from exclusive jobs.
+// Its deadline is fixed at admission and the Linux child is parent-bound.
+func (s *Service) beginRead(ctx context.Context, r Repository, op string) (string, error) {
+	var lease string
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		var err error
+		lease, err = s.AcquireLeaseTx(ctx, tx, Lease{RepositoryID: r.ID, NodeID: r.NodeID, Epoch: r.Epoch, Kind: "check", AttemptID: ids.New(ids.Command), Duration: ExclusiveDuration(op), CommandExpiresAt: s.Clock.Now()})
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE backups.repository_leases SET state='started',confirmed_deadline=$2 WHERE id=$1`, lease, s.Clock.Now().Add(ExclusiveDuration(op)).Truncate(time.Microsecond))
+		return err
+	})
+	return lease, err
+}

@@ -1,0 +1,9 @@
+# Buf v2 generation template; all plugins run locally from Go tool directives.
+version: v2
+plugins:
+  - local: [go, tool, '-modfile=tools/gen/toolchain.mod', protoc-gen-go]
+    out: gen/.codegen-stage/proto
+    opt: paths=source_relative
+  - local: [go, tool, '-modfile=tools/gen/toolchain.mod', protoc-gen-connect-go]
+    out: gen/.codegen-stage/proto
+    opt: paths=source_relative

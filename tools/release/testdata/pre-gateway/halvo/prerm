@@ -1,0 +1,20 @@
+#!/bin/sh
+# prerm of the halvo package (TASK-0113). An upgrade stops nothing: the root
+# update helper runs `dpkg -i` itself and restarts the panel afterwards.
+set -eu
+
+#@COMMON@
+
+case "${1:-}" in
+remove | deconfigure)
+	# postinst enables the units again when the package comes back.
+	if [ -d /var/lib/halvo ]; then
+		: >/var/lib/halvo/.halvo-reenable
+	fi
+	if halvo_systemd; then
+		systemctl stop halvo-update.path halvo.service || true
+		systemctl disable halvo-update.path halvo-update-recover.service halvo.service >/dev/null 2>&1 || true
+	fi
+	;;
+esac
+exit 0

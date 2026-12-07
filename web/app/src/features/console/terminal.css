@@ -1,0 +1,61 @@
+/*
+ * Static copies of the rules the xterm.js DOM renderer injects as <style>
+ * elements at runtime. The panel's CSP has no 'unsafe-inline' for styles
+ * (AC-14), so those injected elements are blocked; these rules keep the
+ * read-only console legible without them. They match TerminalView's options:
+ * the font size comes from `--halvo-terminal-font-size` (set through the
+ * CSSOM from the clamped account preference) and the font stack from the
+ * `data-console-font` enum value, one fixed rule per option (the stacks of
+ * CONSOLE_FONT_STACKS in applied-preferences.ts; no account text reaches
+ * CSS). The colours and text attributes live in the generated
+ * terminal-colors.css.
+ */
+.halvo-terminal {
+  --halvo-terminal-font:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+.halvo-terminal[data-console-font="jetbrains_mono"] {
+  --halvo-terminal-font:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+.halvo-terminal[data-console-font="fira_code"] {
+  --halvo-terminal-font:
+    "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+.halvo-terminal[data-console-font="source_code_pro"] {
+  --halvo-terminal-font:
+    "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+.halvo-terminal[data-console-font="ibm_plex_mono"] {
+  --halvo-terminal-font:
+    "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+.halvo-terminal .xterm .xterm-rows {
+  color: #d8e2e7;
+  font-family: var(--halvo-terminal-font);
+  font-size: var(--halvo-terminal-font-size, 14px);
+  font-kerning: none;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.halvo-terminal .xterm .xterm-rows span {
+  display: inline-block;
+  height: 100%;
+  vertical-align: top;
+}
+
+.halvo-terminal .xterm .xterm-selection div {
+  position: absolute;
+  background-color: rgb(216 226 231 / 0.3);
+}
+
+.halvo-terminal .xterm .xterm-viewport,
+.halvo-terminal .xterm .xterm-screen {
+  background-color: #070b0e;
+}

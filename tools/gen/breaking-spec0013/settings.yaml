@@ -1,0 +1,426 @@
+{
+  "settings": [
+    {
+      "key": "activity.retention_days",
+      "type": "int",
+      "default": 90,
+      "secret": false,
+      "env": "HALVO_ACTIVITY_RETENTION_DAYS",
+      "min": 30,
+      "max": 3650
+    },
+    {
+      "key": "activity.show_admin_on_servers",
+      "type": "bool",
+      "default": false,
+      "secret": false,
+      "env": "HALVO_ACTIVITY_SHOW_ADMIN_ON_SERVERS"
+    },
+    {
+      "key": "api.rate_limit.application",
+      "type": "int",
+      "default": 600,
+      "secret": false,
+      "env": "HALVO_API_RATE_LIMIT_APPLICATION",
+      "min": 1,
+      "max": 100000
+    },
+    {
+      "key": "api.rate_limit.client",
+      "type": "int",
+      "default": 240,
+      "secret": false,
+      "env": "HALVO_API_RATE_LIMIT_CLIENT",
+      "min": 1,
+      "max": 100000
+    },
+    {
+      "key": "api.rate_limit.session",
+      "type": "int",
+      "default": 600,
+      "secret": false,
+      "env": "HALVO_API_RATE_LIMIT_SESSION",
+      "min": 1,
+      "max": 100000
+    },
+    {
+      "key": "app.debug",
+      "type": "bool",
+      "default": false,
+      "secret": false,
+      "env": "HALVO_APP_DEBUG"
+    },
+    {
+      "key": "app.default_console_font",
+      "type": "enum",
+      "default": "system",
+      "secret": false,
+      "env": "HALVO_APP_DEFAULT_CONSOLE_FONT",
+      "values": [
+        "system",
+        "jetbrains_mono",
+        "fira_code",
+        "source_code_pro",
+        "ibm_plex_mono"
+      ]
+    },
+    {
+      "key": "app.default_locale",
+      "type": "enum",
+      "default": "en",
+      "secret": false,
+      "env": "HALVO_APP_DEFAULT_LOCALE",
+      "values": [
+        "en",
+        "de"
+      ]
+    },
+    {
+      "key": "app.default_navigation",
+      "type": "enum",
+      "default": "sidebar",
+      "secret": false,
+      "env": "HALVO_APP_DEFAULT_NAVIGATION",
+      "values": [
+        "sidebar",
+        "top"
+      ]
+    },
+    {
+      "key": "app.name",
+      "type": "string",
+      "default": "Halvo",
+      "secret": false,
+      "env": "HALVO_APP_NAME",
+      "max_len": 64
+    },
+    {
+      "key": "app.units",
+      "type": "enum",
+      "default": "binary",
+      "secret": false,
+      "env": "HALVO_APP_UNITS",
+      "values": [
+        "binary",
+        "decimal"
+      ]
+    },
+    {
+      "key": "auth.captcha",
+      "type": "enum",
+      "default": "off",
+      "secret": false,
+      "env": "HALVO_AUTH_CAPTCHA",
+      "values": [
+        "off",
+        "pow",
+        "turnstile"
+      ],
+      "root_only": true
+    },
+    {
+      "key": "auth.captcha.pow_difficulty",
+      "type": "int",
+      "default": 18,
+      "secret": false,
+      "env": "HALVO_AUTH_CAPTCHA_POW_DIFFICULTY",
+      "min": 16,
+      "max": 24,
+      "root_only": true
+    },
+    {
+      "key": "auth.mfa_required",
+      "type": "enum",
+      "default": "none",
+      "secret": false,
+      "env": "HALVO_AUTH_MFA_REQUIRED",
+      "values": [
+        "none",
+        "admins",
+        "all"
+      ],
+      "root_only": true
+    },
+    {
+      "key": "auth.password_login",
+      "type": "enum",
+      "default": "enabled",
+      "secret": false,
+      "env": "HALVO_AUTH_PASSWORD_LOGIN",
+      "values": [
+        "enabled",
+        "disabled"
+      ],
+      "root_only": true
+    },
+    {
+      "key": "auth.turnstile.secret_key",
+      "type": "string",
+      "default": "",
+      "secret": true,
+      "env": "HALVO_AUTH_TURNSTILE_SECRET_KEY",
+      "max_len": 256,
+      "root_only": true
+    },
+    {
+      "key": "auth.turnstile.site_key",
+      "type": "string",
+      "default": "",
+      "secret": false,
+      "env": "HALVO_AUTH_TURNSTILE_SITE_KEY",
+      "max_len": 256,
+      "root_only": true
+    },
+    {
+      "key": "backups.throttle_limit",
+      "type": "int",
+      "default": 2,
+      "secret": false,
+      "env": "HALVO_BACKUPS_THROTTLE_LIMIT",
+      "min": 1,
+      "max": 1000
+    },
+    {
+      "key": "backups.throttle_period",
+      "type": "int",
+      "default": 600,
+      "secret": false,
+      "env": "HALVO_BACKUPS_THROTTLE_PERIOD",
+      "min": 0,
+      "max": 86400
+    },
+    {
+      "key": "daemon.connect_timeout",
+      "type": "int",
+      "default": 5,
+      "secret": false,
+      "env": "HALVO_DAEMON_CONNECT_TIMEOUT",
+      "min": 1,
+      "max": 60
+    },
+    {
+      "key": "daemon.request_timeout",
+      "type": "int",
+      "default": 30,
+      "secret": false,
+      "env": "HALVO_DAEMON_REQUEST_TIMEOUT",
+      "min": 1,
+      "max": 600
+    },
+    {
+      "key": "logs.retention_days",
+      "type": "int",
+      "default": 14,
+      "secret": false,
+      "env": "HALVO_LOGS_RETENTION_DAYS",
+      "min": 1,
+      "max": 90
+    },
+    {
+      "key": "mail.allow_private_network",
+      "type": "bool",
+      "default": false,
+      "secret": false,
+      "env": "HALVO_MAIL_ALLOW_PRIVATE_NETWORK",
+      "root_only": true
+    },
+    {
+      "key": "mail.encryption",
+      "type": "enum",
+      "default": "starttls",
+      "secret": false,
+      "env": "HALVO_MAIL_ENCRYPTION",
+      "values": [
+        "none",
+        "starttls",
+        "tls"
+      ],
+      "root_only": true
+    },
+    {
+      "key": "mail.from_address",
+      "type": "string",
+      "default": "",
+      "secret": false,
+      "env": "HALVO_MAIL_FROM_ADDRESS",
+      "max_len": 254,
+      "root_only": true
+    },
+    {
+      "key": "mail.from_name",
+      "type": "string",
+      "default": "Halvo",
+      "secret": false,
+      "env": "HALVO_MAIL_FROM_NAME",
+      "max_len": 191
+    },
+    {
+      "key": "mail.host",
+      "type": "string",
+      "default": "",
+      "secret": false,
+      "env": "HALVO_MAIL_HOST",
+      "max_len": 253,
+      "root_only": true
+    },
+    {
+      "key": "mail.notify.backup_finished",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_BACKUP_FINISHED"
+    },
+    {
+      "key": "mail.notify.install_finished",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_INSTALL_FINISHED"
+    },
+    {
+      "key": "mail.notify.password_changed",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_PASSWORD_CHANGED"
+    },
+    {
+      "key": "mail.notify.reinstall_finished",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_REINSTALL_FINISHED"
+    },
+    {
+      "key": "mail.notify.restore_finished",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_RESTORE_FINISHED"
+    },
+    {
+      "key": "mail.notify.subuser_added",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_SUBUSER_ADDED"
+    },
+    {
+      "key": "mail.notify.subuser_removed",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_SUBUSER_REMOVED"
+    },
+    {
+      "key": "mail.notify.transfer_finished",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_TRANSFER_FINISHED"
+    },
+    {
+      "key": "mail.password",
+      "type": "string",
+      "default": "",
+      "secret": true,
+      "env": "HALVO_MAIL_PASSWORD",
+      "max_len": 512,
+      "root_only": true
+    },
+    {
+      "key": "mail.port",
+      "type": "int",
+      "default": 587,
+      "secret": false,
+      "env": "HALVO_MAIL_PORT",
+      "min": 1,
+      "max": 65535,
+      "root_only": true
+    },
+    {
+      "key": "mail.username",
+      "type": "string",
+      "default": "",
+      "secret": false,
+      "env": "HALVO_MAIL_USERNAME",
+      "max_len": 254,
+      "root_only": true
+    },
+    {
+      "key": "security.edge",
+      "type": "enum",
+      "default": "none",
+      "secret": false,
+      "env": "HALVO_SECURITY_EDGE",
+      "values": [
+        "none",
+        "cloudflare"
+      ],
+      "root_only": true
+    },
+    {
+      "key": "security.trusted_proxies",
+      "type": "string",
+      "default": "",
+      "secret": false,
+      "env": "HALVO_SECURITY_TRUSTED_PROXIES",
+      "max_len": 4096,
+      "format": "cidr_list",
+      "max_items": 64,
+      "root_only": true
+    },
+    {
+      "key": "servers.description_editable",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_SERVERS_DESCRIPTION_EDITABLE"
+    },
+    {
+      "key": "transfers.concurrency",
+      "type": "int",
+      "default": 2,
+      "secret": false,
+      "env": "HALVO_TRANSFERS_CONCURRENCY",
+      "min": 1,
+      "max": 10
+    },
+    {
+      "key": "update.base_url",
+      "type": "string",
+      "default": "https://releases.halvo.invalid",
+      "secret": false,
+      "env": "HALVO_UPDATE_BASE_URL",
+      "max_len": 512,
+      "root_only": true
+    },
+    {
+      "key": "update.channel",
+      "type": "enum",
+      "default": "stable",
+      "secret": false,
+      "env": "HALVO_UPDATE_CHANNEL",
+      "values": [
+        "stable",
+        "beta"
+      ]
+    },
+    {
+      "key": "webhooks.allow_private_network",
+      "type": "bool",
+      "default": false,
+      "secret": false,
+      "env": "HALVO_WEBHOOKS_ALLOW_PRIVATE_NETWORK"
+    },
+    {
+      "key": "webhooks.retention_days",
+      "type": "int",
+      "default": 30,
+      "secret": false,
+      "env": "HALVO_WEBHOOKS_RETENTION_DAYS",
+      "min": 1,
+      "max": 365
+    }
+  ]
+}

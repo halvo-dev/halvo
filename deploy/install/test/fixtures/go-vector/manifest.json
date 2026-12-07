@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "product": "halvo",
+  "version": "1.2.3",
+  "channel": "stable",
+  "released_at": "2026-11-01T12:00:00Z",
+  "min_upgrade_from": "0.1.0",
+  "contract_version": "v1.9",
+  "changelog": "Fixes.\n",
+  "artifacts": [
+    {
+      "name": "halvo_1.2.3_amd64.deb",
+      "kind": "deb",
+      "os": "linux",
+      "arch": "amd64",
+      "distro": "noble",
+      "url": "v1.2.3/halvo_1.2.3_amd64.deb",
+      "size": 16,
+      "sha256": "b92ea39694ec23e6c61bd75144feb311ae31c13606f75e958485ab56fc496ceb"
+    }
+  ]
+}

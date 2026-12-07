@@ -1,0 +1,104 @@
+[
+  {
+    "name": "free-form-properties",
+    "mutation": {
+      "property_type": "object"
+    }
+  },
+  {
+    "name": "unknown-subject",
+    "mutation": {
+      "subject": "credential"
+    }
+  },
+  {
+    "name": "duplicate-name",
+    "mutation": {
+      "duplicate": true
+    }
+  },
+  {
+    "name": "halvo-other",
+    "mutation": {
+      "name": "halvo:other"
+    }
+  },
+  {
+    "name": "halvo-missing-test-only",
+    "mutation": {
+      "name": "halvo:webhook.test"
+    }
+  },
+  {
+    "name": "test-only-elsewhere",
+    "mutation": {
+      "test_only": true
+    }
+  },
+  {
+    "name": "too-many-properties",
+    "mutation": {
+      "property_count": 17
+    }
+  },
+  {
+    "name": "halvo-subscribable",
+    "mutation": {
+      "name": "halvo:webhook.test",
+      "test_only": true,
+      "webhook": true
+    }
+  },
+  {
+    "name": "halvo-mail",
+    "mutation": {
+      "name": "halvo:webhook.test",
+      "test_only": true,
+      "mail": "test"
+    }
+  },
+  {
+    "name": "secret-type",
+    "mutation": {
+      "property_type": "secret"
+    }
+  },
+  {
+    "name": "oversized-string",
+    "mutation": {
+      "max_len": 513
+    }
+  },
+  {
+    "name": "missing-emitter",
+    "mutation": {
+      "emitted_by": ""
+    }
+  },
+  {
+    "name": "invalid-emitter",
+    "mutation": {
+      "emitted_by": "panel/../auth"
+    }
+  },
+  {
+    "name": "token-mail-on-event",
+    "mutation": {
+      "mail": "password_reset"
+    }
+  },
+  {
+    "name": "nul-in-enum-value",
+    "mutation": {
+      "properties": {
+        "value": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "a\u0000"
+          ]
+        }
+      }
+    }
+  }
+]

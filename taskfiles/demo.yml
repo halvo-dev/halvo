@@ -1,0 +1,30 @@
+version: "3"
+
+tasks:
+  demo:up:
+    desc: Start the persistent, loopback-only OrbStack demo (not CI)
+    cmds:
+      - node deploy/demo/demo.ts up
+
+  demo:down:
+    desc: Stop only this demo; keep PostgreSQL and server data
+    cmds:
+      - node deploy/demo/demo.ts down
+
+  demo:reset:
+    desc: Delete only this demo's data (confirmation, or FORCE=1)
+    env:
+      HALVO_DEMO_FORCE: '{{.FORCE | default "0"}}'
+    cmds:
+      - node deploy/demo/demo.ts reset
+
+  demo:code:
+    desc: Run halvo setup code in the demo (terminal output only)
+    cmds:
+      - node deploy/demo/demo.ts code
+
+  demo:build:
+    desc: Build local demo artifacts (called only when starting a stopped demo)
+    cmds:
+      - task: build
+      - node deploy/demo/demo.ts build

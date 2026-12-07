@@ -1,0 +1,426 @@
+// Read-only views of a definition and of an import's issue report (AC-36, T-L04,
+// T-B07). Everything from an egg is rendered as text: React escapes it, nothing
+// is interpreted as HTML or Markdown.
+import { Trans, useLingui } from "@lingui/react/macro";
+import { CircleAlertIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
+import { type ReactNode, type Ref, useId } from "react";
+import { Fact, Facts } from "@/components/facts";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { EggDefinition, EggImportIssue, EggVariable, EggVariableRules } from "@/lib/api";
+import { headingFocusClass } from "@/lib/focus";
+import { occurrenceKeys } from "@/lib/occurrence-keys";
+import { cn } from "@/lib/utils";
+
+// Moved to @/components/facts and @/lib/occurrence-keys; re-exported for existing importers.
+export { Fact, Facts, occurrenceKeys };
+
+export function PreviewSection({
+  title,
+  children,
+  className,
+  headingRef,
+}: {
+  title: string;
+  children: ReactNode;
+  className?: string;
+  /** Makes the heading a programmatic focus target (tabIndex -1), e.g. after a panel closes. */
+  headingRef?: Ref<HTMLHeadingElement>;
+}) {
+  const id = useId();
+  return (
+    <Card role="region" aria-labelledby={id} className={className}>
+      <CardHeader>
+        <CardTitle>
+          <h2
+            id={id}
+            ref={headingRef}
+            tabIndex={headingRef !== undefined ? -1 : undefined}
+            className={cn("text-lg font-semibold", headingRef !== undefined && headingFocusClass)}
+          >
+            {title}
+          </h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">{children}</CardContent>
+    </Card>
+  );
+}
+
+/** Each argv element as its own chip, so element boundaries are visible (D34). */
+export function Argv({ argv }: { argv: readonly string[] }) {
+  const { t } = useLingui();
+  const keys = occurrenceKeys(argv);
+  return (
+    <ol translate="no" className="flex flex-wrap gap-1.5" aria-label={t`Arguments`}>
+      {argv.map((arg, index) => (
+        <li key={keys[index]} className="max-w-full">
+          <code className="inline-block max-w-full rounded-md border bg-muted px-1.5 py-0.5 font-mono text-xs break-all">
+            {arg === "" ? <em className="font-sans not-italic opacity-70">{t`(empty)`}</em> : arg}
+          </code>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * Read-only monospace text (install script, log tail). A read-only textarea is
+ * focusable and scrollable with the keyboard and only ever holds text.
+ */
+export function CodeBlock({
+  label,
+  value,
+  rows = 12,
+}: {
+  label: string;
+  value: string;
+  rows?: number;
+}) {
+  const id = useId();
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        readOnly
+        value={value}
+        rows={rows}
+        spellCheck={false}
+        wrap="off"
+        className="w-full min-w-0 resize-y rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-relaxed outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      />
+    </div>
+  );
+}
+
+export function useAccessLabel() {
+  const { t } = useLingui();
+  return (access: EggVariable["user_access"]): string =>
+    access === "write" ? t`Owner can change` : access === "read" ? t`Owner can see` : t`Hidden`;
+}
+
+/** One line describing a variable's rules, e.g. "Whole number, 1 to 500, optional". */
+export function useRulesSummary() {
+  const { t, i18n } = useLingui();
+  const n = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
+  return (rules: EggVariableRules): string => {
+    const parts: string[] = [];
+    switch (rules.type) {
+      case "string": {
+        parts.push(t`Text`);
+        if (rules.min_length !== null || rules.max_length !== null) {
+          const min = n(rules.min_length ?? 0);
+          parts.push(
+            rules.max_length !== null
+              ? t`${min} to ${n(rules.max_length)} characters`
+              : t`at least ${min} characters`,
+          );
+        }
+        if (rules.patterns.length > 0) parts.push(t`pattern ${rules.patterns.join(" · ")}`);
+        break;
+      }
+      case "integer": {
+        parts.push(t`Whole number`);
+        if (rules.minimum !== null && rules.maximum !== null) {
+          parts.push(t`${n(rules.minimum)} to ${n(rules.maximum)}`);
+        } else if (rules.minimum !== null) {
+          parts.push(t`at least ${n(rules.minimum)}`);
+        } else if (rules.maximum !== null) {
+          parts.push(t`at most ${n(rules.maximum)}`);
+        }
+        break;
+      }
+      case "boolean":
+        parts.push(t`Switch: ${rules.true_value ?? ""} or ${rules.false_value ?? ""}`);
+        break;
+      case "enum":
+        parts.push(t`One of: ${rules.values.map((v) => (v === "" ? '""' : v)).join(", ")}`);
+        break;
+    }
+    parts.push(rules.required ? t`required` : t`optional`);
+    return parts.join(", ");
+  };
+}
+
+export function VariableFacts({ variable }: { variable: EggVariable }) {
+  const { t } = useLingui();
+  const accessLabel = useAccessLabel();
+  const rulesSummary = useRulesSummary();
+  return (
+    <Facts>
+      <Fact label={t`Environment name`}>
+        <code className="font-mono text-xs break-all">{variable.env_name}</code>
+      </Fact>
+      {variable.description !== "" && <Fact label={t`Description`}>{variable.description}</Fact>}
+      <Fact label={t`Default`}>
+        {variable.default === "" ? (
+          <span className="text-muted-foreground">{t`(empty)`}</span>
+        ) : (
+          <code className="font-mono text-xs break-all">{variable.default}</code>
+        )}
+      </Fact>
+      <Fact label={t`Access`}>{accessLabel(variable.user_access)}</Fact>
+      <Fact label={t`Rules`}>{rulesSummary(variable.rules)}</Fact>
+    </Facts>
+  );
+}
+
+/** The whole definition, read-only: what an import would save (T-L04). */
+export function EggDefinitionView({ definition }: { definition: EggDefinition }) {
+  const { t } = useLingui();
+  const stop = definition.stop;
+  return (
+    <div className="flex flex-col gap-6">
+      <PreviewSection title={t`General`}>
+        <Facts>
+          <Fact label={t`Name`}>{definition.name}</Fact>
+          <Fact label={t`Author`}>{definition.author === "" ? "–" : definition.author}</Fact>
+          <Fact label={t`Description`}>
+            <span className="whitespace-pre-line">
+              {definition.description === "" ? "–" : definition.description}
+            </span>
+          </Fact>
+          <Fact label={t`Tags`}>
+            {definition.tags.length > 0 ? definition.tags.join(", ") : "–"}
+          </Fact>
+          <Fact label={t`Features`}>
+            {definition.features.length > 0 ? definition.features.join(", ") : "–"}
+          </Fact>
+        </Facts>
+      </PreviewSection>
+
+      <PreviewSection title={t`Images`}>
+        <ul className="flex flex-col gap-2">
+          {definition.images.map((image, index) => (
+            <li key={`${image.label}-${image.ref}`} className="flex flex-col gap-0.5 text-sm">
+              <span className="font-medium break-words">
+                {image.label}
+                {index === 0 && (
+                  <span className="ms-2 text-xs font-normal text-muted-foreground">
+                    <Trans>(default)</Trans>
+                  </span>
+                )}
+              </span>
+              <code className="font-mono text-xs break-all">{image.ref}</code>
+            </li>
+          ))}
+        </ul>
+      </PreviewSection>
+
+      <PreviewSection title={t`Startup`}>
+        <Facts>
+          <Fact label={t`Default port`}>{definition.default_port}</Fact>
+          <Fact label={t`Startup timeout`}>{t`${definition.startup_timeout_seconds} s`}</Fact>
+        </Facts>
+        <ul className="flex flex-col gap-3">
+          {definition.startup.map((command) => (
+            <li key={command.label} className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium break-words">{command.label}</span>
+              <Argv argv={command.argv} />
+            </li>
+          ))}
+        </ul>
+      </PreviewSection>
+
+      <PreviewSection title={t`Stop and start detection`}>
+        <Facts>
+          <Fact label={t`Stop`}>
+            {stop.kind === "signal" ? (
+              t`Signal ${stop.signal ?? ""}`
+            ) : (
+              <>
+                {t`Console command`}{" "}
+                <code className="font-mono text-xs break-all">{stop.command}</code>
+              </>
+            )}
+          </Fact>
+          <Fact label={t`Stop timeout`}>{t`${definition.stop_timeout_seconds} s`}</Fact>
+          <Fact label={t`Started texts`}>
+            <TextList values={definition.started.substrings} />
+          </Fact>
+          <Fact label={t`Started expressions`}>
+            <TextList values={definition.started.regexes} />
+          </Fact>
+          <Fact label={t`Colour codes`}>
+            {definition.started.strip_ansi ? t`Removed before matching` : t`Kept`}
+          </Fact>
+        </Facts>
+      </PreviewSection>
+
+      <PreviewSection title={t`Install`}>
+        {definition.install === null ? (
+          <p className="text-sm text-muted-foreground">
+            <Trans>This egg has no install script.</Trans>
+          </p>
+        ) : (
+          <>
+            <Facts>
+              <Fact label={t`Installer image`}>
+                <code className="font-mono text-xs break-all">{definition.install.image}</code>
+              </Fact>
+              <Fact label={t`Shell`}>{definition.install.shell}</Fact>
+              <Fact label={t`Timeout`}>{t`${definition.install.timeout_seconds} s`}</Fact>
+            </Facts>
+            <CodeBlock label={t`Install script`} value={definition.install.script} />
+          </>
+        )}
+      </PreviewSection>
+
+      <PreviewSection title={t`Variables`}>
+        {definition.variables.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            <Trans>This egg has no variables.</Trans>
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y">
+            {definition.variables.map((variable) => (
+              <li key={variable.env_name} className="flex flex-col gap-2 py-3 first:pt-0">
+                <span className="font-medium break-words">{variable.name}</span>
+                <VariableFacts variable={variable} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </PreviewSection>
+
+      <PreviewSection title={t`Config files`}>
+        {definition.config_files.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            <Trans>No config files are patched.</Trans>
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-4">
+            {definition.config_files.map((file) => (
+              <li key={file.path} className="flex flex-col gap-2">
+                <span className="text-sm">
+                  <code className="font-mono text-xs break-all">{file.path}</code>{" "}
+                  <span className="text-muted-foreground">
+                    ({file.parser}
+                    {file.create ? `, ${t`created if missing`}` : ""})
+                  </span>
+                </span>
+                <ul className="flex flex-col gap-1 ps-4 text-sm">
+                  {file.edits.map((edit, index) => (
+                    <li
+                      key={occurrenceKeys(file.edits.map((e) => JSON.stringify(e)))[index]}
+                      className="break-words"
+                    >
+                      <code className="font-mono text-xs break-all">{edit.key}</code> ={" "}
+                      <code className="font-mono text-xs break-all">{edit.value}</code>{" "}
+                      <span className="text-muted-foreground">({edit.type})</span>
+                      {edit.when_current_equals !== null && (
+                        <span className="text-muted-foreground">
+                          {" "}
+                          {t`only when the current value is`}{" "}
+                          <code className="font-mono text-xs break-all">
+                            {edit.when_current_equals}
+                          </code>
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        )}
+      </PreviewSection>
+
+      {definition.file_denylist.length > 0 && (
+        <PreviewSection title={t`Protected files`}>
+          <TextList values={definition.file_denylist} />
+        </PreviewSection>
+      )}
+    </div>
+  );
+}
+
+function TextList({ values }: { values: readonly string[] }) {
+  if (values.length === 0) return <>–</>;
+  const keys = occurrenceKeys(values);
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {values.map((value, index) => (
+        <li key={keys[index]}>
+          <code className="font-mono text-xs break-all">{value}</code>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const SEVERITIES = ["error", "warning", "info"] as const;
+
+/** Every issue of an import, grouped by severity, with its pointers (AC-36). */
+export function IssueReport({
+  issues,
+  truncated,
+}: {
+  issues: readonly EggImportIssue[];
+  truncated: boolean;
+}) {
+  const { t } = useLingui();
+  const heading = {
+    error: (count: number) => t`Errors (${count})`,
+    warning: (count: number) => t`Warnings (${count})`,
+    info: (count: number) => t`Notes (${count})`,
+  };
+  const icon = {
+    error: <CircleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-destructive" />,
+    warning: <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-warning" />,
+    info: <InfoIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />,
+  };
+  if (issues.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        <Trans>The import found no issues.</Trans>
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      {SEVERITIES.map((severity) => {
+        const group = issues.filter((issue) => issue.severity === severity);
+        if (group.length === 0) return null;
+        const keys = occurrenceKeys(group.map((issue) => JSON.stringify(issue)));
+        return (
+          <section key={severity} className="flex flex-col gap-2" data-severity={severity}>
+            <h3 className="flex items-center gap-2 text-base font-semibold">
+              {icon[severity]}
+              {heading[severity](group.length)}
+            </h3>
+            <ul className="flex flex-col divide-y rounded-lg border">
+              {group.map((issue, index) => (
+                <li key={keys[index]} className="flex flex-col gap-1 p-3 text-sm">
+                  <code className="font-mono text-xs font-medium">{issue.code}</code>
+                  <p className="break-words">{issue.detail}</p>
+                  <dl className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+                    {issue.source_pointer !== null && (
+                      <div className="flex min-w-0 gap-1">
+                        <dt>{t`Source`}</dt>
+                        <dd className="min-w-0 font-mono break-all">{issue.source_pointer}</dd>
+                      </div>
+                    )}
+                    {issue.target_pointer !== null && (
+                      <div className="flex min-w-0 gap-1">
+                        <dt>{t`Target`}</dt>
+                        <dd className="min-w-0 font-mono break-all">{issue.target_pointer}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+      {truncated && (
+        <p className="text-sm text-muted-foreground">
+          <Trans>The report was cut off after 500 issues.</Trans>
+        </p>
+      )}
+    </div>
+  );
+}

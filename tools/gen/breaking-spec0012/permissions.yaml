@@ -1,0 +1,678 @@
+# YAML permission catalog: identity, scope, localized descriptions and grant targets.
+permissions:
+  - key: server.console.read
+    group: console
+    action: read
+    scope: server
+    description_en: Read the server console.
+    description_de: Serverkonsole lesen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.power.start
+    group: power
+    action: start
+    scope: server
+    description_en: Start the server.
+    description_de: Server starten.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.power.stop
+    group: power
+    action: stop
+    scope: server
+    description_en: Stop the server.
+    description_de: Server stoppen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: admin.nodes.manage
+    group: nodes
+    action: manage
+    scope: admin
+    description_en: Manage daemon nodes.
+    description_de: Daemon-Knoten verwalten.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.nodes.read]
+    node_scoped: true
+  # SPEC-0001 (M1) additions.
+  - key: server.details.read
+    group: details
+    action: read
+    scope: server
+    description_en: See the server and its state.
+    description_de: Server und Status ansehen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.console.command
+    group: console
+    action: command
+    scope: server
+    description_en: Send console commands.
+    description_de: Konsolenbefehle senden.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: admin.servers.create
+    group: servers
+    action: create
+    scope: admin
+    description_en: Create servers on any node.
+    description_de: Server auf beliebigen Knoten anlegen.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.servers.read]
+    node_scoped: true
+  # SPEC-0002 (eggs) additions: separate read and manage keys (D25);
+  # since SPEC-0010 D3, D30 manage implies read.
+  - key: admin.eggs.read
+    group: eggs
+    action: read
+    scope: admin
+    description_en: See eggs and their definitions.
+    description_de: Eggs und ihre Definitionen ansehen.
+    grantable_to: [admin_role, api_key]
+  - key: admin.eggs.manage
+    group: eggs
+    action: manage
+    scope: admin
+    description_en: Create, import, change and delete eggs.
+    description_de: Eggs anlegen, importieren, ändern und löschen.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.eggs.read]
+  - key: admin.servers.read
+    group: servers
+    action: read
+    scope: admin
+    description_en: See any server with its variables and install log.
+    description_de: Beliebige Server mit Variablen und Installationsprotokoll ansehen.
+    grantable_to: [admin_role, api_key]
+    node_scoped: true
+  - key: admin.servers.reinstall
+    group: servers
+    action: reinstall
+    scope: admin
+    description_en: Reinstall any server.
+    description_de: Beliebige Server neu installieren.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.servers.read]
+    node_scoped: true
+  # SPEC-0003 (M3 files and SFTP) additions.
+  - key: server.files.read
+    group: files
+    action: read
+    scope: server
+    description_en: List folders and see file details.
+    description_de: Ordner auflisten und Dateidetails ansehen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.files.read_content
+    group: files
+    action: read_content
+    scope: server
+    description_en: Read and download file contents.
+    description_de: Dateiinhalte lesen und herunterladen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.files.create
+    group: files
+    action: create
+    scope: server
+    description_en: Create files and folders and upload files.
+    description_de: Dateien und Ordner anlegen und Dateien hochladen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.files.update
+    group: files
+    action: update
+    scope: server
+    description_en: Change file contents, move, rename and change permissions.
+    description_de: Dateiinhalte ändern, verschieben, umbenennen und Rechte ändern.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.files.delete
+    group: files
+    action: delete
+    scope: server
+    description_en: Delete files and folders.
+    description_de: Dateien und Ordner löschen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.files.archive
+    group: files
+    action: archive
+    scope: server
+    description_en: Create and extract archives.
+    description_de: Archive erstellen und entpacken.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.files.sftp
+    group: files
+    action: sftp
+    scope: server
+    description_en: Connect with SFTP.
+    description_de: Per SFTP verbinden.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: admin.servers.resources
+    group: servers
+    action: resources
+    scope: admin
+    description_en: Change limits, CPU mode, dedicated cores and JVM settings of any server.
+    description_de: Limits, CPU-Modus, dedizierte Kerne und JVM-Einstellungen beliebiger Server ändern.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.servers.read]
+    node_scoped: true
+  - key: admin.servers.unlimited
+    group: servers
+    action: unlimited
+    scope: admin
+    description_en: Give any server unlimited disk or CPU.
+    description_de: Beliebigen Servern unbegrenzten Speicher oder unbegrenzte CPU geben.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.servers.read]
+    node_scoped: true
+  # SPEC-0005 (M3 core operations) additions (D14). admin.* keys are never
+  # grantable to subusers (S-01; tools/gen rejects it).
+  - key: server.power.restart
+    group: power
+    action: restart
+    scope: server
+    description_en: Restart the server.
+    description_de: Server neu starten.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.allocations.read
+    group: allocations
+    action: read
+    scope: server
+    description_en: See all allocations of the server.
+    description_de: Alle Allocations des Servers ansehen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.allocations.create
+    group: allocations
+    action: create
+    scope: server
+    description_en: "Add allocations from the node's automatic range."
+    description_de: Allocations aus dem automatischen Bereich des Knotens hinzufügen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.allocations.update
+    group: allocations
+    action: update
+    scope: server
+    description_en: Change allocation notes and the primary allocation.
+    description_de: Notizen und primäre Allocation ändern.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.allocations.delete
+    group: allocations
+    action: delete
+    scope: server
+    description_en: Remove allocations from the server.
+    description_de: Allocations vom Server entfernen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.subusers.read
+    group: subusers
+    action: read
+    scope: server
+    description_en: "See the server's subusers and their permissions."
+    description_de: Unterbenutzer des Servers und ihre Rechte ansehen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.subusers.create
+    group: subusers
+    action: create
+    scope: server
+    description_en: Add subusers.
+    description_de: Unterbenutzer hinzufügen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.subusers.update
+    group: subusers
+    action: update
+    scope: server
+    description_en: Change subuser permissions.
+    description_de: Rechte von Unterbenutzern ändern.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.subusers.delete
+    group: subusers
+    action: delete
+    scope: server
+    description_en: Remove subusers.
+    description_de: Unterbenutzer entfernen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.startup.read
+    group: startup
+    action: read
+    scope: server
+    description_en: See the startup settings and variables.
+    description_de: Starteinstellungen und Variablen ansehen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.startup.update
+    group: startup
+    action: update
+    scope: server
+    description_en: Change editable startup variables.
+    description_de: Änderbare Startvariablen ändern.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.startup.image
+    group: startup
+    action: image
+    scope: server
+    description_en: "Switch the Docker image among the egg's images."
+    description_de: Docker-Image zwischen den Images des Eggs wechseln.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.settings.rename
+    group: settings
+    action: rename
+    scope: server
+    description_en: "Change the server's name and description."
+    description_de: Name und Beschreibung des Servers ändern.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.settings.reinstall
+    group: settings
+    action: reinstall
+    scope: server
+    description_en: Reinstall the server.
+    description_de: Server neu installieren.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: admin.servers.details
+    group: servers
+    action: details
+    scope: admin
+    description_en: Change name, description, external ID and owner of any server.
+    description_de: Name, Beschreibung, externe ID und Besitzer beliebiger Server ändern.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.servers.read]
+    node_scoped: true
+  - key: admin.servers.allocations
+    group: servers
+    action: allocations
+    scope: admin
+    description_en: Change allocations and network settings of any server.
+    description_de: Allocations und Netzwerkeinstellungen beliebiger Server ändern.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.servers.read]
+    node_scoped: true
+  - key: admin.servers.startup
+    group: servers
+    action: startup
+    scope: admin
+    description_en: Change egg, image, startup command and variables of any server.
+    description_de: Egg, Image, Startbefehl und Variablen beliebiger Server ändern.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.servers.read]
+    node_scoped: true
+  - key: admin.servers.suspend
+    group: servers
+    action: suspend
+    scope: admin
+    description_en: Suspend and unsuspend any server.
+    description_de: Beliebige Server sperren und entsperren.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.servers.read]
+    node_scoped: true
+  - key: admin.servers.delete
+    group: servers
+    action: delete
+    scope: admin
+    description_en: Delete any server.
+    description_de: Beliebige Server löschen.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.servers.read]
+    node_scoped: true
+  - key: admin.users.read
+    group: users
+    action: read
+    scope: admin
+    description_en: See the user directory.
+    description_de: Benutzerverzeichnis ansehen.
+    grantable_to: [admin_role, api_key]
+
+  - key: "server.backups.read"
+    group: "backups"
+    action: "read"
+    scope: "server"
+    description_en: "See backups."
+    description_de: "Backups ansehen."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+
+  - key: "server.backups.create"
+    group: "backups"
+    action: "create"
+    scope: "server"
+    description_en: "Create backups."
+    description_de: "Backups erstellen."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+
+  - key: "server.backups.delete"
+    group: "backups"
+    action: "delete"
+    scope: "server"
+    description_en: "Delete, rename, lock and unlock backups."
+    description_de: "Backups löschen, umbenennen, sperren und entsperren."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+
+  - key: "server.backups.download"
+    group: "backups"
+    action: "download"
+    scope: "server"
+    description_en: "Download backups (all files of the server)."
+    description_de: "Backups herunterladen (alle Dateien des Servers)."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+
+  - key: "server.backups.restore"
+    group: "backups"
+    action: "restore"
+    scope: "server"
+    description_en: "Restore backups (can replace all files)."
+    description_de: "Backups wiederherstellen (kann alle Dateien ersetzen)."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+
+  - key: "admin.backups.read"
+    group: "backups"
+    action: "read"
+    scope: "admin"
+    description_en: "See every backup, suspicious snapshots and the recovery status."
+    description_de: "Alle Backups, verdächtige Snapshots und den Recovery-Status ansehen."
+    grantable_to: ["admin_role", "api_key"]
+    node_scoped: true
+
+  - key: "admin.backups.manage"
+    group: "backups"
+    action: "manage"
+    scope: "admin"
+    description_en: "Manage every backup, including those of deleted servers."
+    description_de: "Alle Backups verwalten, auch die gelöschter Server."
+    grantable_to: ["admin_role", "api_key"]
+    implies: [admin.backups.read]
+    node_scoped: true
+
+  - key: "admin.backup_targets.manage"
+    group: "backup_targets"
+    action: "manage"
+    scope: "admin"
+    description_en: "Manage backup targets and gateway credentials."
+    description_de: "Backup-Ziele und Gateway-Zugänge verwalten."
+    grantable_to: ["admin_role", "api_key"]
+    implies: [admin.backup_targets.read]
+
+  # SPEC-0007.
+  -
+    key: "server.schedules.read"
+    group: "schedules"
+    action: "read"
+    scope: "server"
+    description_en: "See schedules and run history."
+    description_de: "Zeitpläne und Ausführungsverlauf ansehen."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+  -
+    key: "server.schedules.create"
+    group: "schedules"
+    action: "create"
+    scope: "server"
+    description_en: "Create schedules."
+    description_de: "Zeitpläne erstellen."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+  -
+    key: "server.schedules.update"
+    group: "schedules"
+    action: "update"
+    scope: "server"
+    description_en: "Change schedules and tasks and execute schedules."
+    description_de: "Zeitpläne und Aufgaben ändern und Zeitpläne ausführen."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+  -
+    key: "server.schedules.delete"
+    group: "schedules"
+    action: "delete"
+    scope: "server"
+    description_en: "Delete schedules."
+    description_de: "Zeitpläne löschen."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+  -
+    key: "server.databases.read"
+    group: "databases"
+    action: "read"
+    scope: "server"
+    description_en: "See databases and operation progress."
+    description_de: "Datenbanken und Vorgangsfortschritt ansehen."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+  -
+    key: "server.databases.create"
+    group: "databases"
+    action: "create"
+    scope: "server"
+    description_en: "Create databases."
+    description_de: "Datenbanken erstellen."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+  -
+    key: "server.databases.update"
+    group: "databases"
+    action: "update"
+    scope: "server"
+    description_en: "Rotate database passwords."
+    description_de: "Datenbankpasswörter rotieren."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+  -
+    key: "server.databases.delete"
+    group: "databases"
+    action: "delete"
+    scope: "server"
+    description_en: "Delete databases."
+    description_de: "Datenbanken löschen."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+  -
+    key: "server.databases.view_password"
+    group: "databases"
+    action: "view_password"
+    scope: "server"
+    description_en: "See database passwords."
+    description_de: "Datenbankpasswörter ansehen."
+    grantable_to: ["subuser", "admin_role", "api_key"]
+  -
+    key: "admin.database_hosts.manage"
+    group: "database_hosts"
+    action: "manage"
+    scope: "admin"
+    description_en: "Manage database hosts and orphaned databases."
+    description_de: "Datenbank-Hosts und verwaiste Datenbanken verwalten."
+    grantable_to: ["admin_role", "api_key"]
+    implies: [admin.database_hosts.read]
+  -
+    key: "admin.servers.databases"
+    group: "servers"
+    action: "databases"
+    scope: "admin"
+    description_en: "Manage databases of any server."
+    description_de: "Datenbanken beliebiger Server verwalten."
+    grantable_to: ["admin_role", "api_key"]
+    implies: [admin.servers.read]
+    node_scoped: true
+  - key: server.activity.read
+    group: activity
+    action: read
+    scope: server
+    description_en: Read server activity.
+    description_de: Serveraktivität lesen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.webhooks.read
+    group: webhooks
+    action: read
+    scope: server
+    description_en: Read server webhooks.
+    description_de: Server-Webhooks lesen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.webhooks.manage
+    group: webhooks
+    action: manage
+    scope: server
+    description_en: Manage server webhooks.
+    description_de: Server-Webhooks verwalten.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: admin.audit.read
+    group: audit
+    action: read
+    scope: admin
+    description_en: Read the audit log.
+    description_de: Auditprotokoll lesen.
+    grantable_to: [admin_role, api_key]
+  - key: admin.activity.ips
+    group: activity
+    action: ips
+    scope: admin
+    description_en: See activity IP addresses.
+    description_de: IP-Adressen im Aktivitätsprotokoll ansehen.
+    grantable_to: [admin_role, api_key]
+  - key: admin.settings.manage
+    group: settings
+    action: manage
+    scope: admin
+    description_en: Manage instance settings.
+    description_de: Instanzeinstellungen verwalten.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.settings.read]
+  - key: admin.webhooks.manage
+    group: webhooks
+    action: manage
+    scope: admin
+    description_en: Manage global webhooks.
+    description_de: Globale Webhooks verwalten.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.webhooks.read]
+  - key: admin.users.setup
+    group: users
+    action: setup
+    scope: admin
+    description_en: Resend account setup mails.
+    description_de: Mails zur Kontoeinrichtung erneut senden.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.users.read]
+  # SPEC-0009 (M5 authentication and account) addition (TASK-0080). Not
+  # grantable to API keys: no API key reaches an API-key route (D38), so an
+  # application key can never mint another key.
+  - key: admin.api_keys.manage
+    group: api_keys
+    action: manage
+    scope: admin
+    description_en: Manage application API keys.
+    description_de: Anwendungs-API-Schlüssel verwalten.
+    grantable_to: [admin_role]
+    implies: [admin.api_keys.read]
+  # SPEC-0010 (M5 administration) additions (TASK-0090): the read half of
+  # every read/manage pair (D2), admin user management, roles and the health
+  # and log specials. The implies and node_scoped fields follow § Permission
+  # implications exactly (D3, D30); tools/gen enforces the table.
+  - key: admin.users.manage
+    group: users
+    action: manage
+    scope: admin
+    description_en: Create, edit, suspend and delete users and assign roles.
+    description_de: Benutzer anlegen, bearbeiten, sperren und löschen sowie Rollen zuweisen.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.users.read]
+  - key: admin.roles.read
+    group: roles
+    action: read
+    scope: admin
+    description_en: See admin roles.
+    description_de: Admin-Rollen ansehen.
+    grantable_to: [admin_role, api_key]
+  - key: admin.roles.manage
+    group: roles
+    action: manage
+    scope: admin
+    description_en: Create, edit and delete admin roles.
+    description_de: Admin-Rollen anlegen, bearbeiten und löschen.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.roles.read]
+  - key: admin.nodes.read
+    group: nodes
+    action: read
+    scope: admin
+    description_en: See daemon nodes and their allocations.
+    description_de: Daemon-Knoten und ihre Zuweisungen ansehen.
+    grantable_to: [admin_role, api_key]
+    node_scoped: true
+  - key: admin.backup_targets.read
+    group: backup_targets
+    action: read
+    scope: admin
+    description_en: See backup targets.
+    description_de: Backup-Ziele ansehen.
+    grantable_to: [admin_role, api_key]
+  - key: admin.database_hosts.read
+    group: database_hosts
+    action: read
+    scope: admin
+    description_en: See database hosts and orphaned databases.
+    description_de: Datenbank-Hosts und verwaiste Datenbanken ansehen.
+    grantable_to: [admin_role, api_key]
+  - key: admin.webhooks.read
+    group: webhooks
+    action: read
+    scope: admin
+    description_en: See global webhooks and their deliveries.
+    description_de: Globale Webhooks und ihre Zustellungen ansehen.
+    grantable_to: [admin_role, api_key]
+  # Not grantable to API keys, like admin.api_keys.manage (SPEC-0009 D38).
+  - key: admin.api_keys.read
+    group: api_keys
+    action: read
+    scope: admin
+    description_en: See application API keys.
+    description_de: Anwendungs-API-Schlüssel ansehen.
+    grantable_to: [admin_role]
+  - key: admin.settings.read
+    group: settings
+    action: read
+    scope: admin
+    description_en: See instance settings; secret values are never shown.
+    description_de: Instanzeinstellungen ansehen; geheime Werte werden nie angezeigt.
+    grantable_to: [admin_role, api_key]
+  - key: admin.health.read
+    group: health
+    action: read
+    scope: admin
+    description_en: See the health checks and refresh them.
+    description_de: Die Statusprüfungen ansehen und aktualisieren.
+    grantable_to: [admin_role, api_key]
+  - key: admin.logs.read
+    group: logs
+    action: read
+    scope: admin
+    description_en: Read and download the panel logs, which include client IP addresses.
+    description_de: Die Panel-Protokolle lesen und herunterladen; sie enthalten Client-IP-Adressen.
+    grantable_to: [admin_role, api_key]
+  # SPEC-0011 (M6 transfers and mounts) additions (TASK-0103, § Contract
+  # delta, D2, D15, D42). admin.servers.transfer is node-scoped and checked on
+  # the source and the target node (D2); mounts are node-independent.
+  - key: admin.servers.transfer
+    group: servers
+    action: transfer
+    scope: admin
+    description_en: Move any server to another node, cancel and revert its transfers.
+    description_de: Beliebige Server auf einen anderen Knoten verschieben, Übertragungen abbrechen und zurücksetzen.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.servers.read]
+    node_scoped: true
+  - key: admin.mounts.read
+    group: mounts
+    action: read
+    scope: admin
+    description_en: See mounts with their host paths and restrictions.
+    description_de: Mounts mit ihren Host-Pfaden und Einschränkungen ansehen.
+    grantable_to: [admin_role, api_key]
+  - key: admin.mounts.manage
+    group: mounts
+    action: manage
+    scope: admin
+    description_en: Create, change and delete mounts and assign them to servers.
+    description_de: Mounts erstellen, ändern, löschen und Servern zuweisen.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.mounts.read]
+  - key: server.mounts.update
+    group: mounts
+    action: update
+    scope: server
+    description_en: Enable or disable the mounts users may switch on this server.
+    description_de: Die vom Benutzer schaltbaren Mounts dieses Servers ein- oder ausschalten.
+    grantable_to: [subuser, admin_role, api_key]
+  # SPEC-0012 (M6 updates) additions (TASK-0111, § Contract delta, D9, D10,
+  # D15, D47(6)): node-independent; the node list of the update page and a
+  # node update additionally need admin.nodes.read on each node.
+  - key: admin.updates.read
+    group: updates
+    action: read
+    scope: admin
+    description_en: See the installed and available versions, the update preflight and the update runs of the panel and the nodes.
+    description_de: Installierte und verfügbare Versionen, die Update-Vorprüfung und die Update-Läufe von Panel und Knoten ansehen.
+    grantable_to: [admin_role, api_key]
+  - key: admin.updates.manage
+    group: updates
+    action: manage
+    scope: admin
+    description_en: Check for updates and start panel and node updates (in sudo mode).
+    description_de: Nach Updates suchen und Panel- und Knoten-Updates starten (im Sudo-Modus).
+    grantable_to: [admin_role, api_key]
+    implies: [admin.updates.read]

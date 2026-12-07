@@ -1,0 +1,79 @@
+{
+  "restic": {
+    "version": "0.19.1",
+    "release_date": "2026-07-05",
+    "license": "BSD-2-Clause",
+    "security_floor": "0.19.1",
+    "security_review": "2026-11-24: upstream GitHub security advisories and release notes; only restic, rest-server and rclone serve restic used; no auth-proxy or selfupdate",
+    "assets": {
+      "linux/amd64": {
+        "url": "https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_linux_amd64.bz2",
+        "archive_sha256": "f415415624dcc452f2a02b8c33641791a8c6d6d3b65bbb3543fcf9a25151585c",
+        "sha256": "20d4142678d0d95ec11a4759def1b73fd9190abc9ca19e4b62d067c0b387e639",
+        "member": "",
+        "notices": []
+      },
+      "linux/arm64": {
+        "url": "https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_linux_arm64.bz2",
+        "archive_sha256": "a5f64aaab53d51e311fa3829124c5b703f2d14cf187d8640b6be3b2b49376465",
+        "sha256": "2fb45ac6f9071b6f20eb883953a188f9e7c7cb6bbe43c67a2e47ada4e85ee7f0",
+        "member": "",
+        "notices": []
+      }
+    }
+  },
+  "rest-server": {
+    "version": "0.14.0",
+    "release_date": "2025-05-31",
+    "license": "BSD-2-Clause",
+    "security_floor": "0.14.0",
+    "security_review": "2026-11-24: upstream GitHub security advisories and release notes; only restic, rest-server and rclone serve restic used; no auth-proxy or selfupdate",
+    "assets": {
+      "linux/amd64": {
+        "url": "https://github.com/restic/rest-server/releases/download/v0.14.0/rest-server_0.14.0_linux_amd64.tar.gz",
+        "archive_sha256": "4c9c95bc079a0334e81fad379b19dc5c3353c71c2c88d652cafce2081c2b1c66",
+        "sha256": "ec4fa7c3472bdc1cde6bfa994d1ee3344bb6e9dc3d9c10c8ff5316e3e77af6fd",
+        "member": "rest-server_0.14.0_linux_amd64/rest-server",
+        "notices": [
+          "rest-server_0.14.0_linux_amd64/LICENSE"
+        ]
+      },
+      "linux/arm64": {
+        "url": "https://github.com/restic/rest-server/releases/download/v0.14.0/rest-server_0.14.0_linux_arm64.tar.gz",
+        "archive_sha256": "cef139cbe8b27b16bda731d17f093b0aa466b8c60b136c12d78b6f2bff3daf22",
+        "sha256": "578549202f1772706ae0f940ef684d1c19b2b2abe8e16d4c6845b1c0ee62f40c",
+        "member": "rest-server_0.14.0_linux_arm64/rest-server",
+        "notices": [
+          "rest-server_0.14.0_linux_arm64/LICENSE"
+        ]
+      }
+    }
+  },
+  "rclone": {
+    "version": "1.76.0",
+    "release_date": "2026-11-06",
+    "license": "MIT",
+    "security_floor": "1.76.0",
+    "security_review": "2026-11-24: upstream GitHub security advisories and release notes; only restic, rest-server and rclone serve restic used; no auth-proxy or selfupdate",
+    "assets": {
+      "linux/amd64": {
+        "url": "https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-linux-amd64.zip",
+        "archive_sha256": "b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7",
+        "sha256": "62e4d3e5432f2c685f1834b8bb342058ff0611c99d048aeb44bb8d8fd611527e",
+        "member": "rclone-v1.76.0-linux-amd64/rclone",
+        "notices": [
+          "rclone-v1.76.0-linux-amd64/README.txt"
+        ]
+      },
+      "linux/arm64": {
+        "url": "https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-linux-arm64.zip",
+        "archive_sha256": "ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78",
+        "sha256": "ee07f4d157b53d7b3e4f428aa292b30c1958525eb43afa49291b9b6e988a0ea3",
+        "member": "rclone-v1.76.0-linux-arm64/rclone",
+        "notices": [
+          "rclone-v1.76.0-linux-arm64/README.txt"
+        ]
+      }
+    }
+  }
+}

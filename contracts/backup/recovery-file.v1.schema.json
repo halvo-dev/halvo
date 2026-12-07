@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://halvo.dev/contracts/backup/recovery-file.v1.schema.json",
+  "title": "Halvo recovery-file v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "repository_id",
+    "origin_server_id",
+    "created_at",
+    "suite",
+    "recipient_fingerprint",
+    "enc",
+    "ciphertext"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "halvo.recovery/v1"
+    },
+    "repository_id": {
+      "type": "string",
+      "pattern": "^brp_[0-9a-z]{26}$"
+    },
+    "origin_server_id": {
+      "type": "string",
+      "pattern": "^srv_[0-9a-z]{26}$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "suite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kem",
+        "kdf",
+        "aead"
+      ],
+      "properties": {
+        "kem": {
+          "type": "string",
+          "const": "DHKEM(X25519, HKDF-SHA256)"
+        },
+        "kdf": {
+          "type": "string",
+          "const": "HKDF-SHA256"
+        },
+        "aead": {
+          "type": "string",
+          "const": "ChaCha20Poly1305"
+        }
+      }
+    },
+    "recipient_fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "enc": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "ciphertext": {
+      "type": "string",
+      "minLength": 22,
+      "maxLength": 2048,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    }
+  },
+  "description": "At most 4 KiB of UTF-8 JSON. Unpadded base64url; info = halvo restic recovery v1, AAD = repository_id (RFC 9180 base mode)."
+}

@@ -1,0 +1,2 @@
+{"config":{"scanner_name":"govulncheck"}}
+{"finding":{"osv":"GO-2022-1059","trace":[{"module":"golang.org/x/text","version":"v0.3.7","package":"golang.org/x/text/language","function":"ParseAcceptLanguage"},{"package":"example.com/vulnerable","function":"main"}]}}

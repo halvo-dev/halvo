@@ -1,0 +1,106 @@
+-- name: InsertEgg :exec
+INSERT INTO eggs.eggs (id, version, definition, source_format, source_uuid, source_update_url, source_sha256,
+                       source_imported_at, created_at, updated_at)
+VALUES (sqlc.arg(id), 1, sqlc.arg(definition), sqlc.narg(source_format), sqlc.narg(source_uuid),
+        sqlc.narg(source_update_url), sqlc.narg(source_sha256), sqlc.narg(source_imported_at),
+        sqlc.arg(now), sqlc.arg(now));
+
+-- name: InsertTestServerEgg :execrows
+-- The migrated test-server egg (D30): inserted once, on demand.
+INSERT INTO eggs.eggs (id, version, definition, created_at, updated_at)
+VALUES (sqlc.arg(id), 1, sqlc.arg(definition), sqlc.arg(now), sqlc.arg(now))
+ON CONFLICT (id) DO NOTHING;
+
+-- name: GetEgg :one
+SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
+       created_at, updated_at
+FROM eggs.eggs WHERE id = $1;
+
+-- name: LockEggForUpdate :one
+SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
+       created_at, updated_at
+FROM eggs.eggs WHERE id = $1 FOR UPDATE;
+
+-- name: LockEggForShare :one
+-- Server creation reads the egg under a share lock (§ Behavior 4): an
+-- update or delete waits until the server is committed.
+SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
+       created_at, updated_at
+FROM eggs.eggs WHERE id = $1 FOR SHARE;
+
+-- name: LockEggForKeyShare :one
+-- A preview that matches an egg locks it FOR KEY SHARE (its foreign key
+-- needs that lock anyway) before the quota row (lock order, doc.go).
+SELECT id, version FROM eggs.eggs WHERE id = $1 FOR KEY SHARE;
+
+-- name: EggBySourceUUID :one
+SELECT id, version FROM eggs.eggs WHERE source_uuid = $1;
+
+-- name: ListEggs :many
+SELECT id, version, (definition->>'name')::text AS name, (definition->'tags')::jsonb AS tags,
+       jsonb_array_length(definition->'images')::bigint AS image_count, source_format, updated_at
+FROM eggs.eggs
+WHERE id > sqlc.arg(after)
+ORDER BY id
+LIMIT sqlc.arg(max);
+
+-- name: UpdateEgg :exec
+UPDATE eggs.eggs
+SET version = version + 1, definition = sqlc.arg(definition), updated_at = sqlc.arg(now)
+WHERE id = sqlc.arg(id);
+
+-- name: UpdateEggSource :exec
+UPDATE eggs.eggs
+SET source_format = sqlc.arg(source_format), source_uuid = sqlc.narg(source_uuid),
+    source_update_url = sqlc.narg(source_update_url), source_sha256 = sqlc.arg(source_sha256),
+    source_imported_at = sqlc.arg(source_imported_at)
+WHERE id = sqlc.arg(id);
+
+-- name: DeleteEgg :exec
+DELETE FROM eggs.eggs WHERE id = $1;
+
+-- name: InsertEggVariable :exec
+INSERT INTO eggs.egg_variables (egg_id, env_name) VALUES ($1, $2) ON CONFLICT DO NOTHING;
+
+-- name: DeleteEggVariablesExcept :exec
+-- Values of removed variables go with them (ON DELETE CASCADE, D17).
+DELETE FROM eggs.egg_variables
+WHERE egg_id = sqlc.arg(egg_id) AND NOT (env_name = ANY (sqlc.arg(keep)::text[]));
+
+-- name: EnsureQuotaRow :exec
+INSERT INTO eggs.import_quota (user_id) VALUES ($1) ON CONFLICT DO NOTHING;
+
+-- name: LockQuotaRow :one
+SELECT user_id FROM eggs.import_quota WHERE user_id = $1 FOR UPDATE;
+
+-- name: CountOpenPreviews :one
+SELECT count(*)::bigint FROM eggs.import_previews WHERE created_by = sqlc.arg(user_id) AND expires_at > sqlc.arg(now);
+
+-- name: InsertPreview :exec
+INSERT INTO eggs.import_previews (id, created_by, format, encoding, sha256, source_uuid, update_url, definition, issues,
+                                  issues_truncated, error_count, warning_count, match_egg_id, match_version,
+                                  expires_at, created_at)
+VALUES (sqlc.arg(id), sqlc.arg(created_by), sqlc.arg(format), sqlc.arg(encoding), sqlc.arg(sha256),
+        sqlc.narg(source_uuid), sqlc.narg(update_url), sqlc.narg(definition), sqlc.arg(issues),
+        sqlc.arg(issues_truncated), sqlc.arg(error_count), sqlc.arg(warning_count), sqlc.narg(match_egg_id),
+        sqlc.narg(match_version), sqlc.arg(expires_at), sqlc.arg(created_at));
+
+-- name: GetPreview :one
+-- Only the creator's own, unexpired preview; everything else is not_found.
+SELECT id, created_by, format, encoding, sha256, source_uuid, update_url, definition, issues, issues_truncated,
+       error_count, warning_count, match_egg_id, match_version, expires_at, created_at
+FROM eggs.import_previews
+WHERE id = sqlc.arg(id) AND created_by = sqlc.arg(created_by) AND expires_at > sqlc.arg(now);
+
+-- name: LockPreview :one
+SELECT id, created_by, format, encoding, sha256, source_uuid, update_url, definition, issues, issues_truncated,
+       error_count, warning_count, match_egg_id, match_version, expires_at, created_at
+FROM eggs.import_previews
+WHERE id = sqlc.arg(id) AND created_by = sqlc.arg(created_by) AND expires_at > sqlc.arg(now)
+FOR UPDATE;
+
+-- name: DeletePreview :exec
+DELETE FROM eggs.import_previews WHERE id = $1;
+
+-- name: PrunePreviews :execrows
+DELETE FROM eggs.import_previews WHERE expires_at <= $1;

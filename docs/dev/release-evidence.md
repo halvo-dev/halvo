@@ -1,0 +1,95 @@
+# Release evidence and test tiers
+
+Since 2026-12-03 (SPEC-0015 D35, TASK-0350) the checks that prove release
+readiness run on every relevant change but block only where a release is
+decided. Tests that only re-pinned hashes, byte copies or counts of documents
+and earlier contract deltas were removed or replaced by structural checks.
+
+## What blocks where
+
+| Check | Where it runs | Pull request | Push to `main` | Release candidate tag `v*-rc.*` | `workflow_dispatch` with `evidence` | Non-draft PR to `main` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Unit, integration, E2E, attack corpus (`task test`, `task e2e*`, `task attack`) | the test jobs of `ci.yml` | blocking | blocking | blocking | blocking | blocking |
+| Static AC references (`go run ./tools/accheck`) | `task lint` in the `go` job | blocking | blocking | blocking | blocking | blocking |
+| AC coverage by passing tests (`accheck -results`) | `ac-coverage` job | reports (warning) | reports | **blocking** | **blocking** | **blocking** |
+| Threat model and walk-through completeness, threat ownership, S-rule coverage (`go run ./tools/attackcheck check`) | `release-evidence` job | reports, only when an input changed | reports | **blocking** | **blocking** | **blocking** |
+| Priority-h threats proven by passing CI tests (`attackcheck -release`), the remaining release criteria | `task release:check` (coordinator, D20) | – | – | before the candidate | – | – |
+
+"Reports" means the step runs with `continue-on-error`, the job stays green
+and a warning annotation plus the job summary list the findings. The switch
+is the workflow variable `HALVO_EVIDENCE_BLOCKING` in `ci.yml`. A draft PR to
+`main` reports; marking it ready for review re-runs the workflow
+(`ready_for_review`), and from then on the gates block it. Retargeting a ready
+PR to `main` without a new commit (`edited` with a base-branch change) also
+starts a blocking run. Any other edit of a PR re-runs the whole workflow: the
+jobs are not skipped, because a skipped job would count as passed over an
+earlier failure of the same check.
+
+Both evidence checks (`acceptance-criteria coverage`, `release evidence`) are
+required status checks of `main` (`docs/release/branch-protection.md`). Where
+they do not block they finish green with a warning; on a draft PR
+`acceptance-criteria coverage` is skipped, which GitHub counts as passed. It
+also runs when a test job failed, so missing results fail it where it
+blocks.
+
+The `release-evidence` job's inputs on a pull request: the maintainer specs,
+`docs/architecture/threat-model.md`, `docs/security/`, `test/ac-*.yaml`,
+`tools/accheck/`, `tools/attackcheck/`, `tools/internal/`, `Taskfile.yml`,
+`taskfiles/`, `AGENTS.md`, `.github/workflows/ci.yml` and every `*_test.go`.
+Without a change there it skips and says so in the job summary.
+
+Passing results still count only from CI or from an evidence bundle for the
+same commit (D24); D35 changes when the checks block, not what counts.
+
+## Where each AC class gets its results
+
+`ac-coverage` reads the `ac-results-*` artifacts of its own run and the D24
+evidence files of the tree under check (SPEC-0015 D22, D24; TASK-0431):
+
+| Class | Source in a blocking run |
+| --- | --- |
+| U, C, F, I, I root, W, E | the test jobs of the same `ci` run |
+| S | the `install-scripts` job of the same run (bats TAP, one artifact per distribution) |
+| I, systemd container | the systemd step of `daemon-root` (artifact `ac-results-systemd--…`) |
+| E, online | the newest trusted `e2e-eggs` run of the same head commit (this repository's `.github/workflows/e2e-eggs.yml`, a branch of this repository, the same pull request and branch or the same ref): `ac-coverage` waits up to 40 minutes for it and downloads its artifacts only when it succeeded; a newest run that failed is never replaced by an older one. Otherwise a D24 `e2e-eggs` evidence file |
+| B | D24 `repro` or `release-build` evidence (`task release:repro`) |
+| P | D24 `perf-smoke` evidence (`task perf:smoke`) |
+| E of SPEC-0012 AC-09 | D24 `fresh-vm` evidence (the `fresh-vm` job of `ci` records no AC results) |
+| E of SPEC-0015 AC-07 | D24 `upgrade` evidence (`task test:upgrade`) |
+
+A `fresh-vm` or `upgrade` file counts only with exactly one exit code
+field, `- Exit code: 0`, in its metadata before the first `##` heading;
+exit codes in quoted text (code blocks, block quotes) are not fields. An
+evidence file counts for a tree when the commit it names differs from the
+head only in the evidence directory.
+
+Coordinator decision of 2026-12-04 (Jonas): the B, P, `fresh-vm` and
+`upgrade` evidence (SPEC-0012 AC-03, SPEC-0015 AC-05, SPEC-0012 AC-09,
+SPEC-0015 AC-07) is produced for the first release candidate (rc.1), not for
+the private pull request into `main`. On that pull request
+`acceptance-criteria coverage` is expected to fail for exactly these four
+ACs, as `release evidence` is for T-L03; any other missing AC is a finding.
+
+## What the structural checks require
+
+- Every threat-model row has its seven columns with a countermeasure, a
+  residual and a priority `h`, `m` or `l`; no row appears twice.
+- Every threat has exactly one walk-through row, in the file its D25 owner
+  names, with the status `mitigated`, `accepted residual` or `gap`; a release
+  run (`-release`) refuses every `gap` row (D12).
+- A row a spec's threat-model delta introduced exists once with the delta's
+  STRIDE class (`tools/gen` `Test*ThreatModelDelta`).
+- Every panel operation declares a known permission or an explicit `none`, a
+  route class and its error codes (`TestEveryOperationHasPermissionAndClass`).
+  Each spec's contract test checks its own operations, events and settings by
+  name and the frozen ones unchanged; none lists the later deltas.
+
+A wording change of a threat row or a walk-through note therefore fails no
+check. A row without a status or a countermeasure fails the
+`release-evidence` job.
+
+## Local duties
+
+`AGENTS.md` §3: run the checks your change can affect before you report done;
+CI runs the full suites; the full `task test`, `task e2e` and `task attack`
+runs are required before a release candidate.

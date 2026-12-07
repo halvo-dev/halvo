@@ -1,0 +1,19 @@
+# Operator guide references and checks (SPEC-0015 D7, D27; TASK-0157).
+# Included by Taskfile.yml with flatten: true, so the tasks are docs:ref and
+# docs:check.
+version: "3"
+
+tasks:
+  docs:ref:
+    desc: Regenerate docs/operator/reference (CLI, config keys, error codes) from the code
+    cmds:
+      # Builds halvo and halvod from this tree (offline) and records their
+      # help output; go/ast for the config keys and the problem codes.
+      # docs/operator/reference/** is generated: any task may run this.
+      - go run ./tools/docsref gen
+
+  docs:check:
+    desc: Check docs/operator against the tree (drift, coverage, D7 pages, links, example hygiene)
+    cmds:
+      # Fails with one line per finding; for drift or coverage run task docs:ref.
+      - go run ./tools/docsref check

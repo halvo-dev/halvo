@@ -1,0 +1,46 @@
+{
+    "_comment": "Halvo E2E fixture (SPEC-0002 AC-40), written for the Halvo test suite; not a community egg.",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "exported_at": "2026-11-23T00:00:00+00:00",
+    "name": "Halvo E2E failing test egg",
+    "author": "e2e@halvo.invalid",
+    "description": "PTDL_v2 egg whose install script exits 3 until the egg is edited.",
+    "features": null,
+    "docker_images": {
+        "Test server": "halvo/test-server:m1"
+    },
+    "file_denylist": [],
+    "startup": "/halvo-test-server",
+    "config": {
+        "files": "{\"server.properties\": {\"parser\": \"properties\", \"find\": {\"server-port\": \"{{server.build.default.port}}\"}}}",
+        "startup": "{\"done\": \"ready\"}",
+        "logs": "{}",
+        "stop": "^SIGTERM"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/ash\necho \"halvo e2e install failing on purpose\"\nexit 3\n",
+            "container": "halvo/test-installer:m2",
+            "entrypoint": "ash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Greeting",
+            "description": "First words of the ready line of the test server.",
+            "env_variable": "HALVO_TEST_GREETING",
+            "default_value": "Halvo test server",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": [
+                "required",
+                "string",
+                "max:64"
+            ],
+            "field_type": "text"
+        }
+    ]
+}

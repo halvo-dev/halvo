@@ -1,0 +1,17 @@
+# Fixture guide
+
+- [install](install.md)
+- [setup-wizard](setup-wizard.md)
+- [tls-and-domains](tls-and-domains.md)
+- [nodes](nodes.md)
+- [mounts-and-macvlan](mounts-and-macvlan.md)
+- [backups](backups.md)
+- [updates](updates.md)
+- [doctor](doctor.md)
+- [uninstall](uninstall.md)
+- [troubleshooting](troubleshooting.md)
+- [security](security.md)
+- [configuration](configuration.md)
+- [reference/cli](reference/cli.md)
+- [reference/config](reference/config.md)
+- [reference/errors](reference/errors.md)

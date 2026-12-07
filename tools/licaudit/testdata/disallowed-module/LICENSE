@@ -1,0 +1,4 @@
+SPDX-License-Identifier: GPL-2.0-only
+
+This non-shipped, original fixture deliberately declares a license that is
+outside Halvo's allowed list. It contains no third-party implementation.

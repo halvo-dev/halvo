@@ -1,0 +1,87 @@
+# Configuration
+
+Halvo has no configuration file format of its own (no TOML or YAML; SPEC-0014 D52). Settings are environment variables, kept in small `KEY=VALUE` env files that systemd reads with `EnvironmentFile=` and that the `halvo` and `halvod` commands read themselves. Secrets live in separate credential files. Everything a normal installation needs is set by the installer and the setup wizard; most instance settings are changed in the admin area, not here.
+
+Every variable is listed in the generated [configuration key reference](reference/config.md).
+
+## Files
+
+| File | Read by | Owner and mode | Holds |
+|---|---|---|---|
+| `/etc/halvo/halvo.env` | `halvo.service` and every `halvo` command that reads configuration | `root:halvo 0640` (or `root 0644`) | the panel's `HALVO_*` settings, no secret |
+| `/etc/halvo/update.env` | only the root update helper (`halvo update …`) | `root 0600` | `HALVO_UPDATE_*` |
+| `/etc/halvo/halvod.env` | `halvod.service` and every `halvod` command | `root 0600` (`0640`/`0644` allowed) | the daemon's `HALVOD_*` settings, no secret |
+| `/etc/halvo/credentials/` | `halvo.service` through `LoadCredential=` | files `root 0600` | `master.key`, `database-url` (runtime login), `database-owner-url` (owner login, only for `halvo migrate`) |
+
+The installers create the env files only if they are missing and never overwrite them; package updates keep them too. Edit them with any editor and restart the service (`sudo systemctl restart halvo.service` or `halvod.service`).
+
+Env files are never group- or world-writable and are owned by root (the service user is accepted too, SPEC-0014 D72); otherwise the start fails and names the file.
+
+## Rules of an env file
+
+- One `KEY=VALUE` per line; `#` starts a comment line. At most 16 KiB and 64 keys. No variable expansion, at most one pair of quotes around a value.
+- An unknown `HALVO_*` or `HALVOD_*` key, a duplicate key or an over-long value fails the start with the key and line. A typo never goes unnoticed.
+- A daemon key belongs in `halvod.env`, a panel key in `halvo.env`: the other program's keys count as unknown.
+- **No secret value in an env file.** A key that would hold one is refused with the fix: write the secret to a file (mode `0600`) and set the key's `_FILE` form to its path or to `credential:<name>` (a file in `$CREDENTIALS_DIRECTORY`). Examples: `HALVO_DATABASE_URL_FILE`, `HALVO_MAIL_PASSWORD_FILE`, `HALVOD_TOKEN_FILE`.
+- Other variables (`TZ`, …) are passed on by systemd and ignored by Halvo.
+
+## Precedence
+
+Flag > process environment > env file > built-in default. Under systemd, the process environment and the env file hold the same values.
+
+Commands run from a shell read the default env file if it exists. `--env-file PATH` names another file; `--env-file=` (empty) reads none. `halvo version`, `halvo update …`, `halvo recover` and the backup gateway commands read no env file.
+
+## Secret files
+
+A secret file (a `_FILE` target, a credential, a registry credentials file) is accepted with mode `0600` or `0400`, owned by root or the service user, or `0440` when its group is the service user's own group. Anything group- or world-writable, readable by another group or by everyone, or carrying POSIX ACLs is refused (SPEC-0014 D69). The file itself must not be a symlink; directories on the way to it may be symlinks owned by root or the service user. Credentials from `$CREDENTIALS_DIRECTORY` (`credential:<name>`) follow systemd's rule instead: there POSIX ACLs and read access for root's group are accepted.
+
+The **database owner URL** is special: it is read only from the credential `database-owner-url` and only by `halvo migrate`. `HALVO_DATABASE_OWNER_URL` in an env file or the environment fails every command, so the owner login cannot leak into the running panel (SPEC-0012 D43). `halvo doctor` warns when an installation runs with one login only.
+
+### Database connection pool
+
+The panel opens at most **32** PostgreSQL connections, independent of the CPU count: one for each of its 22 background job workers (20 general, one for node settings, one for webhooks), six for HTTP requests and node connections, and four for job coordination and headroom. Connections are opened on demand. The installer and the Compose deployment write a database URL without a pool size, so this default applies; PostgreSQL's default `max_connections` of 100 leaves room for `halvo` commands and migrations next to the running panel. To change the limit, add `pool_max_conns` to the database URL in the `database-url` credential, for example `postgres://halvo:…@127.0.0.1:5432/halvo?pool_max_conns=48`. A value below 22 makes background jobs wait for connections.
+
+## Running halvo commands from a shell
+
+`halvo.service` gets the database URL and the master key from systemd (`LoadCredential=`). A command started from a shell has no `$CREDENTIALS_DIRECTORY`, and `halvo.env` holds no database URL. Every `halvo` command that reads configuration then uses the installer's credential directory `/etc/halvo/credentials` itself, if it can open it: that is root on a package install, so run these commands with `sudo`:
+
+```sh
+sudo halvo doctor
+sudo halvo recovery init
+sudo halvo node list
+```
+
+The files are checked by the same rule as systemd's credentials. An explicit `CREDENTIALS_DIRECTORY` still wins. As another user the directory stays closed, and the commands stop with `config: HALVO_DATABASE_URL is not set (or HALVO_DATABASE_URL_FILE, or the credential database-url)`. `sudo halvo migrate` from a root shell also reads the owner login there, as the installer does.
+
+In the Compose deployment the container already has `CREDENTIALS_DIRECTORY=/run/secrets`: `docker compose exec panel /usr/bin/halvo doctor`.
+
+`halvod` commands need nothing extra: `sudo halvod doctor` reads `/etc/halvo/halvod.env` and the daemon's state directory.
+
+## Instance settings from the environment
+
+The panel's public origin is `app.public_url`, stored in PostgreSQL and editable as **Public panel URL** under **System → Settings**, section **General**. The installer writes `HALVO_INITIAL_PUBLIC_URL` only as a one-time seed; existing DB values take precedence. `HALVO_PUBLIC_URL` instead overrides and locks the field. URL consumers reload committed changes without a restart. See [TLS and domains](tls-and-domains.md#setting-the-domain) for certificates and existing passkeys.
+
+Every instance setting (`app.name`, `mail.host`, `auth.mfa_required`, `security.trusted_proxies`, …) has a variable, for example `HALVO_AUTH_MFA_REQUIRED=admins`. A value in `halvo.env` or the environment **locks** the setting: **System → Settings** shows it read-only with the badge **Set by the environment** (**Aus der Umgebung**) until the line is removed. Use this for settings you manage centrally; otherwise change them there. The list with types, defaults and ranges is in the [reference](reference/config.md#instance-settings-set-from-the-environment).
+
+## Daemon flags
+
+Every flag of `halvod enroll|run|doctor|uninstall` has a `HALVOD_*` form: `--servers-dir` is `HALVOD_SERVERS_DIR`, `--mount-root` (repeatable) is `HALVOD_MOUNT_ROOT=/srv/a,/srv/b`. The installer writes `HALVOD_RELEASE_URL`, the TLS lines and, for a custom data directory, `HALVOD_SERVERS_DIR`. Per-invocation flags (`--json`, `--probe`, `--quick`, `--purge`, `--force`, `--token`, `--env-file`) have no environment form. All of them are in the [daemon table](reference/config.md#daemon-etchalvohalvodenv).
+
+### Registry credentials
+
+A node that pulls images from a private registry gets a Docker-format credentials file (`{"auths": {"<registry prefix>": {"auth": "<base64 user:password>"}}}`, mode `0600`, at most 64 KiB and 64 entries). Hand it to the daemon as a systemd credential with a drop-in (`sudo systemctl edit halvod.service`):
+
+```ini
+[Service]
+LoadCredential=registry-auth:/etc/halvo/credentials/registry-auth
+```
+
+or set `HALVOD_REGISTRY_AUTH_FILE` to its path. The longest matching prefix wins.
+
+## Logs
+
+- Both services log to journald: `journalctl -u halvo.service`, `journalctl -u halvod.service`. Size journald's storage with `SystemMaxUse=` in `/etc/systemd/journald.conf`.
+- The panel also writes its own log files to `/var/log/halvo` (`HALVO_LOG_DIR`), shown under **System → Panel logs** (**Panel-Protokolle**).
+- `--log-level`/`HALVO_LOG_LEVEL` and `HALVOD_LOG_LEVEL` take `debug`, `info`, `warn` or `error`. The instance setting `app.debug` raises the panel to `debug`.
+- A host without journald can let the daemon write rotated JSON lines itself: `HALVOD_LOG_FILE=/var/log/halvod.json` (50 MiB × 5 files).
+- Logs never contain secrets, tokens or request bodies (S-13).

@@ -1,0 +1,8 @@
+/downloads/
+/work/
+/results/
+/bin/
+/bots/node_modules/
+/plugin/build/
+__pycache__/
+*.pyc

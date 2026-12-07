@@ -1,0 +1,32 @@
+# Boot-time run of the root update helper (TASK-0114 forward note, F1).
+# halvo-update.path reacts only to changes, so a request that already
+# exists at boot, or a run interrupted by a crash or power loss, is picked
+# up here: `halvo update apply` first recovers a journaled interrupted run
+# (rolling it back from the swap on) and then looks at a pending request;
+# with nothing to do it exits 0. The helper's lock keeps it from running
+# next to halvo-update.service. It is not ordered before halvo.service: the
+# helper restarts the panel itself and must not wait for it.
+[Unit]
+Description=Halvo Panel update helper (boot recovery)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/bin/halvo update apply
+UMask=0077
+StateDirectory=halvo-update
+StateDirectoryMode=0755
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+TimeoutStartSec=1h
+
+[Install]
+WantedBy=multi-user.target

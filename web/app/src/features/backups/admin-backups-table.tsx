@@ -1,0 +1,732 @@
+// TASK-0290 (P-08): every backup of the instance as one framed table instead
+// of a stack of cards. A summary strip on top, one row per backup with its
+// state, name, server, target, size, files, creation time and duration, a
+// row menu with the admin actions and an expansion with the details
+// (snapshot, left-out paths, unreadable files, notices). Raw identifiers sit
+// behind a disclosure (audit §3.2). Below a 48 rem wide container the table
+// stacks into one block per backup (MWG responsive-table); the size and the
+// creation time sort the loaded rows (MWG sortable-table); the row menu is
+// Base UI's menu (MWG menu).
+
+import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
+import {
+  ArchiveRestoreIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronDownIcon,
+  CircleAlertIcon,
+  KeyRoundIcon,
+  PencilIcon,
+  ServerIcon,
+  Trash2Icon,
+  XCircleIcon,
+} from "lucide-react";
+import { type ReactNode, useId, useRef, useState, useSyncExternalStore } from "react";
+import { buttonVariants } from "@/components/ui/button";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { RowMenu } from "@/components/ui/row-menu";
+import { StateMark } from "@/components/ui/state-mark";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableFrame,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Mono } from "@/features/admin/admin-ui";
+import {
+  AdminBackupsConfirmDialog,
+  AdminBackupsEditDialog,
+  AdminBackupsRestoreDialog,
+} from "@/features/backups/admin-backups-dialogs";
+import {
+  type AdminBackupsSort,
+  type AdminBackupsSortKey,
+  type AdminBackupsSummary,
+  adminBackupDurationSeconds,
+  adminBackupSize,
+  formatAdminBackupDuration,
+  formatAdminBackupTime,
+} from "@/features/backups/admin-backups-model";
+import { canForceFail, isBackupActive, shortSnapshotId } from "@/features/backups/backup-model";
+import {
+  BackupBadges,
+  BackupNotice,
+  BackupStateBadge,
+  useTargetKindLabel,
+} from "@/features/backups/backup-ui";
+import {
+  isNodeLost,
+  MoveRepositoryDialog,
+  useCanMoveRepositories,
+} from "@/features/backups/move-repository";
+import { useAllNodes } from "@/features/nodes/node-queries";
+import { Pill } from "@/features/resources/resource-ui";
+import { type AdminBackup, api, unwrap } from "@/lib/api";
+import { failureText } from "@/lib/form-errors";
+import {
+  formatBytes,
+  formatDateTime,
+  getDisplayTimeZone,
+  getUnitSystem,
+  subscribeDisplayTimeZone,
+  subscribeUnitSystem,
+} from "@/lib/format";
+import { canPerform } from "@/lib/permissions";
+import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
+
+// The stacked layout (MWG responsive-table): below 48 rem of container width
+// the head row is hidden and every cell names its column through `data-label`.
+// TASK-0306: the server backups table stacks the same way.
+export const backupTableStack = {
+  table: "@max-3xl/backups:block",
+  head: "@max-3xl/backups:hidden",
+  body: "@max-3xl/backups:block",
+  row: "@max-3xl/backups:grid @max-3xl/backups:grid-cols-2 @max-3xl/backups:gap-x-4 @max-3xl/backups:gap-y-2.5 @max-3xl/backups:px-4 @max-3xl/backups:py-3.5",
+  cell: "@max-3xl/backups:block @max-3xl/backups:min-w-0 @max-3xl/backups:p-0 @max-3xl/backups:text-left @max-3xl/backups:whitespace-normal @max-3xl/backups:before:block @max-3xl/backups:before:text-xs @max-3xl/backups:before:font-normal @max-3xl/backups:before:text-muted-foreground @max-3xl/backups:before:content-[attr(data-label)]",
+  wide: "@max-3xl/backups:col-span-2",
+} as const;
+const stack = backupTableStack;
+
+export function AdminBackupsSummaryStrip({
+  summary,
+  partial,
+}: {
+  summary: AdminBackupsSummary;
+  /** More pages exist: the numbers cover the loaded backups only. */
+  partial: boolean;
+}) {
+  const { t, i18n } = useLingui();
+  const units = useSyncExternalStore(subscribeUnitSystem, getUnitSystem);
+  const number = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
+  const items: {
+    key: string;
+    label: string;
+    value: string;
+    mark?: "installing" | "error" | undefined;
+    zero: boolean;
+    bad?: boolean;
+  }[] = [
+    { key: "count", label: t`Backups`, value: number(summary.count), zero: summary.count === 0 },
+    {
+      key: "size",
+      label: t`Total size`,
+      value: formatBytes(summary.totalBytes, i18n.locale, units),
+      zero: summary.totalBytes === 0,
+    },
+    {
+      key: "active",
+      label: t`In progress`,
+      value: number(summary.active),
+      mark: "installing",
+      zero: summary.active === 0,
+    },
+    {
+      key: "failed",
+      label: t`Failed`,
+      value: number(summary.failed),
+      mark: "error",
+      zero: summary.failed === 0,
+      bad: summary.failed > 0,
+    },
+    { key: "locked", label: t`Locked`, value: number(summary.locked), zero: summary.locked === 0 },
+  ];
+  return (
+    <section
+      aria-label={t`Summary`}
+      data-summary-strip=""
+      className="rounded-xl border bg-panel px-4 py-3.5 shadow-sm sm:px-5"
+    >
+      <dl className="flex min-w-0 flex-wrap gap-x-8 gap-y-3">
+        {items.map((item) => (
+          <div
+            key={item.key}
+            className="flex min-w-[6.5rem] flex-col gap-1"
+            data-summary={item.key}
+          >
+            <dt className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+              {item.mark !== undefined && <StateMark state={item.mark} />}
+              <span className="min-w-0 break-words">{item.label}</span>
+            </dt>
+            <dd
+              className={cn(
+                "text-[1.375rem] leading-7 font-[650] tabular-nums",
+                item.zero && "text-faint-foreground",
+                item.bad === true && "text-destructive",
+              )}
+            >
+              {item.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {partial && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          <Trans>The numbers cover the backups loaded so far.</Trans>
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function AdminBackupsTable({
+  backups,
+  sort,
+  onSort,
+  partial,
+  onChanged,
+  onAnnounce,
+}: {
+  backups: readonly AdminBackup[];
+  sort: AdminBackupsSort;
+  onSort: (key: AdminBackupsSortKey) => void;
+  partial: boolean;
+  onChanged: () => Promise<void>;
+  onAnnounce: (message: string) => void;
+}) {
+  const { t } = useLingui();
+  const captionId = useId();
+  const sortHeader = (key: AdminBackupsSortKey, label: string, numeric: boolean) => {
+    const active = sort.key === key;
+    const Icon = sort.direction === "ascending" ? ArrowUpIcon : ArrowDownIcon;
+    return (
+      <TableHead
+        scope="col"
+        numeric={numeric}
+        aria-sort={active ? sort.direction : undefined}
+        className="p-0"
+      >
+        <button
+          type="button"
+          onClick={() => onSort(key)}
+          data-sort-key={key}
+          className={cn(
+            "inline-flex min-h-8 w-full items-center gap-1 rounded-sm px-3 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+            numeric && "justify-end",
+            active && "text-foreground",
+          )}
+        >
+          {label}
+          <Icon
+            aria-hidden="true"
+            className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-0")}
+          />
+        </button>
+      </TableHead>
+    );
+  };
+  return (
+    <div className="@container/backups min-w-0">
+      <TableFrame role="region" aria-labelledby={captionId} tabIndex={0}>
+        <Table className={stack.table}>
+          <TableCaption id={captionId} className="sr-only">
+            {partial ? t`Backups, sorting covers the loaded rows` : t`Backups`}
+          </TableCaption>
+          <TableHeader sticky className={stack.head}>
+            <TableRow className="hover:bg-transparent">
+              <TableHead scope="col">{t`State`}</TableHead>
+              <TableHead scope="col">{t`Name`}</TableHead>
+              <TableHead scope="col">{t`Server`}</TableHead>
+              <TableHead scope="col">{t`Target`}</TableHead>
+              {sortHeader("size", t`Size`, true)}
+              <TableHead scope="col" numeric>
+                {t`Files`}
+              </TableHead>
+              {sortHeader("created", t`Created`, false)}
+              <TableHead scope="col" numeric>
+                {t`Duration`}
+              </TableHead>
+              <TableHead scope="col">
+                <span className="sr-only">{t`Actions`}</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody className={stack.body}>
+            {backups.map((backup) => (
+              <AdminBackupsRow
+                key={backup.id}
+                backup={backup}
+                onChanged={onChanged}
+                onAnnounce={onAnnounce}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      </TableFrame>
+    </div>
+  );
+}
+
+function AdminBackupsRow({
+  backup,
+  onChanged,
+  onAnnounce,
+}: {
+  backup: AdminBackup;
+  onChanged: () => Promise<void>;
+  onAnnounce: (message: string) => void;
+}) {
+  const { t, i18n } = useLingui();
+  const units = useSyncExternalStore(subscribeUnitSystem, getUnitSystem);
+  const timeZone = useSyncExternalStore(subscribeDisplayTimeZone, getDisplayTimeZone);
+  const kindLabel = useTargetKindLabel();
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
+  const name = backup.name;
+  const size = adminBackupSize(backup);
+  const files = backup.state === "succeeded" ? backup.files : null;
+  const duration = adminBackupDurationSeconds(backup);
+  const orphan = backup.orphaned || backup.server_id === null;
+  const dash = <span className="text-muted-foreground">–</span>;
+  // D115: an orphaned gateway repository of a lost node can move to another node;
+  // the row says so where it is seen, not only in the expansion.
+  const movableKind =
+    useCanMoveRepositories() && backup.orphaned && backup.target_kind !== "node_local";
+  const nodes = useAllNodes(movableKind);
+  const node = nodes.nodes.find((candidate) => candidate.id === backup.node_id);
+  const movable =
+    movableKind &&
+    node !== undefined &&
+    isNodeLost(node, Date.now()) &&
+    backup.deletion_state === null;
+
+  return (
+    <>
+      <TableRow data-backup={backup.id} className={cn(stack.row, expanded && "border-b-0")}>
+        <TableCell className={cn(stack.cell, stack.wide, "whitespace-nowrap")}>
+          <BackupStateBadge state={backup.state} />
+        </TableCell>
+        <TableHead
+          scope="row"
+          className={cn(
+            stack.cell,
+            stack.wide,
+            "min-w-44 py-2 text-sm font-normal whitespace-normal text-foreground",
+          )}
+        >
+          {/* TASK-0314: one line like the server's backup table; why it
+              failed is in the details (the row flag says so). */}
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-semibold break-words">{name}</span>
+            <BackupBadges backup={backup} withState={false} />
+            {backup.state === "failed" && (
+              <span className="inline-flex items-center" data-row-flag="">
+                <CircleAlertIcon aria-hidden="true" className="size-4 text-destructive" />
+                <span className="sr-only">{t`The details say why it failed.`}</span>
+              </span>
+            )}
+          </span>
+          {movable && (
+            <div className="mt-2 flex flex-col items-start gap-1.5" data-node-lost="">
+              <span className="block text-xs break-words text-muted-foreground">
+                <Trans>The node of this backup is lost.</Trans>
+              </span>
+              <MoveRepositoryDialog
+                repositoryId={backup.repository_id}
+                nodeId={backup.node_id}
+                label={name}
+                onMoved={onAnnounce}
+              />
+            </div>
+          )}
+        </TableHead>
+        <TableCell data-label={t`Server`} className={cn(stack.cell, "max-w-56 min-w-28")}>
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {orphan ? (
+              <span className="break-words hyphens-manual">{backup.origin_server_name}</span>
+            ) : (
+              <Link
+                to="/admin/servers/$serverId"
+                params={{ serverId: backup.server_id ?? "" }}
+                className="rounded-sm font-medium break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {backup.origin_server_name}
+              </Link>
+            )}
+            {backup.orphaned && (
+              <Pill tone="warn" data-badge="orphaned">
+                {t`Deleted`}
+              </Pill>
+            )}
+          </span>
+        </TableCell>
+        <TableCell
+          data-label={t`Target`}
+          className={cn(stack.cell, "whitespace-nowrap text-muted-foreground")}
+        >
+          {kindLabel(backup.target_kind)}
+        </TableCell>
+        <TableCell data-label={t`Size`} numeric className={stack.cell}>
+          {size !== null ? formatBytes(size, i18n.locale, units) : dash}
+        </TableCell>
+        <TableCell data-label={t`Files`} numeric className={stack.cell}>
+          {files !== null ? new Intl.NumberFormat(i18n.locale).format(files) : dash}
+        </TableCell>
+        <TableCell data-label={t`Created`} className={cn(stack.cell, "whitespace-nowrap")}>
+          <time dateTime={backup.created_at}>
+            {formatAdminBackupTime(backup.created_at, i18n.locale, timeZone)}
+          </time>
+        </TableCell>
+        <TableCell data-label={t`Duration`} numeric className={stack.cell}>
+          {duration !== null ? formatAdminBackupDuration(duration, i18n.locale) : dash}
+        </TableCell>
+        <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/backups:w-auto")}>
+          <span className="flex items-center justify-end gap-1 @max-3xl/backups:justify-start">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              aria-label={t`Details of ${name}`}
+              onClick={() => setExpanded((open) => !open)}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "icon" }),
+                "size-10 @max-3xl/backups:w-auto @max-3xl/backups:gap-1.5 @max-3xl/backups:px-2.5",
+              )}
+            >
+              <ChevronDownIcon
+                aria-hidden="true"
+                className={cn(
+                  "transition-transform duration-200 motion-reduce:transition-none",
+                  expanded && "rotate-180",
+                )}
+              />
+              <span aria-hidden="true" className="hidden @max-3xl/backups:inline">
+                {t`Details`}
+              </span>
+            </button>
+            <AdminBackupsRowMenu backup={backup} onChanged={onChanged} onAnnounce={onAnnounce} />
+          </span>
+        </TableCell>
+      </TableRow>
+      <TableRow
+        id={detailsId}
+        hidden={!expanded}
+        data-backup-details={backup.id}
+        className="bg-subtle hover:bg-subtle @max-3xl/backups:block"
+      >
+        <TableCell colSpan={9} className="px-4 pt-3 pb-4 @max-3xl/backups:block">
+          {expanded && <AdminBackupsDetails backup={backup} />}
+        </TableCell>
+      </TableRow>
+    </>
+  );
+}
+
+/** The expansion of one row: notices, facts and the identifiers behind a disclosure. */
+function AdminBackupsDetails({ backup }: { backup: AdminBackup }) {
+  const { t, i18n } = useLingui();
+  const units = useSyncExternalStore(subscribeUnitSystem, getUnitSystem);
+  const number = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
+  const facts: { key: string; label: string; value: ReactNode }[] = [
+    {
+      key: "created",
+      label: t`Created`,
+      value: (
+        <time dateTime={backup.created_at}>{formatDateTime(backup.created_at, i18n.locale)}</time>
+      ),
+    },
+  ];
+  if (backup.finished_at !== null) {
+    facts.push({
+      key: "finished",
+      label: t`Finished`,
+      value: (
+        <time dateTime={backup.finished_at}>{formatDateTime(backup.finished_at, i18n.locale)}</time>
+      ),
+    });
+  }
+  if (backup.state === "succeeded" && backup.bytes_added !== null) {
+    facts.push({
+      key: "added",
+      label: t`New data`,
+      value: formatBytes(backup.bytes_added, i18n.locale, units),
+    });
+  }
+  if (backup.snapshot_id !== null) {
+    facts.push({
+      key: "snapshot",
+      label: t`Snapshot`,
+      value: <Mono>{shortSnapshotId(backup.snapshot_id)}</Mono>,
+    });
+  }
+  if (backup.incomplete && backup.unreadable_files !== null) {
+    facts.push({
+      key: "unreadable",
+      label: t`Unreadable files`,
+      value: number(backup.unreadable_files),
+    });
+  }
+  if (backup.attempts > 1) {
+    facts.push({ key: "attempts", label: t`Attempts`, value: number(backup.attempts) });
+  }
+  const shownPatterns = backup.ignored.slice(0, 20);
+  return (
+    <div className="flex min-w-0 flex-col gap-3 text-sm" data-slot="backup-details">
+      <BackupNotice backup={backup} />
+      {facts.length > 0 && (
+        <dl className="flex flex-wrap gap-x-8 gap-y-2 tabular-nums">
+          {facts.map((fact) => (
+            <div key={fact.key} className="flex min-w-0 flex-col gap-0.5">
+              <dt className="text-xs text-muted-foreground">{fact.label}</dt>
+              <dd className="min-w-0 break-words">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="text-xs text-muted-foreground">{t`Left out`}</p>
+        {backup.ignored.length === 0 ? (
+          <p className="text-muted-foreground">{t`No paths were left out.`}</p>
+        ) : (
+          <ul className="flex min-w-0 flex-wrap gap-1.5" aria-label={t`Left out`}>
+            {shownPatterns.map((pattern, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: patterns may repeat; order is stable.
+              <li key={index} className="max-w-full rounded-sm border bg-card px-1.5 py-0.5">
+                <Mono>{pattern}</Mono>
+              </li>
+            ))}
+            {backup.ignored.length > shownPatterns.length && (
+              <li className="px-1.5 py-0.5 text-xs text-muted-foreground">
+                {t`and ${number(backup.ignored.length - shownPatterns.length)} more`}
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
+      <details className="group min-w-0">
+        <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <Trans>Technical details</Trans>
+        </summary>
+        <dl className="mt-2 grid min-w-0 gap-x-6 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)]">
+          <TechnicalFact label={t`Backup ID`} value={backup.id} />
+          {backup.snapshot_id !== null && (
+            <TechnicalFact label={t`Snapshot ID`} value={backup.snapshot_id} />
+          )}
+          <TechnicalFact label={t`Repository ID`} value={backup.repository_id} />
+          <TechnicalFact label={t`Node ID`} value={backup.node_id} />
+          {backup.origin_server_id !== null && (
+            <TechnicalFact label={t`Server ID`} value={backup.origin_server_id} />
+          )}
+        </dl>
+      </details>
+    </div>
+  );
+}
+
+function TechnicalFact({ label, value }: { label: string; value: string }) {
+  return (
+    <>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0">
+        <Mono>{value}</Mono>
+      </dd>
+    </>
+  );
+}
+
+type RowDialog = "restore" | "edit" | "force-fail" | "delete" | "rotate";
+
+/** The row menu: every admin action of one backup; the dialogs open from here. */
+function AdminBackupsRowMenu({
+  backup,
+  onChanged,
+  onAnnounce,
+}: {
+  backup: AdminBackup;
+  onChanged: () => Promise<void>;
+  onAnnounce: (message: string) => void;
+}) {
+  const { t, i18n } = useLingui();
+  const user = useCurrentUser();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [dialog, setDialog] = useState<RowDialog | undefined>(undefined);
+  // Per the backup's node (SPEC-0010 D27, D53); creating a server from it
+  // picks its node later, so any node with the key suffices there.
+  const onNode = { nodeId: backup.node_id };
+  const canManage = canPerform(user, "admin.backups.manage", onNode);
+  const canRestore = canManage && canPerform(user, "admin.servers.read", onNode);
+  const canCreateServer = canManage && canPerform(user, "admin.servers.create");
+  const canRotate = canManage && canPerform(user, "admin.backup_targets.manage");
+  const succeeded = backup.state === "succeeded";
+  const active = isBackupActive(backup);
+  const name = backup.name;
+  if (!canManage || backup.deletion_state !== null) return null;
+
+  const dialogProps = (kind: RowDialog) => ({
+    open: dialog === kind,
+    onOpenChange: (open: boolean) => setDialog(open ? kind : undefined),
+    finalFocus: triggerRef,
+  });
+
+  async function forceFail(): Promise<string | undefined> {
+    try {
+      await unwrap(
+        api.POST("/api/application/backups/{backup_id}/force-fail", {
+          params: { path: { backup_id: backup.id } },
+        }),
+      );
+      await onChanged();
+      return undefined;
+    } catch (error) {
+      return failureText(i18n, error, t`The backup could not be marked as failed. Try again.`);
+    }
+  }
+
+  async function remove(): Promise<string | undefined> {
+    try {
+      await unwrap(
+        api.DELETE("/api/application/backups/{backup_id}", {
+          params: { path: { backup_id: backup.id } },
+        }),
+      );
+      await onChanged();
+      return undefined;
+    } catch (error) {
+      return failureText(i18n, error, t`The backup could not be deleted. Try again.`);
+    }
+  }
+
+  async function rotate(): Promise<string | undefined> {
+    try {
+      await unwrap(
+        api.POST("/api/application/backup-repositories/{repository_id}/rotate-credential", {
+          params: { path: { repository_id: backup.repository_id } },
+        }),
+      );
+      onAnnounce(t`The credential of the repository of “${name}” was rotated.`);
+      return undefined;
+    } catch (error) {
+      return failureText(i18n, error, t`The credential could not be rotated. Try again.`);
+    }
+  }
+
+  // §3.7: why delete is not possible is said once, in the menu item itself.
+  const deleteBlocked = active
+    ? t`possible once it has finished or failed`
+    : backup.locked
+      ? t`unlock it first`
+      : undefined;
+
+  return (
+    <>
+      <RowMenu
+        label={t`Actions for ${name}`}
+        triggerRef={triggerRef}
+        contentClassName="max-w-[min(20rem,calc(100vw-2rem))] min-w-56"
+      >
+        {canRestore && succeeded && (
+          <DropdownMenuItem onClick={() => setDialog("restore")}>
+            <ArchiveRestoreIcon aria-hidden="true" />
+            <Trans>Restore into a server</Trans>
+          </DropdownMenuItem>
+        )}
+        {canCreateServer && succeeded && (
+          <MenuPrimitive.LinkItem
+            render={<Link to="/admin/servers/new" search={{ from_backup: backup.id }} />}
+            className="relative flex cursor-default items-center gap-1.5 rounded-md px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
+          >
+            <ServerIcon aria-hidden="true" />
+            <Trans>Create a server from it</Trans>
+          </MenuPrimitive.LinkItem>
+        )}
+        {(backup.state === "succeeded" || backup.state === "failed") && (
+          <DropdownMenuItem onClick={() => setDialog("edit")}>
+            <PencilIcon aria-hidden="true" />
+            {backup.locked ? <Trans>Rename or unlock</Trans> : <Trans>Rename or lock</Trans>}
+          </DropdownMenuItem>
+        )}
+        {canRotate && backup.target_kind !== "node_local" && (
+          <DropdownMenuItem onClick={() => setDialog("rotate")}>
+            <KeyRoundIcon aria-hidden="true" />
+            <Trans>Rotate the credential</Trans>
+          </DropdownMenuItem>
+        )}
+        {canForceFail(backup) && (
+          <DropdownMenuItem onClick={() => setDialog("force-fail")}>
+            <XCircleIcon aria-hidden="true" />
+            <Trans>Mark as failed</Trans>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          disabled={deleteBlocked !== undefined}
+          onClick={() => setDialog("delete")}
+          className="items-start"
+        >
+          <Trash2Icon aria-hidden="true" className="mt-0.5" />
+          <span className="flex min-w-0 flex-col">
+            <span>
+              <Trans>Delete</Trans>
+            </span>
+            {deleteBlocked !== undefined && (
+              <span className="text-xs break-words text-muted-foreground">{deleteBlocked}</span>
+            )}
+          </span>
+        </DropdownMenuItem>
+      </RowMenu>
+      {canRestore && succeeded && (
+        <AdminBackupsRestoreDialog
+          backup={backup}
+          {...dialogProps("restore")}
+          onRestored={onChanged}
+          onStarted={onAnnounce}
+        />
+      )}
+      {(backup.state === "succeeded" || backup.state === "failed") && (
+        <AdminBackupsEditDialog backup={backup} {...dialogProps("edit")} onSaved={onChanged} />
+      )}
+      {canForceFail(backup) && (
+        <AdminBackupsConfirmDialog
+          {...dialogProps("force-fail")}
+          title={t`Mark ${name} as failed?`}
+          description={
+            <Trans>
+              Only possible when the node has reported the end of the attempt, the attempt was
+              fenced after a node restart or its lease has provably expired. Otherwise the panel
+              refuses, because the backup may still be running.
+            </Trans>
+          }
+          confirmLabel={t`Mark as failed`}
+          pendingLabel={t`Marking…`}
+          destructive
+          onConfirm={forceFail}
+        />
+      )}
+      <AdminBackupsConfirmDialog
+        {...dialogProps("delete")}
+        title={t`Delete ${name}?`}
+        description={
+          <Trans>
+            Only the snapshot of this backup is removed from the repository. This cannot be undone.
+          </Trans>
+        }
+        confirmLabel={t`Delete backup`}
+        pendingLabel={t`Deleting…`}
+        destructive
+        onConfirm={remove}
+      />
+      {canRotate && backup.target_kind !== "node_local" && (
+        <AdminBackupsConfirmDialog
+          {...dialogProps("rotate")}
+          title={t`Rotate the gateway credential?`}
+          description={
+            <Trans>
+              The repository gets a new gateway password; the old one stops working once the gateway
+              has reloaded. Backups stay as they are.
+            </Trans>
+          }
+          confirmLabel={t`Rotate`}
+          pendingLabel={t`Rotating…`}
+          onConfirm={rotate}
+        />
+      )}
+    </>
+  );
+}

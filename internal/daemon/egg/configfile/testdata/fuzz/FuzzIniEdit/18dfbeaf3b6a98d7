@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("\ufeff[0]\nx=")
+string("x")
+string("0")

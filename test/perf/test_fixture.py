@@ -1,0 +1,351 @@
+"""Offline tests of fixture safety and protocol helpers; no Docker is invoked."""
+import argparse
+import fcntl
+import hashlib
+import os
+import importlib.util
+import io
+import json
+from pathlib import Path
+import socket
+import subprocess
+import tarfile
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+import fixture
+import status_ping
+from wings import bootstrap
+from wings.fixture import memory_setting
+
+
+class FixtureTests(unittest.TestCase):
+    def test_wings_memory_discontinuities(self):
+        for limit in (1024, 2048, 2049, 2253, 2355, 4096, 4097, 4506, 8192):
+            memory = memory_setting(limit)
+            percent = 115 if memory <= 2048 else 110 if memory <= 4096 else 105
+            self.assertLessEqual(abs(memory * percent / 100 - limit), 1)
+
+    def test_stopped_restart_policy_container_refuses_lifecycle(self):
+        # A stopped container with RestartPolicy=always is invisible to `docker ps`
+        # but would be started by the Docker restart; the real lifecycle refuses.
+        with tempfile.TemporaryDirectory() as tmp, FakeHost(tmp, all_containers=b"f" * 64 + b"\n") as host:
+            item = host.fixture()
+            with self.assertRaisesRegex(RuntimeError, "existing Docker containers"):
+                fixture.run(item)
+            self.assertIn(["docker", "--host", fixture.LOCAL_DOCKER, "ps", "--all", "--quiet"], host.calls)
+            self.assertEqual(host.mutations(), [])
+            self.assertIsNone(item.lock_fd)
+
+    def test_remote_docker_target_refuses_before_host_changes(self):
+        for env, context in (({"DOCKER_CONTEXT": "remote-empty"}, b"default"), ({"DOCKER_HOST": "tcp://203.0.113.7:2376"}, b"default"), ({}, b"remote-empty")):
+            # The remote context is empty while the local host is busy: a client
+            # call through it would wrongly see an idle host.
+            with tempfile.TemporaryDirectory() as tmp, FakeHost(tmp, all_containers=b"f" * 64, context=context, env=env) as host:
+                with self.assertRaisesRegex(RuntimeError, "Docker context|DOCKER_HOST|DOCKER_CONTEXT"):
+                    fixture.run(host.fixture())
+                self.assertEqual(host.mutations(), [])
+                self.assertFalse(any(c[:2] == ["docker", "--host"] for c in host.calls), host.calls)
+
+    def test_docker_calls_are_pinned_to_the_local_socket(self):
+        with tempfile.TemporaryDirectory() as tmp, FakeHost(tmp, env={"DOCKER_HOST": fixture.LOCAL_DOCKER}) as host:
+            item = host.fixture()
+            item.command(["docker", "ps", "--all", "--quiet"])
+            item.command(["nft", "list", "tables"])
+            self.assertEqual(host.calls, [["docker", "--host", fixture.LOCAL_DOCKER, "ps", "--all", "--quiet"], ["nft", "list", "tables"]])
+            self.assertTrue(all("DOCKER_HOST" not in env and "DOCKER_CONTEXT" not in env for env in host.envs))
+
+    def test_parallel_run_refused_without_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp, FakeHost(tmp) as host:
+            holder = os.open(fixture.HOST_LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with self.assertRaisesRegex(RuntimeError, "host lock"):
+                    fixture.run(host.fixture())
+                self.assertEqual(host.calls, [])
+            finally:
+                os.close(holder)
+            # Released after the first run's cleanup: a later run may lock again.
+            item = host.fixture()
+            item.lock()
+            item.unlock()
+
+    def test_halvod_bridge_and_firewall_cleaned_after_failure_at_every_stage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            total = halvo_stage_run(Path(tmp) / "count", None)[0]
+            self.assertGreater(total, 10)
+            for stage in range(total):
+                operations, cleanup_calls = halvo_stage_run(Path(tmp) / str(stage), stage)
+                self.assertIn(["docker", "network", "rm", "--", "a" * 64], cleanup_calls, stage)
+                self.assertIn(["nft", "delete", "table", "inet", "halvo"], cleanup_calls, stage)
+                self.assertIn(["docker", "ps", "--all", "--quiet", "--no-trunc", "--filter", "label=halvo.server_id"], cleanup_calls, stage)
+                self.assertIn(["docker", "rm", "--force", "--volumes", "--", "c" * 64], cleanup_calls, stage)
+
+    def test_symlink_write_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "server"
+            directory.mkdir()
+            (directory / "plugins").symlink_to(Path(tmp), target_is_directory=True)
+            item = fixture.Fixture.__new__(fixture.Fixture)
+            with self.assertRaisesRegex(RuntimeError, "Symlink"):
+                item.own_file(directory, "plugins/plugin.jar", b"data")
+            self.assertFalse((Path(tmp) / "plugin.jar").exists())
+
+    def test_identifiers_and_backend_addresses(self):
+        for prefix, pattern in (("node", fixture.NODE_ID), ("srv", fixture.SERVER_ID), ("egg", fixture.EGG_ID), ("eim", fixture.IMPORT_ID)):
+            self.assertEqual(fixture.checked_id(prefix + "_" + "0" * 26, pattern), prefix + "_" + "0" * 26)
+            with self.assertRaises(RuntimeError):
+                fixture.checked_id("00000000-0000-0000-0000-000000000000", pattern)
+        for value in ("--force", "../production", "not-a-uuid"):
+            with self.assertRaises(RuntimeError):
+                fixture.checked_id(value)
+        self.assertEqual(fixture.Fixture.endpoint("172.29.0.2:25565"), ("172.29.0.2", 25565))
+        # The D12 bridge address is the server alias, passed to Velocity unchanged.
+        alias = "srv-" + "0a" * 13
+        self.assertEqual(fixture.Fixture.endpoint(alias + ":25565"), (alias, 25565))
+        for value in ("host.example:25565", "srv_" + "0a" * 13 + ":25565", "srv-" + "0a" * 12 + ":25565", "srv-" + "0A" * 13 + ":25565", "127.0.0.1:22", "127.0.0.1:99999", "25565", None):
+            with self.assertRaises((ValueError, RuntimeError)):
+                fixture.Fixture.endpoint(value)
+
+    def test_d12_alias_resolves_on_the_halvo_bridge_only(self):
+        alias = "srv-" + "0a" * 13
+        item = fixture.Fixture.__new__(fixture.Fixture)
+        networks = {"halvo": {"Aliases": [alias], "IPAddress": "172.30.0.5"}, "bridge": {"Aliases": [], "IPAddress": "172.17.0.2"}}
+        item.inspect = lambda container: {"NetworkSettings": {"Networks": networks}}
+        self.assertEqual(item.bridge_ip("c" * 64, alias), "172.30.0.5")
+        networks["halvo"] = {"DNSNames": ["other", alias], "IPAddress": "172.30.0.6"}
+        self.assertEqual(item.bridge_ip("c" * 64, alias), "172.30.0.6")
+        for bad in ({"Aliases": ["srv-" + "0b" * 13], "IPAddress": "172.30.0.5"}, {"Aliases": [alias], "IPAddress": "$(id)"}, None):
+            if bad is None:
+                networks.pop("halvo", None)
+            else:
+                networks["halvo"] = bad
+            with self.assertRaises((RuntimeError, ValueError)):
+                item.bridge_ip("c" * 64, alias)
+
+    def test_status_ping_names_the_velocity_address(self):
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        seen = {}
+
+        def serve():
+            connection, _ = listener.accept()
+            with connection:
+                length = status_ping.read_varint(connection)
+                handshake = status_ping.read_exact(connection, length)
+                seen["handshake"] = handshake
+                status_ping.read_exact(connection, status_ping.read_varint(connection))
+                status_ping.packet(connection, b"\0" + status_ping.varint(2) + b"{}")
+                pong = status_ping.read_exact(connection, status_ping.read_varint(connection))
+                status_ping.packet(connection, pong)
+        thread = threading.Thread(target=serve)
+        thread.start()
+        with listener:
+            status_ping.status_ping("127.0.0.1", listener.getsockname()[1], "srv-" + "0a" * 13)
+        thread.join(5)
+        self.assertIn(("srv-" + "0a" * 13).encode(), seen["handshake"])
+        self.assertNotIn(b"127.0.0.1", seen["handshake"])
+
+    def test_status_varint_bounds_and_eof(self):
+        for value in (0, 1, 127, 128, 772, 65536):
+            left, right = socket.socketpair()
+            with left, right:
+                left.sendall(status_ping.varint(value))
+                self.assertEqual(status_ping.read_varint(right), value)
+        left, right = socket.socketpair()
+        with left, right:
+            left.sendall(b"\x80" * 5)
+            with self.assertRaisesRegex(RuntimeError, "Oversized"):
+                status_ping.read_varint(right)
+
+    def test_upstream_archive_inventory_detects_renamed_content(self):
+        spec = importlib.util.spec_from_file_location("fixture_check", Path(__file__).with_name("check-fixtures.py"))
+        check = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(check)
+        source = b"class UpstreamFixture {}\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "upstream.tar.gz"
+            with tarfile.open(path, "w:gz") as archive:
+                info = tarfile.TarInfo("vendor/original.java")
+                info.size = len(source)
+                archive.addfile(info, io.BytesIO(source))
+            self.assertEqual(check.inventory(path)[hashlib.sha256(source).hexdigest()], "vendor/original.java")
+
+    def test_pelican_bootstrap_parses_forms_as_data(self):
+        key = "papp_" + "A1" * 21 + "b"
+        snapshot = json.dumps({"memo": {"name": "App\\Filament\\Admin\\Resources\\ApiKeys\\Pages\\CreateApiKey"}, "data": {"data": [{"permissions_all": "0", "permissions_node": "0", "memo": None}, {"s": "arr"}]}})
+        document = ('<meta name="csrf-token" content="csrf-value"><div data-update-uri="/livewire-x/update"></div>'
+                    f"<div wire:snapshot='{snapshot}'></div>"
+                    f"<span x-on:click=\"if (isStandalone) {{ copy('{key}', 'Copied', 2000, 'Could not copy') }} else {{ window.navigator.clipboard.writeText('{key}') }}\"></span>"
+                    "<span x-on:click=\"window.navigator.clipboard.writeText('$(touch /tmp/pwned) and other text')\"></span>")
+        page = bootstrap.Page(document)
+        self.assertEqual(page.csrf, "csrf-value")
+        self.assertEqual(page.update_uri, "/livewire-x/update")
+        self.assertEqual(bootstrap.component(page, "CreateApiKey"), snapshot)
+        with self.assertRaisesRegex(RuntimeError, "layout changed"):
+            bootstrap.component(page, "Login")
+        self.assertEqual({v for v in bootstrap.copy_values(page) if bootstrap.APPLICATION_KEY.fullmatch(v)}, {key})
+
+    def test_pelican_bootstrap_key_creation_and_session_scope(self):
+        forms = bootstrap.Forms("http://172.31.254.1:40000")
+        for url in ("http://evil.example/login", "//evil.example/x"):
+            with self.assertRaisesRegex(RuntimeError, "off-host"):
+                forms.url(url)
+        with self.assertRaisesRegex(RuntimeError, "client API"):
+            forms.client_call("POST", "/api/application/servers", {})
+        snapshot = json.dumps({"memo": {"name": "CreateApiKey"}, "data": {"data": [{"permissions_all": "0", "permissions_node": "0", "memo": None}, {"s": "arr"}]}})
+        old, new = "papp_" + "a" * 43, "papp_" + "b" * 43
+        listings = iter(({old}, {old, new}))
+        calls = []
+        forms.application_keys = lambda: next(listings)
+        forms.get = lambda path: bootstrap.Page(f"<div wire:snapshot='{snapshot}'></div>")
+        forms.call = lambda snap, method, updates: calls.append((method, updates)) or {"components": [{"effects": {"redirect": "/admin/api-keys"}}]}
+        self.assertEqual(forms.application_key("halvo-benchmark"), new)
+        self.assertEqual(calls, [("create", {"data.permissions_all": 3, "data.permissions_node": 3, "data.memo": "halvo-benchmark"})])
+        listings = iter(({old}, {old}))
+        with self.assertRaisesRegex(RuntimeError, "uniquely"):
+            forms.application_key("halvo-benchmark")
+
+    def test_bearer_api_client_keeps_no_session(self):
+        bearer = fixture.API("http://172.31.254.1:40000", "papp_" + "a" * 43)
+        session = fixture.API("http://127.0.0.1:40001")
+        self.assertFalse(any(isinstance(h, fixture.urllib.request.HTTPCookieProcessor) for h in bearer.opener.handlers))
+        self.assertTrue(any(isinstance(h, fixture.urllib.request.HTTPCookieProcessor) for h in session.opener.handlers))
+
+
+class FakeHost:
+    """subprocess.run stand-in for the real lifecycle. Unpinned Docker calls see
+    an empty (remote) daemon; calls pinned to the local socket see this host."""
+    MUTATING = ("systemctl", "mkfs.xfs", "mount", "umount", "userdel")
+
+    def __init__(self, tmp, all_containers=b"", context=b"default", env=None):
+        self.root = Path(tmp)
+        self.all_containers, self.context = all_containers, context
+        self.env = env or {}
+        self.calls, self.envs = [], []
+
+    def __enter__(self):
+        for path, value in (("artifacts.lock", {"artifacts": []}), ("eggs/benchmark.json", {"seed": 1}), ("bots/route.json", {"seed": 1}), ("config.json", {"version": 1})):
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(json.dumps(value))
+        self.work = self.root / "work/bench-test"
+        self.output = self.root / "results/batch/bench-test"
+        for path in (self.work, self.output):
+            path.mkdir(parents=True)
+            (path / ".halvo-benchmark").write_text("bench-test")
+        self.patches = [patch.object(fixture.subprocess, "run", self.run), patch.object(fixture.os, "geteuid", return_value=0),
+                        patch.object(fixture, "HOST_LOCK", str(self.root / "host.lock")), patch.dict(fixture.os.environ, self.env)]
+        for item in ("DOCKER_HOST", "DOCKER_CONTEXT"):
+            if item not in self.env:
+                self.patches.append(patch.dict(fixture.os.environ, {item: ""}))
+        for item in self.patches:
+            item.start()
+        for item in ("DOCKER_HOST", "DOCKER_CONTEXT"):
+            if item not in self.env:
+                fixture.os.environ.pop(item, None)
+        return self
+
+    def __exit__(self, *exc):
+        for item in reversed(self.patches):
+            item.stop()
+
+    def fixture(self):
+        args = argparse.Namespace(i_own_this_host=True, id="bench-test", batch="batch", variant="wings-default", root=str(self.root), work=str(self.work), output=str(self.output), config=str(self.root / "config.json"))
+        return fixture.Fixture(args)
+
+    def run(self, argv, input=None, stdout=None, stderr=None, env=None, timeout=None, check=False):
+        self.calls.append(list(argv))
+        self.envs.append(dict(env or {}))
+        local = argv[:3] == ["docker", "--host", fixture.LOCAL_DOCKER]
+        rest = argv[3:] if local else argv[1:]
+        output = b""
+        if argv[0] == "docker" and rest[:2] == ["context", "show"]:
+            output = self.context + b"\n"
+        elif local and rest[:3] == ["ps", "--all", "--quiet"]:
+            output = self.all_containers
+        return subprocess.CompletedProcess(argv, 0, output, b"")
+
+    def mutations(self):
+        mutating = [c for c in self.calls if c[0] in self.MUTATING]
+        docker = [c for c in self.calls if c[0] == "docker" and any(word in c for word in ("run", "pull", "create", "rm", "restart"))]
+        return mutating + docker
+
+
+class StageFailure(RuntimeError):
+    pass
+
+
+class FakeHalvoAPI:
+    def __init__(self, ops):
+        self.ops = ops
+
+    def reachable(self, path):
+        self.ops()
+        return True
+
+    def call(self, method, path, body=None):
+        self.ops()
+        if method == "POST" and path == "/api/application/nodes":
+            return {"node": {"id": "node_" + "0" * 26}, "enrollment": {"token": "enrollment-token"}}
+        if path.startswith("/api/application/nodes/"):
+            # Online, but without the facts the variant requires: the last stage fails.
+            return {"status": "online", "disk_quota_mode": "none", "userns_remap": False, "userland_proxy": "enabled"}
+        return {}
+
+
+def halvo_stage_run(tmp, fail_at):
+    """Run halvo_setup with every host/API operation faked, failing at one stage,
+    then run the real cleanup against a host where halvod left its bridge,
+    firewall table and a server container."""
+    tmp.mkdir(parents=True)
+    count = [0]
+
+    def ops(*_args, **_kwargs):
+        if count[0] == fail_at:
+            count[0] += 1
+            raise StageFailure("injected failure")
+        count[0] += 1
+        return b""
+    item = fixture.Fixture.__new__(fixture.Fixture)
+    item.args = argparse.Namespace(variant="halvod-default", id="bench-test")
+    item.config = {"halvo_binary": "/opt/halvo", "halvod_binary": "/opt/halvod", "memory_mib": 4096, "cpu_percent": 200, "disk_mib": 8192}
+    item.work, item.output = tmp, tmp
+    item.root = tmp
+    item.pins = {"postgres": {"image": "postgres@sha256:" + "0" * 64}, "yolks": {"image": "yolks@sha256:" + "0" * 64}}
+    item.children, item.containers, item.networks, item.mounts, item.server_ids, item.created_users = [], [], [], [], [], []
+    item.owned_bridges, item.owned_nft_table, item.docker_changed, item.defaults = [], False, False, {}
+    item.xfs = lambda: ops() or tmp / "servers"
+    item.docker_run = lambda *a, **k: ops() and "" or "b" * 64
+    item.command = ops
+    item.start = ops
+    with patch.object(fixture, "API", lambda *a, **k: FakeHalvoAPI(ops)), patch.object(fixture, "wait_for", lambda predicate, description, timeout=0: predicate() or True):
+        try:
+            item.halvo_setup()
+        except (StageFailure, RuntimeError):
+            pass
+        else:
+            raise AssertionError("halvo_setup did not fail")
+    operations = count[0]
+    calls = []
+
+    def host(argv, **_kwargs):
+        calls.append(list(argv))
+        if argv[:2] == ["docker", "network"] and argv[2] == "ls":
+            return b"a" * 64 + b"\n"
+        if argv[:2] == ["docker", "ps"] and "label=halvo.server_id" in argv:
+            return b"c" * 64 + b"\n"
+        if argv[:2] == ["docker", "ps"]:
+            return b"present\n"
+        if argv[:3] == ["nft", "list", "tables"]:
+            return b"table inet halvo\n"
+        return b""
+    item.command = host
+    item.cleanup()
+    return operations, calls
+
+
+if __name__ == "__main__":
+    unittest.main()

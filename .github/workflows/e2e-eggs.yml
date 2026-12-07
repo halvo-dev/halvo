@@ -1,0 +1,148 @@
+# SPEC-0002 online egg suite (D22, AC-41, TASK-0020): the community Paper,
+# Vanilla and Velocity eggs with real image pulls and downloads, once with
+# Docker's userns-remap off and once on (ADR-0028). The same run covers the
+# SPEC-0004 online flow (AC-43: default Paper and Velocity eggs,
+# test/e2e/specs/resources-online.spec.ts). Runs on pull requests
+# that touch the egg path and nightly. No credentials: images come anonymously
+# from the trusted prefixes (D46), the job token can only read the repository.
+name: e2e-eggs
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - "contracts/**"
+      - "internal/panel/eggs/**"
+      - "internal/panel/servers/**"
+      - "internal/daemon/**"
+      - "cmd/halvo/**"
+      - "cmd/halvod/**"
+      - "test/images/**"
+      - "test/eggs/**"
+      - "test/e2e/**"
+      - "Taskfile.yml"
+      - ".github/workflows/**"
+  schedule:
+    # Nightly, off the full hour.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-eggs-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TASK_VERSION: 3.54.0
+  GOFLAGS: -p=4
+  # SPEC-0015 D15, D22: the test job sets AC_RESULTS_DIR for its `E, online`
+  # artifact, which supplies the results for a D24 evidence file.
+
+# TASK-0325: a job that can run on a self-hosted runner (HALVO_LINUX_RUNNER,
+# HALVO_ROOT_RUNNER) starts with this condition, so a pull request from a fork
+# never runs on the maintainers' machines; its heavy checks run once a
+# maintainer pushes the branch into this repository. `task lint` (tools/release
+# check) refuses a job without it. docs/release/branch-protection.md.
+jobs:
+  changes:
+    name: CI plan
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    outputs:
+      install_scripts: ${{ steps.plan.outputs.install_scripts }}
+      daemon_root: ${{ steps.plan.outputs.daemon_root }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      distro: ${{ steps.plan.outputs.distro }}
+      root_matrix: ${{ steps.plan.outputs.root_matrix }}
+      tier_matrix: ${{ steps.plan.outputs.tier_matrix }}
+      egg_userns: ${{ steps.plan.outputs.egg_userns }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Plan matrices and draft path filters
+        id: plan
+        run: bash tools/release/ci-plan.sh >> "$GITHUB_OUTPUT"
+
+  e2e-eggs:
+    needs: changes
+    name: online eggs (userns-remap ${{ matrix.userns }})
+    # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        userns: ${{ fromJSON(needs.changes.outputs.egg_userns) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # SPEC-0002 D47: nft and mkfs.ext4 are host requirements of halvod.
+      - name: Install host requirements
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs jq
+      - name: Configure Docker userns-remap
+        env:
+          USERNS: ${{ matrix.userns }}
+        run: |
+          # TASK-0225: dockerd restarts right after prepare-host's; reset
+          # docker.service's start limit (3 starts per 60 s) first.
+          sudo systemctl reset-failed docker.service
+          .github/workflows/scripts/docker-userns.sh "$USERNS"
+      - run: task web:install
+      - name: Install the Playwright browser
+        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - name: Online egg suite
+        env:
+          HALVO_E2E_USERNS_REMAP: ${{ matrix.userns }}
+        run: task e2e:eggs
+      # Upstream URLs and images with their results, and the time from import
+      # to running per egg; written redacted by the harness.
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f test/e2e/artifacts/online-summary.md ]; then
+            cat test/e2e/artifacts/online-summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The online suite wrote no summary (it failed before the first egg)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # results.tsv only; the raw Playwright report never leaves the job.
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-e2e-eggs--userns-${{ matrix.userns }}
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      # Redacted by the harness and scanned for the run's secrets before this
+      # step; kept only for failed runs.
+      - name: Upload redacted E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-eggs-artifacts-userns-${{ matrix.userns }}
+          path: test/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore

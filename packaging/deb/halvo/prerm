@@ -1,0 +1,25 @@
+#!/bin/sh
+# prerm of the halvo package (TASK-0113). An upgrade stops nothing: the root
+# update helper runs `dpkg -i` itself and restarts the panel afterwards.
+set -eu
+
+#@COMMON@
+
+case "${1:-}" in
+remove | deconfigure)
+	# postinst enables the units again when the package comes back.
+	if [ -d /var/lib/halvo ]; then
+		: >/var/lib/halvo/.halvo-reenable
+	fi
+	if halvo_systemd; then
+		# SPEC-0012 D55, review R4: no new gateway request (path, panel), then
+		# the helper (stop waits for a running one; it ends before its next
+		# unit operation), then every gateway instance.
+		systemctl stop halvo-gateway.path halvo-update.path halvo.service || true
+		systemctl stop halvo-gateway.service || true
+		systemctl stop 'halvo-backup-gateway-proxy@*.service' 'halvo-backup-gateway@*.service' || true
+		systemctl disable halvo-gateway.path halvo-update.path halvo-update-recover.service halvo.service >/dev/null 2>&1 || true
+	fi
+	;;
+esac
+exit 0

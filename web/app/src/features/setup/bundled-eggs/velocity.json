@@ -1,0 +1,190 @@
+{
+  "format": "halvo.egg/v1",
+  "name": "Velocity",
+  "author": "Halvo",
+  "description": "Velocity, a Minecraft proxy (https://papermc.io/software/velocity), with modern player information forwarding. Point BACKEND_ADDRESS at the bridge address of a backend on the same node and give each Paper backend the same forwarding secret (VELOCITY_SECRET with VELOCITY_ENABLED on).",
+  "tags": ["minecraft", "proxy", "velocity"],
+  "features": [],
+  "images": [
+    {
+      "label": "Java 25",
+      "ref": "ghcr.io/pterodactyl/yolks:java_25@sha256:49181f05f6ad6de4009c287a44b3a34ff4759f638f120354a835622308f5da39",
+      "java_major": 25
+    },
+    {
+      "label": "Java 21",
+      "ref": "ghcr.io/pterodactyl/yolks:java_21@sha256:b92a85667603ad37ae8e762e97942c8542f2b772360e0cb4bf7e527562e9d038",
+      "java_major": 21
+    }
+  ],
+  "startup": [
+    {
+      "label": "Default",
+      "argv": ["java", "{{JVM_OPTS}}", "-jar", "{{var.SERVER_JARFILE}}"]
+    }
+  ],
+  "default_port": 25577,
+  "stop": {
+    "kind": "command",
+    "signal": null,
+    "command": "end"
+  },
+  "stop_timeout_seconds": 60,
+  "startup_timeout_seconds": 600,
+  "started": {
+    "substrings": ["Done ("],
+    "regexes": [],
+    "strip_ansi": true
+  },
+  "config_files": [
+    {
+      "path": "velocity.toml",
+      "parser": "file",
+      "create": false,
+      "edits": [
+        {
+          "key": "bind = ",
+          "value": "bind = \"0.0.0.0:{{server.container_port}}\"",
+          "type": "string",
+          "when_current_equals": null
+        },
+        {
+          "key": "player-info-forwarding-mode = ",
+          "value": "player-info-forwarding-mode = \"{{var.FORWARDING_MODE}}\"",
+          "type": "string",
+          "when_current_equals": null
+        },
+        {
+          "key": "lobby = ",
+          "value": "lobby = \"{{var.BACKEND_ADDRESS}}\"",
+          "type": "string",
+          "when_current_equals": null
+        }
+      ]
+    }
+  ],
+  "install": {
+    "image": "ghcr.io/pelican-eggs/installers:alpine@sha256:977b1eaea9e255080019ed110657f9984ac275240e8be9f466b6cfe1096eb357",
+    "shell": "ash",
+    "script": "#!/bin/ash\n# Downloads velocity from the PaperMC Fill API v3 (https://docs.papermc.io/misc/downloads-service/).\n# Uses only curl, jq and sha256sum of the installer image; installs nothing.\nset -eu\ncd /mnt/server\napi=https://fill.papermc.io/v3/projects/velocity\nua='halvo-default-egg/1 (+https://github.com/halvo/halvo)'\nget() { curl -fsSL -A \"$ua\" \"$1\"; }\nversion=\"$MINECRAFT_VERSION\"\nif [ \"$version\" = latest ]; then\n  version=$(get \"$api\" | jq -r '[.versions[][] | select(test(\"(?i)(snapshot|-rc|-pre)\") | not)][0] // empty')\nfi\n[ -n \"$version\" ] || { echo \"no velocity version found\" >&2; exit 1; }\nbuild=\"$BUILD_NUMBER\"\nif [ \"$build\" = latest ]; then\n  meta=$(get \"$api/versions/$version/builds/latest\")\nelse\n  meta=$(get \"$api/versions/$version/builds/$build\")\nfi\nurl=$(printf '%s' \"$meta\" | jq -r '.downloads.\"server:default\".url // empty')\nsum=$(printf '%s' \"$meta\" | jq -r '.downloads.\"server:default\".checksums.sha256 // empty')\n[ -n \"$url\" ] && [ -n \"$sum\" ] || { echo \"velocity $version build $build has no server download\" >&2; exit 1; }\ncurl -fsSL -A \"$ua\" -o \"$SERVER_JARFILE.part\" \"$url\"\nprintf '%s  %s\\n' \"$sum\" \"$SERVER_JARFILE.part\" | sha256sum -c -\nmv -f \"$SERVER_JARFILE.part\" \"$SERVER_JARFILE\"\necho \"installed velocity $version\"\nif [ ! -f velocity.toml ]; then\n  cat > velocity.toml <<'TOML'\nconfig-version = \"2.7\"\nbind = \"0.0.0.0:25577\"\nmotd = \"<#09add3>A Velocity Server\"\nshow-max-players = 500\nonline-mode = true\nplayer-info-forwarding-mode = \"modern\"\n\n[servers]\nlobby = \"127.0.0.1:30066\"\ntry = [\"lobby\"]\n\n[forced-hosts]\nTOML\nfi\n",
+    "timeout_seconds": 900
+  },
+  "variables": [
+    {
+      "env_name": "SERVER_JARFILE",
+      "name": "Server jar",
+      "description": "The jar file the server runs.",
+      "default": "server.jar",
+      "user_access": "read",
+      "rules": {
+        "type": "string",
+        "required": true,
+        "min_length": 5,
+        "max_length": 64,
+        "patterns": ["^[A-Za-z0-9_][A-Za-z0-9._-]*\\.jar$"],
+        "minimum": null,
+        "maximum": null,
+        "true_value": null,
+        "false_value": null,
+        "values": []
+      }
+    },
+    {
+      "env_name": "MINECRAFT_VERSION",
+      "name": "Minecraft version",
+      "description": "The Minecraft version to install, or latest.",
+      "default": "latest",
+      "user_access": "write",
+      "rules": {
+        "type": "string",
+        "required": true,
+        "min_length": 1,
+        "max_length": 32,
+        "patterns": ["^(latest|[0-9A-Za-z._-]+)$"],
+        "minimum": null,
+        "maximum": null,
+        "true_value": null,
+        "false_value": null,
+        "values": []
+      }
+    },
+    {
+      "env_name": "BUILD_NUMBER",
+      "name": "Build number",
+      "description": "The Velocity build to install, or latest.",
+      "default": "latest",
+      "user_access": "write",
+      "rules": {
+        "type": "string",
+        "required": true,
+        "min_length": 1,
+        "max_length": 16,
+        "patterns": ["^(latest|[0-9]{1,10})$"],
+        "minimum": null,
+        "maximum": null,
+        "true_value": null,
+        "false_value": null,
+        "values": []
+      }
+    },
+    {
+      "env_name": "BACKEND_ADDRESS",
+      "name": "Backend address",
+      "description": "host:port of the backend server; use the bridge address of a server on the same node.",
+      "default": "127.0.0.1:30066",
+      "user_access": "write",
+      "rules": {
+        "type": "string",
+        "required": true,
+        "min_length": 3,
+        "max_length": 64,
+        "patterns": ["^[A-Za-z0-9.-]{1,58}:[0-9]{1,5}$"],
+        "minimum": null,
+        "maximum": null,
+        "true_value": null,
+        "false_value": null,
+        "values": []
+      }
+    },
+    {
+      "env_name": "FORWARDING_MODE",
+      "name": "Forwarding mode",
+      "description": "How Velocity passes player information to the backends. modern needs Paper 1.13 or later and the forwarding secret on every backend; legacy and bungeeguard are for older backends.",
+      "default": "modern",
+      "user_access": "write",
+      "rules": {
+        "type": "enum",
+        "required": true,
+        "min_length": null,
+        "max_length": null,
+        "patterns": [],
+        "minimum": null,
+        "maximum": null,
+        "true_value": null,
+        "false_value": null,
+        "values": ["modern", "legacy", "bungeeguard", "none"]
+      }
+    },
+    {
+      "env_name": "VELOCITY_FORWARDING_SECRET",
+      "name": "Forwarding secret",
+      "description": "Shared secret for modern forwarding, 12 to 128 letters, digits, - or _. Velocity reads it from this variable; enter the same value as VELOCITY_SECRET on every Paper backend. Empty: Velocity generates and keeps forwarding.secret in the server files.",
+      "default": "",
+      "user_access": "hidden",
+      "rules": {
+        "type": "string",
+        "required": false,
+        "min_length": 12,
+        "max_length": 128,
+        "patterns": ["^[A-Za-z0-9_-]+$"],
+        "minimum": null,
+        "maximum": null,
+        "true_value": null,
+        "false_value": null,
+        "values": []
+      }
+    }
+  ],
+  "file_denylist": [],
+  "runtime": "jvm"
+}

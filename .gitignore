@@ -1,0 +1,33 @@
+# Build output
+/bin/
+/dist/
+/.cache/binaries/
+
+# Go
+*.test
+*.out
+/coverage.*
+
+# Task scratch files
+/.scope-base-go.mod
+/.task/
+
+# Frontend
+node_modules/
+/web/dist/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Throwaway test keys of a halvo_testkeys build (SPEC-0012 D32, D46(5))
+/internal/shared/release/zz_testkeys.go
+
+# Local secrets (never commit)
+.env
+.env.*
+*.key
+
+# Maintainer notes (halvo-internal), cloned here; never committed.
+internal-notes/

@@ -1,0 +1,1773 @@
+# OpenAPI 3.1.0: the daemon's File API on the data path (SPEC-0003 § 3, D22).
+#
+# The browser calls these endpoints directly on the node's public_url with a
+# files token (Authorization: Bearer, or the form field token of
+# downloadFile). Every operation declares its token scope (x-halvo-scope),
+# its data-path permissions (x-halvo-data-perms or
+# x-halvo-data-perms-by-param), its route class (x-halvo-route-class) and
+# every error code it can return (x-halvo-errors). tools/gen rejects an
+# operation that does not, so no handler can skip S-02. The panel never
+# proxies these routes (D1); every response carries Cache-Control: no-store
+# and X-Content-Type-Options: nosniff; CORS is allowed only for the panel
+# origin, without credentials (D17).
+#
+# SPEC-0004 D61 (D89, added by SPEC-0005's contract task TASK-0041): every
+# write operation (writeContent, moveEntries, deleteEntries, createDirectory,
+# changeMode, createArchive, extractArchive) may answer 409 server_busy with
+# Retry-After while a quota repair holds the server's repair gate longer than
+# the 10 s a writer waits.
+#
+# SPEC-0005 D47 (TASK-0041 review): every operation acquires the server's root
+# and may answer 409 server_deleting once a DeleteServer has retired the root
+# registry entry of the server (phase drained), even with a still valid token.
+#
+# SPEC-0011 (TASK-0103): streamTransfer, POST /api/transfers/{transfer_id}/stream,
+# is the only node-to-node route and the only route of scope transfer. It is
+# outside /api/servers/{server_id}/ because the target does not serve the
+# server yet; gen/datapath lists it in PeerEndpoints, not in Endpoints (the
+# browser File API).
+#
+# SPEC-0014 (TASK-0128): copyFile, searchFiles, createPull, the download
+# sessions (D34, D61), downloadArchive (D47) and getInstallLog (scope
+# install.read, the only route of that scope, D60). createDownloadSession and
+# downloadArchive carry their token in the form body like downloadFile.
+# getDownloadSession and headDownloadSession are the only routes authorized
+# by a cookie (downloadSession, __Secure-halvo_dl) instead of a token; their
+# only refusal is 404 download_session_invalid (no oracle), and gen/datapath
+# lists them in SessionEndpoints, not in Endpoints. The install output stream
+# GET /api/servers/{server_id}/install/stream is a WebSocket of scope
+# install.read (contracts/ws/README.md). Every new operation answers 501
+# not_implemented until its owner task (TASK-0133) implements it.
+openapi: 3.1.0
+info:
+  title: Halvo Daemon File API
+  version: 0.1.0
+paths:
+  /api/servers/{server_id}/fs/entries:
+    get:
+      operationId: listEntries
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: List a directory
+      description: >-
+        At most 5 000 entries, directories first, then by byte order of the
+        UTF-8 name; truncated is true when there are more (D7).
+      x-halvo-scope: files.read
+      x-halvo-data-perms: []
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, file_type_unsupported, internal, not_found, rate_limited, server_deleting, server_not_ready, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/Path'
+      responses:
+        '200':
+          description: The directory listing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/content:
+    get:
+      operationId: readContent
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Read a regular file of at most 4 MiB (editor)
+      description: >-
+        Over 4 MiB answers 413 file_too_large before any byte; directories,
+        symlinks, special and multiply linked files answer 409
+        file_type_unsupported. ETag is an opaque validator over the file
+        identity, size and modification time (D35).
+      x-halvo-scope: files.read
+      x-halvo-data-perms: [files.read_content]
+      x-halvo-route-class: transfer
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, file_too_large, file_type_unsupported, forbidden, internal, not_found, rate_limited, server_deleting, server_not_ready, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/Path'
+      responses:
+        '200':
+          description: The file content.
+          headers:
+            Last-Modified:
+              $ref: '#/components/headers/LastModified'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-Halvo-File-Mode:
+              $ref: '#/components/headers/FileMode'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      operationId: writeContent
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Create or replace a file
+      description: >-
+        Content-Length is required (missing or chunked → 400 bad_request) and
+        is the reservation passed to fs; Content-Type is
+        application/octet-stream. mode=create never replaces (409
+        file_exists) and needs files.create; mode=replace needs files.update
+        and, with If-Match, answers 412 file_changed without writing when the
+        file changed (D35). A short body answers 400 bad_request; the old
+        destination stays unchanged on every failure.
+      x-halvo-scope: files.write
+      x-halvo-data-perms-by-param:
+        param: mode
+        values:
+          create: [files.create]
+          replace: [files.update]
+      x-halvo-route-class: transfer
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, disk_reserve_exceeded, disk_usage_unknown, file_changed, file_exists, file_operation_timeout, file_type_unsupported, forbidden, internal, not_found, quota_exceeded, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/Path'
+        - $ref: '#/components/parameters/WriteMode'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: The file was replaced.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        '201':
+          description: The file was created.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/download:
+    post:
+      operationId: downloadFile
+      tags: [files]
+      security: []
+      summary: Download a file (form POST, the token in the body)
+      description: >-
+        A browser form POST so the token never appears in a URL (D8, S-13).
+        The encoded body is at most 32 KiB with exactly the fields token
+        (decoded at most 4 KiB) and path; unknown, missing or repeated fields
+        answer 400 bad_request. The form is read before verification within
+        2 s and the pre-auth limits of D30; the token is then verified exactly
+        like a bearer token. No Range, no HEAD (D34).
+      x-halvo-scope: files.read
+      x-halvo-data-perms: [files.read_content]
+      x-halvo-route-class: transfer
+      x-halvo-token-in-body: token
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, file_type_unsupported, forbidden, internal, not_found, rate_limited, server_deleting, server_not_ready, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DownloadForm'
+      responses:
+        '200':
+          description: The file as an attachment.
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/moves:
+    post:
+      operationId: moveEntries
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Move or rename entries
+      description: >-
+        Applied independently in request order with fs.Rename, which never
+        replaces; per-item errors are in the result.
+      x-halvo-scope: files.write
+      x-halvo-data-perms: [files.update]
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, forbidden, internal, not_found, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveRequest'
+      responses:
+        '200':
+          description: One result per item, in request order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoveResults'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/deletions:
+    post:
+      operationId: deleteEntries
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Delete files and directories
+      description: >-
+        Directories are removed in bounded steps until they are gone or the
+        30 s request deadline passes (partial with file_limit_exceeded). The
+        root . is refused with 422.
+      x-halvo-scope: files.write
+      x-halvo-data-perms: [files.delete]
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, forbidden, internal, not_found, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteRequest'
+      responses:
+        '200':
+          description: One result per path, in request order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResults'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/directories:
+    post:
+      operationId: createDirectory
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Create a directory
+      x-halvo-scope: files.write
+      x-halvo-data-perms: [files.create]
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, disk_reserve_exceeded, disk_usage_unknown, file_exists, forbidden, internal, not_found, quota_exceeded, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DirectoryRequest'
+      responses:
+        '201':
+          description: The directory was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/modes:
+    post:
+      operationId: changeMode
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Change the permissions of a file or directory
+      description: >-
+        Regular files and directories only, no recursion; setuid, setgid and
+        sticky cannot be expressed (D-FS-08).
+      x-halvo-scope: files.write
+      x-halvo-data-perms: [files.update]
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, disk_reserve_exceeded, file_type_unsupported, forbidden, internal, not_found, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModeRequest'
+      responses:
+        '200':
+          description: The changed entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/archives:
+    post:
+      operationId: createArchive
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Compress entries into a new archive (file operation)
+      description: >-
+        1 to 100 existing inputs that do not overlap and have pairwise
+        different base names (422); destination must not exist (409) and not
+        lie inside an input (422). Needs files.archive and files.read_content
+        (D25).
+      x-halvo-scope: files.write
+      x-halvo-data-perms: [files.archive, files.read_content]
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, file_exists, file_type_unsupported, forbidden, internal, not_found, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArchiveRequest'
+      responses:
+        '202':
+          description: The file operation was queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileOperation'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/extractions:
+    post:
+      operationId: extractArchive
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Extract an archive into a new directory (file operation)
+      description: >-
+        zip, tar, tar.gz and tar.bz2, detected by magic bytes (D9); the
+        destination must not exist (409 file_exists); the extraction is
+        published atomically (D10).
+      x-halvo-scope: files.write
+      x-halvo-data-perms: [files.archive, files.create]
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, file_exists, file_type_unsupported, forbidden, internal, not_found, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExtractionRequest'
+      responses:
+        '202':
+          description: The file operation was queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileOperation'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/operations:
+    get:
+      operationId: listOperations
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: List the file operations of the last 24 h
+      x-halvo-scope: files.write
+      x-halvo-data-perms: [files.archive]
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, forbidden, internal, not_found, rate_limited, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: At most 50 operations, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileOperationList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/operations/{operation_id}:
+    get:
+      operationId: getOperation
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Read a file operation
+      x-halvo-scope: files.write
+      x-halvo-data-perms: [files.archive]
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, forbidden, internal, not_found, rate_limited, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/OperationID'
+      responses:
+        '200':
+          description: The file operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileOperation'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/operations/{operation_id}/cancel:
+    post:
+      operationId: cancelOperation
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Cancel a file operation
+      description: Cancelling a final operation is a no-op 200; an unknown or foreign ID is 404.
+      x-halvo-scope: files.write
+      x-halvo-data-perms: [files.archive]
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, forbidden, internal, not_found, rate_limited, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/OperationID'
+      responses:
+        '200':
+          description: The file operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileOperation'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/copies:
+    post:
+      operationId: copyFile
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Copy a regular file next to itself
+      description: >-
+        TASK-0133 implements this SPEC-0014 operation (D10, D15); until then it
+        answers 501 not_implemented after verification without reading the
+        body. Copies the regular file at path in its directory as "<name>
+        copy<.ext>", then "<name> copy 2<.ext>" and so on (at most 50 tries,
+        then 409 name_exhausted) through fs.CopyFile: no link is followed, a
+        directory, symlink or special file is 409 file_type_unsupported, the
+        space is reserved before writing (S-06) and the copy is published
+        atomically. A source or target the egg's file denylist covers is 403
+        file_denied (unless the token carries dlb: true, D36). Records
+        server:file.copy (D64).
+      x-halvo-scope: files.write
+      x-halvo-data-perms: [files.create]
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, disk_reserve_exceeded, disk_usage_unknown, file_denied, file_operation_timeout, file_type_unsupported, forbidden, internal, name_exhausted, not_found, not_implemented, quota_exceeded, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, server_transferring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopyRequest'
+      responses:
+        '201':
+          description: The copy was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CopyResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/search:
+    get:
+      operationId: searchFiles
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Search file and directory names below a directory
+      description: >-
+        TASK-0133 implements this SPEC-0014 operation (D11, D15); until then it
+        answers 501 not_implemented after verification. Matches names only,
+        never contents: query is a case-insensitive substring, or a glob when
+        it contains * or ?. Walks root without following links, at most 16
+        levels deep, at most 200 000 visited entries and 5 s, skipping the
+        directory names of --search-skip (default node_modules, .git, cache,
+        logs); at most 500 results, and truncated is true when any of these
+        bounds stopped the walk. Paths the egg's file denylist covers are left
+        out (D15); a root the denylist covers is 403 file_denied. Not recorded
+        (D64).
+      x-halvo-scope: files.read
+      x-halvo-data-perms: []
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, file_denied, file_type_unsupported, internal, not_found, not_implemented, rate_limited, server_deleting, server_not_ready, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/SearchRoot'
+        - $ref: '#/components/parameters/SearchQuery'
+      responses:
+        '200':
+          description: The matching entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/pulls:
+    post:
+      operationId: createPull
+      tags: [files]
+      security:
+        - dataPathToken: []
+      summary: Pull a file from a URL into a directory (file operation)
+      description: >-
+        TASK-0133 implements this SPEC-0014 operation (D13, D15, D39); until
+        then it answers 501 not_implemented after verification without
+        reading the body. The daemon fetches url through safehttp
+        (NewPolicyClient with the public dial policy and the deny tuples, TLS
+        verified, every redirect re-checked by the same policy; private,
+        loopback, link-local and metadata targets are 422
+        pull_target_forbidden; only builds with the halvo_e2e tag reach the
+        listed test origins). The body streams into a temporary file in
+        directory under the disk reservation (S-06, in windows of
+        ReservationChunkBytes; a Content-Length above the maximum is 413
+        pull_too_large before the body) and is renamed into place; cancel or
+        failure removes the temporary file, so no partial file remains. At
+        most min(free quota, --pull-max-bytes, default 10 GiB) bytes (413
+        pull_too_large), an overall deadline of --pull-timeout (default 1 h)
+        and 60 s without a byte (504 pull_timeout). At most 3 pulls per
+        server run at once, checked atomically (429 pull_limit_reached).
+        The file name is filename, else the Content-Disposition name (with
+        use_header_name), else the last URL path segment; it is always
+        reduced to its base name and checked with the fs name rules; an
+        existing file is 409 file_exists. Pulls are refused with 409
+        pull_disabled when the node runs with --no-remote-download or the
+        instance setting files.pull_enabled is false (delivered to every node
+        as NodeLink NodeSettings.pull_disabled). A directory or file name the egg's file
+        denylist covers is 403 file_denied. Progress goes out as the console
+        WebSocket message pull_progress; with foreground the answer waits at
+        most 30 s and returns the operation in its state then. Cancel
+        through cancelOperation (files.archive, SPEC-0003 D25). Records
+        server:file.pull with the URL's host and path, never its query or
+        user info (D64, S-13).
+      x-halvo-scope: files.write
+      x-halvo-data-perms: [files.create]
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, disk_reserve_exceeded, disk_usage_unknown, file_denied, file_exists, file_type_unsupported, forbidden, internal, not_found, not_implemented, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_timeout, pull_too_large, quota_exceeded, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, server_transferring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PullRequest'
+      responses:
+        '202':
+          description: The pull operation (queued, running, or its state after at most 30 s with foreground).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileOperation'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/download-sessions:
+    post:
+      operationId: createDownloadSession
+      tags: [files]
+      security: []
+      summary: Exchange a single-use download token for a download session (form POST)
+      description: >-
+        TASK-0133 implements this SPEC-0014 operation (D34, D61); until then it
+        answers 501 not_implemented after verification. A browser form POST
+        so the token never appears in a URL: the encoded body is at most
+        32 KiB with exactly the fields token (a fresh single-use files.read
+        token with files.read_content, TTL 60 s, decoded at most 4 KiB) and
+        path, read before verification within the pre-auth limits of
+        downloadFile. The exchange consumes the token's jti (a second
+        exchange of the same token is 401 token_invalid) and creates a
+        download session bound to the user, the server, path, the file's
+        identity (device and inode), the jti, auth_version and the grant
+        generation, with a lifetime of at most 10 minutes and registered with
+        the revocation registry (S-03). The 303 answer sets the cookie
+        __Secure-halvo_dl (Secure, HttpOnly, SameSite=Lax, no Domain, Path =
+        the session's URL) and redirects to getDownloadSession. A path the
+        egg's file denylist covers is 403 file_denied. Not recorded (D64):
+        the session records server:file.download at its first byte.
+      x-halvo-scope: files.read
+      x-halvo-data-perms: [files.read_content]
+      x-halvo-route-class: rest
+      x-halvo-token-in-body: token
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, file_denied, file_type_unsupported, forbidden, internal, not_found, not_implemented, rate_limited, server_deleting, server_not_ready, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DownloadForm'
+      responses:
+        '303':
+          description: The session was created; Location is its URL and the answer sets the __Secure-halvo_dl cookie.
+          headers:
+            Location:
+              $ref: '#/components/headers/DownloadSessionLocation'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/download-sessions/{session_id}:
+    get:
+      operationId: getDownloadSession
+      tags: [files]
+      security:
+        - downloadSession: []
+      summary: Download the session's file, in full or one byte range
+      description: >-
+        TASK-0133 implements this SPEC-0014 operation (D34, D61); until then it
+        answers 501 not_implemented. Authorized only by the session cookie
+        __Secure-halvo_dl, never by a token: read-only, bound to the user,
+        server, path, file identity and jti of the exchange (which checked
+        files.read_content). The cookie is verified before any server state
+        is read; without a valid session every answer is 404
+        download_session_invalid. Every refusal (no or another user's
+        cookie, another session, a changed file identity, expiry after at
+        most 10 minutes, a revocation, the server's deletion) answers the
+        same 404 download_session_invalid without a reason (no oracle). One bytes= range answers 206 with
+        Content-Range; several ranges answer 200 with the full body; an
+        unsatisfiable range answers 416 with Content-Range bytes */<size>;
+        If-Range with the current ETag keeps the range, any other value
+        answers 200 with the full body. Records server:file.download once per
+        session at its first byte, never per Range request (SPEC-0008 D60).
+      x-halvo-scope: files.read
+      x-halvo-data-perms: []
+      x-halvo-route-class: transfer
+      x-halvo-errors: [bad_request, cross_origin_rejected, download_session_invalid, internal, not_implemented, rate_limited, server_not_ready, storage_failed, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/DownloadSessionID'
+        - $ref: '#/components/parameters/Range'
+        - $ref: '#/components/parameters/IfRange'
+      responses:
+        '200':
+          description: The whole file as an attachment.
+          headers:
+            Accept-Ranges:
+              $ref: '#/components/headers/AcceptRanges'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Last-Modified:
+              $ref: '#/components/headers/LastModified'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: One byte range of the file.
+          headers:
+            Accept-Ranges:
+              $ref: '#/components/headers/AcceptRanges'
+            Content-Range:
+              $ref: '#/components/headers/ContentRange'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '416':
+          description: The range cannot be satisfied; Content-Range is bytes */<size> and there is no body.
+          headers:
+            Content-Range:
+              $ref: '#/components/headers/ContentRange'
+        default:
+          $ref: '#/components/responses/Problem'
+    head:
+      operationId: headDownloadSession
+      tags: [files]
+      security:
+        - downloadSession: []
+      summary: Read the headers of the session's file
+      description: >-
+        TASK-0133 implements this SPEC-0014 operation (D34, D61); until then it
+        answers 501 not_implemented. The headers of getDownloadSession without
+        a body, under the same cookie binding and the same uniform 404
+        download_session_invalid (the cookie is verified before any server
+        state, the server's deletion included); not recorded.
+      x-halvo-scope: files.read
+      x-halvo-data-perms: []
+      x-halvo-route-class: rest
+      x-halvo-errors: [bad_request, cross_origin_rejected, download_session_invalid, internal, not_implemented, rate_limited, server_not_ready, storage_failed, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/DownloadSessionID'
+      responses:
+        '200':
+          description: The file's headers (Content-Length is its size).
+          headers:
+            Accept-Ranges:
+              $ref: '#/components/headers/AcceptRanges'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Last-Modified:
+              $ref: '#/components/headers/LastModified'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/fs/download-archive:
+    post:
+      operationId: downloadArchive
+      tags: [files]
+      security: []
+      summary: Download several entries as one tar.gz stream (form POST)
+      description: >-
+        TASK-0133 implements this SPEC-0014 operation (D14, D47, D62); until
+        then it answers 501 not_implemented after verification. A browser form
+        POST: the encoded body is at most 32 KiB with exactly the fields token
+        (a fresh single-use files.read token with files.read_content, decoded
+        at most 4 KiB), root once and paths 1 to 100 times (each relative to
+        root, pairwise not overlapping), read before verification within the
+        pre-auth limits of downloadFile; the token's jti is consumed. The
+        answer streams a tar.gz built by archive.StreamEntries over the
+        selected entries (no temporary file, links not followed, special
+        files skipped and counted in the member HALVO-SKIPPED.txt; entries
+        the egg's file denylist covers are left out and counted there too).
+        At most 1 per server and 2 per node at once (429 rate_limited), an
+        overall deadline of 1 h, at most 100 000 entries and 64 GiB
+        uncompressed; a bound ends the stream with the member
+        HALVO-TRUNCATED.txt. Records server:file.download with file_count and
+        paths (D64).
+      x-halvo-scope: files.read
+      x-halvo-data-perms: [files.read_content]
+      x-halvo-route-class: transfer
+      x-halvo-token-in-body: token
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, file_denied, file_type_unsupported, forbidden, internal, not_found, not_implemented, rate_limited, server_deleting, server_not_ready, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DownloadArchiveForm'
+      responses:
+        '200':
+          description: The selected entries as a gzip tar stream.
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/install/log:
+    get:
+      operationId: getInstallLog
+      tags: [install]
+      security:
+        - dataPathToken: []
+      summary: Read the server's full install log (admins)
+      description: >-
+        TASK-0133 implements this SPEC-0014 operation (D19, D48, D60); until
+        then it answers 501 not_implemented after verification. Token scope:
+        exactly install.read (S-02), a data-path token without perms that the
+        panel issues through createInstallLogToken to a holder of
+        admin.servers.install_log on the server's node. The full log of the
+        last install with hidden variable values redacted (SPEC-0002 D41), at
+        most 16 MiB; one bytes= range answers 206 with Content-Range, several
+        ranges 200 with the full body. ETag identifies the install the log
+        belongs to (a new install or reinstall changes it); If-Range with
+        another value answers 200 with the full log, so a resumed read never
+        splices two logs. No log is 404 install_log_missing. Not recorded.
+      x-halvo-scope: install.read
+      x-halvo-data-perms: []
+      x-halvo-route-class: transfer
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, install_log_missing, internal, not_found, not_implemented, rate_limited, server_deleting, server_not_ready, session_revoked, storage_failed, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/Range'
+        - $ref: '#/components/parameters/IfRange'
+      responses:
+        '200':
+          description: The whole install log (UTF-8 text).
+          headers:
+            Accept-Ranges:
+              $ref: '#/components/headers/AcceptRanges'
+            ETag:
+              $ref: '#/components/headers/InstallLogETag'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: One byte range of the install log.
+          headers:
+            Accept-Ranges:
+              $ref: '#/components/headers/AcceptRanges'
+            Content-Range:
+              $ref: '#/components/headers/ContentRange'
+            ETag:
+              $ref: '#/components/headers/InstallLogETag'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/backups/{backup_id}/download:
+    post:
+      operationId: downloadBackup
+      tags: ["backups"]
+      security: []
+      summary: "Stream a prepared backup as gzip tar"
+      description: "D57/D82: token is a form field, never in the URL; exact backup.download scope, server, backup, jti and prepared grant must match. No Range support. Cache-Control no-store; sanitized RFC 6266 filename. No extra data-permission bit is required: the exact-scope grant is issued only after server.backups.download authorization and expires within 10 min; av/gg revocation and the 60 s authorization lease remain mandatory (TASK-0055). Origin null remains refused until TASK-0055 implements form navigation."
+      x-halvo-scope: "backup.download"
+      x-halvo-data-perms: []
+      x-halvo-route-class: "transfer"
+      x-halvo-token-in-body: "token"
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, forbidden, internal, not_found, not_implemented, rate_limited, server_not_ready, session_revoked, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: "#/components/parameters/ServerID"
+        - name: "backup_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            pattern: "^bkp_[0-9a-z]{26}$"
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["token"]
+              properties:
+                token:
+                  type: "string"
+                  minLength: 1
+                  maxLength: 4096
+                  writeOnly: true
+      responses:
+        "200":
+          description: "Gzipped tar stream; no Range."
+          headers:
+            Content-Disposition:
+              description: Sanitized RFC 6266 attachment filename ending in .tar.gz (D37).
+              schema:
+                type: string
+                maxLength: 1024
+          content:
+            application/gzip:
+              schema:
+                type: "string"
+                format: "binary"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api/transfers/{transfer_id}/stream:
+    post:
+      operationId: streamTransfer
+      tags: [transfers]
+      security:
+        - dataPathToken: []
+      summary: Receive a server transfer stream (node to node)
+      description: >-
+        TASK-0107 implements this SPEC-0011 operation (D3–D5, D11, D26, D28,
+        D30, D35(3), D44, D47); until then it answers 501 not_implemented
+        without reading a byte. Node to node only: the source node calls the
+        target's data path through safehttp.PinnedPeer (the target's pinned
+        TLS key, D28, D40); no browser calls it, so a request with any Origin
+        is refused (cross_origin_rejected) and no CORS header is sent.
+        Token scope: exactly transfer (S-02) — a panel-signed data-path
+        token with aud = this node, srv = the claimed server and jti = the
+        PrepareTransferIn.token_jti of the current attempt, issued per
+        attempt with tokens.DataPathLifetime (10 min) and checked at request
+        start only; the attempt deadline (D10) bounds the stream. Exactly
+        one request per attempt (D47(2)): the target accepts the stream only
+        for a transfer it claimed, only with that jti (token_invalid
+        otherwise) and only once per attempt (409 conflict); there is no
+        second request and no token renewal. Body framing: the data section,
+        then the repository section exactly when the claim took the
+        node-local repository, nothing after the last section. Each section
+        is a 24-byte section header (big-endian: [0:8] magic "HALVOSEC",
+        [8] version 1, [9] kind 1 = data or 2 = repository, [10:16]
+        reserved zero, [16:24] the exact bytes of the section's tree that
+        the source measured through fs right before the section, D30, as an
+        unsigned 64-bit big-endian integer) followed by exactly one
+        archive.StreamTree gzip member (the tar and its 64-byte trailer with
+        entry count, tar length and SHA-256), which delimits the section.
+        Size range: 0–9223372036854775807 (the int64 range of the fs and
+        archive APIs); a larger value is 422 validation_failed before any
+        admission, conversion, allowance arithmetic or extraction. Section
+        maxima: the data size is at most the server's disk limit and the
+        claim's admitted bytes, the repository size at most the node's
+        backup_local_max_bytes and its admitted repository bytes. Per
+        section, before reading its member, the target re-admits the
+        declared size in that section's own storage domain (S-06, D47(3)):
+        data against the server's data quota on the claimed data staging
+        tree, the repository against the node's backup repository budget
+        (backup_local_max_bytes) on a separate repository staging directory
+        for --backups-dir; a size above its maximum or a refusal is 507
+        transfer_target_insufficient and fails the transfer without
+        retries. Per section the decompressed tar, headers and PAX records
+        included, is bounded by its declared size plus at most 64 KiB of
+        header allowance per entry (D44), computed with checked arithmetic
+        that saturates at 9223372036854775807 and never wraps; exceeding it
+        is archive_limit_exceeded. Extraction uses archive.ExtractStream with
+        SPEC-0006's restore limits (archive_limit_exceeded,
+        archive_entry_unsafe, archive_invalid). Refused with 422
+        validation_failed: a wrong magic or version, any kind other than 1
+        or 2, non-zero reserved bytes, a section out of order (repository
+        before data) or repeated, a missing section (no repository although
+        the claim took it) or an extra one (a repository the claim did not
+        take), and any byte after the last section's member. A trailer mismatch, or a repository that fails
+        restic check with PrepareTransferIn.repository (D26, D47(1)), is 422
+        transfer_verification_failed and discards both staging trees. 204
+        means every section was extracted and verified.
+      x-halvo-scope: transfer
+      x-halvo-data-perms: []
+      x-halvo-route-class: transfer
+      x-halvo-errors: [archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, bad_request, conflict, cross_origin_rejected, disk_reserve_exceeded, internal, not_found, not_implemented, rate_limited, server_not_ready, session_revoked, storage_failed, token_expired, token_invalid, transfer_target_insufficient, transfer_verification_failed, validation_failed]
+      parameters:
+        - name: transfer_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/TransferID'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '204':
+          description: Every section was extracted into its staging and verified.
+        default:
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    downloadSession:
+      description: >-
+        SPEC-0014 D34, D61: the download-session cookie __Secure-halvo_dl
+        (Secure, HttpOnly, SameSite=Lax, no Domain, Path = the session's URL)
+        set by createDownloadSession; only getDownloadSession and
+        headDownloadSession accept it. Its value is an opaque random secret of
+        at least 128 bits, distinct from and not derivable from session_id
+        (which appears in the URL and so in browser history, T-R03); the
+        daemon stores only its hash, compares it in constant time and never
+        logs it.
+      type: apiKey
+      in: cookie
+      name: __Secure-halvo_dl
+    dataPathToken:
+      description: A files token (scope files.read or files.write) from POST /api/client/servers/{server_id}/files-token, or, for streamTransfer only, a panel-signed transfer token (scope transfer, SPEC-0011 D4) that the source node presents.
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  headers:
+    RetryAfter:
+      description: Seconds until a rate-limited or unavailable request may be retried.
+      schema:
+        type: integer
+        minimum: 0
+    LastModified:
+      description: The modification time as an HTTP date.
+      schema:
+        type: string
+        maxLength: 64
+    ETag:
+      description: Opaque validator over file identity, size and modification time (D35).
+      schema:
+        type: string
+        maxLength: 256
+    FileMode:
+      description: The four-digit octal permission string.
+      schema:
+        type: string
+        pattern: '^[0-7]{4}$'
+    ContentDisposition:
+      description: attachment; filename*=UTF-8''<percent-encoded base name>
+      schema:
+        type: string
+        maxLength: 16384
+    AcceptRanges:
+      description: bytes (SPEC-0014 D34).
+      schema:
+        type: string
+        enum: [bytes]
+    ContentRange:
+      description: bytes <first>-<last>/<size>, or bytes */<size> with 416 (RFC 9110).
+      schema:
+        type: string
+        maxLength: 64
+    InstallLogETag:
+      description: SPEC-0014 D60; an opaque validator of the install the log belongs to.
+      schema:
+        type: string
+        maxLength: 256
+    DownloadSessionLocation:
+      description: The session's path, /api/servers/{server_id}/fs/download-sessions/{session_id}, relative to the node's public_url.
+      schema:
+        type: string
+        maxLength: 128
+  parameters:
+    ServerID:
+      name: server_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ServerID'
+    OperationID:
+      name: operation_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/OperationID'
+    Path:
+      name: path
+      in: query
+      required: true
+      description: A relative path per the fs rules; the root is .
+      schema:
+        $ref: '#/components/schemas/Path'
+    SearchRoot:
+      name: root
+      in: query
+      required: true
+      description: The directory to search below; the root is . (SPEC-0014 D11).
+      schema:
+        $ref: '#/components/schemas/Path'
+    SearchQuery:
+      name: query
+      in: query
+      required: true
+      description: 3 to 100 characters without control characters; a glob when it contains * or ?, else a substring; case-insensitive (SPEC-0014 D11).
+      schema:
+        type: string
+        minLength: 3
+        maxLength: 100
+        pattern: '^[^\x00-\x1F\x7F]+$'
+    DownloadSessionID:
+      name: session_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/DownloadSessionID'
+    Range:
+      name: Range
+      in: header
+      required: false
+      description: One bytes= range (RFC 9110); several ranges answer the full body.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 256
+    IfRange:
+      name: If-Range
+      in: header
+      required: false
+      description: The ETag the range belongs to; any other value answers the full body.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 256
+    WriteMode:
+      name: mode
+      in: query
+      required: true
+      schema:
+        type: string
+        enum: [create, replace]
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: The ETag of the version being replaced; only with mode=replace (D35).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 256
+  responses:
+    Problem:
+      description: The request failed.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    TransferID:
+      type: string
+      pattern: '^trf_[0-9a-z]{26}$'
+    Problem:
+      description: RFC 9457 problem details with a catalog-backed code extension.
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+          enum:
+            - urn:halvo:problem:allocation_conflict
+            - urn:halvo:problem:allocation_in_use
+            - urn:halvo:problem:allocation_limit_reached
+            - urn:halvo:problem:allocation_unavailable
+            - urn:halvo:problem:archive_entry_unsafe
+            - urn:halvo:problem:archive_invalid
+            - urn:halvo:problem:archive_limit_exceeded
+            - urn:halvo:problem:authorization_unavailable
+            - urn:halvo:problem:auto_allocation_unavailable
+            - urn:halvo:problem:mail_not_configured
+            - urn:halvo:problem:mail_send_failed
+            - urn:halvo:problem:setting_invalid
+            - urn:halvo:problem:public_url_root_login_required
+            - urn:halvo:problem:node_capability_missing
+            - urn:halvo:problem:setting_locked
+            - urn:halvo:problem:user_not_setup_pending
+            - urn:halvo:problem:webhook_endpoint_refused
+            - urn:halvo:problem:webhook_header_protected
+            - urn:halvo:problem:webhook_header_unknown
+            - urn:halvo:problem:webhook_limit_reached
+            - urn:halvo:problem:webhook_template_invalid
+            - urn:halvo:problem:bad_request
+            - urn:halvo:problem:command_expired
+            - urn:halvo:problem:command_lost
+            - urn:halvo:problem:config_patch_failed
+            - urn:halvo:problem:config_patch_timeout
+            - urn:halvo:problem:conflict
+            - urn:halvo:problem:cpu_cores_unavailable
+            - urn:halvo:problem:cross_origin_rejected
+            - urn:halvo:problem:disk_allocation_exceeded
+            - urn:halvo:problem:disk_reserve_exceeded
+            - urn:halvo:problem:disk_usage_above_limit
+            - urn:halvo:problem:disk_usage_unknown
+            - urn:halvo:problem:egg_fetch_failed
+            - urn:halvo:problem:egg_import_invalid
+            - urn:halvo:problem:egg_in_use
+            - urn:halvo:problem:egg_source_invalid
+            - urn:halvo:problem:egg_update_incompatible
+            - urn:halvo:problem:enrollment_token_invalid
+            - urn:halvo:problem:event_buffer_full
+            - urn:halvo:problem:feature_unavailable
+            - urn:halvo:problem:file_changed
+            - urn:halvo:problem:file_exists
+            - urn:halvo:problem:file_limit_exceeded
+            - urn:halvo:problem:file_operation_timeout
+            - urn:halvo:problem:file_too_large
+            - urn:halvo:problem:file_type_unsupported
+            - urn:halvo:problem:fixup_timeout
+            - urn:halvo:problem:forbidden
+            - urn:halvo:problem:host_requirement_failed
+            - urn:halvo:problem:idempotency_key_reused
+            - urn:halvo:problem:image_not_allowed
+            - urn:halvo:problem:image_pull_failed
+            - urn:halvo:problem:image_pull_timeout
+            - urn:halvo:problem:image_too_large
+            - urn:halvo:problem:image_unavailable
+            - urn:halvo:problem:install_failed
+            - urn:halvo:problem:install_state_overridden
+            - urn:halvo:problem:install_timeout
+            - urn:halvo:problem:internal
+            - urn:halvo:problem:invalid_credentials
+            - urn:halvo:problem:message_too_large
+            - urn:halvo:problem:network_unavailable
+            - urn:halvo:problem:node_auth_failed
+            - urn:halvo:problem:node_capacity_exceeded
+            - urn:halvo:problem:node_full
+            - urn:halvo:problem:node_offline
+            - urn:halvo:problem:not_found
+            - urn:halvo:problem:not_implemented
+            - urn:halvo:problem:operation_canceled
+            - urn:halvo:problem:operation_interrupted
+            - urn:halvo:problem:process_exited
+            - urn:halvo:problem:provision_timeout
+            - urn:halvo:problem:quota_exceeded
+            - urn:halvo:problem:quota_repair_limit_exceeded
+            - urn:halvo:problem:rate_limited
+            - urn:halvo:problem:resource_update_timeout
+            - urn:halvo:problem:runtime_failed
+            - urn:halvo:problem:server_busy
+            - urn:halvo:problem:server_delete_timeout
+            - urn:halvo:problem:server_deleting
+            - urn:halvo:problem:server_installing
+            - urn:halvo:problem:server_must_be_offline
+            - urn:halvo:problem:server_not_ready
+            - urn:halvo:problem:server_not_running
+            - urn:halvo:problem:server_suspended
+            - urn:halvo:problem:session_revoked
+            - urn:halvo:problem:start_canceled
+            - urn:halvo:problem:start_timeout
+            - urn:halvo:problem:storage_failed
+            - urn:halvo:problem:storage_migration_required
+            - urn:halvo:problem:storage_migration_timeout
+            - urn:halvo:problem:subuser_limit_reached
+            - urn:halvo:problem:template_invalid
+            - urn:halvo:problem:token_expired
+            - urn:halvo:problem:token_invalid
+            - urn:halvo:problem:unauthorized
+            - urn:halvo:problem:validation_failed
+            - urn:halvo:problem:volume_failed
+            - urn:halvo:problem:backup_limit_reached
+            - urn:halvo:problem:backup_locked
+            - urn:halvo:problem:backup_not_ready
+            - urn:halvo:problem:backup_target_unavailable
+            - urn:halvo:problem:backup_target_in_use
+            - urn:halvo:problem:backup_repository_busy
+            - urn:halvo:problem:backup_storage_limit
+            - urn:halvo:problem:backup_too_large
+            - urn:halvo:problem:restore_space_insufficient
+            - urn:halvo:problem:restore_verification_failed
+            - urn:halvo:problem:restore_incomplete
+            - urn:halvo:problem:restore_timeout
+            - urn:halvo:problem:backup_timeout
+            - urn:halvo:problem:backup_failed
+            - urn:halvo:problem:backup_ignore_invalid
+            - urn:halvo:problem:backup_wrong_node
+            - urn:halvo:problem:server_restoring
+            - urn:halvo:problem:backup_busy
+            - urn:halvo:problem:backup_interrupted
+            - urn:halvo:problem:recovery_rotation_running
+            - urn:halvo:problem:database_cleanup_failed
+            - urn:halvo:problem:database_host_changed
+            - urn:halvo:problem:database_host_unsupported
+            - urn:halvo:problem:container_access_protected
+            - urn:halvo:problem:console_write_uncertain
+            - urn:halvo:problem:schedule_limit_reached
+            - urn:halvo:problem:schedule_task_limit_reached
+            - urn:halvo:problem:schedule_running
+            - urn:halvo:problem:schedule_authority_lost
+            - urn:halvo:problem:schedule_step_timeout
+            - urn:halvo:problem:cron_invalid
+            - urn:halvo:problem:database_limit_reached
+            - urn:halvo:problem:database_host_unavailable
+            - urn:halvo:problem:database_host_unreachable
+            - urn:halvo:problem:database_host_in_use
+            - urn:halvo:problem:database_busy
+            - urn:halvo:problem:mfa_required
+            - urn:halvo:problem:mfa_invalid
+            - urn:halvo:problem:mfa_locked
+            - urn:halvo:problem:sudo_required
+            - urn:halvo:problem:captcha_failed
+            - urn:halvo:problem:passkey_unavailable
+            - urn:halvo:problem:passkey_suspect
+            - urn:halvo:problem:oauth_failed
+            - urn:halvo:problem:identity_last_login_method
+            - urn:halvo:problem:api_key_ip_denied
+            - urn:halvo:problem:api_key_limit_reached
+            - urn:halvo:problem:ssh_key_invalid
+            - urn:halvo:problem:ssh_key_exists
+            - urn:halvo:problem:account_owns_servers
+            - urn:halvo:problem:last_root_admin
+            - urn:halvo:problem:email_change_limited
+            - urn:halvo:problem:api_key_not_allowed
+            - urn:halvo:problem:challenge_invalid
+            - urn:halvo:problem:root_session_required
+            - urn:halvo:problem:identity_provider_in_use
+            - urn:halvo:problem:account_suspended
+            - urn:halvo:problem:recovery_ticket_invalid
+            - urn:halvo:problem:passkey_limit_reached
+            - urn:halvo:problem:ssh_key_limit_reached
+            - urn:halvo:problem:username_change_limited
+            - urn:halvo:problem:mfa_last_factor
+            - urn:halvo:problem:role_in_use
+            - urn:halvo:problem:role_permission_not_held
+            - urn:halvo:problem:role_limit_reached
+            - urn:halvo:problem:target_not_dominated
+            - urn:halvo:problem:logs_not_found
+            - urn:halvo:problem:branding_invalid
+            - urn:halvo:problem:server_transferring
+            - urn:halvo:problem:transfer_committing
+            - urn:halvo:problem:transfer_target_conflict
+            - urn:halvo:problem:transfer_target_stale_data
+            - urn:halvo:problem:transfer_target_insufficient
+            - urn:halvo:problem:transfer_target_unavailable
+            - urn:halvo:problem:transfer_verification_failed
+            - urn:halvo:problem:transfer_exists
+            - urn:halvo:problem:mount_invalid
+            - urn:halvo:problem:mount_not_allowed
+            - urn:halvo:problem:mount_shares_filesystem
+            - urn:halvo:problem:maintenance
+            - urn:halvo:problem:release_keys_missing
+            - urn:halvo:problem:release_signature_invalid
+            - urn:halvo:problem:update_index_expired
+            - urn:halvo:problem:update_preflight_failed
+            - urn:halvo:problem:update_in_progress
+            - urn:halvo:problem:update_unsupported_platform
+            - urn:halvo:problem:update_panel_first
+            - urn:halvo:problem:setup_code_invalid
+            - urn:halvo:problem:setup_completed
+            - urn:halvo:problem:setup_not_initialized
+            - urn:halvo:problem:schema_too_new
+            - urn:halvo:problem:update_index_from_future
+            - urn:halvo:problem:update_index_rollback
+            - urn:halvo:problem:release_mismatch
+            - urn:halvo:problem:release_not_in_index
+            - urn:halvo:problem:update_state_failed
+            - urn:halvo:problem:setup_step_done
+            - urn:halvo:problem:macvlan_unavailable
+            - urn:halvo:problem:network_guard_failed
+            - urn:halvo:problem:force_outgoing_ip_macvlan
+            - urn:halvo:problem:file_denied
+            - urn:halvo:problem:name_exhausted
+            - urn:halvo:problem:pull_disabled
+            - urn:halvo:problem:pull_limit_reached
+            - urn:halvo:problem:pull_target_forbidden
+            - urn:halvo:problem:pull_too_large
+            - urn:halvo:problem:pull_timeout
+            - urn:halvo:problem:no_deployable_node
+            - urn:halvo:problem:remote_settings_disabled
+            - urn:halvo:problem:crash_locked
+            - urn:halvo:problem:install_log_missing
+            - urn:halvo:problem:download_session_invalid
+            - urn:halvo:problem:node_maintenance
+        title:
+          type: string
+        status:
+          type: integer
+          enum: [400, 401, 403, 404, 409, 412, 413, 422, 429, 500, 501, 502, 503, 504, 507]
+        detail:
+          type: string
+          description: A safe explanation specific to this occurrence; never a host path.
+        instance:
+          type: string
+          format: uri-reference
+        code:
+          description: Stable extension member from contracts/errors.yaml.
+          type: string
+          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing]
+          x-go-type: apierrors.Code
+          x-go-type-import:
+            path: github.com/halvo/halvo/gen/errors
+            name: apierrors
+        errors:
+          description: Field errors; present only with validation_failed (422).
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/FieldError'
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [pointer, code]
+      properties:
+        pointer:
+          description: RFC 6901 JSON Pointer into the request body, or /path for the path parameter.
+          type: string
+          maxLength: 1024
+        code:
+          description: A code from contracts/errors.yaml.
+          type: string
+          x-go-type: apierrors.Code
+          x-go-type-import:
+            path: github.com/halvo/halvo/gen/errors
+            name: apierrors
+    ServerID:
+      type: string
+      pattern: '^srv_[0-9a-z]{26}$'
+    OperationID:
+      type: string
+      pattern: '^fop_[0-9a-z]{26}$'
+    Path:
+      description: A relative path per the fs rules (SPEC-0003 § 3); the root is . and paths are never normalized.
+      type: string
+      minLength: 1
+      maxLength: 4096
+    NullableDateTime:
+      type: [string, 'null']
+      format: date-time
+    ItemError:
+      description: A code from contracts/errors.yaml for one batch item, or null on success.
+      type: [string, 'null']
+      maxLength: 64
+    EntryType:
+      type: string
+      enum: [file, directory, symlink, other]
+      x-enum-varnames: [EntryTypeFile, EntryTypeDirectory, EntryTypeSymlink, EntryTypeOther]
+    Entry:
+      type: object
+      additionalProperties: false
+      required: [name, type, size, mode, modified_at, addressable]
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        type:
+          $ref: '#/components/schemas/EntryType'
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+        mode:
+          description: The four-digit octal permission string.
+          type: string
+          pattern: '^[0-7]{4}$'
+        modified_at:
+          type: string
+          format: date-time
+        addressable:
+          description: false for names the path policy rejects; such entries can only be deleted through their parent.
+          type: boolean
+    Usage:
+      type: object
+      additionalProperties: false
+      required: [used_bytes, quota_bytes, reconciled_at]
+      properties:
+        used_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        quota_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        reconciled_at:
+          description: The last reconciliation of the usage; null before the first one.
+          $ref: '#/components/schemas/NullableDateTime'
+    EntryList:
+      type: object
+      additionalProperties: false
+      required: [path, entries, truncated, usage]
+      properties:
+        path:
+          $ref: '#/components/schemas/Path'
+        entries:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: '#/components/schemas/Entry'
+        truncated:
+          type: boolean
+        usage:
+          $ref: '#/components/schemas/Usage'
+    DownloadForm:
+      type: object
+      additionalProperties: false
+      required: [token, path]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        path:
+          $ref: '#/components/schemas/Path'
+    MoveItem:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from:
+          $ref: '#/components/schemas/Path'
+        to:
+          $ref: '#/components/schemas/Path'
+    MoveRequest:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/MoveItem'
+    MoveResult:
+      type: object
+      additionalProperties: false
+      required: [from, to, error]
+      properties:
+        from:
+          $ref: '#/components/schemas/Path'
+        to:
+          $ref: '#/components/schemas/Path'
+        error:
+          description: null, or one of not_found, file_exists, file_type_unsupported, validation_failed, disk_reserve_exceeded, disk_usage_unknown, internal.
+          $ref: '#/components/schemas/ItemError'
+    MoveResults:
+      type: object
+      additionalProperties: false
+      required: [results]
+      properties:
+        results:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/MoveResult'
+    DeleteRequest:
+      type: object
+      additionalProperties: false
+      required: [paths]
+      properties:
+        paths:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Path'
+    DeleteResult:
+      type: object
+      additionalProperties: false
+      required: [path, error, partial, deleted_entries]
+      properties:
+        path:
+          $ref: '#/components/schemas/Path'
+        error:
+          description: null, or one of not_found, file_limit_exceeded, file_type_unsupported, internal.
+          $ref: '#/components/schemas/ItemError'
+        partial:
+          description: true with file_limit_exceeded when the deadline ended a directory removal before it was gone.
+          type: boolean
+        deleted_entries:
+          type: integer
+          format: int64
+          minimum: 0
+    DeleteResults:
+      type: object
+      additionalProperties: false
+      required: [results]
+      properties:
+        results:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/DeleteResult'
+    DirectoryRequest:
+      type: object
+      additionalProperties: false
+      required: [path]
+      properties:
+        path:
+          $ref: '#/components/schemas/Path'
+    ModeRequest:
+      type: object
+      additionalProperties: false
+      required: [path, mode]
+      properties:
+        path:
+          $ref: '#/components/schemas/Path'
+        mode:
+          description: Octal permissions without setuid, setgid or sticky, never silently masked.
+          type: string
+          pattern: '^0?[0-7]{3}$'
+    ArchiveFormat:
+      type: string
+      enum: [zip, tar.gz]
+      x-enum-varnames: [ArchiveFormatZip, ArchiveFormatTarGz]
+    ArchiveRequest:
+      type: object
+      additionalProperties: false
+      required: [paths, destination, format]
+      properties:
+        paths:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Path'
+        destination:
+          $ref: '#/components/schemas/Path'
+        format:
+          $ref: '#/components/schemas/ArchiveFormat'
+    ExtractionRequest:
+      type: object
+      additionalProperties: false
+      required: [path, destination]
+      properties:
+        path:
+          $ref: '#/components/schemas/Path'
+        destination:
+          $ref: '#/components/schemas/Path'
+    FileOperationKind:
+      type: string
+      description: pull is SPEC-0014 D13 (createPull).
+      enum: [compress, extract, pull]
+      x-enum-varnames: [FileOperationKindCompress, FileOperationKindExtract, FileOperationKindPull]
+    FileOperationState:
+      type: string
+      enum: [queued, running, cleaning, succeeded, failed, canceled]
+      x-enum-varnames: [FileOperationQueued, FileOperationRunning, FileOperationCleaning, FileOperationSucceeded, FileOperationFailed, FileOperationCanceled]
+    FileOperationProgress:
+      type: object
+      additionalProperties: false
+      required: [entries, processed_bytes, total_bytes]
+      properties:
+        entries:
+          type: integer
+          format: int64
+          minimum: 0
+        processed_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        total_bytes:
+          description: null while unknown.
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
+    FileOperation:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state, progress, skipped_entries, error_type, created_at, finished_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/OperationID'
+        kind:
+          $ref: '#/components/schemas/FileOperationKind'
+        state:
+          $ref: '#/components/schemas/FileOperationState'
+        progress:
+          $ref: '#/components/schemas/FileOperationProgress'
+        skipped_entries:
+          description: Link, device, FIFO and other special entries skipped (D3, D10).
+          type: integer
+          format: int64
+          minimum: 0
+        error_type:
+          description: A code from contracts/errors.yaml for failed and canceled operations (also while cleaning), else null.
+          $ref: '#/components/schemas/ItemError'
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        target:
+          description: SPEC-0014 D13 (pull only) the published file's path relative to the root once known (after the name is decided), else null; absent for compress and extract.
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 4096
+    FileOperationList:
+      type: object
+      additionalProperties: false
+      required: [operations]
+      properties:
+        operations:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/FileOperation'
+    DownloadSessionID:
+      description: SPEC-0014 D34 (ids.DownloadSession).
+      type: string
+      pattern: '^dls_[0-9a-z]{26}$'
+    CopyRequest:
+      type: object
+      additionalProperties: false
+      required: [path]
+      properties:
+        path:
+          $ref: '#/components/schemas/Path'
+    CopyResult:
+      type: object
+      additionalProperties: false
+      required: [path, entry]
+      properties:
+        path:
+          description: The copy's path, "<name> copy<.ext>" or "<name> copy <n><.ext>" (n 2–50) next to the source.
+          $ref: '#/components/schemas/Path'
+        entry:
+          $ref: '#/components/schemas/Entry'
+    SearchEntry:
+      type: object
+      additionalProperties: false
+      required: [path, type, size, modified_at]
+      properties:
+        path:
+          description: Relative to the server root, never through a link.
+          $ref: '#/components/schemas/Path'
+        type:
+          $ref: '#/components/schemas/EntryType'
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+        modified_at:
+          type: string
+          format: date-time
+    SearchResult:
+      type: object
+      additionalProperties: false
+      required: [root, entries, truncated]
+      properties:
+        root:
+          $ref: '#/components/schemas/Path'
+        entries:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/SearchEntry'
+        truncated:
+          description: A bound (depth 16, 500 results, 200 000 visited entries, 5 s) stopped the search (D11).
+          type: boolean
+    PullRequest:
+      description: SPEC-0014 D13, D39.
+      type: object
+      additionalProperties: false
+      required: [url, directory, use_header_name, foreground]
+      properties:
+        url:
+          description: An http or https URL of at most 2048 bytes; only its host and path are ever recorded (S-13).
+          type: string
+          minLength: 8
+          maxLength: 2048
+          pattern: '^https?://[^\x00-\x20\x7F]+$'
+        directory:
+          description: The existing target directory.
+          $ref: '#/components/schemas/Path'
+        filename:
+          description: The file name; null or absent derives it (Content-Disposition with use_header_name, else the URL's last path segment). Always reduced to a base name and checked with the fs name rules.
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 255
+        use_header_name:
+          type: boolean
+        foreground:
+          description: Wait at most 30 s for the pull before answering.
+          type: boolean
+    DownloadArchiveForm:
+      description: SPEC-0014 D47; paths is repeated in the form body.
+      type: object
+      additionalProperties: false
+      required: [token, root, paths]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        root:
+          $ref: '#/components/schemas/Path'
+        paths:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Path'

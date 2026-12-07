@@ -1,0 +1,32 @@
+# Development and test services for Halvo (SPEC-0001 § Setup, TASK-0011).
+#
+# Not an installation path: production installs come from the one-command
+# installer (M6, AGENTS.md §7). The E2E harness (test/e2e) starts this file
+# with its own project name per run and removes it afterwards.
+#
+# Manual use:
+#   HALVO_DEV_POSTGRES_PASSWORD=<random> docker compose -f deploy/dev/compose.yaml up -d --wait
+#   docker compose -f deploy/dev/compose.yaml port postgres 5432
+name: halvo-dev
+
+services:
+  postgres:
+    # PostgreSQL 18, pinned by digest (multi-arch index of postgres:18.7).
+    image: postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
+    environment:
+      POSTGRES_USER: halvo
+      POSTGRES_DB: halvo
+      # Required; generated per run by the harness and passed only through the environment.
+      POSTGRES_PASSWORD: ${HALVO_DEV_POSTGRES_PASSWORD:?set HALVO_DEV_POSTGRES_PASSWORD to a random value}
+    ports:
+      # Loopback only, on a random free host port.
+      - "127.0.0.1::5432"
+    # Throwaway data: nothing survives `down`.
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      # TCP, not the socket: the image's init phase runs a socket-only server.
+      test: ["CMD", "pg_isready", "--host", "127.0.0.1", "--username", "halvo", "--dbname", "halvo"]
+      interval: 1s
+      timeout: 3s
+      retries: 120

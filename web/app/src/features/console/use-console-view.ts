@@ -1,0 +1,453 @@
+// TASK-0433 (AC-02, AC-03): what the console shows of its output. It sits
+// between the socket's terminal stream and the xterm view: it keeps the
+// recent lines (raw and as plain text), writes only the lines of the level
+// filter, holds new lines while the person paused "Follow" (and counts them),
+// finds text in the terminal buffer and selects the current match.
+import type { Terminal } from "@xterm/xterm";
+import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  type CellText,
+  type ConsoleFilter,
+  type FindMatch,
+  findInLine,
+  lastErrorLine,
+  logicalLine,
+  matchesFilter,
+  plainText,
+} from "@/features/console/console-log";
+import type { TerminalSink } from "@/features/console/terminal-view";
+
+/** Lines kept for the filter and the crash summary (the daemon's backlog is ≤ 500). */
+export const MAX_KEPT_LINES = 10_000;
+
+interface Line {
+  raw: string;
+  plain: string;
+}
+
+export interface FindState {
+  query: string;
+  /** Number of matches in the terminal buffer. */
+  total: number;
+  /** 0-based index of the selected match; -1 without matches. */
+  current: number;
+}
+
+const NO_FIND: FindState = { query: "", total: 0, current: -1 };
+
+/**
+ * `attachStream` is the console's `attachTerminal`: it receives the filtered
+ * sink. Pass `onTerminal` to `TerminalView`.
+ */
+export function useConsoleView(attachStream: (sink: TerminalSink | undefined) => void) {
+  const [filter, setFilterState] = useState<ConsoleFilter>("all");
+  // `paused`: the person turned "Follow" off; new lines are held, not written.
+  const [paused, setPaused] = useState(false);
+  // The viewport is scrolled up (by the person or to a find match).
+  const [scrolledUp, setScrolledUp] = useState(false);
+  const [newLines, setNewLines] = useState(0);
+  const [find, setFind] = useState<FindState>(NO_FIND);
+  // The selected output, for the toolbar's copy button (shown only with a selection).
+  const [selectionText, setSelectionText] = useState("");
+  const [match, setMatch] = useState<FindMatch | undefined>(undefined);
+  const [viewportY, setViewportY] = useState(0);
+  // Bumped when xterm resizes (a notice above it appears): the mark is placed again.
+  const [layout, setLayout] = useState(0);
+
+  const terminalRef = useRef<Terminal | undefined>(undefined);
+  const viewSinkRef = useRef<TerminalSink | undefined>(undefined);
+  const linesRef = useRef<Line[]>([]);
+  const heldRef = useRef<string[]>([]);
+  // More lines arrived while paused than are kept: resume redraws.
+  const heldOverflowRef = useRef(false);
+  const filterRef = useRef<ConsoleFilter>("all");
+  const pausedRef = useRef(false);
+  const matchesRef = useRef<FindMatch[]>([]);
+  const findRef = useRef<FindState>(NO_FIND);
+  const refindQueued = useRef(false);
+
+  const atBottom = useCallback((): boolean => {
+    const terminal = terminalRef.current;
+    if (terminal === undefined) return true;
+    const buffer = terminal.buffer.active;
+    return buffer.viewportY >= buffer.baseY;
+  }, []);
+
+  /** Scrolls to the end once xterm has parsed every pending write (writes are async). */
+  const scrollToEnd = useCallback(() => {
+    const terminal = terminalRef.current;
+    terminal?.write("", () => terminal.scrollToBottom());
+  }, []);
+
+  // The current find match (or revealed line). It is drawn by the console as
+  // its own overlay: xterm's selection writes `style` attributes into the
+  // selected cells, which the CSP blocks (and reports).
+  const select = useCallback((match: FindMatch | undefined) => {
+    const terminal = terminalRef.current;
+    setMatch(match);
+    if (terminal === undefined || match === undefined) return;
+    terminal.scrollToLine(Math.max(0, match.row - Math.floor(terminal.rows / 2)));
+    setViewportY(terminal.buffer.active.viewportY);
+  }, []);
+
+  /**
+   * Recomputes the matches of the current query; keeps the selected index
+   * where it can and moves the drawn match with it, or clears it when there
+   * is none (review should-fix 1). Only "last" scrolls.
+   */
+  const refind = useCallback(
+    (moveTo?: "last" | "keep") => {
+      const terminal = terminalRef.current;
+      const state = findRef.current;
+      if (terminal === undefined || state.query === "") {
+        matchesRef.current = [];
+        return;
+      }
+      const matches = bufferMatches(terminal, state.query);
+      matchesRef.current = matches;
+      const current =
+        matches.length === 0
+          ? -1
+          : moveTo === "last"
+            ? matches.length - 1
+            : Math.min(Math.max(0, state.current), matches.length - 1);
+      const next = { query: state.query, total: matches.length, current };
+      findRef.current = next;
+      setFind(next);
+      if (moveTo === "last") select(matches[current]);
+      else setMatch(matches[current]);
+    },
+    [select],
+  );
+
+  const queueRefind = useCallback(() => {
+    if (findRef.current.query === "" || refindQueued.current) return;
+    const terminal = terminalRef.current;
+    if (terminal === undefined) return;
+    refindQueued.current = true;
+    // After xterm has parsed the pending writes, so the matches see the new rows.
+    terminal.write("", () => {
+      refindQueued.current = false;
+      refind("keep");
+    });
+  }, [refind]);
+
+  const writeVisible = useCallback(
+    (lines: readonly string[]) => {
+      const sink = viewSinkRef.current;
+      if (sink === undefined || lines.length === 0) return;
+      const following = !pausedRef.current && atBottom();
+      sink.writeLines(lines);
+      if (following) scrollToEnd();
+      else setNewLines((count) => count + lines.length);
+      queueRefind();
+    },
+    [atBottom, queueRefind, scrollToEnd],
+  );
+
+  /** Clears the terminal and writes every kept line of the filter again. */
+  const redraw = useCallback(() => {
+    const sink = viewSinkRef.current;
+    if (sink === undefined) return;
+    heldRef.current = [];
+    heldOverflowRef.current = false;
+    sink.reset();
+    const visible = linesRef.current
+      .filter((line) => matchesFilter(line.plain, filterRef.current))
+      .map((line) => line.raw);
+    if (visible.length > 0) sink.writeLines(visible);
+    scrollToEnd();
+    setNewLines(0);
+    setScrolledUp(false);
+    queueRefind();
+  }, [queueRefind, scrollToEnd]);
+
+  const streamSink = useMemo<TerminalSink>(
+    () => ({
+      writeLines(lines) {
+        const kept = linesRef.current;
+        const visible: string[] = [];
+        for (const raw of lines) {
+          const plain = plainText(raw);
+          kept.push({ raw, plain });
+          if (matchesFilter(plain, filterRef.current)) visible.push(raw);
+        }
+        if (kept.length > MAX_KEPT_LINES) kept.splice(0, kept.length - MAX_KEPT_LINES);
+        if (visible.length === 0) return;
+        if (pausedRef.current) {
+          // Bounded like the kept lines (review should-fix 3): past the
+          // limit, resuming redraws from the kept lines instead.
+          const held = heldRef.current;
+          held.push(...visible);
+          if (held.length > MAX_KEPT_LINES) {
+            held.splice(0, held.length - MAX_KEPT_LINES);
+            heldOverflowRef.current = true;
+          }
+          setNewLines((count) => count + visible.length);
+          return;
+        }
+        writeVisible(visible);
+      },
+      reset() {
+        linesRef.current = [];
+        heldRef.current = [];
+        heldOverflowRef.current = false;
+        viewSinkRef.current?.reset();
+        setNewLines(0);
+        queueRefind();
+      },
+    }),
+    [writeVisible, queueRefind],
+  );
+
+  const onTerminal = useCallback(
+    (sink: TerminalSink | undefined, terminal: Terminal | undefined) => {
+      viewSinkRef.current = sink;
+      if (sink === undefined || terminal === undefined) {
+        terminalRef.current = undefined;
+        attachStream(undefined);
+        return () => undefined;
+      }
+      // A terminal without the scroll API (the unit tests' stand-in) still
+      // gets the filtered stream; find, follow and selection need the real one.
+      if (typeof terminal.onScroll !== "function") {
+        terminalRef.current = undefined;
+        attachStream(streamSink);
+        return () => undefined;
+      }
+      terminalRef.current = terminal;
+      const update = () => {
+        setViewportY(terminal.buffer.active.viewportY);
+        const bottom = atBottom();
+        setScrolledUp(!bottom);
+        if (bottom && !pausedRef.current) setNewLines(0);
+      };
+      const scroll = terminal.onScroll(update);
+      const resize = terminal.onResize(() => {
+        setLayout((value) => value + 1);
+        update();
+      });
+      const selection = terminal.onSelectionChange(() => setSelectionText(terminal.getSelection()));
+      // A wheel or drag on the viewport moves it without a buffer scroll event.
+      const element = terminal.element;
+      const onViewport = () => requestAnimationFrame(update);
+      element?.addEventListener("wheel", onViewport, { passive: true });
+      element?.addEventListener("pointerup", onViewport);
+      element?.addEventListener("keyup", onViewport);
+      attachStream(streamSink);
+      return () => {
+        scroll.dispose();
+        resize.dispose();
+        selection.dispose();
+        setSelectionText("");
+        element?.removeEventListener("wheel", onViewport);
+        element?.removeEventListener("pointerup", onViewport);
+        element?.removeEventListener("keyup", onViewport);
+      };
+    },
+    [attachStream, streamSink, atBottom],
+  );
+
+  const setFilter = useCallback(
+    (next: ConsoleFilter) => {
+      if (filterRef.current === next) return;
+      filterRef.current = next;
+      setFilterState(next);
+      redraw();
+    },
+    [redraw],
+  );
+
+  /** Turns "Follow" on (writes the held lines, jumps to the end) or off (holds new lines). */
+  const setFollow = useCallback(
+    (on: boolean) => {
+      if (!on) {
+        pausedRef.current = true;
+        setPaused(true);
+        return;
+      }
+      pausedRef.current = false;
+      setPaused(false);
+      if (heldOverflowRef.current) {
+        redraw();
+        return;
+      }
+      const held = heldRef.current;
+      heldRef.current = [];
+      if (held.length > 0) viewSinkRef.current?.writeLines(held);
+      setMatch(undefined);
+      scrollToEnd();
+      setNewLines(0);
+      setScrolledUp(false);
+      queueRefind();
+    },
+    [queueRefind, scrollToEnd, redraw],
+  );
+
+  const setQuery = useCallback(
+    (query: string) => {
+      findRef.current = { query, total: 0, current: -1 };
+      if (query === "") {
+        matchesRef.current = [];
+        setFind(NO_FIND);
+        setMatch(undefined);
+        return;
+      }
+      refind("last");
+      // Lines may still wait in xterm's write queue: search again once parsed.
+      const terminal = terminalRef.current;
+      terminal?.write("", () => {
+        if (findRef.current.query === query) refind(findRef.current.total === 0 ? "last" : "keep");
+      });
+    },
+    [refind],
+  );
+
+  /** Moves to the next (1) or previous (-1) match, wrapping around. */
+  const step = useCallback(
+    (direction: 1 | -1) => {
+      refind("keep");
+      const matches = matchesRef.current;
+      if (matches.length === 0) return;
+      const state = findRef.current;
+      const current = (state.current + direction + matches.length) % matches.length;
+      const next = { ...state, current };
+      findRef.current = next;
+      setFind(next);
+      select(matches[current]);
+    },
+    [refind, select],
+  );
+
+  /** The newest error line of the kept output (else the newest line). */
+  const lastError = useCallback(
+    () => lastErrorLine(linesRef.current.slice(-500).map((line) => line.plain)),
+    [],
+  );
+
+  /**
+   * "Show in log" (review B3): shows every line and the newest output, then,
+   * once xterm has parsed those writes, marks and scrolls to the newest line
+   * that contains `text`.
+   */
+  const reveal = useCallback(
+    (text: string) => {
+      const terminal = terminalRef.current;
+      if (terminal === undefined || text === "") return;
+      if (filterRef.current !== "all") {
+        filterRef.current = "all";
+        setFilterState("all");
+        redraw();
+      }
+      if (pausedRef.current) setFollow(true);
+      terminal.write("", () => {
+        const found = bufferMatches(terminal, text);
+        select(found[found.length - 1]);
+      });
+    },
+    [redraw, setFollow, select],
+  );
+
+  return {
+    onTerminal,
+    filter,
+    setFilter,
+    following: !paused && !scrolledUp,
+    setFollow,
+    newLines,
+    find,
+    setQuery,
+    findNext: () => step(1),
+    findPrevious: () => step(-1),
+    selectionText,
+    lastError,
+    reveal,
+    /**
+     * Where the current match is drawn, in px relative to `container` (the
+     * output region); undefined when there is none or it is scrolled out.
+     */
+    matchBox: (container: HTMLElement | null) =>
+      matchBox(terminalRef.current, match, viewportY, container),
+    /** Changes whenever the mark may have to move (for the overlay's effect). */
+    markKey: `${match?.row ?? -1}:${match?.col ?? -1}:${viewportY}:${layout}`,
+  };
+}
+
+export type ConsoleView = ReturnType<typeof useConsoleView>;
+
+/**
+ * Every match of `query` in the terminal buffer, one logical line (a row and
+ * the rows wrapped onto it) at a time, mapped to cells. Rows whose text has
+ * one code unit per cell take the fast path; others (wide characters,
+ * surrogate pairs, combining marks) are read cell by cell.
+ */
+/** Characters that take exactly one cell and one code unit (ASCII and Latin). */
+const ONE_CELL_TEXT = /^[\u0020-\u007e\u00a0-\u02ff]*$/;
+
+function bufferMatches(terminal: Terminal, query: string): FindMatch[] {
+  const buffer = terminal.buffer.active;
+  const cols = terminal.cols;
+  const matches: FindMatch[] = [];
+  const cell = buffer.getNullCell();
+  let start = 0;
+  let rows: CellText[][] = [];
+  const flush = () => {
+    if (rows.length > 0) matches.push(...findInLine(logicalLine(rows, start), query, cols));
+  };
+  for (let row = 0; row < buffer.length; row += 1) {
+    const line = buffer.getLine(row);
+    if (line === undefined) continue;
+    if (!line.isWrapped) {
+      flush();
+      start = row;
+      rows = [];
+    }
+    const text = line.translateToString(false);
+    if (text.length === cols && ONE_CELL_TEXT.test(text)) {
+      rows.push(text.split("").map((chars) => ({ chars, width: 1 })));
+      continue;
+    }
+    const cells: CellText[] = [];
+    for (let col = 0; col < line.length; col += 1) {
+      const current = line.getCell(col, cell);
+      cells.push({ chars: current?.getChars() ?? "", width: current?.getWidth() ?? 1 });
+    }
+    rows.push(cells);
+  }
+  flush();
+  return matches;
+}
+
+export interface MatchBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+function matchBox(
+  terminal: Terminal | undefined,
+  match: FindMatch | undefined,
+  viewportY: number,
+  container: HTMLElement | null,
+): MatchBox | undefined {
+  if (terminal === undefined || match === undefined || container === null) return undefined;
+  const line = match.row - viewportY;
+  if (line < 0 || line >= terminal.rows) return undefined;
+  const screen = terminal.element?.querySelector(".xterm-screen");
+  if (!(screen instanceof HTMLElement) || terminal.cols <= 0 || terminal.rows <= 0) {
+    return undefined;
+  }
+  const area = screen.getBoundingClientRect();
+  const origin = container.getBoundingClientRect();
+  const cellWidth = area.width / terminal.cols;
+  const cellHeight = area.height / terminal.rows;
+  // A match that wraps is marked on its first row.
+  const cells = Math.min(match.length, terminal.cols - match.col);
+  return {
+    left: area.left - origin.left + match.col * cellWidth,
+    top: area.top - origin.top + line * cellHeight,
+    width: cells * cellWidth,
+    height: cellHeight,
+  };
+}

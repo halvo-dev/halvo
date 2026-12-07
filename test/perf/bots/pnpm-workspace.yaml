@@ -1,0 +1,3 @@
+# Standalone benchmark tooling; does not join or modify the root workspace.
+packages: []
+minimumReleaseAge: 20160

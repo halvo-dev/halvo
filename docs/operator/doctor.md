@@ -1,0 +1,59 @@
+# Doctor output reference
+
+`halvo doctor` checks the panel host, `halvod doctor` a node. Both print one line per check and exit with **0** (all ok), **1** (warnings) or **2** (a failure, or a usage error). `--json` prints the same as JSON for a support request. Neither prints a token, JWT or password: the output is redacted.
+
+## halvo doctor
+
+```sh
+sudo halvo doctor [--json]
+```
+
+(Compose: `docker compose exec panel /usr/bin/halvo doctor`.) Text output is `STATUS  CHECK  DETAIL` per line and a final `overall:` line. A status is `ok`, `unknown`, `warning` or `failed`; the overall status is the worst one. Run it as root: some state files are root-only (`channel_index` reports `unknown` otherwise).
+
+| Check | ok | warning | failed / unknown | What to do |
+|---|---|---|---|---|
+| `service` | `halvo.service is active` | – | failed: the unit's state; unknown: no systemd | `journalctl -u halvo.service` |
+| `database` | `PostgreSQL <version>` | older than PostgreSQL 15 | failed: unreachable | check PostgreSQL and the database URL credential |
+| `migrations` | `schema <n>` | – | failed: `schema <n>, binary <m>: run halvo migrate`, or the schema is newer than the binary (`schema_too_new`) | run `halvo migrate`; for `schema_too_new` see [Updates](updates.md#rollback) |
+| `database_logins` | separate owner and runtime logins | single-login mode (the runtime login owns the schema) | unknown: roles unreadable | install with the two logins of the installer ([Configuration](configuration.md#secret-files)) |
+| `disk` | the data directory's free share | below 10 % or 2 GiB free | failed: below 2 % or 256 MiB free | free space below `/var/lib/halvo` |
+| `certificate` | kind (`file`, `acme`, `self-signed`) and expiry | expires within 14 days; self-signed ("browsers warn until a domain with ACME is configured"); no certificate found | failed: expired, not PEM, unparsable | [TLS and domains](tls-and-domains.md) |
+| `acme` | no domain configured, or the domain's certificate | – | failed: no ACME certificate for the domain yet | DNS and ports 80/443 for the domain |
+| `smtp` | delivery works | no SMTP server configured, or deliveries failing or paused (with the last error) | unknown: status unreadable | **System → Settings → Mail** in the panel |
+| `update` | no update has run, a run's state | a run `rolled_back` (the previous version is running), or `rollback_failed` marked resolved | failed: `rollback_failed` with the manual steps | [Updates](updates.md#rollback) |
+| `maintenance` | `off` | maintenance mode is on (an update is running) | unknown: marker unreadable | wait for the update, or see `update` |
+| `release_keys` | the built-in key IDs | no built-in release key: updates are unavailable (`release_keys_missing`) | – | use an official release build |
+| `channel_index` | issue date per channel, or none accepted yet | older than 30 days ("update information outdated") | unknown: not root, or state unreadable | check `update.base_url` and the panel's outbound HTTPS |
+| `node <name>: <check>` | one line per check a node reported (see below) | the node's warning | the node's failure; `doctor` unknown: no result reported yet | run `halvod doctor` on that node |
+
+## halvod doctor
+
+```sh
+sudo halvod doctor [--json] [--probe]
+sudo halvod doctor --quick
+```
+
+It uses the same flags and `halvod.env` as `halvod run`. Without `--probe` it writes nothing: the quota mode comes from the mount options and is reported as "not probed". With `--probe` it runs the quota enforcement probe (it writes a probe directory below the servers directory). `halvod run` computes the main checks at every start and reports them to the panel. Text output is `CHECK  STATUS (DETAIL)` per line, and a `fix:` line under every check that is not ok.
+
+| Check | ok | warning | failed |
+|---|---|---|---|
+| `disk_quota` | `project_quota` | `project_quota_without_userns` (fix: enable userns-remap) or `measured` (fix: an XFS volume with `prjquota` at the servers directory, or ext4 with `project,quota`) | the probe could not run (servers directory not writable for root), or the probe project ID is in use (fix: another `--project-id-range`) |
+| `memory` | node RAM ≥ 2048 MiB | – | less, or unknown |
+| `docker_data_root` | `/var/lib/docker` on its own filesystem | on the same filesystem as `/` | Docker unreachable |
+| `userland_proxy` | disabled | enabled or unknown (fix: `"userland-proxy": false` in `/etc/docker/daemon.json`, restart Docker) | – |
+| `transparent_huge_pages` | `madvise` | `always`, `never` or unknown (fix: `echo madvise \| sudo tee /sys/kernel/mm/transparent_hugepage/enabled`, persist it in the boot configuration; the fix line `halvod doctor` prints uses `>`, which needs a root shell) | – |
+| `cgroup` | `cpu`, `cpuset`, `memory` and `cpu.max.burst` available | `burst_unsupported` (kernel older than 5.14; servers start without burst) | a cgroup v2 controller missing |
+| `legacy_volumes` | no old loop volumes, or all migrated | a migration is running or waiting for the server's start | a migration failed (with the reason, for example raise the disk limit) |
+| `container_access` | (only shown on a problem) | `container_access_protected` or `network_unavailable` (fix: correct the database host access settings and resend the node settings) | – |
+| `mount_namespace` | the host's mount namespace | `halvod` runs in a private mount namespace, mounts unused (fix: remove `PrivateMounts=`, `ProtectSystem=`, `ReadWritePaths=` from the unit) | the same with mount roots configured |
+| `firewall` | no active `ufw` or `firewalld`, or it allows the data-path and SFTP ports (`HALVOD_LISTEN`, `HALVOD_SFTP_LISTEN`; loopback listeners are skipped) | the active `ufw` or `firewalld` does not allow one of them, or its rules could not be read (run as root); the fix line is the exact `ufw allow` or `firewall-cmd` command. The node page shows the same check under **Checks**, with the allow commands on a warning ([ufw and firewalld](security.md#ufw-and-firewalld)) | – |
+| `directories` | state, servers and related directories root-owned, not writable by others | – | a directory is group- or world-writable or not root-owned (fix: `chown root`, `chmod go-w`) |
+| `connection_limits` | the running daemon's open-file limit and the HTTP and SFTP connection caps it allows | `RLIMIT_NOFILE` unreadable (fix: check `LimitNOFILE=`) | – |
+| `timezone` | the zone and its source | the zone could not be determined; UTC is used (fix: `--timezone`/`HALVOD_TIMEZONE`, for example `Europe/Berlin`) | – |
+| `remote_settings` | enabled, or disabled with the locked fields | disabled and the panel's values for these fields were not applied (fix: change them locally or remove `--no-remote-settings`) | – |
+| `io_weight` | supported (`bfq` or iocost on the data disk) | not supported: per-server IO weight is ignored (fix: the `bfq` scheduler or iocost for the data disk) | – |
+| `orphan_containers` | none | containers with Halvo labels that belong to no server of this node; Halvo never touches them (fix: inspect, then `docker rm` if not needed) | – |
+
+`halvod doctor --quick` runs only what a freshly updated daemon must pass before the updater keeps it ([Updates](updates.md#node-updates)): `enrollment` (the node identity loads; fix: re-enroll with a new token), `docker` (a supported Docker, 29.4.3 or newer, answers; threat T-C02, CVE-2026-31431) and `cgroup`. A failed quick check makes the updater roll back; warnings do not.
+
+The panel's node page shows the reported checks, and `halvo doctor` repeats them per node.

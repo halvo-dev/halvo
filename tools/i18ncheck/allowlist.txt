@@ -1,0 +1,51 @@
+# Unit literals (binary KiB, MiB, … and decimal kB, MB, …) allowed outside
+# the two unit producers (SPEC-0013 D17, D25(18); SPEC-0014 D40). Tests,
+# fixtures, mocks and generated code are never scanned.
+# Format: "<glob>" allows every literal in matching files, "<glob>: <text>"
+# exactly that literal (the whole string literal, catalog text, JSX text
+# or template line). Globs are slash paths from the repository root; "**"
+# spans directories and "*" alone matches every file. An exact entry that
+# matches nothing fails; a whole-file entry may match nothing.
+
+# The two unit producers.
+internal/shared/units/**
+web/app/src/lib/format.ts
+
+# The labels of the app.units and AccountPreferences.units choices name the
+# units themselves (catalog entries and their lingui sources).
+*: Binary (KiB, MiB, GiB)
+*: Binär (KiB, MiB, GiB)
+*: Binary (MiB, GiB)
+*: Binär (MiB, GiB)
+*: Decimal (kB, MB, GB)
+*: Dezimal (kB, MB, GB)
+*: Decimal (MB, GB)
+*: Dezimal (MB, GB)
+*: Binary (MiB, GiB) or decimal (MB, GB) sizes, until a user picks their own.
+*: Binäre (MiB, GiB) oder dezimale (MB, GB) Größen, bis ein Benutzer eigene wählt.
+
+# Daemon-owned operator text and input syntax (internal/daemon is outside
+# TASK-0124; CLI flags take sizes such as 4GiB). Owner: the daemon tasks.
+# /proc/meminfo reports kB; the daemon parses it, nothing is shown.
+internal/daemon/resources/host.go: kB
+internal/daemon/doctor/doctor.go: node RAM below 2048 MiB (or unknown)
+internal/daemon/doctor/doctor.go: run halvod on a node with at least 2048 MiB RAM
+internal/daemon/install/log.go: [halvo] install log truncated at 8 MiB
+internal/daemon/platform/config/config.go: 1GiB
+internal/daemon/platform/config/config.go: 4GiB
+internal/daemon/platform/config/config.go: --installer-memory must be between 128 MiB and 64 GiB
+internal/daemon/platform/config/config.go: disk reserve must be at least 1 GiB
+internal/daemon/platform/config/config.go: 10GiB
+internal/daemon/platform/config/config.go: largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too)
+internal/daemon/platform/config/config.go: --pull-max-bytes must be between 1 MiB and 1 TiB
+
+# A negative-test case label of the token package (S-16, outside this task).
+internal/shared/tokens/negative.go: size:over-4KiB
+
+# halvod's command-line help is operator text in English only, not a
+# localized UI string (SPEC-0014 D6).
+internal/daemon/platform/config/config.go: write the daemon log as JSON lines to this file with size rotation (50 MiB x 5) instead of standard error (journald)
+
+# The import record names the fixed S-07 limit of 64 KiB per config file
+# entry (SPEC-0014 D35); it is a constant of the format, not a size value.
+internal/panel/eggs/importer/translate.go: The config file %s has more than 64 KiB of edits and was dropped.

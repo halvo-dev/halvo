@@ -1,0 +1,17 @@
+#!/bin/sh
+# postrm of the halvo package (SPEC-0012 D23; TASK-0113). Removing or
+# purging the package keeps /etc/halvo (configuration, credentials and the
+# master key), /var/lib/halvo, the database and backups: only
+# `halvo uninstall --purge` with its typed confirmation deletes data.
+set -eu
+
+#@COMMON@
+
+case "${1:-}" in
+remove | purge)
+	if halvo_systemd; then
+		systemctl daemon-reload || true
+	fi
+	;;
+esac
+exit 0

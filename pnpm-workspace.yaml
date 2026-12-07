@@ -1,0 +1,129 @@
+# Halvo frontend workspace (docs/architecture/05-frontend.md §2).
+# web/api-client, web/ws-types and web/permissions hold code generated from
+# contracts/ (task gen); test/e2e is the Playwright suite of SPEC-0001.
+packages:
+  - web/app
+  - web/api-client
+  - web/ws-types
+  - web/permissions
+  - test/e2e
+
+# ADR-0039 cooldown (SPEC-0003 § Setup, S13): pnpm resolves only versions
+# released at least 14 days (in minutes) ago, also for transitive packages.
+minimumReleaseAge: 20160
+
+# Transitive pins of the CodeMirror closure (SPEC-0003 § Setup): the newer
+# releases @lezer/common 1.5.6 (2026-11-20) and style-mod 4.1.5 (2026-11-17)
+# fail the cooldown.
+overrides:
+  '@lezer/common': 1.5.5
+  style-mod: 4.1.4
+
+# Grandfathered from M1/M2 (SPEC-0003 TASK-0021, coordinator decision): pnpm
+# checks minimumReleaseAge against the whole lockfile, and these exact
+# versions were already locked by earlier tasks but published after
+# 2026-11-09. Every entry is one exact name@version present in pnpm-lock.yaml
+# and in the frozen list tools/deps/testdata/grandfathered.txt (tools/deps
+# checks both, so the list can only shrink); new resolutions follow the rule. The newest was
+# published on 2026-11-21: remove this list after 2026-12-05.
+minimumReleaseAgeExclude:
+  - '@babel/compat-data@8.1.2'
+  - '@babel/core@8.1.3'
+  - '@babel/generator@7.29.15'
+  - '@babel/generator@8.1.3'
+  - '@babel/helper-module-transforms@7.29.14'
+  - '@babel/helper-string-parser@7.29.15'
+  - '@babel/helper-string-parser@8.1.3'
+  - '@babel/helpers@7.29.15'
+  - '@babel/helpers@8.1.3'
+  - '@babel/parser@7.29.15'
+  - '@babel/parser@8.1.3'
+  - '@babel/runtime@7.29.15'
+  - '@babel/runtime@8.1.3'
+  - '@babel/template@8.1.2'
+  - '@babel/traverse@7.29.15'
+  - '@babel/traverse@8.1.3'
+  - '@babel/types@7.29.15'
+  - '@babel/types@8.1.3'
+  - '@biomejs/biome@2.6.8'
+  - '@biomejs/cli-android-arm64@2.6.8'
+  - '@biomejs/cli-android-x64@2.6.8'
+  - '@biomejs/cli-darwin-arm64@2.6.8'
+  - '@biomejs/cli-darwin-x64@2.6.8'
+  - '@biomejs/cli-linux-arm64-musl@2.6.8'
+  - '@biomejs/cli-linux-arm64@2.6.8'
+  - '@biomejs/cli-linux-x64-musl@2.6.8'
+  - '@biomejs/cli-linux-x64@2.6.8'
+  - '@biomejs/cli-win32-arm64@2.6.8'
+  - '@biomejs/cli-win32-x64@2.6.8'
+  - '@jridgewell/resolve-uri@3.1.3'
+  - '@playwright/test@1.65.1'
+  - '@pnpm/exe.android-arm64@12.21.0'
+  - '@pnpm/exe.android-x64@12.21.0'
+  - '@pnpm/exe.darwin-arm64@12.21.0'
+  - '@pnpm/exe.darwin-x64@12.21.0'
+  - '@pnpm/exe.freebsd-x64@12.21.0'
+  - '@pnpm/exe.linux-arm64-musl@12.21.0'
+  - '@pnpm/exe.linux-arm64@12.21.0'
+  - '@pnpm/exe.linux-ppc64@12.21.0'
+  - '@pnpm/exe.linux-riscv64@12.21.0'
+  - '@pnpm/exe.linux-s390x@12.21.0'
+  - '@pnpm/exe.linux-x64-musl@12.21.0'
+  - '@pnpm/exe.linux-x64@12.21.0'
+  - '@pnpm/exe.netbsd-x64@12.21.0'
+  - '@pnpm/exe.win32-arm64@12.21.0'
+  - '@pnpm/exe.win32-x64@12.21.0'
+  - '@rolldown/binding-android-arm-eabi@1.2.19'
+  - '@rolldown/binding-android-arm64@1.2.19'
+  - '@rolldown/binding-darwin-arm64@1.2.19'
+  - '@rolldown/binding-darwin-x64@1.2.19'
+  - '@rolldown/binding-freebsd-x64@1.2.19'
+  - '@rolldown/binding-linux-arm-gnueabihf@1.2.19'
+  - '@rolldown/binding-linux-arm64-gnu@1.2.19'
+  - '@rolldown/binding-linux-arm64-musl@1.2.19'
+  - '@rolldown/binding-linux-ppc64-gnu@1.2.19'
+  - '@rolldown/binding-linux-s390x-gnu@1.2.19'
+  - '@rolldown/binding-linux-x64-gnu@1.2.19'
+  - '@rolldown/binding-linux-x64-musl@1.2.19'
+  - '@rolldown/binding-openharmony-arm64@1.2.19'
+  - '@rolldown/binding-wasm32-wasi@1.2.19'
+  - '@rolldown/binding-win32-arm64-msvc@1.2.19'
+  - '@rolldown/binding-win32-x64-msvc@1.2.19'
+  - '@rolldown/pluginutils@1.1.1'
+  - '@tanstack/query-core@5.108.2'
+  - '@tanstack/react-query@5.108.2'
+  - '@testing-library/jest-dom@8.0.0'
+  - '@testing-library/user-event@14.6.13'
+  - '@tybys/wasm-util@0.10.5'
+  - '@vitest/mocker@5.1.1'
+  - '@vitest/spy@5.1.1'
+  - axe-core@4.14.1
+  - baseline-browser-mapping@2.11.39
+  - browserslist@4.29.6
+  - caniuse-lite@1.0.30001826
+  - csstype@3.2.4
+  - electron-to-chromium@1.5.492
+  - enhanced-resolve@5.27.0
+  - graceful-fs@4.2.12
+  - js-tokens@10.0.1
+  - jsdom@31.0.1
+  - lilconfig@3.1.5
+  - lucide-react@1.77.0
+  - node-releases@2.0.65
+  - playwright-core@1.65.1
+  - playwright@1.65.1
+  - pnpm@12.21.0
+  - postcss@8.5.33
+  - prettier@3.10.1
+  - rolldown@1.2.19
+  - seroval@1.8.2
+  - source-map-js@1.2.4
+  - tailwind-merge@3.7.1
+  - tapable@2.3.4
+  - tinybench@6.2.4
+  - tldts-core@7.5.5
+  - tldts@7.5.5
+  - undici@8.13.1
+  - update-browserslist-db@1.4.0
+  - vite@8.3.8
+  - vitest@5.1.1

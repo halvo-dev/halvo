@@ -1,0 +1,310 @@
+# YAML RFC 9457 problem catalog: stable code/type, English title and HTTP status.
+errors:
+  - code: bad_request
+    type: urn:halvo:problem:bad_request
+    title: Bad request
+    status: 400
+  - code: unauthorized
+    type: urn:halvo:problem:unauthorized
+    title: Authentication required
+    status: 401
+  - code: forbidden
+    type: urn:halvo:problem:forbidden
+    title: Permission denied
+    status: 403
+  - code: not_found
+    type: urn:halvo:problem:not_found
+    title: Resource not found
+    status: 404
+  - code: conflict
+    type: urn:halvo:problem:conflict
+    title: Resource conflict
+    status: 409
+  - code: validation_failed
+    type: urn:halvo:problem:validation_failed
+    title: Validation failed
+    status: 422
+  - code: rate_limited
+    type: urn:halvo:problem:rate_limited
+    title: Too many requests
+    status: 429
+  - code: internal
+    type: urn:halvo:problem:internal
+    title: Internal server error
+    status: 500
+  # SPEC-0001 (M1) additions. Same format as the eight codes above.
+  - code: invalid_credentials
+    type: urn:halvo:problem:invalid_credentials
+    title: Invalid credentials
+    status: 401
+  - code: cross_origin_rejected
+    type: urn:halvo:problem:cross_origin_rejected
+    title: Cross-origin request rejected
+    status: 403
+  - code: idempotency_key_reused
+    type: urn:halvo:problem:idempotency_key_reused
+    title: Idempotency key reused with a different request
+    status: 422
+  - code: node_offline
+    type: urn:halvo:problem:node_offline
+    title: Node is offline
+    status: 409
+  - code: server_not_ready
+    type: urn:halvo:problem:server_not_ready
+    title: Server is not provisioned
+    status: 409
+  - code: server_busy
+    type: urn:halvo:problem:server_busy
+    title: Server is busy
+    status: 409
+  - code: enrollment_token_invalid
+    type: urn:halvo:problem:enrollment_token_invalid
+    title: Enrollment token invalid
+    status: 401
+  - code: node_auth_failed
+    type: urn:halvo:problem:node_auth_failed
+    title: Node authentication failed
+    status: 401
+  - code: command_expired
+    type: urn:halvo:problem:command_expired
+    title: Command expired
+    status: 409
+  - code: start_timeout
+    type: urn:halvo:problem:start_timeout
+    title: Server start timed out
+    status: 504
+  - code: start_canceled
+    type: urn:halvo:problem:start_canceled
+    title: Server start canceled
+    status: 409
+  - code: process_exited
+    type: urn:halvo:problem:process_exited
+    title: Server process exited
+    status: 409
+  - code: node_full
+    type: urn:halvo:problem:node_full
+    title: Node has no free server slots
+    status: 409
+  - code: command_lost
+    type: urn:halvo:problem:command_lost
+    title: Command result lost
+    status: 504
+  - code: event_buffer_full
+    type: urn:halvo:problem:event_buffer_full
+    title: Node event buffer full
+    status: 503
+  - code: disk_reserve_exceeded
+    type: urn:halvo:problem:disk_reserve_exceeded
+    title: Node disk reserve exceeded
+    status: 507
+  - code: image_not_allowed
+    type: urn:halvo:problem:image_not_allowed
+    title: Image not allowed on this node
+    status: 422
+  - code: image_unavailable
+    type: urn:halvo:problem:image_unavailable
+    title: Image not available on this node
+    status: 409
+  - code: runtime_failed
+    type: urn:halvo:problem:runtime_failed
+    title: Container runtime failed
+    status: 500
+  - code: token_invalid
+    type: urn:halvo:problem:token_invalid
+    title: Token invalid
+    status: 401
+  - code: token_expired
+    type: urn:halvo:problem:token_expired
+    title: Token expired
+    status: 401
+  - code: server_not_running
+    type: urn:halvo:problem:server_not_running
+    title: Server is not running
+    status: 409
+  - code: message_too_large
+    type: urn:halvo:problem:message_too_large
+    title: Message too large
+    status: 413
+  # SPEC-0002 (eggs) additions.
+  - code: feature_unavailable
+    type: urn:halvo:problem:feature_unavailable
+    title: Feature not available yet
+    status: 503
+  - code: egg_in_use
+    type: urn:halvo:problem:egg_in_use
+    title: Egg is used by servers
+    status: 409
+  - code: egg_update_incompatible
+    type: urn:halvo:problem:egg_update_incompatible
+    title: Egg change would leave a server invalid
+    status: 422
+  - code: egg_source_invalid
+    type: urn:halvo:problem:egg_source_invalid
+    title: Egg source invalid
+    status: 422
+  - code: egg_fetch_failed
+    type: urn:halvo:problem:egg_fetch_failed
+    title: Egg source could not be fetched
+    status: 502
+  - code: egg_import_invalid
+    type: urn:halvo:problem:egg_import_invalid
+    title: Egg import has errors
+    status: 422
+  - code: server_installing
+    type: urn:halvo:problem:server_installing
+    title: Server is installing
+    status: 409
+  - code: install_failed
+    type: urn:halvo:problem:install_failed
+    title: Server installation failed
+    status: 409
+  - code: install_timeout
+    type: urn:halvo:problem:install_timeout
+    title: Server installation timed out
+    status: 504
+  - code: fixup_timeout
+    type: urn:halvo:problem:fixup_timeout
+    title: File ownership handover timed out
+    status: 504
+  - code: provision_timeout
+    type: urn:halvo:problem:provision_timeout
+    title: Server provisioning timed out
+    status: 504
+  - code: image_pull_timeout
+    type: urn:halvo:problem:image_pull_timeout
+    title: Image pull timed out
+    status: 504
+  - code: image_pull_failed
+    type: urn:halvo:problem:image_pull_failed
+    title: Image pull failed
+    status: 502
+  - code: image_too_large
+    type: urn:halvo:problem:image_too_large
+    title: Image too large
+    status: 422
+  - code: template_invalid
+    type: urn:halvo:problem:template_invalid
+    title: Egg template invalid
+    status: 422
+  - code: config_patch_failed
+    type: urn:halvo:problem:config_patch_failed
+    title: Config file could not be patched
+    status: 409
+  - code: config_patch_timeout
+    type: urn:halvo:problem:config_patch_timeout
+    title: Config file patching timed out
+    status: 504
+  - code: network_unavailable
+    type: urn:halvo:problem:network_unavailable
+    title: Server network unavailable
+    status: 503
+  # deprecated: no longer emitted (SPEC-0004 D10)
+  - code: volume_failed
+    type: urn:halvo:problem:volume_failed
+    title: Server volume failed
+    status: 500
+  - code: host_requirement_failed
+    type: urn:halvo:problem:host_requirement_failed
+    title: Node host requirement not met
+    status: 503
+  # SPEC-0003 (M3 files and SFTP) additions.
+  - code: file_exists
+    type: urn:halvo:problem:file_exists
+    title: File or directory already exists
+    status: 409
+  - code: file_changed
+    type: urn:halvo:problem:file_changed
+    title: File changed since it was read
+    status: 412
+  - code: file_type_unsupported
+    type: urn:halvo:problem:file_type_unsupported
+    title: File type not supported
+    status: 409
+  - code: file_too_large
+    type: urn:halvo:problem:file_too_large
+    title: File too large
+    status: 413
+  - code: file_limit_exceeded
+    type: urn:halvo:problem:file_limit_exceeded
+    title: File operation limit exceeded
+    status: 422
+  - code: quota_exceeded
+    type: urn:halvo:problem:quota_exceeded
+    title: Server disk quota exceeded
+    status: 507
+  - code: disk_usage_unknown
+    type: urn:halvo:problem:disk_usage_unknown
+    title: Server disk usage unknown
+    status: 503
+  - code: file_operation_timeout
+    type: urn:halvo:problem:file_operation_timeout
+    title: File operation timed out
+    status: 504
+  - code: archive_invalid
+    type: urn:halvo:problem:archive_invalid
+    title: Archive invalid
+    status: 422
+  - code: archive_limit_exceeded
+    type: urn:halvo:problem:archive_limit_exceeded
+    title: Archive limit exceeded
+    status: 422
+  - code: archive_entry_unsafe
+    type: urn:halvo:problem:archive_entry_unsafe
+    title: Archive entry unsafe
+    status: 422
+  - code: operation_interrupted
+    type: urn:halvo:problem:operation_interrupted
+    title: File operation interrupted
+    status: 409
+  - code: operation_canceled
+    type: urn:halvo:problem:operation_canceled
+    title: File operation canceled
+    status: 409
+  - code: session_revoked
+    type: urn:halvo:problem:session_revoked
+    title: Session revoked
+    status: 401
+  - code: authorization_unavailable
+    type: urn:halvo:problem:authorization_unavailable
+    title: Authorization cannot be confirmed
+    status: 503
+  - code: not_implemented
+    type: urn:halvo:problem:not_implemented
+    title: Not implemented yet
+    status: 501
+  - code: storage_failed
+    type: urn:halvo:problem:storage_failed
+    title: Storage failed
+    status: 500
+  - code: storage_migration_required
+    type: urn:halvo:problem:storage_migration_required
+    title: Storage migration required
+    status: 409
+  - code: cpu_cores_unavailable
+    type: urn:halvo:problem:cpu_cores_unavailable
+    title: CPU cores unavailable
+    status: 409
+  - code: node_capacity_exceeded
+    type: urn:halvo:problem:node_capacity_exceeded
+    title: Node capacity exceeded
+    status: 409
+  - code: disk_allocation_exceeded
+    type: urn:halvo:problem:disk_allocation_exceeded
+    title: Disk allocation exceeded
+    status: 507
+  - code: disk_usage_above_limit
+    type: urn:halvo:problem:disk_usage_above_limit
+    title: Disk usage above limit
+    status: 409
+  - code: resource_update_timeout
+    type: urn:halvo:problem:resource_update_timeout
+    title: Resource update timed out
+    status: 504
+  - code: storage_migration_timeout
+    type: urn:halvo:problem:storage_migration_timeout
+    title: Storage migration timed out
+    status: 504
+  - code: quota_repair_limit_exceeded
+    type: urn:halvo:problem:quota_repair_limit_exceeded
+    title: Quota repair limit exceeded
+    status: 409

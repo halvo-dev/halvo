@@ -1,0 +1,40 @@
+# Every image reference of the compatibility corpus (SPEC-0002 AC-10, D46).
+# default-prefix: matches a default --allowed-image-prefix; exception: reviewed,
+# not trusted by default (an operator adds a prefix or an exact image).
+alpine:3.9	exception
+alpine:latest	exception
+ghcr.io/parkervcp/installers:debian	default-prefix
+ghcr.io/parkervcp/yolks:debian	default-prefix
+ghcr.io/parkervcp/yolks:dotnet_6	default-prefix
+ghcr.io/parkervcp/yolks:dotnet_9	default-prefix
+ghcr.io/parkervcp/yolks:java_11	default-prefix
+ghcr.io/pelican-eggs/installers:alpine	default-prefix
+ghcr.io/pelican-eggs/installers:debian	default-prefix
+ghcr.io/pelican-eggs/installers:java_11	default-prefix
+ghcr.io/pelican-eggs/installers:java_21	default-prefix
+ghcr.io/pelican-eggs/installers:java_8	default-prefix
+ghcr.io/pelican-eggs/steamcmd:debian	exception
+ghcr.io/pelican-eggs/yolks:debian	default-prefix
+ghcr.io/pelican-eggs/yolks:dotnet_10	default-prefix
+ghcr.io/pelican-eggs/yolks:dotnet_7	default-prefix
+ghcr.io/pelican-eggs/yolks:dotnet_8	default-prefix
+ghcr.io/pelican-eggs/yolks:java_11	default-prefix
+ghcr.io/pelican-eggs/yolks:java_16	default-prefix
+ghcr.io/pelican-eggs/yolks:java_17	default-prefix
+ghcr.io/pelican-eggs/yolks:java_18	default-prefix
+ghcr.io/pelican-eggs/yolks:java_21	default-prefix
+ghcr.io/pelican-eggs/yolks:java_25	default-prefix
+ghcr.io/pelican-eggs/yolks:java_8	default-prefix
+ghcr.io/pelican-eggs/yolks:nodejs_22	default-prefix
+ghcr.io/pelican-eggs/yolks:nodejs_23	default-prefix
+ghcr.io/pelican-eggs/yolks:nodejs_24	default-prefix
+ghcr.io/pelican-eggs/yolks:nodejs_25	default-prefix
+ghcr.io/pelican-eggs/yolks:nodejs_26	default-prefix
+ghcr.io/pelican-eggs/yolks:voice_mumble	default-prefix
+node:22-trixie-slim	exception
+openjdk:8-alpine	exception
+quay.io/parkervcp/pterodactyl-images:base_debian	exception
+quay.io/pterodactyl/core:glibc	exception
+quay.io/pterodactyl/core:java	exception
+quay.io/pterodactyl/core:rust	exception
+ubuntu:16.04	exception

@@ -1,0 +1,348 @@
+package servers
+
+import (
+	"context"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+
+	genactivity "github.com/halvo/halvo/gen/activity"
+	apierrors "github.com/halvo/halvo/gen/errors"
+	"github.com/halvo/halvo/gen/permissions"
+	"github.com/halvo/halvo/internal/panel/activity"
+	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/infra"
+	"github.com/halvo/halvo/internal/panel/infra/nodemaint"
+	"github.com/halvo/halvo/internal/panel/nodesettings"
+	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/servers/store"
+)
+
+// Node resource views and node settings (SPEC-0004 § Behavior 18, D42, D46,
+// D50, D51, D74). They live in the servers module because allocation and
+// core holders are server data.
+
+// CoreView is one NodeCpuCore.
+type CoreView struct {
+	Index       int
+	LogicalCPUs []int
+	ServerID    *string
+	Desired     bool
+	Running     bool
+	Acked       bool
+}
+
+// Allocation is NodeAllocation (admission's view: max of desired, running
+// and pending per server, D54).
+type Allocation struct {
+	DiskAllocatedBytes   int64
+	DiskAllowedBytes     *int64
+	DiskUsedBytes        *int64
+	MemoryAllocatedMiB   int64
+	MemoryAllowedMiB     *int64
+	MemoryReserveMiB     int32
+	MemoryTotalMiB       *int64
+	UnlimitedDiskServers int
+	OverAllowed          bool
+}
+
+// NodeView is everything of a node's resources the API shows.
+type NodeView struct {
+	Resources  infra.Resources
+	Usage      *infra.Usage
+	Cores      []CoreView // nil without a topology
+	Allocation Allocation
+	// SftpReadOnly is the desired NodeSettings.sftp_read_only and
+	// SftpReadOnlyState its off|pending|applied state (SPEC-0010 D46).
+	SftpReadOnly      bool
+	SftpReadOnlyState string
+	// Macvlan is the node's macvlan pool, nil without one (SPEC-0013 D1).
+	Macvlan *infra.MacvlanPool
+	// MaintenanceMode is Node.maintenance_mode (SPEC-0014 D70).
+	MaintenanceMode bool
+}
+
+// NodeView reads the resource view of a node (admins only; the caller
+// checked admin.nodes.manage).
+func (s *Service) NodeView(ctx context.Context, nodeID string) (NodeView, error) {
+	return s.nodeView(ctx, s.Pool, nodeID)
+}
+
+func (s *Service) nodeView(ctx context.Context, dbtx db.DBTX, nodeID string) (NodeView, error) {
+	r, err := s.Infra.NodeResources(ctx, dbtx, nodeID)
+	if err != nil {
+		return NodeView{}, err
+	}
+	u, err := s.Infra.GetUsage(ctx, dbtx, nodeID)
+	if err != nil {
+		return NodeView{}, err
+	}
+	v := NodeView{Resources: r, Usage: u}
+	if v.SftpReadOnly, v.SftpReadOnlyState, err = nodesettings.SftpReadOnlyState(ctx, dbtx, nodeID); err != nil {
+		return NodeView{}, err
+	}
+	if v.Macvlan, err = s.Infra.MacvlanPoolOf(ctx, dbtx, nodeID); err != nil {
+		return NodeView{}, err
+	}
+	if v.MaintenanceMode, err = nodemaint.NodeOn(ctx, dbtx, nodeID); err != nil {
+		return NodeView{}, err
+	}
+	q := store.New(dbtx)
+	if r.Cores != nil {
+		rows, err := q.NodeCores(ctx, nodeID)
+		if err != nil {
+			return NodeView{}, dbErr("node cores", err)
+		}
+		held := map[int]store.NodeCoresRow{}
+		for _, c := range rows {
+			held[int(c.CoreIndex)] = c
+		}
+		v.Cores = make([]CoreView, 0, len(r.Cores))
+		for _, c := range r.Cores {
+			cv := CoreView{Index: c.Index, LogicalCPUs: c.LogicalCPUs}
+			if h, ok := held[c.Index]; ok {
+				id := h.ServerID
+				cv.ServerID, cv.Desired, cv.Running, cv.Acked = &id, h.Desired, h.Running, h.ContentionAcknowledged
+			}
+			v.Cores = append(v.Cores, cv)
+		}
+	}
+	claims, err := nodeClaims(ctx, dbtx, nodeID, "")
+	if err != nil {
+		return NodeView{}, err
+	}
+	a := Allocation{MemoryAllocatedMiB: sumMemory(claims), DiskAllocatedBytes: sumDisk(claims) << 20, MemoryReserveMiB: r.Settings.MemoryReserveMiB}
+	for _, c := range claims {
+		if c.unlimitedD {
+			a.UnlimitedDiskServers++
+		}
+	}
+	if allowed, ok := allowedMemoryMiB(r); ok {
+		total := r.MemoryMiB()
+		a.MemoryAllowedMiB, a.MemoryTotalMiB = &allowed, &total
+		a.OverAllowed = a.MemoryAllocatedMiB > max(allowed, 0)
+	}
+	if allowed, ok := allowedDiskBytes(r, u); ok {
+		used := max(u.DataCapacityBytes-u.DataFreeBytes, 0)
+		allowed = max(allowed, 0)
+		a.DiskAllowedBytes, a.DiskUsedBytes = &allowed, &used
+		a.OverAllowed = a.OverAllowed || a.DiskAllocatedBytes > allowed
+	}
+	v.Allocation = a
+	return v, nil
+}
+
+// SettingsUpdate is a NodeSettingsUpdate: nil keeps a value.
+type SettingsUpdate struct {
+	BackupUploadLimitKiB        *int64
+	BackupDownloadLimitKiB      *int64
+	BackupLocalMaxBytes         *int64
+	DiskOverallocationPercent   *int32
+	MemoryOverallocationPercent *int32
+	ReservedSharedCores         *int32
+	MemoryReserveMiB            *int32
+	// AutoAllocation is SPEC-0005 D8; nil keeps the range. Disabling never
+	// touches assigned allocations.
+	AutoAllocation *infra.AutoAllocation
+	// SftpReadOnly is SPEC-0010 D46; nil keeps it. A change bumps
+	// settings_revision and is pushed with ApplyNodeSettings.
+	SftpReadOnly *bool
+	// Macvlan is SPEC-0013 D1, D28, D32(3) (TASK-0123); nil keeps the pool.
+	Macvlan *MacvlanChange
+	// Tags is SPEC-0014 D20 (TASK-0136): nil keeps the tags, a list
+	// (normalized: sorted, distinct, at most 16) replaces them.
+	Tags *[]string
+	// MaintenanceMode is SPEC-0014 D70 (TASK-0183); nil keeps it. It is
+	// panel-only: no settings_revision, nothing is pushed to the node.
+	MaintenanceMode *bool
+}
+
+// lockedChange reports the first operator-tunable field (SPEC-0014 D59)
+// that upd changes from the node's current values r, or "".
+func lockedChange(upd SettingsUpdate, r infra.Resources, macvlan *infra.MacvlanPool, locked []string) string {
+	st := r.Settings
+	diff := func(v *int32, cur int32) bool { return v != nil && *v != cur }
+	diff64 := func(v *int64, cur int64) bool { return v != nil && *v != cur }
+	changes := map[string]bool{
+		"disk_overallocation_percent":   diff(upd.DiskOverallocationPercent, st.DiskOverallocationPercent),
+		"memory_overallocation_percent": diff(upd.MemoryOverallocationPercent, st.MemoryOverallocationPercent),
+		"reserved_shared_cores":         diff(upd.ReservedSharedCores, st.ReservedSharedCores),
+		"memory_reserve_mib":            diff(upd.MemoryReserveMiB, st.MemoryReserveMiB),
+		"backup_upload_limit_kib":       diff64(upd.BackupUploadLimitKiB, st.BackupUploadLimitKiB),
+		"backup_download_limit_kib":     diff64(upd.BackupDownloadLimitKiB, st.BackupDownloadLimitKiB),
+		"backup_local_max_bytes":        diff64(upd.BackupLocalMaxBytes, st.BackupLocalMaxBytes),
+		"macvlan":                       upd.Macvlan != nil && !samePool(upd.Macvlan.Pool, macvlan),
+	}
+	for _, f := range infra.LockedFields {
+		if changes[f] && slices.Contains(locked, f) {
+			return f
+		}
+	}
+	return ""
+}
+
+// onlyMaintenance reports whether upd changes nothing but panel-only
+// fields: the maintenance mode (SPEC-0014 D70) and the tags (D20), so
+// nothing is revalidated or pushed to the node.
+func (upd SettingsUpdate) onlyMaintenance() bool {
+	rest := upd
+	rest.MaintenanceMode, rest.Tags = nil, nil
+	return (upd.MaintenanceMode != nil || upd.Tags != nil) && rest == (SettingsUpdate{})
+}
+
+// UpdateNodeSettings changes a node's settings under its row lock
+// (§ Behavior 18): the ranges depend on the node (D50); a raise of
+// reserved_shared_cores that the current allocation violates is refused
+// (D46); lowering capacity below the allocation is accepted and only
+// refuses new admissions (over_allowed). Running servers are never touched.
+func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, nodeID string, upd SettingsUpdate) (NodeView, error) {
+	if err := s.adminNodeCheck(ctx, subj, permissions.AdminNodesManage, nodeID); err != nil {
+		return NodeView{}, err
+	}
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
+			return err
+		}
+		r, err := s.Infra.NodeResources(ctx, tx, nodeID)
+		if err != nil {
+			return err
+		}
+		// SPEC-0014 D59 (TASK-0136): a node with --no-remote-settings keeps
+		// its local values for the locked fields, so a change of one is
+		// refused before anything is written.
+		if rt, err := s.Infra.NodeRuntimeOf(ctx, tx, nodeID); err != nil {
+			return err
+		} else if rt.RemoteSettingsDisabled {
+			pool, err := s.Infra.MacvlanPoolOf(ctx, tx, nodeID)
+			if err != nil {
+				return err
+			}
+			if f := lockedChange(upd, r, pool, rt.LockedFields); f != "" {
+				return problem.New(apierrors.RemoteSettingsDisabled, "The node keeps its local value for "+f+" (--no-remote-settings); change it on the node.")
+			}
+		}
+		st := r.Settings
+		if upd.BackupUploadLimitKiB != nil {
+			st.BackupUploadLimitKiB = *upd.BackupUploadLimitKiB
+		}
+		if upd.BackupDownloadLimitKiB != nil {
+			st.BackupDownloadLimitKiB = *upd.BackupDownloadLimitKiB
+		}
+		if upd.BackupLocalMaxBytes != nil {
+			st.BackupLocalMaxBytes = *upd.BackupLocalMaxBytes
+		}
+		set := func(dst *int32, v *int32) {
+			if v != nil {
+				*dst = *v
+			}
+		}
+		set(&st.DiskOverallocationPercent, upd.DiskOverallocationPercent)
+		set(&st.MemoryOverallocationPercent, upd.MemoryOverallocationPercent)
+		set(&st.ReservedSharedCores, upd.ReservedSharedCores)
+		set(&st.MemoryReserveMiB, upd.MemoryReserveMiB)
+		// A maintenance-only change (SPEC-0014 D70) neither revalidates nor
+		// rewrites the unchanged settings.
+		if err := infra.ValidateSettings(st, r); err != nil && !upd.onlyMaintenance() {
+			return err
+		}
+		if st.ReservedSharedCores > r.Settings.ReservedSharedCores {
+			claims, err := nodeClaims(ctx, tx, nodeID, "")
+			if err != nil {
+				return err
+			}
+			rows, err := lockCores(ctx, tx, nodeID)
+			if err != nil {
+				return err
+			}
+			next := r
+			next.Settings = st
+			if err := checkSharedPool(next, claims, rows); err != nil {
+				return err
+			}
+		}
+		if !upd.onlyMaintenance() {
+			if err := s.Infra.SetSettings(ctx, tx, nodeID, st); err != nil {
+				return err
+			}
+		}
+		autoChanged := false
+		if a := upd.AutoAllocation; a != nil {
+			if err := infra.ValidateAutoAllocation(*a); err != nil {
+				return err
+			}
+			if err := s.Infra.SetAutoAllocation(ctx, tx, nodeID, *a); err != nil {
+				return err
+			}
+			autoChanged = r.AutoAllocation == nil || *r.AutoAllocation != *a
+		}
+		// SPEC-0010 D46 (TASK-0093): after the other writes, so the
+		// revision it remembers is the one the snapshot carries.
+		sftpChanged := false
+		if upd.SftpReadOnly != nil {
+			if sftpChanged, err = nodesettings.SetSftpReadOnlyTx(ctx, tx, nodeID, *upd.SftpReadOnly); err != nil {
+				return err
+			}
+		}
+		// SPEC-0013 D28, D32(3) (TASK-0123): under the node row FOR UPDATE;
+		// a change bumps settings_revision in this transaction.
+		macvlanChanged := false
+		if upd.Macvlan != nil {
+			if macvlanChanged, err = s.applyMacvlanChange(ctx, tx, nodeID, *upd.Macvlan); err != nil {
+				return err
+			}
+		}
+		// SPEC-0014 D20 (TASK-0136): tags are panel-only (no NodeLink field).
+		tagsChanged := false
+		if upd.Tags != nil {
+			if tagsChanged, err = s.Infra.SetNodeTags(ctx, tx, nodeID, *upd.Tags); err != nil {
+				return err
+			}
+		}
+		// SPEC-0014 D70 (TASK-0183): under the node row lock; read by every
+		// refused operation from the database, so it applies to the next
+		// request.
+		maintenanceChanged := false
+		if upd.MaintenanceMode != nil {
+			if maintenanceChanged, err = nodemaint.Set(ctx, tx, nodeID, *upd.MaintenanceMode); err != nil {
+				return err
+			}
+		}
+		// SPEC-0008 D5 (emitted_by panel/infra: the node's settings are
+		// served here under the node lock): the changed setting names.
+		old := r.Settings
+		changed := activity.Changed(
+			activity.Field("disk_overallocation_percent", st.DiskOverallocationPercent != old.DiskOverallocationPercent),
+			activity.Field("memory_overallocation_percent", st.MemoryOverallocationPercent != old.MemoryOverallocationPercent),
+			activity.Field("reserved_shared_cores", st.ReservedSharedCores != old.ReservedSharedCores),
+			activity.Field("memory_reserve_mib", st.MemoryReserveMiB != old.MemoryReserveMiB),
+			activity.Field("backup_upload_limit_kib", st.BackupUploadLimitKiB != old.BackupUploadLimitKiB),
+			activity.Field("backup_download_limit_kib", st.BackupDownloadLimitKiB != old.BackupDownloadLimitKiB),
+			activity.Field("backup_local_max_bytes", st.BackupLocalMaxBytes != old.BackupLocalMaxBytes),
+			activity.Field("auto_allocation", autoChanged),
+			activity.Field("sftp_read_only", sftpChanged),
+			activity.Field("macvlan", macvlanChanged),
+			activity.Field("tags", tagsChanged),
+			activity.Field("maintenance_mode", maintenanceChanged))
+		if len(changed) > 0 {
+			p, err := activity.Properties(genactivity.AdminNodeUpdateProperties{Changed: changed})
+			if err != nil {
+				return err
+			}
+			if err := s.recordAdmin(ctx, tx, subj, "", genactivity.AdminNodeUpdate, p, subject("node", nodeID)); err != nil {
+				return err
+			}
+		}
+		if fn := s.beforeCommit.Load(); fn != nil && *fn != nil {
+			return (*fn)(ctx, tx)
+		}
+		return nil
+	})
+	if err != nil {
+		return NodeView{}, err
+	}
+	if s.PushNodeSettings != nil && !upd.onlyMaintenance() {
+		s.PushNodeSettings(ctx, nodeID)
+	}
+	return s.NodeView(ctx, nodeID)
+}

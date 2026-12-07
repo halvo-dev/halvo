@@ -1,0 +1,4 @@
+{{define "head"}}<html lang="{{.Lang}}">{{end}}
+{{define "button"}}<a href="{{.Link}}">{{.Label}}</a>{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}<p dir="ltr">Guten Tag, {{.ServerName}}</p>{{template "button" (button .Link "Open")}}{{end}}
+{{define "test.html"}}{{template "head" .}}<p>{{.PanelHost}}</p>{{end}}

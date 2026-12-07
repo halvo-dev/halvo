@@ -1,0 +1,14 @@
+# AC coverage gaps allowed through tools/accheck (SPEC-0015 AC-01, AC-02).
+#
+# static:  ACs with neither a counting test reference (D21 position, in a
+#          test file a CI job runs, D15) nor a test/ac-manual.yaml entry;
+#          the first report's missing list (TASK-0139). task lint
+#          fails on a missing AC not listed here and on a listed AC that is
+#          no longer missing.
+# results: ACs with references but no passing test of their class in the
+#          CI results or a D24 evidence file (the ac-coverage job).
+#
+# TASK-0140 empties both lists. Regenerate with
+# go run ./tools/accheck -write-gaps (static mode) or with -results DIR.
+static: []
+results: []

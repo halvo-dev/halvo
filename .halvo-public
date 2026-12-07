@@ -1,0 +1,2 @@
+# Marks the public Halvo repository (written by scripts/split/export.sh).
+# Checks that need the internal notes of the maintainers skip here; elsewhere they fail.

@@ -1,0 +1,1636 @@
+{
+  "account:email.change": {
+    "scope": "account",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "emitted_by": "panel/auth"
+  },
+  "account:password.change": {
+    "scope": "account",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "emitted_by": "panel/auth"
+  },
+  "account:password.reset": {
+    "scope": "account",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "emitted_by": "panel/auth"
+  },
+  "account:password.reset-request": {
+    "scope": "account",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "emitted_by": "panel/auth"
+  },
+  "account:setup": {
+    "scope": "account",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "emitted_by": "panel/auth"
+  },
+  "admin:allocation.create": {
+    "scope": "admin",
+    "subjects": [
+      "node"
+    ],
+    "properties": {
+      "ip": {
+        "type": "string",
+        "max_len": 45
+      },
+      "port_count": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "admin:allocation.delete": {
+    "scope": "admin",
+    "subjects": [
+      "node"
+    ],
+    "properties": {
+      "count": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "admin:allocation.update": {
+    "scope": "admin",
+    "subjects": [
+      "node",
+      "allocation"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "admin:backup.delete": {
+    "scope": "admin",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {},
+    "emitted_by": "panel/backups"
+  },
+  "admin:backup.force-fail": {
+    "scope": "admin",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {},
+    "emitted_by": "panel/backups"
+  },
+  "admin:backup.review-suspicious": {
+    "scope": "admin",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {
+      "decision": {
+        "type": "string",
+        "max_len": 16
+      }
+    },
+    "emitted_by": "panel/backups"
+  },
+  "admin:backup.unlock": {
+    "scope": "admin",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {},
+    "emitted_by": "panel/backups"
+  },
+  "admin:backup.update": {
+    "scope": "admin",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/backups"
+  },
+  "admin:backup_target.create": {
+    "scope": "admin",
+    "subjects": [
+      "backup_target"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/backups"
+  },
+  "admin:backup_target.delete": {
+    "scope": "admin",
+    "subjects": [
+      "backup_target"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/backups"
+  },
+  "admin:backup_target.rotate-credential": {
+    "scope": "admin",
+    "subjects": [
+      "backup_target"
+    ],
+    "properties": {},
+    "emitted_by": "panel/backups"
+  },
+  "admin:backup_target.update": {
+    "scope": "admin",
+    "subjects": [
+      "backup_target"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/backups"
+  },
+  "admin:database.cleanup": {
+    "scope": "admin",
+    "subjects": [
+      "database",
+      "database_host"
+    ],
+    "properties": {
+      "schema": {
+        "type": "string",
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/databases"
+  },
+  "admin:database.forget": {
+    "scope": "admin",
+    "subjects": [
+      "database",
+      "database_host"
+    ],
+    "properties": {
+      "schema": {
+        "type": "string",
+        "max_len": 64
+      },
+      "former_server_id": {
+        "type": "id",
+        "prefix": "srv"
+      }
+    },
+    "emitted_by": "panel/databases"
+  },
+  "admin:database_host.create": {
+    "scope": "admin",
+    "subjects": [
+      "database_host"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      },
+      "engine": {
+        "type": "string",
+        "max_len": 16
+      }
+    },
+    "emitted_by": "panel/databases"
+  },
+  "admin:database_host.delete": {
+    "scope": "admin",
+    "subjects": [
+      "database_host"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/databases"
+  },
+  "admin:database_host.update": {
+    "scope": "admin",
+    "subjects": [
+      "database_host"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/databases"
+  },
+  "admin:egg.create": {
+    "scope": "admin",
+    "subjects": [
+      "egg"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/eggs"
+  },
+  "admin:egg.delete": {
+    "scope": "admin",
+    "subjects": [
+      "egg"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/eggs"
+  },
+  "admin:egg.import": {
+    "scope": "admin",
+    "subjects": [
+      "egg"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/eggs"
+  },
+  "admin:egg.refresh": {
+    "scope": "admin",
+    "subjects": [
+      "egg"
+    ],
+    "properties": {},
+    "emitted_by": "panel/eggs"
+  },
+  "admin:egg.update": {
+    "scope": "admin",
+    "subjects": [
+      "egg"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/eggs"
+  },
+  "admin:node.backup-target": {
+    "scope": "admin",
+    "subjects": [
+      "node",
+      "backup_target"
+    ],
+    "properties": {},
+    "emitted_by": "panel/backups"
+  },
+  "admin:node.create": {
+    "scope": "admin",
+    "subjects": [
+      "node"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/infra"
+  },
+  "admin:node.enroll": {
+    "scope": "admin",
+    "subjects": [
+      "node"
+    ],
+    "properties": {},
+    "emitted_by": "panel/infra"
+  },
+  "admin:node.update": {
+    "scope": "admin",
+    "subjects": [
+      "node"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/infra"
+  },
+  "admin:recovery.init": {
+    "scope": "admin",
+    "subjects": [
+      "backup_target"
+    ],
+    "properties": {},
+    "emitted_by": "panel/backups"
+  },
+  "admin:recovery.rotate": {
+    "scope": "admin",
+    "subjects": [
+      "backup_target"
+    ],
+    "properties": {},
+    "emitted_by": "panel/backups"
+  },
+  "admin:server.allocations": {
+    "scope": "admin",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "admin:server.create": {
+    "scope": "admin",
+    "subjects": [
+      "server",
+      "node",
+      "egg"
+    ],
+    "properties": {
+      "node_id": {
+        "type": "id",
+        "prefix": "node"
+      },
+      "egg_id": {
+        "type": "id",
+        "prefix": "egg"
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "admin:server.delete": {
+    "scope": "admin",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "force": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "admin:server.details": {
+    "scope": "admin",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "admin:server.feature-limits": {
+    "scope": "admin",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "admin:server.install-state": {
+    "scope": "admin",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "state": {
+        "type": "string",
+        "max_len": 16
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "admin:server.resources": {
+    "scope": "admin",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "admin:server.startup": {
+    "scope": "admin",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "admin:server.suspend": {
+    "scope": "admin",
+    "subjects": [
+      "server"
+    ],
+    "properties": {},
+    "emitted_by": "panel/servers"
+  },
+  "admin:server.unsuspend": {
+    "scope": "admin",
+    "subjects": [
+      "server"
+    ],
+    "properties": {},
+    "emitted_by": "panel/servers"
+  },
+  "admin:settings.update": {
+    "scope": "admin",
+    "subjects": [],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/activity"
+  },
+  "admin:user.create": {
+    "scope": "admin",
+    "subjects": [
+      "user"
+    ],
+    "properties": {
+      "source": {
+        "type": "string",
+        "max_len": 16,
+        "values": [
+          "cli",
+          "api"
+        ]
+      },
+      "setup_pending": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "panel/auth"
+  },
+  "admin:user.setup-resend": {
+    "scope": "admin",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "emitted_by": "panel/auth"
+  },
+  "admin:webhook.create": {
+    "scope": "admin",
+    "subjects": [
+      "webhook"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      },
+      "endpoint_origin": {
+        "type": "string",
+        "max_len": 512
+      }
+    },
+    "emitted_by": "panel/webhooks"
+  },
+  "admin:webhook.delete": {
+    "scope": "admin",
+    "subjects": [
+      "webhook"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      },
+      "endpoint_origin": {
+        "type": "string",
+        "max_len": 512
+      }
+    },
+    "emitted_by": "panel/webhooks"
+  },
+  "admin:webhook.rotate-secret": {
+    "scope": "admin",
+    "subjects": [
+      "webhook"
+    ],
+    "properties": {
+      "secret_version": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/webhooks"
+  },
+  "admin:webhook.update": {
+    "scope": "admin",
+    "subjects": [
+      "webhook"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/webhooks"
+  },
+  "auth:login": {
+    "scope": "account",
+    "subjects": [
+      "user"
+    ],
+    "properties": {
+      "method": {
+        "type": "string",
+        "max_len": 16
+      }
+    },
+    "emitted_by": "panel/auth"
+  },
+  "auth:login.failed": {
+    "scope": "account",
+    "subjects": [
+      "user"
+    ],
+    "properties": {
+      "reason": {
+        "type": "string",
+        "max_len": 32
+      }
+    },
+    "emitted_by": "panel/auth"
+  },
+  "auth:logout": {
+    "scope": "account",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "emitted_by": "panel/auth"
+  },
+  "halvo:webhook.test": {
+    "scope": "admin",
+    "subjects": [
+      "webhook"
+    ],
+    "properties": {
+      "webhook_id": {
+        "type": "id",
+        "prefix": "whk"
+      }
+    },
+    "emitted_by": "panel/webhooks"
+  },
+  "server:allocation.create": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "allocation"
+    ],
+    "properties": {
+      "ip": {
+        "type": "string",
+        "max_len": 45
+      },
+      "port": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:allocation.delete": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "allocation"
+    ],
+    "properties": {
+      "ip": {
+        "type": "string",
+        "max_len": 45
+      },
+      "port": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:allocation.primary": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "allocation"
+    ],
+    "properties": {
+      "ip": {
+        "type": "string",
+        "max_len": 45
+      },
+      "port": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:allocation.update": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "allocation"
+    ],
+    "properties": {
+      "ip": {
+        "type": "string",
+        "max_len": 45
+      },
+      "port": {
+        "type": "int"
+      },
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:backup.complete": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {
+      "bytes": {
+        "type": "int"
+      },
+      "incomplete": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "panel/backups"
+  },
+  "server:backup.delete": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {},
+    "emitted_by": "panel/backups"
+  },
+  "server:backup.download": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {},
+    "emitted_by": "panel/backups"
+  },
+  "server:backup.fail": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {
+      "error_type": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/backups"
+  },
+  "server:backup.lock": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {},
+    "emitted_by": "panel/backups"
+  },
+  "server:backup.rename": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {
+      "old_name": {
+        "type": "string",
+        "max_len": 191
+      },
+      "new_name": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/backups"
+  },
+  "server:backup.restore": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {
+      "truncate": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "panel/backups"
+  },
+  "server:backup.restore-complete": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {
+      "skipped_absolute_symlinks": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/backups"
+  },
+  "server:backup.restore-fail": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {
+      "error_type": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/backups"
+  },
+  "server:backup.start": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      },
+      "scheduled": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "panel/backups"
+  },
+  "server:backup.unlock": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "backup"
+    ],
+    "properties": {},
+    "emitted_by": "panel/backups"
+  },
+  "server:console.command": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "length": {
+        "type": "int"
+      },
+      "source": {
+        "type": "string",
+        "max_len": 16,
+        "values": [
+          "websocket",
+          "schedule"
+        ]
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:crashed": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "exit_code": {
+        "type": "int"
+      },
+      "exit_reason": {
+        "type": "string",
+        "max_len": 64,
+        "values": [
+          "exited",
+          "oom_killed",
+          "killed",
+          "runtime_error"
+        ]
+      },
+      "buffered_line_count": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:database.create": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "database",
+      "database_host"
+    ],
+    "properties": {
+      "schema": {
+        "type": "string",
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/databases"
+  },
+  "server:database.delete": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "database",
+      "database_host"
+    ],
+    "properties": {
+      "schema": {
+        "type": "string",
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/databases"
+  },
+  "server:database.rotate-password": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "database",
+      "database_host"
+    ],
+    "properties": {
+      "schema": {
+        "type": "string",
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/databases"
+  },
+  "server:file.chmod": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user"
+    ],
+    "properties": {
+      "file_count": {
+        "type": "int"
+      },
+      "paths": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 512
+      },
+      "samples_truncated": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:file.compress": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user"
+    ],
+    "properties": {
+      "file_count": {
+        "type": "int"
+      },
+      "paths": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 512
+      },
+      "samples_truncated": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:file.create-directory": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user"
+    ],
+    "properties": {
+      "file_count": {
+        "type": "int"
+      },
+      "paths": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 512
+      },
+      "samples_truncated": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:file.decompress": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user"
+    ],
+    "properties": {
+      "file_count": {
+        "type": "int"
+      },
+      "paths": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 512
+      },
+      "samples_truncated": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:file.delete": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user"
+    ],
+    "properties": {
+      "file_count": {
+        "type": "int"
+      },
+      "paths": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 512
+      },
+      "samples_truncated": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:file.download": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user"
+    ],
+    "properties": {
+      "file_count": {
+        "type": "int"
+      },
+      "paths": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 512
+      },
+      "samples_truncated": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:file.rename": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user"
+    ],
+    "properties": {
+      "file_count": {
+        "type": "int"
+      },
+      "paths": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 512
+      },
+      "samples_truncated": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:file.write": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user"
+    ],
+    "properties": {
+      "file_count": {
+        "type": "int"
+      },
+      "paths": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 512
+      },
+      "samples_truncated": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:install.finish": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "succeeded": {
+        "type": "bool"
+      },
+      "exit_code": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:power.kill": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "source": {
+        "type": "string",
+        "max_len": 16,
+        "values": [
+          "api",
+          "schedule"
+        ]
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:power.restart": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "source": {
+        "type": "string",
+        "max_len": 16,
+        "values": [
+          "api",
+          "schedule"
+        ]
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:power.start": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "source": {
+        "type": "string",
+        "max_len": 16,
+        "values": [
+          "api",
+          "schedule"
+        ]
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:power.stop": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "source": {
+        "type": "string",
+        "max_len": 16,
+        "values": [
+          "api",
+          "schedule"
+        ]
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:reinstall": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {},
+    "emitted_by": "panel/servers"
+  },
+  "server:reinstall.finish": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "succeeded": {
+        "type": "bool"
+      },
+      "exit_code": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:schedule.create": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "schedule"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/schedules"
+  },
+  "server:schedule.delete": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "schedule"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/schedules"
+  },
+  "server:schedule.execute": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "schedule"
+    ],
+    "properties": {
+      "run_id": {
+        "type": "id",
+        "prefix": "run"
+      }
+    },
+    "emitted_by": "panel/schedules"
+  },
+  "server:schedule.paused": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "schedule"
+    ],
+    "properties": {
+      "reason": {
+        "type": "string",
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/schedules"
+  },
+  "server:schedule.run": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "schedule"
+    ],
+    "properties": {
+      "run_id": {
+        "type": "id",
+        "prefix": "run"
+      },
+      "kind": {
+        "type": "string",
+        "max_len": 16
+      },
+      "state": {
+        "type": "string",
+        "max_len": 32
+      },
+      "failed_steps": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/schedules"
+  },
+  "server:schedule.update": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "schedule"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/schedules"
+  },
+  "server:settings.description": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {},
+    "emitted_by": "panel/servers"
+  },
+  "server:settings.rename": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "old_name": {
+        "type": "string",
+        "max_len": 191
+      },
+      "new_name": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:sftp.create": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user"
+    ],
+    "properties": {
+      "file_count": {
+        "type": "int"
+      },
+      "paths": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 512
+      },
+      "samples_truncated": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:sftp.delete": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user"
+    ],
+    "properties": {
+      "file_count": {
+        "type": "int"
+      },
+      "paths": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 512
+      },
+      "samples_truncated": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:sftp.rename": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user"
+    ],
+    "properties": {
+      "file_count": {
+        "type": "int"
+      },
+      "paths": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 512
+      },
+      "samples_truncated": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:sftp.write": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user"
+    ],
+    "properties": {
+      "file_count": {
+        "type": "int"
+      },
+      "paths": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 512
+      },
+      "samples_truncated": {
+        "type": "bool"
+      }
+    },
+    "emitted_by": "daemon"
+  },
+  "server:startup.edit": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "variable": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:startup.image": {
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "image": {
+        "type": "string",
+        "max_len": 512
+      }
+    },
+    "emitted_by": "panel/servers"
+  },
+  "server:subuser.create": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user",
+      "subuser"
+    ],
+    "properties": {
+      "permission_count": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/authz"
+  },
+  "server:subuser.delete": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user",
+      "subuser"
+    ],
+    "properties": {},
+    "emitted_by": "panel/authz"
+  },
+  "server:subuser.update": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "user",
+      "subuser"
+    ],
+    "properties": {
+      "added_count": {
+        "type": "int"
+      },
+      "removed_count": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/authz"
+  },
+  "server:task.create": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "schedule",
+      "task"
+    ],
+    "properties": {
+      "action": {
+        "type": "string",
+        "max_len": 16
+      },
+      "sequence": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/schedules"
+  },
+  "server:task.delete": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "schedule",
+      "task"
+    ],
+    "properties": {
+      "action": {
+        "type": "string",
+        "max_len": 16
+      },
+      "sequence": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/schedules"
+  },
+  "server:task.update": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "schedule",
+      "task"
+    ],
+    "properties": {
+      "action": {
+        "type": "string",
+        "max_len": 16
+      },
+      "sequence": {
+        "type": "int"
+      },
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/schedules"
+  },
+  "server:webhook.create": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "webhook"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      },
+      "endpoint_origin": {
+        "type": "string",
+        "max_len": 512
+      }
+    },
+    "emitted_by": "panel/webhooks"
+  },
+  "server:webhook.delete": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "webhook"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      },
+      "endpoint_origin": {
+        "type": "string",
+        "max_len": 512
+      }
+    },
+    "emitted_by": "panel/webhooks"
+  },
+  "server:webhook.rotate-secret": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "webhook"
+    ],
+    "properties": {
+      "secret_version": {
+        "type": "int"
+      }
+    },
+    "emitted_by": "panel/webhooks"
+  },
+  "server:webhook.update": {
+    "scope": "server",
+    "subjects": [
+      "server",
+      "webhook"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_items": 20,
+        "max_len": 64
+      }
+    },
+    "emitted_by": "panel/webhooks"
+  }
+}

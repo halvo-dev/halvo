@@ -1,0 +1,202 @@
+// An editable, reorderable list (images, argv elements, variables, …). Every
+// action is a real button with a name that says which entry it acts on, and
+// focus follows the entry after a move, removal or addition (AC-35, AC-39).
+import { useLingui } from "@lingui/react/macro";
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { type ReactNode, useEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { type Item, keyed, moveItem } from "@/features/eggs/egg-model";
+import { useField } from "@/features/eggs/form-fields";
+import { cn } from "@/lib/utils";
+
+type FocusTarget = { key: string; part: "up" | "down" | "first" } | { key: "add"; part: "add" };
+
+const FOCUSABLE = "input, select, textarea, button";
+
+export function ListField<T>({
+  legend,
+  description,
+  pointer,
+  items,
+  onChange,
+  create,
+  itemName,
+  addLabel,
+  renderItem,
+  max,
+  min = 0,
+  layout = "inline",
+}: {
+  legend: string;
+  description?: ReactNode;
+  pointer: string;
+  items: readonly Item<T>[];
+  onChange: (items: Item<T>[]) => void;
+  create: () => T;
+  /** "argument 2": names the entry in button labels, 1-based. */
+  itemName: (position: number) => string;
+  addLabel: string;
+  renderItem: (item: Item<T>, index: number, update: (value: T) => void) => ReactNode;
+  max: number;
+  min?: number;
+  layout?: "inline" | "block";
+}) {
+  const { t } = useLingui();
+  const { error, errorId, id } = useField(pointer);
+  const refs = useRef(new Map<string, HTMLElement>());
+  const addRef = useRef<HTMLButtonElement>(null);
+  const pendingFocus = useRef<FocusTarget | undefined>(undefined);
+
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (target === undefined) return;
+    pendingFocus.current = undefined;
+    if (target.part === "add") {
+      addRef.current?.focus();
+      return;
+    }
+    const element = refs.current.get(target.key);
+    if (element === undefined) return;
+    const control =
+      target.part === "first"
+        ? element.querySelector<HTMLElement>(FOCUSABLE)
+        : element.querySelector<HTMLElement>(`[data-list-action="${target.part}"]:not(:disabled)`);
+    (control ?? element.querySelector<HTMLElement>("[data-list-action]:not(:disabled)"))?.focus();
+  });
+
+  function update(index: number, value: T) {
+    onChange(items.map((item, i) => (i === index ? { key: item.key, value } : item)));
+  }
+
+  function move(index: number, to: number, part: "up" | "down") {
+    const item = items[index];
+    if (item === undefined) return;
+    pendingFocus.current = { key: item.key, part };
+    onChange(moveItem(items, index, to));
+  }
+
+  function remove(index: number) {
+    const next = items.filter((_, i) => i !== index);
+    const neighbour = next[index] ?? next[index - 1];
+    pendingFocus.current =
+      neighbour !== undefined ? { key: neighbour.key, part: "first" } : { key: "add", part: "add" };
+    onChange(next);
+  }
+
+  function add() {
+    const [item] = keyed([create()]);
+    if (item === undefined) return;
+    pendingFocus.current = { key: item.key, part: "first" };
+    onChange([...items, item]);
+  }
+
+  return (
+    <fieldset
+      className="flex min-w-0 flex-col gap-3"
+      aria-describedby={error ? errorId : undefined}
+    >
+      <legend className="mb-1 text-sm font-medium" id={`${id}-legend`}>
+        {legend}
+      </legend>
+      {description !== undefined && (
+        <p className="-mt-2 text-sm break-words text-muted-foreground">{description}</p>
+      )}
+      {error !== undefined && (
+        <p id={errorId} className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {items.length > 0 && (
+        <ol className={cn("flex flex-col", layout === "inline" ? "gap-2" : "gap-4")}>
+          {items.map((item, index) => {
+            const name = itemName(index + 1);
+            const toolbar = (
+              <div className="flex shrink-0 items-start gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  data-list-action="up"
+                  disabled={index === 0}
+                  onClick={() => move(index, index - 1, "up")}
+                  aria-label={t`Move ${name} up`}
+                  className="size-10"
+                >
+                  <ArrowUpIcon aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  data-list-action="down"
+                  disabled={index === items.length - 1}
+                  onClick={() => move(index, index + 1, "down")}
+                  aria-label={t`Move ${name} down`}
+                  className="size-10"
+                >
+                  <ArrowDownIcon aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  data-list-action="remove"
+                  disabled={items.length <= min}
+                  onClick={() => remove(index)}
+                  aria-label={t`Remove ${name}`}
+                  className="size-10"
+                >
+                  <Trash2Icon aria-hidden="true" />
+                </Button>
+              </div>
+            );
+            return (
+              <li
+                key={item.key}
+                ref={(element) => {
+                  if (element === null) refs.current.delete(item.key);
+                  else refs.current.set(item.key, element);
+                }}
+                className={cn(
+                  "min-w-0",
+                  layout === "inline"
+                    ? "flex flex-wrap items-end gap-2 sm:flex-nowrap"
+                    : "flex flex-col gap-3 rounded-lg border p-3",
+                )}
+              >
+                {layout === "block" ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-medium break-words capitalize">{name}</span>
+                      {toolbar}
+                    </div>
+                    {renderItem(item, index, (value) => update(index, value))}
+                  </>
+                ) : (
+                  <>
+                    <div className="min-w-0 flex-1 basis-48">
+                      {renderItem(item, index, (value) => update(index, value))}
+                    </div>
+                    {toolbar}
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <div>
+        <Button
+          ref={addRef}
+          type="button"
+          variant="outline"
+          disabled={items.length >= max}
+          onClick={add}
+        >
+          <PlusIcon aria-hidden="true" />
+          {addLabel}
+        </Button>
+      </div>
+    </fieldset>
+  );
+}

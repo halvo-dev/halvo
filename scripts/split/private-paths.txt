@@ -1,0 +1,38 @@
+# Private paths of the Halvo repository (Jonas, 2026-12-01; TASK-0324).
+#
+# scripts/split/export.sh removes these paths from the public export and
+# keeps only them, with history, in halvo-internal; `go run ./tools/repocheck
+# public` rejects public files that link to them. One repository-relative
+# path per line; a trailing "/" marks a directory. Lines starting with "#"
+# are comments. Everything not listed here is public.
+#
+# A private file with a slim public replacement under scripts/split/public/
+# (AGENTS.md) is exported to halvo-internal and replaced in the public tree.
+CLAUDE.md
+AGENTS.md
+tasks/
+specs/
+docs/analyses/
+docs/01-halvo-overview.md
+docs/02-halvo-scope-v1.md
+docs/03-halvo-competition-and-positioning.md
+docs/04-halvo-guardrails-and-open-questions.md
+docs/architecture/07-repo-and-agents.md
+docs/decisions/proposals/
+docs/design/page-audit/
+docs/design/mockups/
+docs/design/illustration-prompts.md
+docs/release/evidence/
+docs/release/jonas-release-checklist.md
+docs/release/s16-review.md
+docs/release/s16-review-commits.md
+docs/security/external-review.md
+docs/dev/ci-runner.md
+deploy/ci-runner/
+internal/daemon/fs/EVIDENCE.md
+# Read-only audit reports referenced by tasks (2026-11-27).
+audit/
+# The host list of `repocheck public` names the internal hosts itself.
+scripts/split/internal-hosts.txt
+# Earlier names of private files, for the history export (export.sh).
+scripts/split/private-history-aliases.txt

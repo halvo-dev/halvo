@@ -1,0 +1,1925 @@
+# OpenAPI 3.1.0: panel client and application API with RFC 9457 problem responses.
+#
+# Every operation declares its permission (x-halvo-permission, or
+# x-halvo-permission-by-field), every error code it can return
+# (x-halvo-errors) and its security requirement explicitly. tools/gen
+# rejects an operation that does not (SPEC-0001 § Contract delta, S-01).
+openapi: 3.1.0
+info:
+  title: Halvo Panel API
+  version: 0.1.0
+paths:
+  /api/client/health:
+    get:
+      operationId: getHealth
+      tags: [client]
+      security: []
+      summary: Read panel health and version
+      x-halvo-permission: none
+      x-halvo-errors: [internal, rate_limited]
+      responses:
+        '200':
+          description: The panel is healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        default:
+          description: The request failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/client/auth/login:
+    post:
+      operationId: login
+      tags: [client]
+      security: []
+      summary: Log in with a username or email and a password
+      x-halvo-permission: none
+      x-halvo-errors: [bad_request, cross_origin_rejected, internal, invalid_credentials, rate_limited, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: >-
+            Logged in. The response sets the __Host-halvo_session cookie
+            (HttpOnly, Secure, SameSite=Lax, Path=/, no Domain). Set-Cookie is
+            deliberately not a generated header: the panel writes it from its
+            own response type, so the token stays a secret.Secret (S-13).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/auth/logout:
+    post:
+      operationId: logout
+      tags: [client]
+      security:
+        - session: []
+      summary: End the current session
+      x-halvo-permission: none
+      x-halvo-errors: [bad_request, cross_origin_rejected, internal, rate_limited, unauthorized]
+      responses:
+        '204':
+          description: Logged out; the response clears the __Host-halvo_session cookie (see login).
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/auth/session:
+    get:
+      operationId: getSession
+      tags: [client]
+      security:
+        - session: []
+      summary: Read the current session
+      x-halvo-permission: none
+      x-halvo-errors: [internal, rate_limited, unauthorized]
+      responses:
+        '200':
+          description: The current session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/account/password:
+    post:
+      operationId: changePassword
+      tags: [client]
+      security:
+        - session: []
+      summary: Change the own password
+      description: >-
+        Verifies current_password, sets new_password (SPEC-0001 password
+        rules), increments the user's auth_version, ends every session of the
+        user and revokes every file, SFTP and console credential (SPEC-0003
+        § Behavior 6, S-03). Wrong current_password counts as a failed login
+        (S-09). On success the response sets a new __Host-halvo_session
+        cookie from the panel's own response type (as login). Until TASK-0024
+        the operation answers 501 not_implemented (SPEC-0003 D26).
+      x-halvo-permission: none
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, internal, invalid_credentials, not_implemented, rate_limited, unauthorized, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+      responses:
+        '204':
+          description: Password changed; the response sets the new __Host-halvo_session cookie (see login).
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes:
+    get:
+      operationId: listNodes
+      tags: [application]
+      security:
+        - session: []
+      summary: List nodes
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [forbidden, internal, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of nodes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createNode
+      tags: [application]
+      security:
+        - session: []
+      summary: Create a node and its first enrollment token
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, forbidden, internal, rate_limited, unauthorized, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeCreateRequest'
+      responses:
+        '201':
+          description: The node was created; the enrollment token is shown only here.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeCreated'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}:
+    get:
+      operationId: getNode
+      tags: [application]
+      security:
+        - session: []
+      summary: Read a node
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      responses:
+        '200':
+          description: The node.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Node'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/enrollment-token:
+    post:
+      operationId: createEnrollmentToken
+      tags: [application]
+      security:
+        - session: []
+      summary: Invalidate unused enrollment tokens and issue a new one
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      responses:
+        '201':
+          description: A new enrollment token; it is shown only here.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Enrollment'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers:
+    post:
+      operationId: createServer
+      tags: [application]
+      security:
+        - session: []
+      summary: Create a server
+      x-halvo-permission: admin.servers.create
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, idempotency_key_reused, internal, node_full, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerCreateRequest'
+      responses:
+        '201':
+          description: The server was created; provisioning is pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Server'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers/{server_id}:
+    get:
+      operationId: getAdminServer
+      tags: [application]
+      security:
+        - session: []
+      summary: Read any server with its variables and install status
+      description: Hidden variable values appear only here (SPEC-0002 D41).
+      x-halvo-permission: admin.servers.read
+      x-halvo-errors: [feature_unavailable, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: The server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminServer'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers/{server_id}/reinstall:
+    post:
+      operationId: reinstallServer
+      tags: [application]
+      security:
+        - session: []
+      summary: Run the egg's install script again
+      description: Stops a running server first; files are not wiped (SPEC-0002 D11).
+      x-halvo-permission: admin.servers.reinstall
+      x-halvo-errors: [bad_request, cross_origin_rejected, feature_unavailable, forbidden, internal, node_offline, not_found, rate_limited, server_installing, server_not_ready, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '202':
+          description: The install command was queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandQueued'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/eggs:
+    get:
+      operationId: listEggs
+      tags: [application]
+      security:
+        - session: []
+      summary: List eggs (summaries, ordered by ID)
+      x-halvo-permission: admin.eggs.read
+      x-halvo-errors: [feature_unavailable, forbidden, internal, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of egg summaries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggSummaryList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createEgg
+      tags: [application]
+      security:
+        - session: []
+      summary: Create an egg from a definition
+      description: Request body at most 1 MiB.
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [bad_request, cross_origin_rejected, feature_unavailable, forbidden, internal, rate_limited, unauthorized, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EggCreateRequest'
+      responses:
+        '201':
+          description: The egg was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggRecord'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/eggs/{egg_id}:
+    get:
+      operationId: getEgg
+      tags: [application]
+      security:
+        - session: []
+      summary: Read an egg with its definition
+      x-halvo-permission: admin.eggs.read
+      x-halvo-errors: [feature_unavailable, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      responses:
+        '200':
+          description: The egg.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggRecord'
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      operationId: updateEgg
+      tags: [application]
+      security:
+        - session: []
+      summary: Replace an egg's definition
+      description: >-
+        expected_version must equal the current version. The change applies to
+        every server of the egg (SPEC-0002 D17). Request body at most 1 MiB.
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, egg_update_incompatible, feature_unavailable, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EggUpdateRequest'
+      responses:
+        '200':
+          description: The updated egg.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggRecord'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteEgg
+      tags: [application]
+      security:
+        - session: []
+      summary: Delete an egg that no server uses
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [bad_request, cross_origin_rejected, egg_in_use, feature_unavailable, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      responses:
+        '204':
+          description: The egg was deleted.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/eggs/{egg_id}/refresh:
+    post:
+      operationId: refreshEgg
+      tags: [application]
+      security:
+        - session: []
+      summary: Fetch the egg's update_url again and return a new import preview
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, egg_fetch_failed, egg_source_invalid, feature_unavailable, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      responses:
+        '201':
+          description: A new import preview whose match is this egg.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggImportPreview'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/egg-imports:
+    post:
+      operationId: createEggImport
+      tags: [application]
+      security:
+        - session: []
+      summary: Import a Pterodactyl, Pelican or Halvo egg into a preview
+      description: Request body at most 2 MiB; nothing is saved before confirm (SPEC-0002 D6).
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [bad_request, cross_origin_rejected, egg_fetch_failed, egg_source_invalid, feature_unavailable, forbidden, internal, rate_limited, unauthorized, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EggImportRequest'
+      responses:
+        '201':
+          description: The stored import preview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggImportPreview'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/egg-imports/{import_id}:
+    get:
+      operationId: getEggImport
+      tags: [application]
+      security:
+        - session: []
+      summary: Read an open import preview of the caller
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [feature_unavailable, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggImportID'
+      responses:
+        '200':
+          description: The import preview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggImportPreview'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/egg-imports/{import_id}/confirm:
+    post:
+      operationId: confirmEggImport
+      tags: [application]
+      security:
+        - session: []
+      summary: Save an import preview as a new or updated egg
+      description: Request body at most 1 MiB, as an egg update, because it may carry an edited definition.
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-errors: [bad_request, conflict, cross_origin_rejected, egg_import_invalid, egg_update_incompatible, feature_unavailable, forbidden, internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggImportID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EggImportConfirmRequest'
+      responses:
+        '200':
+          description: An existing egg was updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggRecord'
+        '201':
+          description: A new egg was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggRecord'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers:
+    get:
+      operationId: listServers
+      tags: [client]
+      security:
+        - session: []
+      summary: List the servers the caller owns
+      description: Each item requires server.details.read on that server.
+      x-halvo-permission: server.details.read
+      x-halvo-errors: [internal, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of servers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}:
+    get:
+      operationId: getServer
+      tags: [client]
+      security:
+        - session: []
+      summary: Read a server
+      x-halvo-permission: server.details.read
+      x-halvo-errors: [internal, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: The server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Server'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/power:
+    post:
+      operationId: powerServer
+      tags: [client]
+      security:
+        - session: []
+      summary: Start or stop a server
+      x-halvo-permission-by-field:
+        field: action
+        values:
+          start: server.power.start
+          stop: server.power.stop
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, node_offline, not_found, rate_limited, server_busy, server_installing, server_not_ready, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PowerRequest'
+      responses:
+        '202':
+          description: The power command was queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PowerAccepted'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/console-token:
+    post:
+      operationId: createConsoleToken
+      tags: [client]
+      security:
+        - session: []
+      summary: Issue a data-path token for the server console
+      description: >-
+        Requires server.console.read on the server. A caller who can see the
+        server but lacks server.console.read gets 404 not_found, the same as
+        for a server they cannot see; this operation never returns 403.
+      x-halvo-permission: server.console.read
+      x-halvo-errors: [bad_request, cross_origin_rejected, internal, node_offline, not_found, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: A console token and the WebSocket URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleToken'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/files-token:
+    post:
+      operationId: createFilesToken
+      tags: [client]
+      security:
+        - session: []
+      summary: Issue a data-path token for the daemon File API
+      description: >-
+        Requires server.files.read on the server; access write additionally
+        requires one of server.files.create, server.files.update,
+        server.files.delete or server.files.archive (handler rule, SPEC-0003
+        D18). Without server.details.read the answer is 404; with it but
+        without the needed permission 403. The token's scope is files.read or
+        files.write and its perms are the held file permissions allowed for
+        that scope (D25). Until TASK-0024 the operation answers 501
+        not_implemented (D26).
+      x-halvo-permission: server.files.read
+      x-halvo-errors: [bad_request, cross_origin_rejected, forbidden, internal, node_offline, not_found, not_implemented, rate_limited, server_not_ready, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FilesTokenRequest'
+      responses:
+        '200':
+          description: A files token and the File API base URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilesToken'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/sftp:
+    get:
+      operationId: getSftpDetails
+      tags: [client]
+      security:
+        - session: []
+      summary: Read the SFTP connection details of a server
+      description: >-
+        Requires server.files.sftp (404 without server.details.read, 403
+        without server.files.sftp). enabled is false when the node reports no
+        SFTP listener (SPEC-0003 D37). Until TASK-0024 the operation answers
+        501 not_implemented (D26).
+      x-halvo-permission: server.files.sftp
+      x-halvo-errors: [forbidden, internal, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: The SFTP connection details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SftpDetails'
+        default:
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-halvo_session
+  headers:
+    RetryAfter:
+      description: Seconds until a rate-limited request may be retried.
+      schema:
+        type: integer
+        minimum: 0
+  parameters:
+    NodeID:
+      name: node_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/NodeID'
+    ServerID:
+      name: server_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ServerID'
+    EggID:
+      name: egg_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/EggID'
+    EggImportID:
+      name: import_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/EggImportID'
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque cursor from next_cursor of the previous page.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Same key and body return the first response; same key, different body fail with idempotency_key_reused.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: '^[ -~]+$'
+  responses:
+    Problem:
+      description: The request failed.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, version]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        version:
+          type: string
+    Problem:
+      description: RFC 9457 problem details with a catalog-backed code extension.
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+          enum:
+            - urn:halvo:problem:archive_entry_unsafe
+            - urn:halvo:problem:archive_invalid
+            - urn:halvo:problem:archive_limit_exceeded
+            - urn:halvo:problem:authorization_unavailable
+            - urn:halvo:problem:bad_request
+            - urn:halvo:problem:command_expired
+            - urn:halvo:problem:command_lost
+            - urn:halvo:problem:config_patch_failed
+            - urn:halvo:problem:config_patch_timeout
+            - urn:halvo:problem:conflict
+            - urn:halvo:problem:cross_origin_rejected
+            - urn:halvo:problem:disk_reserve_exceeded
+            - urn:halvo:problem:disk_usage_unknown
+            - urn:halvo:problem:egg_fetch_failed
+            - urn:halvo:problem:egg_import_invalid
+            - urn:halvo:problem:egg_in_use
+            - urn:halvo:problem:egg_source_invalid
+            - urn:halvo:problem:egg_update_incompatible
+            - urn:halvo:problem:enrollment_token_invalid
+            - urn:halvo:problem:event_buffer_full
+            - urn:halvo:problem:feature_unavailable
+            - urn:halvo:problem:file_changed
+            - urn:halvo:problem:file_exists
+            - urn:halvo:problem:file_limit_exceeded
+            - urn:halvo:problem:file_operation_timeout
+            - urn:halvo:problem:file_too_large
+            - urn:halvo:problem:file_type_unsupported
+            - urn:halvo:problem:fixup_timeout
+            - urn:halvo:problem:forbidden
+            - urn:halvo:problem:host_requirement_failed
+            - urn:halvo:problem:idempotency_key_reused
+            - urn:halvo:problem:image_not_allowed
+            - urn:halvo:problem:image_pull_failed
+            - urn:halvo:problem:image_pull_timeout
+            - urn:halvo:problem:image_too_large
+            - urn:halvo:problem:image_unavailable
+            - urn:halvo:problem:install_failed
+            - urn:halvo:problem:install_timeout
+            - urn:halvo:problem:internal
+            - urn:halvo:problem:invalid_credentials
+            - urn:halvo:problem:message_too_large
+            - urn:halvo:problem:network_unavailable
+            - urn:halvo:problem:node_auth_failed
+            - urn:halvo:problem:node_full
+            - urn:halvo:problem:node_offline
+            - urn:halvo:problem:not_found
+            - urn:halvo:problem:not_implemented
+            - urn:halvo:problem:operation_canceled
+            - urn:halvo:problem:operation_interrupted
+            - urn:halvo:problem:process_exited
+            - urn:halvo:problem:provision_timeout
+            - urn:halvo:problem:quota_exceeded
+            - urn:halvo:problem:rate_limited
+            - urn:halvo:problem:runtime_failed
+            - urn:halvo:problem:server_busy
+            - urn:halvo:problem:server_installing
+            - urn:halvo:problem:server_not_ready
+            - urn:halvo:problem:server_not_running
+            - urn:halvo:problem:session_revoked
+            - urn:halvo:problem:start_canceled
+            - urn:halvo:problem:start_timeout
+            - urn:halvo:problem:template_invalid
+            - urn:halvo:problem:token_expired
+            - urn:halvo:problem:token_invalid
+            - urn:halvo:problem:unauthorized
+            - urn:halvo:problem:validation_failed
+            - urn:halvo:problem:volume_failed
+        title:
+          type: string
+        status:
+          type: integer
+          enum: [400, 401, 403, 404, 409, 412, 413, 422, 429, 500, 501, 502, 503, 504, 507]
+        detail:
+          type: string
+          description: A safe explanation specific to this occurrence.
+        instance:
+          type: string
+          format: uri-reference
+        code:
+          description: Stable extension member from contracts/errors.yaml.
+          type: string
+          enum: [archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, cross_origin_rejected, disk_reserve_exceeded, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_timeout, internal, invalid_credentials, message_too_large, network_unavailable, node_auth_failed, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, rate_limited, runtime_failed, server_busy, server_installing, server_not_ready, server_not_running, session_revoked, start_canceled, start_timeout, template_invalid, token_expired, token_invalid, unauthorized, validation_failed, volume_failed]
+          x-go-type: apierrors.Code
+          x-go-type-import:
+            path: github.com/halvo/halvo/gen/errors
+            name: apierrors
+        errors:
+          description: Field errors; present only with validation_failed (422).
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/FieldError'
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [pointer, code]
+      properties:
+        pointer:
+          description: RFC 6901 JSON Pointer into the request body.
+          type: string
+          maxLength: 1024
+        code:
+          description: A code from contracts/errors.yaml.
+          type: string
+          x-go-type: apierrors.Code
+          x-go-type-import:
+            path: github.com/halvo/halvo/gen/errors
+            name: apierrors
+    UserID:
+      type: string
+      pattern: '^usr_[0-9a-z]{26}$'
+    NodeID:
+      type: string
+      pattern: '^node_[0-9a-z]{26}$'
+    ServerID:
+      type: string
+      pattern: '^srv_[0-9a-z]{26}$'
+    CommandID:
+      type: string
+      pattern: '^cmd_[0-9a-z]{26}$'
+    NullableDateTime:
+      type: [string, 'null']
+      format: date-time
+    NullableString:
+      type: [string, 'null']
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, username, email, root_admin]
+      properties:
+        id:
+          $ref: '#/components/schemas/UserID'
+        username:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9_.-]{2,31}$'
+        email:
+          type: string
+          maxLength: 254
+        root_admin:
+          type: boolean
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [identifier, password]
+      properties:
+        identifier:
+          description: Username or email; trimmed and lowercased by the panel.
+          type: string
+          minLength: 1
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+    LoginResult:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          description: M1 always returns authenticated; mfa_required is reserved for MFA (M5).
+          type: string
+          enum: [authenticated, mfa_required]
+        user:
+          $ref: '#/components/schemas/User'
+    Session:
+      type: object
+      additionalProperties: false
+      required: [user, expires_at, idle_expires_at]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        expires_at:
+          description: Absolute expiry.
+          type: string
+          format: date-time
+        idle_expires_at:
+          description: Inactivity expiry, extended on every authenticated request.
+          type: string
+          format: date-time
+    Node:
+      description: A daemon node. Never contains a token or key.
+      type: object
+      additionalProperties: false
+      required: [id, name, public_url, status, enrolled_at, last_seen_at, daemon_version]
+      properties:
+        id:
+          $ref: '#/components/schemas/NodeID'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        public_url:
+          type: string
+          format: uri
+          maxLength: 255
+        status:
+          type: string
+          enum: [pending_enrollment, online, offline]
+        enrolled_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        last_seen_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        daemon_version:
+          $ref: '#/components/schemas/NullableString'
+        userns_remap:
+          description: Docker user namespace remapping on the node; null until the first Hello (SPEC-0002 D29).
+          type: [boolean, 'null']
+        sftp_port:
+          description: The node's SFTP port from Hello; null until then or when SFTP is disabled (SPEC-0003 D37).
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 65535
+        sftp_host_key_fingerprint:
+          description: SHA-256 fingerprint of the node's Ed25519 SFTP host key, SHA256:<base64 without padding>; null when SFTP is disabled.
+          type: [string, 'null']
+          pattern: '^SHA256:[A-Za-z0-9+/]{43}$'
+    NodeCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, public_url]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        public_url:
+          description: The node's data-path base URL; https (http only in dev mode on loopback).
+          type: string
+          format: uri
+          maxLength: 255
+    Enrollment:
+      description: Returned only by the two enrollment-token creating operations.
+      type: object
+      additionalProperties: false
+      required: [token, expires_at, command]
+      properties:
+        token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        command:
+          description: The exact halvod enroll command line.
+          type: string
+    NodeCreated:
+      type: object
+      additionalProperties: false
+      required: [node, enrollment]
+      properties:
+        node:
+          $ref: '#/components/schemas/Node'
+        enrollment:
+          $ref: '#/components/schemas/Enrollment'
+    NodeList:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Node'
+        next_cursor:
+          $ref: '#/components/schemas/NullableString'
+    ServerLimits:
+      description: All limits are required; there is no null and no 0 = unlimited.
+      type: object
+      additionalProperties: false
+      required: [memory_mib, cpu_percent, disk_mib]
+      properties:
+        memory_mib:
+          type: integer
+          minimum: 128
+          maximum: 65536
+        cpu_percent:
+          description: 100 = one core.
+          type: integer
+          minimum: 10
+          maximum: 1600
+        disk_mib:
+          description: Stored and sent; not enforced in M1.
+          type: integer
+          minimum: 256
+          maximum: 1048576
+    Egg:
+      description: >-
+        Deprecated (SPEC-0002 D30). halvo-test-server is the migrated M1 test
+        egg; egg_id means the server uses the egg in egg_id. A later contract
+        task removes this enum (no deprecated keyword: the M1 Go code still
+        uses the generated type).
+      type: string
+      enum: [halvo-test-server, egg_id]
+      x-enum-varnames: [HalvoTestServer, EggEggId]
+    ServerCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, node_id, egg, limits]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        node_id:
+          $ref: '#/components/schemas/NodeID'
+        egg:
+          $ref: '#/components/schemas/Egg'
+        owner_id:
+          description: Defaults to the caller.
+          $ref: '#/components/schemas/UserID'
+        limits:
+          $ref: '#/components/schemas/ServerLimits'
+        egg_id:
+          description: Required with egg egg_id; omitted with halvo-test-server (SPEC-0002 D30).
+          $ref: '#/components/schemas/EggID'
+        container_port:
+          description: Defaults to the egg's default_port (SPEC-0002 D45).
+          type: integer
+          minimum: 1024
+          maximum: 65535
+        image_label:
+          description: Defaults to the egg's first image.
+          type: string
+          minLength: 1
+          maxLength: 64
+        startup_label:
+          description: Defaults to the egg's first startup command.
+          type: string
+          minLength: 1
+          maxLength: 64
+        variables:
+          description: Values of egg variables; a missing variable gets its default.
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/ServerVariableInput'
+        skip_install:
+          description: Do not run the egg's install script; install_state becomes skipped.
+          type: boolean
+    LastCommand:
+      type: object
+      additionalProperties: false
+      required: [id, action, status, error_type, created_at, completed_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/CommandID'
+        action:
+          type: string
+          enum: [create, start, stop, install, reinstall]
+        status:
+          type: string
+          enum: [pending, sent, accepted, succeeded, failed, expired]
+        error_type:
+          description: Problem type URI of the failure, or null.
+          $ref: '#/components/schemas/NullableString'
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          $ref: '#/components/schemas/NullableDateTime'
+    Server:
+      type: object
+      additionalProperties: false
+      required: [id, name, node_id, owner_id, egg, limits, provisioning, provisioning_error_type, runtime_state, node_online, node_last_seen_at, last_command, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/ServerID'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        node_id:
+          $ref: '#/components/schemas/NodeID'
+        owner_id:
+          $ref: '#/components/schemas/UserID'
+        egg:
+          $ref: '#/components/schemas/Egg'
+        limits:
+          $ref: '#/components/schemas/ServerLimits'
+        provisioning:
+          type: string
+          enum: [pending, ready, failed]
+        provisioning_error_type:
+          description: Problem type URI of the provisioning failure, or null.
+          $ref: '#/components/schemas/NullableString'
+        runtime_state:
+          type: string
+          enum: [unknown, offline, starting, running, stopping]
+        node_online:
+          type: boolean
+        node_last_seen_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        last_command:
+          oneOf:
+            - $ref: '#/components/schemas/LastCommand'
+            - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+        egg_id:
+          description: Optional until a later contract task; the panel always sends it (SPEC-0002 D30).
+          $ref: '#/components/schemas/EggID'
+        image_label:
+          type: string
+          minLength: 1
+          maxLength: 64
+        startup_label:
+          type: string
+          minLength: 1
+          maxLength: 64
+        container_port:
+          type: integer
+          minimum: 1024
+          maximum: 65535
+        install_state:
+          $ref: '#/components/schemas/InstallState'
+        install_error_type:
+          description: Problem type URI of the install failure, or null.
+          $ref: '#/components/schemas/NullableString'
+    ServerList:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Server'
+        next_cursor:
+          $ref: '#/components/schemas/NullableString'
+    PowerRequest:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [start, stop]
+    PowerAccepted:
+      type: object
+      additionalProperties: false
+      required: [command_id]
+      properties:
+        command_id:
+          $ref: '#/components/schemas/CommandID'
+    ConsoleToken:
+      type: object
+      additionalProperties: false
+      required: [token, expires_at, socket_url]
+      properties:
+        token:
+          type: string
+          maxLength: 4096
+        expires_at:
+          type: string
+          format: date-time
+        socket_url:
+          description: <node public_url>/api/servers/{server_id}/console with ws or wss.
+          type: string
+          format: uri
+    FilesTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [access]
+      properties:
+        access:
+          $ref: '#/components/schemas/FilesAccess'
+    FilesAccess:
+      description: read issues a files.read token, write a files.write token (SPEC-0003 D2).
+      type: string
+      enum: [read, write]
+      x-enum-varnames: [FilesAccessRead, FilesAccessWrite]
+    FilePermission:
+      description: A fine-grained right in a files token's perms (SPEC-0003 D25).
+      type: string
+      enum: [files.read_content, files.create, files.update, files.delete, files.archive]
+      x-enum-varnames: [FilePermissionReadContent, FilePermissionCreate, FilePermissionUpdate, FilePermissionDelete, FilePermissionArchive]
+    FilesToken:
+      type: object
+      additionalProperties: false
+      required: [token, expires_at, access, perms, base_url]
+      properties:
+        token:
+          type: string
+          maxLength: 4096
+        expires_at:
+          type: string
+          format: date-time
+        access:
+          $ref: '#/components/schemas/FilesAccess'
+        perms:
+          description: The held file permissions allowed for the token's scope; read only files.read_content.
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/FilePermission'
+        base_url:
+          description: <node public_url>/api/servers/{server_id}/fs
+          type: string
+          format: uri
+          maxLength: 512
+    SftpDetails:
+      type: object
+      additionalProperties: false
+      required: [enabled, host, port, username, host_key_fingerprint]
+      properties:
+        enabled:
+          type: boolean
+        host:
+          description: The host of the node's public_url (an IPv6 literal without brackets); null when disabled.
+          type: [string, 'null']
+          maxLength: 255
+        port:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 65535
+        username:
+          description: <username>.<server_id> (SPEC-0003 D12).
+          type: string
+          pattern: '^[a-z0-9][a-z0-9_.-]{2,31}\.srv_[0-9a-z]{26}$'
+        host_key_fingerprint:
+          description: SHA256:<base64 without padding> of the Ed25519 host key; null when disabled.
+          type: [string, 'null']
+          pattern: '^SHA256:[A-Za-z0-9+/]{43}$'
+    PasswordChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        new_password:
+          description: SPEC-0001 password rules (15–256 code points, at most 1024 bytes), checked by the panel.
+          type: string
+          minLength: 1
+          maxLength: 1024
+    EggID:
+      type: string
+      pattern: '^egg_[0-9a-z]{26}$'
+    EggImportID:
+      type: string
+      pattern: '^eim_[0-9a-z]{26}$'
+    Template:
+      description: >-
+        A startup argv element or config edit value with {{key}} placeholders,
+        rendered once by the daemon (contracts/egg/template.yaml). At most 4096
+        bytes of UTF-8; maxLength bounds characters, the panel checks bytes.
+      type: string
+      maxLength: 4096
+    ImageRef:
+      description: >-
+        [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest
+        (SPEC-0002 § Egg validation rules, rule 7; checked by the panel).
+      type: string
+      minLength: 1
+      maxLength: 255
+    EggFormat:
+      type: string
+      enum: [halvo.egg/v1]
+      x-enum-varnames: [EggFormatHalvoEggV1]
+    EggTag:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
+    EggFeature:
+      description: Stored only; nothing acts on features in SPEC-0002.
+      type: string
+      enum: [eula, java_version, gsl_token, pid_limit, steam_disk_space]
+      x-enum-varnames: [EggFeatureEula, EggFeatureJavaVersion, EggFeatureGslToken, EggFeaturePidLimit, EggFeatureSteamDiskSpace]
+    EggLabel:
+      type: string
+      minLength: 1
+      maxLength: 64
+    EggImage:
+      type: object
+      additionalProperties: false
+      required: [label, ref]
+      properties:
+        label:
+          $ref: '#/components/schemas/EggLabel'
+        ref:
+          $ref: '#/components/schemas/ImageRef'
+    EggStartupCommand:
+      description: An argv without a shell (SPEC-0002 D34); argv[0] follows the program rule (D50).
+      type: object
+      additionalProperties: false
+      required: [label, argv]
+      properties:
+        label:
+          $ref: '#/components/schemas/EggLabel'
+        argv:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/Template'
+    EggStop:
+      description: kind signal requires signal and a null command; kind command the reverse.
+      type: object
+      additionalProperties: false
+      required: [kind, signal, command]
+      properties:
+        kind:
+          type: string
+          enum: [signal, command]
+          x-enum-varnames: [EggStopKindSignal, EggStopKindCommand]
+        signal:
+          oneOf:
+            - $ref: '#/components/schemas/EggStopSignal'
+            - type: 'null'
+        command:
+          description: A console line, 1–2048 bytes without control characters.
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 2048
+    EggStopSignal:
+      type: string
+      enum: [SIGTERM, SIGINT]
+      x-enum-varnames: [EggStopSignalSIGTERM, EggStopSignalSIGINT]
+    EggStarted:
+      description: At least one substring or regex in total; regexes are RE2.
+      type: object
+      additionalProperties: false
+      required: [substrings, regexes, strip_ansi]
+      properties:
+        substrings:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+        regexes:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+        strip_ansi:
+          type: boolean
+    EggConfigEdit:
+      type: object
+      additionalProperties: false
+      required: [key, value, type, when_current_equals]
+      properties:
+        key:
+          description: A parser key (SPEC-0002 § Behavior 8); dot paths for json and yaml.
+          type: string
+          minLength: 1
+          maxLength: 255
+        value:
+          $ref: '#/components/schemas/Template'
+        type:
+          type: string
+          enum: [string, integer, boolean, auto]
+          x-enum-varnames: [EggConfigEditTypeString, EggConfigEditTypeInteger, EggConfigEditTypeBoolean, EggConfigEditTypeAuto]
+        when_current_equals:
+          description: Literal; compared with the value in the file as read.
+          type: [string, 'null']
+          maxLength: 4096
+    EggConfigFile:
+      type: object
+      additionalProperties: false
+      required: [path, parser, create, edits]
+      properties:
+        path:
+          description: Literal path relative to the server volume; never a template (S-12).
+          type: string
+          minLength: 1
+          maxLength: 255
+        parser:
+          type: string
+          enum: [properties, file, json, yaml]
+          x-enum-varnames: [EggConfigFileParserProperties, EggConfigFileParserFile, EggConfigFileParserJson, EggConfigFileParserYaml]
+        create:
+          type: boolean
+        edits:
+          type: array
+          minItems: 1
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/EggConfigEdit'
+    EggInstall:
+      description: The install script is literal and never templated (SPEC-0002 D3).
+      type: object
+      additionalProperties: false
+      required: [image, shell, script, timeout_seconds]
+      properties:
+        image:
+          $ref: '#/components/schemas/ImageRef'
+        shell:
+          type: string
+          enum: [bash, ash, sh]
+          x-enum-varnames: [EggInstallShellBash, EggInstallShellAsh, EggInstallShellSh]
+        script:
+          type: string
+          minLength: 1
+          maxLength: 262144
+        timeout_seconds:
+          type: integer
+          minimum: 60
+          maximum: 3600
+    EggVariableAccess:
+      description: hidden is not secret against the container (SPEC-0002 D19).
+      type: string
+      enum: [hidden, read, write]
+      x-enum-varnames: [EggVariableAccessHidden, EggVariableAccessRead, EggVariableAccessWrite]
+    EggVariableRules:
+      description: A closed structured rule subset per type (SPEC-0002 D5, § Egg validation rules 5).
+      type: object
+      additionalProperties: false
+      required: [type, required, min_length, max_length, patterns, minimum, maximum, true_value, false_value, values]
+      properties:
+        type:
+          type: string
+          enum: [string, integer, boolean, enum]
+          x-enum-varnames: [EggVariableRulesTypeString, EggVariableRulesTypeInteger, EggVariableRulesTypeBoolean, EggVariableRulesTypeEnum]
+        required:
+          type: boolean
+        min_length:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 4096
+        max_length:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 4096
+        patterns:
+          description: RE2 patterns, matched unanchored.
+          type: array
+          maxItems: 4
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+        minimum:
+          type: [integer, 'null']
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        maximum:
+          type: [integer, 'null']
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        true_value:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 16
+        false_value:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 16
+        values:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 256
+    EggVariable:
+      type: object
+      additionalProperties: false
+      required: [env_name, name, description, default, user_access, rules]
+      properties:
+        env_name:
+          type: string
+          pattern: '^[A-Z_][A-Z0-9_]{0,63}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        description:
+          type: string
+          maxLength: 1024
+        default:
+          type: string
+          maxLength: 4096
+        user_access:
+          $ref: '#/components/schemas/EggVariableAccess'
+        rules:
+          $ref: '#/components/schemas/EggVariableRules'
+    EggDefinition:
+      description: >-
+        The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1,
+        ADR-0012). gen/egg/egg.v1.schema.json is the standalone form of this
+        schema. Byte limits on strings are checked by the panel; maxLength
+        bounds characters.
+      type: object
+      additionalProperties: false
+      required: [format, name, author, description, tags, features, images, startup, default_port, stop, stop_timeout_seconds, startup_timeout_seconds, started, config_files, install, variables, file_denylist]
+      properties:
+        format:
+          $ref: '#/components/schemas/EggFormat'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        author:
+          description: At most 254 bytes.
+          type: string
+          maxLength: 254
+        description:
+          description: At most 4096 bytes.
+          type: string
+          maxLength: 4096
+        tags:
+          type: array
+          maxItems: 16
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/EggTag'
+        features:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/EggFeature'
+        images:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/EggImage'
+        startup:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/EggStartupCommand'
+        default_port:
+          type: integer
+          minimum: 1024
+          maximum: 65535
+        stop:
+          $ref: '#/components/schemas/EggStop'
+        stop_timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 600
+        startup_timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 600
+        started:
+          $ref: '#/components/schemas/EggStarted'
+        config_files:
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/EggConfigFile'
+        install:
+          description: null when the egg has no install script.
+          oneOf:
+            - $ref: '#/components/schemas/EggInstall'
+            - type: 'null'
+        variables:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/EggVariable'
+        file_denylist:
+          description: Stored for D-FS-12; not enforced in SPEC-0002.
+          type: array
+          maxItems: 128
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+    EggSourceFormat:
+      type: string
+      enum: [PTDL_v1, PTDL_v2, PLCN_v3, halvo.egg/v1]
+      x-enum-varnames: [EggSourceFormatPTDLV1, EggSourceFormatPTDLV2, EggSourceFormatPLCNV3, EggSourceFormatHalvoEggV1]
+    EggSource:
+      description: Where an imported egg came from; null for eggs created through the API.
+      type: object
+      additionalProperties: false
+      required: [format, source_uuid, update_url, sha256, imported_at]
+      properties:
+        format:
+          $ref: '#/components/schemas/EggSourceFormat'
+        source_uuid:
+          description: The PLCN_v3 uuid, the upsert key of imports.
+          type: [string, 'null']
+          pattern: '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+        update_url:
+          type: [string, 'null']
+          maxLength: 2048
+        sha256:
+          $ref: '#/components/schemas/SHA256'
+        imported_at:
+          type: string
+          format: date-time
+    SHA256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+    EggRecord:
+      description: The stored egg (SPEC-0002 D49); not the deprecated M1 enum Egg.
+      type: object
+      additionalProperties: false
+      required: [id, version, definition, source, server_count, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/EggID'
+        version:
+          type: integer
+          minimum: 1
+        definition:
+          $ref: '#/components/schemas/EggDefinition'
+        source:
+          oneOf:
+            - $ref: '#/components/schemas/EggSource'
+            - type: 'null'
+        server_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    EggSummary:
+      type: object
+      additionalProperties: false
+      required: [id, version, name, tags, image_count, server_count, source_format, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/EggID'
+        version:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        tags:
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/EggTag'
+        image_count:
+          type: integer
+          minimum: 1
+          maximum: 16
+        server_count:
+          type: integer
+          minimum: 0
+        source_format:
+          description: null for eggs created through the API.
+          oneOf:
+            - $ref: '#/components/schemas/EggSourceFormat'
+            - type: 'null'
+        updated_at:
+          type: string
+          format: date-time
+    EggSummaryList:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/EggSummary'
+        next_cursor:
+          $ref: '#/components/schemas/NullableString'
+    EggCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [definition]
+      properties:
+        definition:
+          $ref: '#/components/schemas/EggDefinition'
+    EggUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_version, definition]
+      properties:
+        expected_version:
+          type: integer
+          minimum: 1
+        definition:
+          $ref: '#/components/schemas/EggDefinition'
+    EggImportRequest:
+      description: >-
+        Exactly one of content and url is non-null, and it matches
+        source_kind; the panel checks this (422 otherwise).
+      type: object
+      additionalProperties: false
+      required: [source_kind, content, url]
+      properties:
+        source_kind:
+          type: string
+          enum: [content, url]
+          x-enum-varnames: [EggImportRequestSourceKindContent, EggImportRequestSourceKindUrl]
+        content:
+          description: The source file text, 1–1048576 bytes.
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 1048576
+        url:
+          description: An https URL, fetched through safehttp (SPEC-0002 D27).
+          type: [string, 'null']
+          maxLength: 2048
+          pattern: '^https://'
+    EggImportMatch:
+      description: The existing egg with the same source UUID, or the refreshed egg.
+      type: object
+      additionalProperties: false
+      required: [egg_id, version]
+      properties:
+        egg_id:
+          $ref: '#/components/schemas/EggID'
+        version:
+          type: integer
+          minimum: 1
+    EggImportIssueCode:
+      type: string
+      enum: [limit_exceeded, field_missing, field_invalid, field_ignored, duplicate, image_invalid, path_invalid, placeholder_rewritten, placeholder_unknown, startup_shell_construct, startup_shell_interpreter, stop_unsupported, parser_unsupported, edit_unsupported, rule_untranslatable, rule_conflict, default_invalid, variable_renamed, variable_access_adjusted, inheritance_dropped, inheritance_unresolved, script_normalized, script_references_renamed, feature_unknown]
+      x-enum-varnames: [EggImportIssueCodeLimitExceeded, EggImportIssueCodeFieldMissing, EggImportIssueCodeFieldInvalid, EggImportIssueCodeFieldIgnored, EggImportIssueCodeDuplicate, EggImportIssueCodeImageInvalid, EggImportIssueCodePathInvalid, EggImportIssueCodePlaceholderRewritten, EggImportIssueCodePlaceholderUnknown, EggImportIssueCodeStartupShellConstruct, EggImportIssueCodeStartupShellInterpreter, EggImportIssueCodeStopUnsupported, EggImportIssueCodeParserUnsupported, EggImportIssueCodeEditUnsupported, EggImportIssueCodeRuleUntranslatable, EggImportIssueCodeRuleConflict, EggImportIssueCodeDefaultInvalid, EggImportIssueCodeVariableRenamed, EggImportIssueCodeVariableAccessAdjusted, EggImportIssueCodeInheritanceDropped, EggImportIssueCodeInheritanceUnresolved, EggImportIssueCodeScriptNormalized, EggImportIssueCodeScriptReferencesRenamed, EggImportIssueCodeFeatureUnknown]
+    EggImportIssue:
+      type: object
+      additionalProperties: false
+      required: [severity, code, source_pointer, target_pointer, detail]
+      properties:
+        severity:
+          type: string
+          enum: [error, warning, info]
+          x-enum-varnames: [EggImportIssueSeverityError, EggImportIssueSeverityWarning, EggImportIssueSeverityInfo]
+        code:
+          $ref: '#/components/schemas/EggImportIssueCode'
+        source_pointer:
+          description: RFC 6901 JSON Pointer into the source egg.
+          type: [string, 'null']
+          maxLength: 1024
+        target_pointer:
+          description: RFC 6901 JSON Pointer into the translated definition.
+          type: [string, 'null']
+          maxLength: 1024
+        detail:
+          description: Generated text, at most 512 bytes; at most 128 bytes of it are source text.
+          type: string
+          maxLength: 512
+    EggImportPreview:
+      description: A stored import result; the raw source is not stored (SPEC-0002 D6).
+      type: object
+      additionalProperties: false
+      required: [id, format, encoding, sha256, source_uuid, update_url, definition, issues, issues_truncated, error_count, warning_count, match, expires_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/EggImportID'
+        format:
+          $ref: '#/components/schemas/EggSourceFormat'
+        encoding:
+          type: string
+          enum: [json, yaml]
+          x-enum-varnames: [EggImportPreviewEncodingJson, EggImportPreviewEncodingYaml]
+        sha256:
+          $ref: '#/components/schemas/SHA256'
+        source_uuid:
+          type: [string, 'null']
+          pattern: '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+        update_url:
+          type: [string, 'null']
+          maxLength: 2048
+        definition:
+          description: null if the translation produced no structurally complete definition.
+          oneOf:
+            - $ref: '#/components/schemas/EggDefinition'
+            - type: 'null'
+        issues:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/EggImportIssue'
+        issues_truncated:
+          type: boolean
+        error_count:
+          type: integer
+          minimum: 0
+        warning_count:
+          type: integer
+          minimum: 0
+        match:
+          oneOf:
+            - $ref: '#/components/schemas/EggImportMatch'
+            - type: 'null'
+        expires_at:
+          type: string
+          format: date-time
+    EggImportConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [target_egg_id, expected_version, definition]
+      properties:
+        target_egg_id:
+          description: Update this egg instead of the match or a new egg.
+          oneOf:
+            - $ref: '#/components/schemas/EggID'
+            - type: 'null'
+        expected_version:
+          type: [integer, 'null']
+          minimum: 1
+        definition:
+          description: An admin-edited definition, validated again; null saves the previewed one.
+          oneOf:
+            - $ref: '#/components/schemas/EggDefinition'
+            - type: 'null'
+    InstallState:
+      type: string
+      enum: [pending, running, succeeded, failed, skipped]
+      x-enum-varnames: [InstallStatePending, InstallStateRunning, InstallStateSucceeded, InstallStateFailed, InstallStateSkipped]
+    ServerVariableInput:
+      type: object
+      additionalProperties: false
+      required: [env_name, value]
+      properties:
+        env_name:
+          type: string
+          pattern: '^[A-Z_][A-Z0-9_]{0,63}$'
+        value:
+          description: At most 4096 bytes of UTF-8 without control characters.
+          type: string
+          maxLength: 4096
+    AdminServerVariable:
+      type: object
+      additionalProperties: false
+      required: [env_name, name, value, user_access]
+      properties:
+        env_name:
+          type: string
+          pattern: '^[A-Z_][A-Z0-9_]{0,63}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        value:
+          description: Also the values of hidden variables; shown only to admin.servers.read.
+          type: string
+          maxLength: 4096
+        user_access:
+          $ref: '#/components/schemas/EggVariableAccess'
+    InstallStatus:
+      type: object
+      additionalProperties: false
+      required: [state, attempt_command_id, error_type, exit_code, started_at, finished_at, log_tail, log_truncated]
+      properties:
+        state:
+          $ref: '#/components/schemas/InstallState'
+        attempt_command_id:
+          description: The command ID of the current install attempt (SPEC-0002 D43).
+          oneOf:
+            - $ref: '#/components/schemas/CommandID'
+            - type: 'null'
+        error_type:
+          description: Problem type URI of the install failure, or null.
+          $ref: '#/components/schemas/NullableString'
+        exit_code:
+          type: [integer, 'null']
+        started_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        finished_at:
+          $ref: '#/components/schemas/NullableDateTime'
+        log_tail:
+          description: Redacted install output; at most 200 lines and 8 KiB in total.
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 8192
+        log_truncated:
+          type: boolean
+    AdminServer:
+      type: object
+      additionalProperties: false
+      required: [server, variables, install]
+      properties:
+        server:
+          $ref: '#/components/schemas/Server'
+        variables:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/AdminServerVariable'
+        install:
+          $ref: '#/components/schemas/InstallStatus'
+    CommandQueued:
+      type: object
+      additionalProperties: false
+      required: [command_id]
+      properties:
+        command_id:
+          $ref: '#/components/schemas/CommandID'

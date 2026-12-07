@@ -1,0 +1,9 @@
+openapi: 3.1.0
+components:
+  schemas:
+    NotificationKind:
+      type: string
+      enum: [backup_failed, update_available]
+    SystemBannerKind:
+      type: string
+      enum: [maintenance, node_guard_failed]

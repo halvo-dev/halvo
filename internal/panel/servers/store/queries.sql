@@ -1,0 +1,628 @@
+-- name: CountServersOnNode :one
+-- SPEC-0011 D2: a server with a transfer to the node in the conflict state
+-- counts on it already (S-11).
+SELECT count(*)::bigint FROM servers.servers s
+WHERE s.node_id = $1
+   OR EXISTS (SELECT 1 FROM servers.transfers t WHERE t.server_id = s.id AND t.target_node_id = $1
+              AND t.state NOT IN ('done', 'failed', 'canceled', 'reverted', 'committed', 'source_cleaned'));
+
+-- name: InsertServer :exec
+INSERT INTO servers.servers (id, name, node_id, owner_id, egg, memory_mib, cpu_percent, disk_mib,
+                             generation, provisioning, runtime_state, observed_generation, last_command_id, created_at,
+                             egg_id, image_label, startup_label, container_port, install_state,
+                             unlimited_disk, unlimited_cpu, cpu_mode, dedicated_cores, jvm_mode, jvm_profile, jvm_extra_flags,
+                             description, external_id)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(node_id), sqlc.arg(owner_id), sqlc.arg(egg), sqlc.arg(memory_mib),
+        sqlc.arg(cpu_percent), sqlc.arg(disk_mib), 1, 'pending', 'unknown', 0, sqlc.arg(last_command_id),
+        sqlc.arg(created_at), sqlc.arg(egg_id), sqlc.arg(image_label), sqlc.arg(startup_label),
+        sqlc.arg(container_port), sqlc.arg(install_state), sqlc.arg(unlimited_disk), sqlc.arg(unlimited_cpu),
+        sqlc.arg(cpu_mode), sqlc.narg(dedicated_cores), sqlc.arg(jvm_mode), sqlc.narg(jvm_profile),
+        sqlc.arg(jvm_extra_flags), sqlc.arg(description), sqlc.narg(external_id));
+
+-- name: InsertCommand :exec
+INSERT INTO servers.commands (id, server_id, node_id, action, generation, status, expires_at, created_at)
+VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7);
+
+-- name: SetLastCommand :exec
+UPDATE servers.servers SET last_command_id = $2 WHERE id = $1;
+
+-- name: GetServer :one
+SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, s.disk_mib, s.generation,
+       s.provisioning, s.provisioning_error_code, s.runtime_state, s.observed_generation, s.created_at,
+       c.id AS cmd_id, c.action AS cmd_action, c.status AS cmd_status, c.error_code AS cmd_error_code,
+       c.created_at AS cmd_created_at, c.completed_at AS cmd_completed_at,
+       s.egg_id, s.image_label, s.startup_label, s.container_port, s.install_state, s.install_error_code,
+       s.install_command_id, s.install_exit_code, s.install_log_tail, s.install_log_truncated,
+       s.install_started_at, s.install_finished_at,
+       s.unlimited_disk, s.unlimited_cpu, s.cpu_mode, s.dedicated_cores, s.jvm_mode, s.jvm_profile, s.jvm_extra_flags,
+       s.restart_required, s.restart_required_fields, s.restart_required_generation,
+       s.last_exit_reason, s.last_exit_code, s.last_exit_at, s.effective_startup, s.applied_resources,
+       s.quota_repair_pending, s.storage_migration,
+       s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
+       s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
+       s.network_mode
+FROM servers.servers s
+LEFT JOIN servers.commands c ON c.id = s.last_command_id
+WHERE s.id = $1;
+
+-- name: GetServersByIDs :many
+-- TASK-0228 (PANEL-05): GetServer for one page of IDs (the member servers
+-- of listServers) in one statement.
+SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, s.disk_mib, s.generation,
+       s.provisioning, s.provisioning_error_code, s.runtime_state, s.observed_generation, s.created_at,
+       c.id AS cmd_id, c.action AS cmd_action, c.status AS cmd_status, c.error_code AS cmd_error_code,
+       c.created_at AS cmd_created_at, c.completed_at AS cmd_completed_at,
+       s.egg_id, s.image_label, s.startup_label, s.container_port, s.install_state, s.install_error_code,
+       s.install_command_id, s.install_exit_code, s.install_log_tail, s.install_log_truncated,
+       s.install_started_at, s.install_finished_at,
+       s.unlimited_disk, s.unlimited_cpu, s.cpu_mode, s.dedicated_cores, s.jvm_mode, s.jvm_profile, s.jvm_extra_flags,
+       s.restart_required, s.restart_required_fields, s.restart_required_generation,
+       s.last_exit_reason, s.last_exit_code, s.last_exit_at, s.effective_startup, s.applied_resources,
+       s.quota_repair_pending, s.storage_migration,
+       s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
+       s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
+       s.network_mode
+FROM servers.servers s
+LEFT JOIN servers.commands c ON c.id = s.last_command_id
+WHERE s.id = ANY (sqlc.arg(ids)::text[])
+ORDER BY s.id;
+
+-- name: ListServersByOwner :many
+SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, s.disk_mib, s.generation,
+       s.provisioning, s.provisioning_error_code, s.runtime_state, s.observed_generation, s.created_at,
+       c.id AS cmd_id, c.action AS cmd_action, c.status AS cmd_status, c.error_code AS cmd_error_code,
+       c.created_at AS cmd_created_at, c.completed_at AS cmd_completed_at,
+       s.egg_id, s.image_label, s.startup_label, s.container_port, s.install_state, s.install_error_code,
+       s.install_command_id, s.install_exit_code, s.install_log_tail, s.install_log_truncated,
+       s.install_started_at, s.install_finished_at,
+       s.unlimited_disk, s.unlimited_cpu, s.cpu_mode, s.dedicated_cores, s.jvm_mode, s.jvm_profile, s.jvm_extra_flags,
+       s.restart_required, s.restart_required_fields, s.restart_required_generation,
+       s.last_exit_reason, s.last_exit_code, s.last_exit_at, s.effective_startup, s.applied_resources,
+       s.quota_repair_pending, s.storage_migration,
+       s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
+       s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
+       s.network_mode
+FROM servers.servers s
+LEFT JOIN servers.commands c ON c.id = s.last_command_id
+WHERE s.owner_id = sqlc.arg(owner_id) AND s.id > sqlc.arg(after)
+ORDER BY s.id
+LIMIT sqlc.arg(max);
+
+-- name: ServerIDsOnNode :many
+SELECT id FROM servers.servers WHERE node_id = $1 ORDER BY id;
+
+-- name: ServerNode :one
+SELECT node_id FROM servers.servers WHERE id = $1;
+
+-- name: SetRuntimeState :execrows
+-- Bound to the node: a server of another node is never changed (S-04).
+UPDATE servers.servers
+SET runtime_state = sqlc.arg(runtime_state),
+    observed_generation = sqlc.arg(observed_generation)
+WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id);
+
+-- name: SetUnknownExcept :execrows
+UPDATE servers.servers
+SET runtime_state = 'unknown'
+WHERE node_id = sqlc.arg(node_id) AND NOT (id = ANY (sqlc.arg(keep)::text[]));
+
+-- name: SetProvisioning :exec
+UPDATE servers.servers
+SET provisioning = sqlc.arg(provisioning), provisioning_error_code = sqlc.narg(error_code)
+WHERE id = sqlc.arg(id);
+
+-- name: GetCommand :one
+SELECT id, server_id, node_id, action, generation, status, error_code, expires_at, execution_deadline,
+       open_hello_session, created_at, accepted_at, completed_at
+FROM servers.commands WHERE id = $1;
+
+-- name: LockCommand :one
+-- Locks the command only if it belongs to the node: another node's command
+-- is never row-locked, so transactions of different nodes cannot wait for
+-- each other (S-04, lock order in internal/panel/doc.go).
+SELECT id, server_id, node_id, action, generation, status, error_code, expires_at, execution_deadline,
+       open_hello_session, created_at, accepted_at, completed_at
+FROM servers.commands WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id) FOR UPDATE;
+
+-- name: MarkCommandSent :execrows
+UPDATE servers.commands SET status = 'sent', sent_at = sqlc.arg(now)
+WHERE id = sqlc.arg(id) AND status IN ('pending', 'sent');
+
+-- name: MarkCommandAccepted :exec
+UPDATE servers.commands
+SET status = 'accepted',
+    error_code = NULL,
+    completed_at = NULL,
+    execution_deadline = COALESCE(sqlc.narg(execution_deadline), execution_deadline),
+    accepted_at = COALESCE(accepted_at, sqlc.arg(now)),
+    open_hello_session = COALESCE(sqlc.narg(open_hello_session), open_hello_session)
+WHERE id = sqlc.arg(id);
+
+-- name: CompleteCommand :exec
+UPDATE servers.commands
+SET status = sqlc.arg(status), error_code = sqlc.narg(error_code), completed_at = sqlc.arg(completed_at)
+WHERE id = sqlc.arg(id);
+
+-- name: ExpirableCommands :many
+-- Commands not accepted before expires_at (delivery window over).
+SELECT id FROM servers.commands
+WHERE status IN ('pending', 'sent') AND expires_at <= sqlc.arg(now) AND id > sqlc.arg(after)
+ORDER BY id LIMIT sqlc.arg(max);
+
+-- name: LostCandidates :many
+-- Accepted commands without a result 60 s after their execution deadline,
+-- one keyset page after the given ID (the sweep pages past candidates it
+-- keeps, so protected ones cannot starve later ones).
+SELECT id, node_id, open_hello_session FROM servers.commands
+WHERE status = 'accepted' AND execution_deadline IS NOT NULL AND execution_deadline <= sqlc.arg(cutoff)
+  AND id > sqlc.arg(after)
+ORDER BY id LIMIT sqlc.arg(max);
+
+-- name: InsertIdempotencyKey :execrows
+INSERT INTO servers.idempotency_keys (caller_id, key, request_sha256, created_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (caller_id, key) DO NOTHING;
+
+-- name: GetIdempotencyKey :one
+SELECT request_sha256, status, response FROM servers.idempotency_keys WHERE caller_id = $1 AND key = $2;
+
+-- name: SetIdempotencyResponse :exec
+UPDATE servers.idempotency_keys SET status = $3, response = $4 WHERE caller_id = $1 AND key = $2;
+
+-- name: LockServer :one
+-- Power and reinstall lock the server row before their checks (§ Behavior
+-- 6.6): a start and a reinstall racing each other are serialized.
+SELECT id FROM servers.servers WHERE id = $1 FOR UPDATE;
+
+-- name: InsertServerVariable :exec
+INSERT INTO servers.server_variables (server_id, egg_id, env_name, value) VALUES ($1, $2, $3, $4);
+
+-- name: ServerVariables :many
+SELECT env_name, value FROM servers.server_variables WHERE server_id = $1;
+
+-- name: ServersOfEggForUpdate :many
+-- An egg update locks every server of the egg (after the egg row) and
+-- applies D17 in the same transaction.
+SELECT id, image_label, startup_label FROM servers.servers WHERE egg_id = $1 ORDER BY id FOR UPDATE;
+
+-- name: VariablesOfEgg :many
+SELECT server_id, env_name, value FROM servers.server_variables WHERE egg_id = $1 ORDER BY server_id, env_name;
+
+-- name: CountServersOfEgg :one
+SELECT count(*)::bigint FROM servers.servers WHERE egg_id = $1;
+
+-- name: CountServersByEggs :many
+SELECT egg_id::text AS egg_id, count(*)::bigint AS n FROM servers.servers
+WHERE egg_id = ANY (sqlc.arg(egg_ids)::text[]) GROUP BY egg_id;
+
+-- name: BumpGenerationOfEgg :exec
+UPDATE servers.servers SET generation = generation + 1 WHERE egg_id = $1;
+
+-- name: SetServerLabels :exec
+UPDATE servers.servers SET image_label = sqlc.arg(image_label), startup_label = sqlc.arg(startup_label)
+WHERE id = sqlc.arg(id);
+
+-- name: SetInstallAttempt :exec
+-- A new current install attempt (D43): the previous attempt's state, tail
+-- and times are cleared; its own command row keeps its history.
+UPDATE servers.servers
+SET install_command_id = sqlc.arg(install_command_id), install_state = 'pending', install_error_code = NULL,
+    install_exit_code = NULL, install_log_tail = NULL, install_log_truncated = false,
+    install_started_at = NULL, install_finished_at = NULL
+WHERE id = sqlc.arg(id);
+
+-- name: SetInstallRunning :execrows
+-- Only for the current attempt.
+-- A lost attempt that is accepted again is running again (its command was
+-- not final; callers never pass a final command).
+UPDATE servers.servers
+SET install_state = 'running', install_error_code = NULL, install_started_at = COALESCE(install_started_at, sqlc.arg(now))
+WHERE id = sqlc.arg(id) AND install_command_id = sqlc.arg(command_id);
+
+-- name: SetInstallOutcome :execrows
+-- Only for the current attempt; a result of another attempt never changes
+-- install_state (D43).
+UPDATE servers.servers
+SET install_state = sqlc.arg(install_state), install_error_code = sqlc.narg(install_error_code),
+    install_exit_code = sqlc.narg(install_exit_code), install_log_tail = sqlc.narg(install_log_tail),
+    install_log_truncated = sqlc.arg(install_log_truncated),
+    install_started_at = COALESCE(install_started_at, sqlc.arg(finished_at)),
+    install_finished_at = sqlc.arg(finished_at)
+WHERE id = sqlc.arg(id) AND install_command_id = sqlc.arg(command_id);
+
+-- name: SetCommandInstallOutcome :exec
+UPDATE servers.commands
+SET install_exit_code = sqlc.narg(install_exit_code), install_log_tail = sqlc.narg(install_log_tail),
+    install_log_truncated = sqlc.arg(install_log_truncated)
+WHERE id = sqlc.arg(id);
+
+-- name: CommandInstallOutcome :one
+SELECT install_exit_code, install_log_tail, install_log_truncated FROM servers.commands WHERE id = $1;
+
+-- name: LockServerForShare :one
+-- Credential issuance holds the server row FOR SHARE (SPEC-0003 D28): a
+-- grant_generation bump (FOR UPDATE) waits for it and vice versa.
+-- suspended_at and deletion_state feed the grant model (SPEC-0005 D15).
+SELECT id, node_id, owner_id, provisioning, grant_generation, suspended_at, deletion_state FROM servers.servers WHERE id = $1 FOR SHARE;
+
+-- name: BumpGrantGeneration :one
+-- authz.RevokeServer: the server row is locked FOR UPDATE by this UPDATE.
+UPDATE servers.servers SET grant_generation = grant_generation + 1 WHERE id = $1
+RETURNING node_id, grant_generation;
+
+-- name: ServerGrant :one
+-- The state a renewal or snapshot reads (no lock; one snapshot per call).
+SELECT id, node_id, owner_id, grant_generation FROM servers.servers WHERE id = $1;
+
+-- name: ServerGrants :many
+SELECT id, node_id, owner_id, grant_generation, suspended_at, deletion_state FROM servers.servers WHERE id = ANY (sqlc.arg(ids)::text[]);
+
+-- name: NodeServerGenerations :many
+-- One keyset page of the grant_generation of every server of a node.
+SELECT id, grant_generation FROM servers.servers
+WHERE node_id = sqlc.arg(node_id) AND id > sqlc.arg(after)
+ORDER BY id LIMIT sqlc.arg(max);
+
+-- name: NodeServerOwners :many
+SELECT DISTINCT owner_id FROM servers.servers WHERE node_id = $1 ORDER BY owner_id;
+
+-- SPEC-0004 resources (TASK-0033).
+
+-- name: NodeClaims :many
+-- Every server of a node with its desired values, the reported applied
+-- resources and its open resource update, for admission (D54). The caller
+-- holds the node row. SPEC-0011 D2, D36, D49: a server in the transfer
+-- conflict state counts on its source and its target node until committed
+-- or final, so neither a commit nor a revert can overcommit a node.
+SELECT s.id, s.memory_mib, s.cpu_percent, s.disk_mib, s.unlimited_disk, s.unlimited_cpu, s.cpu_mode,
+       s.applied_resources,
+       u.command_id AS upd_command_id, u.memory_mib AS upd_memory_mib, u.cpu_percent AS upd_cpu_percent,
+       u.disk_mib AS upd_disk_mib, u.unlimited_disk AS upd_unlimited_disk, u.unlimited_cpu AS upd_unlimited_cpu,
+       u.cpu_mode AS upd_cpu_mode
+FROM servers.servers s
+LEFT JOIN servers.resource_updates u ON u.server_id = s.id AND u.state IN ('pending', 'uncertain')
+WHERE s.node_id = $1
+   OR EXISTS (SELECT 1 FROM servers.transfers t WHERE t.server_id = s.id AND (t.source_node_id = $1 OR t.target_node_id = $1)
+              AND t.state NOT IN ('done', 'failed', 'canceled', 'reverted', 'committed', 'source_cleaned'))
+ORDER BY s.id;
+
+-- name: LockNodeCores :many
+-- The dedicated core rows of a node, locked after the node and server rows
+-- (D49).
+SELECT core_index, server_id, desired, running, pending_command_id, contention_acknowledged
+FROM servers.dedicated_cores WHERE node_id = $1 ORDER BY core_index FOR UPDATE;
+
+-- name: NodeCores :many
+SELECT core_index, server_id, desired, running, pending_command_id, contention_acknowledged
+FROM servers.dedicated_cores WHERE node_id = $1 ORDER BY core_index;
+
+-- name: ServerCores :many
+-- SPEC-0011 D2, D36: a transfer's reservations (transfer_role set) are no
+-- cores of the server.
+SELECT core_index, desired, running, pending_command_id FROM servers.dedicated_cores
+WHERE server_id = $1 AND transfer_role IS NULL ORDER BY core_index;
+
+-- name: ServersCores :many
+-- ServerCores of several servers (TASK-0228, PANEL-05).
+SELECT server_id, core_index, desired, running, pending_command_id FROM servers.dedicated_cores
+WHERE server_id = ANY (sqlc.arg(ids)::text[]) AND transfer_role IS NULL ORDER BY server_id, core_index;
+
+-- name: InsertCore :exec
+INSERT INTO servers.dedicated_cores (node_id, core_index, server_id, desired, running, pending_command_id)
+VALUES (sqlc.arg(node_id), sqlc.arg(core_index), sqlc.arg(server_id), true, false, sqlc.narg(pending_command_id));
+
+-- name: SetCoreFlags :exec
+UPDATE servers.dedicated_cores
+SET desired = sqlc.arg(desired), running = sqlc.arg(running), pending_command_id = sqlc.narg(pending_command_id)
+WHERE node_id = sqlc.arg(node_id) AND core_index = sqlc.arg(core_index);
+
+-- name: DeleteCore :exec
+DELETE FROM servers.dedicated_cores WHERE node_id = $1 AND core_index = $2;
+
+-- name: AcknowledgeCores :exec
+-- D51: the confirmation is stored on every dedicated allocation of the node.
+UPDATE servers.dedicated_cores
+SET contention_acknowledged = true, acknowledged_at = sqlc.arg(now), acknowledged_by = sqlc.arg(actor)
+WHERE node_id = sqlc.arg(node_id) AND NOT contention_acknowledged;
+
+-- name: ClearAcknowledgement :exec
+UPDATE servers.dedicated_cores
+SET contention_acknowledged = false, acknowledged_at = NULL, acknowledged_by = NULL
+WHERE server_id = $1;
+
+-- name: InsertResourceUpdate :exec
+INSERT INTO servers.resource_updates (command_id, server_id, node_id, state, base_generation, new_generation,
+    memory_mib, cpu_percent, disk_mib, unlimited_disk, unlimited_cpu, cpu_mode, dedicated_cores, jvm_mode,
+    jvm_profile, jvm_extra_flags, requested_at)
+VALUES (sqlc.arg(command_id), sqlc.arg(server_id), sqlc.arg(node_id), 'pending', sqlc.arg(base_generation)::bigint,
+    sqlc.arg(base_generation)::bigint + 1, sqlc.arg(memory_mib), sqlc.arg(cpu_percent), sqlc.arg(disk_mib),
+    sqlc.arg(unlimited_disk), sqlc.arg(unlimited_cpu), sqlc.arg(cpu_mode), sqlc.narg(dedicated_cores),
+    sqlc.arg(jvm_mode), sqlc.narg(jvm_profile), sqlc.arg(jvm_extra_flags), sqlc.arg(requested_at));
+
+-- name: GetResourceUpdate :one
+SELECT command_id, server_id, node_id, state, outdated, base_generation, new_generation, memory_mib, cpu_percent,
+       disk_mib, unlimited_disk, unlimited_cpu, cpu_mode, dedicated_cores, jvm_mode, jvm_profile, jvm_extra_flags,
+       error_code, requested_at, finished_at
+FROM servers.resource_updates WHERE command_id = $1;
+
+-- name: LatestResourceUpdates :many
+-- The latest update of each server (API: pending_resource_update).
+SELECT DISTINCT ON (server_id) command_id, server_id, state, outdated, error_code, requested_at, finished_at
+FROM servers.resource_updates WHERE server_id = ANY (sqlc.arg(ids)::text[])
+ORDER BY server_id, requested_at DESC, command_id DESC;
+
+-- name: SetResourceUpdateState :exec
+UPDATE servers.resource_updates
+SET state = sqlc.arg(state), error_code = sqlc.narg(error_code), outdated = sqlc.arg(outdated),
+    finished_at = sqlc.narg(finished_at)
+WHERE command_id = sqlc.arg(command_id);
+
+-- name: UncertainUpdatesOfNode :many
+SELECT command_id FROM servers.resource_updates WHERE node_id = $1 AND state = 'uncertain' ORDER BY command_id;
+
+-- name: ApplyResources :exec
+-- An applied resource update (§ Behavior 17): the new values become the
+-- desired resources with the new generation.
+UPDATE servers.servers
+SET memory_mib = sqlc.arg(memory_mib), cpu_percent = sqlc.arg(cpu_percent), disk_mib = sqlc.arg(disk_mib),
+    unlimited_disk = sqlc.arg(unlimited_disk), unlimited_cpu = sqlc.arg(unlimited_cpu), cpu_mode = sqlc.arg(cpu_mode),
+    dedicated_cores = sqlc.narg(dedicated_cores), jvm_mode = sqlc.arg(jvm_mode), jvm_profile = sqlc.narg(jvm_profile),
+    jvm_extra_flags = sqlc.arg(jvm_extra_flags), generation = sqlc.arg(generation),
+    restart_required = sqlc.arg(restart_required), restart_required_fields = sqlc.arg(restart_required_fields),
+    restart_required_generation = sqlc.narg(restart_required_generation)
+WHERE id = sqlc.arg(id);
+
+-- name: ClearRestartRequired :exec
+UPDATE servers.servers
+SET restart_required = false, restart_required_fields = '{}', restart_required_generation = NULL
+WHERE id = sqlc.arg(id) AND restart_required AND restart_required_generation <= sqlc.arg(generation);
+
+-- name: SetApplied :execrows
+-- Bound to the node (S-04).
+UPDATE servers.servers
+SET applied_resources = sqlc.arg(applied_resources), quota_repair_pending = COALESCE(sqlc.narg(quota_repair_pending), quota_repair_pending)
+WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id);
+
+-- name: SetStorageMigration :execrows
+UPDATE servers.servers SET storage_migration = sqlc.narg(storage_migration)
+WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id);
+
+-- name: ClearNodeMigrations :exec
+-- Servers of the node whose migration is no longer reported.
+UPDATE servers.servers SET storage_migration = NULL
+WHERE node_id = sqlc.arg(node_id) AND storage_migration IS NOT NULL AND NOT (id = ANY (sqlc.arg(keep)::text[]));
+
+-- name: SetQuotaRepairPending :exec
+UPDATE servers.servers SET quota_repair_pending = sqlc.arg(pending)
+WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id);
+
+-- name: SetLastExit :exec
+UPDATE servers.servers
+SET last_exit_reason = sqlc.arg(reason), last_exit_code = sqlc.narg(code), last_exit_at = sqlc.arg(at)
+WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id);
+
+-- name: SetEffectiveStartup :exec
+UPDATE servers.servers SET effective_startup = sqlc.arg(effective_startup) WHERE id = sqlc.arg(id);
+
+-- name: GetApplied :one
+SELECT applied_resources FROM servers.servers WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id);
+
+-- name: UpsertSample :execrows
+-- The latest sample wins (only a newer sampled_at replaces it).
+INSERT INTO servers.resource_samples (server_id, sampled_at, sample)
+SELECT s.id, sqlc.arg(sampled_at), sqlc.arg(sample) FROM servers.servers s
+WHERE s.id = sqlc.arg(server_id) AND s.node_id = sqlc.arg(node_id)
+ON CONFLICT (server_id) DO UPDATE SET sampled_at = EXCLUDED.sampled_at, sample = EXCLUDED.sample
+WHERE servers.resource_samples.sampled_at < EXCLUDED.sampled_at;
+
+-- name: Samples :many
+SELECT server_id, sample FROM servers.resource_samples WHERE server_id = ANY (sqlc.arg(ids)::text[]);
+
+-- name: ReportSampleBaselines :many
+SELECT rs.server_id, rs.sample FROM servers.resource_samples rs
+JOIN servers.servers s ON s.id = rs.server_id
+WHERE s.node_id = sqlc.arg(node_id) AND s.id = ANY (sqlc.arg(ids)::text[]);
+
+-- name: UpsertResourceHistory :exec
+INSERT INTO servers.resource_history (server_id, minute, cpu_percent, memory_bytes, disk_bytes, rx_bytes_per_s, tx_bytes_per_s)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (server_id, minute) DO UPDATE
+SET cpu_percent = greatest(resource_history.cpu_percent, EXCLUDED.cpu_percent),
+    memory_bytes = EXCLUDED.memory_bytes,
+    disk_bytes = coalesce(EXCLUDED.disk_bytes, resource_history.disk_bytes),
+    rx_bytes_per_s = greatest(resource_history.rx_bytes_per_s, EXCLUDED.rx_bytes_per_s),
+    tx_bytes_per_s = greatest(resource_history.tx_bytes_per_s, EXCLUDED.tx_bytes_per_s);
+
+-- name: ResourceHistory :many
+SELECT minute, cpu_percent, memory_bytes, disk_bytes, rx_bytes_per_s, tx_bytes_per_s
+FROM servers.resource_history
+WHERE server_id = sqlc.arg(server_id) AND minute >= sqlc.arg(from_minute) AND minute < sqlc.arg(to_minute)
+ORDER BY minute LIMIT 1440;
+
+-- name: PruneResourceHistory :execrows
+WITH batch AS (
+    SELECT h.server_id, h.minute FROM servers.resource_history h
+    WHERE h.minute < sqlc.arg(cutoff)
+    ORDER BY h.minute, h.server_id LIMIT 10000
+    FOR UPDATE SKIP LOCKED
+)
+DELETE FROM servers.resource_history h USING batch b
+WHERE h.server_id = b.server_id AND h.minute = b.minute;
+
+-- name: ServerNodeIDs :many
+SELECT id FROM servers.servers WHERE node_id = sqlc.arg(node_id) AND id = ANY (sqlc.arg(ids)::text[]);
+
+-- name: OpenUpdatesOfEgg :one
+-- Servers of an egg with a pending or uncertain resource update (review M2:
+-- a generation bump would make the update's success outdated).
+SELECT count(*)::bigint FROM servers.resource_updates u JOIN servers.servers s ON s.id = u.server_id
+WHERE s.egg_id = $1 AND u.state IN ('pending', 'uncertain');
+
+-- SPEC-0005 allocations (TASK-0043). The primary is set last at create and
+-- moved before a release (D45); every change the daemon must see bumps the
+-- generation (D7).
+
+-- name: SetPrimaryAllocation :exec
+UPDATE servers.servers SET primary_allocation_id = sqlc.narg(primary_allocation_id) WHERE id = sqlc.arg(id);
+
+-- name: SetServerNetwork :exec
+UPDATE servers.servers
+SET allocation_limit = sqlc.narg(allocation_limit), force_outgoing_ip = sqlc.arg(force_outgoing_ip)
+WHERE id = sqlc.arg(id);
+
+-- name: BumpGeneration :one
+UPDATE servers.servers SET generation = generation + 1 WHERE id = $1 RETURNING generation;
+
+-- name: ServerNames :many
+SELECT id, name, primary_allocation_id FROM servers.servers WHERE id = ANY (sqlc.arg(ids)::text[]);
+
+-- name: SetCommandPortSet :exec
+UPDATE servers.commands SET port_set_sha256 = sqlc.arg(port_set_sha256) WHERE id = sqlc.arg(id);
+
+-- name: CommandStates :many
+-- The status and port-set hash of the given commands of a node (holds).
+SELECT id, server_id, action, generation, status, port_set_sha256 FROM servers.commands
+WHERE id = ANY (sqlc.arg(ids)::text[]) AND node_id = sqlc.arg(node_id);
+
+-- name: ServersOfNode :many
+SELECT id FROM servers.servers WHERE node_id = $1 ORDER BY id;
+
+-- SPEC-0005 lifecycle (TASK-0048): details, settings, startup, suspension,
+-- install state and deletion (D24–D33, D49, D62).
+
+-- name: SetServerDetails :exec
+-- D24: name, description, external ID and owner; none is daemon-relevant
+-- (D7), so the generation stays.
+UPDATE servers.servers
+SET name = sqlc.arg(name), description = sqlc.arg(description), external_id = sqlc.narg(external_id),
+    owner_id = sqlc.arg(owner_id)
+WHERE id = sqlc.arg(id);
+
+-- name: ExternalIDHolder :one
+SELECT id FROM servers.servers WHERE external_id = $1;
+
+-- name: SetServerStartup :exec
+-- D26, D27: egg, image label or custom image and startup label; the caller
+-- bumps the generation.
+UPDATE servers.servers
+SET egg_id = sqlc.arg(egg_id), image_label = sqlc.arg(image_label), custom_image = sqlc.narg(custom_image),
+    startup_label = sqlc.arg(startup_label)
+WHERE id = sqlc.arg(id);
+
+-- name: DeleteServerVariables :exec
+DELETE FROM servers.server_variables WHERE server_id = $1;
+
+-- name: UpsertServerVariable :exec
+INSERT INTO servers.server_variables (server_id, egg_id, env_name, value) VALUES ($1, $2, $3, $4)
+ON CONFLICT (server_id, env_name) DO UPDATE SET value = EXCLUDED.value;
+
+-- name: SetSuspended :one
+-- D30: suspend (now) or unsuspend (NULL); both bump the generation, neither
+-- touches install_state (D29).
+UPDATE servers.servers SET suspended_at = sqlc.narg(suspended_at), generation = generation + 1
+WHERE id = sqlc.arg(id) RETURNING generation;
+
+-- name: OverrideInstallState :exec
+-- D28: succeeded clears the error code, failed stores install_state_overridden.
+UPDATE servers.servers SET install_state = sqlc.arg(install_state), install_error_code = sqlc.narg(install_error_code)
+WHERE id = sqlc.arg(id);
+
+-- name: SetDeletion :exec
+-- D32, D62: the deletion state, its last error code, the failed attempts and
+-- when the next automatic attempt is due.
+UPDATE servers.servers
+SET deletion_state = sqlc.narg(deletion_state), deletion_error_code = sqlc.narg(deletion_error_code),
+    deletion_attempts = sqlc.arg(deletion_attempts), deletion_retry_at = sqlc.narg(deletion_retry_at)
+WHERE id = sqlc.arg(id);
+
+-- name: OpenServerCommand :one
+-- The newest open command of an action of a server (pending, sent or
+-- accepted), if any.
+SELECT id FROM servers.commands
+WHERE server_id = sqlc.arg(server_id) AND action = sqlc.arg(action) AND status IN ('pending', 'sent', 'accepted')
+ORDER BY created_at DESC, id DESC LIMIT 1;
+
+-- name: DeletionCandidates :many
+-- D49, D62: servers of one node in a deletion state without an open
+-- DeleteServer command; after a failed attempt only once its backoff has
+-- passed.
+SELECT s.id, s.generation FROM servers.servers s
+WHERE s.node_id = sqlc.arg(node_id) AND s.deletion_state IS NOT NULL AND NOT s.purge_after_cleanup
+  AND (s.deletion_retry_at IS NULL OR s.deletion_retry_at <= sqlc.arg(now))
+  AND NOT EXISTS (SELECT 1 FROM servers.commands c
+                  WHERE c.server_id = s.id AND c.action = 'delete' AND c.status IN ('pending', 'sent', 'accepted'))
+ORDER BY s.id LIMIT sqlc.arg(max);
+
+-- name: DeletingNodes :many
+-- The nodes with a server in a deletion state, one keyset page (the sweep
+-- side of D49).
+SELECT DISTINCT node_id FROM servers.servers
+WHERE deletion_state IS NOT NULL AND node_id > sqlc.arg(after)
+ORDER BY node_id LIMIT sqlc.arg(max);
+
+-- name: LockServerOfNode :one
+-- The server row FOR UPDATE, only if it belongs to the node (S-04).
+SELECT id FROM servers.servers WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id) FOR UPDATE;
+
+-- name: ClearServerReferences :exec
+-- D45: before a server row is deleted: no primary, no last command and no
+-- install attempt reference its commands any more.
+UPDATE servers.servers SET primary_allocation_id = NULL, last_command_id = NULL, install_command_id = NULL
+WHERE id = $1;
+
+-- name: DeleteServerResourceUpdates :exec
+DELETE FROM servers.resource_updates WHERE server_id = $1;
+
+-- name: DeleteServerCores :exec
+DELETE FROM servers.dedicated_cores WHERE server_id = $1;
+
+-- name: DeleteServerCommands :exec
+DELETE FROM servers.commands WHERE server_id = $1;
+
+-- name: DeleteServerRow :execrows
+-- Variables, subusers and samples cascade (D32).
+DELETE FROM servers.servers WHERE id = $1;
+
+-- name: AdminListServers :many
+-- D22: every server except tombstones, ordered by ID after the cursor; the
+-- search matches the name (case-insensitive substring), an ID prefix, the
+-- external ID and ip:port of an assigned allocation. owner_id (TASK-0221,
+-- audit J-13) keeps only the servers of that owner. egg_id and state
+-- (TASK-0321) narrow it further; the states may overlap (see the contract).
+SELECT s.id, s.name, s.node_id, s.owner_id, s.external_id, s.runtime_state, s.suspended_at, s.deletion_state,
+       s.primary_allocation_id
+FROM servers.servers s
+WHERE s.id > sqlc.arg(after)
+  AND s.deletion_state IS DISTINCT FROM 'forced'
+  AND (sqlc.narg(node_id)::text IS NULL OR s.node_id = sqlc.narg(node_id))
+  AND (sqlc.narg(owner_id)::text IS NULL OR s.owner_id = sqlc.narg(owner_id))
+  AND (sqlc.narg(egg_id)::text IS NULL OR s.egg_id = sqlc.narg(egg_id))
+  AND (sqlc.narg(state)::text IS NULL
+       OR (sqlc.narg(state) = 'running' AND s.runtime_state = 'running')
+       OR (sqlc.narg(state) = 'transitioning' AND s.runtime_state IN ('starting', 'stopping'))
+       OR (sqlc.narg(state) = 'offline' AND s.runtime_state = 'offline')
+       OR (sqlc.narg(state) = 'unknown' AND s.runtime_state = 'unknown')
+       OR (sqlc.narg(state) = 'installing' AND s.install_state IN ('pending', 'running'))
+       OR (sqlc.narg(state) = 'suspended' AND s.suspended_at IS NOT NULL))
+  -- SPEC-0010 D4, D27 (TASK-0092): only the nodes the caller holds
+  -- admin.servers.read on (all_nodes for an unrestricted grant).
+  AND (sqlc.arg(all_nodes)::boolean OR s.node_id = ANY(sqlc.arg(node_ids)::text[]))
+  AND (sqlc.narg(query)::text IS NULL
+       OR s.name ILIKE '%' || sqlc.narg(name_pattern)::text || '%' ESCAPE '\'
+       OR s.id LIKE sqlc.narg(name_pattern)::text || '%' ESCAPE '\'
+       OR s.external_id = sqlc.narg(query)
+       OR EXISTS (SELECT 1 FROM infra.allocations a
+                  WHERE a.server_id = s.id AND a.ip = sqlc.narg(ip)::text AND a.port = sqlc.narg(port)::integer))
+ORDER BY s.id
+LIMIT sqlc.arg(max);
+
+-- name: NodeTombstones :many
+-- D32: the force-deleted servers of a node that the daemon has not
+-- confirmed yet (the admin node page).
+SELECT id, name, deletion_error_code FROM servers.servers
+WHERE node_id = $1 AND deletion_state = 'forced' ORDER BY id;
+
+-- name: OpenStartCommands :one
+-- D59, D66: executable start and restart commands of a server.
+SELECT count(*)::bigint FROM servers.commands
+WHERE server_id = $1 AND action IN ('start', 'restart') AND status IN ('pending', 'sent', 'accepted');

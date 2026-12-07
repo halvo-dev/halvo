@@ -1,0 +1,9 @@
+{"Time":"2026-11-27T10:00:00Z","Action":"start","Package":"example.com/fixture/internal/a"}
+{"Time":"2026-11-27T10:00:00Z","Action":"run","Package":"example.com/fixture/internal/a","Test":"TestRootThing"}
+{"Time":"2026-11-27T10:00:00Z","Action":"output","Package":"example.com/fixture/internal/a","Test":"TestRootThing","Output":"=== RUN   TestRootThing\n"}
+{"Time":"2026-11-27T10:00:00Z","Action":"run","Package":"example.com/fixture/internal/a","Test":"TestRootThing/sub"}
+{"Time":"2026-11-27T10:00:00Z","Action":"pass","Package":"example.com/fixture/internal/a","Test":"TestRootThing/sub"}
+{"Time":"2026-11-27T10:00:00Z","Action":"pass","Package":"example.com/fixture/internal/a","Test":"TestRootThing","Elapsed":0}
+{"Time":"2026-11-27T10:00:00Z","Action":"skip","Package":"example.com/fixture/internal/a","Test":"TestFourCPUs","Elapsed":0}
+{"Time":"2026-11-27T10:00:00Z","Action":"output","Package":"example.com/fixture/internal/a","Output":"ok  \texample.com/fixture/internal/a\t0.01s\n"}
+{"Time":"2026-11-27T10:00:00Z","Action":"pass","Package":"example.com/fixture/internal/a","Elapsed":0.01}

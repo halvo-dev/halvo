@@ -1,0 +1,163 @@
+{
+  "format": "halvo.egg/v1",
+  "name": "Vanilla",
+  "author": "Halvo",
+  "description": "The vanilla Minecraft server from Mojang. JVM flags are planned by Halvo.",
+  "tags": [
+    "minecraft",
+    "vanilla"
+  ],
+  "features": [
+    "eula"
+  ],
+  "images": [
+    {
+      "label": "Java 25",
+      "ref": "ghcr.io/pterodactyl/yolks:java_25@sha256:49181f05f6ad6de4009c287a44b3a34ff4759f638f120354a835622308f5da39",
+      "java_major": 25
+    },
+    {
+      "label": "Java 21",
+      "ref": "ghcr.io/pterodactyl/yolks:java_21@sha256:b92a85667603ad37ae8e762e97942c8542f2b772360e0cb4bf7e527562e9d038",
+      "java_major": 21
+    }
+  ],
+  "startup": [
+    {
+      "label": "Default",
+      "argv": [
+        "java",
+        "{{JVM_OPTS}}",
+        "-jar",
+        "{{var.SERVER_JARFILE}}",
+        "nogui"
+      ]
+    }
+  ],
+  "default_port": 25565,
+  "stop": {
+    "kind": "command",
+    "signal": null,
+    "command": "stop"
+  },
+  "stop_timeout_seconds": 60,
+  "startup_timeout_seconds": 600,
+  "started": {
+    "substrings": [
+      ")! For help, type "
+    ],
+    "regexes": [],
+    "strip_ansi": true
+  },
+  "config_files": [
+    {
+      "path": "server.properties",
+      "parser": "properties",
+      "create": true,
+      "edits": [
+        {
+          "key": "server-port",
+          "value": "{{server.container_port}}",
+          "type": "string",
+          "when_current_equals": null
+        },
+        {
+          "key": "query.port",
+          "value": "{{server.container_port}}",
+          "type": "string",
+          "when_current_equals": null
+        },
+        {
+          "key": "server-ip",
+          "value": "0.0.0.0",
+          "type": "string",
+          "when_current_equals": null
+        }
+      ]
+    },
+    {
+      "path": "eula.txt",
+      "parser": "properties",
+      "create": true,
+      "edits": [
+        {
+          "key": "eula",
+          "value": "{{var.MINECRAFT_EULA}}",
+          "type": "string",
+          "when_current_equals": null
+        }
+      ]
+    }
+  ],
+  "install": {
+    "image": "ghcr.io/pelican-eggs/installers:alpine@sha256:977b1eaea9e255080019ed110657f9984ac275240e8be9f466b6cfe1096eb357",
+    "shell": "ash",
+    "script": "#!/bin/ash\n# Downloads the vanilla server from Mojang's version manifest.\n# Uses only curl, jq and sha1sum of the installer image; installs nothing.\nset -eu\ncd /mnt/server\nmanifest=https://piston-meta.mojang.com/mc/game/version_manifest_v2.json\nversion=\"$MINECRAFT_VERSION\"\nlist=$(curl -fsSL \"$manifest\")\nif [ \"$version\" = latest ]; then\n  version=$(printf '%s' \"$list\" | jq -r '.latest.release')\nfi\nmeta=$(printf '%s' \"$list\" | jq -r --arg v \"$version\" '.versions[] | select(.id == $v) | .url')\n[ -n \"$meta\" ] || { echo \"unknown Minecraft version $version\" >&2; exit 1; }\nserver=$(curl -fsSL \"$meta\")\nurl=$(printf '%s' \"$server\" | jq -r '.downloads.server.url // empty')\nsum=$(printf '%s' \"$server\" | jq -r '.downloads.server.sha1 // empty')\n[ -n \"$url\" ] && [ -n \"$sum\" ] || { echo \"Minecraft $version has no server download\" >&2; exit 1; }\ncurl -fsSL -o \"$SERVER_JARFILE.part\" \"$url\"\nprintf '%s  %s\\n' \"$sum\" \"$SERVER_JARFILE.part\" | sha1sum -c -\nmv -f \"$SERVER_JARFILE.part\" \"$SERVER_JARFILE\"\necho \"installed Minecraft $version\"\n",
+    "timeout_seconds": 900
+  },
+  "variables": [
+    {
+      "env_name": "SERVER_JARFILE",
+      "name": "Server jar",
+      "description": "The jar file the server runs.",
+      "default": "server.jar",
+      "user_access": "read",
+      "rules": {
+        "type": "string",
+        "required": true,
+        "min_length": 5,
+        "max_length": 64,
+        "patterns": [
+          "^[A-Za-z0-9_][A-Za-z0-9._-]*\\.jar$"
+        ],
+        "minimum": null,
+        "maximum": null,
+        "true_value": null,
+        "false_value": null,
+        "values": []
+      }
+    },
+    {
+      "env_name": "MINECRAFT_VERSION",
+      "name": "Minecraft version",
+      "description": "The Minecraft version to install, or latest.",
+      "default": "latest",
+      "user_access": "write",
+      "rules": {
+        "type": "string",
+        "required": true,
+        "min_length": 1,
+        "max_length": 32,
+        "patterns": [
+          "^(latest|[0-9A-Za-z._-]+)$"
+        ],
+        "minimum": null,
+        "maximum": null,
+        "true_value": null,
+        "false_value": null,
+        "values": []
+      }
+    },
+    {
+      "env_name": "MINECRAFT_EULA",
+      "name": "Accept the Minecraft EULA",
+      "description": "Set to true to accept https://aka.ms/MinecraftEULA; the server does not start without it.",
+      "default": "false",
+      "user_access": "write",
+      "rules": {
+        "type": "boolean",
+        "required": true,
+        "min_length": null,
+        "max_length": null,
+        "patterns": [],
+        "minimum": null,
+        "maximum": null,
+        "true_value": "true",
+        "false_value": "false",
+        "values": []
+      }
+    }
+  ],
+  "file_denylist": [],
+  "runtime": "jvm"
+}

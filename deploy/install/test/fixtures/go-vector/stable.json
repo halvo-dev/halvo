@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "channel": "stable",
+  "latest": "1.2.3",
+  "releases": [
+    {
+      "version": "1.2.3",
+      "manifest_sha256": "883d4474fffdf921b7ce6fd931351ac2b33c9923fb07c80b46d5f885885d751a"
+    }
+  ],
+  "issued_at": "2026-11-20T00:00:00Z",
+  "expires_at": "2026-12-20T00:00:00Z"
+}

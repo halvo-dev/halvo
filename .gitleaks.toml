@@ -1,0 +1,78 @@
+# gitleaks configuration for the public repository (TASK-0324 AC-05).
+#
+# The default rules apply unchanged. Each allowlist below covers exactly one
+# reviewed class of false positives (2026-12-01, gitleaks 8.30.1, public
+# export of integration/m5): it names the rule it applies to, the files, and
+# the exact value shape (condition AND), so any other finding in the same
+# file or on the same line still fails. None of the values is a credential of
+# any real system. scripts/split/gitleaks-selftest.sh proves both halves:
+# the known values pass, a planted real-looking secret in each of these files
+# (and on a checksum line) is found.
+title = "Halvo"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Go module checksums (h1: SHA-256, base64) in go.sum files and in the shipped third-party NOTICE texts that list modules with their checksums."
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(^|/)(go|toolchain)\.sum$''', '''(^|/)internal/shared/binaries/notices/[a-z0-9.-]+\.txt$''']
+regexTarget = "match"
+regexes = ['''^\S+ v\S+ h1:[A-Za-z0-9+/]{43}=\s*$''']
+
+[[allowlists]]
+description = "SHA-256 baseline hashes of contract files that the generator tests pin (tools/gen/testdata/specNNNN-baseline-hashes.json)."
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(^|/)tools/gen/testdata/spec[0-9]{4}-baseline-hashes\.json$''']
+regexes = ['''^[0-9a-f]{64}$''']
+
+[[allowlists]]
+description = "The PEM-shaped stand-in for the SSH key form's private-key refusal test; its body is base64 of 'not-a-real-key...' (gitleaks also reports the decoded form)."
+targetRules = ["private-key"]
+condition = "AND"
+paths = ['''(^|/)web/app/src/features/account/ssh-keys\.test\.tsx$''']
+regexes = ['''^-----BEGIN OPENSSH PRIVATE KEY-----",\n  "(bm90LWEtcmVhbC1rZXktanVzdC1hLXRlc3QtZml4dHVyZS1ub3QtYS1yZWFsLWtleQ==|not-a-real-key-just-a-test-fixture-not-a-real-key)",\n  "(bm90LWEtcmVhbC1rZXk=|not-a-real-key)",\n  "-----END OPENSSH PRIVATE KEY-----$''']
+
+[[allowlists]]
+description = "The same stand-in key's first body line, which generic-api-key also matches as a key assignment."
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(^|/)web/app/src/features/account/ssh-keys\.test\.tsx$''']
+regexes = ['''^bm90LWEtcmVhbC1rZXktanVzdC1hLXRlc3QtZml4dHVyZS1ub3QtYS1yZWFsLWtleQ==$''']
+
+[[allowlists]]
+description = "The synthetic JWT (header.{sub:1234567890}.'signature-value') that the log redaction test feeds in."
+targetRules = ["jwt"]
+condition = "AND"
+paths = ['''(^|/)internal/shared/logredact/logredact_test\.go$''']
+regexes = ['''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.c2lnbmF0dXJlLXZhbHVl$''']
+
+[[allowlists]]
+description = "Synthetic tokens and passwords that tests plant to prove redaction, revocation or form handling; each value is listed exactly, only in the files that use it."
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+  '''(^|/)deploy/install/test/(dpkg|firewall|node)\.bats$''',
+  '''(^|/)internal/daemon/api/console_activity_test\.go$''',
+  '''(^|/)test/e2e/harness/(scheddb|smtpsink)\.test\.ts$''',
+  '''(^|/)tools/release/repro_test\.go$''',
+  '''(^|/)web/app/e2e/schedules-databases\.mock\.spec\.ts$''',
+  '''(^|/)web/app/src/features/account/email-confirm\.test\.tsx$''',
+  '''(^|/)web/app/src/features/auth/(account-setup|password-reset)\.test\.tsx$''',
+  '''(^|/)web/app/src/features/databases/server-databases-page\.test\.tsx$''',
+  '''(^|/)web/app/src/features/webhooks/webhooks\.test\.tsx$''',
+]
+regexes = [
+  '''^hnt_0123456789abcdefghijklmnop$''',
+  '''^Tr0ub4dor-planted-7f3e$''',
+  '''^Abc123Def456$''',
+  '''^(3D)?abcDEF_-0123456789abcdefghijklmno(pqrstu|=)$''',
+  '''^CGO_ENABLED=1$''',
+  '''^sq3h7k2mf_luckperms$''',
+  '''^Zm9vYmFyLWVtYWlsLWNoYW5nZS10b2tlbi0wMTIzNDU2Nzg5$''',
+  '''^q3Lr8VwX0bN6mZc1Hk5Tj9Fd2Gs7Ya4Pe0Ru6Io8Uy1$''',
+  '''^Zt9cQe0f3lO4vJm2Wb8y6KxN1aR5sD7hP0uG3iE2nLk$''',
+  '''^c2VjcmV0LW9ubHktc2hvd24tb25jZS0wMTIzNDU2Nzg5YWI$''',
+]

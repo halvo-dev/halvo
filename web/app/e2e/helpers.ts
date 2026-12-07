@@ -1,0 +1,113 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+
+/** Must match MOCK_PASSWORD in src/mocks/panel.ts (a fixture, not a credential). */
+export const MOCK_PASSWORD = "correct horse battery staple";
+
+/**
+ * TASK-0333: a read that fails with a 5xx shows its error state only after the
+ * query client's two retries (src/lib/query-client.ts: 1 s and 2 s backoff,
+ * three round trips) on top of the app's cold start. On the release-gates
+ * runner with four busy workers the cold start alone took up to 7 s, so the
+ * 10 s expect budget left too little for that fixed wait. Only waits for such
+ * a retried error state use it.
+ */
+export const RETRIED_ERROR_TIMEOUT = 20_000;
+
+export interface CspViolation {
+  directive: string;
+  blocked: string;
+  sample: string;
+}
+
+/** Records every CSP violation of the page (the preview sends the panel-like CSP). */
+export async function recordCspViolations(page: Page): Promise<() => Promise<CspViolation[]>> {
+  await page.addInitScript(() => {
+    const store: { directive: string; blocked: string; sample: string }[] = [];
+    Object.defineProperty(window, "__cspViolations", { value: store });
+    document.addEventListener("securitypolicyviolation", (event) => {
+      store.push({
+        directive: event.effectiveDirective,
+        blocked: event.blockedURI,
+        sample: event.sample,
+      });
+    });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { __cspViolations: CspViolation[] }).__cspViolations);
+}
+
+/** Signs in through the login form with the keyboard only. */
+export async function signInWithKeyboard(page: Page, identifier = "admin"): Promise<void> {
+  await page.getByLabel("Username or email address").focus();
+  await page.keyboard.type(identifier);
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Password")).toBeFocused();
+  await page.keyboard.type(MOCK_PASSWORD);
+  await page.keyboard.press("Enter");
+}
+
+/** Activates a control with the keyboard (focus + Enter), never with the mouse. */
+export async function pressButton(page: Page, name: string | RegExp): Promise<void> {
+  const button = page.getByRole("button", { name, exact: typeof name === "string" });
+  await expect(button).toBeEnabled();
+  await button.focus();
+  await page.keyboard.press("Enter");
+}
+
+/**
+ * TASK-0253: opens the main-navigation group `name` by keyboard (its entries
+ * start folded away), unless it is open already.
+ */
+export async function openNavGroup(page: Page, name: string | RegExp): Promise<void> {
+  const group = page
+    .getByRole("navigation", { name: /^(Main|Hauptnavigation)$/ })
+    .locator("visible=true")
+    .first()
+    .getByRole("button", { name, exact: typeof name === "string" });
+  if ((await group.getAttribute("aria-expanded")) === "true") return;
+  await group.focus();
+  await page.keyboard.press("Enter");
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+}
+
+/**
+ * Opens every closed group of the main navigation `nav` (to read all of its
+ * entries); a navigation without groups (the top bar, a non-admin) is left alone.
+ */
+export async function openAllNavGroups(nav: Locator): Promise<void> {
+  const closed = nav.locator('button[data-nav-group][aria-expanded="false"]');
+  for (let count = await closed.count(); count > 0; count = await closed.count()) {
+    const group = closed.first();
+    const id = await group.getAttribute("data-nav-group");
+    await group.click();
+    await expect(nav.locator(`button[data-nav-group="${id}"]`)).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  }
+}
+
+export async function followLink(page: Page, name: string | RegExp): Promise<void> {
+  const link = page.getByRole("link", { name, exact: typeof name === "string" }).first();
+  await link.focus();
+  await page.keyboard.press("Enter");
+}
+
+/**
+ * The only CSP violations allowed anywhere: xterm.js's runtime <style> elements
+ * (empty, `.xterm-dom-renderer-owner-N …` or `.xterm .xterm-scrollable-element …`),
+ * which the strict CSP blocks by design and terminal.css / terminal-colors.css
+ * replace. No style attribute, script or connect violation is allowed.
+ */
+export function unexpectedCspViolations(violations: CspViolation[]): CspViolation[] {
+  return violations.filter(
+    (violation) =>
+      !(
+        violation.directive === "style-src-elem" &&
+        violation.blocked === "inline" &&
+        (violation.sample === "" ||
+          violation.sample.startsWith(".xterm-dom-renderer-owner-") ||
+          violation.sample.startsWith(".xterm .xterm-scrollable-element"))
+      ),
+  );
+}

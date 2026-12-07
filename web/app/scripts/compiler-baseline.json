@@ -1,0 +1,334 @@
+{
+  "src/components/charts/live-chart.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/components/node-trust-hint.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/components/ui/button.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/components/ui/card.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/components/ui/dropdown-menu.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 3
+  },
+  "src/features/account/account-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/account/account-ui.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 2,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/account/api-keys-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/account/delete-account-section.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1,
+    "(BuildHIR::lowerStatement) Handle TryStatement without a catch clause": 1
+  },
+  "src/features/account/email-confirm-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/account/export-account-section.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/account/factors-section.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/account/passkeys-section.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/account/profile-section.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 2
+  },
+  "src/features/account/sessions-section.tsx": {
+    "Support functions with unreachable code that may contain hoisted declarations": 1
+  },
+  "src/features/account/ssh-keys-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 2
+  },
+  "src/features/account/timezone-combobox.tsx": {
+    "Existing memoization could not be preserved": 1
+  },
+  "src/features/activity/activity-event-list.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/activity/activity-feed.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/admin-health/health-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/admin-roles/role-editor.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/admin-servers/allocations-editor.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/admin-servers/details-form.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/admin-servers/lifecycle-section.tsx": {
+    "Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement": 3
+  },
+  "src/features/admin-servers/runtime-policy.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 2
+  },
+  "src/features/admin-settings/branding-section.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/admin-settings/mail-status.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/admin-settings/settings-form.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/admin-users/role-checklist.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/admin-users/user-list-pages.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/admin-users/user-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 3
+  },
+  "src/features/allocations/auto-allocation-form.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/auth/auth-outcome.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/auth/captcha/captcha.tsx": {
+    "Cannot access refs during render": 1
+  },
+  "src/features/auth/email-link-request.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/auth/factor-ui.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 3,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 2
+  },
+  "src/features/auth/first-factor-setup-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/auth/login-form.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/auth/mfa-page.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/auth/set-password-form.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/auth/sudo.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1,
+    "Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement": 1
+  },
+  "src/features/backups/admin-server-backups.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/backups/backup-notifications.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/backups/backup-targets-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/backups/move-repository.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/backups/node-backups.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 2
+  },
+  "src/features/backups/server-backups-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 3
+  },
+  "src/features/console/use-console.ts": {
+    "Cannot access refs during render": 1
+  },
+  "src/features/databases/admin-server-databases.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/databases/database-hosts-page.tsx": {
+    "(BuildHIR::lowerExpression) Handle ??= operators in AssignmentExpression": 1,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/databases/database-list.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1,
+    "(BuildHIR::lowerExpression) Handle ??= operators in AssignmentExpression": 1,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1,
+    "Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement": 1
+  },
+  "src/features/databases/orphaned-databases-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/egg-features/feature-dialogs.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 3,
+    "(BuildHIR::lowerStatement) Handle TryStatement without a catch clause": 1,
+    "Cannot access refs during render": 1
+  },
+  "src/features/egg-index/egg-index.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 2
+  },
+  "src/features/eggs/admin-server-page.tsx": {
+    "Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement": 1
+  },
+  "src/features/eggs/egg-editor.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement without a catch clause": 1
+  },
+  "src/features/eggs/egg-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/eggs/egg-preview.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/eggs/form-fields.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 2
+  },
+  "src/features/eggs/import-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1,
+    "Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement": 1
+  },
+  "src/features/eggs/list-field.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/files/code-editor.tsx": {
+    "Cannot access refs during render": 1
+  },
+  "src/features/files/editor-page.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/files/file-dialogs.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/files/file-remainder.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/files/use-files-api.ts": {
+    "Expected all references to a variable to be consistently local or context references": 1
+  },
+  "src/features/files/use-operations.ts": {
+    "Cannot access refs during render": 1
+  },
+  "src/features/files/use-uploads.ts": {
+    "Cannot access refs during render": 1
+  },
+  "src/features/identity-providers/idp-form.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/mounts/mount-editor.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/mounts/server-mounts.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 2
+  },
+  "src/features/network/network-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 2
+  },
+  "src/features/nodes/create-node-form.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/nodes/enrollment-panel.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/nodes/macvlan-pool-form.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/nodes/node-maintenance.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/nodes/node-remainder.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/nodes/node-settings-form.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/nodes/nodes-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/nodes/repoint-node.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/notifications/admin-banners-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/notifications/banner-list.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/notifications/notification-center.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/resources/resource-edit-dialog.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/resources/resource-fields.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/resources/resource-ui.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/schedules/schedule-dialog.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1,
+    "(BuildHIR::lowerExpression) Handle ??= operators in AssignmentExpression": 1,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/schedules/schedules-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/servers/create-server-page.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 3,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/servers/velocity-network.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/settings/settings-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 2
+  },
+  "src/features/setup/setup-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 2,
+    "(BuildHIR::lowerStatement) Handle TryStatement without a catch clause": 1
+  },
+  "src/features/setup/setup-steps.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 2
+  },
+  "src/features/startup/startup-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/startup/variable-input.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/subusers/permission-matrix.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
+  },
+  "src/features/subusers/subusers-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 2
+  },
+  "src/features/transfers/transfer-dialog.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/transfers/transfer-pages.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/updates/updates-page.tsx": {
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/webhooks/delivery-log.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/webhooks/webhook-form.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  },
+  "src/features/webhooks/webhook-pages.tsx": {
+    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1,
+    "(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause": 1
+  }
+}

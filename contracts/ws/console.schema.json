@@ -1,0 +1,234 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:halvo:ws:console:v1",
+  "title": "ConsoleMessage",
+  "description": "WebSocket console messages (SPEC-0001). Endpoint: GET <node public_url>/api/servers/{server_id}/console with a WebSocket upgrade; the daemon answers HTTP 403 when Origin is not the panel origin from enrollment. The first message is auth within 5 s. Its token is a data-path token whose scope is exactly console, whose srv equals the path's server_id and whose aud is the node ID; any failed check closes with 4401 before any output. A command needs console.command in the token's perms; without it the daemon sends error forbidden and keeps the connection. JSON text frames discriminated by type; unknown types and fields are rejected. Variant titles start with Client (client to daemon) or Server (daemon to client). Halvo enforces minLength and maxLength as UTF-8 byte counts, which is stricter than the JSON Schema code-point count. SPEC-0014 D60: install_state and install_output are sent only on the install stream (scope install.read, contracts/ws/README.md).",
+  "oneOf": [
+    {
+      "title": "ClientAuth",
+      "description": "First message within 5 s; sent again before expiry to refresh the token. The token needs scope console and srv equal to the path's server_id.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "token"],
+      "properties": {
+        "type": { "const": "auth" },
+        "token": {
+          "description": "Data-path token; every other check belongs to the token verifier (token_invalid).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      }
+    },
+    {
+      "title": "ClientCommand",
+      "description": "A console line written to stdin; needs console.command in the token's perms, otherwise error forbidden (the connection stays open).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "line"],
+      "properties": {
+        "type": { "const": "command" },
+        "line": {
+          "description": "No U+0000 to U+001F and no U+007F.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^[^\\x00-\\x1F\\x7F]+$"
+        }
+      }
+    },
+    {
+      "title": "ServerAuthOK",
+      "description": "Sent after every successful auth.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "expires_at", "perms"],
+      "properties": {
+        "type": { "const": "auth_ok" },
+        "expires_at": {
+          "description": "Token expiry, RFC 3339 in UTC.",
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 30,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+        },
+        "perms": {
+          "description": "The console permissions of the token, possibly none.",
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1,
+          "items": { "type": "string", "enum": ["console.command"] }
+        }
+      }
+    },
+    {
+      "title": "ServerStatus",
+      "description": "Sent on connect and on every state change.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "state"],
+      "properties": {
+        "type": { "const": "status" },
+        "state": { "type": "string", "enum": ["offline", "starting", "running", "stopping"] }
+      }
+    },
+    {
+      "title": "ServerOutput",
+      "description": "Console output: the backlog first, then live lines.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "lines"],
+      "properties": {
+        "type": { "const": "output" },
+        "lines": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "type": "string", "minLength": 0, "maxLength": 65536 }
+        }
+      }
+    },
+    {
+      "title": "ServerNotice",
+      "description": "At most one per second per code.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "code", "count"],
+      "properties": {
+        "type": { "const": "notice" },
+        "code": { "type": "string", "enum": ["output_dropped", "output_throttled"] },
+        "count": {
+          "description": "Number of lines dropped or throttled since the previous notice.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    {
+      "title": "ServerFeatureDetected",
+      "description": "SPEC-0013 D10-D12 (TASK-0122): a console line matched a fixed pattern of contracts/egg/features.yaml for an egg feature id the server enables (ServerSpec.features). Sent at most once per feature per server start to every connected console client, whatever its perms; it carries no line text and triggers nothing by itself: every dialog action is an ordinary API call with the viewer's own permissions and an explicit click (T-E01).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "feature"],
+      "properties": {
+        "type": { "const": "feature_detected" },
+        "feature": {
+          "description": "An EggFeature id of contracts/openapi/panel.yaml.",
+          "type": "string",
+          "enum": ["eula", "java_version", "gsl_token", "pid_limit", "steam_disk_space"]
+        }
+      }
+    },
+    {
+      "title": "ServerStats",
+      "description": "SPEC-0014 D22, D57 (TASK-0132): the server's resource sample from the SPEC-0004 D15 sampler, sent every 10 s while a client is attached (the same sample as the NodeLink ResourceReport, not a new event source) to every console client. The browser keeps a ring buffer over the user's graph_period_minutes; there is no history.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "sampled_at", "cpu_usage_permille", "memory_current_bytes", "memory_max_bytes", "network_rx_bytes", "network_tx_bytes", "disk_used_bytes", "disk_state"],
+      "properties": {
+        "type": { "const": "stats" },
+        "sampled_at": {
+          "description": "Sample time, RFC 3339 in UTC.",
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 30,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+        },
+        "cpu_usage_permille": { "description": "1000 = one core.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "memory_current_bytes": { "description": "Container memory in use.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "memory_max_bytes": { "description": "The memory limit in force; 0 without a running container.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "network_rx_bytes": { "description": "Cumulative received bytes of the container's network namespace since its start.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "network_tx_bytes": { "description": "Cumulative sent bytes of the container's network namespace since its start.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "disk_used_bytes": { "description": "The last disk measurement; 0 while disk_state is unknown.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "disk_state": { "type": "string", "enum": ["ok", "warning", "exceeded", "unknown"] }
+      }
+    },
+    {
+      "title": "ServerConsoleState",
+      "description": "SPEC-0014 D2 (TASK-0132): sent on connect and on every change of the console attach state. detached: the attach stream was lost while Docker reports the container running and the reattach backoff (1 s, 2 s, 4 s, at most 3 times per 5 minutes) is exhausted; the server state still follows Docker events, and output stops until a reattach.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "state"],
+      "properties": {
+        "type": { "const": "console_state" },
+        "state": { "type": "string", "enum": ["attached", "detached"] }
+      }
+    },
+    {
+      "title": "ServerPullProgress",
+      "description": "SPEC-0014 D13 (TASK-0133): progress of a pull from a URL (createPull), at most 1 per second per pull and once at its end, to every console client. It carries no URL.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "operation_id", "state", "received_bytes", "total_bytes", "error_type"],
+      "properties": {
+        "type": { "const": "pull_progress" },
+        "operation_id": {
+          "description": "The pull's file operation ID.",
+          "type": "string",
+          "minLength": 30,
+          "maxLength": 30,
+          "pattern": "^fop_[0-9a-z]{26}$"
+        },
+        "state": { "type": "string", "enum": ["queued", "running", "cleaning", "succeeded", "failed", "canceled"] },
+        "received_bytes": { "description": "Bytes written to the temporary file so far.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "total_bytes": {
+          "description": "The announced Content-Length, or -1 while unknown (the WebSocket subset has no null; FileOperationProgress.total_bytes uses null for the same value).",
+          "type": "integer",
+          "minimum": -1,
+          "maximum": 9007199254740991
+        },
+        "error_type": {
+          "description": "A code from contracts/errors.yaml for failed and canceled pulls, else empty.",
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "pattern": "^([a-z][a-z0-9_]{0,63})?$"
+        }
+      }
+    },
+    {
+      "title": "ServerInstallState",
+      "description": "SPEC-0014 D19, D60 (TASK-0133), install stream only: sent on connect and on every change of the install's state (none: no install log exists for the server).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "state"],
+      "properties": {
+        "type": { "const": "install_state" },
+        "state": { "type": "string", "enum": ["none", "running", "succeeded", "failed"] }
+      }
+    },
+    {
+      "title": "ServerInstallOutput",
+      "description": "SPEC-0014 D19, D60 (TASK-0133), install stream only: the full install output with hidden variable values redacted (SPEC-0002 D41), the backlog of the running or last install first, then live lines.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "lines"],
+      "properties": {
+        "type": { "const": "install_output" },
+        "lines": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "type": "string", "minLength": 0, "maxLength": 65536 }
+        }
+      }
+    },
+    {
+      "title": "ServerError",
+      "description": "An error; fatal codes are followed by a close (4400 malformed or unknown message, 4401 authentication failed, token expired or session revoked (session_revoked, SPEC-0003 S-03), 4403 permission missing for a fatal action, 4408 no auth within 5 s, 4429 rate limit, 1009 message too large, 4410 server no longer on this node).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "code", "message"],
+      "properties": {
+        "type": { "const": "error" },
+        "code": {
+          "description": "A code from contracts/errors.yaml.",
+          "type": "string",
+          "enum": ["bad_request", "forbidden", "internal", "message_too_large", "not_found", "rate_limited", "server_not_running", "session_revoked", "token_expired", "token_invalid", "validation_failed"]
+        },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1024 }
+      }
+    }
+  ]
+}

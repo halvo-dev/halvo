@@ -1,0 +1,18 @@
+entries:
+  - ac: SPEC-0101 AC-12
+    reason: The manual part compares the generated catalog by eye.
+    steps:
+      - Run the generator.
+      - Compare the catalog with the table.
+    evidence: docs/release/evidence/manual/ac-12.md
+  - ac: SPEC-0101 AC-21
+    reason: Needs a person at a real keyboard.
+    steps:
+      - Open the panel.
+    evidence: https://example.invalid/runs/21
+  - ac: SPEC-0101 AC-22
+    reason: A document, reviewed by reading.
+    steps:
+      - Read docs/guide.md.
+    evidence: docs/guide.md
+    document: docs/guide.md

@@ -1,0 +1,92 @@
+# Release gates (SPEC-0015 D27; included flat by Taskfile.yml). TASK-0139
+# moved `vuln` here; TASK-0195 adds the isolated codegen tool graph.
+version: "3"
+
+tasks:
+  vuln:
+    desc: Enforce the release vulnerability policy (Go and codegen callgraphs, production npm)
+    cmds:
+      - go run ./tools/licaudit vuln
+      # `tool` selects every Go tool directive, including oapi-codegen; ./...
+      # alone omits these entry points. Pin the isolated graph and fail closed
+      # on scanner errors or reachable findings, as in the main module gate.
+      - >-
+        env GOENV=off GOWORK=off GOOS= GOARCH= CGO_ENABLED=0 GOMAXPROCS=2
+        GOFLAGS="-p=2 -mod=readonly -modfile=tools/gen/toolchain.mod"
+        go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
+        -db https://vuln.go.dev -scan symbol -show verbose tool
+
+  license:audit:
+    desc: Audit bot closure, Go modules, production npm and pinned backup binaries
+    cmds:
+      - task: audit:bots
+      - go run ./tools/licaudit audit
+
+  release:sbom:
+    desc: Produce a checked unsigned SPDX 2.3 inventory with pinned Syft 1.57.1
+    cmds:
+      - go run ./tools/licaudit sbom
+      - sh tools/licaudit/syft.sh
+
+  release:repro:
+    desc: Compare fresh release binary builds and write SPEC-0015 D24 evidence (local heavy lock required)
+    cmds:
+      - go run ./tools/licaudit repro
+
+  a11y:
+    desc: WCAG 2.2 AA Axe, dialogs, keyboard and 320 CSS px release gate
+    cmds:
+      - pnpm --dir test/e2e exec playwright test --config a11y/playwright.config.ts
+
+  i18n:check:
+    desc: Check catalogs, contract generators, mail placeholders and formal German address
+    cmds:
+      - pnpm --dir web/app i18n:check
+      - go run ./tools/i18ncheck
+
+  release:gates:test:
+    desc: Prove every release gate rejects its seeded violation
+    cmds:
+      - go test -race -p 2 ./tools/licaudit ./tools/i18ncheck
+      - sh tools/licaudit/fixtures.sh
+      - pnpm --dir test/e2e exec playwright test --config a11y/fixtures.config.ts
+
+  # ADR-0041 (TASK-0326): the publish gate against what clients download.
+  release:verify:published:
+    desc: 'Download a published release through the download host into a fresh DIR and run the release:verify gate on it, e.g. task release:verify:published RELEASE_VERSION=1.2.0 [FROM=https://get.halvo.dev|github:halvo-dev/halvo] [DIR=dist/published]'
+    requires:
+      vars: [RELEASE_VERSION]
+    vars:
+      FROM: '{{.FROM | default "https://get.halvo.dev"}}'
+      DIR: '{{.DIR | default "dist/published"}}'
+    cmds:
+      - cd tools/release && go run . verify -from "{{.FROM}}" -src ../.. -dir "{{if isAbs .DIR}}{{.DIR}}{{else}}../../{{.DIR}}{{end}}" -version "{{.RELEASE_VERSION}}"
+
+  # SPEC-0012 D6 step 2, D32 (TASK-0337): rebuild and sign are two commands
+  # in two contexts. release:rebuild runs the tag's build code (pnpm, Vite,
+  # go build) and must never run as the signing user; release:sign runs no
+  # build code, only the tools/release binary BIN built beforehand from the
+  # reviewed main checkout (docs/release.md, "2. Rebuild" and "3. Sign").
+  # RELEASE_VERSION, not VERSION: Taskfile.yml's global VERSION (git
+  # describe) shadows a VERSION given on the command line in included
+  # taskfiles (as in release-check.yml).
+  release:rebuild:
+    desc: 'Jonas, NOT as the signing user (container, VM or another macOS user; runs the tag''s build code): download the draft, rebuild the whole release from the tag, compare it, check the key IDs and write the rebuild report, e.g. task release:rebuild RELEASE_VERSION=1.2.0 REPO=owner/halvo PUBKEYS=/path/halvo.pub [REPORT=/path/report.json] [WORK=DIR]'
+    requires:
+      vars: [RELEASE_VERSION, REPO, PUBKEYS]
+    cmds:
+      - >-
+        cd tools/release && go run . rebuild -version "{{.RELEASE_VERSION}}" -repo "{{.REPO}}" -pubkeys "{{.PUBKEYS}}" -repo-dir ../..
+        {{if .REPORT}}-report "{{if isAbs .REPORT}}{{.REPORT}}{{else}}../../{{.REPORT}}{{end}}"{{end}}
+        {{if .WORK}}-work "{{if isAbs .WORK}}{{.WORK}}{{else}}../../{{.WORK}}{{end}}"{{end}}
+
+  release:sign:
+    desc: 'Jonas only (ADR-0024), as the dedicated signing user: runs no build code; re-checks the draft, its cosign identities and the rebuild REPORT, then signs with the pinned, root-owned minisign, e.g. task release:sign BIN=$HOME/bin/halvo-release RELEASE_VERSION=1.2.0 REPO=owner/halvo PUBKEYS=/Volumes/halvo-key/halvo.pub SECKEY=/Volumes/halvo-key/halvo.key REPORT=/path/report.json'
+    requires:
+      vars: [BIN, RELEASE_VERSION, REPO, PUBKEYS, SECKEY, REPORT]
+    interactive: true
+    cmds:
+      - >-
+        cd tools/release && "{{if isAbs .BIN}}{{.BIN}}{{else}}../../{{.BIN}}{{end}}" sign
+        -version "{{.RELEASE_VERSION}}" -repo "{{.REPO}}" -pubkeys "{{.PUBKEYS}}" -seckey "{{.SECKEY}}"
+        -report "{{if isAbs .REPORT}}{{.REPORT}}{{else}}../../{{.REPORT}}{{end}}" -repo-dir ../..

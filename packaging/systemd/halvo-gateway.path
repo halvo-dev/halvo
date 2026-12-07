@@ -1,0 +1,17 @@
+# Starts the root gateway helper when the panel or a gateway proxy queues a
+# request (SPEC-0012 D55, like halvo-update.path, D34). The panel (user
+# halvo) writes a complete request in /var/lib/halvo/gateway-spool/tmp/ and
+# renames it into /var/lib/halvo/gateway-spool/requests/; the helper removes
+# (or quarantines) every entry it reads, so the directory is empty between
+# runs. The helper paces itself under load (review R3), so there is no
+# trigger limit that would stop watching for good.
+[Unit]
+Description=Halvo backup gateway request
+
+[Path]
+DirectoryNotEmpty=/var/lib/halvo/gateway-spool/requests
+TriggerLimitIntervalSec=0
+Unit=halvo-gateway.service
+
+[Install]
+WantedBy=multi-user.target

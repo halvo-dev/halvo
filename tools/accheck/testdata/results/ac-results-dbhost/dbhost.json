@@ -1,0 +1,2 @@
+{"Action":"run","Package":"example.com/fixture/internal/a","Test":"TestDBHost"}
+{"Action":"pass","Package":"example.com/fixture/internal/a","Test":"TestDBHost"}

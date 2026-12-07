@@ -1,0 +1,562 @@
+// The identity provider form (SPEC-0009 D13, D43, D44, D49, D78, D89; AC-15).
+// Fields follow the kind: OIDC has issuer, discovery URL, scopes, algorithms,
+// `azp`, private networks and a CA; Discord and GitHub a client; Steam none.
+// The client secret is write-only: empty keeps the stored one. Changes that
+// widen trust need a root admin in sudo mode (the panel decides; the sudo
+// dialog opens on `sudo_required`, `root_session_required` is explained).
+import { Trans, useLingui } from "@lingui/react/macro";
+import { CircleAlertIcon } from "lucide-react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { changeFailureText } from "@/features/account/account-ui";
+import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
+import {
+  ApiError,
+  type IdentityProvider,
+  type IdentityProviderAlg,
+  type IdentityProviderCreate,
+  type IdentityProviderKind,
+  type IdentityProviderUpdate,
+} from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+export const IDP_KINDS: readonly IdentityProviderKind[] = ["oidc", "discord", "github", "steam"];
+export const IDP_ALGS: readonly IdentityProviderAlg[] = ["RS256", "ES256", "EdDSA", "PS256"];
+const DEFAULT_ALGS: readonly IdentityProviderAlg[] = ["RS256", "ES256", "EdDSA"];
+const DEFAULT_SCOPES = "openid email profile";
+const SCOPE_PATTERN = /^[!#-[\]-~]+$/;
+
+type Field =
+  | "name"
+  | "client_id"
+  | "client_secret"
+  | "issuer"
+  | "discovery_url"
+  | "scopes"
+  | "allowed_algs"
+  | "ca_pem";
+
+const FIELDS: readonly Field[] = [
+  "name",
+  "client_id",
+  "client_secret",
+  "issuer",
+  "discovery_url",
+  "scopes",
+  "allowed_algs",
+  "ca_pem",
+];
+
+interface Draft {
+  kind: IdentityProviderKind;
+  name: string;
+  client_id: string;
+  client_secret: string;
+  issuer: string;
+  discovery_url: string;
+  scopes: string;
+  allowed_algs: IdentityProviderAlg[];
+  azp_required: boolean;
+  allow_private_network: boolean;
+  create_users: boolean;
+  link_by_email: boolean;
+  enabled: boolean;
+  ca_pem: string;
+}
+
+function draftOf(provider: IdentityProvider | undefined): Draft {
+  return {
+    kind: provider?.kind ?? "oidc",
+    name: provider?.name ?? "",
+    client_id: provider?.client_id ?? "",
+    client_secret: "",
+    issuer: provider?.issuer ?? "",
+    discovery_url: provider?.discovery_url ?? "",
+    scopes: provider?.scopes.join(" ") ?? DEFAULT_SCOPES,
+    allowed_algs: [...(provider?.allowed_algs ?? DEFAULT_ALGS)],
+    azp_required: provider?.azp_required ?? true,
+    allow_private_network: provider?.allow_private_network ?? false,
+    create_users: provider?.create_users ?? false,
+    link_by_email: provider?.link_by_email ?? false,
+    // A new provider starts switched off: its redirect address exists only after creation.
+    enabled: provider?.enabled ?? false,
+    ca_pem: provider?.ca_pem ?? "",
+  };
+}
+
+export function useKindLabel() {
+  const { t } = useLingui();
+  return (kind: IdentityProviderKind): string => {
+    switch (kind) {
+      case "oidc":
+        return t`OpenID Connect (Google, GitLab, Keycloak, Microsoft, …)`;
+      case "discord":
+        return "Discord";
+      case "github":
+        return "GitHub";
+      case "steam":
+        return "Steam";
+    }
+  };
+}
+
+/** The create body: only the fields of the kind. */
+function createBody(draft: Draft): IdentityProviderCreate {
+  const flags = {
+    create_users: draft.create_users,
+    enabled: draft.enabled,
+    ...(draft.kind !== "steam" ? { link_by_email: draft.link_by_email } : {}),
+  };
+  if (draft.kind === "steam") return { kind: draft.kind, name: draft.name, ...flags };
+  const client = {
+    client_id: draft.client_id,
+    ...(draft.client_secret !== "" ? { client_secret: draft.client_secret } : {}),
+  };
+  if (draft.kind !== "oidc") return { kind: draft.kind, name: draft.name, ...client, ...flags };
+  return {
+    kind: draft.kind,
+    name: draft.name,
+    ...client,
+    ...flags,
+    issuer: draft.issuer,
+    ...(draft.discovery_url !== "" ? { discovery_url: draft.discovery_url } : {}),
+    scopes: splitScopes(draft.scopes),
+    allowed_algs: draft.allowed_algs,
+    azp_required: draft.azp_required,
+    allow_private_network: draft.allow_private_network,
+    ca_pem: draft.ca_pem === "" ? null : draft.ca_pem,
+  };
+}
+
+/** The update body: only what changed (the panel judges trust widening per field). */
+function updateBody(draft: Draft, provider: IdentityProvider): IdentityProviderUpdate {
+  const body: IdentityProviderUpdate = {};
+  const before = draftOf(provider);
+  if (draft.name !== before.name) body.name = draft.name;
+  if (draft.enabled !== before.enabled) body.enabled = draft.enabled;
+  if (draft.create_users !== before.create_users) body.create_users = draft.create_users;
+  if (draft.kind !== "steam" && draft.link_by_email !== before.link_by_email) {
+    body.link_by_email = draft.link_by_email;
+  }
+  if (draft.kind === "steam") return body;
+  if (draft.client_id !== before.client_id) body.client_id = draft.client_id;
+  if (draft.client_secret !== "") body.client_secret = draft.client_secret;
+  if (draft.kind !== "oidc") return body;
+  if (provider.identity_count === 0) {
+    if (draft.issuer !== before.issuer) body.issuer = draft.issuer;
+    if (draft.discovery_url !== before.discovery_url && draft.discovery_url !== "") {
+      body.discovery_url = draft.discovery_url;
+    }
+  }
+  if (draft.scopes.trim() !== before.scopes.trim()) body.scopes = splitScopes(draft.scopes);
+  if (draft.allowed_algs.toSorted().join() !== before.allowed_algs.toSorted().join()) {
+    body.allowed_algs = draft.allowed_algs;
+  }
+  if (draft.azp_required !== before.azp_required) body.azp_required = draft.azp_required;
+  if (draft.allow_private_network !== before.allow_private_network) {
+    body.allow_private_network = draft.allow_private_network;
+  }
+  if (draft.ca_pem !== before.ca_pem) body.ca_pem = draft.ca_pem === "" ? null : draft.ca_pem;
+  return body;
+}
+
+function splitScopes(value: string): string[] {
+  return value.split(/\s+/).filter((scope) => scope !== "");
+}
+
+export function IdentityProviderForm({
+  provider,
+  readOnly,
+  onCreate,
+  onUpdate,
+  onCancel,
+}: {
+  provider?: IdentityProvider;
+  readOnly: boolean;
+  onCreate?: (body: IdentityProviderCreate) => Promise<void>;
+  onUpdate?: (body: IdentityProviderUpdate) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const { t, i18n } = useLingui();
+  const id = useId();
+  const kindLabel = useKindLabel();
+  const [draft, setDraft] = useState<Draft>(() => draftOf(provider));
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const [pending, setPending] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const editing = provider !== undefined;
+  const issuerLocked = editing && provider.identity_count > 0;
+
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
+    setSaved(false);
+    setDraft((current) => ({ ...current, [key]: value }));
+  };
+
+  function validate(): Partial<Record<Field, string>> {
+    const found: Partial<Record<Field, string>> = {};
+    const name = draft.name.trim();
+    if (name === "" || [...name].length > 64) found.name = t`Enter a name of 1 to 64 characters.`;
+    if (draft.kind !== "steam") {
+      if (draft.client_id.trim() === "")
+        found.client_id = t`Enter the client ID from the provider.`;
+      if (!editing && draft.client_secret === "") {
+        found.client_secret = t`Enter the client secret from the provider.`;
+      }
+    }
+    if (draft.kind === "oidc") {
+      if (!issuerLocked && !draft.issuer.startsWith("https://")) {
+        found.issuer = t`Enter the issuer as an https:// address.`;
+      }
+      if (draft.discovery_url !== "" && !draft.discovery_url.startsWith("https://")) {
+        found.discovery_url = t`Enter an https:// address or leave it empty.`;
+      }
+      const scopes = splitScopes(draft.scopes);
+      if (scopes.length > 16 || scopes.some((scope) => !SCOPE_PATTERN.test(scope))) {
+        found.scopes = t`Enter up to 16 scopes separated by spaces.`;
+      }
+      if (draft.allowed_algs.length === 0) found.allowed_algs = t`Choose at least one algorithm.`;
+    }
+    return found;
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || readOnly) return;
+    const found = validate();
+    setErrors(found);
+    setFailure(undefined);
+    setSaved(false);
+    const first = FIELDS.find((field) => found[field] !== undefined);
+    if (first !== undefined) {
+      document.getElementById(`${id}-${first}`)?.focus();
+      return;
+    }
+    const trimmed = { ...draft, name: draft.name.trim(), client_id: draft.client_id.trim() };
+    setPending(true);
+    try {
+      if (provider === undefined) await onCreate?.(createBody(trimmed));
+      else {
+        await onUpdate?.(updateBody(trimmed, provider));
+        setDraft((current) => ({ ...current, client_secret: "" }));
+        setSaved(true);
+      }
+    } catch (error) {
+      const fieldErrors: Partial<Record<Field, string>> = {};
+      if (error instanceof ApiError && error.code === "validation_failed") {
+        for (const fieldError of error.fieldErrors) {
+          const field = FIELDS.find((name) => fieldError.pointer.startsWith(`/${name}`));
+          if (field !== undefined) fieldErrors[field] = t`The panel did not accept this value.`;
+        }
+      }
+      if (Object.keys(fieldErrors).length > 0) {
+        setErrors(fieldErrors);
+        const field = FIELDS.find((name) => fieldErrors[name] !== undefined);
+        if (field !== undefined) document.getElementById(`${id}-${field}`)?.focus();
+      } else {
+        setFailure(changeFailureText(i18n, error));
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const describedBy = (field: Field, hint: boolean) =>
+    [hint ? `${id}-${field}-hint` : "", errors[field] !== undefined ? `${id}-${field}-error` : ""]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
+  function textField(
+    field: Exclude<Field, "allowed_algs" | "ca_pem">,
+    label: string,
+    value: string,
+    hint?: ReactNode,
+    extra: { type?: string; disabled?: boolean; autoComplete?: string } = {},
+  ) {
+    return (
+      <div className="flex min-w-0 flex-col gap-2">
+        <Label htmlFor={`${id}-${field}`}>{label}</Label>
+        <Input
+          id={`${id}-${field}`}
+          name={field}
+          type={extra.type ?? "text"}
+          value={value}
+          readOnly={readOnly}
+          disabled={extra.disabled}
+          autoComplete={extra.autoComplete ?? "off"}
+          spellCheck={false}
+          className="h-10"
+          onChange={(event) => set(field, event.currentTarget.value)}
+          aria-invalid={errors[field] !== undefined}
+          aria-describedby={describedBy(field, hint !== undefined)}
+        />
+        {hint !== undefined && (
+          <p id={`${id}-${field}-hint`} className="text-sm break-words text-muted-foreground">
+            {hint}
+          </p>
+        )}
+        {errors[field] !== undefined && (
+          <p id={`${id}-${field}-error`} className="text-sm break-words text-destructive">
+            {errors[field]}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  function flag(
+    key: "create_users" | "link_by_email" | "enabled" | "azp_required" | "allow_private_network",
+    label: string,
+    hint: ReactNode,
+  ) {
+    return (
+      <div className="flex min-w-0 flex-col gap-1">
+        <Label htmlFor={`${id}-${key}`} className="w-fit cursor-pointer leading-snug">
+          <input
+            id={`${id}-${key}`}
+            type="checkbox"
+            className={checkboxClass}
+            checked={draft[key]}
+            disabled={readOnly}
+            onChange={(event) => set(key, event.currentTarget.checked)}
+            aria-describedby={`${id}-${key}-hint`}
+          />
+          {label}
+        </Label>
+        <p id={`${id}-${key}-hint`} className="text-sm break-words text-muted-foreground">
+          {hint}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => void handleSubmit(event)}
+      // TASK-0304 (density rule 3): two columns of fields from 1280 px.
+      className="grid min-w-0 gap-5 xl:grid-cols-2 xl:gap-x-8"
+    >
+      {failure !== undefined && (
+        <Alert variant="destructive" className="xl:col-span-2">
+          <CircleAlertIcon aria-hidden="true" />
+          <AlertDescription className="break-words">{failure}</AlertDescription>
+        </Alert>
+      )}
+      <p role="status" className="text-sm empty:sr-only xl:col-span-2">
+        {saved ? t`The provider was saved.` : ""}
+      </p>
+      <div className="flex min-w-0 flex-col gap-2">
+        <Label htmlFor={`${id}-kind`}>{t`Kind`}</Label>
+        <select
+          id={`${id}-kind`}
+          className={selectClass}
+          value={draft.kind}
+          disabled={editing || readOnly}
+          onChange={(event) => {
+            const kind = IDP_KINDS.find((value) => value === event.currentTarget.value);
+            if (kind !== undefined) set("kind", kind);
+          }}
+          aria-describedby={`${id}-kind-hint`}
+        >
+          {IDP_KINDS.map((kind) => (
+            <option key={kind} value={kind}>
+              {kindLabel(kind)}
+            </option>
+          ))}
+        </select>
+        <p id={`${id}-kind-hint`} className="text-sm break-words text-muted-foreground">
+          {editing ? (
+            <Trans>The kind cannot change. Create a new provider instead.</Trans>
+          ) : (
+            <Trans>
+              OpenID Connect covers most providers; Discord, GitHub and Steam have their own.
+            </Trans>
+          )}
+        </p>
+      </div>
+      {textField(
+        "name",
+        t`Name on the sign-in page`,
+        draft.name,
+        <Trans>Shown as “Sign in with …”.</Trans>,
+      )}
+      {draft.kind !== "steam" && (
+        <>
+          {textField("client_id", t`Client ID`, draft.client_id)}
+          {textField(
+            "client_secret",
+            t`Client secret`,
+            draft.client_secret,
+            editing ? (
+              provider.has_client_secret ? (
+                <Trans>A secret is stored. Leave the field empty to keep it.</Trans>
+              ) : (
+                <Trans>No secret is stored yet.</Trans>
+              )
+            ) : undefined,
+            { type: "password", autoComplete: "new-password" },
+          )}
+        </>
+      )}
+      {draft.kind === "oidc" && (
+        <>
+          {textField(
+            "issuer",
+            t`Issuer`,
+            draft.issuer,
+            issuerLocked ? (
+              <Trans>
+                Accounts are linked to this provider, so the issuer and the discovery URL cannot
+                change. Create a new provider for another issuer.
+              </Trans>
+            ) : (
+              <Trans>
+                For example https://accounts.google.com. It must match the tokens exactly.
+              </Trans>
+            ),
+            { disabled: issuerLocked },
+          )}
+          {textField(
+            "discovery_url",
+            t`Discovery URL (optional)`,
+            draft.discovery_url,
+            <Trans>Empty: the issuer followed by /.well-known/openid-configuration.</Trans>,
+            { disabled: issuerLocked },
+          )}
+          {textField(
+            "scopes",
+            t`Scopes`,
+            draft.scopes,
+            <Trans>
+              Separated by spaces. openid is always needed; email allows linking by email.
+            </Trans>,
+          )}
+          <fieldset
+            id={`${id}-allowed_algs`}
+            tabIndex={-1}
+            className="flex min-w-0 flex-col gap-1 xl:col-span-2"
+            aria-describedby={describedBy("allowed_algs", false)}
+          >
+            <legend className="mb-1 text-sm font-medium">{t`Allowed signature algorithms`}</legend>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {IDP_ALGS.map((alg) => (
+                <Label
+                  key={alg}
+                  htmlFor={`${id}-alg-${alg}`}
+                  className="w-fit cursor-pointer leading-snug font-normal"
+                >
+                  <input
+                    id={`${id}-alg-${alg}`}
+                    type="checkbox"
+                    className={checkboxClass}
+                    checked={draft.allowed_algs.includes(alg)}
+                    disabled={readOnly}
+                    onChange={(event) =>
+                      set(
+                        "allowed_algs",
+                        event.currentTarget.checked
+                          ? [...draft.allowed_algs, alg]
+                          : draft.allowed_algs.filter((value) => value !== alg),
+                      )
+                    }
+                  />
+                  <span translate="no">{alg}</span>
+                </Label>
+              ))}
+            </div>
+            {errors.allowed_algs !== undefined && (
+              <p id={`${id}-allowed_algs-error`} className="text-sm text-destructive">
+                {errors.allowed_algs}
+              </p>
+            )}
+          </fieldset>
+          {flag(
+            "azp_required",
+            t`Require the authorized party (azp) to be this client`,
+            <Trans>Recommended. Turn it off only if the provider does not send azp.</Trans>,
+          )}
+          {flag(
+            "allow_private_network",
+            t`Allow private and loopback addresses`,
+            <Trans>
+              Needed when the provider runs in your own network. Metadata addresses are always
+              refused.
+            </Trans>,
+          )}
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor={`${id}-ca_pem`}>{t`CA certificate (optional)`}</Label>
+            <textarea
+              id={`${id}-ca_pem`}
+              rows={3}
+              spellCheck={false}
+              translate="no"
+              readOnly={readOnly}
+              value={draft.ca_pem}
+              onChange={(event) => set("ca_pem", event.currentTarget.value)}
+              className={cn(textareaClass, "font-mono text-xs")}
+              aria-invalid={errors.ca_pem !== undefined}
+              aria-describedby={describedBy("ca_pem", true)}
+            />
+            <p id={`${id}-ca_pem-hint`} className="text-sm break-words text-muted-foreground">
+              <Trans>
+                PEM, for a provider with its own certificate authority. Empty: the system roots.
+              </Trans>
+            </p>
+            {errors.ca_pem !== undefined && (
+              <p id={`${id}-ca_pem-error`} className="text-sm text-destructive">
+                {errors.ca_pem}
+              </p>
+            )}
+          </div>
+        </>
+      )}
+      {flag(
+        "create_users",
+        t`Create an account for new users`,
+        <Trans>
+          Without it, only users who linked the provider in their account settings can sign in.
+        </Trans>,
+      )}
+      {draft.kind !== "steam" &&
+        flag(
+          "link_by_email",
+          t`Link by confirmed email address`,
+          <Trans>
+            Links to an existing account when both sides confirmed the same address. Never for
+            administrators.
+          </Trans>,
+        )}
+      {flag(
+        "enabled",
+        t`Show on the sign-in page`,
+        editing ? (
+          <Trans>Users can sign in with the provider.</Trans>
+        ) : (
+          <Trans>
+            Leave it off until the redirect address, shown after saving, is registered at the
+            provider.
+          </Trans>
+        ),
+      )}
+      <p className="text-sm break-words text-muted-foreground xl:col-span-2">
+        <Trans>
+          Changes that widen who can sign in need a root administrator who confirms their identity.
+        </Trans>
+      </p>
+      {!readOnly && (
+        <div className="flex flex-wrap gap-2 xl:col-span-2">
+          <Button type="submit" aria-busy={pending} disabled={pending}>
+            {pending ? t`Saving…` : editing ? t`Save changes` : t`Create provider`}
+          </Button>
+          <Button type="button" variant="outline" onClick={onCancel}>
+            {editing ? <Trans>Back to the list</Trans> : <Trans>Cancel</Trans>}
+          </Button>
+        </div>
+      )}
+    </form>
+  );
+}

@@ -1,0 +1,31 @@
+#!/bin/sh
+# postinst of the halvod package (SPEC-0012 D16, D22, D42; TASK-0113).
+# Fresh install: directories, /etc/halvo/halvod.env (only if missing) and the
+# unit enabled but not started; node.sh starts halvod after the enrollment.
+# The daemon's state root is its own /var/lib/halvod (0700 root, D53); the
+# panel's /var/lib/halvo is never touched here.
+# Upgrade: nothing is restarted here; the daemon's updater restarts halvod
+# and judges the new version (D16, D34).
+set -eu
+
+#@COMMON@
+
+case "${1:-}" in
+configure) ;;
+*) exit 0 ;;
+esac
+
+halvo_dir /etc/halvo 0755 root root
+halvo_root_dir /var/lib/halvod 0700
+halvo_once /usr/share/halvod/halvod.env /etc/halvo/halvod.env 0600 root root
+
+# Enable on a fresh install and after a remove (prerm left the marker).
+marker=/var/lib/halvod/.halvod-reenable
+if halvo_systemd; then
+	systemctl daemon-reload
+	if [ -z "${2:-}" ] || [ -e "$marker" ]; then
+		systemctl enable halvod.service >/dev/null
+	fi
+fi
+rm -f -- "$marker"
+exit 0

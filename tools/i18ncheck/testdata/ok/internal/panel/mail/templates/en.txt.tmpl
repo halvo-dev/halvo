@@ -1,0 +1,9 @@
+{{/* en text templates. */}}
+{{define "backup_finished.subject"}}Backup finished: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Hello,
+
+{{if .Succeeded}}{{.BackupName}}{{else}}-{{end}} {{if eq .Purpose "sudo"}}sudo{{end}}
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Test mail{{end}}
+{{define "test.text"}}Hello, {{.PanelHost}}{{end}}

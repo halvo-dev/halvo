@@ -1,0 +1,167 @@
+// SPEC-0009 AC-15 (TASK-0088): admin identity providers.
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { IdentityProvider, Schemas } from "@/lib/api";
+import { json, onDelete, onGet, onPatch, onPost, problem } from "@/mocks/http";
+import { renderApp, signIn } from "@/test/app";
+import { serveSudo } from "@/test/auth";
+import { server } from "@/test/msw";
+
+const ID = "idp_01jd0000000000000000000001";
+
+function idp(overrides: Partial<IdentityProvider> = {}): IdentityProvider {
+  return {
+    id: ID,
+    kind: "oidc",
+    name: "Firmen-Login",
+    client_id: "halvo-panel",
+    has_client_secret: true,
+    issuer: "https://sso.example.com",
+    discovery_url: null,
+    scopes: ["openid", "email"],
+    allowed_algs: ["RS256"],
+    azp_required: true,
+    allow_private_network: false,
+    create_users: false,
+    link_by_email: false,
+    enabled: true,
+    ca_pem: null,
+    redirect_uri: `https://panel.example.com/api/client/auth/oauth/${ID}/callback`,
+    identity_count: 3,
+    created_at: "2026-11-01T12:00:00Z",
+    updated_at: "2026-11-01T12:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("identity providers (D13, D43, D49, D89)", () => {
+  // AC: SPEC-0009 AC-15
+  it("lists providers and keeps a refused deletion in the dialog", async () => {
+    signIn();
+    server.use(
+      onGet("/api/application/identity-providers", () =>
+        json({ data: [idp()], next_cursor: null }),
+      ),
+      onDelete("/api/application/identity-providers/{idp_id}", () =>
+        problem("identity_last_login_method"),
+      ),
+    );
+    const { user } = renderApp("/admin/identity-providers");
+    expect(await screen.findByRole("link", { name: "Firmen-Login" })).toHaveAttribute(
+      "href",
+      `/admin/identity-providers/${ID}`,
+    );
+    expect(screen.getByText(/3 linked accounts/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete provider Firmen-Login" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete provider" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "This is the last way to sign in",
+    );
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("shows the empty state", async () => {
+    signIn();
+    server.use(
+      onGet("/api/application/identity-providers", () => json({ data: [], next_cursor: null })),
+    );
+    renderApp("/admin/identity-providers");
+    expect(await screen.findByText(/No provider is set up/)).toBeInTheDocument();
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("creates a Steam provider without client fields and opens it", async () => {
+    signIn();
+    serveSudo();
+    const bodies: Schemas["IdentityProviderCreate"][] = [];
+    server.use(
+      onGet("/api/application/identity-providers", () => json({ data: [], next_cursor: null })),
+      onPost("/api/application/identity-providers", async ({ request }) => {
+        const body = await request.json();
+        bodies.push(body);
+        return json(idp({ kind: "steam", name: body.name, identity_count: 0 }), 201);
+      }),
+      onGet("/api/application/identity-providers/{idp_id}", () =>
+        json(idp({ kind: "steam", name: "Steam", identity_count: 0 })),
+      ),
+    );
+    const { user, router } = renderApp("/admin/identity-providers/new");
+    await user.selectOptions(await screen.findByLabelText("Kind"), "steam");
+    expect(screen.queryByLabelText("Client ID")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Link by confirmed email address")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Show on the sign-in page")).not.toBeChecked();
+    await user.type(screen.getByLabelText("Name on the sign-in page"), "Steam");
+    await user.click(screen.getByRole("button", { name: "Create provider" }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/admin/identity-providers/${ID}`),
+    );
+    expect(bodies).toEqual([{ kind: "steam", name: "Steam", create_users: false, enabled: false }]);
+    expect(await screen.findByDisplayValue(idp().redirect_uri)).toBeInTheDocument();
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("validates an OIDC provider before sending", async () => {
+    signIn();
+    let calls = 0;
+    server.use(
+      onPost("/api/application/identity-providers", () => {
+        calls += 1;
+        return problem("internal");
+      }),
+    );
+    const { user } = renderApp("/admin/identity-providers/new");
+    await user.click(await screen.findByRole("button", { name: "Create provider" }));
+    expect(screen.getByLabelText("Name on the sign-in page")).toHaveFocus();
+    expect(screen.getByLabelText("Issuer")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Client secret")).toHaveAttribute("aria-invalid", "true");
+    expect(calls).toBe(0);
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("sends only changed fields, keeps the secret and locks the issuer of a linked provider", async () => {
+    signIn();
+    const bodies: Schemas["IdentityProviderUpdate"][] = [];
+    server.use(
+      onGet("/api/application/identity-providers/{idp_id}", () => json(idp())),
+      onGet("/api/application/identity-providers", () =>
+        json({ data: [idp()], next_cursor: null }),
+      ),
+      onPatch("/api/application/identity-providers/{idp_id}", async ({ request }) => {
+        const body = await request.json();
+        bodies.push(body);
+        return json(idp({ name: body.name ?? "Firmen-Login", updated_at: "2026-11-25T12:00:00Z" }));
+      }),
+    );
+    const { user } = renderApp(`/admin/identity-providers/${ID}`);
+    const issuer = await screen.findByLabelText("Issuer");
+    expect(issuer).toBeDisabled();
+    expect(
+      screen.getByText(/A secret is stored. Leave the field empty to keep it./),
+    ).toBeInTheDocument();
+    const name = screen.getByLabelText("Name on the sign-in page");
+    await user.clear(name);
+    await user.type(name, "SSO");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(bodies).toEqual([{ name: "SSO" }]));
+  });
+
+  // AC: SPEC-0009 AC-15
+  it("explains a trust change that needs a root admin", async () => {
+    signIn();
+    server.use(
+      onGet("/api/application/identity-providers/{idp_id}", () => json(idp({ identity_count: 0 }))),
+      onPatch("/api/application/identity-providers/{idp_id}", () =>
+        problem("root_session_required"),
+      ),
+    );
+    const { user } = renderApp(`/admin/identity-providers/${ID}`);
+    await user.click(await screen.findByLabelText("Create an account for new users"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(
+      await screen.findByText(
+        "Only a root admin can change this setting, after confirming their identity.",
+      ),
+    ).toBeInTheDocument();
+  });
+});

@@ -1,0 +1,571 @@
+{
+  "_comment": "AC-46 / AC-52: the accept/reject cases of the program rule (SPEC-0002 § Program rule, D50 rules 1, 2, 5 and D56: env and busybox as argv[0] are rejected outright, wrappers are not parsed; D57: no argv element may name a shell, env or busybox, and no placeholder may follow -c, -e, -E, --eval, --command, -r or --exec). The importer, the panel validator (and the daemon policy) give the same result for each case.",
+  "cases": [
+    {
+      "argv": [
+        "{{var.JAVA}}",
+        "-jar",
+        "server.jar"
+      ],
+      "ok": false,
+      "why": "placeholder in argv[0]"
+    },
+    {
+      "argv": [
+        "java{{var.X}}"
+      ],
+      "ok": false,
+      "why": "placeholder in argv[0]"
+    },
+    {
+      "argv": [
+        "java -jar"
+      ],
+      "ok": false,
+      "why": "whitespace in argv[0]"
+    },
+    {
+      "argv": [
+        ""
+      ],
+      "ok": false,
+      "why": "empty argv[0]"
+    },
+    {
+      "argv": [
+        "../java"
+      ],
+      "ok": false,
+      "why": "dot-dot component"
+    },
+    {
+      "argv": [
+        "/usr/../bin/java"
+      ],
+      "ok": false,
+      "why": "dot-dot component"
+    },
+    {
+      "argv": [
+        "/usr/./bin/java"
+      ],
+      "ok": false,
+      "why": "dot component"
+    },
+    {
+      "argv": [
+        "java$"
+      ],
+      "ok": false,
+      "why": "invalid character"
+    },
+    {
+      "argv": [
+        "/"
+      ],
+      "ok": false,
+      "why": "no program name"
+    },
+    {
+      "argv": [
+        "sh",
+        "-c",
+        "x"
+      ],
+      "ok": false,
+      "why": "interpreter"
+    },
+    {
+      "argv": [
+        "bash"
+      ],
+      "ok": false,
+      "why": "interpreter"
+    },
+    {
+      "argv": [
+        "dash"
+      ],
+      "ok": false,
+      "why": "interpreter"
+    },
+    {
+      "argv": [
+        "ash"
+      ],
+      "ok": false,
+      "why": "interpreter"
+    },
+    {
+      "argv": [
+        "zsh"
+      ],
+      "ok": false,
+      "why": "interpreter"
+    },
+    {
+      "argv": [
+        "ksh"
+      ],
+      "ok": false,
+      "why": "interpreter"
+    },
+    {
+      "argv": [
+        "mksh"
+      ],
+      "ok": false,
+      "why": "interpreter"
+    },
+    {
+      "argv": [
+        "csh"
+      ],
+      "ok": false,
+      "why": "interpreter"
+    },
+    {
+      "argv": [
+        "tcsh"
+      ],
+      "ok": false,
+      "why": "interpreter"
+    },
+    {
+      "argv": [
+        "fish"
+      ],
+      "ok": false,
+      "why": "interpreter"
+    },
+    {
+      "argv": [
+        "/bin/sh",
+        "-c",
+        "x"
+      ],
+      "ok": false,
+      "why": "interpreter as absolute path"
+    },
+    {
+      "argv": [
+        "/bin/bash"
+      ],
+      "ok": false,
+      "why": "interpreter as absolute path"
+    },
+    {
+      "argv": [
+        "/usr/bin/dash"
+      ],
+      "ok": false,
+      "why": "interpreter as absolute path"
+    },
+    {
+      "argv": [
+        "/bin/ash"
+      ],
+      "ok": false,
+      "why": "interpreter as absolute path"
+    },
+    {
+      "argv": [
+        "/usr/bin/zsh"
+      ],
+      "ok": false,
+      "why": "interpreter as absolute path"
+    },
+    {
+      "argv": [
+        "/bin/ksh"
+      ],
+      "ok": false,
+      "why": "interpreter as absolute path"
+    },
+    {
+      "argv": [
+        "/bin/mksh"
+      ],
+      "ok": false,
+      "why": "interpreter as absolute path"
+    },
+    {
+      "argv": [
+        "/bin/csh"
+      ],
+      "ok": false,
+      "why": "interpreter as absolute path"
+    },
+    {
+      "argv": [
+        "/bin/tcsh"
+      ],
+      "ok": false,
+      "why": "interpreter as absolute path"
+    },
+    {
+      "argv": [
+        "/usr/bin/fish"
+      ],
+      "ok": false,
+      "why": "interpreter as absolute path"
+    },
+    {
+      "argv": [
+        "./sh"
+      ],
+      "ok": false,
+      "why": "interpreter as relative path"
+    },
+    {
+      "argv": [
+        "busybox",
+        "sh",
+        "-c",
+        "x"
+      ],
+      "ok": false,
+      "why": "busybox sh (D56: wrapper rejected)"
+    },
+    {
+      "argv": [
+        "/bin/busybox",
+        "ash"
+      ],
+      "ok": false,
+      "why": "busybox ash (D56: wrapper rejected)"
+    },
+    {
+      "argv": [
+        "env",
+        "sh"
+      ],
+      "ok": false,
+      "why": "env sh (D56: wrapper rejected)"
+    },
+    {
+      "argv": [
+        "env",
+        "-i",
+        "FOO=1",
+        "bash"
+      ],
+      "ok": false,
+      "why": "env -i FOO=1 bash (D56: wrapper rejected)"
+    },
+    {
+      "argv": [
+        "env",
+        "busybox",
+        "ash"
+      ],
+      "ok": false,
+      "why": "env busybox ash (D56: wrapper rejected)"
+    },
+    {
+      "argv": [
+        "env",
+        "-S",
+        "sh -c x"
+      ],
+      "ok": false,
+      "why": "env -S (D56: wrapper rejected)"
+    },
+    {
+      "argv": [
+        "env",
+        "--split-string=sh -c x"
+      ],
+      "ok": false,
+      "why": "env --split-string (D56: wrapper rejected)"
+    },
+    {
+      "argv": [
+        "env",
+        "-iS",
+        "sh -c x"
+      ],
+      "ok": false,
+      "why": "env -S combined (D56: wrapper rejected)"
+    },
+    {
+      "argv": [
+        "/usr/bin/env",
+        "env",
+        "java"
+      ],
+      "ok": false,
+      "why": "env env (D56: wrapper rejected)"
+    },
+    {
+      "argv": [
+        "java"
+      ],
+      "ok": true,
+      "why": "bare name"
+    },
+    {
+      "argv": [
+        "java",
+        "-Xmx{{server.memory_mib}}M",
+        "-jar",
+        "{{var.SERVER_JARFILE}}"
+      ],
+      "ok": true,
+      "why": "templates after argv[0]"
+    },
+    {
+      "argv": [
+        "./bedrock_server"
+      ],
+      "ok": true,
+      "why": "relative path"
+    },
+    {
+      "argv": [
+        "/usr/bin/java"
+      ],
+      "ok": true,
+      "why": "absolute path"
+    },
+    {
+      "argv": [
+        "env",
+        "-i",
+        "java"
+      ],
+      "ok": false,
+      "why": "env -i java (D56: wrapper rejected)"
+    },
+    {
+      "argv": [
+        "env",
+        "LD_X=1",
+        "java",
+        "-XX:+UseSerialGC",
+        "-S"
+      ],
+      "ok": false,
+      "why": "options of the program are not env options (D56: wrapper rejected)"
+    },
+    {
+      "argv": [
+        "busybox",
+        "httpd"
+      ],
+      "ok": false,
+      "why": "busybox applet that is no shell (D56: wrapper rejected)"
+    },
+    {
+      "argv": [
+        "Bash"
+      ],
+      "ok": true,
+      "why": "exact names only (documented residual)"
+    },
+    {
+      "argv": [
+        "/home/container/start.sh-wrapper"
+      ],
+      "ok": true,
+      "why": "a script name is not an interpreter"
+    },
+    {
+      "argv": [
+        "env",
+        "-u",
+        "UNUSED",
+        "sh",
+        "-c",
+        "echo bypass"
+      ],
+      "ok": false,
+      "why": "D56 regression: env -u operand hid sh"
+    },
+    {
+      "argv": [
+        "env",
+        "{{var.X}}",
+        "-c",
+        "echo bypass"
+      ],
+      "ok": false,
+      "why": "D56 regression: templated program after env"
+    },
+    {
+      "argv": [
+        "busybox",
+        "{{var.X}}",
+        "-c",
+        "echo bypass"
+      ],
+      "ok": false,
+      "why": "D56 regression: templated busybox applet"
+    },
+    {
+      "argv": [
+        "env"
+      ],
+      "ok": false,
+      "why": "D56: env alone"
+    },
+    {
+      "argv": [
+        "/usr/bin/env",
+        "java"
+      ],
+      "ok": false,
+      "why": "D56: env as absolute path"
+    },
+    {
+      "argv": [
+        "/bin/busybox"
+      ],
+      "ok": false,
+      "why": "D56: busybox as absolute path"
+    },
+    {
+      "argv": [
+        "java",
+        "{{var.X}}",
+        "-jar",
+        "x.jar"
+      ],
+      "ok": true,
+      "why": "placeholders after a literal program are arguments"
+    },
+    {
+      "argv": [
+        "timeout",
+        "10",
+        "sh",
+        "-c",
+        "x"
+      ],
+      "ok": false,
+      "why": "D57 regression: timeout wraps sh"
+    },
+    {
+      "argv": [
+        "nohup",
+        "bash",
+        "-c",
+        "x"
+      ],
+      "ok": false,
+      "why": "D57 regression: nohup wraps bash"
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "/bin/dash",
+        "-c",
+        "x"
+      ],
+      "ok": false,
+      "why": "D57 regression: nice wraps dash"
+    },
+    {
+      "argv": [
+        "setsid",
+        "env",
+        "java"
+      ],
+      "ok": false,
+      "why": "D57: env anywhere"
+    },
+    {
+      "argv": [
+        "stdbuf",
+        "-oL",
+        "busybox",
+        "ash"
+      ],
+      "ok": false,
+      "why": "D57: busybox anywhere"
+    },
+    {
+      "argv": [
+        "python3",
+        "-c",
+        "{{var.X}}"
+      ],
+      "ok": false,
+      "why": "D57 regression: placeholder after -c"
+    },
+    {
+      "argv": [
+        "node",
+        "-e",
+        "{{var.X}}"
+      ],
+      "ok": false,
+      "why": "D57 regression: placeholder after -e"
+    },
+    {
+      "argv": [
+        "ruby",
+        "-E",
+        "x",
+        "--eval",
+        "print {{var.X}}"
+      ],
+      "ok": false,
+      "why": "D57: placeholder in the operand of --eval"
+    },
+    {
+      "argv": [
+        "php",
+        "-r",
+        "{{var.X}}"
+      ],
+      "ok": false,
+      "why": "D57: placeholder after -r"
+    },
+    {
+      "argv": [
+        "x",
+        "--command",
+        "{{var.X}}"
+      ],
+      "ok": false,
+      "why": "D57: placeholder after --command"
+    },
+    {
+      "argv": [
+        "x",
+        "--exec",
+        "a{{var.X}}"
+      ],
+      "ok": false,
+      "why": "D57: placeholder after --exec"
+    },
+    {
+      "argv": [
+        "java",
+        "-jar",
+        "{{var.X}}"
+      ],
+      "ok": true,
+      "why": "D57 regression: -jar is not an evaluation option"
+    },
+    {
+      "argv": [
+        "python3",
+        "-c",
+        "print(1)"
+      ],
+      "ok": true,
+      "why": "D57: a literal -c operand"
+    },
+    {
+      "argv": [
+        "node",
+        "{{var.X}}",
+        "-e"
+      ],
+      "ok": true,
+      "why": "D57: only the element after the option counts"
+    }
+  ]
+}

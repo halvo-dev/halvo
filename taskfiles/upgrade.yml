@@ -1,0 +1,9 @@
+version: "3"
+
+tasks:
+  test:upgrade:
+    desc: Milestone upgrades and candidate self-update/rollback (root, halvo-test VM lock)
+    vars:
+      WORK: '{{.WORK | default "/var/tmp/halvo-upgrade"}}'
+    cmds:
+      - python3 test/upgrade/run.py --work '{{.WORK}}'

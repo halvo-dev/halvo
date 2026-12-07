@@ -1,0 +1,49 @@
+# Dedicated dockerd: no host socket, host network, E2E network or E2E lock.
+services:
+  postgres:
+    extends:
+      file: ../dev/compose.yaml
+      service: postgres
+    tmpfs: !reset []
+    volumes:
+      - postgres:/var/lib/postgresql
+    labels:
+      halvo.demo: ${HALVO_DEMO_PROJECT:?}
+
+  node:
+    image: halvo/demo-node:local
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    entrypoint: ["/bin/sh", "/demo-scripts/node-start.sh"]
+    ports:
+      - "127.0.0.1:28480:28480"
+      - "127.0.0.1:28443:28443"
+      - "127.0.0.1:28022:28022"
+      - "127.0.0.1:28565:28565/tcp"
+      - "127.0.0.1:28565:28565/udp"
+    volumes:
+      - docker:/var/lib/docker
+      - disk:/disk
+      - ${HALVO_DEMO_BIN:?}:/opt/halvo:ro
+      - ${HALVO_DEMO_RUN:?}:/demo
+      - ${HALVO_DEMO_SCRIPTS:?}:/demo-scripts:ro
+    labels:
+      halvo.demo: ${HALVO_DEMO_PROJECT:?}
+    stop_grace_period: 60s
+
+volumes:
+  postgres:
+    labels:
+      halvo.demo: ${HALVO_DEMO_PROJECT:?}
+  docker:
+    labels:
+      halvo.demo: ${HALVO_DEMO_PROJECT:?}
+  disk:
+    labels:
+      halvo.demo: ${HALVO_DEMO_PROJECT:?}
+
+networks:
+  default:
+    labels:
+      halvo.demo: ${HALVO_DEMO_PROJECT:?}

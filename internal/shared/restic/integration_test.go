@@ -1,0 +1,122 @@
+//go:build halvo_restic
+
+package restic
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/halvo/halvo/internal/shared/binaries"
+	"github.com/halvo/halvo/internal/shared/secret"
+)
+
+// AC: SPEC-0006 AC-04
+// AC: SPEC-0006 AC-42
+func TestPinnedResticRepository(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Fatal("halvo_restic requires Linux")
+	}
+	bin := os.Getenv("HALVO_RESTIC_PATH")
+	if bin == "" {
+		bin = "../../../.cache/binaries/restic"
+	}
+	abs, e := filepath.Abs(bin)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = binaries.Verify("restic", abs); e != nil {
+		t.Fatal(e)
+	}
+	r, e := New(Config{BinaryPath: abs, Timeout: time.Minute})
+	if e != nil {
+		t.Fatal(e)
+	}
+	dir := t.TempDir()
+	repo := Repo{Location: filepath.Join(dir, "repo"), Password: secret.New(fixturePassword)}
+	ctx := context.Background()
+	if e = r.Init(ctx, repo); e != nil {
+		t.Fatal(e)
+	}
+	data := filepath.Join(dir, "data")
+	if e = os.Mkdir(data, 0o700); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(filepath.Join(data, "file.txt"), []byte("sample contents"), 0o600); e != nil {
+		t.Fatal(e)
+	}
+	summary, e := r.Backup(ctx, repo, BackupOptions{Paths: []string{data}, AttemptTag: fixtureAttempt, Tags: []string{"halvo:backup=test"}}, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if summary.ExitCode != 0 || summary.Incomplete {
+		t.Fatal(summary)
+	}
+	snapshots, e := r.Snapshots(ctx, repo, "halvo:backup=test")
+	if e != nil || len(snapshots) != 1 {
+		t.Fatal(snapshots, e)
+	}
+	var ids []string
+	if e = r.ListSnapshotIDs(ctx, repo, func(id string) error { ids = append(ids, id); return nil }); e != nil || len(ids) != 1 {
+		t.Fatal(ids, e)
+	}
+	snapshot, e := r.CatSnapshot(ctx, repo, ids[0])
+	if e != nil || !slices.Contains(snapshot.Tags, fixtureAttempt) {
+		t.Fatal(snapshot, e)
+	}
+	if _, e = r.CatTree(ctx, repo, snapshot.Tree); e != nil {
+		t.Fatal(e)
+	}
+	report, e := r.VerifySample(ctx, repo, summary.SnapshotID, SampleSelection{})
+	if e != nil || report.Files != 1 || report.Bytes != 15 {
+		t.Fatal(report, e)
+	}
+	var archive bytes.Buffer
+	if e = r.Dump(ctx, repo, summary.SnapshotID, data, &archive); e != nil || archive.Len() == 0 {
+		t.Fatal(e)
+	}
+	stats, e := r.Stats(ctx, repo, summary.SnapshotID, StatsRestoreSize)
+	if e != nil || stats.TotalBytes != 15 {
+		t.Fatal(stats, e)
+	}
+	if _, e = r.Stats(ctx, repo, "", StatsRawData); e != nil {
+		t.Fatal(e)
+	}
+	key, e := r.KeyAdd(ctx, repo, secret.New("new-public-password"), fixtureMarker)
+	if e != nil {
+		t.Fatal(e)
+	}
+	same, e := r.KeyAdd(ctx, repo, secret.New("new-public-password"), fixtureMarker)
+	if e != nil || key != same {
+		t.Fatal(same, e)
+	}
+	if e = r.KeyRemove(ctx, repo, key); e != nil {
+		t.Fatal(e)
+	}
+	if e = r.Unlock(ctx, repo); e != nil {
+		t.Fatal(e)
+	}
+	if e = r.Check(ctx, repo, "1/32"); e != nil {
+		t.Fatal(e)
+	}
+	// A missing source produces a real exit 3 and still needs the tagged receipt.
+	incomplete, e := r.Backup(ctx, repo, BackupOptions{Paths: []string{data, filepath.Join(dir, "missing")}, AttemptTag: fixtureAttempt}, nil)
+	if e != nil || !incomplete.Incomplete || incomplete.ExitCode != 3 || incomplete.UnreadableFiles != 1 {
+		t.Fatal(incomplete, e)
+	}
+	if e = r.Forget(ctx, repo, []string{summary.SnapshotID, incomplete.SnapshotID}); e != nil {
+		t.Fatal(e)
+	}
+	if e = r.Prune(ctx, repo); e != nil {
+		t.Fatal(e)
+	}
+	if e = r.CatBlob(ctx, repo, fixtureID, io.Discard); e == nil {
+		t.Fatal("missing blob accepted")
+	}
+}

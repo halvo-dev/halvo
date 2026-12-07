@@ -1,0 +1,287 @@
+# YAML permission catalog: identity, scope, localized descriptions and grant targets.
+permissions:
+  - key: server.console.read
+    group: console
+    action: read
+    scope: server
+    description_en: Read the server console.
+    description_de: Serverkonsole lesen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.power.start
+    group: power
+    action: start
+    scope: server
+    description_en: Start the server.
+    description_de: Server starten.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.power.stop
+    group: power
+    action: stop
+    scope: server
+    description_en: Stop the server.
+    description_de: Server stoppen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: admin.nodes.manage
+    group: nodes
+    action: manage
+    scope: admin
+    description_en: Manage daemon nodes.
+    description_de: Daemon-Knoten verwalten.
+    grantable_to: [admin_role, api_key]
+  # SPEC-0001 (M1) additions.
+  - key: server.details.read
+    group: details
+    action: read
+    scope: server
+    description_en: See the server and its state.
+    description_de: Server und Status ansehen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.console.command
+    group: console
+    action: command
+    scope: server
+    description_en: Send console commands.
+    description_de: Konsolenbefehle senden.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: admin.servers.create
+    group: servers
+    action: create
+    scope: admin
+    description_en: Create servers on any node.
+    description_de: Server auf beliebigen Knoten anlegen.
+    grantable_to: [admin_role, api_key]
+  # SPEC-0002 (eggs) additions. Manage does not imply read (D25).
+  - key: admin.eggs.read
+    group: eggs
+    action: read
+    scope: admin
+    description_en: See eggs and their definitions.
+    description_de: Eggs und ihre Definitionen ansehen.
+    grantable_to: [admin_role, api_key]
+  - key: admin.eggs.manage
+    group: eggs
+    action: manage
+    scope: admin
+    description_en: Create, import, change and delete eggs.
+    description_de: Eggs anlegen, importieren, ändern und löschen.
+    grantable_to: [admin_role, api_key]
+  - key: admin.servers.read
+    group: servers
+    action: read
+    scope: admin
+    description_en: See any server with its variables and install log.
+    description_de: Beliebige Server mit Variablen und Installationsprotokoll ansehen.
+    grantable_to: [admin_role, api_key]
+  - key: admin.servers.reinstall
+    group: servers
+    action: reinstall
+    scope: admin
+    description_en: Reinstall any server.
+    description_de: Beliebige Server neu installieren.
+    grantable_to: [admin_role, api_key]
+  # SPEC-0003 (M3 files and SFTP) additions.
+  - key: server.files.read
+    group: files
+    action: read
+    scope: server
+    description_en: List folders and see file details.
+    description_de: Ordner auflisten und Dateidetails ansehen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.files.read_content
+    group: files
+    action: read_content
+    scope: server
+    description_en: Read and download file contents.
+    description_de: Dateiinhalte lesen und herunterladen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.files.create
+    group: files
+    action: create
+    scope: server
+    description_en: Create files and folders and upload files.
+    description_de: Dateien und Ordner anlegen und Dateien hochladen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.files.update
+    group: files
+    action: update
+    scope: server
+    description_en: Change file contents, move, rename and change permissions.
+    description_de: Dateiinhalte ändern, verschieben, umbenennen und Rechte ändern.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.files.delete
+    group: files
+    action: delete
+    scope: server
+    description_en: Delete files and folders.
+    description_de: Dateien und Ordner löschen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.files.archive
+    group: files
+    action: archive
+    scope: server
+    description_en: Create and extract archives.
+    description_de: Archive erstellen und entpacken.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.files.sftp
+    group: files
+    action: sftp
+    scope: server
+    description_en: Connect with SFTP.
+    description_de: Per SFTP verbinden.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: admin.servers.resources
+    group: servers
+    action: resources
+    scope: admin
+    description_en: Change limits, CPU mode, dedicated cores and JVM settings of any server.
+    description_de: Limits, CPU-Modus, dedizierte Kerne und JVM-Einstellungen beliebiger Server ändern.
+    grantable_to: [admin_role, api_key]
+  - key: admin.servers.unlimited
+    group: servers
+    action: unlimited
+    scope: admin
+    description_en: Give any server unlimited disk or CPU.
+    description_de: Beliebigen Servern unbegrenzten Speicher oder unbegrenzte CPU geben.
+    grantable_to: [admin_role, api_key]
+  # SPEC-0005 (M3 core operations) additions (D14). admin.* keys are never
+  # grantable to subusers (S-01; tools/gen rejects it).
+  - key: server.power.restart
+    group: power
+    action: restart
+    scope: server
+    description_en: Restart the server.
+    description_de: Server neu starten.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.allocations.read
+    group: allocations
+    action: read
+    scope: server
+    description_en: See all allocations of the server.
+    description_de: Alle Allocations des Servers ansehen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.allocations.create
+    group: allocations
+    action: create
+    scope: server
+    description_en: "Add allocations from the node's automatic range."
+    description_de: Allocations aus dem automatischen Bereich des Knotens hinzufügen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.allocations.update
+    group: allocations
+    action: update
+    scope: server
+    description_en: Change allocation notes and the primary allocation.
+    description_de: Notizen und primäre Allocation ändern.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.allocations.delete
+    group: allocations
+    action: delete
+    scope: server
+    description_en: Remove allocations from the server.
+    description_de: Allocations vom Server entfernen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.subusers.read
+    group: subusers
+    action: read
+    scope: server
+    description_en: "See the server's subusers and their permissions."
+    description_de: Unterbenutzer des Servers und ihre Rechte ansehen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.subusers.create
+    group: subusers
+    action: create
+    scope: server
+    description_en: Add subusers.
+    description_de: Unterbenutzer hinzufügen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.subusers.update
+    group: subusers
+    action: update
+    scope: server
+    description_en: Change subuser permissions.
+    description_de: Rechte von Unterbenutzern ändern.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.subusers.delete
+    group: subusers
+    action: delete
+    scope: server
+    description_en: Remove subusers.
+    description_de: Unterbenutzer entfernen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.startup.read
+    group: startup
+    action: read
+    scope: server
+    description_en: See the startup settings and variables.
+    description_de: Starteinstellungen und Variablen ansehen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.startup.update
+    group: startup
+    action: update
+    scope: server
+    description_en: Change editable startup variables.
+    description_de: Änderbare Startvariablen ändern.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.startup.image
+    group: startup
+    action: image
+    scope: server
+    description_en: "Switch the Docker image among the egg's images."
+    description_de: Docker-Image zwischen den Images des Eggs wechseln.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.settings.rename
+    group: settings
+    action: rename
+    scope: server
+    description_en: "Change the server's name and description."
+    description_de: Name und Beschreibung des Servers ändern.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.settings.reinstall
+    group: settings
+    action: reinstall
+    scope: server
+    description_en: Reinstall the server.
+    description_de: Server neu installieren.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: admin.servers.details
+    group: servers
+    action: details
+    scope: admin
+    description_en: Change name, description, external ID and owner of any server.
+    description_de: Name, Beschreibung, externe ID und Besitzer beliebiger Server ändern.
+    grantable_to: [admin_role, api_key]
+  - key: admin.servers.allocations
+    group: servers
+    action: allocations
+    scope: admin
+    description_en: Change allocations and network settings of any server.
+    description_de: Allocations und Netzwerkeinstellungen beliebiger Server ändern.
+    grantable_to: [admin_role, api_key]
+  - key: admin.servers.startup
+    group: servers
+    action: startup
+    scope: admin
+    description_en: Change egg, image, startup command and variables of any server.
+    description_de: Egg, Image, Startbefehl und Variablen beliebiger Server ändern.
+    grantable_to: [admin_role, api_key]
+  - key: admin.servers.suspend
+    group: servers
+    action: suspend
+    scope: admin
+    description_en: Suspend and unsuspend any server.
+    description_de: Beliebige Server sperren und entsperren.
+    grantable_to: [admin_role, api_key]
+  - key: admin.servers.delete
+    group: servers
+    action: delete
+    scope: admin
+    description_en: Delete any server.
+    description_de: Beliebige Server löschen.
+    grantable_to: [admin_role, api_key]
+  - key: admin.users.read
+    group: users
+    action: read
+    scope: admin
+    description_en: See the user directory.
+    description_de: Benutzerverzeichnis ansehen.
+    grantable_to: [admin_role, api_key]

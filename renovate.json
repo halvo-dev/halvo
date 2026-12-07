@@ -1,0 +1,48 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Dependency updates for Halvo (threat model T-L02, 06 cross-cutting section 6, G6-1).",
+    "ADR-0039 cooldown: a release is proposed only once it is at least 14 days old; security fixes do not wait.",
+    "Renovate never merges: every update is a pull request through the CI gates and Jonas's review (docs/release/branch-protection.md).",
+    "Policy checked by tools/deps/renovate_test.go."
+  ],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "docker:pinDigests"],
+  "ignorePaths": ["**/node_modules/**"],
+  "minimumReleaseAge": "14 days",
+  "internalChecksFilter": "strict",
+  "automerge": false,
+  "semanticCommits": "enabled",
+  "labels": ["dependencies"],
+  "postUpdateOptions": ["gomodTidy"],
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "description": "Security updates immediately (06 section 6), still as a reviewed pull request.",
+    "minimumReleaseAge": null,
+    "labels": ["dependencies", "security"]
+  },
+  "packageRules": [
+    {
+      "description": "Go modules of go.mod and tools/release/go.mod, non-major updates in one pull request.",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "Go modules (non-major)"
+    },
+    {
+      "description": "npm packages of the pnpm workspace and test/perf/bots, non-major updates in one pull request.",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm packages (non-major)"
+    },
+    {
+      "description": "GitHub Actions stay pinned to a full commit digest with the version as a comment.",
+      "matchManagers": ["github-actions"],
+      "pinDigests": true,
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Container images in Dockerfiles and Compose files stay pinned by digest.",
+      "matchManagers": ["dockerfile", "docker-compose"],
+      "pinDigests": true
+    }
+  ]
+}

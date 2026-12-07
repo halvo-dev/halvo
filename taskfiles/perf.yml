@@ -1,0 +1,15 @@
+# SPEC-0015 D6/D24: opt-in isolated-host benchmarks, never a CI workload.
+version: "3"
+
+tasks:
+  perf:smoke:
+    desc: Short halvod-only measurement (root on halvo-test, caller holds VM lock)
+    cmds:
+      - go build -o test/perf/bin/halvo-bench ./test/perf/cmd/halvo-bench
+      - python3 test/perf/release.py smoke {{if .CONFIG}}--config '{{.CONFIG}}'{{end}}
+
+  perf:gate:
+    desc: Binding dedicated-host benchmark (Jonas/operator only); PREFLIGHT=true checks host without downloading
+    cmds:
+      - go build -o test/perf/bin/halvo-bench ./test/perf/cmd/halvo-bench
+      - python3 test/perf/release.py gate {{if .CONFIG}}--config '{{.CONFIG}}'{{end}} {{if eq .PREFLIGHT "true"}}--preflight{{end}} {{if eq .DEDICATED "true"}}--dedicated-host{{end}}

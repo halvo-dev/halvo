@@ -1,0 +1,25 @@
+// Stable entry points, supplemented by every existing *.mock.spec.ts flow
+// (including its parameterized detail pages and dialogs) in the config.
+export const routes = [
+  "/login?mock=fresh",
+  "/servers?mock=servers",
+  "/servers?mock=empty",
+  "/account?mock=servers",
+  "/account/preferences?mock=servers",
+  "/account/security?mock=servers",
+  "/account/api-keys?mock=servers",
+  "/account/ssh-keys?mock=servers",
+  "/account/activity?mock=servers",
+  "/admin?mock=servers",
+  "/admin/users?mock=servers",
+  "/admin/users/new?mock=servers",
+  "/admin/roles?mock=servers",
+  "/admin/roles/new?mock=servers",
+  "/admin/nodes?mock=servers",
+  "/admin/servers?mock=servers",
+  "/admin/servers/new?mock=servers",
+  "/admin/eggs?mock=servers",
+  "/admin/eggs/import?mock=servers",
+  "/admin/health?mock=servers",
+  "/admin/logs?mock=servers",
+] as const;

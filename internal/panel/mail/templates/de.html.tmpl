@@ -1,0 +1,113 @@
+{{/* Integrierte deutsche HTML-Texte (SPEC-0008 D13), formelle Anrede
+"Sie"; html/template maskiert jeden Wert kontextabhängig. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>für Sie wurde ein Konto auf {{.PanelHost}} angelegt{{if .ServerName}} und Sie wurden zum Server „{{.ServerName}}“ hinzugefügt{{end}}.</p>
+<p>Legen Sie Ihr Passwort über diesen Link fest (7 Tage gültig):</p>
+{{template "button" (button .Link "Konto einrichten")}}
+<p>Falls Sie diese E-Mail nicht erwartet haben, können Sie sie ignorieren.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>für Ihr Konto auf {{.PanelHost}} wurde das Zurücksetzen des Passworts angefordert.</p>
+<p>Legen Sie über diesen Link ein neues Passwort fest (60 Minuten gültig):</p>
+{{template "button" (button .Link "Passwort zurücksetzen")}}
+<p>Falls Sie das nicht angefordert haben, können Sie diese E-Mail ignorieren; Ihr Passwort bleibt unverändert.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>das Passwort Ihres Kontos auf {{.PanelHost}} wurde geändert und alle Sitzungen wurden abgemeldet.</p>
+<p>Falls Sie das nicht waren, setzen Sie Ihr Passwort sofort zurück:</p>
+{{template "button" (button .Link "Passwort zurücksetzen")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>Sie wurden auf {{.PanelHost}} mit {{.PermissionCount}} Berechtigung(en) zum Server „{{.ServerName}}“ hinzugefügt.</p>
+{{template "button" (button .Link "Server öffnen")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>Sie haben auf {{.PanelHost}} keinen Zugriff mehr auf den Server „{{.ServerName}}“.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>die Installation des Servers „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.</p>
+{{template "button" (button .Link "Server öffnen")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>die Neuinstallation des Servers „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.</p>
+{{template "button" (button .Link "Server öffnen")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>die Sicherung{{if .BackupName}} „{{.BackupName}}“{{end}} des Servers „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.</p>
+{{template "button" (button .Link "Server öffnen")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>die Wiederherstellung{{if .BackupName}} der Sicherung „{{.BackupName}}“{{end}} auf dem Server „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.</p>
+{{template "button" (button .Link "Server öffnen")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>die Übertragung des Servers „{{.ServerName}}“ auf einen anderen Knoten ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.</p>
+{{template "button" (button .Link "Server öffnen")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>dies ist eine Test-E-Mail von {{.PanelHost}}. Der E-Mail-Versand funktioniert.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}Eine Authenticator-App{{else if eq .FactorKind "email"}}Der Code per E-Mail{{else if eq .FactorKind "passkey"}}Ein Passkey{{else}}Ein zweiter Faktor{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>Ihr Code {{if eq .Purpose "sudo"}}zur Bestätigung einer sicherheitsrelevanten Änderung{{else}}für die Anmeldung{{end}} auf {{.PanelHost}} lautet:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>Der Code ist 10 Minuten gültig und kann einmal verwendet werden. Geben Sie ihn niemals weiter.</p>
+<p>Falls Sie ihn nicht angefordert haben, kennt möglicherweise jemand Ihr Passwort: Ändern Sie es.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>soeben wurde einer Ihrer Wiederherstellungscodes für Ihr Konto auf {{.PanelHost}} verwendet. Jeder Code funktioniert nur einmal.</p>
+<p>Falls Sie das nicht waren, ändern Sie sofort Ihr Passwort und erstellen Sie neue Wiederherstellungscodes:</p>
+{{template "button" (button .Link "Kontosicherheit prüfen")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>eine Anmeldung mit einem Ihrer Passkeys auf {{.PanelHost}} wurde abgelehnt: Der Passkey meldete einen Zählerstand, der auf eine Kopie hindeutet. Der Passkey ist als verdächtig markiert und kann nicht mehr verwendet werden.</p>
+<p>Prüfen Sie Ihre Passkeys und entfernen Sie den verdächtigen:</p>
+{{template "button" (button .Link "Passkeys prüfen")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>{{template "factor_name" .}} wurde Ihrem Konto auf {{.PanelHost}} als zweiter Faktor hinzugefügt.</p>
+<p>Falls Sie das nicht waren, ändern Sie sofort Ihr Passwort und prüfen Sie die Sicherheit Ihres Kontos:</p>
+{{template "button" (button .Link "Kontosicherheit prüfen")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>{{template "factor_name" .}} wurde als zweiter Faktor von Ihrem Konto auf {{.PanelHost}} entfernt.</p>
+<p>Falls Sie das nicht waren, ändern Sie sofort Ihr Passwort und prüfen Sie die Sicherheit Ihres Kontos:</p>
+{{template "button" (button .Link "Kontosicherheit prüfen")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>diese Adresse wurde als neue E-Mail-Adresse eines Kontos auf {{.PanelHost}} angegeben.</p>
+<p>Bestätigen Sie die Änderung über diesen Link (24 Stunden gültig):</p>
+{{template "button" (button .Link "E-Mail-Adresse bestätigen")}}
+<p>Falls Sie das nicht angefordert haben, können Sie diese E-Mail ignorieren; es ändert sich nichts.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Guten Tag,</p>
+<p>für Ihr Konto auf {{.PanelHost}} wurde eine Änderung der E-Mail-Adresse{{if .NewAddress}} auf {{.NewAddress}}{{end}} angefordert. Die Änderung wird erst wirksam, wenn die neue Adresse sie bestätigt.</p>
+<p>Falls Sie das nicht waren, setzen Sie sofort Ihr Passwort zurück:</p>
+{{template "button" (button .Link "Passwort zurücksetzen")}}
+{{template "foot" .}}{{end}}

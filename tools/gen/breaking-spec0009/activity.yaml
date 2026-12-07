@@ -1,0 +1,2972 @@
+{
+  "events": [
+    {
+      "name": "account:api-key.create",
+      "scope": "account",
+      "subjects": [
+        "user",
+        "api_key"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Account API key created.",
+      "description_de": "Konto-API-Schlüssel: Erstellt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:api-key.delete",
+      "scope": "account",
+      "subjects": [
+        "user",
+        "api_key"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Account API key deleted.",
+      "description_de": "Konto-API-Schlüssel: Gelöscht.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:delete",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Account deleted.",
+      "description_de": "Konto: Gelöscht.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:email.change",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Email change.",
+      "description_de": "E-Mail: Geändert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:email.change-request",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Email change requested.",
+      "description_de": "E-Mail: Änderung angefordert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:identity.link",
+      "scope": "account",
+      "subjects": [
+        "user",
+        "identity",
+        "identity_provider"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "oidc",
+            "discord",
+            "github",
+            "steam"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "External identity linked.",
+      "description_de": "Externe Identität: Verknüpft.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:identity.unlink",
+      "scope": "account",
+      "subjects": [
+        "user",
+        "identity",
+        "identity_provider"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "oidc",
+            "discord",
+            "github",
+            "steam"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "External identity unlinked.",
+      "description_de": "Externe Identität: Getrennt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:mfa.disable",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "totp",
+            "email"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Second factor disabled.",
+      "description_de": "Zweiter Faktor: Deaktiviert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:mfa.enable",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "totp",
+            "email"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Second factor enabled.",
+      "description_de": "Zweiter Faktor: Aktiviert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:passkey.add",
+      "scope": "account",
+      "subjects": [
+        "user",
+        "passkey"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Passkey added.",
+      "description_de": "Passkey: Hinzugefügt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:passkey.remove",
+      "scope": "account",
+      "subjects": [
+        "user",
+        "passkey"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Passkey removed.",
+      "description_de": "Passkey: Entfernt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:passkey.rename",
+      "scope": "account",
+      "subjects": [
+        "user",
+        "passkey"
+      ],
+      "properties": {
+        "old_name": {
+          "type": "string",
+          "max_len": 64
+        },
+        "new_name": {
+          "type": "string",
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Passkey renamed.",
+      "description_de": "Passkey: Umbenannt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:passkey.suspect",
+      "scope": "account",
+      "subjects": [
+        "user",
+        "passkey"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Passkey marked suspect (possible clone).",
+      "description_de": "Passkey: Als verdächtig markiert (möglicher Klon).",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:password.change",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": "password_changed",
+      "description_en": "Password change.",
+      "description_de": "Passwort: Geändert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:password.reset",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": "password_changed",
+      "description_en": "Password reset.",
+      "description_de": "Passwort: Zurückgesetzt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:password.reset-request",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Password reset request.",
+      "description_de": "Passwort: Zurücksetzen angefordert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:profile.update",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_len": 64,
+          "max_items": 20
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Profile updated.",
+      "description_de": "Profil: Aktualisiert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:recovery-codes.regenerate",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Recovery codes regenerated.",
+      "description_de": "Wiederherstellungscodes: Neu erzeugt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:session.revoke",
+      "scope": "account",
+      "subjects": [
+        "user",
+        "session"
+      ],
+      "properties": {
+        "count": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Sessions revoked.",
+      "description_de": "Sitzungen: Beendet.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:setup",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Setup.",
+      "description_de": "Kontoeinrichtung: Konto eingerichtet.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:sftp.update",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {
+        "password_login": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "SFTP login settings updated.",
+      "description_de": "SFTP-Anmeldung: Einstellungen aktualisiert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:ssh-key.create",
+      "scope": "account",
+      "subjects": [
+        "user",
+        "ssh_key"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 64
+        },
+        "fingerprint": {
+          "type": "string",
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "SSH key added.",
+      "description_de": "SSH-Schlüssel: Hinzugefügt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:ssh-key.delete",
+      "scope": "account",
+      "subjects": [
+        "user",
+        "ssh_key"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 64
+        },
+        "fingerprint": {
+          "type": "string",
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "SSH key removed.",
+      "description_de": "SSH-Schlüssel: Entfernt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "account:username.change",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {
+        "old_name": {
+          "type": "string",
+          "max_len": 32
+        },
+        "new_name": {
+          "type": "string",
+          "max_len": 32
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Username change.",
+      "description_de": "Benutzername: Geändert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "admin:allocation.create",
+      "scope": "admin",
+      "subjects": [
+        "node"
+      ],
+      "properties": {
+        "ip": {
+          "type": "string",
+          "max_len": 45
+        },
+        "port_count": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Allocation create.",
+      "description_de": "Zuweisung: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:allocation.delete",
+      "scope": "admin",
+      "subjects": [
+        "node"
+      ],
+      "properties": {
+        "count": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Allocation delete.",
+      "description_de": "Zuweisung: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:allocation.update",
+      "scope": "admin",
+      "subjects": [
+        "node",
+        "allocation"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Change a node allocation.",
+      "description_de": "Knotenzuweisung ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:api-key.create",
+      "scope": "admin",
+      "subjects": [
+        "user",
+        "api_key"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Application API key created.",
+      "description_de": "Anwendungs-API-Schlüssel: Erstellt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "admin:api-key.delete",
+      "scope": "admin",
+      "subjects": [
+        "user",
+        "api_key"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Application API key deleted.",
+      "description_de": "Anwendungs-API-Schlüssel: Gelöscht.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "admin:backup.delete",
+      "scope": "admin",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Backup delete.",
+      "description_de": "Sicherung: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "admin:backup.force-fail",
+      "scope": "admin",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Force a backup to the failed state.",
+      "description_de": "Fehlerstatus einer Sicherung erzwingen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "admin:backup.review-suspicious",
+      "scope": "admin",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {
+        "decision": {
+          "type": "string",
+          "max_len": 16
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Review a suspicious backup.",
+      "description_de": "Verdächtige Sicherung prüfen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "admin:backup.unlock",
+      "scope": "admin",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Backup unlock.",
+      "description_de": "Sicherung: Entsperren.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "admin:backup.update",
+      "scope": "admin",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Change an administrative backup.",
+      "description_de": "Sicherung administrativ ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "admin:backup_target.create",
+      "scope": "admin",
+      "subjects": [
+        "backup_target"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Backup_target create.",
+      "description_de": "Sicherungsziel: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "admin:backup_target.delete",
+      "scope": "admin",
+      "subjects": [
+        "backup_target"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Backup_target delete.",
+      "description_de": "Sicherungsziel: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "admin:backup_target.rotate-credential",
+      "scope": "admin",
+      "subjects": [
+        "backup_target"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Rotate backup target credentials.",
+      "description_de": "Zugangsdaten des Sicherungsziels rotieren.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "admin:backup_target.update",
+      "scope": "admin",
+      "subjects": [
+        "backup_target"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Backup_target update.",
+      "description_de": "Sicherungsziel: Ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "admin:database.cleanup",
+      "scope": "admin",
+      "subjects": [
+        "database",
+        "database_host"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Clean up an orphaned database.",
+      "description_de": "Verwaiste Datenbank bereinigen.",
+      "node_allowed": false,
+      "emitted_by": "panel/databases"
+    },
+    {
+      "name": "admin:database.forget",
+      "scope": "admin",
+      "subjects": [
+        "database",
+        "database_host"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "max_len": 64
+        },
+        "former_server_id": {
+          "type": "id",
+          "prefix": "srv"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Database forget.",
+      "description_de": "Datenbank: Vergessen.",
+      "node_allowed": false,
+      "emitted_by": "panel/databases"
+    },
+    {
+      "name": "admin:database_host.create",
+      "scope": "admin",
+      "subjects": [
+        "database_host"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        },
+        "engine": {
+          "type": "string",
+          "max_len": 16
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Database_host create.",
+      "description_de": "Datenbankhost: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/databases"
+    },
+    {
+      "name": "admin:database_host.delete",
+      "scope": "admin",
+      "subjects": [
+        "database_host"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Database_host delete.",
+      "description_de": "Datenbankhost: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/databases"
+    },
+    {
+      "name": "admin:database_host.update",
+      "scope": "admin",
+      "subjects": [
+        "database_host"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Database_host update.",
+      "description_de": "Datenbankhost: Ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/databases"
+    },
+    {
+      "name": "admin:egg.create",
+      "scope": "admin",
+      "subjects": [
+        "egg"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Egg create.",
+      "description_de": "Egg: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/eggs"
+    },
+    {
+      "name": "admin:egg.delete",
+      "scope": "admin",
+      "subjects": [
+        "egg"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Egg delete.",
+      "description_de": "Egg: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/eggs"
+    },
+    {
+      "name": "admin:egg.import",
+      "scope": "admin",
+      "subjects": [
+        "egg"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Egg import.",
+      "description_de": "Egg: Importieren.",
+      "node_allowed": false,
+      "emitted_by": "panel/eggs"
+    },
+    {
+      "name": "admin:egg.refresh",
+      "scope": "admin",
+      "subjects": [
+        "egg"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Refresh an egg.",
+      "description_de": "Egg aktualisieren.",
+      "node_allowed": false,
+      "emitted_by": "panel/eggs"
+    },
+    {
+      "name": "admin:egg.update",
+      "scope": "admin",
+      "subjects": [
+        "egg"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Egg update.",
+      "description_de": "Egg: Ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/eggs"
+    },
+    {
+      "name": "admin:identity-provider.create",
+      "scope": "admin",
+      "subjects": [
+        "identity_provider"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "oidc",
+            "discord",
+            "github",
+            "steam"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Identity provider created.",
+      "description_de": "Identitätsanbieter: Erstellt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "admin:identity-provider.delete",
+      "scope": "admin",
+      "subjects": [
+        "identity_provider"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Identity provider deleted.",
+      "description_de": "Identitätsanbieter: Gelöscht.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "admin:identity-provider.update",
+      "scope": "admin",
+      "subjects": [
+        "identity_provider"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_len": 64,
+          "max_items": 20
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Identity provider updated.",
+      "description_de": "Identitätsanbieter: Aktualisiert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "admin:node.backup-target",
+      "scope": "admin",
+      "subjects": [
+        "node",
+        "backup_target"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Change a node backup target.",
+      "description_de": "Sicherungsziel eines Knotens ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "admin:node.create",
+      "scope": "admin",
+      "subjects": [
+        "node"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Node create.",
+      "description_de": "Knoten: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/infra"
+    },
+    {
+      "name": "admin:node.enroll",
+      "scope": "admin",
+      "subjects": [
+        "node"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Node enroll.",
+      "description_de": "Knoten: Registrieren.",
+      "node_allowed": false,
+      "emitted_by": "panel/infra"
+    },
+    {
+      "name": "admin:node.update",
+      "scope": "admin",
+      "subjects": [
+        "node"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Node update.",
+      "description_de": "Knoten: Ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/infra"
+    },
+    {
+      "name": "admin:recovery.init",
+      "scope": "admin",
+      "subjects": [
+        "backup_target"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Recovery init.",
+      "description_de": "Wiederherstellung: Initialisieren.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "admin:recovery.rotate",
+      "scope": "admin",
+      "subjects": [
+        "backup_target"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Recovery rotate.",
+      "description_de": "Wiederherstellung: Rotieren.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "admin:server.allocations",
+      "scope": "admin",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Server allocations.",
+      "description_de": "Server: Zuweisungen ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:server.create",
+      "scope": "admin",
+      "subjects": [
+        "server",
+        "node",
+        "egg"
+      ],
+      "properties": {
+        "node_id": {
+          "type": "id",
+          "prefix": "node"
+        },
+        "egg_id": {
+          "type": "id",
+          "prefix": "egg"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Server create.",
+      "description_de": "Server: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:server.delete",
+      "scope": "admin",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "force": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Server delete.",
+      "description_de": "Server: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:server.details",
+      "scope": "admin",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Server details.",
+      "description_de": "Server: Details ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:server.feature-limits",
+      "scope": "admin",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Change server feature limits.",
+      "description_de": "Server-Funktionslimits ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:server.install-state",
+      "scope": "admin",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "max_len": 16
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Override server installation state.",
+      "description_de": "Installationsstatus des Servers überschreiben.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:server.resources",
+      "scope": "admin",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Change server resources.",
+      "description_de": "Serverressourcen ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:server.startup",
+      "scope": "admin",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Server startup.",
+      "description_de": "Server: Startkonfiguration ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:server.suspend",
+      "scope": "admin",
+      "subjects": [
+        "server"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Server suspend.",
+      "description_de": "Server: Sperren.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:server.unsuspend",
+      "scope": "admin",
+      "subjects": [
+        "server"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Server unsuspend.",
+      "description_de": "Server: Entsperren.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "admin:settings.update",
+      "scope": "admin",
+      "subjects": [],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Settings update.",
+      "description_de": "Einstellungen: Ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/activity"
+    },
+    {
+      "name": "admin:user.create",
+      "scope": "admin",
+      "subjects": [
+        "user"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "cli",
+            "api"
+          ]
+        },
+        "setup_pending": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "User create.",
+      "description_de": "Benutzer: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "admin:user.mfa-disabled",
+      "scope": "admin",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Second factors removed by the CLI.",
+      "description_de": "Zweite Faktoren: Über die Kommandozeile entfernt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "admin:user.recovered",
+      "scope": "admin",
+      "subjects": [
+        "user"
+      ],
+      "properties": {
+        "os_user": {
+          "type": "string",
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Account recovery ticket issued by the CLI.",
+      "description_de": "Kontowiederherstellung: Ticket über die Kommandozeile ausgestellt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "admin:user.setup-resend",
+      "scope": "admin",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Resend account setup mail.",
+      "description_de": "Mail zur Kontoeinrichtung erneut senden.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "admin:webhook.create",
+      "scope": "admin",
+      "subjects": [
+        "webhook"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        },
+        "endpoint_origin": {
+          "type": "string",
+          "max_len": 512
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Webhook create.",
+      "description_de": "Webhook: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/webhooks"
+    },
+    {
+      "name": "admin:webhook.delete",
+      "scope": "admin",
+      "subjects": [
+        "webhook"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        },
+        "endpoint_origin": {
+          "type": "string",
+          "max_len": 512
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Webhook delete.",
+      "description_de": "Webhook: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/webhooks"
+    },
+    {
+      "name": "admin:webhook.rotate-secret",
+      "scope": "admin",
+      "subjects": [
+        "webhook"
+      ],
+      "properties": {
+        "secret_version": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Rotate webhook secret.",
+      "description_de": "Webhook-Secret rotieren.",
+      "node_allowed": false,
+      "emitted_by": "panel/webhooks"
+    },
+    {
+      "name": "admin:webhook.update",
+      "scope": "admin",
+      "subjects": [
+        "webhook"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Webhook update.",
+      "description_de": "Webhook: Ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/webhooks"
+    },
+    {
+      "name": "auth:api-key.ip-denied",
+      "scope": "account",
+      "subjects": [
+        "user",
+        "api_key"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "API key refused by its IP allowlist.",
+      "description_de": "API-Schlüssel: Durch IP-Freigabeliste abgelehnt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "auth:login",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {
+        "method": {
+          "type": "string",
+          "max_len": 16
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Login.",
+      "description_de": "Anmeldung: Angemeldet.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "auth:login.failed",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "max_len": 32
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Login failed.",
+      "description_de": "Anmeldung: Anmeldung fehlgeschlagen.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "auth:logout",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Logout.",
+      "description_de": "Abmeldung: Abgemeldet.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "auth:mfa.failure",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "totp",
+            "recovery_code",
+            "email",
+            "passkey"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Second factor refused.",
+      "description_de": "Zweiter Faktor: Abgelehnt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "auth:mfa.success",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "totp",
+            "recovery_code",
+            "email",
+            "passkey"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Second factor accepted.",
+      "description_de": "Zweiter Faktor: Akzeptiert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "auth:recovery-code.use",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Recovery code used.",
+      "description_de": "Wiederherstellungscode: Verwendet.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "auth:recovery.redeem",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Recovery ticket redeemed.",
+      "description_de": "Wiederherstellungsticket: Eingelöst.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "auth:sudo",
+      "scope": "account",
+      "subjects": [
+        "user"
+      ],
+      "properties": {
+        "method": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "password",
+            "passkey",
+            "totp",
+            "recovery_code",
+            "email",
+            "oidc",
+            "discord",
+            "github",
+            "steam"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Sudo mode entered.",
+      "description_de": "Sudo-Modus: Aktiviert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "halvo:webhook.test",
+      "scope": "admin",
+      "subjects": [
+        "webhook"
+      ],
+      "properties": {
+        "webhook_id": {
+          "type": "id",
+          "prefix": "whk"
+        }
+      },
+      "webhook": false,
+      "mail": null,
+      "test_only": true,
+      "description_en": "Send a test webhook.",
+      "description_de": "Test-Webhook senden.",
+      "node_allowed": false,
+      "emitted_by": "panel/webhooks"
+    },
+    {
+      "name": "server:allocation.create",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "allocation"
+      ],
+      "properties": {
+        "ip": {
+          "type": "string",
+          "max_len": 45
+        },
+        "port": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Allocation create.",
+      "description_de": "Zuweisung: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:allocation.delete",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "allocation"
+      ],
+      "properties": {
+        "ip": {
+          "type": "string",
+          "max_len": 45
+        },
+        "port": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Allocation delete.",
+      "description_de": "Zuweisung: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:allocation.primary",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "allocation"
+      ],
+      "properties": {
+        "ip": {
+          "type": "string",
+          "max_len": 45
+        },
+        "port": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Allocation primary.",
+      "description_de": "Zuweisung: Primärzuweisung setzen.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:allocation.update",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "allocation"
+      ],
+      "properties": {
+        "ip": {
+          "type": "string",
+          "max_len": 45
+        },
+        "port": {
+          "type": "int"
+        },
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Allocation update.",
+      "description_de": "Zuweisung: Ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:backup.complete",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {
+        "bytes": {
+          "type": "int"
+        },
+        "incomplete": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": "backup_finished",
+      "description_en": "Backup complete.",
+      "description_de": "Sicherung: Abgeschlossen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "server:backup.delete",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Backup delete.",
+      "description_de": "Sicherung: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "server:backup.download",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Backup download.",
+      "description_de": "Sicherung: Herunterladen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "server:backup.fail",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {
+        "error_type": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": "backup_finished",
+      "description_en": "Backup fail.",
+      "description_de": "Sicherung: Fehlgeschlagen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "server:backup.lock",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Backup lock.",
+      "description_de": "Sicherung: Sperren.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "server:backup.rename",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {
+        "old_name": {
+          "type": "string",
+          "max_len": 191
+        },
+        "new_name": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Backup rename.",
+      "description_de": "Sicherung: Umbenennen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "server:backup.restore",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {
+        "truncate": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Backup restore.",
+      "description_de": "Sicherung: Wiederherstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "server:backup.restore-complete",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {
+        "skipped_absolute_symlinks": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": "restore_finished",
+      "description_en": "Backup restore complete.",
+      "description_de": "Sicherung: Wiederherstellung abgeschlossen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "server:backup.restore-fail",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {
+        "error_type": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": "restore_finished",
+      "description_en": "Backup restore fail.",
+      "description_de": "Sicherung: Wiederherstellung fehlgeschlagen.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "server:backup.start",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        },
+        "scheduled": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Backup start.",
+      "description_de": "Sicherung: Starten.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "server:backup.unlock",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "backup"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Backup unlock.",
+      "description_de": "Sicherung: Entsperren.",
+      "node_allowed": false,
+      "emitted_by": "panel/backups"
+    },
+    {
+      "name": "server:console.command",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "length": {
+          "type": "int"
+        },
+        "source": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "websocket",
+            "schedule"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Console command.",
+      "description_de": "Konsole: Befehl senden.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:crashed",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "exit_code": {
+          "type": "int"
+        },
+        "exit_reason": {
+          "type": "string",
+          "max_len": 64,
+          "values": [
+            "exited",
+            "oom_killed",
+            "killed",
+            "runtime_error"
+          ]
+        },
+        "buffered_line_count": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Crashed.",
+      "description_de": "Absturz: Abgestürzt.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:database.create",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "database",
+        "database_host"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Database create.",
+      "description_de": "Datenbank: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/databases"
+    },
+    {
+      "name": "server:database.delete",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "database",
+        "database_host"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Database delete.",
+      "description_de": "Datenbank: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/databases"
+    },
+    {
+      "name": "server:database.rotate-password",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "database",
+        "database_host"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Database rotate password.",
+      "description_de": "Datenbank: Passwort rotieren.",
+      "node_allowed": false,
+      "emitted_by": "panel/databases"
+    },
+    {
+      "name": "server:file.chmod",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "int"
+        },
+        "paths": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 512
+        },
+        "samples_truncated": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "File chmod.",
+      "description_de": "Dateien: Berechtigungen ändern.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:file.compress",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "int"
+        },
+        "paths": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 512
+        },
+        "samples_truncated": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "File archive.",
+      "description_de": "Dateien: Archiv erstellen.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:file.create-directory",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "int"
+        },
+        "paths": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 512
+        },
+        "samples_truncated": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "File create directory.",
+      "description_de": "Dateien: Verzeichnis erstellen.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:file.decompress",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "int"
+        },
+        "paths": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 512
+        },
+        "samples_truncated": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "File extract.",
+      "description_de": "Dateien: Archiv entpacken.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:file.delete",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "int"
+        },
+        "paths": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 512
+        },
+        "samples_truncated": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "File delete.",
+      "description_de": "Dateien: Löschen.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:file.download",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "int"
+        },
+        "paths": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 512
+        },
+        "samples_truncated": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "File download.",
+      "description_de": "Dateien: Herunterladen.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:file.rename",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "int"
+        },
+        "paths": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 512
+        },
+        "samples_truncated": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "File move.",
+      "description_de": "Dateien: Verschieben.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:file.write",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "int"
+        },
+        "paths": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 512
+        },
+        "samples_truncated": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "File write.",
+      "description_de": "Dateien: Schreiben.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:install.finish",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "succeeded": {
+          "type": "bool"
+        },
+        "exit_code": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": "install_finished",
+      "description_en": "Install finish.",
+      "description_de": "Installation: Abgeschlossen.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:power.kill",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "api",
+            "schedule"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Power kill.",
+      "description_de": "Energiezustand: Beenden erzwingen.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:power.restart",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "api",
+            "schedule"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Power restart.",
+      "description_de": "Energiezustand: Neu starten.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:power.start",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "api",
+            "schedule"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Power start.",
+      "description_de": "Energiezustand: Starten.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:power.stop",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "api",
+            "schedule"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Power stop.",
+      "description_de": "Energiezustand: Stoppen.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:reinstall",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Reinstall.",
+      "description_de": "Neuinstallation: Neu installieren.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:reinstall.finish",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "succeeded": {
+          "type": "bool"
+        },
+        "exit_code": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": "reinstall_finished",
+      "description_en": "Reinstall finish.",
+      "description_de": "Neuinstallation: Abgeschlossen.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:schedule.create",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "schedule"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Schedule create.",
+      "description_de": "Zeitplan: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/schedules"
+    },
+    {
+      "name": "server:schedule.delete",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "schedule"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Schedule delete.",
+      "description_de": "Zeitplan: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/schedules"
+    },
+    {
+      "name": "server:schedule.execute",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "schedule"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "id",
+          "prefix": "run"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Schedule execute.",
+      "description_de": "Zeitplan: Ausführen.",
+      "node_allowed": false,
+      "emitted_by": "panel/schedules"
+    },
+    {
+      "name": "server:schedule.paused",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "schedule"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Schedule paused.",
+      "description_de": "Zeitplan: Pausiert.",
+      "node_allowed": false,
+      "emitted_by": "panel/schedules"
+    },
+    {
+      "name": "server:schedule.run",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "schedule"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "id",
+          "prefix": "run"
+        },
+        "kind": {
+          "type": "string",
+          "max_len": 16
+        },
+        "state": {
+          "type": "string",
+          "max_len": 32
+        },
+        "failed_steps": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Schedule run.",
+      "description_de": "Zeitplan: Ausführung abgeschlossen.",
+      "node_allowed": false,
+      "emitted_by": "panel/schedules"
+    },
+    {
+      "name": "server:schedule.update",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "schedule"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Schedule update.",
+      "description_de": "Zeitplan: Ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/schedules"
+    },
+    {
+      "name": "server:settings.description",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Settings description.",
+      "description_de": "Einstellungen: Beschreibung ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:settings.rename",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "old_name": {
+          "type": "string",
+          "max_len": 191
+        },
+        "new_name": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Settings rename.",
+      "description_de": "Einstellungen: Umbenennen.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:sftp.create",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "int"
+        },
+        "paths": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 512
+        },
+        "samples_truncated": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Sftp create.",
+      "description_de": "SFTP-Dateien: Erstellen.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:sftp.delete",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "int"
+        },
+        "paths": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 512
+        },
+        "samples_truncated": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Sftp delete.",
+      "description_de": "SFTP-Dateien: Löschen.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:sftp.rename",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "int"
+        },
+        "paths": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 512
+        },
+        "samples_truncated": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Sftp rename.",
+      "description_de": "SFTP-Dateien: Umbenennen.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:sftp.write",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "int"
+        },
+        "paths": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 512
+        },
+        "samples_truncated": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Sftp write.",
+      "description_de": "SFTP-Dateien: Schreiben.",
+      "node_allowed": true,
+      "emitted_by": "daemon"
+    },
+    {
+      "name": "server:startup.edit",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "variable": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Startup edit.",
+      "description_de": "Startkonfiguration: Bearbeiten.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:startup.image",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "image": {
+          "type": "string",
+          "max_len": 512
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Startup image.",
+      "description_de": "Startkonfiguration: Container-Image ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:subuser.create",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user",
+        "subuser"
+      ],
+      "properties": {
+        "permission_count": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": "subuser_added",
+      "description_en": "Subuser create.",
+      "description_de": "Mitbenutzer: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/authz"
+    },
+    {
+      "name": "server:subuser.delete",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user",
+        "subuser"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": "subuser_removed",
+      "description_en": "Subuser delete.",
+      "description_de": "Mitbenutzer: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/authz"
+    },
+    {
+      "name": "server:subuser.update",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "user",
+        "subuser"
+      ],
+      "properties": {
+        "added_count": {
+          "type": "int"
+        },
+        "removed_count": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Subuser update.",
+      "description_de": "Mitbenutzer: Ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/authz"
+    },
+    {
+      "name": "server:task.create",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "schedule",
+        "task"
+      ],
+      "properties": {
+        "action": {
+          "type": "string",
+          "max_len": 16
+        },
+        "sequence": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Task create.",
+      "description_de": "Aufgabe: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/schedules"
+    },
+    {
+      "name": "server:task.delete",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "schedule",
+        "task"
+      ],
+      "properties": {
+        "action": {
+          "type": "string",
+          "max_len": 16
+        },
+        "sequence": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Task delete.",
+      "description_de": "Aufgabe: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/schedules"
+    },
+    {
+      "name": "server:task.update",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "schedule",
+        "task"
+      ],
+      "properties": {
+        "action": {
+          "type": "string",
+          "max_len": 16
+        },
+        "sequence": {
+          "type": "int"
+        },
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Task update.",
+      "description_de": "Aufgabe: Ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/schedules"
+    },
+    {
+      "name": "server:webhook.create",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "webhook"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        },
+        "endpoint_origin": {
+          "type": "string",
+          "max_len": 512
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Webhook create.",
+      "description_de": "Webhook: Erstellen.",
+      "node_allowed": false,
+      "emitted_by": "panel/webhooks"
+    },
+    {
+      "name": "server:webhook.delete",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "webhook"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        },
+        "endpoint_origin": {
+          "type": "string",
+          "max_len": 512
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Webhook delete.",
+      "description_de": "Webhook: Löschen.",
+      "node_allowed": false,
+      "emitted_by": "panel/webhooks"
+    },
+    {
+      "name": "server:webhook.rotate-secret",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "webhook"
+      ],
+      "properties": {
+        "secret_version": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Rotate webhook secret.",
+      "description_de": "Webhook-Secret rotieren.",
+      "node_allowed": false,
+      "emitted_by": "panel/webhooks"
+    },
+    {
+      "name": "server:webhook.update",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "webhook"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Webhook update.",
+      "description_de": "Webhook: Ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/webhooks"
+    }
+  ],
+  "not_recorded": [
+    "beginMfaPasskey",
+    "beginPasskeyLogin",
+    "beginPasskeyRegistration",
+    "beginSetupEmail",
+    "beginSetupPasskey",
+    "beginSetupTotp",
+    "beginSudoPasskey",
+    "beginTotpSetup",
+    "cancelOperation",
+    "createConsoleToken",
+    "createEnrollmentToken",
+    "createFilesToken",
+    "downloadBackup",
+    "previewCron",
+    "readContent",
+    "requestMfaEmailCode",
+    "requestSudoEmailCode",
+    "resendAccountSetup",
+    "testAdminWebhook",
+    "testBackupTarget",
+    "testDatabaseHost",
+    "testMail",
+    "testServerWebhook",
+    "updateNotificationSettings"
+  ]
+}

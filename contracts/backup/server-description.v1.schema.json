@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://halvo.dev/contracts/backup/server-description.v1.schema.json",
+  "title": "Halvo server-description v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "name",
+    "egg_id",
+    "egg_version",
+    "image_label",
+    "startup_label",
+    "variables",
+    "limits",
+    "container_port",
+    "allocations",
+    "created_at"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "halvo.server-description/v1"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "egg_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^egg_[0-9a-z]{26}$"
+    },
+    "egg_version": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 9223372036854775807,
+      "format": "int64"
+    },
+    "image_label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "startup_label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "variables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "env_name",
+          "value"
+        ],
+        "properties": {
+          "env_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 16384
+          }
+        }
+      },
+      "maxItems": 64
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "memory_mib",
+        "cpu_percent",
+        "disk_mib",
+        "unlimited"
+      ],
+      "properties": {
+        "memory_mib": {
+          "type": "integer",
+          "minimum": 128,
+          "maximum": 65536,
+          "format": "int64"
+        },
+        "cpu_percent": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 6400,
+          "format": "int64"
+        },
+        "disk_mib": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 1048576,
+          "format": "int64"
+        },
+        "unlimited": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cpu",
+            "disk"
+          ],
+          "properties": {
+            "cpu": {
+              "type": "boolean"
+            },
+            "disk": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "container_port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535,
+      "format": "int64"
+    },
+    "allocations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 64,
+        "pattern": "^(?:[0-9.]+|\\[[0-9a-fA-F:]+\\]):[0-9]{1,5}$"
+      },
+      "maxItems": 100
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "description": "At most 256 KiB of UTF-8 JSON. Only visible variable values are included; hidden values must be omitted by the producer."
+}

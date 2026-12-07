@@ -1,0 +1,237 @@
+// Protocol Buffers proto3: versioned outbound daemon-to-panel control channel (SPEC-0001).
+syntax = "proto3";
+
+package halvo.daemon.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/halvo/halvo/gen/proto/halvo/daemon/v1;daemonv1";
+
+// NodeLink is opened by the daemon (ADR-0019). Every RPC request (Hello,
+// GetServer, and the setup request of the Connect stream) carries the node
+// assertion as the HTTP header `Authorization: Bearer <JWS>`, with a fresh jti
+// per request or stream; the panel verifies it before reading the body. Every
+// message is bound to the asserted node and its current enrollment epoch
+// (S-04, D19, D27).
+service NodeLink {
+  // Hello introduces the daemon and reports its observations and commands.
+  rpc Hello(HelloRequest) returns (HelloResponse);
+  // Connect is the bidirectional command/event stream.
+  rpc Connect(stream ConnectRequest) returns (stream ConnectResponse);
+  // GetServer pulls the current spec of a server on the asserted node.
+  rpc GetServer(GetServerRequest) returns (GetServerResponse);
+}
+
+// EnrollLink is authenticated only by the one-time enrollment token in the
+// request body (EnrollRequest.enrollment_token), never by a node assertion.
+service EnrollLink {
+  // Enroll registers the node public key and returns the node identity.
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+}
+
+message SystemInfo {
+  string os = 1;
+  string arch = 2;
+  string kernel = 3;
+  string docker_version = 4;
+  uint32 cpu_count = 5;
+  uint64 memory_bytes = 6;
+}
+
+// Ed25519 public key, 32 bytes.
+message SigningKey {
+  string kid = 1;
+  bytes public_key = 2;
+}
+
+message EnrollRequest {
+  string enrollment_token = 1;
+  bytes node_public_key = 2;
+  string version = 3;
+  string contract_version = 4;
+  SystemInfo system = 5;
+}
+
+message EnrollResponse {
+  string node_id = 1;
+  repeated SigningKey signing_keys = 2;
+  string panel_origin = 3;
+  uint64 enrollment_epoch = 4;
+}
+
+enum ServerState {
+  SERVER_STATE_UNSPECIFIED = 0;
+  SERVER_STATE_OFFLINE = 1;
+  SERVER_STATE_STARTING = 2;
+  SERVER_STATE_RUNNING = 3;
+  SERVER_STATE_STOPPING = 4;
+}
+
+message ServerObservation {
+  string server_id = 1;
+  uint64 observed_generation = 2;
+  ServerState state = 3;
+}
+
+message HelloRequest {
+  // Daemon version.
+  string version = 1;
+  string contract_version = 2;
+  SystemInfo system = 3;
+  // At most 100 (D23).
+  repeated ServerObservation servers = 4;
+  uint64 last_event_seq = 5;
+  // Must equal the node's enrollment epoch.
+  uint64 enrollment_epoch = 6;
+  // Open commands and commands finished in the last hour, at most 1 000.
+  repeated CommandStatus commands = 7;
+}
+
+message CommandStatus {
+  string command_id = 1;
+  bool open = 2;
+  // Unset while the command is open.
+  CommandResult result = 3;
+  google.protobuf.Timestamp execution_deadline = 4;
+}
+
+message HelloResponse {
+  // Exactly one in M1 (D5).
+  repeated SigningKey signing_keys = 1;
+  string panel_origin = 2;
+  uint32 heartbeat_interval_seconds = 3;
+  // Within enrollment_epoch.
+  uint64 acked_event_seq = 4;
+  uint64 enrollment_epoch = 5;
+}
+
+// Daemon to panel on the Connect stream.
+message ConnectRequest {
+  oneof msg {
+    CommandResult command_result = 1;
+    ServerStateChanged state_changed = 2;
+    Heartbeat heartbeat = 3;
+    CommandAccepted command_accepted = 4;
+  }
+}
+
+// Panel to daemon on the Connect stream.
+message ConnectResponse {
+  oneof msg {
+    Command command = 1;
+    Heartbeat heartbeat = 2;
+    EventAck event_ack = 3;
+  }
+}
+
+message Command {
+  string command_id = 1;
+  // Bounds delivery only; always set in M1.
+  google.protobuf.Timestamp expires_at = 2;
+  oneof action {
+    CreateServer create_server = 10;
+    StartServer start_server = 11;
+    StopServer stop_server = 12;
+  }
+}
+
+message CommandAccepted {
+  string command_id = 1;
+  google.protobuf.Timestamp execution_deadline = 2;
+}
+
+message CreateServer {
+  string server_id = 1;
+  uint64 generation = 2;
+}
+
+message StartServer {
+  string server_id = 1;
+  uint64 generation = 2;
+}
+
+message StopServer {
+  string server_id = 1;
+}
+
+enum CommandOutcome {
+  COMMAND_OUTCOME_UNSPECIFIED = 0;
+  COMMAND_OUTCOME_SUCCEEDED = 1;
+  COMMAND_OUTCOME_FAILED = 2;
+}
+
+message CommandResult {
+  string command_id = 1;
+  CommandOutcome outcome = 2;
+  // A code from contracts/errors.yaml; empty on success.
+  string error_code = 3;
+  google.protobuf.Timestamp completed_at = 4;
+}
+
+message ServerStateChanged {
+  uint64 seq = 1;
+  string server_id = 2;
+  ServerState state = 3;
+  uint64 observed_generation = 4;
+  google.protobuf.Timestamp occurred_at = 5;
+  optional int32 exit_code = 6;
+  uint64 epoch = 7;
+}
+
+// Cumulative within the epoch.
+message EventAck {
+  uint64 seq = 1;
+  uint64 epoch = 2;
+}
+
+message Heartbeat {
+  google.protobuf.Timestamp sent_at = 1;
+}
+
+message GetServerRequest {
+  string server_id = 1;
+}
+
+message GetServerResponse {
+  ServerSpec server = 1;
+}
+
+enum StopSignal {
+  STOP_SIGNAL_UNSPECIFIED = 0;
+  STOP_SIGNAL_SIGTERM = 1;
+  STOP_SIGNAL_SIGINT = 2;
+}
+
+message StopMethod {
+  oneof method {
+    StopSignal signal = 1;
+    string stdin_command = 2;
+  }
+}
+
+message ServerLimits {
+  uint64 memory_bytes = 1;
+  uint32 cpu_percent = 2;
+  uint64 disk_bytes = 3;
+  uint32 pids = 4;
+}
+
+// The only fields the daemon receives for a server: no mounts, network
+// settings, privileges or host paths (T-P04).
+message ServerSpec {
+  string server_id = 1;
+  uint64 generation = 2;
+  string image = 3;
+  repeated string startup_argv = 4;
+  map<string, string> environment = 5;
+  ServerLimits limits = 6;
+  StopMethod stop = 7;
+  uint32 stop_timeout_seconds = 8;
+  string started_pattern = 9;
+  uint32 startup_timeout_seconds = 10;
+}
+
+// Connect error detail holding a code from contracts/errors.yaml.
+message ErrorDetail {
+  string code = 1;
+}

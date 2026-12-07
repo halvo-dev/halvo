@@ -1,0 +1,4 @@
+# The SPA build output is copied here by `task build` (TASK-0011) and never
+# committed; only the placeholder page is tracked (SPEC-0001 § Setup).
+/dist/*
+!/dist/placeholder.html

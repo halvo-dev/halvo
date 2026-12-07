@@ -1,0 +1,284 @@
+// Package console owns bounded output fanout and readiness detection.
+package console
+
+import (
+	"bufio"
+	"errors"
+	"io"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/halvo/halvo/gen/ws"
+)
+
+// Bucket is a deterministic token bucket. Its owner provides synchronization.
+type Bucket struct {
+	tokens, rate, burst float64
+	last                time.Time
+}
+
+func NewBucket(rate, burst float64, now time.Time) Bucket {
+	return Bucket{tokens: burst, rate: rate, burst: burst, last: now}
+}
+func (b *Bucket) Allow(now time.Time) bool { return b.AllowN(now, 1) }
+
+// AllowN takes n tokens if the bucket holds at least n.
+func (b *Bucket) AllowN(now time.Time, n float64) bool {
+	elapsed := now.Sub(b.last).Seconds()
+	if elapsed > 0 {
+		b.tokens = min(b.burst, b.tokens+elapsed*b.rate)
+		b.last = now
+	}
+	if b.tokens < n {
+		return false
+	}
+	b.tokens -= n
+	return true
+}
+
+type subscriber struct {
+	queue   chan ws.ServerMessage
+	dropped int64
+	last    time.Time
+}
+type Pipeline struct {
+	mu           sync.Mutex
+	now          func() time.Time
+	bucket       Bucket
+	lines        []string
+	bytes        int
+	state        ws.ServerStatusState
+	clients      map[*subscriber]bool
+	throttled    int64
+	lastThrottle time.Time
+	features     features
+	// detached is the console attach state of SPEC-0014 D2.
+	detached bool
+}
+
+func NewPipeline(now func() time.Time) *Pipeline {
+	if now == nil {
+		now = time.Now
+	}
+	return &Pipeline{now: now, bucket: NewBucket(2000, 4000, now()), state: ws.ServerStatusStateOffline, clients: map[*subscriber]bool{}}
+}
+
+// Subscribe atomically snapshots backlog before registering live delivery.
+// The live queue starts with one feature_detected per feature the current
+// start already detected (SPEC-0013 D34), so a client that writes the
+// backlog and then drains the queue sends them right after the backlog; a
+// feature detected later arrives live, never twice.
+// If control state cannot fit, the live channel closes; consumers must
+// reconnect and snapshot state instead of keeping a silently stale session.
+func (p *Pipeline) Subscribe() (ws.ServerStatusState, []string, <-chan ws.ServerMessage, func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s := &subscriber{queue: make(chan ws.ServerMessage, 256), last: p.now()}
+	for _, id := range p.features.detected { // ≤ 5 of 256 slots
+		s.queue <- ws.ServerFeatureDetected{Feature: id}
+	}
+	p.clients[s] = true
+	return p.state, append([]string{}, p.lines...), s.queue, func() { p.mu.Lock(); defer p.mu.Unlock(); delete(p.clients, s) }
+}
+
+// BufferedLines is the number of console lines in the backlog (the count
+// server:crashed reports, never the lines, SPEC-0008 D39). Nil has none.
+func (p *Pipeline) BufferedLines() int {
+	if p == nil {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.lines)
+}
+
+// ConsoleState sets the console attach state (SPEC-0014 D2) and sends
+// console_state to every client when it changes. Nil does nothing.
+func (p *Pipeline) ConsoleState(detached bool) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.detached == detached {
+		return
+	}
+	p.detached = detached
+	p.publish(ws.ServerConsoleState{State: p.consoleState()}, p.now())
+}
+
+// Detached reports the console attach state. Nil is attached.
+func (p *Pipeline) Detached() bool {
+	if p == nil {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.detached
+}
+
+// ConsoleStateMessage is the console_state message of the current attach
+// state, which the console API sends on connect (SPEC-0014 D2).
+func (p *Pipeline) ConsoleStateMessage() ws.ServerConsoleState {
+	if p == nil {
+		return ws.ServerConsoleState{State: ws.ServerConsoleStateStateAttached}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return ws.ServerConsoleState{State: p.consoleState()}
+}
+
+func (p *Pipeline) consoleState() ws.ServerConsoleStateState {
+	if p.detached {
+		return ws.ServerConsoleStateStateDetached
+	}
+	return ws.ServerConsoleStateStateAttached
+}
+
+// Stats sends one stats sample (SPEC-0014 D57) to every client; with no
+// client attached it does nothing. A sample that fails the schema is
+// dropped. Nil does nothing.
+func (p *Pipeline) Stats(m ws.ServerStats) {
+	if p == nil || m.Validate() != nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.clients) == 0 {
+		return
+	}
+	p.publish(m, p.now())
+}
+
+// PullProgress sends one pull_progress message (SPEC-0014 D13) to every
+// client; with no client attached it does nothing. A message that fails
+// the schema is dropped. Nil does nothing.
+func (p *Pipeline) PullProgress(m ws.ServerPullProgress) {
+	if p == nil || m.Validate() != nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.clients) == 0 {
+		return
+	}
+	p.publish(m, p.now())
+}
+
+// Attached reports whether a console client is subscribed. Nil has none.
+func (p *Pipeline) Attached() bool {
+	if p == nil {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.clients) > 0
+}
+
+func (p *Pipeline) Status(state ws.ServerStatusState) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.state == state {
+		return
+	}
+	p.state = state
+	p.publish(ws.ServerStatus{State: state}, p.now())
+}
+
+// Line appends one console line (without its line terminator) and fans it
+// out. Egg feature detection runs on the raw line before the throttle, so a
+// throttled line is still detected; each match emits feature_detected after
+// the line, once per feature per start, and nothing else (T-E01).
+func (p *Pipeline) Line(line string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := p.now()
+	if matched := p.detectFeatures(line, now); matched != nil {
+		defer func() {
+			for _, id := range matched {
+				p.publish(ws.ServerFeatureDetected{Feature: id}, now)
+			}
+		}()
+	}
+	if !p.bucket.Allow(now) {
+		p.throttled++
+		if now.Sub(p.lastThrottle) >= time.Second {
+			p.publish(ws.ServerNotice{Code: ws.ServerNoticeCodeOutputThrottled, Count: p.throttled}, now)
+			p.throttled = 0
+			p.lastThrottle = now
+		}
+		return
+	}
+	line = strings.ToValidUTF8(line, "�")
+	if len(line) > 65536 {
+		line = line[:65536]
+		for !utf8.ValidString(line) {
+			line = line[:len(line)-1]
+		}
+	}
+	p.lines = append(p.lines, line)
+	p.bytes += len(line)
+	for len(p.lines) > 500 || p.bytes > 1<<20 {
+		p.bytes -= len(p.lines[0])
+		p.lines = p.lines[1:]
+	}
+	p.publish(ws.ServerOutput{Lines: []string{line}}, now)
+}
+
+func (p *Pipeline) publish(message ws.ServerMessage, now time.Time) {
+	for s := range p.clients {
+		if s.dropped > 0 && now.Sub(s.last) >= time.Second {
+			select {
+			case s.queue <- ws.ServerNotice{Code: ws.ServerNoticeCodeOutputDropped, Count: s.dropped}:
+				s.dropped = 0
+				s.last = now
+			default:
+			}
+		}
+		select {
+		case s.queue <- message:
+		default:
+			switch message.(type) {
+			case ws.ServerStatus, ws.ServerConsoleState, ws.ServerFeatureDetected:
+				// Output remains lossy and nonblocking. Control state is
+				// repaired by the API's reconnect/resnapshot path, even if
+				// this is the final event and no drop notice can follow.
+				delete(p.clients, s)
+				close(s.queue)
+			default:
+				s.dropped++
+			}
+		}
+	}
+}
+
+// Scan detects readiness before the output throttle. Overlong lines are bounded
+// and drained, so a malicious line cannot stop subsequent output or readiness.
+func (p *Pipeline) Scan(r io.Reader, detector *Detector, ready func()) error {
+	reader := bufio.NewReaderSize(r, 65536)
+	var once sync.Once
+	for {
+		part, err := reader.ReadSlice('\n')
+		line := append([]byte{}, part...)
+		if errors.Is(err, bufio.ErrBufferFull) {
+			for errors.Is(err, bufio.ErrBufferFull) {
+				_, err = reader.ReadSlice('\n')
+			}
+		}
+		if len(line) > 0 {
+			value := strings.TrimSuffix(strings.TrimSuffix(string(line), "\n"), "\r")
+			if ready != nil && detector.Match(value) {
+				once.Do(ready)
+			}
+			p.Line(value)
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+	}
+}

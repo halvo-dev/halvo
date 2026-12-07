@@ -1,0 +1,6 @@
+# Fixture allowlist.
+internal/shared/units/**
+web/app/src/lib/format.ts
+*: Decimal (MB, GB)
+*: Dezimal (MB, GB)
+cmd/halvo/main.go: kB

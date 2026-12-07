@@ -1,0 +1,54 @@
+# Backup gateway upstream of one backup target (SPEC-0012 D55; SPEC-0006
+# D3, D71, D87): rest-server (gateway_disk) or rclone serve restic
+# (gateway_s3) on the Unix socket /run/halvo-backup-gateway/<target_id>/
+# upstream.sock of the panel-written plan
+# /var/lib/halvo/backup-gateways/<target_id>/upstream.json. The instance is
+# the target ID. Only the root helper (halvo-gateway.path) starts, restarts
+# or reloads it, on the panel's request; for a gateway_disk target it first
+# writes a runtime drop-in with ReadWritePaths= for the target's canonical
+# root (one of D57's bases; the helper creates a missing root, owner halvo,
+# 0700). Nothing enables an instance: the panel requests it on its next sync.
+[Unit]
+Description=Halvo backup gateway upstream %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=halvo
+Group=halvo
+ExecStart=/usr/bin/halvo backup-gateway-upstream --config /var/lib/halvo/backup-gateways/%i/upstream.json
+# rest-server re-reads its htpasswd file on SIGHUP (D71); rclone is
+# restarted instead.
+ExecReload=/bin/kill -HUP $MAINPID
+# The upstream ends itself after 48 hours.
+Restart=always
+RestartSec=5s
+UMask=0027
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+# The socket and its lock live in /run/halvo-backup-gateway/<target_id>/
+# (root-owned parent, so the panel user cannot swap it; review R1); the
+# panel-written configuration directory stays read-only. Writable are the
+# bases of the gateway_disk roots (D57); the helper's drop-in names the
+# target's own root.
+RuntimeDirectory=halvo-backup-gateway/%i
+RuntimeDirectoryMode=0750
+ReadWritePaths=-/srv/halvo-backups /var/lib/halvo/backup-targets
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

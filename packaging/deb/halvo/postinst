@@ -1,0 +1,113 @@
+#!/bin/sh
+# postinst of the halvo package (SPEC-0012 D11, D18, D29, D42; TASK-0113).
+# Fresh install: system user, directories, the master key credential,
+# /etc/halvo/halvo.env and /etc/halvo/update.env (each only if missing),
+# units enabled. The installer (deploy/install/install.sh) creates the two
+# database logins and their credential files, runs `halvo migrate` and starts
+# the panel (D43). Upgrade: nothing is restarted or overwritten here; the root
+# update helper (halvo-update.service) migrates and restarts the panel.
+set -eu
+
+#@COMMON@
+
+case "${1:-}" in
+configure) ;;
+abort-upgrade | abort-remove | abort-deconfigure) exit 0 ;;
+*) exit 0 ;;
+esac
+
+if ! getent group halvo >/dev/null; then
+	groupadd --system halvo
+fi
+if ! getent passwd halvo >/dev/null; then
+	useradd --system --gid halvo --home-dir /var/lib/halvo --no-create-home \
+		--shell /usr/sbin/nologin --comment "Halvo Panel" halvo
+fi
+
+halvo_dir /etc/halvo 0755 root root
+halvo_dir /etc/halvo/credentials 0700 root root
+halvo_root_dir /var/lib/halvo
+halvo_dir /var/lib/halvo/panel 0700 halvo halvo
+halvo_dir /var/lib/halvo/acme 0700 halvo halvo
+halvo_dir /var/lib/halvo/tls 0700 halvo halvo
+halvo_dir /var/lib/halvo/backup-gateways 0700 halvo halvo
+halvo_dir /var/lib/halvo/backup-gateway-state 0700 halvo halvo
+# The gateway unit requests for the root helper (SPEC-0012 D55): written in
+# tmp/, renamed into requests/, read and removed by halvo-gateway.service,
+# which moves what it cannot remove into the root-owned quarantine/ (one
+# file system, one mount). The spool root is root's (re-check N1), so the
+# panel user can write in requests/ and tmp/ but never rename or replace
+# them; it is fixed first, before its children. The operator writes each
+# target's proxy.json in /etc/halvo/backup-gateways/<target_id>/.
+halvo_dir /var/lib/halvo/gateway-spool 0755 root root
+halvo_dir /var/lib/halvo/gateway-spool/requests 0750 halvo halvo
+halvo_dir /var/lib/halvo/gateway-spool/tmp 0700 halvo halvo
+halvo_dir /var/lib/halvo/gateway-spool/quarantine 0700 root root
+halvo_dir /etc/halvo/backup-gateways 0750 root halvo
+# The bases of gateway_disk roots (SPEC-0012 D57): root-owned and not
+# writable by others, so the panel user can never rename a granted root
+# (review R1). /srv/halvo-backups is created only if missing: an operator
+# may mount another disk there.
+halvo_dir /var/lib/halvo/backup-targets 0755 root root
+if [ ! -e /srv/halvo-backups ] && [ ! -L /srv/halvo-backups ]; then
+	mkdir -p /srv
+	halvo_dir /srv/halvo-backups 0755 root root
+fi
+halvo_dir /var/lib/halvo/update-requests 0750 halvo halvo
+# The panel's own update index state (SPEC-0012 D38(8)): the panel cannot
+# create it under the root-owned /var/lib/halvo.
+halvo_dir /var/lib/halvo/update-index 0700 halvo halvo
+# Private to the panel user (SPEC-0010 D34, D50); serve warns otherwise.
+halvo_dir /var/log/halvo 0700 halvo halvo
+
+halvo_once /usr/share/halvo/halvo.env /etc/halvo/halvo.env 0640 root halvo
+halvo_once /usr/share/halvo/update.env /etc/halvo/update.env 0600 root root
+
+# The master key (32 random bytes, SPEC-0012 D42) is created once and never
+# replaced: losing it makes every encrypted secret in the database unreadable.
+key=/etc/halvo/credentials/master.key
+if [ ! -e "$key" ] && [ ! -L "$key" ]; then
+	tmp="$key.dpkg-halvo.$$"
+	rm -f -- "$tmp"
+	(umask 077 && head -c 32 /dev/urandom >"$tmp")
+	sync -- "$tmp"
+	ln -- "$tmp" "$key" 2>/dev/null || true
+	rm -f -- "$tmp"
+	if [ ! -s "$key" ]; then
+		echo "halvo: could not create $key" >&2
+		exit 1
+	fi
+fi
+
+# Enable on a fresh install and after a remove (prerm left the marker);
+# an upgrade keeps the operator's choice. The gateway templates
+# (halvo-backup-gateway@, halvo-backup-gateway-proxy@) are never enabled:
+# the panel requests their instances through halvo-gateway.path (D55).
+marker=/var/lib/halvo/.halvo-reenable
+gateway_marker=/var/lib/halvo/.halvo-gateway-path
+# gateway_path_on enables and starts halvo-gateway.path unless the operator
+# masked it, permanently or for this boot (review R2, re-check N2).
+gateway_path_on() {
+	case "$(systemctl is-enabled halvo-gateway.path 2>/dev/null || true)" in
+	masked | masked-runtime) return 0 ;;
+	esac
+	systemctl enable halvo-gateway.path >/dev/null
+	systemctl start halvo-gateway.path
+}
+if halvo_systemd; then
+	systemctl daemon-reload
+	if [ -z "${2:-}" ] || [ -e "$marker" ]; then
+		systemctl enable halvo.service halvo-update.path halvo-update-recover.service >/dev/null
+		systemctl start halvo-update.path
+		gateway_path_on
+		: >"$gateway_marker"
+	elif [ ! -e "$gateway_marker" ]; then
+		# An upgrade from a release without halvo-gateway.path activates it
+		# once (the panel's gateway requests need it); the marker keeps a
+		# later operator choice.
+		gateway_path_on
+		: >"$gateway_marker"
+	fi
+fi
+rm -f -- "$marker"
+exit 0

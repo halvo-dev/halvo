@@ -1,0 +1,6 @@
+name: HalvoBenchProbe
+version: '1'
+main: dev.halvo.bench.HalvoBenchProbe
+api-version: '1.21'
+depend: [spark]
+description: Halvo's benchmark-only tick and end-to-end keep-alive probe

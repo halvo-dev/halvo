@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "advisories": [
+    {
+      "id": "CVE-2025-31133",
+      "severity": "high",
+      "conditions": [
+        {
+          "component": "runc",
+          "ranges": [
+            {"fixed": "1.2.8"},
+            {"introduced": "1.3.0-rc.1", "fixed": "1.3.3"},
+            {"introduced": "1.4.0-rc.1", "fixed": "1.4.0-rc.3"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CVE-2025-52565",
+      "severity": "high",
+      "conditions": [
+        {
+          "component": "runc",
+          "ranges": [
+            {"fixed": "1.2.8"},
+            {"introduced": "1.3.0-rc.1", "fixed": "1.3.3"},
+            {"introduced": "1.4.0-rc.1", "fixed": "1.4.0-rc.3"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CVE-2025-52881",
+      "severity": "high",
+      "conditions": [
+        {
+          "component": "runc",
+          "ranges": [
+            {"fixed": "1.2.8"},
+            {"introduced": "1.3.0-rc.1", "fixed": "1.3.3"},
+            {"introduced": "1.4.0-rc.1", "fixed": "1.4.0-rc.3"}
+          ]
+        }
+      ]
+    }
+  ]
+}

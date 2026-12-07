@@ -1,0 +1,33 @@
+# Halvo Daemon (TASK-0113).
+# SPEC-0011 D38: halvod runs in the host mount namespace, so this unit has
+# no PrivateMounts=, ProtectSystem= or ReadWritePaths= (they would give it a
+# private mount namespace and break admin mounts and container bind mounts).
+# The state root /var/lib/halvod (0700 root, SPEC-0012 D53) comes from the
+# package's postinst, not StateDirectory=, which would reset its mode at
+# every start; halvod itself never changes an existing directory.
+# Settings come from /etc/halvo/halvod.env (SPEC-0012 D42, SPEC-0014 D52;
+# created only if missing, never overwritten) as one HALVOD_<FLAG> key per
+# flag, for example HALVOD_RELEASE_URL=https://…; halvod reads and checks
+# the same file itself (TASK-0117).
+# Registry credentials (SPEC-0014 D53), if needed, through a drop-in
+# (systemctl edit halvod.service):
+#   [Service]
+#   LoadCredential=registry-auth:/etc/halvo/credentials/registry-auth
+# Containers run under dockerd, not in this unit's cgroup, so they keep
+# running while halvod restarts or updates (SPEC-0012 D16).
+[Unit]
+Description=Halvo Daemon
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=/etc/halvo/halvod.env
+ExecStart=/usr/bin/halvod run
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+{
+  "defaultAction": "SCMP_ACT_ALLOW",
+  "syscalls": [
+    {
+      "names": ["openat"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 2,
+      "args": [{"index": 2, "value": 526592, "op": "SCMP_CMP_EQ"}]
+    }
+  ]
+}

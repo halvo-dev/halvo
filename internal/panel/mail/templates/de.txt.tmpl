@@ -1,0 +1,149 @@
+{{/* Integrierte deutsche Mailtexte (SPEC-0008 D13, D14), formelle
+Anrede "Sie". */}}
+{{define "account_setup.subject"}}Richten Sie Ihr Halvo-Konto ein{{end}}
+{{define "account_setup.text"}}Guten Tag,
+
+für Sie wurde ein Konto auf {{.PanelHost}} angelegt{{if .ServerName}} und Sie wurden zum Server „{{.ServerName}}“ hinzugefügt{{end}}.
+
+Legen Sie Ihr Passwort über diesen Link fest (7 Tage gültig):
+{{.Link}}
+
+Falls Sie diese E-Mail nicht erwartet haben, können Sie sie ignorieren.
+{{end}}
+{{define "password_reset.subject"}}Setzen Sie Ihr Halvo-Passwort zurück{{end}}
+{{define "password_reset.text"}}Guten Tag,
+
+für Ihr Konto auf {{.PanelHost}} wurde das Zurücksetzen des Passworts angefordert.
+
+Legen Sie über diesen Link ein neues Passwort fest (60 Minuten gültig):
+{{.Link}}
+
+Falls Sie das nicht angefordert haben, können Sie diese E-Mail ignorieren; Ihr Passwort bleibt unverändert.
+{{end}}
+{{define "password_changed.subject"}}Ihr Halvo-Passwort wurde geändert{{end}}
+{{define "password_changed.text"}}Guten Tag,
+
+das Passwort Ihres Kontos auf {{.PanelHost}} wurde geändert und alle Sitzungen wurden abgemeldet.
+
+Falls Sie das nicht waren, setzen Sie Ihr Passwort sofort zurück:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Sie wurden zum Server {{.ServerName}} hinzugefügt{{end}}
+{{define "subuser_added.text"}}Guten Tag,
+
+Sie wurden auf {{.PanelHost}} mit {{.PermissionCount}} Berechtigung(en) zum Server „{{.ServerName}}“ hinzugefügt.
+
+Server öffnen:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Sie wurden vom Server {{.ServerName}} entfernt{{end}}
+{{define "subuser_removed.text"}}Guten Tag,
+
+Sie haben auf {{.PanelHost}} keinen Zugriff mehr auf den Server „{{.ServerName}}“.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Installation abgeschlossen{{else}}Installation fehlgeschlagen{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Guten Tag,
+
+die Installation des Servers „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.
+
+Server öffnen:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Neuinstallation abgeschlossen{{else}}Neuinstallation fehlgeschlagen{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Guten Tag,
+
+die Neuinstallation des Servers „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.
+
+Server öffnen:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Sicherung abgeschlossen{{else}}Sicherung fehlgeschlagen{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Guten Tag,
+
+die Sicherung{{if .BackupName}} „{{.BackupName}}“{{end}} des Servers „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.
+
+Server öffnen:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Wiederherstellung abgeschlossen{{else}}Wiederherstellung fehlgeschlagen{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Guten Tag,
+
+die Wiederherstellung{{if .BackupName}} der Sicherung „{{.BackupName}}“{{end}} auf dem Server „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.
+
+Server öffnen:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Übertragung abgeschlossen{{else}}Übertragung fehlgeschlagen{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Guten Tag,
+
+die Übertragung des Servers „{{.ServerName}}“ auf einen anderen Knoten ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.
+
+Server öffnen:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Halvo-Test-E-Mail{{end}}
+{{define "test.text"}}Guten Tag,
+
+dies ist eine Test-E-Mail von {{.PanelHost}}. Der E-Mail-Versand funktioniert.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}Eine Authenticator-App{{else if eq .FactorKind "email"}}Der Code per E-Mail{{else if eq .FactorKind "passkey"}}Ein Passkey{{else}}Ein zweiter Faktor{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Ihr Halvo-{{if eq .Purpose "sudo"}}Bestätigungscode{{else}}Anmeldecode{{end}}{{end}}
+{{define "email_mfa_code.text"}}Guten Tag,
+
+Ihr Code {{if eq .Purpose "sudo"}}zur Bestätigung einer sicherheitsrelevanten Änderung{{else}}für die Anmeldung{{end}} auf {{.PanelHost}} lautet:
+
+{{.Code}}
+
+Der Code ist 10 Minuten gültig und kann einmal verwendet werden. Geben Sie ihn niemals weiter.
+Falls Sie ihn nicht angefordert haben, kennt möglicherweise jemand Ihr Passwort: Ändern Sie es.
+{{end}}
+{{define "recovery_code_used.subject"}}Ein Halvo-Wiederherstellungscode wurde verwendet{{end}}
+{{define "recovery_code_used.text"}}Guten Tag,
+
+soeben wurde einer Ihrer Wiederherstellungscodes für Ihr Konto auf {{.PanelHost}} verwendet. Jeder Code funktioniert nur einmal.
+
+Falls Sie das nicht waren, ändern Sie sofort Ihr Passwort und erstellen Sie neue Wiederherstellungscodes:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Ein Halvo-Passkey wurde gesperrt{{end}}
+{{define "passkey_suspect.text"}}Guten Tag,
+
+eine Anmeldung mit einem Ihrer Passkeys auf {{.PanelHost}} wurde abgelehnt: Der Passkey meldete einen Zählerstand, der auf eine Kopie hindeutet. Der Passkey ist als verdächtig markiert und kann nicht mehr verwendet werden.
+
+Prüfen Sie Ihre Passkeys und entfernen Sie den verdächtigen:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Ihrem Halvo-Konto wurde ein zweiter Faktor hinzugefügt{{end}}
+{{define "factor_added.text"}}Guten Tag,
+
+{{template "factor_name" .}} wurde Ihrem Konto auf {{.PanelHost}} als zweiter Faktor hinzugefügt.
+
+Falls Sie das nicht waren, ändern Sie sofort Ihr Passwort und prüfen Sie die Sicherheit Ihres Kontos:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Von Ihrem Halvo-Konto wurde ein zweiter Faktor entfernt{{end}}
+{{define "factor_removed.text"}}Guten Tag,
+
+{{template "factor_name" .}} wurde als zweiter Faktor von Ihrem Konto auf {{.PanelHost}} entfernt.
+
+Falls Sie das nicht waren, ändern Sie sofort Ihr Passwort und prüfen Sie die Sicherheit Ihres Kontos:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Bestätigen Sie Ihre neue Halvo-E-Mail-Adresse{{end}}
+{{define "email_change_confirm.text"}}Guten Tag,
+
+diese Adresse wurde als neue E-Mail-Adresse eines Kontos auf {{.PanelHost}} angegeben.
+
+Bestätigen Sie die Änderung über diesen Link (24 Stunden gültig):
+{{.Link}}
+
+Falls Sie das nicht angefordert haben, können Sie diese E-Mail ignorieren; es ändert sich nichts.
+{{end}}
+{{define "email_change_notice.subject"}}Eine Änderung Ihrer Halvo-E-Mail-Adresse wurde angefordert{{end}}
+{{define "email_change_notice.text"}}Guten Tag,
+
+für Ihr Konto auf {{.PanelHost}} wurde eine Änderung der E-Mail-Adresse{{if .NewAddress}} auf {{.NewAddress}}{{end}} angefordert. Die Änderung wird erst wirksam, wenn die neue Adresse sie bestätigt.
+
+Falls Sie das nicht waren, setzen Sie sofort Ihr Passwort zurück:
+{{.Link}}
+{{end}}

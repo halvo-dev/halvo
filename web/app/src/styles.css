@@ -1,0 +1,865 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Dark mode follows the `.dark` class on <html>, set by src/lib/theme.ts
+   (system preference by default, manual override from the theme toggle). */
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Halvo design tokens: direction C "Nachtrelief" (TASK-0262, chosen by Jonas
+ * on 2026-11-30 from the TASK-0259 mockups; documented in web/app/DESIGN.md).
+ *
+ * The network as terrain at night: blue-black night surfaces, terrain
+ * neutrals, one alpenglow accent (the pink-orange light on mountains after
+ * sunset) for action, selection and focus, and states drawn as map symbols
+ * (components/ui/state-mark.tsx). Dark is the designed theme; the light
+ * variant "Tageskarte" is the same world as a paper topo map by day.
+ *
+ * Every text/background pair used in the app is checked for WCAG AA by
+ * src/components/ui/tokens-contrast.test.ts, which parses this file (hex and
+ * oklch values). Change a value here and that test tells you whether a pair
+ * still passes.
+ */
+
+/* Fonts (TASK-0277, "Wegweiser"; OFL-1.1, licence text in public/fonts/):
+   Overpass for text and titles, Overpass Mono for addresses, identifiers and
+   figures in mono. Self-hosted variable WOFF2 (Overpass wght 100–900, Overpass
+   Mono 300–700), the unmodified Google Fonts subsets: `latin` (incl. German,
+   „“ – — € ° ×), `latin-ext` and a `symbols` file (← → ≤ ≥ ⟨ ⟩ ⌘). The browser
+   only fetches a file when the page uses a character of its `unicode-range`,
+   so German pages load the two `latin` files (and Overpass `symbols` for
+   the middle dot, see that face). index.html preloads Overpass
+   latin. `font-display: swap` with a metric-matched local fallback.
+   The two `symbols` files (< 4 KB) live in public/fonts/: from src/assets/
+   Vite would inline them as `data:` URIs, which the CSP (`font-src 'self'`)
+   blocks.
+
+   Vertical metrics: Overpass's own ascent/descent (88.3 % / 38.3 %) put the
+   cap height 0.1 em above the centre of a line box, so text sat high in
+   buttons and tags. The overrides below (90 % / 22 %) centre the caps
+   (ascent − descent ≈ cap height 70 %) and match the old line box. */
+@font-face {
+  font-family: "Overpass";
+  src: url("./assets/fonts/overpass-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Overpass";
+  src: url("./assets/fonts/overpass-latin-ext.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Overpass";
+  src: url("/fonts/overpass-symbols.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+  /* U+00B7 overlaps the latin face on purpose: the later face wins for it.
+     Upstream Overpass classes the middle dot as a mark (GDEF class 3), so
+     shapers zero its advance and " · " reads as "Paper ·node-1"; this
+     file's copy is a base glyph (TASK-0442, docs/licenses.md). */
+  unicode-range: U+00B7, U+2190, U+2192, U+2264-2265, U+2318, U+27E8-27E9;
+}
+
+@font-face {
+  font-family: "Overpass Mono";
+  src: url("./assets/fonts/overpass-mono-latin.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Overpass Mono";
+  src: url("./assets/fonts/overpass-mono-latin-ext.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Overpass Mono";
+  src: url("/fonts/overpass-mono-symbols.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+  unicode-range: U+2190, U+2192, U+2264-2265, U+2318, U+27E8-27E9;
+}
+
+/* Overpass (400) is 100.3 % of Arial's advance width, measured in Chromium
+   over the first 800 German UI strings of src/locales/de/messages.po; the
+   fallback takes the same overridden vertical metrics as the web font. */
+@font-face {
+  font-family: "Overpass Fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Arimo");
+  size-adjust: 100.3%;
+  ascent-override: 89.7%;
+  descent-override: 21.9%;
+  line-gap-override: 0%;
+}
+
+/* Overpass Mono advances 0.616 em (1232/2000), Courier New 0.600 em. */
+@font-face {
+  font-family: "Overpass Mono Fallback";
+  src: local("Courier New"), local("CourierNewPSMT");
+  size-adjust: 102.7%;
+  ascent-override: 87.6%;
+  descent-override: 21.4%;
+  line-gap-override: 0%;
+}
+
+/* Linux has no Courier New but its metric twins Liberation Mono and Cousine
+   (0.600 em). Chromium on Linux rounds each advance to whole pixels and these
+   hinted faces snap to their hinted widths, so at 102.7 % they advance 8 px
+   per glyph at 14 px where Overpass Mono takes 9 px (11 % narrower, measured
+   in Playwright's Ubuntu 24.04 image, the fonts of the CI hosts). At 104 %
+   both take 7, 8, 9 and 10 px at 12, 13, 14 and 16 px; the vertical
+   overrides are the web font's 90 % / 22 % divided by 1.04. */
+@font-face {
+  font-family: "Overpass Mono Fallback Liberation";
+  src: local("Liberation Mono"), local("LiberationMono"), local("Cousine");
+  size-adjust: 104%;
+  ascent-override: 86.5%;
+  descent-override: 21.2%;
+  line-gap-override: 0%;
+}
+
+@theme inline {
+  --font-sans: "Overpass", "Overpass Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    "Overpass Mono", "Overpass Mono Fallback", "Overpass Mono Fallback Liberation", ui-monospace,
+    "SF Mono", Menlo, Consolas, monospace;
+
+  /* Type scale: fixed rem steps for an operate-mode UI; titles in Overpass 650. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-title: 1.875rem;
+  --text-title--line-height: 2.25rem;
+  --text-title--letter-spacing: -0.02em;
+  --text-title--font-weight: 650;
+  --text-section: 1rem;
+  --text-section--line-height: 1.375rem;
+  --text-section--font-weight: 600;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint-foreground: var(--faint-foreground);
+  --color-subtle: var(--subtle);
+  --color-track: var(--track);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  /* SPEC-0014 D22 (TASK-0137): the two series colors of the live charts. */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+
+  /* Semantic state colours: `-foreground` is text on the page or on `-soft`,
+     `-soft` a quiet tinted surface, `-solid` a map symbol or a bar (non-text). */
+  --color-success: var(--success-foreground);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-soft: var(--success-soft);
+  --color-success-solid: var(--success-solid);
+  --color-warning: var(--warning-foreground);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-solid: var(--warning-solid);
+  --color-danger: var(--destructive);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-line: var(--danger-line);
+  --color-info: var(--info-foreground);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-soft: var(--info-soft);
+  --color-info-solid: var(--info-solid);
+  --color-neutral-solid: var(--neutral-solid);
+  --color-on-solid: var(--on-solid);
+  /* The fox mark (components/layout/brand-mark.tsx): night side and alpenglow side. */
+  --color-fox-glow: var(--fox-glow);
+  --color-fox-shade: var(--fox-shade);
+  --color-fox-shade-ear: var(--fox-shade-ear);
+  --color-fox-glow-ear: var(--fox-glow-ear);
+  --color-fox-eye: var(--fox-eye);
+  /* The original two-tone fox of docs/brand/ (FoxMark variant="original"). */
+  --color-fox-original-left: var(--fox-original-left);
+  --color-fox-original-right: var(--fox-original-right);
+  --color-fox-original-ear-left: var(--fox-original-ear-left);
+  --color-fox-original-ear-right: var(--fox-original-ear-right);
+  --color-fox-original-eye: var(--fox-original-eye);
+
+  /* Radii from the mockup: 4 px marks and chips, 7 px controls, 10 px panels. */
+  --radius-sm: 4px;
+  --radius-md: 7px;
+  --radius-lg: 7px;
+  --radius-xl: 10px;
+
+  --shadow-xs: var(--elevation-xs);
+  --shadow-sm: var(--elevation-sm);
+  --shadow-md: var(--elevation-md);
+  --shadow-lg: var(--elevation-lg);
+  --shadow-primary: var(--elevation-primary);
+
+  /* The one loop: a transitional state's map symbol fades slowly (starting). */
+  --animate-state-pulse: state-pulse 1.8s ease-in-out infinite;
+  @keyframes state-pulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  /* TASK-0272: a state mark that just changed (starting → running) settles in
+     once, 180 ms; first renders never animate. Transform and opacity only. */
+  --animate-state-in: state-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  @keyframes state-in {
+    from {
+      opacity: 0;
+      transform: scale(0.9);
+    }
+  }
+
+  /* Motion: 200 ms ease-out, state changes only (mockup C). */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --default-transition-duration: 200ms;
+  --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Light: "Tageskarte", the same terrain as a paper topo map by day. Paper and
+   stone neutrals with the night ink as text; the alpenglow deepens to a burnt
+   orange so it carries white text and reads as a link on paper (4.5:1). */
+:root {
+  color-scheme: light;
+  --radius: 7px;
+
+  --background: #f3f1ec;
+  /* The top of the page under the dusk wash (see body below), for contrast checks. */
+  --horizon: #f6ebe1;
+  --foreground: #0f161c;
+  --card: #fbfaf7;
+  --card-foreground: #0f161c;
+  /* Panels are lit from the top: they start here and fade into --card. */
+  --card-top: #fefdfb;
+  --popover: #ffffff;
+  --popover-foreground: #0f161c;
+  --secondary: #e9e6df;
+  --secondary-foreground: #0f161c;
+  --muted: #e9e6df;
+  --muted-foreground: #4b5961;
+  /* Tertiary text: level labels, counts in closed nav groups (≥ 4.5:1 on the page). */
+  --faint-foreground: #59666e;
+  /* Sunken: table heads, empty states, the canvas behind framed lists. */
+  --subtle: #ece9e2;
+  /* Meter and skeleton tracks. */
+  --track: #dcd7cd;
+  --accent: #e4e0d7;
+  --accent-foreground: #0f161c;
+  --border: #dad5cb;
+  --border-strong: #bcb5a8;
+  /* Form-control boundaries: ≥ 3:1 against every surface (WCAG 1.4.11). */
+  --input: #827b6f;
+  --sidebar: #f3f1ec;
+  --sidebar-foreground: #26333b;
+  --sidebar-accent: #fbfaf7;
+  --sidebar-accent-foreground: #0f161c;
+  --sidebar-border: #dad5cb;
+
+  --primary: #ac4315;
+  --primary-hover: #923812;
+  --primary-foreground: #ffffff;
+  --ring: #ac4315;
+
+  /* States: map symbols in --*-solid, labels in --*-foreground. */
+  --destructive: #b8243c;
+  --destructive-foreground: #ffffff;
+  --danger-soft: #f7e3e3;
+  --danger-line: #e5b3b8;
+  --danger-solid: #d0334b;
+  --success-foreground: #17704d;
+  --success-soft: #e0efe6;
+  --success-solid: #23895f;
+  --warning-foreground: #7a5600;
+  --warning-soft: #f5ecd2;
+  --warning-solid: #9f7608;
+  --info-foreground: #285ca8;
+  --info-soft: #e1eaf6;
+  --info-solid: #3a72c4;
+  --neutral-solid: #6f7b82;
+  /* The cut-out inside a filled symbol (the cross of "error"). */
+  --on-solid: #ffffff;
+  --fox-shade: #33414a;
+  --fox-glow: #ec8550;
+  --fox-shade-ear: #6f7b82;
+  --fox-glow-ear: #e08a5a;
+  --fox-eye: #fbfaf7;
+  /* halvo-icon-on-light: navy and fox blue. */
+  --fox-original-left: #1c2c51;
+  --fox-original-right: #3e7aef;
+  --fox-original-ear-left: #68748d;
+  --fox-original-ear-right: #7ea6f3;
+  --fox-original-eye: #f6f8fc;
+
+  --elevation-xs: 0 1px 2px 0 rgb(15 22 28 / 0.06);
+  --elevation-sm: 0 1px 3px 0 rgb(15 22 28 / 0.08), 0 1px 2px -1px rgb(15 22 28 / 0.05);
+  --elevation-md: 0 8px 24px -6px rgb(15 22 28 / 0.16), 0 2px 6px -2px rgb(15 22 28 / 0.08);
+  --elevation-lg: 0 20px 50px -10px rgb(15 22 28 / 0.28), 0 4px 12px -4px rgb(15 22 28 / 0.1);
+  --elevation-primary: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 2px 8px rgb(156 60 19 / 0.25);
+
+  /* Editor syntax colors (SPEC-0003 § 7.6): each ≥ 4.5:1 on --background and --muted. */
+  --syntax-keyword: oklch(0.45 0.2 305);
+  --syntax-string: oklch(0.45 0.12 150);
+  --syntax-number: oklch(0.47 0.13 55);
+  --syntax-atom: oklch(0.45 0.15 260);
+  --syntax-property: oklch(0.44 0.13 230);
+  --syntax-comment: oklch(0.46 0 0);
+  /* Live chart lines: each ≥ 3:1 on --background, --card and --subtle (WCAG 1.4.11). */
+  --chart-1: #ac4315;
+  --chart-2: #285ca8;
+}
+
+/* Dark: "Nachtrelief", the mockup's own values (Nachtrelief mockup stylesheet). */
+.dark {
+  color-scheme: dark;
+
+  --background: #0a0f13;
+  --horizon: #1b1919;
+  --foreground: #e4ecf0;
+  --card: #0f161c;
+  --card-foreground: #e4ecf0;
+  --card-top: #121b22;
+  --popover: #152029;
+  --popover-foreground: #e4ecf0;
+  --secondary: #152029;
+  --secondary-foreground: #e4ecf0;
+  --muted: #17222b;
+  --muted-foreground: #95a8b2;
+  --faint-foreground: #7d909a;
+  --subtle: #080c10;
+  --track: #1d2b35;
+  --accent: #1c2933;
+  --accent-foreground: #e4ecf0;
+  --border: #1c2832;
+  --border-strong: #2b3b47;
+  --input: #5e7684;
+  --sidebar: #0a0f13;
+  --sidebar-foreground: #c3d0d7;
+  --sidebar-accent: #152029;
+  --sidebar-accent-foreground: #e4ecf0;
+  --sidebar-border: #1c2832;
+
+  --primary: #ff9e6b;
+  --primary-hover: #ffb58e;
+  --primary-foreground: #1e0e05;
+  --ring: #ffad82;
+
+  --destructive: #ff7b8d;
+  --destructive-foreground: #1e0e05;
+  --danger-soft: #26131a;
+  --danger-line: #5a2633;
+  --danger-solid: #ff6479;
+  --success-foreground: #62d6a9;
+  --success-soft: #0e231d;
+  --success-solid: #4fcb9b;
+  --warning-foreground: #f2cf5e;
+  --warning-soft: #241f0f;
+  --warning-solid: #ebc54a;
+  --info-foreground: #86bcff;
+  --info-soft: #101d2c;
+  --info-solid: #6eaaf5;
+  --neutral-solid: #8a9ba5;
+  --on-solid: #071016;
+  --fox-shade: #2b3b47;
+  --fox-glow: #ff9e6b;
+  --fox-shade-ear: #4a5d69;
+  --fox-glow-ear: #c9703f;
+  --fox-eye: #e4ecf0;
+  /* halvo-icon-on-dark: ice and fox blue. */
+  --fox-original-left: #e8f1fe;
+  --fox-original-right: #7eb1fe;
+  --fox-original-ear-left: #9aa2b0;
+  --fox-original-ear-right: #5579b0;
+  --fox-original-eye: #0b1020;
+
+  --elevation-xs: inset 0 1px 0 rgb(255 255 255 / 0.02), 0 1px 2px rgb(0 0 0 / 0.3);
+  --elevation-sm: inset 0 1px 0 rgb(255 255 255 / 0.02), 0 8px 24px rgb(0 0 0 / 0.25);
+  --elevation-md: 0 12px 32px rgb(0 0 0 / 0.45), 0 2px 6px rgb(0 0 0 / 0.3);
+  --elevation-lg: 0 20px 50px rgb(0 0 0 / 0.6);
+  --elevation-primary: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 4px 12px rgb(0 0 0 / 0.35);
+
+  --syntax-keyword: oklch(0.8 0.12 305);
+  --syntax-string: oklch(0.82 0.13 150);
+  --syntax-number: oklch(0.82 0.11 65);
+  --syntax-atom: oklch(0.8 0.1 260);
+  --syntax-property: oklch(0.8 0.1 230);
+  --syntax-comment: oklch(0.75 0 0);
+  --chart-1: #ffad82;
+  --chart-2: #86bcff;
+}
+
+/* TASK-0445: Klarsicht keeps Nachtrelief geometry and hues. Contrast is
+   independent of light/dark. Only tokens and their typography/focus mapping
+   change; TASK-0442 owns the motion keyframes elsewhere in this file. */
+.klarsicht {
+  --background: #f7f5f0;
+  --horizon: #f7efe6;
+  --foreground: #05090c;
+  --card: #ffffff;
+  --card-top: #ffffff;
+  --card-foreground: #05090c;
+  --popover: #ffffff;
+  --popover-foreground: #05090c;
+  --secondary: #e4e0d7;
+  --secondary-foreground: #05090c;
+  --muted: #e4e0d7;
+  --muted-foreground: #2c383f;
+  --faint-foreground: #37444b;
+  --subtle: #ebe7df;
+  --track: #c9c2b5;
+  --accent: #ddd8cd;
+  --accent-foreground: #05090c;
+  --border: #a59d8f;
+  --border-strong: #655d50;
+  --input: #4f493f;
+  --sidebar: #f7f5f0;
+  --sidebar-foreground: #0f161c;
+  --sidebar-accent: #ffffff;
+  --sidebar-accent-foreground: #05090c;
+  --sidebar-border: #a59d8f;
+  --primary: #7c2200;
+  --primary-hover: #5a1800;
+  --primary-foreground: #ffffff;
+  --ring: #8f3510;
+  --destructive: #89021d;
+  --destructive-foreground: #ffffff;
+  --danger-line: #a63b49;
+  --danger-solid: #b41d38;
+  --success-foreground: #004c2e;
+  --success-solid: #126c48;
+  --warning-foreground: #5c4100;
+  --warning-solid: #7d5c00;
+  --info-foreground: #1c4a8c;
+  --info-solid: #2a5fae;
+  --neutral-solid: #4d585e;
+  --chart-1: #8f3510;
+  --chart-2: #1c4a8c;
+  --syntax-keyword: #5c297d;
+  --syntax-string: #004c2e;
+  --syntax-number: #66350c;
+  --syntax-atom: #1a417b;
+  --syntax-property: #104761;
+  --syntax-comment: #37444b;
+  --editor-focus-outline: 3px solid var(--ring);
+  --editor-control-focus-offset: 2px;
+  --editor-selection-background: var(--accent);
+  --editor-selection-match-background: var(--secondary);
+  --editor-search-match-background: var(--secondary);
+  --editor-search-selected-background: var(--accent);
+  --editor-bracket-match-background: var(--secondary);
+}
+
+.dark.klarsicht {
+  --background: #05080a;
+  --horizon: #141313;
+  --foreground: #f5f9fb;
+  --card: #0b1116;
+  --card-top: #0d151b;
+  --card-foreground: #f5f9fb;
+  --popover: #111b23;
+  --popover-foreground: #f5f9fb;
+  --secondary: #111b23;
+  --secondary-foreground: #f5f9fb;
+  --muted: #16222b;
+  --muted-foreground: #c5d3da;
+  --faint-foreground: #b0c0c8;
+  --subtle: #030507;
+  --track: #2c3d49;
+  --accent: #1d2b36;
+  --accent-foreground: #f5f9fb;
+  --border: #40525f;
+  --border-strong: #839caa;
+  --input: #9ab0bc;
+  --sidebar: #05080a;
+  --sidebar-foreground: #e4ecf0;
+  --sidebar-accent: #111b23;
+  --sidebar-accent-foreground: #f5f9fb;
+  --sidebar-border: #40525f;
+  --primary: #ffb48e;
+  --primary-hover: #ffc8aa;
+  --primary-foreground: #1e0e05;
+  --ring: #ffd2b8;
+  --destructive: #ff9aa8;
+  --destructive-foreground: #1e0e05;
+  --danger-line: #bd687b;
+  --danger-solid: #ff7d8f;
+  --success-foreground: #86e8c2;
+  --success-solid: #6ee0b2;
+  --warning-foreground: #ffdd7a;
+  --warning-solid: #f5d264;
+  --info-foreground: #a6cfff;
+  --info-solid: #8cbcff;
+  --neutral-solid: #a9b8c0;
+  --chart-1: #ffc09f;
+  --chart-2: #a6cfff;
+  --syntax-keyword: #e2b9f5;
+  --syntax-string: #86e8c2;
+  --syntax-number: #ffcc9e;
+  --syntax-atom: #b8d2ff;
+  --syntax-property: #a9dce9;
+  --syntax-comment: #b0c0c8;
+}
+
+/* Heavier text without new geometry (TASK-0464, Jonas 2026-12-06). Overpass
+   is a variable font whose advances grow with wght, so a weight step re-wraps
+   text and resizes content-sized tracks at some widths on every page. A thin
+   currentColor stroke paints the glyphs heavier and leaves every advance, line
+   and box as it is. Per element in em, so titles get a stroke in proportion:
+   by measured ink, 0.01em is about +100 wght at 12-30 px, about 0.14 px at
+   body size, which keeps 12 px text crisp. Font weights stay unchanged. */
+.klarsicht :where(body, body *) {
+  -webkit-text-stroke-width: 0.01em;
+  -webkit-text-stroke-color: currentColor;
+}
+
+/* Forced colours keep the stroke in the author's colour around the system's
+   text colour (Chromium), so leave the text to the system palette there. */
+@media (forced-colors: active) {
+  .klarsicht :where(body, body *) {
+    -webkit-text-stroke-width: 0;
+  }
+}
+
+.klarsicht :focus-visible:not([tabindex="-1"]) {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* An inset cue stays inside a scrolling popup instead of being clipped. */
+.klarsicht :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+}
+
+/* The extra inner edge makes hover perceivable without changing geometry.
+   Keyboard focus retains the stronger outer ring. */
+.klarsicht
+  .action-button.bg-primary:hover:not(:disabled):not([aria-disabled="true"]):not(:focus-visible) {
+  outline: 2px solid var(--primary-foreground);
+  outline-offset: -3px;
+}
+
+.klarsicht h1[tabindex="-1"]:focus-visible {
+  outline-color: transparent;
+  text-decoration-thickness: 3px;
+}
+
+/* TASK-0272 (docs/design/illustrations.md, layer A): the contour backdrop of
+   the sign-in, setup and status pages (components/illustrations). Lines in the
+   terrain neutral, index contours a step stronger; a radial mask lets the
+   field fade out towards the middle, where the content sits. When the page
+   opens, the terrain drifts once into place (4.5 s, then it rests: WCAG
+   2.2.2 allows motion without a pause control only up to 5 s). The drift
+   moves only the SVG's transform, so it stays on the compositor: no paint,
+   no layout. Reduced motion: no drift at all (and the unlayered rule at the
+   end of this file stops it anyway). */
+.contour-backdrop {
+  color: var(--border-strong);
+  mask-image: radial-gradient(ellipse 70% 65% at 50% 45%, transparent 18%, #000 78%);
+}
+
+.contour-backdrop .contour-line {
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: 0.55;
+}
+
+.contour-backdrop .contour-index {
+  stroke: currentColor;
+  stroke-width: 1.4;
+  opacity: 0.9;
+}
+
+/* On the night ground the terrain neutral is close to the page: a step more. */
+.dark .contour-backdrop .contour-line {
+  opacity: 0.85;
+}
+
+.dark .contour-backdrop .contour-index {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .contour-drift {
+    animation: contour-drift 4.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+@keyframes contour-drift {
+  from {
+    transform: translate3d(-2.5%, -1.8%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* TASK-0442 "Erstes Licht": one alpenglow hairline runs once along a server
+   row's top edge when the viewer's start command has brought it up (600 ms,
+   transform and opacity only, never loops). Its track is
+   `FirstLightSweep` (components/state-transition.tsx); without motion it
+   never shows. The beam is 36 % wide, so 280 % of it crosses the row. */
+.first-light-beam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 36%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, var(--primary) 55%, transparent) 30%,
+    var(--primary) 70%,
+    transparent
+  );
+  transform: translateX(-100%);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .first-light-beam {
+    animation: first-light 600ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+}
+
+@keyframes first-light {
+  0% {
+    transform: translateX(-100%);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(280%);
+    opacity: 0;
+  }
+}
+
+/* A fresh line ("Running since just now") fades in under the beam. */
+@media (prefers-reduced-motion: no-preference) {
+  .first-light-fresh {
+    animation: first-light-fade 400ms 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+@keyframes first-light-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A panel lit from the top (mockup C): --card-top fades into --card. */
+@utility bg-panel {
+  background-color: var(--card);
+  background-image: linear-gradient(180deg, var(--card-top), var(--card) 9rem);
+}
+
+/* TASK-0436: unavailable primary and destructive actions use neutral terrain,
+   including aria-disabled actions that keep their place in keyboard focus.
+   Action variants exclude unavailable states from hover/expanded styling. */
+@utility action-button {
+  &:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) {
+    background-color: var(--muted);
+    border-color: transparent;
+    color: var(--muted-foreground);
+    box-shadow: none;
+    opacity: 1;
+  }
+}
+
+/*
+ * TASK-0320: cards side by side share the row height (docs/design/patterns.md,
+ * "Card rows"). Put it on the grid whose items are cards (Card, SectionCard,
+ * a danger zone) or columns of cards. The items stretch to the row (the grid
+ * default that `items-start` used to switch off). An item that is a column
+ * (`flex-col`: a stack of cards, a list item around one card) lets its last
+ * child grow, and so does a column inside it (an anchor around the last
+ * card), so the last visible card reaches the row's bottom edge too; a
+ * Card itself keeps its content at the top. Zero specificity (`:where`), and
+ * nothing else changes: full-width items (notices, the submit row) stay as
+ * they are. Not for form fields or a main column with a rail; those stay top
+ * aligned.
+ */
+@utility card-row {
+  align-items: stretch;
+  /* Two levels: a column of anchors (SettingsAnchor) around the cards. */
+  :where(
+      & > .flex-col:not([data-slot="card"]) > :last-child,
+      &
+        > .flex-col:not([data-slot="card"])
+        > .flex-col:not([data-slot="card"]):last-child
+        > :last-child
+    ) {
+    flex-grow: 1;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    /* Browser surfaces carry the palette too: scrollbars, caret, selection. */
+    scrollbar-color: var(--border-strong) transparent;
+    caret-color: var(--primary);
+  }
+
+  /* The dusk: a faint alpenglow horizon at the top of the page that fades
+     into the night within 360 px. It scrolls with the page (no fixed
+     attachment, no repaint on scroll) and never animates. --horizon is its
+     brightest point and is contrast-checked like a surface. */
+  body {
+    @apply font-sans text-foreground antialiased;
+    background-color: var(--background);
+    background-image: linear-gradient(180deg, var(--horizon), var(--background) 360px);
+    background-repeat: no-repeat;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* No double-tap zoom delay on controls; the pressed state replaces the
+     grey WebKit tap flash. */
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--primary) 26%, transparent);
+    color: var(--foreground);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* Numbers in tables, fact lists and metrics line up (tabular figures). */
+  table,
+  dd,
+  output,
+  time,
+  kbd {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Identifiers, addresses and logs do not hyphenate. */
+  code,
+  kbd,
+  samp,
+  pre,
+  .font-mono {
+    hyphens: manual;
+  }
+
+  /* Visible focus for every interactive element: one solid ring in the
+     alpenglow, 2 px, offset from the control (≥ 3:1 on every surface). */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* A page heading focused after navigation (src/lib/focus.ts) is underlined
+     in the ring colour instead of boxed; forced colours repaint the
+     transparent outline as a system ring (WCAG 2.4.7). */
+  h1[tabindex="-1"]:focus-visible {
+    outline-color: transparent;
+    text-decoration: underline 2px var(--ring);
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* Unlayered on purpose: unlayered rules win over every @layer (including
+   Tailwind utilities), so reduced motion needs no !important. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
+}

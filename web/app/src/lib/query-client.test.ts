@@ -1,0 +1,35 @@
+// TASK-0434 AC-05: a failing read shows its error within ~3 s. Two retries
+// (network and 5xx only, unchanged), 500 ms and 1 s apart.
+
+import { type Problem, problems } from "@halvo/api-client";
+import { describe, expect, it } from "vitest";
+import { ApiError } from "@/lib/api";
+import { createQueryClient, retryDelay, shouldRetry } from "@/lib/query-client";
+
+function problem(code: "internal" | "not_found" | "maintenance"): Problem {
+  return { ...problems[code], code } as Problem;
+}
+
+describe("query client retries", () => {
+  // Task: TASK-0434 AC-05
+  it("waits 500 ms, then 1 s: 1.5 s of waiting in all", () => {
+    expect(retryDelay(0)).toBe(500);
+    expect(retryDelay(1)).toBe(1_000);
+    expect(retryDelay(0) + retryDelay(1)).toBeLessThanOrEqual(1_500);
+    const defaults = createQueryClient().getDefaultOptions().queries;
+    expect(defaults?.retryDelay).toBe(retryDelay);
+    expect(defaults?.retry).toBe(shouldRetry);
+  });
+
+  // Task: TASK-0434 AC-05
+  it("still retries only network errors and 5xx, at most twice", () => {
+    const network = new TypeError("Failed to fetch");
+    expect(shouldRetry(0, network)).toBe(true);
+    expect(shouldRetry(1, network)).toBe(true);
+    expect(shouldRetry(2, network)).toBe(false);
+    const internal = new ApiError(500, problem("internal"));
+    expect(shouldRetry(0, internal)).toBe(true);
+    expect(shouldRetry(0, new ApiError(404, problem("not_found")))).toBe(false);
+    expect(shouldRetry(0, new ApiError(503, problem("maintenance")))).toBe(false);
+  });
+});

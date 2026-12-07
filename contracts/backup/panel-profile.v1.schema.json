@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://halvo.dev/contracts/backup/panel-profile.v1.schema.json",
+  "title": "Halvo panel-profile v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "instance_id",
+    "profile_version",
+    "halvo_version",
+    "created_at",
+    "suite",
+    "recipient_fingerprint",
+    "enc",
+    "ciphertext"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "halvo.panel-profile/v1"
+    },
+    "instance_id": {
+      "type": "string",
+      "pattern": "^ins_[0-9a-z]{26}$"
+    },
+    "profile_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9999
+    },
+    "halvo_version": {
+      "type": "string",
+      "pattern": "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$"
+    },
+    "created_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"
+    },
+    "suite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kem",
+        "kdf",
+        "aead"
+      ],
+      "properties": {
+        "kem": {
+          "type": "string",
+          "const": "DHKEM(X25519, HKDF-SHA256)"
+        },
+        "kdf": {
+          "type": "string",
+          "const": "HKDF-SHA256"
+        },
+        "aead": {
+          "type": "string",
+          "const": "ChaCha20Poly1305"
+        }
+      }
+    },
+    "recipient_fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "enc": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "ciphertext": {
+      "type": "string",
+      "minLength": 22,
+      "maxLength": 11184832,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    }
+  },
+  "description": "SPEC-0006 D116. At most 12 MiB of UTF-8 JSON. Unpadded base64url; HPKE base mode with info = halvo panel profile v1 and AAD = instance_id + LF + created_at (UTC, whole seconds). profile_version is the plaintext's major version; a reader refuses a version above its own before decrypting."
+}

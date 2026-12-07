@@ -1,0 +1,38 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=utf-8\n"
+"Language: de\n"
+
+#: src/lib/problem-messages.ts
+msgid "The {kind} was not found."
+msgstr "{kind} wurde nicht gefunden."
+
+#: src/lib/problem-messages.ts
+msgid "The server has reached its backup limit of {limit}."
+msgstr "Der Server hat sein Backup-Limit von {limit} erreicht."
+
+#: src/lib/notification-messages.ts
+msgid "The backup of {server_name} failed."
+msgstr "Das Backup von {server_name} ist fehlgeschlagen."
+
+#: src/lib/notification-messages.ts
+msgid "Halvo {version} is available."
+msgstr "Halvo {version} ist verfügbar."
+
+#: src/lib/notification-messages.ts
+msgid "The panel is in maintenance mode."
+msgstr "Das Panel ist im Wartungsmodus. Bitte melden Sie sich später an."
+
+#: src/lib/notification-messages.ts
+msgid "{node_count, plural, =0 {The network guard failed on {node_name}.} other {The network guard failed on # nodes.}}"
+msgstr "{node_count, plural, =0 {Der Netzwerkschutz ist auf {node_name} ausgefallen.} other {Der Netzwerkschutz ist auf # Knoten ausgefallen.}}"
+
+#: src/lib/sizes.tsx
+msgid "Decimal (MB, GB)"
+msgstr "Dezimal (MB, GB)"
+
+#: src/features/x.tsx
+msgid ""
+"A long "
+"text with \"quotes\"."
+msgstr "Ein langer Text mit \"Anführungszeichen\" in HALVO_LOG_DIR."

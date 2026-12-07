@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "seed": 731993,
+  "server_properties": {
+    "online-mode": "false",
+    "view-distance": "10",
+    "simulation-distance": "10",
+    "spawn-protection": "0",
+    "difficulty": "peaceful",
+    "enable-status": "true",
+    "level-seed": "731993",
+    "pause-when-empty-seconds": "-1"
+  },
+  "gc_flag": "-Xlog:gc*:file=logs/gc.log:time,uptime,level,tags",
+  "paper_port": 25565,
+  "velocity_port": 25577
+}

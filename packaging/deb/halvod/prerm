@@ -1,0 +1,19 @@
+#!/bin/sh
+# prerm of the halvod package (TASK-0113). Stopping halvod never stops the
+# game server containers; an upgrade stops nothing (the updater restarts).
+set -eu
+
+#@COMMON@
+
+case "${1:-}" in
+remove | deconfigure)
+	if [ -d /var/lib/halvod ]; then
+		: >/var/lib/halvod/.halvod-reenable
+	fi
+	if halvo_systemd; then
+		systemctl stop halvod.service || true
+		systemctl disable halvod.service >/dev/null 2>&1 || true
+	fi
+	;;
+esac
+exit 0

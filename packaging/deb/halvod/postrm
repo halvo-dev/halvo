@@ -1,0 +1,21 @@
+#!/bin/sh
+# postrm of the halvod package (SPEC-0012 D23, D53; TASK-0113). The state
+# and server data in /var/lib/halvod and /etc/halvo/halvod.env are kept;
+# `halvod uninstall --purge` deletes data after its confirmation.
+set -eu
+
+#@COMMON@
+
+case "${1:-}" in
+remove | purge)
+	if halvo_systemd; then
+		systemctl daemon-reload || true
+	fi
+	;;
+esac
+# A purge needs no re-enable marker (a later install enables anyway), and
+# `halvod uninstall --purge` removes the emptied /var/lib/halvod after it.
+if [ "${1:-}" = purge ]; then
+	rm -f -- /var/lib/halvod/.halvod-reenable
+fi
+exit 0

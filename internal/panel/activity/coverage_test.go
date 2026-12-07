@@ -1,0 +1,492 @@
+package activity_test
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v4"
+
+	genactivity "github.com/halvo/halvo/gen/activity"
+	"github.com/halvo/halvo/internal/panel/activity/activitytest"
+)
+
+// noCodePath lists the catalog events that no v1 operation can emit yet,
+// each with the decision that defers it. The list is closed: an entry that
+// gains an assertion fails the check, so it cannot go stale.
+var noCodePath = map[genactivity.Name]string{
+	// SPEC-0012 (TASK-0111, D47(5)): TASK-0114 and TASK-0116 removed
+	// their update, egg index and setup events.
+	// SPEC-0014 (TASK-0128, D64): the daemon's copy and pull events
+	// (TASK-0133); TASK-0135 removed the panel's CLI maintenance.
+	genactivity.ServerFileCopy: "TASK-0133 (SPEC-0014 D10, D64)",
+	genactivity.ServerFilePull: "TASK-0133 (SPEC-0014 D13, D64)",
+}
+
+// TestCatalogCoverage is the D6 coverage check (SPEC-0008 AC-12, TASK-0072
+// AC-3): every catalog event appears in at least one assertion in a
+// _test.go file under the module its emitted_by names.
+//
+//   - panel/<module>: an activitytest.AssertRecorded or AssertOne call
+//     under internal/panel/<module> whose event argument is the event's
+//     generated constant (or its literal name).
+//   - panel/auth and panel/authz additionally accept the authfake
+//     transcript (`<recorder>.Events(t, <event>)`, TASK-0069), which
+//     validates every event with activity.ValidateEvent and writes
+//     through the caller's transaction; both packages are outside this
+//     task's paths.
+//   - daemon: the daemon cannot import a panel test helper (import
+//     boundary, AGENTS.md §4), so its events are asserted directly in
+//     TASK-0073's tests: the constant appears in an equality comparison
+//     or in an expectation table (a composite literal) in a _test.go file
+//     under internal/daemon.
+//
+// Test-only events (halvo:webhook.test, D49) are refused by the Recorder
+// and therefore have no recorded assertion; noCodePath lists the events
+// without a v1 operation.
+// AC: SPEC-0008 AC-12
+func TestCatalogCoverage(t *testing.T) {
+	root := repoRoot(t)
+	consts := catalogConstants(t, filepath.Join(root, "gen", "activity", "catalog.go"))
+	covered := map[string]map[genactivity.Name]bool{} // emitted_by -> events asserted there
+	walk := func(emitter, dir string, accept func(*ast.File, ast.Node, map[string]genactivity.Name) []genactivity.Name) {
+		set := covered[emitter]
+		if set == nil {
+			set = map[genactivity.Name]bool{}
+			covered[emitter] = set
+		}
+		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || !strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				if n == nil {
+					return false
+				}
+				for _, name := range accept(f, n, consts) {
+					set[name] = true
+				}
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	emitters := map[string]bool{}
+	for _, name := range genactivity.All() {
+		d, _ := genactivity.Describe(name)
+		emitters[d.EmittedBy] = true
+	}
+	for emitter := range emitters {
+		switch {
+		case emitter == "daemon":
+			walk(emitter, filepath.Join(root, "internal", "daemon"), daemonAssertions)
+		case emitter == "panel/auth" || emitter == "panel/authz":
+			walk(emitter, filepath.Join(root, "internal", "panel", strings.TrimPrefix(emitter, "panel/")), authAssertions)
+		case strings.HasPrefix(emitter, "panel/"):
+			walk(emitter, filepath.Join(root, "internal", "panel", strings.TrimPrefix(emitter, "panel/")), recordedAssertions)
+		default:
+			t.Errorf("unknown emitted_by %q", emitter)
+		}
+	}
+	missing := 0
+	for _, name := range genactivity.All() {
+		d, _ := genactivity.Describe(name)
+		asserted := covered[d.EmittedBy][name]
+		_, deferred := noCodePath[name]
+		switch {
+		case d.TestOnly:
+			if asserted {
+				t.Errorf("%s is test-only but asserted as recorded", name)
+			}
+		case deferred:
+			if asserted {
+				t.Errorf("%s is listed in noCodePath but asserted under %s; remove it from the list", name, d.EmittedBy)
+			}
+		case !asserted:
+			missing++
+			t.Errorf("%s (emitted_by %s) has no recorded assertion", name, d.EmittedBy)
+		}
+	}
+	for name := range noCodePath {
+		if d, ok := genactivity.Describe(name); !ok || d.TestOnly {
+			t.Errorf("noCodePath names %s, which is not a recordable catalog event", name)
+		}
+	}
+	if missing == 0 {
+		t.Logf("%d catalog events, every one asserted under its emitted_by", len(genactivity.All()))
+	}
+}
+
+// eventArg resolves an event argument: a selector of a generated constant
+// (any import alias of gen/activity), its literal name, or a Name
+// conversion of the literal.
+func eventArg(e ast.Expr, consts map[string]genactivity.Name) (genactivity.Name, bool) {
+	switch x := e.(type) {
+	case *ast.SelectorExpr:
+		name, ok := consts[x.Sel.Name]
+		return name, ok
+	case *ast.BasicLit:
+		s, err := strconv.Unquote(x.Value)
+		if err != nil {
+			return "", false
+		}
+		_, ok := genactivity.Describe(genactivity.Name(s))
+		return genactivity.Name(s), ok
+	case *ast.CallExpr:
+		if len(x.Args) == 1 {
+			return eventArg(x.Args[0], consts)
+		}
+	case *ast.ParenExpr:
+		return eventArg(x.X, consts)
+	}
+	return "", false
+}
+
+// recordedAssertions accepts activitytest.AssertRecorded/AssertOne(t, q, <event>, …).
+func recordedAssertions(_ *ast.File, n ast.Node, consts map[string]genactivity.Name) []genactivity.Name {
+	call, ok := n.(*ast.CallExpr)
+	if !ok || len(call.Args) < 3 {
+		return nil
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || (sel.Sel.Name != "AssertRecorded" && sel.Sel.Name != "AssertOne") {
+		return nil
+	}
+	if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != "activitytest" {
+		return nil
+	}
+	if name, ok := eventArg(call.Args[2], consts); ok {
+		return []genactivity.Name{name}
+	}
+	return nil
+}
+
+// authAssertions additionally accepts the authfake transcript read
+// `<recorder>.Events(t, <event>)` in files that import authfake.
+func authAssertions(f *ast.File, n ast.Node, consts map[string]genactivity.Name) []genactivity.Name {
+	if got := recordedAssertions(f, n, consts); got != nil {
+		return got
+	}
+	if !imports(f, "/internal/panel/auth/authfake") {
+		return nil
+	}
+	call, ok := n.(*ast.CallExpr)
+	if !ok || len(call.Args) != 2 {
+		return nil
+	}
+	if sel, ok := call.Fun.(*ast.SelectorExpr); !ok || sel.Sel.Name != "Events" {
+		return nil
+	}
+	if name, ok := eventArg(call.Args[1], consts); ok {
+		return []genactivity.Name{name}
+	}
+	return nil
+}
+
+// daemonAssertions accepts a constant compared with == or != against the
+// event name of a recorded event (a GetEvent() call or an event or name
+// field), and a constant inside an expectation table (a composite literal)
+// of a file that also holds such a comparison (cross-review M3): a table
+// of fuzz inputs or a call argument alone is not an assertion.
+func daemonAssertions(f *ast.File, n ast.Node, consts map[string]genactivity.Name) []genactivity.Name {
+	var out []genactivity.Name
+	switch x := n.(type) {
+	case *ast.BinaryExpr:
+		out = eventComparison(x, consts)
+	case *ast.CompositeLit:
+		if !comparesEvents(f, consts) {
+			return nil
+		}
+		for _, el := range x.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				el = kv.Value
+			}
+			if name, ok := eventArg(el, consts); ok {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
+// eventComparison returns the constant of `<recorded event name> == <constant>`
+// (either order, == or !=).
+func eventComparison(x *ast.BinaryExpr, consts map[string]genactivity.Name) []genactivity.Name {
+	if x.Op != token.EQL && x.Op != token.NEQ {
+		return nil
+	}
+	for _, pair := range [][2]ast.Expr{{x.X, x.Y}, {x.Y, x.X}} {
+		if name, ok := eventArg(pair[0], consts); ok && recordedName(pair[1]) {
+			return []genactivity.Name{name}
+		}
+	}
+	return nil
+}
+
+// recordedName reports whether e reads the event name of a recorded event:
+// a GetEvent() call or an event or name field (either case), possibly
+// converted.
+func recordedName(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return recordedName(x.X)
+	case *ast.CallExpr:
+		if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "GetEvent" && len(x.Args) == 0 {
+			return true
+		}
+		if len(x.Args) == 1 { // a conversion such as gen.Name(ev.GetEvent())
+			return recordedName(x.Args[0])
+		}
+	case *ast.SelectorExpr:
+		return strings.EqualFold(x.Sel.Name, "event") || strings.EqualFold(x.Sel.Name, "name")
+	}
+	return false
+}
+
+// comparesEvents reports whether f compares a recorded event name with a
+// catalog constant anywhere.
+func comparesEvents(f *ast.File, consts map[string]genactivity.Name) bool {
+	found := false
+	ast.Inspect(f, func(n ast.Node) bool {
+		if b, ok := n.(*ast.BinaryExpr); ok && len(eventComparison(b, consts)) > 0 {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+func imports(f *ast.File, suffix string) bool {
+	for _, imp := range f.Imports {
+		if p, err := strconv.Unquote(imp.Path.Value); err == nil && strings.HasSuffix(p, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+// catalogConstants maps each generated Name constant's identifier to its
+// value, read from the generated source.
+func catalogConstants(t *testing.T, path string) map[string]genactivity.Name {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]genactivity.Name{}
+	for _, decl := range f.Decls {
+		g, ok := decl.(*ast.GenDecl)
+		if !ok || g.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range g.Specs {
+			v := spec.(*ast.ValueSpec)
+			for i, id := range v.Names {
+				if i >= len(v.Values) {
+					continue
+				}
+				lit, ok := v.Values[i].(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					continue
+				}
+				s, _ := strconv.Unquote(lit.Value)
+				if _, known := genactivity.Describe(genactivity.Name(s)); known {
+					out[id.Name] = genactivity.Name(s)
+				}
+			}
+		}
+	}
+	all := genactivity.All()
+	if len(out) != len(all) {
+		t.Fatalf("read %d event constants from %s, the catalog has %d", len(out), path, len(all))
+	}
+	for _, name := range all {
+		found := false
+		for _, v := range out {
+			found = found || v == name
+		}
+		if !found {
+			t.Fatalf("no constant for %s", name)
+		}
+	}
+	return out
+}
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("go.mod not found")
+		}
+		dir = parent
+	}
+}
+
+// TestWriteOperationCoverage is the operation → event direction of the
+// closed write set (SPEC-0008 D56, D59; cross-review M2): every write
+// operation (POST, PUT, PATCH, DELETE) of contracts/openapi/panel.yaml, as
+// read from the contract, is in exactly one of
+// activitytest.OperationEvents and genactivity.NotRecorded(); every mapped
+// event is a recordable catalog event, which TestCatalogCoverage asserts
+// under its emitted_by. The permission matrix checks the mapping against
+// what each operation records at run time.
+func TestWriteOperationCoverage(t *testing.T) {
+	root := repoRoot(t)
+	ops := writeOperations(t, filepath.Join(root, "contracts", "openapi", "panel.yaml"))
+	if len(ops) == 0 {
+		t.Fatal("no write operations read from panel.yaml")
+	}
+	notRecorded := map[string]bool{}
+	for _, id := range genactivity.NotRecorded() {
+		notRecorded[id] = true
+	}
+	// SPEC-0008 D66: the daemon File API's write operations (daemon.yaml)
+	// are part of the closed write set; cancelOperation is not recorded.
+	daemonOps := writeOperations(t, filepath.Join(root, "contracts", "openapi", "daemon.yaml"))
+	if !slices.Contains(daemonOps, "cancelOperation") || !notRecorded["cancelOperation"] {
+		t.Fatal("cancelOperation must be a daemon write operation listed in not_recorded")
+	}
+	for _, op := range daemonOps {
+		events, mapped := activitytest.DaemonOperationEvents[op]
+		if _, panel := activitytest.OperationEvents[op]; panel {
+			t.Errorf("daemon operation %s is mapped in OperationEvents", op)
+		}
+		switch {
+		case mapped && notRecorded[op]:
+			t.Errorf("daemon operation %s is mapped to %v and listed in not_recorded", op, events)
+		case !mapped && !notRecorded[op]:
+			t.Errorf("daemon write operation %s records no event and is not in not_recorded", op)
+		}
+		for _, name := range events {
+			if d, ok := genactivity.Describe(name); !ok || d.TestOnly || d.EmittedBy != "daemon" {
+				t.Errorf("daemon operation %s maps to %s, which is not a recordable daemon event", op, name)
+			}
+		}
+	}
+	for op := range activitytest.DaemonOperationEvents {
+		if !slices.Contains(daemonOps, op) {
+			t.Errorf("DaemonOperationEvents names %s, which is not a write operation of daemon.yaml", op)
+		}
+	}
+	for _, op := range ops {
+		events, mapped := activitytest.OperationEvents[op]
+		switch {
+		case mapped && notRecorded[op]:
+			t.Errorf("%s is mapped to %v and listed in not_recorded", op, events)
+		case !mapped && !notRecorded[op]:
+			t.Errorf("write operation %s records no event and is not in not_recorded", op)
+		case mapped && len(events) == 0:
+			t.Errorf("%s is mapped to no event", op)
+		}
+		for _, name := range events {
+			if d, ok := genactivity.Describe(name); !ok || d.TestOnly {
+				t.Errorf("%s maps to %s, which is not a recordable catalog event", op, name)
+			}
+		}
+	}
+	known := map[string]bool{}
+	for _, op := range ops {
+		known[op] = true
+	}
+	for op := range activitytest.OperationEvents {
+		if !known[op] {
+			t.Errorf("OperationEvents names %s, which is not a write operation of panel.yaml", op)
+		}
+	}
+	// TASK-0148: the recording reads are GET operations of panel.yaml, never
+	// write operations, and map to recordable catalog events.
+	reads := getOperations(t, filepath.Join(root, "contracts", "openapi", "panel.yaml"))
+	for op, events := range activitytest.ReadOperationEvents {
+		if known[op] || !slices.Contains(reads, op) || len(events) == 0 {
+			t.Errorf("ReadOperationEvents names %s, which is not a GET operation of panel.yaml", op)
+		}
+		for _, name := range events {
+			if d, ok := genactivity.Describe(name); !ok || d.TestOnly {
+				t.Errorf("%s maps to %s, which is not a recordable catalog event", op, name)
+			}
+		}
+	}
+}
+
+// getOperations reads the operationIds of the GET operations of an
+// OpenAPI document.
+func getOperations(t *testing.T, path string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(path) //nolint:gosec // a fixed contract path
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]struct {
+			OperationID string `yaml:"operationId"`
+		} `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, item := range doc.Paths {
+		if op, ok := item["get"]; ok && op.OperationID != "" {
+			out = append(out, op.OperationID)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// writeOperations reads the operationIds of the write methods of an
+// OpenAPI document.
+func writeOperations(t *testing.T, path string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(path) //nolint:gosec // a fixed contract path
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]struct {
+			OperationID string `yaml:"operationId"`
+		} `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, item := range doc.Paths {
+		for method, op := range item {
+			switch method {
+			case "post", "put", "patch", "delete":
+				if op.OperationID == "" {
+					t.Fatalf("%s operation without operationId", method)
+				}
+				out = append(out, op.OperationID)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}

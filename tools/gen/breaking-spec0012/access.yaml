@@ -1,0 +1,99 @@
+# YAML access matrix of SPEC-0009 § Access matrix (normative, D38, D63, D85):
+# every route class × session state × credential. Every operation of
+# openapi/panel.yaml names its class in x-halvo-access; tools/gen checks the
+# security declaration, the path, the permission and the error codes each
+# class implies, and tools/gen/spec0009_test.go checks this file cell by cell
+# against the spec table. Everything not allowed here is refused: session
+# states with 403 mfa_required, API keys with 403 api_key_not_allowed.
+#
+# Cells: allow, deny, sudo (authenticated with a sudo ticket of the last
+# 15 min), root_sudo (sudo and a human root admin, D49), none (not applicable).
+credentials: [no_session, mfa_pending, mfa_setup_required, authenticated, account_key, application_key]
+classes:
+  - class: primary_login
+    row: Primary login
+    note: >-
+      Password login, usernameless passkey, OAuth start and the shared OAuth
+      callback (its oauth_login purpose; the oauth_link and oauth_sudo purposes
+      of the same callback route follow the identity_link and sudo_reauth rows,
+      bound by the state row, D63), reset and setup completion (create no session
+      and delete the user's sessions, D79), recovery-ticket redeem, captcha
+      challenge. A session that exists is replaced.
+    cells: {no_session: allow, mfa_pending: allow, mfa_setup_required: allow, authenticated: allow, account_key: deny, application_key: deny}
+  - class: public_auth
+    row: Reset request
+    note: Reset request, POST /api/client/auth/account-setup/resend, GET /api/client/auth/oauth/providers.
+    cells: {no_session: allow, mfa_pending: allow, mfa_setup_required: allow, authenticated: allow, account_key: deny, application_key: deny}
+  - class: auth_state
+    row: GET /api/client/auth/state
+    note: "Without a session the answer is 401 with the body {\"state\": \"none\"}."
+    cells: {no_session: allow, mfa_pending: allow, mfa_setup_required: allow, authenticated: allow, account_key: deny, application_key: deny}
+  - class: email_confirm
+    row: POST /api/client/account/email/confirm
+    note: The mail link; the D46 ticket authorizes; no state change of any session, never sudo.
+    cells: {no_session: allow, mfa_pending: allow, mfa_setup_required: allow, authenticated: allow, account_key: deny, application_key: deny}
+  - class: identity_link
+    row: Identity link start
+    note: GET …/identities/{idp_id}/link and its oauth_link callback, bound to session, user and sudo ticket; never replaces the session (D63).
+    cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: sudo, account_key: deny, application_key: deny}
+  - class: sudo_reauth
+    row: Sudo by IdP re-authentication
+    note: The oauth_sudo start and callback (D64) and the sudo email code.
+    cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: allow, account_key: deny, application_key: deny}
+  - class: mfa_challenge
+    row: MFA challenge
+    note: /api/client/auth/mfa/*, only for factor kinds the user has.
+    cells: {no_session: deny, mfa_pending: allow, mfa_setup_required: deny, authenticated: deny, account_key: deny, application_key: deny}
+  - class: first_factor_setup
+    row: First-factor enrollment
+    note: /api/client/auth/setup/* on the setup ticket, only while the user has no factor.
+    cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: allow, authenticated: deny, account_key: deny, application_key: deny}
+  - class: logout
+    row: Logout
+    note: Without a session there is nothing to end.
+    cells: {no_session: none, mfa_pending: allow, mfa_setup_required: allow, authenticated: allow, account_key: deny, application_key: deny}
+  - class: sudo
+    row: POST /api/client/auth/sudo
+    note: Entering sudo mode (password, UV passkey, TOTP or recovery code).
+    cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: allow, account_key: deny, application_key: deny}
+  - class: account_read
+    row: Account reads
+    note: Factors, passkeys, identities, sessions, keys, SSH keys, getSession, listAccountActivity (D85).
+    cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: allow, account_key: deny, application_key: deny}
+  - class: account_mutation
+    row: Account mutations of D9
+    note: Factors, recovery codes, passkeys, identities, sessions, API keys, SSH keys, email, username, deletion, password change.
+    cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: sudo, account_key: deny, application_key: deny}
+  - class: account_settings
+    row: Account settings outside D9
+    note: >-
+      TASK-0080 addition, not a row of the spec table: profile preferences,
+      timezone, language, the security_notices toggle (D25, D77) and the SFTP
+      login mode (D23) need an authenticated session but no sudo; a username
+      inside the profile update additionally needs sudo (D9, D25).
+    cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: allow, account_key: deny, application_key: deny}
+  - class: client
+    row: Other client API
+    note: Session grants; an account key acts with its scopes ∩ the user's grants.
+    cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: allow, account_key: allow, application_key: deny}
+  - class: application
+    row: Application API
+    note: Admin grants; an application key acts with its scopes ∩ its creator's current admin grants.
+    cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: allow, account_key: deny, application_key: allow}
+  - class: auth_trust
+    row: Auth-trust settings and root flag
+    note: D49, SPEC-0010 D25; field-level trust changes inside other routes are enforced by their handlers.
+    cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: root_sudo, account_key: deny, application_key: deny}
+  - class: public
+    row: Public routes outside the session model
+    note: GET /api/client/health and SPEC-0010's /health and /branding routes; credentials are ignored (a bearer header too).
+    cells: {no_session: allow, mfa_pending: allow, mfa_setup_required: allow, authenticated: allow, account_key: allow, application_key: allow}
+  - class: setup_session
+    row: Setup wizard
+    note: >-
+      SPEC-0012 D19, D20, D35, D45(9): /api/setup/*. The setup session cookie
+      (2 h, bound to the setup code, or taken over by the one-time handover
+      token from the URL fragment) authorizes in the handler, independent of
+      any panel session; the first call trades the setup code for it. Only
+      over TLS; every route answers 404 setup_completed after completion.
+    cells: {no_session: allow, mfa_pending: allow, mfa_setup_required: allow, authenticated: allow, account_key: deny, application_key: deny}

@@ -1,0 +1,5 @@
+[
+  {"name":"missing catalog key","file":"web/app/src/locales/de/messages.po","old":"msgid \"The {kind} was not found.\"","new":"msgid \"A missing key\"","finding":"not in the de catalog"},
+  {"name":"informal German catalog","file":"web/app/src/locales/de/messages.po","old":"{kind} wurde nicht gefunden.","new":"Du hast {kind} nicht gefunden.","finding":"German copy uses Sie"},
+  {"name":"informal German mail","file":"internal/panel/mail/templates/de.txt.tmpl","old":"","new":"\nBitte geben Sie dein Passwort ein.\n","finding":"German copy uses Sie"}
+]

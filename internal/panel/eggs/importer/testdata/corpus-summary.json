@@ -1,0 +1,743 @@
+[
+  {
+    "file": "derived--pelican-eggs-games-standalone--teeworlds--egg-pterodactyl-teeworlds--file-denylist.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "derived--pelican-eggs-minecraft--vanilla--plcn-v1.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested"
+    ]
+  },
+  {
+    "file": "derived--pelican-eggs-minecraft--vanilla--plcn-v2.yaml",
+    "format": "PLCN_v2",
+    "encoding": "yaml",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--factorio--factorio--egg-pterodactyl-factorio.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:startup_shell_construct",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--mindustry--egg-mindustry.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--mindustry--egg-pterodactyl-mindustry.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--openarena--egg-open-arena.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--openttd--egg-open-t-t-d-server.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--openttd--egg-pterodactyl-open-t-t-d-server.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--teeworlds--egg-pterodactyl-teeworlds.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--teeworlds--egg-teeworlds.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--terraria--tshock--egg-pterodactyl-tshock.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--terraria--tshock--egg-tshock.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--terraria--vanilla--egg-pterodactyl-terraria-vanilla.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--terraria--vanilla--egg-terraria-vanilla.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--vintage_story--egg-vintage-story.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-standalone--xonotic--egg-xonotic.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-generic--nodejs--egg-pterodactyl-nodejs-generic.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:startup_shell_construct",
+      "info:field_ignored"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--bedrock--bedrock--egg-pterodactyl-vanilla-bedrock.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--bedrock--nukkit--egg-nukkit.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--bedrock--nukkit--egg-pterodactyl-nukkit.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--bedrock--pocketmine_mp--egg-pocketmine-m-p.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--bedrock--pocketmine_mp--egg-pterodactyl-pocketmine-m-p.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--fabric--egg-fabric.yaml",
+    "format": "PLCN_v3",
+    "encoding": "yaml",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--fabric--egg-pterodactyl-fabric.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--folia--egg-pterodactyl-folia.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--forge--pterodactyl-egg-forge-minecraft.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:startup_shell_construct",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--glowstone--egg-glowstone.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--limbo--egg-limbo.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--limbo--egg-pterodactyl-limbo.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--mohist--egg-pterodactyl-mohist.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--nanolimbo--egg-pterodactyl-nano-limbo.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--neoforge--egg-neo-forge.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--neoforge--egg-pterodactyl-neo-forge.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--paper--egg-paper.yaml",
+    "format": "PLCN_v3",
+    "encoding": "yaml",
+    "outcome": "errors",
+    "codes": [
+      "error:default_invalid",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--paper--pterodactyl-egg-paper.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--purpur--egg-pterodactyl-purpur.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--purpur--egg-purpur.yaml",
+    "format": "PLCN_v3",
+    "encoding": "yaml",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--quilt--egg-pterodactyl-quilt.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--spigot--egg-pterodactyl-spigot.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--spigot--egg-spigot.yaml",
+    "format": "PLCN_v3",
+    "encoding": "yaml",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--spongevanilla--egg-pterodactyl-sponge-vanilla.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--vanilla--egg-vanilla-minecraft.yaml",
+    "format": "PLCN_v3",
+    "encoding": "yaml",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--vanilla--pterodactyl-egg-vanilla-minecraft.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--vanillacord--egg-pterodactyl-vanilla-cord.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--java--vanillacord--egg-vanilla-cord.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--proxy--bedrock--waterdog_pe--egg-pterodactyl-waterdog-p-e.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--proxy--cross_platform--waterdog--egg-pterodactyl-waterdog.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--proxy--java--bungeecord--egg-bungeecord.yaml",
+    "format": "PLCN_v3",
+    "encoding": "yaml",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "warning:edit_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--proxy--java--bungeecord--pterodactyl-egg-bungeecord.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "warning:edit_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--proxy--java--velocity--egg-pterodactyl-velocity.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--proxy--java--velocity--egg-velocity.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:default_invalid",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--proxy--java--waterfall--egg-pterodactyl-waterfall.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized",
+      "warning:edit_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-minecraft--proxy--java--waterfall--egg-waterfall.yaml",
+    "format": "PLCN_v3",
+    "encoding": "yaml",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "warning:edit_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-voice--mumble--egg-pterodactyl-mumble-server.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-voice--teamspeak--ts3--egg-pterodactyl-teamspeak3.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten"
+    ]
+  },
+  {
+    "file": "pterodactyl-panel--database--seeds--eggs--minecraft--egg-bungeecord.json",
+    "format": "PTDL_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "warning:edit_unsupported"
+    ]
+  },
+  {
+    "file": "pterodactyl-panel--database--seeds--eggs--minecraft--egg-forge-minecraft.json",
+    "format": "PTDL_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pterodactyl-panel--database--seeds--eggs--minecraft--egg-paper.json",
+    "format": "PTDL_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pterodactyl-panel--database--seeds--eggs--minecraft--egg-vanilla-minecraft.json",
+    "format": "PTDL_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pterodactyl-panel--database--seeds--eggs--rust--egg-rust.json",
+    "format": "PTDL_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pterodactyl-panel--database--seeds--eggs--voice-servers--egg-mumble-server.json",
+    "format": "PTDL_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pterodactyl-panel--database--seeds--eggs--voice-servers--egg-teamspeak3-server.json",
+    "format": "PTDL_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized"
+    ]
+  }
+]

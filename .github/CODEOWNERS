@@ -1,0 +1,31 @@
+# Security-critical paths (AGENTS.md §6, rule S-16). Changes need review by Jonas.
+# Keep in sync with securityCriticalPaths in tools/repocheck/tasks.go.
+/internal/daemon/fs/            @fackelmeyer
+/internal/daemon/sftp/          @fackelmeyer
+/internal/daemon/archive/       @fackelmeyer
+/internal/daemon/egg/template/  @fackelmeyer
+/internal/panel/auth/           @fackelmeyer
+/internal/panel/authz/          @fackelmeyer
+/internal/shared/tokens/        @fackelmeyer
+/internal/shared/safehttp/      @fackelmeyer
+/internal/shared/release/       @fackelmeyer
+/internal/daemon/selfupdate/    @fackelmeyer
+/internal/panel/platform/updates/ @fackelmeyer
+/deploy/install/                @fackelmeyer
+/tools/gen/                     @fackelmeyer
+/gen/                           @fackelmeyer
+/contracts/                     @fackelmeyer
+
+# Rules for agents and CI itself.
+/AGENTS.md                      @fackelmeyer
+/CLAUDE.md                      @fackelmeyer
+/.github/                       @fackelmeyer
+/deploy/ci-runner/              @fackelmeyer
+/tools/repocheck/               @fackelmeyer
+# What task lint, test, attack and vuln run in CI, the release tool and the
+# update policy (threat model T-L03, G6 walk-through gap G6-2).
+/Taskfile.yml                   @fackelmeyer
+/taskfiles/                     @fackelmeyer
+/tools/release/                 @fackelmeyer
+/renovate.json                  @fackelmeyer
+/docs/release/branch-protection.md @fackelmeyer

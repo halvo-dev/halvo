@@ -1,0 +1,281 @@
+// Building blocks of the SPEC-0010 admin pages (TASK-0095): the loading,
+// error, no-access and not-found states of one query. The session does not
+// carry an admin role's grants (only `root_admin`), so these pages ask the
+// panel and show "no access" on its 403 instead of guessing from the session:
+// a role holder sees what its roles allow, nothing is decided here (S-01).
+import { Trans, useLingui } from "@lingui/react/macro";
+import { CircleAlertIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { RetryingNote } from "@/components/load-error";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { type MapState, StateLabel } from "@/components/ui/state-mark";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFrame,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { QueryFrame } from "@/features/account/account-ui";
+import type { Tone } from "@/features/resources/resource-ui";
+import { isApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+interface QueryLike<T> {
+  isPending: boolean;
+  /** Failed tries so far (TASK-0434: the loading state says it retries). */
+  failureCount?: number;
+  isError: boolean;
+  error: unknown;
+  data: T | undefined;
+  refetch: () => unknown;
+}
+
+/** A plain notice (no permission, not found). */
+export function Notice({ children }: { children: ReactNode }) {
+  return (
+    <Alert>
+      <CircleAlertIcon aria-hidden="true" />
+      <AlertDescription className="break-words">{children}</AlertDescription>
+    </Alert>
+  );
+}
+
+export function NoAccess({ children }: { children?: ReactNode }) {
+  return <Notice>{children ?? <Trans>You do not have permission to see this page.</Trans>}</Notice>;
+}
+
+/** Whether a failed query means "not allowed" (403) rather than a failure to retry. */
+export function isForbidden(error: unknown): boolean {
+  return isApiError(error, "forbidden") || isApiError(error, "api_key_not_allowed");
+}
+
+/**
+ * `QueryFrame` with the admin outcomes: a 403 renders `noAccess` (no retry
+ * button: retrying does not change a permission), a 404 renders `notFound`.
+ */
+export function AdminQueryFrame<T>({
+  query,
+  loadingLabel,
+  errorTitle,
+  noAccess,
+  notFound,
+  skeleton,
+  children,
+}: {
+  query: QueryLike<T>;
+  loadingLabel: string;
+  errorTitle: string;
+  noAccess?: ReactNode;
+  notFound?: ReactNode;
+  /** A loading placeholder shaped like the page (TASK-0269); the default is two bars. */
+  skeleton?: ReactNode;
+  children: (data: T) => ReactNode;
+}) {
+  if (query.isError && isForbidden(query.error)) return <NoAccess>{noAccess}</NoAccess>;
+  if (query.isError && notFound !== undefined && isApiError(query.error, "not_found")) {
+    return <Notice>{notFound}</Notice>;
+  }
+  if (query.isPending && skeleton !== undefined) {
+    return (
+      <LoadingFrame label={loadingLabel} failureCount={query.failureCount}>
+        {skeleton}
+      </LoadingFrame>
+    );
+  }
+  return (
+    <QueryFrame query={query} loadingLabel={loadingLabel} errorTitle={errorTitle}>
+      {children}
+    </QueryFrame>
+  );
+}
+
+/** Small "x of y" or count text with the locale's digits. */
+export function useNumber(): (value: number) => string {
+  const { i18n } = useLingui();
+  return (value) => new Intl.NumberFormat(i18n.locale).format(value);
+}
+
+// TASK-0269 (Nachtrelief): the shared shapes of the admin list pages. A list
+// is one framed table (DESIGN.md §6); loading is the same frame with track
+// bars where the rows will be, so nothing jumps when the data arrives.
+
+/** A busy region with its `role=status` label and a layout-matched placeholder. */
+export function LoadingFrame({
+  label,
+  failureCount,
+  children,
+}: {
+  label: string;
+  /** The query's failed tries; from the first, a quiet "Retrying" line (TASK-0434). */
+  failureCount?: number | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <div aria-busy="true" data-slot="loading-frame">
+      <p role="status" className="sr-only">
+        {label}
+      </p>
+      <RetryingNote failureCount={failureCount} className="pb-3" />
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The placeholder of a framed table: a head row and `rows` rows of bars. The
+ * first column is the wide one (the name); `columns` counts every column.
+ */
+export function TableSkeleton({
+  columns,
+  rows: rowsProp,
+  className,
+}: {
+  columns: number;
+  rows?: number;
+  className?: string;
+}) {
+  const rows = rowsProp ?? 4;
+  const cols = Array.from({ length: columns }, (_, index) => index);
+  return (
+    <TableFrame aria-hidden="true" className={className}>
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            {cols.map((col) => (
+              <TableHead key={col} className={cn(col > 1 && "hidden sm:table-cell")}>
+                <Skeleton className="h-3 w-16" />
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {Array.from({ length: rows }, (_, index) => `row-${index}`).map((row) => (
+            <TableRow key={row} className="hover:bg-transparent">
+              {cols.map((col) => (
+                <TableCell key={col} className={cn(col > 1 && "hidden sm:table-cell")}>
+                  <Skeleton className={cn("h-4", col === 0 ? "w-40 max-w-full" : "w-20")} />
+                  {col === 0 && <Skeleton className="mt-2 h-3 w-24" />}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableFrame>
+  );
+}
+
+export { LoadError } from "@/components/load-error";
+
+/** The link that names a row: the row's first, strongest text; no underline at rest. */
+export const rowLinkClass =
+  "rounded-sm font-semibold break-words hyphens-manual text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/** A secondary line under a row's name (kind, version, identifiers). */
+export function RowMeta({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <p className={cn("mt-0.5 text-xs leading-5 break-words text-muted-foreground", className)}>
+      {children}
+    </p>
+  );
+}
+
+/** An identifier in Overpass Mono: never translated, never hyphenated, breaks anywhere. */
+export function Mono({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span translate="no" className={cn("font-mono text-xs break-all hyphens-none", className)}>
+      {children}
+    </span>
+  );
+}
+
+/**
+ * A list of things with several lines per entry (DESIGN.md §6 "Lists of
+ * things"): one framed sheet like the table, hairlines between entries.
+ */
+export const framedListClass =
+  "flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-sm";
+
+/** One entry of a framed list; the padding matches the table cells. */
+export const framedItemClass =
+  "flex min-w-0 flex-col gap-1 px-4 py-3 transition-colors hover:bg-muted/60";
+
+/** The placeholder of a framed list. */
+export function ListSkeleton({ rows: rowsProp }: { rows?: number }) {
+  const rows = rowsProp ?? 3;
+  return (
+    <ul aria-hidden="true" className={framedListClass}>
+      {Array.from({ length: rows }, (_, index) => `row-${index}`).map((row) => (
+        <li key={row} className="flex flex-col gap-2 px-4 py-3.5">
+          <Skeleton className="h-4 w-48 max-w-full" />
+          <Skeleton className="h-3 w-72 max-w-full" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Which map symbol a resource tone draws (DESIGN.md "Status"). */
+export const toneMapState: Record<Tone, MapState> = {
+  good: "running",
+  warn: "starting",
+  bad: "error",
+  neutral: "offline",
+  busy: "installing",
+};
+
+/**
+ * A state given as a resource tone, drawn as its map symbol plus the label.
+ * `busy` (a run in progress) fades slowly; reduced motion stops it.
+ */
+export function ToneState({
+  tone,
+  children,
+  ...rest
+}: { tone: Tone; children: ReactNode } & Record<`data-${string}`, string>) {
+  return (
+    <StateLabel state={toneMapState[tone]} pulse={tone === "busy"} {...rest}>
+      {children}
+    </StateLabel>
+  );
+}
+
+// TASK-0304 (docs/design/density-and-layout.md rule 3): facts use the width.
+// Label over value in a grid that fills the row (two to four columns on a
+// desktop, two on a phone) instead of one label/value pair per line.
+
+/** A read-only fact grid: cells of label over value, as many columns as fit. */
+export function FactGrid({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <dl
+      className={cn(
+        "grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-x-6 gap-y-3 text-sm",
+        className,
+      )}
+    >
+      {children}
+    </dl>
+  );
+}
+
+/** One cell of a `FactGrid`; `wide` spans the whole row (long values). */
+export function FactCell({
+  label,
+  children,
+  wide,
+}: {
+  label: string;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-0.5", wide === true && "col-span-full")}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 font-medium break-words tabular-nums">{children}</dd>
+    </div>
+  );
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="120 70 784 890">
+  <title>Halvo</title>
+  <!-- The Halvo fox, direction C "Nachtrelief" (geometry: src/components/layout/brand-mark.tsx).
+       Raster copies: node scripts/brand-icons.mjs. -->
+  <style>
+    .l{fill:#33414a}.r{fill:#ec8550}.el{fill:#6f7b82}.er{fill:#c9703f}.e{fill:#fbfaf7}
+    @media (prefers-color-scheme:dark){.l{fill:#c3d0d7}.r{fill:#ff9e6b}.el{fill:#8a9ba5}.er{fill:#c9703f}.e{fill:#0a0f13}}
+  </style>
+  <polygon class="l" points="225,82 481,307 481,920 246,676 143,450"/>
+  <polygon class="r" points="798,82 543,307 543,920 778,676 880,450"/>
+  <polygon class="el" points="246,184 369,327 276,389"/>
+  <polygon class="er" points="778,184 655,327 748,389"/>
+  <polygon class="e" points="307,491 430,532 327,573"/>
+  <polygon class="e" points="717,491 594,532 696,573"/>
+  <polygon class="e" points="450,839 573,839 512,941"/>
+</svg>

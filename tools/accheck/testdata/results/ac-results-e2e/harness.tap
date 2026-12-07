@@ -1,0 +1,19 @@
+TAP version 13
+# Subtest: harness
+    # Subtest: wires the job
+    ok 1 - wires the job
+      ---
+      duration_ms: 0.4
+      type: 'test'
+      location: '/home/runner/work/halvo/halvo/test/e2e/harness/h.test.ts:5:3'
+      ...
+    1..1
+ok 1 - harness
+  ---
+  duration_ms: 1.2
+  type: 'suite'
+  location: '/home/runner/work/halvo/halvo/test/e2e/harness/h.test.ts:4:1'
+  ...
+1..1
+# tests 1
+# pass 1

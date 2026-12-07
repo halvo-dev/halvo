@@ -1,0 +1,82 @@
+package auth
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/halvo/halvo/internal/shared/secret"
+)
+
+// SetSuffixSource replaces the random username suffix of passwordless
+// accounts (SPEC-0005 AC-05 collision retry).
+func SetSuffixSource(s *Service, fn func() string) { s.suffixSource = fn }
+
+// DummyHash is the hash an unknown or passwordless login verifies against
+// (T-B06 timing seam).
+func DummyHash(s *Service) string { return s.dummyHash }
+
+// PasswordWorkInUse observes reservations while a barrier holds a test hasher.
+func PasswordWorkInUse() int { return len(passwordWork.active) }
+
+// TotpCheck runs the TOTP check of a user (factor read, RFC 6238 verify,
+// the D53 compare-and-set on the last step) inside tx without the attempt
+// gate, so a test can reach the compare-and-set with a stale read.
+func TotpCheck(ctx context.Context, s *Service, tx pgx.Tx, userID string, code secret.Secret) (bool, error) {
+	return s.totpCheck(userID, code)(ctx, tx)
+}
+
+// SetAdapterEndpoints points the fixed Discord, GitHub and Steam
+// endpoints at base (the idptest server; TASK-0083).
+func SetAdapterEndpoints(s *Service, base string) {
+	s.endpoints = adapterEndpoints{
+		discordAuth: base + "/discord/oauth2/authorize", discordExchange: base + "/discord/oauth2/token",
+		discordUser: base + "/discord/users/@me", githubAuth: base + "/github/login/oauth/authorize",
+		githubExchange: base + "/github/login/oauth/access_token", githubUser: base + "/github/user",
+		githubEmails: base + "/github/user/emails", steamLogin: base + "/steam/openid/login",
+	}
+}
+
+// FixedSteamEndpoint is the production Steam OP endpoint (D44).
+func FixedSteamEndpoint() string { return fixedEndpoints.steamLogin }
+
+// NewKey draws a fresh API key of kind (TASK-0084 format tests).
+func NewKey(kind KeyKind) (secret.Secret, ParsedKey) { return newKey(kind) }
+
+// SetKeySource replaces the API key generator (prefix collision tests);
+// nil restores the random one.
+func SetKeySource(s *Service, fn func(KeyKind) (secret.Secret, ParsedKey)) {
+	if fn == nil {
+		fn = newKey
+	}
+	s.keySource = fn
+}
+
+// KeyChecksum is the D56 checksum of body.
+func KeyChecksum(body string) string { return keyChecksum(body) }
+
+// Dominates is the dominance rule of auth.Admin (TASK-0155, D25, D52).
+func Dominates(actor AdminGrants, humanRoot bool, target AdminGrants, serverNodes []string, class DominanceClass) bool {
+	return dominates(actor, humanRoot, target, serverNodes, class)
+}
+
+// KeyGrants are an application key's effective grants (D30).
+func KeyGrants(creator AdminGrants, scopes []string) AdminGrants { return keyGrants(creator, scopes) }
+
+// SetTurnstileURL points the siteverify endpoint at the fake web server
+// (TASK-0152; production: TurnstileVerifyURL).
+func SetTurnstileURL(s *Service, u string) { s.captcha.turnstileURL = u }
+
+// PowKey is the proof-of-work HMAC key derived from the master key
+// (format vectors and forged-field tests).
+func PowKey(s *Service) []byte {
+	k, err := s.mfaKeys()
+	if err != nil {
+		return nil
+	}
+	return k.powKey
+}
+
+// LeadingZeroBits is the bit counter of PowLeadingZeros on a given digest
+// (word-boundary vectors, rv0152).
+func LeadingZeroBits(h [32]byte) int { return leadingZeroBits(h) }

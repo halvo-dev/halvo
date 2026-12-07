@@ -1,0 +1,141 @@
+# Halvo Panel with Docker Compose, the documented second install path
+# (SPEC-0012 D14, D43, D45(4); TASK-0117). The one-command installer
+# (deploy/install/install.sh) is the first.
+#
+#   sudo ./init.sh               # once: generates ./secrets/ (never committed)
+#   cp env.example .env         # set HALVO_PUBLIC_URL (required)
+#   docker compose up -d
+#
+# The image sets HALVO_DEPLOYMENT=compose: the panel never updates itself
+# and shows `docker compose pull && docker compose up -d` instead. Every
+# start runs `halvo migrate --backup-dir`, which dumps the database before
+# migrating; README.md documents the rollback. No secret is in this file or
+# in .env: the master key and both database URLs are files in ./secrets/,
+# mounted as credentials (CREDENTIALS_DIRECTORY=/run/secrets).
+name: halvo
+
+x-panel: &panel
+  # An exact version, never "latest". The registry name is a placeholder
+  # until ADR-0016 names it; set HALVO_IMAGE in .env to the release's image
+  # with the digest from its signed manifest (D14).
+  image: ${HALVO_IMAGE:-halvo-panel:0.1.0}
+  # The panel listens on unprivileged ports and writes only its volume.
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  postgres:
+    # The PostgreSQL 18 image the panel image's pg_dump comes from
+    # (packaging/image/Dockerfile), pinned by digest.
+    image: postgres:18.6-trixie@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      # Creates the owner and the runtime login on the first start (D43).
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-halvo-logins.sh:ro
+    secrets:
+      - postgres-password
+      - halvo-owner-password
+      - halvo-password
+    healthcheck:
+      # Over TCP: the entrypoint's temporary server during the init script
+      # listens only on its socket, so "ready" means the logins exist.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "halvo"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    networks: [database]
+
+  # Gives the data volume to the panel's user (65532, distroless nonroot).
+  volume-init:
+    image: postgres:18.6-trixie@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    user: "0:0"
+    entrypoint: ["install", "-d", "-o", "65532", "-g", "65532", "-m", "0700", "/var/lib/halvo", "/var/lib/halvo/backups", "/var/lib/halvo/log"]
+    volumes:
+      - halvo-data:/var/lib/halvo
+    network_mode: none
+    restart: "no"
+
+  # pg_dump into /var/lib/halvo/backups/db, then the migrations, on the
+  # owner login (D14, D43, D45(3)); refuses a schema newer than the image.
+  migrate:
+    <<: *panel
+    command: ["migrate", "--backup-dir", "/var/lib/halvo/backups/db"]
+    environment:
+      CREDENTIALS_DIRECTORY: /run/secrets
+    secrets:
+      - source: database-url
+        target: database-url
+      - source: database-owner-url
+        target: database-owner-url
+      - source: master-key
+        target: master.key
+    volumes:
+      - halvo-data:/var/lib/halvo
+    depends_on:
+      postgres:
+        condition: service_healthy
+      volume-init:
+        condition: service_completed_successfully
+    restart: "no"
+    networks: [database]
+
+  panel:
+    <<: *panel
+    command: ["serve"]
+    restart: unless-stopped
+    environment:
+      CREDENTIALS_DIRECTORY: /run/secrets
+      HALVO_LISTEN: ":8443"
+      HALVO_HTTP_LISTEN: ":8080"
+      HALVO_TLS_AUTO: "true"
+      HALVO_LOG_DIR: /var/lib/halvo/log
+      HALVO_PUBLIC_URL: ${HALVO_PUBLIC_URL:?set HALVO_PUBLIC_URL in .env (https://your-panel-address)}
+      HALVO_ACME_EMAIL: ${HALVO_ACME_EMAIL:-}
+    ports:
+      - "${HALVO_HTTPS_PORT:-443}:8443"
+      - "${HALVO_HTTP_PORT:-80}:8080"
+    # The runtime login and the master key only; the owner login stays
+    # with migrate.
+    secrets:
+      - source: database-url
+        target: database-url
+      - source: master-key
+        target: master.key
+    volumes:
+      - halvo-data:/var/lib/halvo
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [database, public]
+
+secrets:
+  postgres-password:
+    file: ./secrets/postgres-password
+  halvo-owner-password:
+    file: ./secrets/halvo-owner-password
+  halvo-password:
+    file: ./secrets/halvo-password
+  database-url:
+    file: ./secrets/database-url
+  database-owner-url:
+    file: ./secrets/database-owner-url
+  master-key:
+    file: ./secrets/master.key
+
+volumes:
+  postgres-data:
+  halvo-data:
+
+networks:
+  database:
+    internal: true
+  public:

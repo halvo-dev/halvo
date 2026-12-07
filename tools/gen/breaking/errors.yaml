@@ -1,0 +1,127 @@
+# YAML RFC 9457 problem catalog: stable code/type, English title and HTTP status.
+errors:
+  - code: bad_request
+    type: urn:halvo:problem:bad_request
+    title: Bad request
+    status: 400
+  - code: unauthorized
+    type: urn:halvo:problem:unauthorized
+    title: Authentication required
+    status: 401
+  - code: forbidden
+    type: urn:halvo:problem:forbidden
+    title: Permission denied
+    status: 403
+  - code: not_found
+    type: urn:halvo:problem:not_found
+    title: Resource not found
+    status: 404
+  - code: conflict
+    type: urn:halvo:problem:conflict
+    title: Resource conflict
+    status: 409
+  - code: validation_failed
+    type: urn:halvo:problem:validation_failed
+    title: Validation failed
+    status: 422
+  - code: rate_limited
+    type: urn:halvo:problem:rate_limited
+    title: Too many requests
+    status: 429
+  - code: internal
+    type: urn:halvo:problem:internal
+    title: Internal server error
+    status: 500
+  # SPEC-0001 (M1) additions. Same format as the eight codes above.
+  - code: invalid_credentials
+    type: urn:halvo:problem:invalid_credentials
+    title: Invalid credentials
+    status: 401
+  - code: cross_origin_rejected
+    type: urn:halvo:problem:cross_origin_rejected
+    title: Cross-origin request rejected
+    status: 403
+  - code: idempotency_key_reused
+    type: urn:halvo:problem:idempotency_key_reused
+    title: Idempotency key reused with a different request
+    status: 422
+  - code: node_offline
+    type: urn:halvo:problem:node_offline
+    title: Node is offline
+    status: 409
+  - code: server_not_ready
+    type: urn:halvo:problem:server_not_ready
+    title: Server is not provisioned
+    status: 409
+  - code: server_busy
+    type: urn:halvo:problem:server_busy
+    title: Server is busy
+    status: 409
+  - code: enrollment_token_invalid
+    type: urn:halvo:problem:enrollment_token_invalid
+    title: Enrollment token invalid
+    status: 401
+  - code: node_auth_failed
+    type: urn:halvo:problem:node_auth_failed
+    title: Node authentication failed
+    status: 401
+  - code: command_expired
+    type: urn:halvo:problem:command_expired
+    title: Command expired
+    status: 409
+  - code: start_timeout
+    type: urn:halvo:problem:start_timeout
+    title: Server start timed out
+    status: 504
+  - code: start_canceled
+    type: urn:halvo:problem:start_canceled
+    title: Server start canceled
+    status: 409
+  - code: process_exited
+    type: urn:halvo:problem:process_exited
+    title: Server process exited
+    status: 409
+  - code: node_full
+    type: urn:halvo:problem:node_full
+    title: Node has no free server slots
+    status: 409
+  - code: command_lost
+    type: urn:halvo:problem:command_lost
+    title: Command result lost
+    status: 504
+  - code: event_buffer_full
+    type: urn:halvo:problem:event_buffer_full
+    title: Node event buffer full
+    status: 503
+  - code: disk_reserve_exceeded
+    type: urn:halvo:problem:disk_reserve_exceeded
+    title: Node disk reserve exceeded
+    status: 507
+  - code: image_not_allowed
+    type: urn:halvo:problem:image_not_allowed
+    title: Image not allowed on this node
+    status: 422
+  - code: image_unavailable
+    type: urn:halvo:problem:image_unavailable
+    title: Image not available on this node
+    status: 409
+  - code: runtime_failed
+    type: urn:halvo:problem:runtime_failed
+    title: Container runtime failed
+    status: 500
+  - code: token_invalid
+    type: urn:halvo:problem:token_invalid
+    title: Token invalid
+    status: 401
+  - code: token_expired
+    type: urn:halvo:problem:token_expired
+    title: Token expired
+    status: 401
+  - code: server_not_running
+    type: urn:halvo:problem:server_not_running
+    title: Server is not running
+    status: 409
+  - code: message_too_large
+    type: urn:halvo:problem:message_too_large
+    title: Message too large
+    status: 413

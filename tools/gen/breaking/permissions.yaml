@@ -1,0 +1,52 @@
+# YAML permission catalog: identity, scope, localized descriptions and grant targets.
+permissions:
+  - key: server.console.read
+    group: console
+    action: read
+    scope: server
+    description_en: Read the server console.
+    description_de: Serverkonsole lesen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.power.start
+    group: power
+    action: start
+    scope: server
+    description_en: Start the server.
+    description_de: Server starten.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.power.stop
+    group: power
+    action: stop
+    scope: server
+    description_en: Stop the server.
+    description_de: Server stoppen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: admin.nodes.manage
+    group: nodes
+    action: manage
+    scope: admin
+    description_en: Manage daemon nodes.
+    description_de: Daemon-Knoten verwalten.
+    grantable_to: [admin_role, api_key]
+  # SPEC-0001 (M1) additions.
+  - key: server.details.read
+    group: details
+    action: read
+    scope: server
+    description_en: See the server and its state.
+    description_de: Server und Status ansehen.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: server.console.command
+    group: console
+    action: command
+    scope: server
+    description_en: Send console commands.
+    description_de: Konsolenbefehle senden.
+    grantable_to: [subuser, admin_role, api_key]
+  - key: admin.servers.create
+    group: servers
+    action: create
+    scope: admin
+    description_en: Create servers on any node.
+    description_de: Server auf beliebigen Knoten anlegen.
+    grantable_to: [admin_role, api_key]

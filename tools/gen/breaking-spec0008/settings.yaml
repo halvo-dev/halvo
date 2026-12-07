@@ -1,0 +1,153 @@
+{
+  "settings": [
+    {
+      "key": "activity.retention_days",
+      "type": "int",
+      "default": 90,
+      "secret": false,
+      "env": "HALVO_ACTIVITY_RETENTION_DAYS",
+      "min": 30,
+      "max": 3650
+    },
+    {
+      "key": "activity.show_admin_on_servers",
+      "type": "bool",
+      "default": false,
+      "secret": false,
+      "env": "HALVO_ACTIVITY_SHOW_ADMIN_ON_SERVERS"
+    },
+    {
+      "key": "mail.allow_private_network",
+      "type": "bool",
+      "default": false,
+      "secret": false,
+      "env": "HALVO_MAIL_ALLOW_PRIVATE_NETWORK"
+    },
+    {
+      "key": "mail.encryption",
+      "type": "enum",
+      "default": "starttls",
+      "secret": false,
+      "env": "HALVO_MAIL_ENCRYPTION",
+      "values": [
+        "none",
+        "starttls",
+        "tls"
+      ]
+    },
+    {
+      "key": "mail.from_address",
+      "type": "string",
+      "default": "",
+      "secret": false,
+      "env": "HALVO_MAIL_FROM_ADDRESS",
+      "max_len": 254
+    },
+    {
+      "key": "mail.from_name",
+      "type": "string",
+      "default": "Halvo",
+      "secret": false,
+      "env": "HALVO_MAIL_FROM_NAME",
+      "max_len": 191
+    },
+    {
+      "key": "mail.host",
+      "type": "string",
+      "default": "",
+      "secret": false,
+      "env": "HALVO_MAIL_HOST",
+      "max_len": 253
+    },
+    {
+      "key": "mail.notify.backup_finished",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_BACKUP_FINISHED"
+    },
+    {
+      "key": "mail.notify.install_finished",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_INSTALL_FINISHED"
+    },
+    {
+      "key": "mail.notify.password_changed",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_PASSWORD_CHANGED"
+    },
+    {
+      "key": "mail.notify.reinstall_finished",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_REINSTALL_FINISHED"
+    },
+    {
+      "key": "mail.notify.restore_finished",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_RESTORE_FINISHED"
+    },
+    {
+      "key": "mail.notify.subuser_added",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_SUBUSER_ADDED"
+    },
+    {
+      "key": "mail.notify.subuser_removed",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_MAIL_NOTIFY_SUBUSER_REMOVED"
+    },
+    {
+      "key": "mail.password",
+      "type": "string",
+      "default": "",
+      "secret": true,
+      "env": "HALVO_MAIL_PASSWORD",
+      "max_len": 512
+    },
+    {
+      "key": "mail.port",
+      "type": "int",
+      "default": 587,
+      "secret": false,
+      "env": "HALVO_MAIL_PORT",
+      "min": 1,
+      "max": 65535
+    },
+    {
+      "key": "mail.username",
+      "type": "string",
+      "default": "",
+      "secret": false,
+      "env": "HALVO_MAIL_USERNAME",
+      "max_len": 254
+    },
+    {
+      "key": "webhooks.allow_private_network",
+      "type": "bool",
+      "default": false,
+      "secret": false,
+      "env": "HALVO_WEBHOOKS_ALLOW_PRIVATE_NETWORK"
+    },
+    {
+      "key": "webhooks.retention_days",
+      "type": "int",
+      "default": 30,
+      "secret": false,
+      "env": "HALVO_WEBHOOKS_RETENTION_DAYS",
+      "min": 1,
+      "max": 365
+    }
+  ]
+}

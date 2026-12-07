@@ -1,0 +1,83 @@
+# sqlc configuration of the panel (01 §4). Every module has its own store
+# package with queries on its own schema only; the schema source is the one
+# goose sequence in migrations/. Regenerate with `go generate ./internal/panel`
+# (sqlc is pinned by the tool directive in tools/gen/toolchain.mod).
+version: "2"
+overrides:
+  go:
+    overrides:
+      - db_type: timestamptz
+        go_type: time.Time
+      - db_type: timestamptz
+        nullable: true
+        go_type:
+          import: time
+          type: Time
+          pointer: true
+sql:
+  - &module
+    engine: postgresql
+    schema: migrations
+    queries: platform/store/queries.sql
+    gen:
+      go: &gen
+        package: store
+        out: platform/store
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        emit_empty_slices: true
+        omit_unused_structs: true
+  - <<: *module
+    queries: auth/store/queries.sql
+    gen:
+      go:
+        <<: *gen
+        out: auth/store
+  - <<: *module
+    queries: infra/store/queries.sql
+    gen:
+      go:
+        <<: *gen
+        out: infra/store
+  - <<: *module
+    queries: servers/store/queries.sql
+    gen:
+      go:
+        <<: *gen
+        out: servers/store
+  - <<: *module
+    queries: nodelink/store/queries.sql
+    gen:
+      go:
+        <<: *gen
+        out: nodelink/store
+  - <<: *module
+    queries: eggs/store/queries.sql
+    gen:
+      go:
+        <<: *gen
+        out: eggs/store
+  - <<: *module
+    queries: authz/store/queries.sql
+    gen:
+      go:
+        <<: *gen
+        out: authz/store
+  - <<: *module
+    queries: activity/store/queries.sql
+    gen:
+      go:
+        <<: *gen
+        out: activity/store
+  - <<: *module
+    queries: mail/store/queries.sql
+    gen:
+      go:
+        <<: *gen
+        out: mail/store
+  - <<: *module
+    queries: admin/store/queries.sql
+    gen:
+      go:
+        <<: *gen
+        out: admin/store

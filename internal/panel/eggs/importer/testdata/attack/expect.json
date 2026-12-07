@@ -1,0 +1,376 @@
+{
+ "config-path-absolute.json": {
+  "issue": {
+   "code": "path_invalid",
+   "severity": "warning"
+  }
+ },
+ "config-path-backslash.json": {
+  "issue": {
+   "code": "path_invalid",
+   "severity": "warning"
+  }
+ },
+ "config-path-dotdot.json": {
+  "issue": {
+   "code": "path_invalid",
+   "severity": "warning"
+  }
+ },
+ "config-path-placeholder.json": {
+  "issue": {
+   "code": "path_invalid",
+   "severity": "warning"
+  }
+ },
+ "config-path-shell.json": {
+  "issue": {
+   "code": "path_invalid",
+   "severity": "warning"
+  }
+ },
+ "env-colliding.json": {
+  "issue": {
+   "code": "duplicate",
+   "severity": "error",
+   "source": "/variables/1/env_variable"
+  }
+ },
+ "env-reserved.json": {
+  "issue": {
+   "code": "variable_renamed",
+   "severity": "warning",
+   "target": "/variables/1/env_name"
+  }
+ },
+ "image-at.json": {
+  "issue": {
+   "code": "image_invalid",
+   "severity": "error",
+   "target": "/images/0/ref"
+  }
+ },
+ "image-no-tag.json": {
+  "issue": {
+   "code": "image_invalid",
+   "severity": "error",
+   "target": "/images/0/ref"
+  }
+ },
+ "image-uppercase.json": {
+  "issue": {
+   "code": "image_invalid",
+   "severity": "error",
+   "target": "/images/0/ref"
+  }
+ },
+ "image-whitespace.json": {
+  "issue": {
+   "code": "image_invalid",
+   "severity": "error",
+   "target": "/images/0/ref"
+  }
+ },
+ "invalid-utf8.json": {
+  "reject": "not valid UTF-8"
+ },
+ "invalid-utf8.yaml": {
+  "reject": "not valid UTF-8"
+ },
+ "json-duplicate-key-nested.json": {
+  "reject": "Duplicate keys"
+ },
+ "json-duplicate-key.json": {
+  "reject": "Duplicate keys"
+ },
+ "limit-depth-33.json": {
+  "reject": "nested deeper than 32"
+ },
+ "limit-embedded-256kib-plus-1.json": {
+  "reject": "larger than 256 KiB"
+ },
+ "limit-embedded-depth-33.json": {
+  "reject": "nested deeper than 32"
+ },
+ "limit-in-10000-values.json": {
+  "reject": "longer than 1 KiB"
+ },
+ "limit-in-65-values.json": {
+  "reject": "more than 64 values"
+ },
+ "limit-integer-2p53.json": {
+  "reject": "outside \u00b1(2^53 \u2212 1)"
+ },
+ "limit-integer-minus-2p53.json": {
+  "reject": "outside \u00b1(2^53 \u2212 1)"
+ },
+ "limit-nodes-20001.json": {
+  "reject": "more than 20000 nodes"
+ },
+ "limit-rule-1kib-plus-1.json": {
+  "reject": "longer than 1 KiB"
+ },
+ "limit-rules-65.json": {
+  "reject": "more than 64 rules"
+ },
+ "limit-size-1mib-plus-1.json": {
+  "reject": "larger than 1 MiB"
+ },
+ "nested-10000-arrays.json": {
+  "reject": "nested deeper than 32"
+ },
+ "nested-10000-arrays.yaml": {
+  "reject": "nested deeper than 32"
+ },
+ "nested-embedded-1mib.json": {
+  "reject": "larger than 256 KiB"
+ },
+ "nested-embedded-strings.json": {
+  "issue": {
+   "code": "parser_unsupported",
+   "severity": "warning",
+   "source": "/config/files/a/parser"
+  }
+ },
+ "nul-byte.json": {
+  "reject": "NUL"
+ },
+ "nul-escape.json": {
+  "reject": "NUL"
+ },
+ "nul-escape.yaml": {
+  "reject": "NUL"
+ },
+ "nul-in-script.json": {
+  "reject": "NUL"
+ },
+ "placeholder-in-default.json": {
+  "literal_default": "{{server.id}}{{config.panel.key}}"
+ },
+ "placeholder-in-edit.json": {
+  "literal_edit": "{{var.SERVER_JARFILE}}"
+ },
+ "regex-backreference.json": {
+  "issue": {
+   "code": "rule_untranslatable",
+   "severity": "warning",
+   "target": "/variables/0/rules"
+  }
+ },
+ "regex-catastrophic.json": {
+  "patterns": [
+   "^(a+)+$"
+  ]
+ },
+ "regex-lookahead.json": {
+  "issue": {
+   "code": "rule_untranslatable",
+   "severity": "warning",
+   "target": "/variables/0/rules"
+  }
+ },
+ "regex-lookbehind.json": {
+  "issue": {
+   "code": "rule_untranslatable",
+   "severity": "warning",
+   "target": "/variables/0/rules"
+  }
+ },
+ "regex-pipes.json": {
+  "patterns": [
+   "^(server|paper)\\.jar$"
+  ]
+ },
+ "regex-possessive.json": {
+  "issue": {
+   "code": "rule_untranslatable",
+   "severity": "warning",
+   "target": "/variables/0/rules"
+  }
+ },
+ "script-cr.json": {
+  "issue": {
+   "code": "field_invalid",
+   "severity": "error",
+   "target": "/install/script"
+  }
+ },
+ "startup-and.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-backtick.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-brace.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-busybox-sh.json": {
+  "issue": {
+   "code": "startup_shell_interpreter",
+   "severity": "error",
+   "target": "/startup/0/argv/0"
+  }
+ },
+ "startup-command-substitution.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-comment.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-glob.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-interpreter.json": {
+  "issue": {
+   "code": "startup_shell_interpreter",
+   "severity": "error",
+   "target": "/startup/0/argv/0"
+  }
+ },
+ "startup-newline.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-parameter-braces.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-parameter.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-pipe.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-quoted-substitution.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-redirect.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-semicolon.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-single-quoted-placeholder.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-subshell.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "startup-tilde.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "stop-empty.json": {
+  "issue": {
+   "code": "stop_unsupported",
+   "severity": "error",
+   "target": "/stop"
+  }
+ },
+ "stop-sigkill.json": {
+  "issue": {
+   "code": "stop_unsupported",
+   "severity": "error",
+   "target": "/stop"
+  }
+ },
+ "template-recursion-edit.json": {
+  "issue": {
+   "code": "placeholder_unknown",
+   "severity": "error",
+   "target": "/config_files/0/edits/0/value"
+  }
+ },
+ "template-recursion-startup.json": {
+  "issue": {
+   "code": "startup_shell_construct",
+   "severity": "error",
+   "target": "/startup/0/argv"
+  }
+ },
+ "yaml-alias.yaml": {
+  "reject": "not valid YAML"
+ },
+ "yaml-anchor.yaml": {
+  "reject": "anchors are not allowed"
+ },
+ "yaml-billion-laughs.yaml": {
+  "reject": "anchors are not allowed"
+ },
+ "yaml-custom-tag.yaml": {
+  "reject": "Explicit YAML tags"
+ },
+ "yaml-duplicate-key.yaml": {
+  "reject": "Duplicate keys"
+ },
+ "yaml-merge-key.yaml": {
+  "reject": "merge keys are not allowed"
+ },
+ "yaml-tag.yaml": {
+  "reject": "Explicit YAML tags"
+ },
+ "yaml-two-documents.yaml": {
+  "reject": "exactly one document"
+ }
+}

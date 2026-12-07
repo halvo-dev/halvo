@@ -1,0 +1,376 @@
+package servers
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+
+	genactivity "github.com/halvo/halvo/gen/activity"
+	apierrors "github.com/halvo/halvo/gen/errors"
+	"github.com/halvo/halvo/gen/permissions"
+	"github.com/halvo/halvo/internal/panel/activity"
+	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/infra"
+	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/panel/platform/nodescope"
+	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/servers/store"
+	"github.com/halvo/halvo/internal/shared/ids"
+)
+
+// Node decommission and deletion (SPEC-0006 D114, SPEC-0011 D50,
+// TASK-0218, audit F-02). A node whose host is permanently gone never
+// answers again, so nothing that waits for it can finish: its servers'
+// deletions, its transfers' cleanup records, and therefore its owners'
+// account deletions and the node row itself. The decommission ends all of
+// that panel-side in one transaction; the node can be deleted afterwards.
+
+// NodeBackups is the backup module's side of a decommission and a node
+// deletion (backups.Service); without it nothing of the backups is touched.
+type NodeBackups interface {
+	ForgetNodeLocalRepositoriesTx(ctx context.Context, tx pgx.Tx, node string) (int, error)
+	NodeRepositoryCountTx(ctx context.Context, tx pgx.Tx, node string) (int, error)
+	ForgetNodeTx(ctx context.Context, tx pgx.Tx, node string) error
+}
+
+// DecommissionResult counts what one decommission did.
+type DecommissionResult struct {
+	NodeID string
+	// Purged servers are gone; Waiting ones are purged once another node
+	// confirmed a transfer cleanup (purgeAfterCleanups); Kept ones move back
+	// to their transfer's source by a revert.
+	Purged, Waiting, Kept int
+	// Transfers counts the node's cleanup records finished with node_lost
+	// and the transfers ended or reverted.
+	Transfers int
+	// LocalLost counts the forgotten node-local repositories.
+	LocalLost int
+}
+
+var (
+	errDecommissionConfirm = problem.Validation(problem.Field("/confirm_name", apierrors.ValidationFailed))
+	errNodeChanged         = problem.New(apierrors.Conflict, "A transfer of the node changed meanwhile; retry.")
+)
+
+func (s *Service) nodeBackups() NodeBackups {
+	nb, _ := s.Backups.(NodeBackups)
+	return nb
+}
+
+// DecommissionNode decommissions nodeID (decommissionNode; the route needs
+// a human root admin in sudo mode, the service admin.nodes.manage on every
+// node, S-01). confirmName must equal the node's name. In one transaction,
+// with every node row it touches locked in ID order: the fence
+// (infra.FenceNodeTx: refused while online), the node's transfers, then
+// every server of the node purged in the deletion order of D45 (revocation,
+// databases orphaned, repositories kept or deleted per keepBackups), the
+// node-local repositories forgotten, and admin:node.decommission.
+func (s *Service) DecommissionNode(ctx context.Context, subj authz.Subject, nodeID, confirmName string, keepBackups bool) (DecommissionResult, error) {
+	if err := adminDecision(nodescope.Independent(ctx, s.Authz, subj, permissions.AdminNodesManage)); err != nil {
+		return DecommissionResult{}, err
+	}
+	node, err := s.Infra.GetNode(ctx, nil, nodeID)
+	if err != nil {
+		return DecommissionResult{}, err
+	}
+	if confirmName != node.Name {
+		return DecommissionResult{}, errDecommissionConfirm
+	}
+	others, err := transferPeers(ctx, s.Pool, nodeID)
+	if err != nil {
+		return DecommissionResult{}, err
+	}
+	res := DecommissionResult{NodeID: nodeID}
+	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		res = DecommissionResult{NodeID: nodeID}
+		// Lock order (doc.go): node rows in ID order, then allocations, then
+		// servers; the fence re-locks the node's own row.
+		locks := append(slices.Clone(others), nodeID)
+		slices.Sort(locks)
+		for _, id := range slices.Compact(locks) {
+			if err := s.Infra.LockNode(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		fenced, err := s.Infra.FenceNodeTx(ctx, tx, nodeID)
+		if err != nil {
+			return err
+		}
+		if fenced.Name != confirmName {
+			return errDecommissionConfirm
+		}
+		peers, err := transferPeers(ctx, tx, nodeID)
+		if err != nil {
+			return err
+		}
+		for _, p := range peers {
+			if !slices.Contains(locks, p) {
+				return errNodeChanged
+			}
+		}
+		if err := s.finishNodeTransfers(ctx, tx, nodeID, &res); err != nil {
+			return err
+		}
+		if err := s.purgeNodeServers(ctx, tx, nodeID, keepBackups, &res); err != nil {
+			return err
+		}
+		if nb := s.nodeBackups(); nb != nil {
+			if res.LocalLost, err = nb.ForgetNodeLocalRepositoriesTx(ctx, tx, nodeID); err != nil {
+				return err
+			}
+		}
+		p, err := activity.Properties(genactivity.AdminNodeDecommissionProperties{ServersPurged: int64(res.Purged),
+			TransfersFinished: int64(res.Transfers), NodeLocalRepositoriesLost: int64(res.LocalLost)})
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, tx, activity.With(activity.Origin(ctx, subj), genactivity.AdminNodeDecommission, p, subject("node", nodeID)))
+	})
+	if err != nil {
+		return DecommissionResult{}, err
+	}
+	s.Infra.AfterFence(nodeID)
+	s.Logger.InfoContext(ctx, "node decommissioned", "node_id", nodeID, "servers_purged", res.Purged,
+		"servers_waiting", res.Waiting, "servers_kept", res.Kept, "transfers", res.Transfers, "node_local_repositories_lost", res.LocalLost)
+	return res, nil
+}
+
+// transferPeers returns the other node of every transfer of nodeID that is
+// not terminal, in ID order.
+func transferPeers(ctx context.Context, q db.DBTX, nodeID string) ([]string, error) {
+	rows, err := q.Query(ctx, `SELECT DISTINCT CASE WHEN source_node_id=$1 THEN target_node_id ELSE source_node_id END AS peer
+ FROM servers.transfers WHERE (source_node_id=$1 OR target_node_id=$1) AND state NOT IN ('done','failed','canceled','reverted') ORDER BY peer`, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// finishNodeTransfers is SPEC-0011 D50 inside the decommission (the node is
+// fenced and decommissioned already, so every cleanup record of it created
+// from now on is done at once, ensureCleanup): a transfer before its commit
+// ends failed (node_offline) with both cleanup records created, so the
+// living node still gets its CancelTransfer; a commit on the lost target
+// (committing or commit_failed) is reverted to the source; every open
+// cleanup record of the node is done with result node_lost; every affected
+// transfer is woken.
+func (s *Service) finishNodeTransfers(ctx context.Context, tx pgx.Tx, nodeID string, res *DecommissionResult) error {
+	rows, err := tx.Query(ctx, `SELECT `+transferColumns+` FROM servers.transfers
+ WHERE (source_node_id=$1 OR target_node_id=$1) AND state NOT IN ('done','failed','canceled','reverted') ORDER BY id FOR UPDATE`, nodeID)
+	if err != nil {
+		return err
+	}
+	list, err := scanTransfers(rows)
+	if err != nil {
+		return err
+	}
+	now := s.Clock.Now()
+	code := string(apierrors.NodeOffline)
+	for i := range list {
+		t := &list[i]
+		switch {
+		case beforeCommitting(t.State):
+			if err := s.beginCancel(ctx, tx, t, TransferFailed, &code); err != nil {
+				return err
+			}
+			if err := s.ensureCleanup(ctx, tx, *t, t.TargetNodeID, CleanupCanceledTransfer, now); err != nil {
+				return err
+			}
+			if err := s.ensureCleanup(ctx, tx, *t, t.SourceNodeID, CleanupCanceledTransfer, now); err != nil {
+				return err
+			}
+			res.Transfers++
+		case (t.State == TransferCommitting || t.State == TransferCommitFailed) && t.TargetNodeID == nodeID:
+			if _, err := tx.Exec(ctx, `UPDATE servers.transfers SET state='reverting', next_step_at=NULL WHERE id=$1`, t.ID); err != nil {
+				return err
+			}
+			t.State = TransferReverting
+			if err := s.wake(ctx, tx, t.ID); err != nil {
+				return err
+			}
+			res.Transfers++
+		}
+	}
+	done, err := tx.Query(ctx, `UPDATE servers.transfer_cleanups SET done_at=$2, result='node_lost', retry_at=NULL
+ WHERE node_id=$1 AND done_at IS NULL RETURNING transfer_id`, nodeID, now)
+	if err != nil {
+		return err
+	}
+	woken, err := pgx.CollectRows(done, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	res.Transfers += len(woken)
+	slices.Sort(woken)
+	for _, id := range slices.Compact(woken) {
+		if err := s.wake(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// purgeNodeServers purges every server of the node panel-side (D45 order,
+// purgeServer), except one that a revert moves back to its source.
+func (s *Service) purgeNodeServers(ctx context.Context, tx pgx.Tx, nodeID string, keepBackups bool, res *DecommissionResult) error {
+	rows, err := tx.Query(ctx, `SELECT s.id, EXISTS (SELECT 1 FROM servers.transfers t WHERE t.server_id=s.id AND t.state='reverting' AND t.target_node_id=$1)
+ FROM servers.servers s WHERE s.node_id=$1 ORDER BY s.id`, nodeID)
+	if err != nil {
+		return err
+	}
+	type candidate struct {
+		id        string
+		reverting bool
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (candidate, error) {
+		var c candidate
+		return c, r.Scan(&c.id, &c.reverting)
+	})
+	if err != nil {
+		return err
+	}
+	for _, c := range list {
+		if c.reverting {
+			res.Kept++
+			continue
+		}
+		gone, err := s.purgeLostServer(ctx, tx, nodeID, c.id, keepBackups)
+		if err != nil {
+			return fmt.Errorf("servers: purge %s: %w", c.id, err)
+		}
+		if gone {
+			res.Purged++
+		} else {
+			res.Waiting++
+		}
+	}
+	return nil
+}
+
+// purgeLostServer marks one server of a decommissioned node forced (its
+// first deletion state revokes every session, S-03, and stores
+// keepBackups; a server already deleting keeps its choice), queues its
+// database drops and purges it at once. The caller holds the node row; the
+// server's allocations are locked before its row (D37). gone is false when
+// the purge waits for another node's transfer cleanup.
+func (s *Service) purgeLostServer(ctx context.Context, tx pgx.Tx, nodeID, serverID string, keepBackups bool) (bool, error) {
+	desired, err := s.Infra.ServerAllocations(ctx, tx, serverID)
+	if err != nil {
+		return false, err
+	}
+	held, err := s.Infra.HeldBy(ctx, tx, serverID)
+	if err != nil {
+		return false, err
+	}
+	lockIDs := make([]string, 0, len(desired)+len(held))
+	for _, a := range slices.Concat(desired, held) {
+		lockIDs = append(lockIDs, a.ID)
+	}
+	if _, err := s.Infra.LockAllocations(ctx, tx, lockIDs); err != nil {
+		return false, err
+	}
+	cur, err := s.lockAndLoad(ctx, tx, serverID)
+	if err != nil {
+		return false, err
+	}
+	if cur.NodeID != nodeID {
+		return true, nil
+	}
+	if cur.DeletionState == nil {
+		if _, err := tx.Exec(ctx, `UPDATE servers.servers SET keep_backups=$2 WHERE id=$1`, cur.ID, keepBackups); err != nil {
+			return false, err
+		}
+		if err := s.revoke(ctx, tx, cur.ID); err != nil {
+			return false, err
+		}
+	}
+	forced := DeletionForced
+	if err := store.New(tx).SetDeletion(ctx, store.SetDeletionParams{ID: cur.ID, DeletionState: &forced, DeletionAttempts: cur.DeletionAttempts}); err != nil {
+		return false, dbErr("set deletion", err)
+	}
+	if s.Databases != nil {
+		if err := s.Databases.QueueServerDropsTx(ctx, tx, cur.ID); err != nil {
+			return false, err
+		}
+	}
+	if err := s.purgeServer(ctx, tx, nodeID, cur.ID); err != nil {
+		return false, err
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM servers.servers WHERE id=$1)`, cur.ID).Scan(&exists); err != nil {
+		return false, err
+	}
+	return !exists, nil
+}
+
+// DeleteNode deletes nodeID (deleteNode; human root admin in sudo mode on
+// the route, admin.nodes.manage on every node in the service, S-01). In one
+// transaction under the node row: refused while the node is online and not
+// decommissioned, while a server (a tombstone included) is on it, while a
+// transfer that is not terminal names it, or while a backup repository is
+// still bound to it; otherwise the node's commands, terminal transfers and
+// transfer batches, its backup records and its own rows go
+// (infra.DeleteNodeTx), and admin:node.delete is recorded.
+func (s *Service) DeleteNode(ctx context.Context, subj authz.Subject, nodeID string) error {
+	if err := adminDecision(nodescope.Independent(ctx, s.Authz, subj, permissions.AdminNodesManage)); err != nil {
+		return err
+	}
+	if !ids.Valid(ids.Node, nodeID) {
+		return infra.ErrNodeNotFound
+	}
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		node, err := s.Infra.LockNodeForDeleteTx(ctx, tx, nodeID)
+		if err != nil {
+			return err
+		}
+		var servers, transfers int
+		if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM servers.servers WHERE node_id=$1),
+ (SELECT count(*) FROM servers.transfers WHERE (source_node_id=$1 OR target_node_id=$1) AND state NOT IN ('done','failed','canceled','reverted'))`,
+			nodeID).Scan(&servers, &transfers); err != nil {
+			return err
+		}
+		if servers > 0 {
+			return problem.New(apierrors.Conflict, fmt.Sprintf("%d servers are still on the node; decommission it first.", servers))
+		}
+		if transfers > 0 {
+			return problem.New(apierrors.Conflict, fmt.Sprintf("%d transfers of the node are not finished yet; retry when they are.", transfers))
+		}
+		nb := s.nodeBackups()
+		if nb != nil {
+			n, err := nb.NodeRepositoryCountTx(ctx, tx, nodeID)
+			if err != nil {
+				return err
+			}
+			if n > 0 {
+				return problem.New(apierrors.Conflict, fmt.Sprintf("%d backup repositories are still bound to the node; create servers from their backups or delete them first.", n))
+			}
+		}
+		for _, stmt := range []string{
+			`UPDATE servers.servers SET last_command_id=NULL WHERE last_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
+			`UPDATE servers.servers SET install_command_id=NULL WHERE install_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
+			`DELETE FROM servers.resource_updates WHERE node_id=$1 OR command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
+			`DELETE FROM servers.dedicated_cores WHERE node_id=$1`,
+			`UPDATE servers.dedicated_cores SET pending_command_id=NULL WHERE pending_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
+			`DELETE FROM servers.commands WHERE node_id=$1`,
+			`DELETE FROM servers.transfers WHERE source_node_id=$1 OR target_node_id=$1`,
+			`DELETE FROM servers.transfer_batches WHERE target_node_id=$1`,
+		} {
+			if _, err := tx.Exec(ctx, stmt, nodeID); err != nil {
+				return fmt.Errorf("servers: delete node rows: %w", err)
+			}
+		}
+		if nb != nil {
+			if err := nb.ForgetNodeTx(ctx, tx, nodeID); err != nil {
+				return err
+			}
+		}
+		return s.Infra.DeleteNodeTx(ctx, tx, subj, node)
+	})
+	if err != nil {
+		return err
+	}
+	s.Infra.AfterFence(nodeID)
+	return nil
+}

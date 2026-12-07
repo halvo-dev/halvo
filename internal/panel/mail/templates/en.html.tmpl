@@ -1,0 +1,113 @@
+{{/* Built-in English HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>an account was created for you on {{.PanelHost}}{{if .ServerName}} and you were added to the server “{{.ServerName}}”{{end}}.</p>
+<p>Choose your password with this link (valid for 7 days):</p>
+{{template "button" (button .Link "Set up account")}}
+<p>If you did not expect this mail, you can ignore it.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>a password reset was requested for your account on {{.PanelHost}}.</p>
+<p>Choose a new password with this link (valid for 60 minutes):</p>
+{{template "button" (button .Link "Reset password")}}
+<p>If you did not request this, you can ignore this mail; your password stays unchanged.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>the password of your account on {{.PanelHost}} was changed and all sessions were signed out.</p>
+<p>If you did not do this, reset your password at once:</p>
+{{template "button" (button .Link "Reset password")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>you were added to the server “{{.ServerName}}” on {{.PanelHost}} with {{.PermissionCount}} permission(s).</p>
+{{template "button" (button .Link "Open server")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>you no longer have access to the server “{{.ServerName}}” on {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>the installation of the server “{{.ServerName}}” {{if .Succeeded}}finished{{else}}failed{{end}}.</p>
+{{template "button" (button .Link "Open server")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>the reinstallation of the server “{{.ServerName}}” {{if .Succeeded}}finished{{else}}failed{{end}}.</p>
+{{template "button" (button .Link "Open server")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>the backup{{if .BackupName}} “{{.BackupName}}”{{end}} of the server “{{.ServerName}}” {{if .Succeeded}}finished{{else}}failed{{end}}.</p>
+{{template "button" (button .Link "Open server")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>the restore{{if .BackupName}} of the backup “{{.BackupName}}”{{end}} on the server “{{.ServerName}}” {{if .Succeeded}}finished{{else}}failed{{end}}.</p>
+{{template "button" (button .Link "Open server")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>the transfer of the server “{{.ServerName}}” to another node {{if .Succeeded}}finished{{else}}failed{{end}}.</p>
+{{template "button" (button .Link "Open server")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>this is a test mail from {{.PanelHost}}. Mail delivery works.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}An authenticator app{{else if eq .FactorKind "email"}}Email codes{{else if eq .FactorKind "passkey"}}A passkey{{else}}A second factor{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>your code to {{if eq .Purpose "sudo"}}confirm a sensitive change{{else}}sign in{{end}} on {{.PanelHost}} is:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>The code is valid for 10 minutes and can be used once. Never share it with anyone.</p>
+<p>If you did not request it, someone may know your password: change it.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>one of your recovery codes was just used for your account on {{.PanelHost}}. Each code works only once.</p>
+<p>If this was not you, change your password and create new recovery codes at once:</p>
+{{template "button" (button .Link "Review account security")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>a sign-in with one of your passkeys on {{.PanelHost}} was refused: the passkey reported a counter that suggests it may have been copied. The passkey is marked as suspect and cannot be used.</p>
+<p>Review your passkeys and remove the suspect one:</p>
+{{template "button" (button .Link "Review passkeys")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>{{template "factor_name" .}} was added as a second factor to your account on {{.PanelHost}}.</p>
+<p>If this was not you, change your password and review your account security at once:</p>
+{{template "button" (button .Link "Review account security")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>{{template "factor_name" .}} was removed as a second factor from your account on {{.PanelHost}}.</p>
+<p>If this was not you, change your password and review your account security at once:</p>
+{{template "button" (button .Link "Review account security")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>this address was entered as the new email address of an account on {{.PanelHost}}.</p>
+<p>Confirm the change with this link (valid for 24 hours):</p>
+{{template "button" (button .Link "Confirm email address")}}
+<p>If you did not request this, you can ignore this mail; nothing changes.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Hello,</p>
+<p>a change of the email address of your account on {{.PanelHost}}{{if .NewAddress}} to {{.NewAddress}}{{end}} was requested. The change takes effect only when the new address confirms it.</p>
+<p>If this was not you, reset your password at once:</p>
+{{template "button" (button .Link "Reset password")}}
+{{template "foot" .}}{{end}}

@@ -1,0 +1,61 @@
+{
+  "format": "halvo.repository-paths/v1",
+  "vectors": [
+    {
+      "kind": "gateway_disk",
+      "root": "/srv/backups",
+      "prefix": "",
+      "gateway_url": "https://backup.example.test",
+      "repository_id": "brp_01m834d12we2e8b2v8d8353hcz",
+      "fingerprint": "0123456789abcdef0123456789abcdef",
+      "repository_root": "/srv/backups/brp_01m834d12we2e8b2v8d8353hcz/",
+      "rest_url": "https://backup.example.test/brp_01m834d12we2e8b2v8d8353hcz/",
+      "recovery_file": "/srv/backups/.halvo-recovery/brp_01m834d12we2e8b2v8d8353hcz.0123456789abcdef0123456789abcdef.json",
+      "instance_id": "ins_01m834d12we2e8b2v8d8353hcz",
+      "created_at": "2026-12-02T10:00:00Z",
+      "profile_file": "/srv/backups/.halvo-profile/ins_01m834d12we2e8b2v8d8353hcz.20261202T100000Z.json"
+    },
+    {
+      "kind": "gateway_s3",
+      "root": "example-bucket",
+      "prefix": "halvo/production",
+      "gateway_url": "https://backup.example.test/restic",
+      "repository_id": "brp_01m834d12we2e8b2v8d8353hcz",
+      "fingerprint": "0123456789abcdef0123456789abcdef",
+      "repository_root": "example-bucket/halvo/production/brp_01m834d12we2e8b2v8d8353hcz/",
+      "rest_url": "https://backup.example.test/restic/brp_01m834d12we2e8b2v8d8353hcz/",
+      "recovery_file": "example-bucket/halvo/production/.halvo-recovery/brp_01m834d12we2e8b2v8d8353hcz.0123456789abcdef0123456789abcdef.json",
+      "instance_id": "ins_01m834d12we2e8b2v8d8353hcz",
+      "created_at": "2026-12-02T10:00:00Z",
+      "profile_file": "example-bucket/halvo/production/.halvo-profile/ins_01m834d12we2e8b2v8d8353hcz.20261202T100000Z.json"
+    },
+    {
+      "kind": "node_local",
+      "root": "/var/lib/halvo/backups",
+      "prefix": "",
+      "gateway_url": "",
+      "repository_id": "brp_01m834d12we2e8b2v8d8353hcz",
+      "fingerprint": "0123456789abcdef0123456789abcdef",
+      "repository_root": "/var/lib/halvo/backups/brp_01m834d12we2e8b2v8d8353hcz/",
+      "rest_url": "",
+      "recovery_file": "/var/lib/halvo/backups/.halvo-recovery/brp_01m834d12we2e8b2v8d8353hcz.0123456789abcdef0123456789abcdef.json",
+      "instance_id": "ins_01m834d12we2e8b2v8d8353hcz",
+      "created_at": "2026-12-02T10:00:00Z",
+      "profile_file": "/var/lib/halvo/backups/.halvo-profile/ins_01m834d12we2e8b2v8d8353hcz.20261202T100000Z.json"
+    },
+    {
+      "kind": "gateway_s3",
+      "root": "example-bucket",
+      "prefix": "",
+      "gateway_url": "https://backup.example.test",
+      "repository_id": "brp_01m834d12we2e8b2v8d8353hcz",
+      "fingerprint": "0123456789abcdef0123456789abcdef",
+      "repository_root": "example-bucket/brp_01m834d12we2e8b2v8d8353hcz/",
+      "rest_url": "https://backup.example.test/brp_01m834d12we2e8b2v8d8353hcz/",
+      "recovery_file": "example-bucket/.halvo-recovery/brp_01m834d12we2e8b2v8d8353hcz.0123456789abcdef0123456789abcdef.json",
+      "instance_id": "ins_01m834d12we2e8b2v8d8353hcz",
+      "created_at": "2026-12-02T10:00:00Z",
+      "profile_file": "example-bucket/.halvo-profile/ins_01m834d12we2e8b2v8d8353hcz.20261202T100000Z.json"
+    }
+  ]
+}

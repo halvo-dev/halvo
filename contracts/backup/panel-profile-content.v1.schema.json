@@ -1,0 +1,316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://halvo.dev/contracts/backup/panel-profile-content.v1.schema.json",
+  "title": "Halvo panel-profile content v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "profile_version",
+    "instance_id",
+    "created_at",
+    "halvo_version",
+    "settings",
+    "roles",
+    "eggs",
+    "schedules",
+    "users"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "halvo.panel-profile-content/v1"
+    },
+    "profile_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "instance_id": {
+      "type": "string",
+      "pattern": "^ins_[0-9a-z]{26}$"
+    },
+    "created_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"
+    },
+    "halvo_version": {
+      "type": "string",
+      "pattern": "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$"
+    },
+    "settings": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "value_json"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 96,
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+          },
+          "value_json": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536
+          }
+        }
+      }
+    },
+    "roles": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "description",
+          "permissions",
+          "node_ids"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^rol_[0-9a-z]{26}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "permissions": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[a-z][a-z0-9_.]*$"
+            }
+          },
+          "node_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 256,
+            "items": {
+              "type": "string",
+              "pattern": "^node_[0-9a-z]{26}$"
+            }
+          }
+        }
+      }
+    },
+    "eggs": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "definition_json",
+          "source_format",
+          "source_uuid",
+          "source_update_url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^egg_[0-9a-z]{26}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "definition_json": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 524288
+          },
+          "source_format": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PTDL_v1",
+              "PTDL_v2",
+              "PLCN_v1",
+              "PLCN_v2",
+              "PLCN_v3",
+              "halvo.egg/v1",
+              null
+            ]
+          },
+          "source_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 191
+          },
+          "source_update_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048
+          }
+        }
+      }
+    },
+    "schedules": {
+      "type": "array",
+      "maxItems": 50000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "server_id",
+          "name",
+          "cron",
+          "timezone",
+          "active",
+          "only_when_online",
+          "authority_user_id",
+          "tasks"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^sch_[0-9a-z]{26}$"
+          },
+          "server_id": {
+            "type": "string",
+            "pattern": "^srv_[0-9a-z]{26}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "cron": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 640
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "only_when_online": {
+            "type": "boolean"
+          },
+          "authority_user_id": {
+            "type": "string",
+            "pattern": "^usr_[0-9a-z]{26}$"
+          },
+          "tasks": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "sequence",
+                "action",
+                "payload_json",
+                "offset_seconds",
+                "continue_on_failure"
+              ],
+              "properties": {
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "power",
+                    "command",
+                    "backup"
+                  ]
+                },
+                "payload_json": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 16384
+                },
+                "offset_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 900
+                },
+                "continue_on_failure": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "users": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "username",
+          "email",
+          "root_admin",
+          "role_ids"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^usr_[0-9a-z]{26}$"
+          },
+          "username": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_.-]{2,31}$"
+          },
+          "email": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 254
+          },
+          "root_admin": {
+            "type": "boolean"
+          },
+          "role_ids": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "pattern": "^rol_[0-9a-z]{26}$"
+            }
+          }
+        }
+      }
+    }
+  },
+  "description": "SPEC-0006 D117. The decrypted plaintext of a panel profile, at most 8 MiB of compact UTF-8 JSON. Never contains credentials, secret settings, hidden variable values or recovery data. value_json, definition_json and payload_json are compact JSON texts (definition_json is a canonical halvo.egg/v1 document). profile_version is a major version: readers accept every older version and refuse a newer one."
+}

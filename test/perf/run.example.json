@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "memory_mib": 4096,
+  "cpu_percent": 200,
+  "disk_mib": 16384,
+  "halvo_binary": "/path/to/repo/bin/halvo",
+  "halvod_binary": "/path/to/repo/bin/halvod",
+  "paper_egg": "/path/to/repo/internal/panel/eggs/defaults/paper.json",
+  "velocity_egg": "/path/to/repo/internal/panel/eggs/defaults/velocity.json"
+}
