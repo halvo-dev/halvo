@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -30,7 +31,7 @@ func fakeAPI(t *testing.T, files map[string]string) apiGet {
 
 const (
 	pathClassic   = "repos/octo/halvo/branches/main/protection"
-	pathRules     = "repos/octo/halvo/rules/branches/main?per_page=100"
+	pathRules     = "repos/octo/halvo/rules/branches/main?per_page=100&page=1"
 	pathRuleset42 = "repos/octo/halvo/rulesets/42"
 	pathRuleset7  = "repos/octo/halvo/rulesets/7"
 )
@@ -49,6 +50,12 @@ func TestProtectionCompare(t *testing.T) {
 		"branch deletion is allowed",
 		"signed commits not required",
 	}
+	unbound := []string{
+		`status checks: "lint and test" required, but not bound to GitHub Actions (app_id 15368)`,
+		`status checks: "web checks" required, but not bound to GitHub Actions (app_id 15368)`,
+		`status checks: "task scope" required, but not bound to GitHub Actions (app_id 15368)`,
+		`status checks: "in-repo branch" required, but not bound to GitHub Actions (app_id 15368)`,
+	}
 	tests := []struct {
 		name  string
 		files map[string]string
@@ -62,6 +69,16 @@ func TestProtectionCompare(t *testing.T) {
 			nil,
 		},
 		{"no protection at all", map[string]string{}, everything},
+		{
+			"classic checks from another app",
+			map[string]string{pathClassic: "classic-foreign-app.json"},
+			unbound,
+		},
+		{
+			"classic checks by name only",
+			map[string]string{pathClassic: "classic-contexts-only.json"},
+			unbound,
+		},
 		{
 			"classic checks without a pull request rule",
 			map[string]string{pathClassic: "classic-no-pull-request.json"},
@@ -145,6 +162,50 @@ func TestProtectionCompareStrict(t *testing.T) {
 	}
 	if got := strict.compare(none); !slices.Contains(got, "pull request reviews: at least 1 approval(s) not required") {
 		t.Errorf("strict mode without protection does not report the missing approval: %q", got)
+	}
+}
+
+// The branch rules listing is read page by page until a page holds fewer
+// than rulesPerPage rules, so rules beyond the first page are not lost.
+func TestProtectionRulesPagination(t *testing.T) {
+	filler := make([]map[string]any, 0, rulesPerPage)
+	for range rulesPerPage {
+		filler = append(filler, map[string]any{"type": "creation", "ruleset_id": 7})
+	}
+	page1, err := json.Marshal(filler)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page2, err := os.ReadFile(filepath.Join("testdata", "protection", "rules-full.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ruleset42, err := os.ReadFile(filepath.Join("testdata", "protection", "ruleset-42-active.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ruleset7, err := os.ReadFile(filepath.Join("testdata", "protection", "ruleset-7-active.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := map[string][]byte{
+		pathRules: page1,
+		"repos/octo/halvo/rules/branches/main?per_page=100&page=2": page2,
+		pathRuleset42: ruleset42,
+		pathRuleset7:  ruleset7,
+	}
+	get := func(_ context.Context, path string) ([]byte, error) {
+		if data, ok := pages[path]; ok {
+			return data, nil
+		}
+		return nil, errAPINotFound
+	}
+	sources, err := readProtection(t.Context(), get, "octo/halvo", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mainProtection.compare(sources); len(got) != 0 {
+		t.Errorf("the rules of page 2 were not read: %q", got)
 	}
 }
 

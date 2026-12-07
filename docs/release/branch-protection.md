@@ -260,5 +260,7 @@ cd tools/release && go run . protection -repo OWNER/NAME -branch main
 The command reads the classic branch protection and the active rulesets
 for the branch with `gh api` (GET only) and prints every requirement above
 that no source enforces without a bypass; it exits non-zero if there is
-one. It needs a `gh` login that may read the branch protection (repository
+one. A required check counts only when it is bound to GitHub Actions
+(`app_id` 15368); a check required by name only is reported, because any
+commit status could satisfy it. The rules listing is read page by page. It needs a `gh` login that may read the branch protection (repository
 administrator). It never changes a setting and runs in no CI job.

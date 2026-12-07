@@ -82,3 +82,7 @@ Jonas delegated the open residual decisions to the coordinator on 2026-12-04; [A
 - **accepted residual:** T-L05 (no stale-image notice in v1, no re-pull of a locally present tag; digest-drift notice is a post-v1 follow-up).
 - **gap:** T-L03, release condition: run `scripts/split/branch-protection.sh` on the public repository (the private repository is on GitHub Free, where branch protection returns HTTP 403); S-16 review by Jonas. Remains an attackcheck D28 finding until then.
 - **gap:** T-L02, waiting for Jonas to install the Mend Renovate GitHub App for halvo-dev (decided 2026-12-04).
+
+## TASK-0469 note (2026-12-07)
+
+T-L03 stays `gap`; its row is unchanged. Since 2026-12-07 the public repository protects `main` in solo mode ([ADR-0045 amendment](../../decisions/0045-residual-risks-and-threat-narrowing-v1.md), [stricter mode](../../release/branch-protection.md#stricter-mode)): a pull request is required without an approval, the required checks are `lint and test`, `web checks`, `task scope` and `in-repo branch`, bound to GitHub Actions, and signed commits, no force push, no deletion and no bypass apply to administrators too. `go run . protection --repo halvo-dev/halvo` in `tools/release` reports no problem. The required code-owner review named in G6-2 above is not GitHub-enforced in solo mode; Jonas reviews every pull request himself until the stricter mode applies.
