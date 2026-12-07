@@ -44,6 +44,7 @@ func runProtection(ctx context.Context, args []string, stdout io.Writer) error {
 // protectionPolicy is the required protection of main. Keep it equal to
 // docs/release/branch-protection.md (TestProtectionPolicyDocumented).
 type protectionPolicy struct {
+	PullRequest       bool // a pull request is required before merging
 	RequiredApprovals int
 	CodeOwnerReview   bool
 	DismissStale      bool
@@ -53,16 +54,21 @@ type protectionPolicy struct {
 	SignedCommits     bool
 }
 
+// mainProtection is the solo-maintainer mode Jonas chose on 2026-12-07: a
+// pull request is required, but no approval, because the only code owner
+// cannot approve his own pull requests. The two release-evidence checks
+// (SPEC-0015 D35) fail every non-draft pull request to main until rc.1, so
+// they are not required yet. Both come back with a second maintainer or
+// rc.1 (docs/release/branch-protection.md, "Stricter mode").
 var mainProtection = protectionPolicy{
-	RequiredApprovals: 1,
-	CodeOwnerReview:   true,
+	PullRequest:       true,
+	RequiredApprovals: 0,
+	CodeOwnerReview:   false,
 	DismissStale:      true,
-	// SPEC-0015 D35 (TASK-0350): the two release-evidence checks report
-	// green on runs where they do not block and fail a non-draft PR to main.
-	RequiredChecks: []string{"lint and test", "web checks", "task scope", "in-repo branch", "acceptance-criteria coverage", "release evidence"},
-	BlockForcePush: true,
-	BlockDeletion:  true,
-	SignedCommits:  true,
+	RequiredChecks:    []string{"lint and test", "web checks", "task scope", "in-repo branch"},
+	BlockForcePush:    true,
+	BlockDeletion:     true,
+	SignedCommits:     true,
 }
 
 // protectionSource is what one source of rules enforces on the branch:
@@ -70,13 +76,33 @@ var mainProtection = protectionPolicy{
 type protectionSource struct {
 	Name              string
 	Bypass            []string // who may bypass it; a bypassable source enforces nothing
+	PullRequest       bool
 	RequiredApprovals int
 	CodeOwnerReview   bool
 	DismissStale      bool
-	RequiredChecks    []string
+	RequiredChecks    []string // checks bound to GitHub Actions (githubActionsAppID)
+	UnboundChecks     []string // required by name only: any app or commit status can satisfy them
 	BlockForcePush    bool
 	BlockDeletion     bool
 	SignedCommits     bool
+}
+
+// githubActionsAppID is the GitHub App ID of GitHub Actions. A required check
+// bound to it can only be satisfied by a check run of a workflow, not by a
+// commit status that any token with statuses:write could post.
+const githubActionsAppID = 15368
+
+// addCheck records a required check as bound or unbound to GitHub Actions.
+func (s *protectionSource) addCheck(context string, appID *int64) {
+	if appID != nil && *appID == githubActionsAppID {
+		if !slices.Contains(s.RequiredChecks, context) {
+			s.RequiredChecks = append(s.RequiredChecks, context)
+		}
+		return
+	}
+	if !slices.Contains(s.UnboundChecks, context) {
+		s.UnboundChecks = append(s.UnboundChecks, context)
+	}
 }
 
 // compare returns one line per requirement no source enforces without a
@@ -93,7 +119,10 @@ func (p protectionPolicy) compare(sources []protectionSource) []string {
 		enforcing = append(enforcing, s)
 	}
 	enforced := func(f func(protectionSource) bool) bool { return slices.ContainsFunc(enforcing, f) }
-	if !enforced(func(s protectionSource) bool { return s.RequiredApprovals >= p.RequiredApprovals }) {
+	if p.PullRequest && !enforced(func(s protectionSource) bool { return s.PullRequest }) {
+		problems = append(problems, "pull request before merging not required")
+	}
+	if p.RequiredApprovals > 0 && !enforced(func(s protectionSource) bool { return s.RequiredApprovals >= p.RequiredApprovals }) {
 		problems = append(problems, fmt.Sprintf("pull request reviews: at least %d approval(s) not required", p.RequiredApprovals))
 	}
 	if p.CodeOwnerReview && !enforced(func(s protectionSource) bool { return s.CodeOwnerReview }) {
@@ -103,7 +132,11 @@ func (p protectionPolicy) compare(sources []protectionSource) []string {
 		problems = append(problems, "pull request reviews: stale approvals are not dismissed on new pushes")
 	}
 	for _, check := range p.RequiredChecks {
-		if !enforced(func(s protectionSource) bool { return slices.Contains(s.RequiredChecks, check) }) {
+		switch {
+		case enforced(func(s protectionSource) bool { return slices.Contains(s.RequiredChecks, check) }):
+		case enforced(func(s protectionSource) bool { return slices.Contains(s.UnboundChecks, check) }):
+			problems = append(problems, fmt.Sprintf("status checks: %q required, but not bound to GitHub Actions (app_id %d)", check, githubActionsAppID))
+		default:
 			problems = append(problems, fmt.Sprintf("status checks: %q not required", check))
 		}
 	}
@@ -157,15 +190,11 @@ func readProtection(ctx context.Context, get apiGet, repo, branch string) ([]pro
 		}
 		sources = append(sources, s)
 	}
-	data, err = get(ctx, base+"/rules/branches/"+branch+"?per_page=100")
-	if err != nil && !errors.Is(err, errAPINotFound) {
+	rules, found, err := readBranchRules(ctx, get, base+"/rules/branches/"+branch)
+	if err != nil {
 		return nil, err
 	}
-	if err == nil {
-		rules, err := parseBranchRules(data)
-		if err != nil {
-			return nil, fmt.Errorf("branch rules: %w", err)
-		}
+	if found {
 		for _, id := range rulesetIDs(rules) {
 			data, err := get(ctx, base+"/rulesets/"+strconv.FormatInt(id, 10))
 			if err != nil {
@@ -188,13 +217,17 @@ type enabledFlag struct {
 	Enabled bool `json:"enabled"`
 }
 
+// classicCheck is one required check of the classic branch protection.
+type classicCheck struct {
+	Context string `json:"context"`
+	AppID   *int64 `json:"app_id"`
+}
+
 // classicProtection is GET /repos/{owner}/{repo}/branches/{branch}/protection.
 type classicProtection struct {
 	RequiredStatusChecks *struct {
-		Contexts []string `json:"contexts"`
-		Checks   []struct {
-			Context string `json:"context"`
-		} `json:"checks"`
+		Contexts []string       `json:"contexts"`
+		Checks   []classicCheck `json:"checks"`
 	} `json:"required_status_checks"`
 	EnforceAdmins              enabledFlag `json:"enforce_admins"`
 	RequiredPullRequestReviews *struct {
@@ -234,6 +267,7 @@ func parseClassicProtection(data []byte) (protectionSource, error) {
 		s.Bypass = append(s.Bypass, "repository administrators (enforce_admins off)")
 	}
 	if r := c.RequiredPullRequestReviews; r != nil {
+		s.PullRequest = true
 		s.RequiredApprovals = r.RequiredApprovingReviewCount
 		s.CodeOwnerReview = r.RequireCodeOwnerReviews
 		s.DismissStale = r.DismissStaleReviews
@@ -250,10 +284,14 @@ func parseClassicProtection(data []byte) (protectionSource, error) {
 		}
 	}
 	if sc := c.RequiredStatusChecks; sc != nil {
-		s.RequiredChecks = append(s.RequiredChecks, sc.Contexts...)
+		// checks carries the app binding; contexts is the legacy name list
+		// GitHub derives from it, so a name only in contexts is unbound.
 		for _, ch := range sc.Checks {
-			if !slices.Contains(s.RequiredChecks, ch.Context) {
-				s.RequiredChecks = append(s.RequiredChecks, ch.Context)
+			s.addCheck(ch.Context, ch.AppID)
+		}
+		for _, name := range sc.Contexts {
+			if !slices.ContainsFunc(sc.Checks, func(ch classicCheck) bool { return ch.Context == name }) {
+				s.addCheck(name, nil)
 			}
 		}
 	}
@@ -265,6 +303,35 @@ type branchRule struct {
 	Type       string          `json:"type"`
 	RulesetID  int64           `json:"ruleset_id"`
 	Parameters json.RawMessage `json:"parameters"`
+}
+
+// rulesPerPage is the page size of the branch rules listing (the API maximum).
+const rulesPerPage = 100
+
+// maxRulePages bounds the pagination; GitHub allows far fewer rules per branch.
+const maxRulePages = 50
+
+// readBranchRules reads every page of GET .../rules/branches/{branch}. found
+// is false when the endpoint answers 404 (no rules).
+func readBranchRules(ctx context.Context, get apiGet, path string) (rules []branchRule, found bool, err error) {
+	for page := 1; page <= maxRulePages; page++ {
+		data, err := get(ctx, fmt.Sprintf("%s?per_page=%d&page=%d", path, rulesPerPage, page))
+		if errors.Is(err, errAPINotFound) && page == 1 {
+			return nil, false, nil
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		pageRules, err := parseBranchRules(data)
+		if err != nil {
+			return nil, false, fmt.Errorf("branch rules page %d: %w", page, err)
+		}
+		rules = append(rules, pageRules...)
+		if len(pageRules) < rulesPerPage {
+			return rules, true, nil
+		}
+	}
+	return nil, false, fmt.Errorf("branch rules: more than %d pages", maxRulePages)
 }
 
 func parseBranchRules(data []byte) ([]branchRule, error) {
@@ -326,6 +393,7 @@ func rulesetSource(rs ruleset, rules []branchRule) protectionSource {
 				RequireCodeOwnerReview       bool `json:"require_code_owner_review"`
 				DismissStaleReviewsOnPush    bool `json:"dismiss_stale_reviews_on_push"`
 			}
+			s.PullRequest = true
 			if json.Unmarshal(r.Parameters, &p) == nil {
 				s.RequiredApprovals = max(s.RequiredApprovals, p.RequiredApprovingReviewCount)
 				s.CodeOwnerReview = s.CodeOwnerReview || p.RequireCodeOwnerReview
@@ -334,12 +402,13 @@ func rulesetSource(rs ruleset, rules []branchRule) protectionSource {
 		case "required_status_checks":
 			var p struct {
 				RequiredStatusChecks []struct {
-					Context string `json:"context"`
+					Context       string `json:"context"`
+					IntegrationID *int64 `json:"integration_id"`
 				} `json:"required_status_checks"`
 			}
 			if json.Unmarshal(r.Parameters, &p) == nil {
 				for _, c := range p.RequiredStatusChecks {
-					s.RequiredChecks = append(s.RequiredChecks, c.Context)
+					s.addCheck(c.Context, c.IntegrationID)
 				}
 			}
 		case "non_fast_forward":

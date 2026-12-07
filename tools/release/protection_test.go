@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -30,7 +31,7 @@ func fakeAPI(t *testing.T, files map[string]string) apiGet {
 
 const (
 	pathClassic   = "repos/octo/halvo/branches/main/protection"
-	pathRules     = "repos/octo/halvo/rules/branches/main?per_page=100"
+	pathRules     = "repos/octo/halvo/rules/branches/main?per_page=100&page=1"
 	pathRuleset42 = "repos/octo/halvo/rulesets/42"
 	pathRuleset7  = "repos/octo/halvo/rulesets/7"
 )
@@ -39,18 +40,21 @@ const (
 // source (or both combined) and reports every missing or bypassable rule.
 func TestProtectionCompare(t *testing.T) {
 	everything := []string{
-		"pull request reviews: at least 1 approval(s) not required",
-		"pull request reviews: review from code owners (.github/CODEOWNERS) not required",
+		"pull request before merging not required",
 		"pull request reviews: stale approvals are not dismissed on new pushes",
 		`status checks: "lint and test" not required`,
 		`status checks: "web checks" not required`,
 		`status checks: "task scope" not required`,
 		`status checks: "in-repo branch" not required`,
-		`status checks: "acceptance-criteria coverage" not required`,
-		`status checks: "release evidence" not required`,
 		"force pushes are allowed",
 		"branch deletion is allowed",
 		"signed commits not required",
+	}
+	unbound := []string{
+		`status checks: "lint and test" required, but not bound to GitHub Actions (app_id 15368)`,
+		`status checks: "web checks" required, but not bound to GitHub Actions (app_id 15368)`,
+		`status checks: "task scope" required, but not bound to GitHub Actions (app_id 15368)`,
+		`status checks: "in-repo branch" required, but not bound to GitHub Actions (app_id 15368)`,
 	}
 	tests := []struct {
 		name  string
@@ -66,16 +70,28 @@ func TestProtectionCompare(t *testing.T) {
 		},
 		{"no protection at all", map[string]string{}, everything},
 		{
+			"classic checks from another app",
+			map[string]string{pathClassic: "classic-foreign-app.json"},
+			unbound,
+		},
+		{
+			"classic checks by name only",
+			map[string]string{pathClassic: "classic-contexts-only.json"},
+			unbound,
+		},
+		{
+			"classic checks without a pull request rule",
+			map[string]string{pathClassic: "classic-no-pull-request.json"},
+			[]string{"pull request before merging not required", "pull request reviews: stale approvals are not dismissed on new pushes"},
+		},
+		{
 			"classic protection too weak",
 			map[string]string{pathClassic: "classic-weak.json"},
 			[]string{
-				"pull request reviews: review from code owners (.github/CODEOWNERS) not required",
 				"pull request reviews: stale approvals are not dismissed on new pushes",
 				`status checks: "web checks" not required`,
 				`status checks: "task scope" not required`,
 				`status checks: "in-repo branch" not required`,
-				`status checks: "acceptance-criteria coverage" not required`,
-				`status checks: "release evidence" not required`,
 				"force pushes are allowed",
 				"signed commits not required",
 			},
@@ -112,6 +128,84 @@ func TestProtectionCompare(t *testing.T) {
 				t.Errorf("problems:\n got %q\nwant %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// The stricter mode for a second maintainer or rc.1 still reports missing
+// approvals, code-owner review and the release-evidence checks.
+func TestProtectionCompareStrict(t *testing.T) {
+	strict := mainProtection
+	strict.RequiredApprovals = 1
+	strict.CodeOwnerReview = true
+	strict.RequiredChecks = append(slices.Clone(mainProtection.RequiredChecks), "acceptance-criteria coverage", "release evidence")
+	sources, err := readProtection(t.Context(), fakeAPI(t, map[string]string{pathClassic: "classic-weak.json"}), "octo/halvo", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"pull request reviews: review from code owners (.github/CODEOWNERS) not required",
+		"pull request reviews: stale approvals are not dismissed on new pushes",
+		`status checks: "web checks" not required`,
+		`status checks: "task scope" not required`,
+		`status checks: "in-repo branch" not required`,
+		`status checks: "acceptance-criteria coverage" not required`,
+		`status checks: "release evidence" not required`,
+		"force pushes are allowed",
+		"signed commits not required",
+	}
+	if got := strict.compare(sources); !slices.Equal(got, want) {
+		t.Errorf("problems:\n got %q\nwant %q", got, want)
+	}
+	none, err := readProtection(t.Context(), fakeAPI(t, map[string]string{}), "octo/halvo", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strict.compare(none); !slices.Contains(got, "pull request reviews: at least 1 approval(s) not required") {
+		t.Errorf("strict mode without protection does not report the missing approval: %q", got)
+	}
+}
+
+// The branch rules listing is read page by page until a page holds fewer
+// than rulesPerPage rules, so rules beyond the first page are not lost.
+func TestProtectionRulesPagination(t *testing.T) {
+	filler := make([]map[string]any, 0, rulesPerPage)
+	for range rulesPerPage {
+		filler = append(filler, map[string]any{"type": "creation", "ruleset_id": 7})
+	}
+	page1, err := json.Marshal(filler)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page2, err := os.ReadFile(filepath.Join("testdata", "protection", "rules-full.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ruleset42, err := os.ReadFile(filepath.Join("testdata", "protection", "ruleset-42-active.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ruleset7, err := os.ReadFile(filepath.Join("testdata", "protection", "ruleset-7-active.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := map[string][]byte{
+		pathRules: page1,
+		"repos/octo/halvo/rules/branches/main?per_page=100&page=2": page2,
+		pathRuleset42: ruleset42,
+		pathRuleset7:  ruleset7,
+	}
+	get := func(_ context.Context, path string) ([]byte, error) {
+		if data, ok := pages[path]; ok {
+			return data, nil
+		}
+		return nil, errAPINotFound
+	}
+	sources, err := readProtection(t.Context(), get, "octo/halvo", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mainProtection.compare(sources); len(got) != 0 {
+		t.Errorf("the rules of page 2 were not read: %q", got)
 	}
 }
 
@@ -164,8 +258,8 @@ func TestProtectionPolicyDocumented(t *testing.T) {
 		}
 	}
 	for _, phrase := range []string{
-		"at least 1 approving review",
-		"review from code owners",
+		"pull request before merging",
+		"no approving review",
 		"dismiss stale",
 		"force pushes blocked",
 		"deletion blocked",

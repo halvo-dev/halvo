@@ -13,18 +13,41 @@ settings; no agent, task or workflow does.
 ## Settings
 
 Set as classic branch protection or as an active repository ruleset
-targeting `main` (either works, also split between both):
+targeting `main` (either works, also split between both).
+
+Halvo has one maintainer, and GitHub does not let an author approve their
+own pull request. On 2026-12-07 Jonas therefore chose a solo mode: a pull
+request is required, but no approval, and the two release-evidence checks
+are left out until rc.1. `scripts/split/branch-protection.sh` applies these
+settings, and `mainProtection` in `tools/release/protection.go` checks them.
 
 | Setting | Required value | Why |
 |---|---|---|
-| Pull request before merging | required, at least 1 approving review | no direct push to `main` |
-| Review from code owners | required | S-16 paths, CI and release tooling need Jonas (`.github/CODEOWNERS`) |
+| Pull request before merging | required, no approving review (solo mode) | no direct push to `main`; every change runs the required checks first |
+| Review from code owners | not required (solo mode) | Jonas is the only code owner and cannot approve his own pull requests; see [Stricter mode](#stricter-mode) |
 | Dismiss stale pull request approvals when new commits are pushed | on | an approval does not cover commits pushed after it |
-| Required status checks | `lint and test`, `web checks`, `task scope`, `in-repo branch`, `acceptance-criteria coverage`, `release evidence` | the `go`, `web`, `scope`, `in-repo`, `ac-coverage` and `release-evidence` jobs of `.github/workflows/ci.yml`; see [Pull requests from forks](#pull-requests-from-forks). The two evidence checks (SPEC-0015 D35, TASK-0350) fail only on a release candidate tag, a manual run with the `evidence` input and a non-draft pull request to `main`; elsewhere they pass with a warning, and on a draft `acceptance-criteria coverage` is skipped, which GitHub counts as passed |
+| Required status checks | `lint and test`, `web checks`, `task scope`, `in-repo branch` | the `go`, `web`, `scope` and `in-repo` jobs of `.github/workflows/ci.yml`; see [Pull requests from forks](#pull-requests-from-forks) |
 | Force pushes blocked | on (classic: "Allow force pushes" off; ruleset: "Block force pushes") | reviewed history cannot be rewritten |
-| Deletion blocked | on | |
-| Require signed commits | on | 06 § 8 |
+| Deletion blocked | on | `main` and its history cannot be removed |
+| Require signed commits | on | 06 § 8; merge with **squash and merge** unless every commit in the pull request is signed (GitHub signs the squash commit) |
 | No bypass | classic: "Do not allow bypassing the above settings" (`enforce_admins`) on and no bypass list for pull requests; ruleset: empty bypass list | the rules also bind administrators |
+
+### Stricter mode
+
+Switch to it when a second maintainer can review, and for the
+`acceptance-criteria coverage` and `release evidence` checks at the latest
+with rc.1:
+
+- at least 1 approving review and review from code owners
+  (`.github/CODEOWNERS`);
+- the required checks above plus `acceptance-criteria coverage` and
+  `release evidence` (SPEC-0015 D35, TASK-0350). They fail on a release
+  candidate tag, a manual run with the `evidence` input and every non-draft
+  pull request to `main` until the D24 bundles exist; elsewhere they pass
+  with a warning.
+
+Change `scripts/split/branch-protection.sh`, `mainProtection` and this page
+together; `TestProtectionCompareStrict` already checks the stricter values.
 
 ### What `task scope` proves, before and after the split
 
@@ -42,7 +65,7 @@ task directory therefore turns the check red, not green (TASK-0335).
 | Repository | Where scope and `security_critical` are enforced |
 |---|---|
 | Private repository (today) | the required `task scope` job, from the task files in the tree |
-| Public `halvo-dev/halvo` after the split | **not by its CI**: the `task scope` job there prints the skip line and passes, so as a required check it proves only that the job ran. Enforcement moves to the maintainers' side: the coordinator runs `task scope` in a working copy with the internal notes cloned (where it fails closed) before a task branch is pushed, and records the result in the task file. A contributor's pull request has no task file; the maintainer who takes it over (fork flow below) assigns one. What GitHub itself still enforces on the public repository is the review rule: CODEOWNERS sends every S-16 path, `.github/` and the repository tools to Jonas. |
+| Public `halvo-dev/halvo` after the split | **not by its CI**: the `task scope` job there prints the skip line and passes, so as a required check it proves only that the job ran. Enforcement moves to the maintainers' side: the coordinator runs `task scope` in a working copy with the internal notes cloned (where it fails closed) before a task branch is pushed, and records the result in the task file. A contributor's pull request has no task file; the maintainer who takes it over (fork flow below) assigns one. In solo mode GitHub enforces no review on the public repository; Jonas reviews and merges every pull request himself, and the [stricter mode](#stricter-mode) makes CODEOWNERS review of the S-16 paths, `.github/` and the repository tools a GitHub rule again. |
 
 The status check names are the CI job names. When a job is renamed,
 change this table, `mainProtection` in `tools/release/protection.go` and the
@@ -155,15 +178,16 @@ nothing and has no token permission.
 |---|---|---|
 | `lint and test`, `web checks`, `task scope` and the other self-hosted jobs | skipped (counted as passed); refused by the runner hook if a fork removes the guard | run on the self-hosted runners |
 | `in-repo branch` (GitHub-hosted, required) | fails, so it cannot be merged | passes |
-| Merge possible | no | when every required check is green and the review rules hold |
+| Merge possible | never directly (taken over below) | when every required check is green and the review rules hold |
 
 Required checks are no proof for a fork pull request. A fork that edits
 `ci.yml` can give any job a required check's name and replace its steps
 with `true`, the `in-repo branch` job included; GitHub matches required
-checks only by name. What stops such a pull request from being merged is the review rules:
-`/.github/` is owned by Jonas in `.github/CODEOWNERS`, and "review from code
-owners" is required. A fork pull request is never merged directly; it is
-taken over as below.
+checks only by name. In solo mode no review rule stops such a pull request:
+only maintainers can merge, and a maintainer never merges a fork pull request
+directly. It is taken over as below, so its commits reach `main` only through
+a branch of this repository that the maintainer reviewed. The stricter mode
+adds the code-owner review for `/.github/` back as a GitHub-enforced rule.
 
 The fork flow:
 
@@ -217,16 +241,14 @@ The other GitHub settings a release depends on (the `v*` tag ruleset, the
 `release` environment, GHCR access) are listed in
 [docs/release.md § Repository prerequisites](../release.md#repository-prerequisites-check-before-the-first-release).
 
-## Open decisions for Jonas
+## Decided by Jonas (2026-12-07)
 
-- **Who opens the pull requests.** GitHub does not count the author's own
-  approval. If agents open pull requests from Jonas's account, "review from
-  code owners" can never be met and every merge needs a bypass, which this
-  page rules out. Pull requests then have to come from a separate account.
-- **Signed commits.** Agents commit locally; with "require signed commits"
-  every commit reaching `main` must carry a verified signature, so either
-  the committing setup signs or Jonas merges with a signed merge or squash
-  commit made on GitHub.
+- **Who opens the pull requests.** Agents open pull requests from Jonas's
+  account. GitHub does not count the author's own approval, so solo mode
+  requires no approval instead of a bypass or a second account.
+- **Signed commits.** Agents commit locally without a signature, so pull
+  requests are merged with **squash and merge**; GitHub signs the squash
+  commit.
 
 ## Checking the settings
 
@@ -238,5 +260,7 @@ cd tools/release && go run . protection -repo OWNER/NAME -branch main
 The command reads the classic branch protection and the active rulesets
 for the branch with `gh api` (GET only) and prints every requirement above
 that no source enforces without a bypass; it exits non-zero if there is
-one. It needs a `gh` login that may read the branch protection (repository
+one. A required check counts only when it is bound to GitHub Actions
+(`app_id` 15368); a check required by name only is reported, because any
+commit status could satisfy it. The rules listing is read page by page. It needs a `gh` login that may read the branch protection (repository
 administrator). It never changes a setting and runs in no CI job.
