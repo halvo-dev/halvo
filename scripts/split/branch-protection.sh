@@ -42,6 +42,9 @@ done
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "invalid --repo: $repo" >&2; exit 2; }
 [[ "$branch" =~ ^[A-Za-z0-9_./-]+$ ]] || { echo "invalid --branch: $branch" >&2; exit 2; }
 
+# Solo mode (2026-12-07): a pull request is required, but no approval, and
+# the two release-evidence checks are left out until rc.1. See "Stricter
+# mode" in docs/release/branch-protection.md.
 # Required status checks are CI job names of .github/workflows/ci.yml.
 # app_id 15368 is GitHub Actions: only a check run from a workflow counts,
 # not a commit status that any token with statuses:write could post.
@@ -53,16 +56,14 @@ read -r -d '' protection <<'JSON' || true
       {"context": "lint and test", "app_id": 15368},
       {"context": "web checks", "app_id": 15368},
       {"context": "task scope", "app_id": 15368},
-      {"context": "in-repo branch", "app_id": 15368},
-      {"context": "acceptance-criteria coverage", "app_id": 15368},
-      {"context": "release evidence", "app_id": 15368}
+      {"context": "in-repo branch", "app_id": 15368}
     ]
   },
   "enforce_admins": true,
   "required_pull_request_reviews": {
     "dismiss_stale_reviews": true,
-    "require_code_owner_reviews": true,
-    "required_approving_review_count": 1
+    "require_code_owner_reviews": false,
+    "required_approving_review_count": 0
   },
   "restrictions": null,
   "allow_force_pushes": false,

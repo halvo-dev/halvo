@@ -95,6 +95,8 @@ Post-v1, publicly reachable IP-only installs get a Let's Encrypt IP address cert
 
 **Sources.** [threat model T-L03](../architecture/threat-model.md); [G6 walk-through](../security/walkthrough/g6-supply-chain.md); [Required protection of `main`](../release/branch-protection.md).
 
+**Amendment (2026-12-07).** Jonas is the only code owner and GitHub does not let him approve his own pull requests, so the protection applied to the public repository runs in a solo mode: a pull request is required without an approval, and `acceptance-criteria coverage` and `release evidence` are not required until rc.1. Code-owner review and the two checks return in the [stricter mode](../release/branch-protection.md#stricter-mode) once a second maintainer can review, and the two checks at the latest with rc.1. Until then the code-owner review of T-L03 is a process rule, not a GitHub-enforced one.
+
 ## 7. T-L02: compromised dependency
 
 **Context.** The Renovate policy is in the repository with a 14-day waiting period, but no Renovate app runs for `halvo-dev`, so updates are not automated.

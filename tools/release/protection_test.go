@@ -39,15 +39,12 @@ const (
 // source (or both combined) and reports every missing or bypassable rule.
 func TestProtectionCompare(t *testing.T) {
 	everything := []string{
-		"pull request reviews: at least 1 approval(s) not required",
-		"pull request reviews: review from code owners (.github/CODEOWNERS) not required",
+		"pull request before merging not required",
 		"pull request reviews: stale approvals are not dismissed on new pushes",
 		`status checks: "lint and test" not required`,
 		`status checks: "web checks" not required`,
 		`status checks: "task scope" not required`,
 		`status checks: "in-repo branch" not required`,
-		`status checks: "acceptance-criteria coverage" not required`,
-		`status checks: "release evidence" not required`,
 		"force pushes are allowed",
 		"branch deletion is allowed",
 		"signed commits not required",
@@ -69,13 +66,10 @@ func TestProtectionCompare(t *testing.T) {
 			"classic protection too weak",
 			map[string]string{pathClassic: "classic-weak.json"},
 			[]string{
-				"pull request reviews: review from code owners (.github/CODEOWNERS) not required",
 				"pull request reviews: stale approvals are not dismissed on new pushes",
 				`status checks: "web checks" not required`,
 				`status checks: "task scope" not required`,
 				`status checks: "in-repo branch" not required`,
-				`status checks: "acceptance-criteria coverage" not required`,
-				`status checks: "release evidence" not required`,
 				"force pushes are allowed",
 				"signed commits not required",
 			},
@@ -112,6 +106,40 @@ func TestProtectionCompare(t *testing.T) {
 				t.Errorf("problems:\n got %q\nwant %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// The stricter mode for a second maintainer or rc.1 still reports missing
+// approvals, code-owner review and the release-evidence checks.
+func TestProtectionCompareStrict(t *testing.T) {
+	strict := mainProtection
+	strict.RequiredApprovals = 1
+	strict.CodeOwnerReview = true
+	strict.RequiredChecks = append(slices.Clone(mainProtection.RequiredChecks), "acceptance-criteria coverage", "release evidence")
+	sources, err := readProtection(t.Context(), fakeAPI(t, map[string]string{pathClassic: "classic-weak.json"}), "octo/halvo", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"pull request reviews: review from code owners (.github/CODEOWNERS) not required",
+		"pull request reviews: stale approvals are not dismissed on new pushes",
+		`status checks: "web checks" not required`,
+		`status checks: "task scope" not required`,
+		`status checks: "in-repo branch" not required`,
+		`status checks: "acceptance-criteria coverage" not required`,
+		`status checks: "release evidence" not required`,
+		"force pushes are allowed",
+		"signed commits not required",
+	}
+	if got := strict.compare(sources); !slices.Equal(got, want) {
+		t.Errorf("problems:\n got %q\nwant %q", got, want)
+	}
+	none, err := readProtection(t.Context(), fakeAPI(t, map[string]string{}), "octo/halvo", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strict.compare(none); !slices.Contains(got, "pull request reviews: at least 1 approval(s) not required") {
+		t.Errorf("strict mode without protection does not report the missing approval: %q", got)
 	}
 }
 
@@ -164,8 +192,8 @@ func TestProtectionPolicyDocumented(t *testing.T) {
 		}
 	}
 	for _, phrase := range []string{
-		"at least 1 approving review",
-		"review from code owners",
+		"pull request before merging",
+		"no approving review",
 		"dismiss stale",
 		"force pushes blocked",
 		"deletion blocked",

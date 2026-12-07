@@ -44,6 +44,7 @@ func runProtection(ctx context.Context, args []string, stdout io.Writer) error {
 // protectionPolicy is the required protection of main. Keep it equal to
 // docs/release/branch-protection.md (TestProtectionPolicyDocumented).
 type protectionPolicy struct {
+	PullRequest       bool // a pull request is required before merging
 	RequiredApprovals int
 	CodeOwnerReview   bool
 	DismissStale      bool
@@ -53,16 +54,21 @@ type protectionPolicy struct {
 	SignedCommits     bool
 }
 
+// mainProtection is the solo-maintainer mode Jonas chose on 2026-12-07: a
+// pull request is required, but no approval, because the only code owner
+// cannot approve his own pull requests. The two release-evidence checks
+// (SPEC-0015 D35) fail every non-draft pull request to main until rc.1, so
+// they are not required yet. Both come back with a second maintainer or
+// rc.1 (docs/release/branch-protection.md, "Stricter mode").
 var mainProtection = protectionPolicy{
-	RequiredApprovals: 1,
-	CodeOwnerReview:   true,
+	PullRequest:       true,
+	RequiredApprovals: 0,
+	CodeOwnerReview:   false,
 	DismissStale:      true,
-	// SPEC-0015 D35 (TASK-0350): the two release-evidence checks report
-	// green on runs where they do not block and fail a non-draft PR to main.
-	RequiredChecks: []string{"lint and test", "web checks", "task scope", "in-repo branch", "acceptance-criteria coverage", "release evidence"},
-	BlockForcePush: true,
-	BlockDeletion:  true,
-	SignedCommits:  true,
+	RequiredChecks:    []string{"lint and test", "web checks", "task scope", "in-repo branch"},
+	BlockForcePush:    true,
+	BlockDeletion:     true,
+	SignedCommits:     true,
 }
 
 // protectionSource is what one source of rules enforces on the branch:
@@ -70,6 +76,7 @@ var mainProtection = protectionPolicy{
 type protectionSource struct {
 	Name              string
 	Bypass            []string // who may bypass it; a bypassable source enforces nothing
+	PullRequest       bool
 	RequiredApprovals int
 	CodeOwnerReview   bool
 	DismissStale      bool
@@ -93,7 +100,10 @@ func (p protectionPolicy) compare(sources []protectionSource) []string {
 		enforcing = append(enforcing, s)
 	}
 	enforced := func(f func(protectionSource) bool) bool { return slices.ContainsFunc(enforcing, f) }
-	if !enforced(func(s protectionSource) bool { return s.RequiredApprovals >= p.RequiredApprovals }) {
+	if p.PullRequest && !enforced(func(s protectionSource) bool { return s.PullRequest }) {
+		problems = append(problems, "pull request before merging not required")
+	}
+	if p.RequiredApprovals > 0 && !enforced(func(s protectionSource) bool { return s.RequiredApprovals >= p.RequiredApprovals }) {
 		problems = append(problems, fmt.Sprintf("pull request reviews: at least %d approval(s) not required", p.RequiredApprovals))
 	}
 	if p.CodeOwnerReview && !enforced(func(s protectionSource) bool { return s.CodeOwnerReview }) {
@@ -234,6 +244,7 @@ func parseClassicProtection(data []byte) (protectionSource, error) {
 		s.Bypass = append(s.Bypass, "repository administrators (enforce_admins off)")
 	}
 	if r := c.RequiredPullRequestReviews; r != nil {
+		s.PullRequest = true
 		s.RequiredApprovals = r.RequiredApprovingReviewCount
 		s.CodeOwnerReview = r.RequireCodeOwnerReviews
 		s.DismissStale = r.DismissStaleReviews
@@ -326,6 +337,7 @@ func rulesetSource(rs ruleset, rules []branchRule) protectionSource {
 				RequireCodeOwnerReview       bool `json:"require_code_owner_review"`
 				DismissStaleReviewsOnPush    bool `json:"dismiss_stale_reviews_on_push"`
 			}
+			s.PullRequest = true
 			if json.Unmarshal(r.Parameters, &p) == nil {
 				s.RequiredApprovals = max(s.RequiredApprovals, p.RequiredApprovingReviewCount)
 				s.CodeOwnerReview = s.CodeOwnerReview || p.RequireCodeOwnerReview

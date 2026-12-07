@@ -13,18 +13,41 @@ settings; no agent, task or workflow does.
 ## Settings
 
 Set as classic branch protection or as an active repository ruleset
-targeting `main` (either works, also split between both):
+targeting `main` (either works, also split between both).
+
+Halvo has one maintainer, and GitHub does not let an author approve their
+own pull request. On 2026-12-07 Jonas therefore chose a solo mode: a pull
+request is required, but no approval, and the two release-evidence checks
+are left out until rc.1. `scripts/split/branch-protection.sh` applies these
+settings, and `mainProtection` in `tools/release/protection.go` checks them.
 
 | Setting | Required value | Why |
 |---|---|---|
-| Pull request before merging | required, at least 1 approving review | no direct push to `main` |
-| Review from code owners | required | S-16 paths, CI and release tooling need Jonas (`.github/CODEOWNERS`) |
+| Pull request before merging | required, no approving review (solo mode) | no direct push to `main`; every change runs the required checks first |
+| Review from code owners | not required (solo mode) | Jonas is the only code owner and cannot approve his own pull requests; see [Stricter mode](#stricter-mode) |
 | Dismiss stale pull request approvals when new commits are pushed | on | an approval does not cover commits pushed after it |
-| Required status checks | `lint and test`, `web checks`, `task scope`, `in-repo branch`, `acceptance-criteria coverage`, `release evidence` | the `go`, `web`, `scope`, `in-repo`, `ac-coverage` and `release-evidence` jobs of `.github/workflows/ci.yml`; see [Pull requests from forks](#pull-requests-from-forks). The two evidence checks (SPEC-0015 D35, TASK-0350) fail only on a release candidate tag, a manual run with the `evidence` input and a non-draft pull request to `main`; elsewhere they pass with a warning, and on a draft `acceptance-criteria coverage` is skipped, which GitHub counts as passed |
+| Required status checks | `lint and test`, `web checks`, `task scope`, `in-repo branch` | the `go`, `web`, `scope` and `in-repo` jobs of `.github/workflows/ci.yml`; see [Pull requests from forks](#pull-requests-from-forks) |
 | Force pushes blocked | on (classic: "Allow force pushes" off; ruleset: "Block force pushes") | reviewed history cannot be rewritten |
 | Deletion blocked | on | |
-| Require signed commits | on | 06 § 8 |
+| Require signed commits | on | 06 § 8; merge with **squash and merge** unless every commit in the pull request is signed (GitHub signs the squash commit) |
 | No bypass | classic: "Do not allow bypassing the above settings" (`enforce_admins`) on and no bypass list for pull requests; ruleset: empty bypass list | the rules also bind administrators |
+
+### Stricter mode
+
+Switch to it when a second maintainer can review, and for the
+`acceptance-criteria coverage` and `release evidence` checks at the latest
+with rc.1:
+
+- at least 1 approving review and review from code owners
+  (`.github/CODEOWNERS`);
+- the required checks above plus `acceptance-criteria coverage` and
+  `release evidence` (SPEC-0015 D35, TASK-0350). They fail on a release
+  candidate tag, a manual run with the `evidence` input and every non-draft
+  pull request to `main` until the D24 bundles exist; elsewhere they pass
+  with a warning.
+
+Change `scripts/split/branch-protection.sh`, `mainProtection` and this page
+together; `TestProtectionCompareStrict` already checks the stricter values.
 
 ### What `task scope` proves, before and after the split
 
@@ -155,15 +178,16 @@ nothing and has no token permission.
 |---|---|---|
 | `lint and test`, `web checks`, `task scope` and the other self-hosted jobs | skipped (counted as passed); refused by the runner hook if a fork removes the guard | run on the self-hosted runners |
 | `in-repo branch` (GitHub-hosted, required) | fails, so it cannot be merged | passes |
-| Merge possible | no | when every required check is green and the review rules hold |
+| Merge possible | never directly (taken over below) | when every required check is green and the review rules hold |
 
 Required checks are no proof for a fork pull request. A fork that edits
 `ci.yml` can give any job a required check's name and replace its steps
 with `true`, the `in-repo branch` job included; GitHub matches required
-checks only by name. What stops such a pull request from being merged is the review rules:
-`/.github/` is owned by Jonas in `.github/CODEOWNERS`, and "review from code
-owners" is required. A fork pull request is never merged directly; it is
-taken over as below.
+checks only by name. In solo mode no review rule stops such a pull request:
+only maintainers can merge, and a maintainer never merges a fork pull request
+directly. It is taken over as below, so its commits reach `main` only through
+a branch of this repository that the maintainer reviewed. The stricter mode
+adds the code-owner review for `/.github/` back as a GitHub-enforced rule.
 
 The fork flow:
 
