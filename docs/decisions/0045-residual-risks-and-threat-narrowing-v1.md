@@ -106,3 +106,19 @@ Post-v1, publicly reachable IP-only installs get a Let's Encrypt IP address cert
 **Consequences.** Once the app runs and opens its first pull request, the row can be re-checked.
 
 **Sources.** [threat model T-L02](../architecture/threat-model.md); [G6 walk-through](../security/walkthrough/g6-supply-chain.md).
+
+## 8. T-K06: gateway size counter after overlapping identical uploads (2026-12-08)
+
+- **Decided by:** Jonas, 2026-12-08 (TASK-0471)
+
+**Context.** The pinned rest-server (v0.14.0) checks that an object is absent and later renames its temporary file over the path without serializing the two steps. When two uploads of the same object overlap, both get 200. Integrity holds: rest-server verifies that the SHA-256 of every body matches the object ID before the rename (`repo/repo.go` lines 599-613), Halvo never passes `--no-verify-upload`, and `config` is created with `O_EXCL`. So the second writer can only write identical bytes, and a forged writer gets 400. Availability does not fully hold: both bodies are added to rest-server's `--max-size` counter (`quota/quota.go`), although only one file remains. The counter is recomputed only when the backend starts. The proxy reconciliation (SPEC-0006 D87) corrects the proxy's own counters, not rest-server's.
+
+**Decision.** Accept. The overcount is at most the size of the duplicated object per overlap, at most 256 MiB because the proxy caps one upload. It needs two uploads of the same object at the same time, which a single restic client only produces when it retries after a lost response. It ends at the next backend restart. The worst effect is an early 507 for later uploads of that repository; no data is lost or replaced.
+
+**Rejected alternatives.**
+- Refuse a second concurrent upload of the same path in the gateway proxy (409): restic retries on 409, and a fence held after a lost upstream response would keep the path blocked until the backend restarts, which is a worse availability failure than the one it prevents.
+- Restart or re-tally rest-server when the proxy detects drift: more runtime control of the backend for a bounded, rare overcount.
+
+**Consequences.** The walk-through row T-K06 names this residual. `TestRestServerConcurrentPackUploadsKeepContent` pins the integrity part: overlapping identical uploads leave the bytes unchanged, and a forged writer is refused whichever finishes first.
+
+**Sources.** [rest-server v0.14.0 repo.go](https://github.com/restic/rest-server/blob/v0.14.0/repo/repo.go); [rest-server v0.14.0 quota.go](https://github.com/restic/rest-server/blob/v0.14.0/quota/quota.go); [threat model T-K06](../architecture/threat-model.md).
