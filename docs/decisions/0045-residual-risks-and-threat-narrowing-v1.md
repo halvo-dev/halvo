@@ -85,7 +85,7 @@ Post-v1, publicly reachable IP-only installs get a Let's Encrypt IP address cert
 
 **Context.** CODEOWNERS and the required CI checks only gate a merge when `main` is protected. The private repository `halvo-dev/halvo` is on GitHub Free, where the branch protection and rulesets API returns HTTP 403 for private repositories (verified 2026-12-04).
 
-**Decision.** Apply the protection to the public repository created by the split, where it is free, and release from there. `scripts/split/branch-protection.sh` applies the settings of [Required protection of `main`](../release/branch-protection.md): pull request with one approving review from a code owner, stale approvals dismissed, the required status checks, signed commits, no force push, no deletion and no bypass. It does a dry run by default and changes settings only with `--apply`. T-L03 stays `gap` until the script has run on the public repository and Jonas has done the S-16 review.
+**Decision.** Apply the protection to the public repository created by the split, where it is free, and release from there. `scripts/split/branch-protection.sh` applies the settings of [Required protection of `main`](../release/branch-protection.md): pull request with one approving review from a code owner (solo mode since 2026-12-07, see the amendment below), stale approvals dismissed, the required status checks, signed commits, no force push, no deletion and no bypass. It does a dry run by default and changes settings only with `--apply`. T-L03 stays `gap` until the script has run on the public repository and Jonas has done the S-16 review.
 
 **Rejected alternatives.**
 - Upgrade the private repository to a paid plan: a running cost only to protect a repository that will not be the release source.
@@ -94,6 +94,8 @@ Post-v1, publicly reachable IP-only installs get a Let's Encrypt IP address cert
 **Consequences.** Release condition: run `scripts/split/branch-protection.sh --apply` on the public repository, then `cd tools/release && go run . protection` must report no problem; S-16 review by Jonas. See [Public repository: protect `main`](../dev/public-repository.md).
 
 **Sources.** [threat model T-L03](../architecture/threat-model.md); [G6 walk-through](../security/walkthrough/g6-supply-chain.md); [Required protection of `main`](../release/branch-protection.md).
+
+**Amendment (2026-12-07).** Jonas is the only code owner and GitHub does not let him approve his own pull requests, so the protection applied to the public repository runs in a solo mode: a pull request is required without an approval, and `acceptance-criteria coverage` and `release evidence` are not required until rc.1. Code-owner review and the two checks return in the [stricter mode](../release/branch-protection.md#stricter-mode) once a second maintainer can review, and the two checks at the latest with rc.1. Until then the code-owner review of T-L03 is a process rule, not a GitHub-enforced one.
 
 ## 7. T-L02: compromised dependency
 
