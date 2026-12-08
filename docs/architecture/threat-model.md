@@ -201,7 +201,7 @@ Columns: **ID** · **Threat** · **Evidence** (reference project CVE or techniqu
 
 | ID | STRIDE | Threat | Evidence | Countermeasure | Residual | P |
 |---|---|---|---|---|---|---|
-| T-K01 | T/D | Compromised node deletes or encrypts all backups (ransomware) | Architecture assumption K4 | Append-only gateway, deletion only by the panel via a known snapshot ID (ADR-0022) | **local node backups are not deletion-protected** (known) | h |
+| T-K01 | T/D | Compromised node deletes or encrypts all backups (ransomware) | Architecture assumption K4 | Append-only gateway, deletion only by the panel via a known snapshot ID (ADR-0022); both gateways store a `data`, `index`, `snapshots`, `keys` or `locks` object only if the SHA-256 of its body equals its ID: the gateway proxy withholds the last bytes of any other body, so rest-server (which also checks) and rclone (which does not) never receive it complete (TASK-0472) | **local node backups are not deletion-protected** (known) | h |
 | T-K02 | T | Backdated snapshots displace real snapshots during `forget` | restic append-only gap (04 §3) | Panel only deletes known IDs, unknown snapshots are flagged as suspicious (ADR-0022) | – | m |
 | T-K03 | I | Node reads backups of other servers | general | one repository per server, own password per repo (ADR-0023) | Node sees all backups of the servers it currently hosts (unavoidable) | m |
 | T-K04 | I | Loss of the master key or the DB = backups unreadable | ADR-0014 | Recovery key (24 words, X25519/HPKE), password also stored encrypted next to the repo (ADR-0023) | Recovery key and master key both lost | m |

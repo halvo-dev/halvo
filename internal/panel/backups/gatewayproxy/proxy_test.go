@@ -2,6 +2,8 @@ package gatewayproxy
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -67,8 +69,15 @@ func newTestProxy(t *testing.T, bound, total, free int64, tr http.RoundTripper) 
 	return p, id
 }
 
+// objectID names an object by the SHA-256 of its bytes, as restic does (TASK-0472).
+func objectID(body []byte) string {
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:])
+}
+
 func upload(p *Proxy, id string, size int64) int {
-	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/"+id+"/data/"+strings.Repeat("a", 64), strings.NewReader(strings.Repeat("x", int(size))))
+	body := strings.Repeat("x", int(size))
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/"+id+"/data/"+objectID([]byte(body)), strings.NewReader(body))
 	r.SetBasicAuth(id, "fixture")
 	w := httptest.NewRecorder()
 	p.ServeHTTP(w, r)

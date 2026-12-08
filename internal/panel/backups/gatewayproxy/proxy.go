@@ -2,8 +2,12 @@
 package gatewayproxy
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"hash"
 	"io"
 	"math"
 	"net/http"
@@ -227,7 +231,13 @@ func New(cfg Config) (*Proxy, error) {
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(&url.URL{Scheme: "http", Host: "halvo-gateway.local"})
 		},
-		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			// net/http's transport returns a request body read error as the
+			// round trip's error, after closing the upstream connection.
+			if errors.Is(err, errContentMismatch) {
+				http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+				return
+			}
 			http.Error(w, "Gateway unavailable.", http.StatusBadGateway)
 		},
 	}
@@ -457,6 +467,25 @@ func StorageLayout(repository, relative string) bool {
 	return ok
 }
 
+// errContentMismatch ends an upload whose body does not hash to its object ID.
+var errContentMismatch = errors.New("gatewayproxy: object content does not match its ID")
+
+var emptyContentID = sha256.Sum256(nil)
+
+// contentID returns the ID that a POST body to a canonical Layout path must
+// hash to (T-K01, TASK-0472). restic 0.19.1 names data, index, snapshots, keys
+// and locks files by the SHA-256 of their stored bytes; only config and the
+// repository itself are not content-addressed. rest-server verifies this
+// itself, rclone serve restic does not.
+func contentID(path string) ([]byte, bool) {
+	s := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if len(s) != 3 {
+		return nil, false
+	}
+	id, err := hex.DecodeString(s[2])
+	return id, err == nil && len(id) == sha256.Size
+}
+
 func fits(used, reserved, length, bound int64) bool {
 	return length >= 0 && used >= 0 && reserved >= 0 && used <= bound && reserved <= bound-used && length <= bound-used-reserved
 }
@@ -510,6 +539,12 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	capacity := int64(remaining/time.Millisecond) * uploadBytesPerSecond / 1000
 	if remaining <= 0 || r.ContentLength > uploadMaxBytes || r.ContentLength > capacity {
 		refuseUnread(w, http.StatusRequestEntityTooLarge)
+		return
+	}
+	want, addressed := contentID(r.URL.Path)
+	if addressed && r.ContentLength == 0 && !bytes.Equal(want, emptyContentID[:]) {
+		// No byte could be withheld from an empty body; refuse it unforwarded.
+		refuseUnread(w, http.StatusBadRequest)
 		return
 	}
 	p.mu.Lock()
@@ -575,6 +610,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := &countBody{ReadCloser: r.Body, remaining: r.ContentLength}
+	if addressed {
+		body.digest, body.want = sha256.New(), want
+	}
 	r.Body = body
 	r, stop := guardUpload(w, r, body, deadline)
 	p.forward.ServeHTTP(w, r)
@@ -615,17 +653,31 @@ type countBody struct {
 	mu           sync.Mutex
 	close        sync.Once
 	closed       bool
+	failed       error
 	n            int64
 	remaining    int64
 	progress     atomic.Int64
 	readDeadline func()
+	// digest hashes a content-addressed body; want is its object ID.
+	digest hash.Hash
+	want   []byte
 }
 
+// Read counts every byte received from the client (SPEC-0006 D87). A
+// content-addressed body is hashed on the way; the read that completes it
+// returns its bytes only if the body hashes to the object ID. Otherwise those
+// final bytes are withheld and the read fails, so the upstream receives fewer
+// bytes than Content-Length: net/http closes the upstream connection, the
+// upstream's body read ends with io.ErrUnexpectedEOF, and neither rest-server
+// nor rclone stores an object (T-K01, TASK-0472).
 func (c *countBody) Read(b []byte) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
 		return 0, io.ErrClosedPipe
+	}
+	if c.failed != nil {
+		return 0, c.failed
 	}
 	if c.remaining == 0 {
 		return 0, io.EOF
@@ -640,6 +692,13 @@ func (c *countBody) Read(b []byte) (int, error) {
 	c.n += int64(n)
 	c.progress.Add(int64(n))
 	c.remaining -= int64(n)
+	if c.digest != nil {
+		_, _ = c.digest.Write(b[:n]) // hash.Hash never returns an error
+		if c.remaining == 0 && !bytes.Equal(c.digest.Sum(nil), c.want) {
+			c.failed = errContentMismatch
+			return 0, c.failed
+		}
+	}
 	return n, err
 }
 

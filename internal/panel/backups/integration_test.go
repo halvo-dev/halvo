@@ -123,6 +123,7 @@ func (d fixtureDialer) DialContext(ctx context.Context, network, _ string) (net.
 }
 
 type realGateway struct {
+	kind        string
 	network     backups.RuntimeOptions
 	target      backups.Target
 	files       *backups.GatewayFiles
@@ -149,7 +150,7 @@ func newRealGateway(t *testing.T, kind string, requestedID ...string) *realGatew
 	if len(requestedID) > 0 {
 		targetID = requestedID[0]
 	}
-	g := &realGateway{id: id, dir: dir, credential: secret.New("gateway-test-credential"), backendRoot: filepath.Join(dir, "backend")}
+	g := &realGateway{kind: kind, id: id, dir: dir, credential: secret.New("gateway-test-credential"), backendRoot: filepath.Join(dir, "backend")}
 	if err := os.MkdirAll(g.backendRoot, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -380,11 +381,81 @@ func (g *realGateway) fetch(t *testing.T, path string) (int, []byte) {
 	return res.StatusCode, body
 }
 
-// stagedPack starts a pack POST through the gateway and holds its body back
-// until rest-server has passed its existence check and created its temporary
-// file (rest-server v0.14.0 repo/repo.go:562-573). The returned function sends
-// the body and returns the upload's status.
-func (g *realGateway) stagedPack(ctx context.Context, t *testing.T, id string, size int) func(body []byte) int {
+// objectDir is the directory in which the gateway's backend stores objects of
+// one type of the repository: rest-server's repository directory, or for
+// rclone the directory behind the S3 fixture's bucket. Packs are sharded.
+func (g *realGateway) objectDir(kind, id string) string {
+	root := g.full.Location
+	if g.kind == "rclone" {
+		root = filepath.Join(g.backendRoot, "bucket", "prefix", g.id)
+	}
+	if kind == "data" {
+		return filepath.Join(root, "data", id[:2])
+	}
+	return filepath.Join(root, kind)
+}
+
+// stored reads an object from the backend's storage, not through the gateway.
+func (g *realGateway) stored(t *testing.T, kind, id string) ([]byte, bool) {
+	t.Helper()
+	data, err := fixtureRead(g.objectDir(kind, id), id)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data, true
+}
+
+// post sends a POST through the gateway in the background. The returned
+// function waits for its status and returns the same status on later calls.
+func (g *realGateway) post(ctx context.Context, t *testing.T, path string, body []byte) func() int {
+	t.Helper()
+	type result struct {
+		status int
+		err    error
+	}
+	done := make(chan result, 1)
+	go func() {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.server.URL+"/restic"+path, bytes.NewReader(body))
+		if err != nil {
+			done <- result{err: err}
+			return
+		}
+		req.SetBasicAuth(g.id, g.credential.Reveal())
+		res, err := g.server.Client().Do(req)
+		if err != nil {
+			done <- result{err: err}
+			return
+		}
+		_, err = io.Copy(io.Discard, res.Body)
+		_ = res.Body.Close()
+		done <- result{status: res.StatusCode, err: err}
+	}()
+	var r *result
+	return func() int {
+		t.Helper()
+		if r == nil {
+			got := <-done
+			r = &got
+		}
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		return r.status
+	}
+}
+
+// stagedPack starts a pack POST through the gateway and holds back the last
+// byte of its body until the backend has passed its existence check and is
+// writing the pack: rest-server has created its temporary file (rest-server
+// v0.14.0 repo/repo.go:562-573); rclone holds its per-object upload lock
+// (rclone v1.76.0 cmd/serve/restic/restic.go:461-479) and streams the body
+// into the S3 fixture's temporary object (cmd/serve/s3/backend.go:632-640;
+// the fixture starts writing after 100 KiB, so bodies are larger). The
+// returned function sends the last byte and returns the upload's status.
+func (g *realGateway) stagedPack(ctx context.Context, t *testing.T, id string, body []byte) func() int {
 	t.Helper()
 	reader, writer := io.Pipe()
 	t.Cleanup(func() { _ = writer.Close() })
@@ -392,7 +463,7 @@ func (g *realGateway) stagedPack(ctx context.Context, t *testing.T, id string, s
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.ContentLength = int64(size)
+	req.ContentLength = int64(len(body))
 	req.SetBasicAuth(g.id, g.credential.Reveal())
 	type result struct {
 		status int
@@ -409,25 +480,36 @@ func (g *realGateway) stagedPack(ctx context.Context, t *testing.T, id string, s
 		_ = res.Body.Close()
 		done <- result{status: res.StatusCode, err: err}
 	}()
-	shard := filepath.Join(g.full.Location, "data", id[:2])
+	written := make(chan error, 1)
+	go func() {
+		_, err := writer.Write(body[:len(body)-1])
+		written <- err
+	}()
+	staging := id + ".rest-server-temp"
+	if g.kind == "rclone" {
+		staging = ".rclone_temp_put_"
+	}
 	for {
-		entries, err := os.ReadDir(shard)
+		entries, err := os.ReadDir(g.objectDir("data", id))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			t.Fatal(err)
 		}
 		if slices.ContainsFunc(entries, func(entry fs.DirEntry) bool {
-			return strings.HasPrefix(entry.Name(), id+".rest-server-temp")
+			return strings.HasPrefix(entry.Name(), staging)
 		}) {
 			break
 		}
 		if ctx.Err() != nil {
-			t.Fatal("rest-server did not stage the pack")
+			t.Fatalf("%s did not stage the pack", g.kind)
 		}
 		runtime.Gosched()
 	}
-	return func(body []byte) int {
+	return func() int {
 		t.Helper()
-		if _, err := writer.Write(body); err != nil {
+		if err := <-written; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := writer.Write(body[len(body)-1:]); err != nil {
 			t.Fatal(err)
 		}
 		if err := writer.Close(); err != nil {
@@ -441,66 +523,223 @@ func (g *realGateway) stagedPack(ctx context.Context, t *testing.T, id string, s
 	}
 }
 
+// testPack is a deterministic 1 MiB pack body.
+func testPack(seed string) []byte {
+	return bytes.Repeat([]byte(seed), (1<<20)/len(seed)+1)[:1<<20]
+}
+
+// concurrentPackUploadsKeepContent runs the overlapping-writer cases of
+// TASK-0471 and TASK-0472 against one pinned gateway. Whichever writer
+// finishes first, the stored pack keeps the bytes that hash to its ID, and a
+// writer with other bytes gets 400 and stores nothing.
+func concurrentPackUploadsKeepContent(t *testing.T, kind string) {
+	g := newRealGateway(t, kind)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	stored := func(id string) []byte {
+		t.Helper()
+		data, ok := g.stored(t, "data", id)
+		if !ok {
+			t.Error("pack missing")
+		}
+		return data
+	}
+	path := func(id string) string { return "/" + g.id + "/data/" + id }
+
+	// rest-server can accept both identical writers (TASK-0471); rclone
+	// serializes them and refuses the later one with 403. Either is correct;
+	// only the content matters here.
+	same := testPack("identical overlapping packs ")
+	id := hashID(same)
+	finish := g.stagedPack(ctx, t, id, same)
+	second := g.post(ctx, t, path(id), same)
+	if first, second := finish(), second(); first != http.StatusOK || (second != http.StatusOK && second < 400) {
+		t.Errorf("overlapping identical POSTs = %d, %d", first, second)
+	}
+	if !bytes.Equal(stored(id), same) {
+		t.Error("identical overlapping POSTs changed the pack")
+	}
+
+	valid := testPack("pack with a forged writer inside its upload ")
+	id = hashID(valid)
+	finish = g.stagedPack(ctx, t, id, valid)
+	forged := g.post(ctx, t, path(id), []byte("forged bytes"))
+	if kind == "rest-server" {
+		// rest-server does not serialize writers: it answers while the valid
+		// upload is open. rclone would hold the forged writer until the valid
+		// one ends, so its status is read afterwards.
+		forged()
+	}
+	if got := finish(); got != http.StatusOK {
+		t.Errorf("valid upload = %d", got)
+	}
+	// rclone may only reach the forged writer after the valid pack exists
+	// and then refuses it as an existing object (403) instead of 400.
+	if got := forged(); got != http.StatusBadRequest && (kind == "rest-server" || got != http.StatusForbidden) {
+		t.Errorf("forged POST during a valid upload = %d", got)
+	}
+	if !bytes.Equal(stored(id), valid) {
+		t.Error("forged POST replaced the pack")
+	}
+
+	valid = testPack("pack published while a forged writer is open ")
+	id = hashID(valid)
+	finish = g.stagedPack(ctx, t, id, bytes.ToUpper(valid))
+	second = g.post(ctx, t, path(id), valid)
+	if kind == "rest-server" {
+		// The valid writer is published while the forged one is still open.
+		// rclone makes it wait until the forged writer has ended.
+		second()
+	}
+	if got := finish(); got != http.StatusBadRequest {
+		t.Errorf("forged upload finishing last = %d", got)
+	}
+	if got := second(); got != http.StatusOK {
+		t.Errorf("valid POST during a forged upload = %d", got)
+	}
+	if !bytes.Equal(stored(id), valid) {
+		t.Error("forged upload replaced the pack")
+	}
+
+	// TASK-0472: a forged writer cannot claim the ID of a pack that does not
+	// exist yet; the valid pack can still be uploaded afterwards.
+	valid = testPack("pack whose ID a forged writer tries to claim ")
+	id = hashID(valid)
+	if got := g.post(ctx, t, path(id), bytes.ToUpper(valid))(); got != http.StatusBadRequest {
+		t.Errorf("forged POST of a new pack = %d", got)
+	}
+	if _, ok := g.stored(t, "data", id); ok {
+		t.Error("forged POST stored a pack")
+	}
+	if got := g.post(ctx, t, path(id), valid)(); got != http.StatusOK {
+		t.Errorf("valid POST after a forged one = %d", got)
+	}
+	if !bytes.Equal(stored(id), valid) {
+		t.Error("forged POST claimed the pack")
+	}
+}
+
 // TASK-0471: rest-server checks that a pack is absent before it writes, so two
 // overlapping POSTs of one pack can both succeed (CI run 48027917597). It also
 // verifies that the bytes hash to the pack ID before the atomic rename, so the
 // later rename can only put identical bytes in place, and a writer with other
 // bytes never publishes, whether it overlaps a valid upload or outlasts it.
+// Since TASK-0472 the gateway proxy refuses such a writer first.
 func TestRestServerConcurrentPackUploadsKeepContent(t *testing.T) {
-	g := newRealGateway(t, "rest-server")
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	stored := func(id string) []byte {
-		t.Helper()
-		data, err := fixtureRead(filepath.Join(g.full.Location, "data", id[:2]), id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return data
-	}
-	post := func(id string, body []byte) int {
-		t.Helper()
-		return g.request(t, http.MethodPost, "/"+g.id+"/data/"+id, body, g.credential)
-	}
+	concurrentPackUploadsKeepContent(t, "rest-server")
+}
 
-	same := []byte("identical overlapping packs")
-	id := hashID(same)
-	finish := g.stagedPack(ctx, t, id, len(same))
-	second := post(id, same)
-	// The pinned rest-server accepts both writers (TASK-0471); a server that
-	// refuses the second one is just as correct. Only content matters here.
-	if first := finish(same); first != http.StatusOK || (second != http.StatusOK && second < 400) {
-		t.Fatalf("overlapping identical POSTs = %d, %d", first, second)
-	}
-	if !bytes.Equal(stored(id), same) {
-		t.Fatal("identical overlapping POSTs changed the pack")
-	}
+// TASK-0472: rclone serializes POSTs of one object but does not verify their
+// content (rclone v1.76.0 cmd/serve/restic/restic.go:328-350, 461-489). The
+// gateway proxy withholds the last byte of a body that does not hash to its
+// ID, so rclone never completes the S3 upload and stores nothing.
+func TestRcloneConcurrentPackUploadsKeepContent(t *testing.T) {
+	concurrentPackUploadsKeepContent(t, "rclone")
+}
 
-	valid := []byte("pack with a forged writer inside its upload")
-	id = hashID(valid)
-	finish = g.stagedPack(ctx, t, id, len(valid))
-	if got := post(id, []byte("forged bytes")); got != http.StatusBadRequest {
-		t.Fatalf("forged POST during a valid upload = %d", got)
-	}
-	if got := finish(valid); got != http.StatusOK {
-		t.Fatalf("valid upload = %d", got)
-	}
-	if !bytes.Equal(stored(id), valid) {
-		t.Fatal("forged POST replaced the pack")
-	}
+// zeros is an endless reader of zero bytes, for bodies too large to hold.
+type zeros struct{}
 
-	valid = []byte("pack published while a forged writer is open")
-	id = hashID(valid)
-	forged := bytes.ToUpper(valid)
-	finish = g.stagedPack(ctx, t, id, len(forged))
-	if got := post(id, valid); got != http.StatusOK {
-		t.Fatalf("valid POST during a forged upload = %d", got)
+func (zeros) Read(b []byte) (int, error) {
+	clear(b)
+	return len(b), nil
+}
+
+// TASK-0472: from 200 MiB on, rclone uploads to S3 in parts (rclone v1.76.0
+// backend/s3/s3.go:977, 5240). When the gateway proxy withholds the end of a
+// forged body, rclone's read fails and it aborts the multipart upload instead
+// of completing it (lib/multipart/multipart.go:50-60, 97-104, 121-129).
+func TestRcloneForgedMultipartUploadStoresNothing(t *testing.T) {
+	g := newRealGateway(t, "rclone")
+	const size = 200<<20 + 1<<10
+	digest := sha256.New()
+	if _, err := io.Copy(digest, io.LimitReader(zeros{}, size-1)); err != nil {
+		t.Fatal(err)
 	}
-	if got := finish(forged); got != http.StatusBadRequest {
-		t.Fatalf("forged upload finishing last = %d", got)
+	digest.Write([]byte{1})
+	id := hex.EncodeToString(digest.Sum(nil))
+	path := "/" + g.id + "/data/" + id
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, g.server.URL+"/restic"+path, io.LimitReader(zeros{}, size))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !bytes.Equal(stored(id), valid) {
-		t.Fatal("forged upload replaced the pack")
+	req.ContentLength = size
+	req.SetBasicAuth(g.id, g.credential.Reveal())
+	res, err := g.server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, res.Body)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("forged multipart upload = %d", res.StatusCode)
+	}
+	if _, ok := g.stored(t, "data", id); ok {
+		t.Fatal("forged multipart upload stored a pack")
+	}
+	if got, _ := g.fetch(t, path); got != http.StatusNotFound {
+		t.Fatalf("forged multipart pack read back %d", got)
+	}
+}
+
+// TASK-0472: on both gateways an object of every content-addressed type
+// (restic 0.19.1 names data, index, snapshots, keys and locks by the SHA-256
+// of their bytes) is stored only when its body hashes to its ID, and real
+// restic uploads of every such type pass.
+func TestPinnedGatewaysRefuseContentNotMatchingID(t *testing.T) {
+	for _, kind := range []string{"rest-server", "rclone"} {
+		t.Run(kind, func(t *testing.T) {
+			g := newRealGateway(t, kind)
+			ctx := t.Context()
+			// restic's own uploads through the gateway: a backup writes a lock,
+			// packs, an index and a snapshot; key add writes a key. They come
+			// first: the raw objects below are not valid restic files.
+			remote := restic.Repo{Location: "rest:" + g.server.URL + "/restic/" + g.id, User: secret.New(g.id), Pass: g.credential, Password: g.full.Password, CACert: []byte(g.target.CA)}
+			source := filepath.Join(g.dir, "content-verified")
+			noise := make([]byte, 256<<10)
+			if _, err := rand.Read(noise); err != nil {
+				t.Fatal(err)
+			}
+			if os.WriteFile(source, noise, 0o600) != nil {
+				t.Fatal("source")
+			}
+			summary, err := g.runner.Backup(ctx, remote, restic.BackupOptions{Paths: []string{source}, AttemptTag: "halvo:attempt=content-verified"}, nil)
+			if err != nil {
+				t.Fatalf("backup through the %s gateway: %v", kind, err)
+			}
+			if _, err := g.runner.KeyAdd(ctx, remote, secret.New("second-repository-password"), "halvo-rot-"+ids.New(ids.RecoveryRotation)); err != nil {
+				t.Fatalf("key add through the %s gateway: %v", kind, err)
+			}
+			if err := g.runner.Check(ctx, remote, restic.CheckAllData); err != nil {
+				t.Fatalf("check through the %s gateway: %v", kind, err)
+			}
+			var restored bytes.Buffer
+			if err := g.runner.Dump(ctx, remote, summary.SnapshotID, source, &restored); err != nil || !bytes.Equal(restored.Bytes(), noise) {
+				t.Fatalf("restore through the %s gateway: %v", kind, err)
+			}
+			for _, typ := range []string{"data", "index", "snapshots", "keys", "locks"} {
+				valid := []byte(kind + " " + typ + " object")
+				id := hashID(valid)
+				path := "/" + g.id + "/" + typ + "/" + id
+				for _, forged := range [][]byte{[]byte("forged " + typ), nil} {
+					if got := g.request(t, http.MethodPost, path, forged, g.credential); got != http.StatusBadRequest {
+						t.Errorf("%s POST with %d forged bytes = %d", typ, len(forged), got)
+					}
+				}
+				if _, ok := g.stored(t, typ, id); ok {
+					t.Errorf("forged %s object stored", typ)
+				}
+				if got := g.request(t, http.MethodPost, path, valid, g.credential); got != http.StatusOK {
+					t.Errorf("valid %s POST = %d", typ, got)
+				}
+				if data, ok := g.stored(t, typ, id); !ok || !bytes.Equal(data, valid) {
+					t.Errorf("valid %s object not stored", typ)
+				}
+				if got, data := g.fetch(t, path); got != http.StatusOK || !bytes.Equal(data, valid) {
+					t.Errorf("valid %s object read back %d", typ, got)
+				}
+			}
+		})
 	}
 }
 
@@ -550,10 +789,11 @@ func TestPinnedGatewaysAdmissionRevocationAndLayout(t *testing.T) {
 				t.Fatal("existing pack overwritten")
 			}
 			// The pinned rclone serializes POSTs of one object and refuses the
-			// later one; it does not verify content, so exactly one writer is
-			// its guarantee. The pinned rest-server can accept both, publishing
-			// only bytes that hash to the ID (TASK-0471,
-			// TestRestServerConcurrentPackUploadsKeepContent). Either way the
+			// later one. The pinned rest-server can accept both (TASK-0471).
+			// Neither stores other bytes under the ID: the gateway proxy, and
+			// rest-server itself, refuse a body that does not hash to it
+			// (TASK-0472, TestRestServerConcurrentPackUploadsKeepContent,
+			// TestRcloneConcurrentPackUploadsKeepContent). Either way the
 			// stored object keeps the uploaded content.
 			parallel := []byte("parallel-object")
 			pid := hashID(parallel)
