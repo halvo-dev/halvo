@@ -159,8 +159,14 @@ test("reduced motion: the palette opens without animation", async ({ page }) => 
   await openServers(page);
   await page.keyboard.press("Control+k");
   await expect(palette(page)).toBeVisible();
-  const animations = await palette(page).evaluate(
-    (element) => element.getAnimations({ subtree: true }).length,
+  // Reduced motion shortens every animation and transition to 0.01 ms
+  // (styles.css), so nothing visibly moves. A slow runner can still catch
+  // such an instant transition in the same frame; count only real motion.
+  const moving = await palette(page).evaluate((element) =>
+    element
+      .getAnimations({ subtree: true })
+      .map((animation) => Number(animation.effect?.getComputedTiming().duration ?? 0))
+      .filter((duration) => duration > 1),
   );
-  expect(animations).toBe(0);
+  expect(moving).toEqual([]);
 });
