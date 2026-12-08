@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -360,6 +361,149 @@ func (g *realGateway) request(t *testing.T, method, path string, body []byte, pa
 }
 func hashID(value []byte) string { h := sha256.Sum256(value); return hex.EncodeToString(h[:]) }
 
+func (g *realGateway) fetch(t *testing.T, path string) (int, []byte) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, g.server.URL+"/restic"+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.SetBasicAuth(g.id, g.credential.Reveal())
+	res, err := g.server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, body
+}
+
+// stagedPack starts a pack POST through the gateway and holds its body back
+// until rest-server has passed its existence check and created its temporary
+// file (rest-server v0.14.0 repo/repo.go:562-573). The returned function sends
+// the body and returns the upload's status.
+func (g *realGateway) stagedPack(ctx context.Context, t *testing.T, id string, size int) func(body []byte) int {
+	t.Helper()
+	reader, writer := io.Pipe()
+	t.Cleanup(func() { _ = writer.Close() })
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.server.URL+"/restic/"+g.id+"/data/"+id, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.ContentLength = int64(size)
+	req.SetBasicAuth(g.id, g.credential.Reveal())
+	type result struct {
+		status int
+		err    error
+	}
+	done := make(chan result, 1)
+	go func() {
+		res, err := g.server.Client().Do(req)
+		if err != nil {
+			done <- result{err: err}
+			return
+		}
+		_, err = io.Copy(io.Discard, res.Body)
+		_ = res.Body.Close()
+		done <- result{status: res.StatusCode, err: err}
+	}()
+	shard := filepath.Join(g.full.Location, "data", id[:2])
+	for {
+		entries, err := os.ReadDir(shard)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(entries, func(entry fs.DirEntry) bool {
+			return strings.HasPrefix(entry.Name(), id+".rest-server-temp")
+		}) {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatal("rest-server did not stage the pack")
+		}
+		runtime.Gosched()
+	}
+	return func(body []byte) int {
+		t.Helper()
+		if _, err := writer.Write(body); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r := <-done
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		return r.status
+	}
+}
+
+// TASK-0471: rest-server checks that a pack is absent before it writes, so two
+// overlapping POSTs of one pack can both succeed (CI run 48027917597). It also
+// verifies that the bytes hash to the pack ID before the atomic rename, so the
+// later rename can only put identical bytes in place, and a writer with other
+// bytes never publishes, whether it overlaps a valid upload or outlasts it.
+func TestRestServerConcurrentPackUploadsKeepContent(t *testing.T) {
+	g := newRealGateway(t, "rest-server")
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	stored := func(id string) []byte {
+		t.Helper()
+		data, err := fixtureRead(filepath.Join(g.full.Location, "data", id[:2]), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	post := func(id string, body []byte) int {
+		t.Helper()
+		return g.request(t, http.MethodPost, "/"+g.id+"/data/"+id, body, g.credential)
+	}
+
+	same := []byte("identical overlapping packs")
+	id := hashID(same)
+	finish := g.stagedPack(ctx, t, id, len(same))
+	second := post(id, same)
+	// The pinned rest-server accepts both writers (TASK-0471); a server that
+	// refuses the second one is just as correct. Only content matters here.
+	if first := finish(same); first != http.StatusOK || (second != http.StatusOK && second < 400) {
+		t.Fatalf("overlapping identical POSTs = %d, %d", first, second)
+	}
+	if !bytes.Equal(stored(id), same) {
+		t.Fatal("identical overlapping POSTs changed the pack")
+	}
+
+	valid := []byte("pack with a forged writer inside its upload")
+	id = hashID(valid)
+	finish = g.stagedPack(ctx, t, id, len(valid))
+	if got := post(id, []byte("forged bytes")); got != http.StatusBadRequest {
+		t.Fatalf("forged POST during a valid upload = %d", got)
+	}
+	if got := finish(valid); got != http.StatusOK {
+		t.Fatalf("valid upload = %d", got)
+	}
+	if !bytes.Equal(stored(id), valid) {
+		t.Fatal("forged POST replaced the pack")
+	}
+
+	valid = []byte("pack published while a forged writer is open")
+	id = hashID(valid)
+	forged := bytes.ToUpper(valid)
+	finish = g.stagedPack(ctx, t, id, len(forged))
+	if got := post(id, valid); got != http.StatusOK {
+		t.Fatalf("valid POST during a forged upload = %d", got)
+	}
+	if got := finish(forged); got != http.StatusBadRequest {
+		t.Fatalf("forged upload finishing last = %d", got)
+	}
+	if !bytes.Equal(stored(id), valid) {
+		t.Fatal("forged upload replaced the pack")
+	}
+}
+
 func TestPinnedGatewaysAdmissionRevocationAndLayout(t *testing.T) {
 	for _, kind := range []string{"rest-server", "rclone"} {
 		t.Run(kind, func(t *testing.T) {
@@ -405,6 +549,12 @@ func TestPinnedGatewaysAdmissionRevocationAndLayout(t *testing.T) {
 			if got := g.request(t, "POST", pack, []byte("replacement"), g.credential); got == 200 {
 				t.Fatal("existing pack overwritten")
 			}
+			// The pinned rclone serializes POSTs of one object and refuses the
+			// later one; it does not verify content, so exactly one writer is
+			// its guarantee. The pinned rest-server can accept both, publishing
+			// only bytes that hash to the ID (TASK-0471,
+			// TestRestServerConcurrentPackUploadsKeepContent). Either way the
+			// stored object keeps the uploaded content.
 			parallel := []byte("parallel-object")
 			pid := hashID(parallel)
 			path := "/" + g.id + "/data/" + pid
@@ -417,12 +567,19 @@ func TestPinnedGatewaysAdmissionRevocationAndLayout(t *testing.T) {
 			close(statuses)
 			successes := 0
 			for status := range statuses {
-				if status == 200 {
+				switch status {
+				case 200:
 					successes++
+				case 403:
+				default:
+					t.Fatalf("parallel POST status %d", status)
 				}
 			}
-			if successes != 1 {
+			if successes == 0 || kind == "rclone" && successes != 1 {
 				t.Fatalf("parallel POST accepted %d writers", successes)
+			}
+			if got, stored := g.fetch(t, path); got != 200 || !bytes.Equal(stored, parallel) {
+				t.Fatalf("parallel POST left status %d, %d bytes", got, len(stored))
 			}
 			lock := []byte("lock")
 			lockPath := "/" + g.id + "/locks/" + hashID(lock)
