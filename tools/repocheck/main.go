@@ -18,7 +18,6 @@
 //	repocheck secrets [packages]
 //	repocheck webfetch
 //	repocheck scope -title "TASK-0042: ..." [-base-gomod old.mod] [-base-toolchain-mod old.mod] < changed-files.txt
-//	repocheck s16review < pull-request-evidence.json
 //	repocheck public [-private scripts/split/private-paths.txt] [-require-hosts]
 //
 // It uses only the standard library and the go command (go list, go mod
@@ -83,11 +82,6 @@ func command(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return notes.Missing(stdout, stderr, ".", "repocheck scope")
 		}
 		problems, err = runScope(dir, args[1:], stdin)
-	case "s16review":
-		if len(args) != 1 {
-			return usage(stderr)
-		}
-		problems, err = runS16Review(stdin)
 	case "public":
 		problems, err = checkPublic(".", args[1:], stdout)
 	default:
@@ -195,6 +189,6 @@ func markerInPrivateRepo(root, tasksDir string) []string {
 const toolchainMod = "tools/gen/toolchain.mod"
 
 func usage(stderr io.Writer) int {
-	_, _ = fmt.Fprintln(stderr, "usage: repocheck imports | tasks | secrets [packages] | webfetch | scope -title TITLE [-base-gomod FILE] [-base-toolchain-mod FILE] < changed-files | s16review < pull-request-evidence.json | public [-private FILE] [-require-hosts]")
+	_, _ = fmt.Fprintln(stderr, "usage: repocheck imports | tasks | secrets [packages] | webfetch | scope -title TITLE [-base-gomod FILE] [-base-toolchain-mod FILE] < changed-files | public [-private FILE] [-require-hosts]")
 	return 2
 }

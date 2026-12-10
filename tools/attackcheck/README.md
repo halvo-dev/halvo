@@ -80,3 +80,10 @@ names only the package and test, so a package/name pair declared in more
 than one test file (under any build constraints) is ambiguous and never
 credited in release mode. A failed listing is reported with the row instead
 of aborting the check.
+
+A priority-h row marked `accepted residual` needs a signed D28 waiver in
+the release checklist's D13 residual acceptance table. Use the existing
+six columns with an ID of `D28-<threat ID>`, an explicit decision,
+evidence, `yes`, `Jonas` and a valid `YYYY-MM-DD` date. The record applies
+to that threat's accepted residual. Rows marked `mitigated` still need CI
+proof, and gap rows remain findings.

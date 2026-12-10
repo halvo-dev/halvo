@@ -53,10 +53,19 @@ prerequisites (Go 1.27.4, Node 26, pnpm 12.21.0, Task v3, Docker, Syft).
 | 14 | Checked SPDX SBOMs and byte-reproducible production build pass. | `task release:sbom`; `task release:repro` (D24 evidence). | Older repro evidence exists; candidate run required. |
 | 15 | WCAG 2.2 AA Axe, keyboard/dialog/focus and 320 CSS px checks pass for changed surfaces; no agent waiver. | `task a11y`. | Candidate run required. |
 | 16 | EN/DE catalogs, formal German address and SPEC-0013 D18 generator checks pass with no drift. | `task i18n:check`; `task gen:check`. | Candidate run required. |
-| 17 | Every priority-h threat is mitigated by a test that passed in a wired **CI** job for this commit. A manual approval, D24 run or static inventory cannot substitute. | `go run ./tools/attackcheck -release -results "$RESULTS"`. | Blocked: no candidate CI bundle; retained high-priority gaps. |
+| 17 | Every priority-h threat is mitigated by a test that passed in a wired **CI** job for this commit, or has status `accepted residual` and a threat-specific D28 waiver signed by Jonas. Ordinary manual approval, D24 runs and static inventories do not satisfy the CI proof requirement. | `go run ./tools/attackcheck -release -results "$RESULTS"` and the D28 waiver sign-off in Jonas's release checklist. | Blocked: no candidate CI bundle and T-L03 waiver pending. |
 
-The main protection confirmation requires a PR, CODEOWNERS review on S-16
-paths, **all CI jobs green**, linear history, no force-push, and enforcement
+### Open D28 waiver
+
+- [ ] `T-L03` — `D28-T-L03` in the release checklist's D13 residual
+  acceptance table. Jonas confirms that solo-mode branch protection cannot
+  enforce a second review. The checklist uses the existing six columns
+  and requires evidence, `yes`, `Jonas` and a valid `YYYY-MM-DD` date.
+  [ADR-0045 §6](../decisions/0045-residual-risks-and-threat-narrowing-v1.md#6-t-l03-protection-of-main).
+
+The main protection confirmation requires a PR, Jonas's review of S-16
+paths as a process rule in solo mode, **all CI jobs green**, linear history,
+no force-push, and enforcement
 for administrators. Follow the existing branch protection document as well
 (stale approvals, signed commits, deletion/bypass restrictions). The read-only
 `tools/release protection` check currently checks only the named core status

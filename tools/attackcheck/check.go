@@ -321,6 +321,10 @@ func threats(ctx context.Context, root, results string, release bool, list listT
 	if err != nil {
 		return nil, err
 	}
+	waivers, err := d28Waivers(root)
+	if err != nil {
+		return nil, err
+	}
 	b, err = read(root, "docs/architecture/threat-model.md")
 	if err != nil {
 		return nil, err
@@ -424,11 +428,18 @@ func threats(ctx context.Context, root, results string, release bool, list listT
 				findings = append(findings, id+": malformed priority-h walk-through row")
 				continue
 			}
-			proof := f[proofColumn]
-			if f[statusColumn] != "mitigated" {
-				findings = append(findings, id+": D28 requires mitigated, found "+f[statusColumn])
+			status := f[statusColumn]
+			if status == "accepted residual" {
+				if !waivers[id] {
+					findings = append(findings, id+": D28 requires mitigated, found accepted residual ("+d28WaiverPrefix+id+" waiver missing or unsigned in Jonas's release checklist)")
+				}
 				continue
 			}
+			if status != "mitigated" {
+				findings = append(findings, id+": D28 requires mitigated, found "+status)
+				continue
+			}
+			proof := f[proofColumn]
 			// jobs binds a proof listed only in CI builds to the jobs whose
 			// build registers it; nil accepts any blocking job's result.
 			type proving struct {
