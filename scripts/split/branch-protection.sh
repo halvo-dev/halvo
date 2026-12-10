@@ -8,6 +8,13 @@
 # HTTP 403. The public repository created by the split is protected instead,
 # and releases come from there.
 #
+# After merging the S-16 gate and before requiring its check, the
+# coordinator allows pull_request_target in the Actions event policy. Target
+# .github/workflows/s16-review.yml if file targeting is available. A
+# repository-wide allowance covers all pull_request_target workflows on main.
+# The release forkguard rejects other uses of the trigger and the .github/**
+# gate requires code-owner review for workflow changes.
+#
 # Usage: branch-protection.sh [--apply] [--repo OWNER/NAME] [--branch NAME]
 #
 # Without --apply it only prints the requests it would send (no network).
@@ -45,7 +52,7 @@ done
 # Solo mode (2026-12-07): a pull request is required, but no approval, and
 # the two release-evidence checks are left out until rc.1. See "Stricter
 # mode" in docs/release/branch-protection.md.
-# Required status checks are CI job names of .github/workflows/ci.yml.
+# Required status checks are CI job names in .github/workflows.
 # app_id 15368 is GitHub Actions: only a check run from a workflow counts,
 # not a commit status that any token with statuses:write could post.
 read -r -d '' protection <<'JSON' || true
@@ -56,7 +63,8 @@ read -r -d '' protection <<'JSON' || true
       {"context": "lint and test", "app_id": 15368},
       {"context": "web checks", "app_id": 15368},
       {"context": "task scope", "app_id": 15368},
-      {"context": "in-repo branch", "app_id": 15368}
+      {"context": "in-repo branch", "app_id": 15368},
+      {"context": "s16 review", "app_id": 15368}
     ]
   },
   "enforce_admins": true,

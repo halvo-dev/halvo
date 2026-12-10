@@ -1,0 +1,85 @@
+name: s16 review
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: s16-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: s16 review
+    permissions:
+      contents: read
+      pull-requests: read
+    # Standard GitHub-hosted runner, free for the public repository.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The pull request cannot supply the Go checker or CODEOWNERS.
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check the current head and review label
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: refs/heads/${{ github.event.pull_request.head.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          data=$(mktemp -d)
+          repo="repos/$GITHUB_REPOSITORY"
+          pull="$repo/pulls/$PR_NUMBER"
+
+          # Check the snapshot on both sides of pagination. The diff may move
+          # when either branch advances, and labels can change without a push.
+          snapshot() {
+            gh api "$pull" | jq -e --arg head "$HEAD_SHA" --arg ref "$HEAD_REF" \
+              --arg base "$BASE_REF" --arg base_sha "$BASE_SHA" --arg repository "$HEAD_REPO" '
+              select(.state == "open" and .head.sha == $head and
+                ("refs/heads/" + .head.ref) == $ref and .base.ref == $base and
+                .base.sha == $base_sha and (.head.repo.full_name // "") == $repository) |
+              {head: .head.sha, updated_at, changed_files,
+                label_present: any(.labels[]; .name == "s16-reviewed")}'
+          }
+          if ! snapshot > "$data/before.json"; then
+            echo '::error::The workflow snapshot is stale or GitHub could not confirm it.'
+            exit 1
+          fi
+          gh api --paginate --slurp "$pull/files?per_page=100" > "$data/files.json"
+          gh api --paginate --slurp "$repo/issues/$PR_NUMBER/timeline?per_page=100" > "$data/timeline.json"
+          # A fork can be classified from this repository's PR metadata.
+          # Only local branches can supply push evidence for approval.
+          if [[ "$HEAD_REPO" == "$GITHUB_REPOSITORY" ]]; then
+            gh api --method GET "$repo/activity" -f "ref=$HEAD_REF" -f direction=desc -F per_page=1 > "$data/activity.json"
+          else
+            printf '[]\n' > "$data/activity.json"
+          fi
+          if ! snapshot > "$data/after.json" || ! cmp -s "$data/before.json" "$data/after.json"; then
+            echo '::error::The pull request changed during the check. Wait for its latest run.'
+            exit 1
+          fi
+
+          jq -n --arg ref "$HEAD_REF" --slurpfile pr "$data/after.json" \
+            --slurpfile files "$data/files.json" --slurpfile timeline "$data/timeline.json" \
+            --slurpfile activity "$data/activity.json" '
+            {ref: $ref, head: $pr[0].head, file_count: $pr[0].changed_files,
+              label_present: $pr[0].label_present, files: ($files[0] | add),
+              timeline: ($timeline[0] | add), activity: $activity[0]}' |
+            env -u GH_TOKEN go run ./tools/repocheck s16review

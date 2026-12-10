@@ -1,14 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -34,6 +39,7 @@ const (
 	pathRules     = "repos/octo/halvo/rules/branches/main?per_page=100&page=1"
 	pathRuleset42 = "repos/octo/halvo/rulesets/42"
 	pathRuleset7  = "repos/octo/halvo/rulesets/7"
+	missingS16    = `status checks: "s16 review" not required`
 )
 
 // T-L03 (G6-2): the comparison accepts the recorded protection from either
@@ -46,6 +52,7 @@ func TestProtectionCompare(t *testing.T) {
 		`status checks: "web checks" not required`,
 		`status checks: "task scope" not required`,
 		`status checks: "in-repo branch" not required`,
+		missingS16,
 		"force pushes are allowed",
 		"branch deletion is allowed",
 		"signed commits not required",
@@ -55,18 +62,19 @@ func TestProtectionCompare(t *testing.T) {
 		`status checks: "web checks" required, but not bound to GitHub Actions (app_id 15368)`,
 		`status checks: "task scope" required, but not bound to GitHub Actions (app_id 15368)`,
 		`status checks: "in-repo branch" required, but not bound to GitHub Actions (app_id 15368)`,
+		missingS16,
 	}
 	tests := []struct {
 		name  string
 		files map[string]string
 		want  []string
 	}{
-		{"classic protection complete", map[string]string{pathClassic: "classic-ok.json"}, nil},
-		{"ruleset complete", map[string]string{pathRules: "rules-full.json", pathRuleset42: "ruleset-42-active.json"}, nil},
+		{"classic protection before the S-16 gate", map[string]string{pathClassic: "classic-ok.json"}, []string{missingS16}},
+		{"ruleset before the S-16 gate", map[string]string{pathRules: "rules-full.json", pathRuleset42: "ruleset-42-active.json"}, []string{missingS16}},
 		{
 			"classic reviews and checks plus a history ruleset",
 			map[string]string{pathClassic: "classic-reviews-only.json", pathRules: "rules-hygiene.json", pathRuleset7: "ruleset-7-active.json"},
-			nil,
+			[]string{missingS16},
 		},
 		{"no protection at all", map[string]string{}, everything},
 		{
@@ -82,7 +90,7 @@ func TestProtectionCompare(t *testing.T) {
 		{
 			"classic checks without a pull request rule",
 			map[string]string{pathClassic: "classic-no-pull-request.json"},
-			[]string{"pull request before merging not required", "pull request reviews: stale approvals are not dismissed on new pushes"},
+			[]string{"pull request before merging not required", "pull request reviews: stale approvals are not dismissed on new pushes", missingS16},
 		},
 		{
 			"classic protection too weak",
@@ -92,6 +100,7 @@ func TestProtectionCompare(t *testing.T) {
 				`status checks: "web checks" not required`,
 				`status checks: "task scope" not required`,
 				`status checks: "in-repo branch" not required`,
+				missingS16,
 				"force pushes are allowed",
 				"signed commits not required",
 			},
@@ -114,7 +123,7 @@ func TestProtectionCompare(t *testing.T) {
 		{
 			"classic reviews only, history rules missing",
 			map[string]string{pathClassic: "classic-reviews-only.json"},
-			[]string{"force pushes are allowed", "branch deletion is allowed", "signed commits not required"},
+			[]string{missingS16, "force pushes are allowed", "branch deletion is allowed", "signed commits not required"},
 		},
 	}
 	for _, tt := range tests {
@@ -128,6 +137,23 @@ func TestProtectionCompare(t *testing.T) {
 				t.Errorf("problems:\n got %q\nwant %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestProtectionS16ReviewBinding(t *testing.T) {
+	sources, err := readProtection(t.Context(), fakeAPI(t, map[string]string{pathClassic: "classic-ok.json"}), "octo/halvo", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources[0].addCheck("s16 review", nil)
+	want := []string{`status checks: "s16 review" required, but not bound to GitHub Actions (app_id 15368)`}
+	if got := mainProtection.compare(sources); !slices.Equal(got, want) {
+		t.Fatalf("unbound check: got %q, want %q", got, want)
+	}
+	appID := int64(githubActionsAppID)
+	sources[0].addCheck("s16 review", &appID)
+	if got := mainProtection.compare(sources); len(got) != 0 {
+		t.Fatalf("bound check: got %q, want no findings", got)
 	}
 }
 
@@ -148,6 +174,7 @@ func TestProtectionCompareStrict(t *testing.T) {
 		`status checks: "web checks" not required`,
 		`status checks: "task scope" not required`,
 		`status checks: "in-repo branch" not required`,
+		missingS16,
 		`status checks: "acceptance-criteria coverage" not required`,
 		`status checks: "release evidence" not required`,
 		"force pushes are allowed",
@@ -204,8 +231,8 @@ func TestProtectionRulesPagination(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mainProtection.compare(sources); len(got) != 0 {
-		t.Errorf("the rules of page 2 were not read: %q", got)
+	if got := mainProtection.compare(sources); !slices.Equal(got, []string{missingS16}) {
+		t.Errorf("the page 2 fixture predates S-16 review: got %q, want only %q", got, missingS16)
 	}
 }
 
@@ -233,25 +260,18 @@ func TestProtectionPolicyDocumented(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ci, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "ci.yml"))
+	workflows, err := os.OpenRoot(filepath.Join(repoRoot, ".github", "workflows"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var wf struct {
-		Jobs map[string]struct {
-			Name string `yaml:"name"`
-		} `yaml:"jobs"`
-	}
-	if err := yaml.Unmarshal(ci, &wf); err != nil {
+	t.Cleanup(func() { _ = workflows.Close() })
+	jobNames, err := workflowJobNames(workflows.FS())
+	if err != nil {
 		t.Fatal(err)
 	}
-	var jobNames []string
-	for _, j := range wf.Jobs {
-		jobNames = append(jobNames, j.Name)
-	}
 	for _, check := range mainProtection.RequiredChecks {
-		if !slices.Contains(jobNames, check) {
-			t.Errorf("required check %q is no job name in .github/workflows/ci.yml", check)
+		if count := jobNames[normalizeWorkflowJobName(check)]; count != 1 {
+			t.Errorf("required check %q names %d workflow jobs, want exactly one", check, count)
 		}
 		if !strings.Contains(string(doc), "`"+check+"`") {
 			t.Errorf("branch-protection.md does not list the required check `%s`", check)
@@ -269,6 +289,110 @@ func TestProtectionPolicyDocumented(t *testing.T) {
 		if !strings.Contains(strings.ToLower(string(doc)), phrase) {
 			t.Errorf("branch-protection.md does not state %q", phrase)
 		}
+	}
+}
+
+func workflowJobNames(workflows fs.FS) (map[string]int, error) {
+	entries, err := fs.ReadDir(workflows, ".")
+	if err != nil {
+		return nil, err
+	}
+	jobNames := map[string]int{}
+	for _, entry := range entries {
+		ext := filepath.Ext(entry.Name())
+		if entry.IsDir() || (ext != ".yml" && ext != ".yaml") {
+			continue
+		}
+		data, err := fs.ReadFile(workflows, entry.Name())
+		if err != nil {
+			return nil, err
+		}
+		var wf struct {
+			Jobs map[string]struct {
+				Name string `yaml:"name"`
+			} `yaml:"jobs"`
+		}
+		decoder := yaml.NewDecoder(bytes.NewReader(data))
+		if err := decoder.Decode(&wf); err != nil {
+			return nil, fmt.Errorf("%s: %w", entry.Name(), err)
+		}
+		if err := decoder.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("%s: expected exactly one workflow document", entry.Name())
+		}
+		for id, job := range wf.Jobs {
+			name := job.Name
+			if name == "" {
+				name = id
+			}
+			// A fixed leading literal can prove the expanded name is
+			// distinct without evaluating GitHub's expression language.
+			if prefix, _, dynamic := strings.Cut(name, "${{"); dynamic &&
+				strings.HasPrefix("s16 review", normalizeWorkflowJobName(prefix)) {
+				return nil, fmt.Errorf("%s jobs.%s: name %q may resolve to s16 review", entry.Name(), id, name)
+			}
+			jobNames[normalizeWorkflowJobName(name)]++
+		}
+	}
+	return jobNames, nil
+}
+
+func normalizeWorkflowJobName(name string) string {
+	return strings.ToLower(strings.TrimSpace(name))
+}
+
+func TestProtectionWorkflowJobNamesCountDuplicateAcrossFiles(t *testing.T) {
+	for _, name := range []string{"s16 review", "S16 Review", "s16 review "} {
+		t.Run(fmt.Sprintf("%q", name), func(t *testing.T) {
+			files := fstest.MapFS{
+				"ci.yml":         {Data: []byte("jobs: {scope: {name: task scope}}")},
+				"s16-review.yml": {Data: []byte("jobs: {review: {name: s16 review}}")},
+				"extra.yaml":     {Data: fmt.Appendf(nil, "jobs: {extra: {name: %q}, implicit: {}}", name)},
+				"ignored.txt":    {Data: []byte("jobs: {ignored: {name: s16 review}}")},
+			}
+			got, err := workflowJobNames(files)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got["s16 review"] != 2 || got["implicit"] != 1 {
+				t.Errorf("job counts = %v, want the duplicate check and implicit job name", got)
+			}
+		})
+	}
+}
+
+func TestProtectionWorkflowJobNamesRejectMultipleDocuments(t *testing.T) {
+	files := fstest.MapFS{
+		"s16-review.yml": {Data: []byte("jobs: {review: {name: s16 review}}")},
+		"extra.yml":      {Data: []byte("jobs: {first: {name: other check}}\n---\njobs: {second: {name: s16 review}}\n")},
+	}
+	if got, err := workflowJobNames(files); err == nil || !strings.Contains(err.Error(), "extra.yml: expected exactly one workflow document") {
+		t.Errorf("job counts = %v, error = %v, want the multi-document file refused", got, err)
+	}
+}
+
+func TestProtectionWorkflowJobNamesRejectAmbiguousExpressions(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		want bool
+	}{
+		{"${{ format('s16 {0}', 'review') }}", true},
+		{"s16 ${{ matrix.x }}", true},
+		{"  S16 review ${{ matrix.x }}", true},
+		{"panel image (${{ matrix.arch }})", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			files := fstest.MapFS{
+				"existing.yml": {Data: []byte("jobs: {review: {name: s16 review}}")},
+				"extra.yaml":   {Data: fmt.Appendf(nil, "jobs:\n  extra:\n    name: %q\n", tt.name)},
+			}
+			_, err := workflowJobNames(files)
+			if tt.want && (err == nil || !strings.Contains(err.Error(), "extra.yaml jobs.extra")) {
+				t.Fatalf("ambiguous job name passed validation: %v", err)
+			}
+			if !tt.want && err != nil {
+				t.Fatalf("distinct job name refused: %v", err)
+			}
+		})
 	}
 }
 
