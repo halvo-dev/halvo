@@ -20,6 +20,8 @@
 /AGENTS.md                      @fackelmeyer
 /CLAUDE.md                      @fackelmeyer
 /.github/                       @fackelmeyer
+/CODEOWNERS                     @fackelmeyer
+/docs/CODEOWNERS                @fackelmeyer
 /deploy/ci-runner/              @fackelmeyer
 /tools/repocheck/               @fackelmeyer
 # What task lint, test, attack and vuln run in CI, the release tool and the
@@ -27,5 +29,6 @@
 /Taskfile.yml                   @fackelmeyer
 /taskfiles/                     @fackelmeyer
 /tools/release/                 @fackelmeyer
+/scripts/split/branch-protection.sh @fackelmeyer
 /renovate.json                  @fackelmeyer
 /docs/release/branch-protection.md @fackelmeyer

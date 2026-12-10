@@ -12,8 +12,8 @@ import (
 // Task: TASK-0325 AC-01
 // Task: TASK-0325 AC-02
 // Every real workflow passes: each job that can run on a self-hosted runner
-// carries the fork guard, no workflow uses a fork-context trigger and no
-// checkout persists credentials.
+// carries the fork guard and no checkout persists credentials. Only the
+// allowlisted S-16 workflow can run on a fork-context trigger.
 func TestRepositoryWorkflowsGuardSelfHostedJobs(t *testing.T) {
 	p, err := checkForkGuards(repoRoot)
 	if err != nil {
@@ -29,6 +29,47 @@ func TestRepositoryWorkflowsGuardSelfHostedJobs(t *testing.T) {
 	}
 	if n := strings.Count(string(ci), "    if: "+forkGuard); n < 20 {
 		t.Fatalf("ci.yml has %d guarded jobs, want at least 20", n)
+	}
+}
+
+func TestS16ReviewTargetGuard(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot, s16ReviewWorkflow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := checkForkGuard(s16ReviewWorkflow, data); len(p) > 0 {
+		t.Fatalf("trusted base workflow refused: %v", p)
+	}
+	if p := strings.Join(checkForkGuard(".github/workflows/another.yml", data), "\n"); !strings.Contains(p, "on.pull_request_target: runs with this repository's context") {
+		t.Fatalf("the exception leaked to a different file: %q", p)
+	}
+	for _, tt := range []struct{ name, old, new string }{
+		{"PR-controlled workflow definition", "  pull_request_target:", "  pull_request:"},
+		{"PR can target an unprotected base", "    branches: [main]\n", ""},
+		{"self-hosted runner", "runs-on: ubuntu-24.04", "runs-on: [self-hosted, halvo-ci]"},
+		{"runner variable", "runs-on: ubuntu-24.04", "runs-on: ${{ vars.HALVO_LINUX_RUNNER }}"},
+		{"workflow token can write", "  contents: read\n", "  contents: write\n"},
+		{"job token can write", "      pull-requests: read\n", "      pull-requests: write\n"},
+		{"job permissions missing", "    permissions:\n      contents: read\n      pull-requests: read\n", ""},
+		{"head checkout", "ref: ${{ github.event.pull_request.base.sha }}", "ref: ${{ github.event.pull_request.head.sha }}"},
+		{"other ref checkout", "ref: ${{ github.event.pull_request.base.sha }}", "ref: refs/heads/another"},
+		{"other repository checkout", "          persist-credentials:", "          repository: other/repo\n          persist-credentials:"},
+		{"checkout persists credentials", "persist-credentials: false", "persist-credentials: true"},
+		{"secret in environment", "GH_TOKEN: ${{ github.token }}", "GH_TOKEN: ${{ secrets.REVIEW_TOKEN }}"},
+		{"cache enabled", "cache: false", "cache: true"},
+		{"shell bypass", "env -u GH_TOKEN go run ./tools/repocheck s16review", "true"},
+		{"shell fetches PR code", "data=$(mktemp -d)", "git fetch origin \"$HEAD_REF\"\n          data=$(mktemp -d)"},
+		{"arbitrary extra step", "      - name: Check the current head", "      - run: true\n      - name: Check the current head"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			mutated := strings.Replace(string(data), tt.old, tt.new, 1)
+			if mutated == string(data) {
+				t.Fatalf("workflow lacks %q", tt.old)
+			}
+			if p := checkForkGuard(s16ReviewWorkflow, []byte(mutated)); len(p) == 0 {
+				t.Fatal("an unsafe change passed the exception")
+			}
+		})
 	}
 }
 

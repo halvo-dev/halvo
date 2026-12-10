@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -52,15 +53,21 @@ func check(ctx context.Context, root, results string, release bool, list listTes
 		return nil, err
 	}
 	var findings []string
-	cache := map[string]map[string]bool{}
-	cached := func(ctx context.Context, root, pkg string) (map[string]bool, error) {
-		if m, ok := cache[pkg]; ok {
-			return m, nil
+	type listing struct {
+		pkg string
+		bc  buildContext
+	}
+	type listed struct {
+		m   map[string]bool
+		err error
+	}
+	cache := map[listing]listed{}
+	cached := func(ctx context.Context, root, pkg string, bc buildContext) (map[string]bool, error) {
+		if r, ok := cache[listing{pkg, bc}]; ok {
+			return r.m, r.err
 		}
-		m, err := list(ctx, root, pkg)
-		if err == nil {
-			cache[pkg] = m
-		}
+		m, err := list(ctx, root, pkg, bc)
+		cache[listing{pkg, bc}] = listed{m, err}
 		return m, err
 	}
 	if err := validateTargets(ctx, root, ts, cached); err != nil {
@@ -99,7 +106,7 @@ func check(ctx context.Context, root, results string, release bool, list listTes
 				findings = append(findings, f[0]+": invalid Go evidence")
 				continue
 			}
-			m, err := cached(ctx, root, f[2])
+			m, err := cached(ctx, root, f[2], buildContext{})
 			if err != nil {
 				return nil, err
 			}
@@ -352,7 +359,7 @@ func threats(ctx context.Context, root, results string, release bool, list listT
 			findings = append(findings, "unknown D25 threat: "+id)
 		}
 	}
-	decls, err := declarations(root)
+	decls, declFiles, err := testDeclarations(root)
 	if err != nil {
 		return nil, err
 	}
@@ -422,7 +429,14 @@ func threats(ctx context.Context, root, results string, release bool, list listT
 				findings = append(findings, id+": D28 requires mitigated, found "+f[statusColumn])
 				continue
 			}
-			var proofs []target
+			// jobs binds a proof listed only in CI builds to the jobs whose
+			// build registers it; nil accepts any blocking job's result.
+			type proving struct {
+				target
+				jobs map[string]bool
+			}
+			var proofs []proving
+			var listErrors []string
 			for _, location := range jsLocation.FindAllStringSubmatch(proof, -1) {
 				data, err := read(root, location[1])
 				if err != nil {
@@ -435,7 +449,7 @@ func threats(ctx context.Context, root, results string, release bool, list listT
 					}
 					title, err := literalTitle(string(data[match[2]:match[3]]))
 					if err == nil {
-						proofs = append(proofs, target{location[1] + ":" + strconv.Itoa(line), title})
+						proofs = append(proofs, proving{target: target{location[1] + ":" + strconv.Itoa(line), title}})
 					}
 				}
 			}
@@ -444,35 +458,77 @@ func threats(ctx context.Context, root, results string, release bool, list listT
 					if !strings.Contains(proof, strings.TrimPrefix(t.Package, "./")+"/") {
 						continue
 					}
-					m, err := list(ctx, root, t.Package)
+					// A package the host cannot build (Linux-only) may still
+					// be listed in a CI build below.
+					m, err := list(ctx, root, t.Package, buildContext{})
 					if err != nil {
-						return nil, err
+						listErrors = append(listErrors, firstLine(err))
+					} else if m[t.Name] {
+						proofs = append(proofs, proving{target: t})
+						continue
 					}
-					if m[t.Name] {
-						proofs = append(proofs, t)
+					// D28 proof is a CI run: a test that builds only on the
+					// Linux runners or with a job's tags counts through the
+					// blocking runs whose every possible build registers it
+					// (TASK-0474). A failed listing is reported with the row.
+					jobs := map[string]bool{}
+					for _, run := range mapping.ciRuns(t) {
+						all := true
+						for _, bc := range run.variants {
+							m, err := list(ctx, root, t.Package, bc)
+							if err != nil {
+								listErrors = append(listErrors, firstLine(err))
+							}
+							if err != nil || !m[t.Name] {
+								all = false
+								break
+							}
+						}
+						if all {
+							jobs[run.job] = true
+						}
+					}
+					if len(jobs) > 0 {
+						proofs = append(proofs, proving{t, jobs})
 					}
 				}
 			}
 			if len(proofs) == 0 {
-				findings = append(findings, id+": no executable proving test with a package path or E2E declaration location in the proof cell")
+				finding := id + ": no executable proving test with a package path or E2E declaration location in the proof cell"
+				if len(listErrors) > 0 {
+					slices.Sort(listErrors)
+					finding += " (listing failed: " + strings.Join(slices.Compact(listErrors), "; ") + ")"
+				}
+				findings = append(findings, finding)
 				continue
 			}
 			mapped := false
-			for _, t := range proofs {
-				mapped = mapped || mapping.mapped(t)
+			for _, p := range proofs {
+				mapped = mapped || mapping.mapped(p.target)
 			}
 			if !mapped {
 				findings = append(findings, id+": no blocking CI job runs proving test")
 			}
 			if release {
 				ok := false
-				for _, t := range proofs {
-					if passed[t] {
-						ok = true
+				var ambiguous []string
+				for _, p := range proofs {
+					// A result cannot be tied to one of several declarations
+					// of the same package and name (TASK-0474).
+					if files := declFiles[p.target]; len(files) > 1 {
+						ambiguous = append(ambiguous, fmt.Sprintf("%s %s declared in %s", p.Package, p.Name, strings.Join(files, ", ")))
+						continue
+					}
+					for job := range passed[p.target] {
+						ok = ok || p.jobs == nil || p.jobs[job]
 					}
 				}
 				if !ok {
-					findings = append(findings, id+": no passing CI proving test for the candidate commit (D28; local/manual evidence does not count)")
+					finding := id + ": no passing CI proving test for the candidate commit (D28; local/manual evidence does not count)"
+					if len(ambiguous) > 0 {
+						finding += " (ambiguous, not credited: " + strings.Join(ambiguous, "; ") + ")"
+					}
+					findings = append(findings, finding)
 				}
 			}
 		}
@@ -483,6 +539,11 @@ func threats(ctx context.Context, root, results string, release bool, list listT
 		}
 	}
 	return findings, nil
+}
+
+func firstLine(err error) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(err.Error()), "\n")
+	return line
 }
 
 func literalTitle(literal string) (string, error) {
