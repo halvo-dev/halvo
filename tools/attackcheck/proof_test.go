@@ -4,6 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -160,6 +166,10 @@ func TestD35RealRunnerWiring(t *testing.T) {
 		if !strings.HasPrefix(strings.Join(args, " "), "go run ./tools/accheck run -name ") || !strings.Contains(strings.Join(args, " "), " -format ") {
 			t.Fatalf("%s runner no longer records proof: %q", kind, args)
 		}
+		// goProofRun.variants models -race for an untagged selector run.
+		if kind == "go" && !slices.Contains(args, "-race") {
+			t.Fatalf("untagged go runner no longer adds -race; update goProofRun.variants: %q", args)
+		}
 	}
 }
 
@@ -248,6 +258,599 @@ func TestD35WorkingDirectoryOverrides(t *testing.T) {
 			if !m.allows("go", target{"./internal/guard", "TestProof"}) {
 				t.Fatal("root working-directory override lost proof")
 			}
+		})
+	}
+}
+
+// fakeCIListing lists TestRootProof only in Linux builds with the
+// halvo_root tag, like T-C11's root suites (linux && halvo_root && halvo_restic).
+func fakeCIListing(ctx context.Context, root, pkg string, bc buildContext) (map[string]bool, error) {
+	m, err := fakeListing(ctx, root, pkg, buildContext{})
+	if err == nil && pkg == "./internal/guard" && bc.GOOS == "linux" && bc.Tags == "halvo_root" {
+		m["TestRootProof"] = true
+	}
+	return m, err
+}
+
+// Task: TASK-0474 AC-02
+// Task: TASK-0474 AC-03
+func TestD28ProofListedInCIBuildContext(t *testing.T) {
+	const rootJob = `jobs:
+  go:
+    steps:
+      - run: task test
+  daemon-root:
+    runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
+    steps:
+      - run: go run ./tools/ci/testselect go -tags halvo_root -- ./internal/guard/...
+`
+	const prior = "    steps:\n      - run: go run"
+	const writeEnv = `echo 'LOG=1' >> "$GITHUB_ENV"`
+	for _, tc := range []struct {
+		name, from, to, result, want string
+		globals, tasks               string
+	}{
+		{name: "root-job-context"},
+		{name: "release-passed", result: "ac-results-daemon-root/results.tsv"},
+		{name: "release-unknown-job", result: "ac-results-manual/results.tsv", want: "no passing CI"},
+		{name: "release-other-job", result: "ac-results-go/results.tsv", want: "no passing CI"},
+		{name: "other-tags", from: "-tags halvo_root", to: "-tags halvo_restic", want: "no executable proving test"},
+		{name: "non-linux-runner", from: "${{ fromJSON(vars.HALVO_ROOT_RUNNER || '\"ubuntu-24.04\"') }}", to: "macos-15", want: "no executable proving test"},
+		{name: "non-blocking", from: "    steps:\n      - run: go run", to: "    continue-on-error: true\n    steps:\n      - run: go run", want: "no executable proving test"},
+		{name: "run-filter", from: "-tags halvo_root", to: "-tags halvo_root -run '^TestOther$'", want: "no executable proving test"},
+		{name: "other-package", from: "./internal/guard/...", to: "./internal/other/...", want: "no executable proving test"},
+		{name: "unmodeled-env", from: "    steps:\n      - run: go run", to: "    env:\n      GOEXPERIMENT: jsonv2\n    steps:\n      - run: go run", want: "no executable proving test"},
+		{name: "expression-cgo", from: "    steps:\n      - run: go run", to: "    env:\n      CGO_ENABLED: ${{ vars.CGO }}\n    steps:\n      - run: go run", want: "no executable proving test"},
+		{name: "goflags-tags", from: "    steps:\n      - run: go run", to: "    env:\n      GOFLAGS: -tags=halvo_root\n    steps:\n      - run: go run", want: "no executable proving test"},
+		{name: "goflags-parallelism", from: "    steps:\n      - run: go run", to: "    env:\n      GOFLAGS: -p=2\n    steps:\n      - run: go run"},
+		{name: "prior-github-env", from: "    steps:\n      - run: go run", to: "    steps:\n      - run: echo 'LOG=1' >> \"$GITHUB_ENV\"\n      - run: go run", want: "no executable proving test"},
+		{name: "prior-non-blocking-github-path", from: "    steps:\n      - run: go run", to: "    steps:\n      - run: echo /opt/go/bin >> \"$GITHUB_PATH\"\n        continue-on-error: true\n      - run: go run", want: "no executable proving test"},
+		{name: "later-github-env", from: "-- ./internal/guard/...\n", to: "-- ./internal/guard/...\n      - run: echo 'LOG=1' >> \"$GITHUB_ENV\"\n"},
+		// TASK-0474 review of 90ab984b: env file writes in every Taskfile
+		// command form, and run text in a block scalar.
+		{name: "block-run-proof", from: "      - run: go run ./tools/ci/testselect go -tags halvo_root -- ./internal/guard/...\n", to: "      - run: |\n          go run ./tools/ci/testselect go -tags halvo_root -- ./internal/guard/...\n"},
+		{name: "prior-task-scalar", from: prior, to: "    steps:\n      - run: task configure\n      - run: go run", tasks: "    cmds:\n      - " + writeEnv + "\n", want: "no executable proving test"},
+		{name: "prior-task-mapping-cmd", from: prior, to: "    steps:\n      - run: task configure\n      - run: go run", tasks: "    cmds:\n      - cmd: " + writeEnv + "\n", want: "no executable proving test"},
+		{name: "prior-task-block-run", from: prior, to: "    steps:\n      - run: |\n          task configure\n      - run: go run", tasks: "    cmds:\n      - " + writeEnv + "\n", want: "no executable proving test"},
+		{name: "prior-task-in-script", from: prior, to: "    steps:\n      - run: |\n          echo start\n          task --silent lint configure\n      - run: go run", tasks: "    cmds:\n      - " + writeEnv + "\n", want: "no executable proving test"},
+		{name: "prior-task-defer", from: prior, to: "    steps:\n      - run: task configure\n      - run: go run", tasks: "    cmds:\n      - defer: " + writeEnv + "\n", want: "no executable proving test"},
+		{name: "prior-task-for", from: prior, to: "    steps:\n      - run: task configure\n      - run: go run", tasks: "    cmds:\n      - for: [a]\n        cmd: " + writeEnv + "\n", want: "no executable proving test"},
+		{name: "prior-task-sh-var", from: prior, to: "    steps:\n      - run: task configure\n      - run: go run", tasks: "    vars:\n      X:\n        sh: " + writeEnv + "\n    cmds:\n      - echo {{.X}}\n", want: "no executable proving test"},
+		{name: "prior-task-calls-task", from: prior, to: "    steps:\n      - run: task configure\n      - run: go run", tasks: "    cmds:\n      - task: helper\n  helper:\n    cmds:\n      - " + writeEnv + "\n", want: "no executable proving test"},
+		{name: "prior-task-runs-task", from: prior, to: "    steps:\n      - run: task configure\n      - run: go run", tasks: "    cmds:\n      - task helper\n  helper:\n    cmds:\n      - " + writeEnv + "\n", want: "no executable proving test"},
+		{name: "prior-task-deps", from: prior, to: "    steps:\n      - run: task configure\n      - run: go run", tasks: "    deps: [helper]\n    cmds:\n      - echo ok\n  helper:\n    cmds:\n      - " + writeEnv + "\n", want: "no executable proving test"},
+		{name: "prior-task-global-sh", from: prior, to: "    steps:\n      - run: task configure\n      - run: go run", globals: "vars:\n  X:\n    sh: " + writeEnv + "\n", tasks: "    cmds:\n      - echo ok\n", want: "no executable proving test"},
+		{name: "prior-undefined-task", from: prior, to: "    steps:\n      - run: task demo:seed\n      - run: go run", want: "no executable proving test"},
+		{name: "prior-unreadable-task-call", from: prior, to: "    steps:\n      - run: task --dir other configure\n      - run: go run", tasks: "    cmds:\n      - echo ok\n", want: "no executable proving test"},
+		{name: "prior-task-clean", from: prior, to: "    steps:\n      - run: |\n          # a task here: none\n          task configure LOG=\"1\" -- extra\n      - run: go run", tasks: "    desc: task demo:seed writes no GITHUB_ENV\n    cmds:\n      - cmd: echo ok\n      - task: helper\n  helper:\n    cmds:\n      - task configure\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := fixture(t)
+			put(t, root, "internal/guard/root_linux_test.go", "//go:build linux && halvo_root\n\npackage guard\nimport \"testing\"\nfunc TestRootProof(t *testing.T) {}\n")
+			edit(t, root, "docs/security/walkthrough/g1.md", "TestProof `internal/guard/guard_test.go:3` (job go)", "TestRootProof `internal/guard/root_linux_test.go:5` (job daemon-root)")
+			ci := rootJob
+			if tc.from != "" {
+				if !strings.Contains(ci, tc.from) {
+					t.Fatalf("ci.yml lacks %q", tc.from)
+				}
+				ci = strings.Replace(ci, tc.from, tc.to, 1)
+			}
+			put(t, root, ".github/workflows/ci.yml", ci)
+			if tc.globals != "" || tc.tasks != "" {
+				data, err := read(root, "Taskfile.yml")
+				if err != nil {
+					t.Fatal(err)
+				}
+				taskfile := strings.Replace(string(data), "tasks:\n", tc.globals+"tasks:\n", 1)
+				if tc.tasks != "" {
+					taskfile += "  configure:\n" + tc.tasks
+				}
+				put(t, root, "Taskfile.yml", taskfile)
+			}
+			results, release := "", tc.result != ""
+			if release {
+				commit := gitFixture(t, root)
+				results = t.TempDir()
+				put(t, results, "commit.txt", commit)
+				put(t, results, tc.result, "example.test/fixture/internal/guard\tTestRootProof\tpass\n")
+			}
+			got, err := check(t.Context(), root, results, release, fakeCIListing)
+			if err != nil {
+				t.Fatal(err)
+			}
+			joined := strings.Join(got, "\n")
+			if tc.want == "" && joined != "" || tc.want != "" && !strings.Contains(joined, "T-B01: "+tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, got)
+			}
+		})
+	}
+}
+
+// Task: TASK-0474 AC-03
+func TestD28CIRunVariants(t *testing.T) {
+	m, err := loadProofMapping("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contexts := func(job string, tg target) []buildContext {
+		for _, run := range m.ciRuns(tg) {
+			if run.job == job {
+				return run.variants
+			}
+		}
+		return nil
+	}
+	seccomp := target{"./internal/daemon/backup", "TestSandboxFilterNamespaceAndIOUring"}
+	if got, want := contexts("go", seccomp), []buildContext{
+		{GOOS: "linux", GOARCH: "amd64", CGO: true, Race: true},
+		{GOOS: "linux", GOARCH: "arm64", CGO: true, Race: true},
+	}; !slices.Equal(got, want) {
+		t.Errorf("untagged go job: got %+v, want %+v", got, want)
+	}
+	// sudo resets the environment, so the root job's cgo setting is open.
+	root := target{"./internal/daemon/backup", "TestRootRealResticBackupSandboxAndReceipt"}
+	var want []buildContext
+	for _, arch := range []string{"amd64", "arm64"} {
+		for _, cgo := range []bool{false, true} {
+			want = append(want, buildContext{GOOS: "linux", GOARCH: arch, Tags: "halvo_root,halvo_restic", CGO: cgo})
+		}
+	}
+	if got := contexts("restic-daemon-root", root); !slices.Equal(got, want) {
+		t.Errorf("root job: got %+v, want %+v", got, want)
+	}
+}
+
+// Task: TASK-0474 AC-03
+func TestGoListingCIBuild(t *testing.T) {
+	root := fixture(t)
+	put(t, root, "internal/guard/root_linux_test.go", "//go:build linux && halvo_root\n\npackage guard\nimport \"testing\"\nfunc TestRootProof(t *testing.T) { Testlower() }\n\nfunc Testlower() {}\n")
+	put(t, root, "internal/guard/external_linux_test.go", "//go:build linux && halvo_root\n\npackage guard_test\nimport \"testing\"\nfunc TestRootExternal(t *testing.T) {}\n")
+	rootBuild := buildContext{GOOS: "linux", GOARCH: "amd64", Tags: "halvo_root"}
+	for _, tc := range []struct {
+		bc   buildContext
+		want map[string]bool
+	}{
+		{rootBuild, map[string]bool{"TestProof": true, "FuzzOne": true, "TestRootProof": true, "TestRootExternal": true}},
+		{buildContext{GOOS: "linux", GOARCH: "arm64", CGO: true, Race: true}, map[string]bool{"TestProof": true, "FuzzOne": true}},
+	} {
+		got, err := goListing(t.Context(), root, "./internal/guard", tc.bc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(got, tc.want) {
+			t.Errorf("%+v: got %v, want %v", tc.bc, got, tc.want)
+		}
+	}
+	if _, err := goListing(t.Context(), root, "./internal/guard", buildContext{GOOS: "windows", GOARCH: "amd64", Tags: "halvo_root"}); err == nil {
+		t.Error("listed a non-Linux CI build")
+	}
+	put(t, root, "internal/guard/bad_linux_test.go", "//go:build linux && halvo_root\n\npackage guard\nimport \"testing\"\nfunc TestBadSignature(t *testing.T, n int) {}\n")
+	if got, err := goListing(t.Context(), root, "./internal/guard", rootBuild); err == nil {
+		t.Errorf("listed a test go test refuses to build: %v", got)
+	}
+}
+
+// The fixtures below come from the Codex review of the first TASK-0474
+// change (P1-P3). Each ran against the ELF-symbol listing and failed.
+
+func ciProofFixture(t *testing.T, tests, runner, flags, stepEnv string) string {
+	t.Helper()
+	root := fixture(t)
+	put(t, root, "internal/guard/candidate_linux_test.go", tests)
+	edit(t, root, "docs/security/walkthrough/g1.md", "TestProof `internal/guard/guard_test.go:3` (job go)", "TestCandidate `internal/guard/candidate_linux_test.go:7`")
+	put(t, root, ".github/workflows/ci.yml", fmt.Sprintf("jobs:\n  go:\n    runs-on: %s\n    steps:\n      - run: go run ./tools/ci/testselect go%s\n%s", runner, flags, stepEnv))
+	return root
+}
+
+const ciProofTest = "package guard\n\nimport \"testing\"\n\nfunc TestCandidate(t *testing.T) {}\n"
+
+func ciProofVerdict(t *testing.T, root string, want string) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	code := command([]string{"check", "-root", root}, &stdout, &stderr)
+	t.Logf("attackcheck exit=%d, stdout=%q, stderr=%q", code, &stdout, &stderr)
+	if want == "" && code != 0 || want != "" && (code == 0 || !strings.Contains(stdout.String()+stderr.String(), want)) {
+		t.Errorf("expected %q", want)
+	}
+}
+
+func ciProofGoList(t *testing.T, root string, env, flags []string, wantFile bool) {
+	t.Helper()
+	args := append([]string{"list", "-f", "{{.TestGoFiles}}"}, flags...)
+	args = append(args, "./internal/guard")
+	b, err := envOutput(t.Context(), root, env, "go", args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%v go %v => %s", env, args, b)
+	if strings.Contains(string(b), "candidate_linux_test.go") != wantFile {
+		t.Fatal("wrong fixture inclusion")
+	}
+}
+
+func TestD28CIReviewCIBuildContext(t *testing.T) {
+	for _, tc := range []struct {
+		name, tag, runner, flags, stepEnv string
+		env, goFlags                      []string
+	}{
+		{"race", "linux && !race", "ubuntu-24.04", "", "", []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=1"}, []string{"-race"}},
+		{"architecture", "linux && " + runtime.GOARCH, map[string]string{"arm64": "ubuntu-24.04", "amd64": "ubuntu-24.04-arm"}[runtime.GOARCH], " -tags ci", "", []string{"GOOS=linux", "GOARCH=" + map[string]string{"arm64": "amd64", "amd64": "arm64"}[runtime.GOARCH]}, []string{"-tags=ci"}},
+		{"cgo", "linux && !cgo", "ubuntu-24.04", " -tags ci", "        env:\n          CGO_ENABLED: '1'\n", []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=1"}, []string{"-tags=ci"}},
+		{"runner", "linux && ci", "${{ fromJSON('[\"macos-15\",\"ubuntu-24.04\"]')[0] }}", " -tags ci", "", []string{"GOOS=darwin", "GOARCH=arm64"}, []string{"-tags=ci"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if runtime.GOOS != "darwin" {
+				t.Skip("requires Darwin for the host listing to miss the test")
+			}
+			root := ciProofFixture(t, "//go:build "+tc.tag+"\n\n"+ciProofTest, tc.runner, tc.flags, tc.stepEnv)
+			ciProofGoList(t, root, tc.env, tc.goFlags, false)
+			ciProofVerdict(t, root, "no executable proving test")
+		})
+	}
+}
+
+func TestD28CIReviewELFHelper(t *testing.T) {
+	root := ciProofFixture(t, "//go:build linux && ci && unavailable\n\n"+ciProofTest, "ubuntu-24.04", " -tags ci", "")
+	put(t, root, "internal/guard/helper_linux.go", "package guard\n\n//go:noinline\nfunc TestCandidate(n int) int { return n+1 }\n")
+	put(t, root, "internal/guard/live_linux_test.go", "package guard\n\nimport \"testing\"\n\nfunc TestLive(t *testing.T) { if TestCandidate(1) != 2 { t.Fatal(\"helper\") } }\n")
+	ciProofGoList(t, root, []string{"GOOS=linux"}, []string{"-tags=ci"}, false)
+	names, err := goListing(t.Context(), root, "./internal/guard", buildContext{GOOS: "linux", GOARCH: "amd64", Tags: "ci"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("compiled listing: %v", names)
+	ciProofVerdict(t, root, "no executable proving test")
+}
+
+func TestD28CIReviewTestName(t *testing.T) {
+	root := ciProofFixture(t, "//go:build linux && ci\n\n"+strings.ReplaceAll(ciProofTest, "TestCandidate", "TestFuzzlower"), "ubuntu-24.04", " -tags ci", "")
+	edit(t, root, "docs/security/walkthrough/g1.md", "TestCandidate", "TestFuzzlower")
+	ciProofGoList(t, root, []string{"GOOS=linux"}, []string{"-tags=ci"}, true)
+	ciProofVerdict(t, root, "")
+}
+
+func TestD28CIReviewBuildFailures(t *testing.T) {
+	t.Run("host-package-absent", func(t *testing.T) {
+		root := ciProofFixture(t, "package guard\n", "ubuntu-24.04", " -tags ci", "")
+		put(t, root, "internal/onlylinux/only_linux.go", "package onlylinux\n")
+		put(t, root, "internal/onlylinux/only_linux_test.go", strings.ReplaceAll(ciProofTest, "package guard", "package onlylinux"))
+		edit(t, root, "docs/security/walkthrough/g1.md", "internal/guard/candidate_linux_test.go:7", "internal/onlylinux/only_linux_test.go:5")
+		if _, err := envOutput(t.Context(), root, []string{"GOOS=linux"}, "go", "test", "-c", "-tags=ci", "-o", filepath.Join(t.TempDir(), "test.elf"), "./internal/onlylinux"); err != nil {
+			t.Fatal(err)
+		}
+		ciProofVerdict(t, root, "")
+	})
+	t.Run("stripped-symbols", func(t *testing.T) {
+		root := ciProofFixture(t, "//go:build linux && ci\n\n"+ciProofTest, "ubuntu-24.04", " -tags ci", "")
+		t.Setenv("GOFLAGS", "-ldflags=-s")
+		dir := t.TempDir()
+		t.Setenv("TMPDIR", dir)
+		ciProofVerdict(t, root, "")
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), "attackcheck-list-") {
+				t.Errorf("temporary directory leaked: %s", entry.Name())
+			}
+		}
+		t.Log("no attackcheck-list-* directory remains on error")
+	})
+}
+
+func TestD28CIReviewControls(t *testing.T) {
+	for _, tc := range []struct{ name, flags, extra, want string }{
+		{"other-tags", " -tags different", "", "no executable proving test"},
+		{"filtered", " -tags ci -run '^TestOther$'", "", "no executable proving test"},
+		{"non-blocking-step", " -tags ci", "        continue-on-error: true\n", "no executable proving test"},
+		{"non-blocking-job", " -tags ci", "", "no executable proving test"},
+		{"quarantine", " -tags ci", "", "no executable proving test"},
+		{"canonical-linux-fallback", " -tags ci", "", ""},
+		{"canonical-root-fallback", " -tags ci", "", ""},
+		{"external-test", " -tags ci", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runner := "ubuntu-24.04"
+			tests := ciProofTest
+			switch tc.name {
+			case "canonical-linux-fallback":
+				runner = "${{ fromJSON(vars.HALVO_LINUX_RUNNER || '\"ubuntu-24.04\"') }}"
+			case "canonical-root-fallback":
+				runner = "${{ fromJSON(vars.HALVO_ROOT_RUNNER || '\"ubuntu-24.04\"') }}"
+			case "external-test":
+				tests = strings.ReplaceAll(ciProofTest, "package guard", "package guard_test")
+			}
+			root := ciProofFixture(t, "//go:build linux && ci\n\n"+tests, runner, tc.flags, tc.extra)
+			if tc.name == "non-blocking-job" {
+				edit(t, root, ".github/workflows/ci.yml", "    runs-on:", "    continue-on-error: true\n    runs-on:")
+			}
+			if tc.name == "quarantine" {
+				put(t, root, "tools/ci/quarantine.json", "[{\"kind\":\"go\",\"file\":\"internal/guard/candidate_linux_test.go\",\"test\":\"TestCandidate\"}]")
+			}
+			ciProofVerdict(t, root, tc.want)
+		})
+	}
+}
+
+func TestD28CIReviewWithoutCIResult(t *testing.T) {
+	root := ciProofFixture(t, "//go:build linux && ci\n\n"+ciProofTest, "ubuntu-24.04", " -tags ci", "")
+	got, err := check(context.Background(), root, "", true, goListing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("release findings: %v", got)
+	if !strings.Contains(strings.Join(got, "\n"), "no passing CI proving test") {
+		t.Fatalf("release check accepted missing results: %v", got)
+	}
+}
+
+func TestD28CIReviewELFSymbolKinds(t *testing.T) {
+	source := `//go:build linux && ci
+
+package guard
+
+import (
+    "fmt"
+    "os"
+    "testing"
+)
+
+func TestMain(m *testing.M) { os.Exit(m.Run()) }
+
+type example struct{}
+//go:noinline
+func (example) TestMethod() {}
+
+func TestLive(t *testing.T) {
+    t.Run("closure", func(t *testing.T) { example{}.TestMethod() })
+    if TestGeneric(1) != 1 { t.Fatal("generic") }
+}
+
+func BenchmarkSample(b *testing.B) {}
+func Example() {
+    fmt.Println("ok")
+    // Output: ok
+}
+`
+	root := ciProofFixture(t, source, "ubuntu-24.04", " -tags ci", "")
+	put(t, root, "internal/guard/generic_linux.go", "package guard\n\n//go:noinline\nfunc TestGeneric[T any](v T) T { return v }\n")
+	edit(t, root, "docs/security/walkthrough/g1.md", "TestCandidate `internal/guard/candidate_linux_test.go:7`", "TestMain `internal/guard/candidate_linux_test.go:11`")
+	got, err := goListing(t.Context(), root, "./internal/guard", buildContext{GOOS: "linux", GOARCH: "amd64", Tags: "ci"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("compiled listing: %v", got)
+	for _, name := range []string{"TestLive.func1", "TestMethod", "TestGeneric", "Example", "BenchmarkSample"} {
+		if got[name] {
+			t.Errorf("wrongly counted %s", name)
+		}
+	}
+	if !got["TestLive"] {
+		t.Errorf("missing ordinary test in %v", got)
+	}
+	ciProofVerdict(t, root, "no executable proving test")
+}
+
+func TestD28CIReviewResultVariant(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("fixture comparison on Darwin")
+	}
+	root := ciProofFixture(t, "//go:build linux && ci\n\n"+ciProofTest, "ubuntu-24.04", " -tags ci", "")
+	put(t, root, "internal/guard/portable_darwin_test.go", "//go:build portable\n\n"+ciProofTest)
+	edit(t, root, ".github/workflows/ci.yml", "jobs:\n", "jobs:\n  mac:\n    runs-on: macos-15\n    steps:\n      - run: go run ./tools/ci/testselect go -tags portable\n")
+	sha := gitFixture(t, root)
+	results, err := output(t.Context(), root, "go", "test", "-json", "-tags=portable", "-run", "^TestCandidate$", "./internal/guard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("macOS test log: %s", results)
+	dir := t.TempDir()
+	put(t, dir, "commit.txt", sha)
+	put(t, dir, "ac-results-mac/results.jsonl", string(results))
+	got, err := check(t.Context(), root, dir, true, goListing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("release findings: %v", got)
+	if !strings.Contains(strings.Join(got, "\n"), "no passing CI proving test") {
+		t.Fatalf("release check credited a distinct build of the named test: %v", got)
+	}
+}
+
+func TestD28CIReviewActualTC11Registration(t *testing.T) {
+	for _, tc := range []struct {
+		tags  string
+		names []string
+	}{
+		{"", []string{"TestSandboxFilterNamespaceAndIOUring"}},
+		{"halvo_root,halvo_restic", []string{"TestRootSandboxFDProcfsMountsAndHandshake", "TestRootRealResticBackupSandboxAndReceipt", "TestRootUnreadableContainerFileProducesIncompleteReceipt", "TestRootSandboxDiesWithCreatingDaemon"}},
+	} {
+		got, err := goListing(t.Context(), "../..", "./internal/daemon/backup", buildContext{GOOS: "linux", GOARCH: "amd64", Tags: tc.tags, CGO: tc.tags == "", Race: tc.tags == ""})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range tc.names {
+			if !got[name] {
+				t.Errorf("missing from Linux listing for tags %q: %s", tc.tags, name)
+			}
+		}
+		t.Logf("tags %q: %v listed", tc.tags, tc.names)
+	}
+}
+
+// The fixtures below come from the Codex re-review of 9762cc27 (TASK-0474).
+// Host fast path (TestRereviewD28HostNonRace, TestRereviewD28HostGOFLAGS) and
+// matrix guard (TestRereviewD28MatrixGuard) findings predate the task and are
+// follow-ups; their fixtures are not included here.
+
+func TestD28CIRereviewDistinctLinuxDeclaration(t *testing.T) {
+	root := ciProofFixture(t, "//go:build linux && ci\n\n"+ciProofTest, "ubuntu-24.04", " -tags ci -run '^TestOther$'", "")
+	put(t, root, "internal/guard/portable_test.go", "//go:build portable\n\n"+ciProofTest)
+	edit(t, root, ".github/workflows/ci.yml", "jobs:\n", "jobs:\n  alternate:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: go run ./tools/ci/testselect go -tags portable\n")
+	ciProofGoList(t, root, []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=1"}, []string{"-tags=ci"}, true)
+	ciProofGoList(t, root, []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=1"}, []string{"-tags=portable"}, false)
+	sha := gitFixture(t, root)
+	results, err := output(t.Context(), root, "go", "test", "-json", "-tags=portable", "-run", "^TestCandidate$", "./internal/guard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	put(t, dir, "commit.txt", sha)
+	put(t, dir, "ac-results-alternate/results.jsonl", string(results))
+	got, err := check(t.Context(), root, dir, true, goListing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("release findings: %v", got)
+	if !strings.Contains(strings.Join(got, "\n"), "T-B01:") {
+		t.Fatal("credited the alternate declaration although the only job building the cited test filters it out")
+	}
+}
+
+func TestD28CIRereviewCgoCompile(t *testing.T) {
+	root := ciProofFixture(t, "//go:build linux && ci && cgo\n\n"+strings.ReplaceAll(ciProofTest, "(t *testing.T) {}", "(t *testing.T) { undefinedProofHelper() }"), "ubuntu-24.04", " -tags ci", "        env:\n          CGO_ENABLED: '1'\n")
+	env := []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=1"}
+	ciProofGoList(t, root, env, []string{"-tags=ci"}, true)
+	if _, err := envOutput(t.Context(), root, env, "go", "test", "-c", "-o", os.DevNull, "-tags=ci", "./internal/guard"); err == nil || !strings.Contains(err.Error(), "undefined: undefinedProofHelper") {
+		t.Fatalf("expected the CI build to fail on the selected source: %v", err)
+	} else {
+		t.Log(err)
+	}
+	// The static check selects files and does not compile them (README); the
+	// crediting job's release-mode pass is what proves the test executable.
+	ciProofVerdict(t, root, "")
+	got, err := check(t.Context(), root, "", true, goListing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(got, "\n"), "T-B01: no passing CI proving test") {
+		t.Fatalf("release mode accepted an uncompiled proof without a CI pass: %v", got)
+	}
+}
+
+func TestD28CIRereviewCgoSettingsAndSudo(t *testing.T) {
+	for _, tc := range []struct {
+		name, prefix, env, want string
+	}{
+		{"unset", "", "", "no executable proving test"},
+		{"cgo-off", "", "        env:\n          CGO_ENABLED: '0'\n", "no executable proving test"},
+		{"cgo-on", "", "        env:\n          CGO_ENABLED: '1'\n", ""},
+		{"sudo-drops-cgo", "sudo --preserve-env=PATH env \"PATH=$PATH\" ", "        env:\n          CGO_ENABLED: '1'\n", "no executable proving test"},
+		{"sudo-preserves-cgo", "sudo --preserve-env=PATH,CGO_ENABLED env \"PATH=$PATH\" ", "        env:\n          CGO_ENABLED: '1'\n", ""},
+		{"sudo-sets-cgo", "sudo --preserve-env=PATH env \"PATH=$PATH\" \"CGO_ENABLED=1\" ", "", ""},
+		{"reject-step-goflags", "", "        env:\n          CGO_ENABLED: '1'\n          GOFLAGS: '-tags=unknown'\n", "no executable proving test"},
+		{"reject-preserved-goflags", "sudo --preserve-env=PATH,GOFLAGS env \"PATH=$PATH\" \"CGO_ENABLED=1\" ", "        env:\n          GOFLAGS: '-tags=unknown'\n", "no executable proving test"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := ciProofFixture(t, "//go:build linux && ci && cgo\n\n"+ciProofTest, "ubuntu-24.04", " -tags ci", tc.env)
+			if tc.prefix != "" {
+				edit(t, root, ".github/workflows/ci.yml", "run: go run", "run: "+tc.prefix+"go run")
+			}
+			var stdout, stderr bytes.Buffer
+			code := command([]string{"check", "-root", root}, &stdout, &stderr)
+			rejectedProof := strings.Contains(stdout.String(), "T-B01: no executable proving test")
+			t.Logf("exit=%d rejectedProof=%t", code, rejectedProof)
+			if (tc.want != "") != rejectedProof || code == 2 {
+				t.Errorf("wrong proof verdict: %s %s", &stdout, &stderr)
+			}
+		})
+	}
+}
+
+func TestD28CIRereviewReusableOnly(t *testing.T) {
+	root := ciProofFixture(t, "//go:build linux && ci\n\n"+ciProofTest, "ubuntu-24.04", " -tags ci", "")
+	ciPath := ".github/workflows/ci.yml"
+	previous, err := read(root, ciPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, root, ciPath, "jobs:\n  reusable:\n    uses: ./.github/workflows/linux.yml\n")
+	put(t, root, ".github/workflows/linux.yml", "on: workflow_call\n"+string(previous))
+	mapping, err := loadProofMapping(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate := target{"./internal/guard", "TestCandidate"}
+	if mapping.mapped(candidate) || len(mapping.ciRuns(candidate)) != 0 {
+		t.Fatal("credited unsupported reusable workflow")
+	}
+}
+
+func TestD28CIRereviewOnlyCgoPackage(t *testing.T) {
+	root := ciProofFixture(t, "package guard\n", "ubuntu-24.04", " -tags ci", "        env:\n          CGO_ENABLED: '1'\n")
+	header := "//go:build linux && cgo\n\n"
+	put(t, root, "internal/onlycgo/only_linux.go", header+"package onlycgo\n")
+	put(t, root, "internal/onlycgo/only_linux_test.go", header+strings.ReplaceAll(ciProofTest, "package guard", "package onlycgo"))
+	edit(t, root, "docs/security/walkthrough/g1.md", "internal/guard/candidate_linux_test.go:7", "internal/onlycgo/only_linux_test.go:7")
+	if _, err := envOutput(t.Context(), root, []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=1"}, "go", "test", "-c", "-o", os.DevNull, "-tags=ci", "./internal/onlycgo"); err != nil {
+		t.Fatalf("valid cgo-enabled build: %v", err)
+	}
+	ciProofVerdict(t, root, "")
+}
+
+func TestD28CIRereviewPriorStepGOFLAGS(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("requires Darwin for the host to miss the proof")
+	}
+	root := ciProofFixture(t, "//go:build linux && !review_excluded\n\n"+ciProofTest, "ubuntu-24.04", "", "")
+	edit(t, root, ".github/workflows/ci.yml", "    steps:\n", "    steps:\n      - run: echo 'GOFLAGS=-tags=review_excluded' >> \"$GITHUB_ENV\"\n")
+	ciProofGoList(t, root, []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=1", "GOFLAGS=-tags=review_excluded"}, []string{"-race"}, false)
+	ciProofVerdict(t, root, "no executable proving test")
+}
+
+// The fixtures below come from the TASK-0474 review of 90ab984b.
+
+func TestD28CIReview90TaskfileEnvironment(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("requires Darwin for the host to miss the proof")
+	}
+	for _, tc := range []struct {
+		name, taskCmd, stepRun string
+	}{
+		{"scalar-control", "      - echo 'GOFLAGS=-tags=review_excluded' >> \"$GITHUB_ENV\"\n", "      - run: task configure\n"},
+		{"mapping-command", "      - cmd: echo 'GOFLAGS=-tags=review_excluded' >> \"$GITHUB_ENV\"\n", "      - run: task configure\n"},
+		{"block-run", "      - echo 'GOFLAGS=-tags=review_excluded' >> \"$GITHUB_ENV\"\n", "      - run: |\n          task configure\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := ciProofFixture(t, "//go:build linux && !review_excluded\n\n"+ciProofTest, "ubuntu-24.04", "", "")
+			data, err := read(root, "Taskfile.yml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			put(t, root, "Taskfile.yml", string(data)+"  configure:\n    cmds:\n"+tc.taskCmd)
+			edit(t, root, ".github/workflows/ci.yml", "    steps:\n", "    steps:\n"+tc.stepRun)
+			ciProofGoList(t, root, []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=1", "GOFLAGS=-tags=review_excluded"}, []string{"-race"}, false)
+			ciProofVerdict(t, root, "no executable proving test")
+		})
+	}
+}
+
+func TestD28CIReview90RegistrationFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, internal, external, diagnostic string
+	}{
+		{"benchmark", "func BenchmarkBad(t *testing.T) {}\n", "", "wrong signature for BenchmarkBad"},
+		{"generic-testmain", "func TestMain[T any](m *testing.M) {}\n", "", "test functions cannot have type parameters"},
+		{"duplicate-testmain", "func TestMain(m *testing.M) {}\n", "func TestMain(m *testing.M) {}\n", "multiple definitions of TestMain"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := ciProofFixture(t, "//go:build linux && ci\n\n"+ciProofTest, "ubuntu-24.04", " -tags ci", "        env:\n          CGO_ENABLED: '0'\n")
+			put(t, root, "internal/guard/extra_linux_test.go", "package guard\n\nimport \"testing\"\n\n"+tc.internal)
+			if tc.external != "" {
+				put(t, root, "internal/guard/external_linux_test.go", "package guard_test\n\nimport \"testing\"\n\n"+tc.external)
+			}
+			_, err := goListing(t.Context(), root, "./internal/guard", buildContext{GOOS: "linux", GOARCH: "amd64", Tags: "ci"})
+			if err == nil || !strings.Contains(err.Error(), tc.diagnostic) {
+				t.Fatalf("expected cmd/go registration error %q, got %v", tc.diagnostic, err)
+			}
+			// On a Linux host the fixture's S-rule rows list the same package
+			// in the host build first, and that listing error ends the check.
+			want := "no executable proving test"
+			if runtime.GOOS == "linux" {
+				want = tc.diagnostic
+			}
+			ciProofVerdict(t, root, want)
 		})
 	}
 }

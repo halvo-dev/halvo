@@ -60,7 +60,7 @@ tasks:
 	return root
 }
 
-func fakeListing(_ context.Context, _, pkg string) (map[string]bool, error) {
+func fakeListing(_ context.Context, _, pkg string, _ buildContext) (map[string]bool, error) {
 	if pkg == "./internal/guard" {
 		return map[string]bool{"TestProof": true, "FuzzOne": true}, nil
 	}
@@ -162,7 +162,7 @@ func TestActualGoListingRejectsUnbuiltTarget(t *testing.T) {
 	if err != nil || len(declared["FuzzUnbuilt"]) != 1 {
 		t.Fatal("platform alternative hid later declaration", declared, err)
 	}
-	listed, err := goListing(context.Background(), root, "./internal/guard")
+	listed, err := goListing(context.Background(), root, "./internal/guard", buildContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestD28CIResults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got[target{"./internal/guard", "TestProof"}] {
+		if len(got[target{"./internal/guard", "TestProof"}]) > 0 {
 			t.Fatalf("%s did not override pass", status)
 		}
 	}

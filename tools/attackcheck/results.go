@@ -15,8 +15,17 @@ import (
 // CI artifacts are obtained by the release coordinator for the candidate
 // SHA. D24 evidence directories are never read here. A failure/skip in any
 // provided run wins over a pass; package failure also invalidates its tests.
-func ciResults(ctx context.Context, root, dir string) (map[target]bool, error) {
-	passed := map[target]bool{}
+// The result maps each target to the blocking jobs whose run passed it, so a
+// proof bound to one job's build is not credited by another job's
+// declaration of the same name.
+func ciResults(ctx context.Context, root, dir string) (map[target]map[string]bool, error) {
+	passed := map[target]map[string]bool{}
+	pass := func(t target, job string) {
+		if passed[t] == nil {
+			passed[t] = map[string]bool{}
+		}
+		passed[t][job] = true
+	}
 	mapping, err := loadProofMapping(root)
 	if err != nil {
 		return nil, err
@@ -90,7 +99,7 @@ func ciResults(ctx context.Context, root, dir string) (map[target]bool, error) {
 				t := target{pkg + ":" + strconv.Itoa(line), name}
 				if status == "pass" {
 					if mapping.allows(job, t) {
-						passed[t] = true
+						pass(t, job)
 					}
 				} else {
 					blocked[t] = true
@@ -113,7 +122,7 @@ func ciResults(ctx context.Context, root, dir string) (map[target]bool, error) {
 			t := target{pkg, name}
 			if status == "pass" {
 				if mapping.allows(job, t) {
-					passed[t] = true
+					pass(t, job)
 				}
 			} else {
 				blocked[t] = true
