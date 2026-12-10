@@ -54,10 +54,16 @@ import type { CommandProblem, ConnectionState } from "@/lib/ws";
 
 const MAX_HISTORY = 100;
 
-/** The live console connection of the open server page (one socket per page). */
-export function useServerConsole(serverId: string) {
+/**
+ * The live console connection of the open server page (one socket per page).
+ * `onStatus` sees every status frame (TASK-0473, see useConsole).
+ */
+export function useServerConsole(
+  serverId: string,
+  options: { onStatus?: (state: ServerStatusState) => void } = {},
+) {
   const graphPeriodMinutes = useGraphPeriodMinutes();
-  return useConsole(serverId, { graphPeriodMinutes });
+  return useConsole(serverId, { ...options, graphPeriodMinutes });
 }
 
 export type LiveConsole = ReturnType<typeof useConsole>;

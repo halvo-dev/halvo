@@ -14,6 +14,7 @@ import { LastExitSummary, ServerDiagnostics } from "@/features/resources/server-
 import { PowerControls, StartServerAction } from "@/features/servers/power-controls";
 import { CrashFacts } from "@/features/servers/runtime-notices";
 import { ServerFrame } from "@/features/servers/server-frame";
+import { useStatusRefreshBurst } from "@/features/servers/server-queries";
 import { ServerStateBadge } from "@/features/servers/server-state-badge";
 import { formatAddress } from "@/features/servers/server-ui";
 import type { Server } from "@/lib/api";
@@ -48,9 +49,15 @@ function ServerOverview({ server }: { server: Server }) {
   return <OverviewLayout server={server} live={undefined} />;
 }
 
-/** The page owns the console connection, so the console and the meters share its frames. */
+/**
+ * The page owns the console connection, so the console and the meters share
+ * its frames. TASK-0473: every state change the console sees starts a burst
+ * of rereads of the server, so the state, the last exit, the crash facts and
+ * the crash card do not wait for the next refresh.
+ */
 function LiveOverview({ server }: { server: Server }) {
-  const live = useServerConsole(server.id);
+  const onStatus = useStatusRefreshBurst(server.id);
+  const live = useServerConsole(server.id, { onStatus });
   return <OverviewLayout server={server} live={live} />;
 }
 

@@ -1,10 +1,12 @@
+import type { ServerStatusState } from "@halvo/ws-types";
 import {
   infiniteQueryOptions,
   type QueryClient,
   queryOptions,
   type UseInfiniteQueryResult,
+  useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { api, problemCodeFromType, type Server, unwrap } from "@/lib/api";
 import { DEFAULT_STALE_TIME_MS } from "@/lib/query-client";
 
@@ -107,6 +109,54 @@ export function serverQueryOptions(serverId: string) {
     staleTime: DEFAULT_STALE_TIME_MS,
     retry: false,
   });
+}
+
+/**
+ * TASK-0473: when the page rereads the server after a state change the
+ * console saw (ms after the frame); then the normal pace (serverPollInterval)
+ * applies again. The daemon sends the frame as it journals the event, the
+ * panel stores the state and the last exit when that event arrives and the
+ * crash report (ServerRuntimeReport) after it, so a read right after the frame
+ * can come too early. A fixed burst needs no clocks and no comparison of the
+ * server's facts.
+ */
+export const STATUS_REFRESH_BURST_MS: readonly number[] = [1_500, 3_000, 6_000, 12_000, 24_000];
+
+/**
+ * TASK-0473: the `onStatus` handler for the console of server `serverId`.
+ * Every status frame that changes the console's state starts the burst of
+ * rereads of this server only (the first frame counts when it differs from
+ * the cached server); a new change restarts it, so a crash loop keeps one
+ * chain of timers. A change of server and unmounting clear it.
+ */
+export function useStatusRefreshBurst(serverId: string): (state: ServerStatusState) => void {
+  const queryClient = useQueryClient();
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const last = useRef<ServerStatusState | undefined>(undefined);
+  useEffect(() => {
+    // Bound to this server: its timers and last state end with it.
+    void serverId;
+    return () => {
+      for (const timer of timers.current) clearTimeout(timer);
+      timers.current = [];
+      last.current = undefined;
+    };
+  }, [serverId]);
+  return useCallback(
+    (state: ServerStatusState) => {
+      const key = serverKeys.detail(serverId);
+      const previous = last.current ?? queryClient.getQueryData<Server>(key)?.runtime_state;
+      last.current = state;
+      if (previous === state) return;
+      for (const timer of timers.current) clearTimeout(timer);
+      timers.current = STATUS_REFRESH_BURST_MS.map((delay) =>
+        setTimeout(() => {
+          void queryClient.refetchQueries({ queryKey: key, exact: true, type: "active" });
+        }, delay),
+      );
+    },
+    [serverId, queryClient],
+  );
 }
 
 /**
