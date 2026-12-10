@@ -2,11 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -15,11 +18,54 @@ import (
 type goProofRun struct {
 	packages []string
 	run      *regexp.Regexp
+	tags     string
+	// The CI build of this run: the runner's architectures (none when the
+	// runner is not a known Linux runner) and the environment layers the
+	// go command sees, outermost first.
+	arches []string
+	env    []envLayer
+	// A root run (rootSelector) resets the environment to the preserved
+	// variables and then applies its env assignments.
+	sudo     bool
+	preserve map[string]bool
+	assigned envLayer
+}
+
+func (r goProofRun) selectorEnv(outer []envLayer) []envLayer {
+	if !r.sudo {
+		return outer
+	}
+	var result []envLayer
+	for _, layer := range outer {
+		kept := envLayer{}
+		for k, v := range layer {
+			if k == "*" || r.preserve[k] {
+				kept[k] = v
+			}
+		}
+		result = append(result, kept)
+	}
+	return append(result, r.assigned)
 }
 
 type proofJob struct {
 	goRuns     []goProofRun
 	playwright bool
+}
+
+// envLayer maps a variable to its value; unknownEnv marks a value that is
+// an expression or not a plain string, and the key "*" a whole layer that
+// cannot be read statically.
+type envLayer map[string]string
+
+const unknownEnv = "\x00unknown"
+
+// ciRun is one blocking CI run that executes a target, with every build
+// context it may use. A test proves D28 through it only when each of them
+// builds and registers the test.
+type ciRun struct {
+	job      string
+	variants []buildContext
 }
 
 type proofMapping struct {
@@ -36,19 +82,357 @@ func (m proofMapping) allows(job string, t target) bool {
 		return false
 	}
 	for _, r := range j.goRuns {
-		if r.run != nil && !r.run.MatchString(t.Name) {
-			continue
-		}
-		for _, pattern := range r.packages {
-			if pattern == "./..." || pattern == t.Package {
-				return true
-			}
-			if base, recursive := strings.CutSuffix(pattern, "/..."); recursive && (t.Package == base || strings.HasPrefix(t.Package, base+"/")) {
-				return true
-			}
+		if r.covers(t) {
+			return true
 		}
 	}
 	return false
+}
+
+func (r goProofRun) covers(t target) bool {
+	if r.run != nil && !r.run.MatchString(t.Name) {
+		return false
+	}
+	for _, pattern := range r.packages {
+		if pattern == "./..." || pattern == t.Package {
+			return true
+		}
+		if base, recursive := strings.CutSuffix(pattern, "/..."); recursive && (t.Package == base || strings.HasPrefix(t.Package, base+"/")) {
+			return true
+		}
+	}
+	return false
+}
+
+// ciRuns returns the blocking runs that execute t with their build
+// contexts. A test that builds only in CI (T-C11's root suites: linux,
+// halvo_root, halvo_restic) is invisible to a host listing on macOS or
+// without tags, yet CI runs it. Only a run that executes t lends its
+// context; another job's tags never do. A run whose build cannot be derived
+// statically lends none (fail closed).
+func (m proofMapping) ciRuns(t target) []ciRun {
+	if strings.HasPrefix(t.Package, "test/e2e/specs/") || m.quarantined[t] {
+		return nil
+	}
+	var result []ciRun
+	for name, j := range m.jobs {
+		for _, r := range j.goRuns {
+			if !r.covers(t) {
+				continue
+			}
+			if variants, ok := r.variants(); ok {
+				result = append(result, ciRun{name, variants})
+			}
+		}
+	}
+	sort.Slice(result, func(i, k int) bool { return result[i].job < result[k].job })
+	return result
+}
+
+// buildVariables change which files a Go build selects. ci.yml sets none
+// of them; a run that does is not modeled and lends no context.
+var buildVariables = []string{"GOOS", "GOARCH", "GOEXPERIMENT", "GOAMD64", "GOARM", "GOARM64", "GO386", "GOENV", "GOWORK"}
+
+var parallelismOnly = regexp.MustCompile(`^(?:\s*-p=[0-9]+)*\s*$`)
+
+// variants derives every build context the run may use: GOOS linux, each
+// architecture its runner may have, cgo as set or else both settings, and
+// -race exactly when the selector runs without tags (tools/ci/testselect
+// testFlags; Go requires cgo for it on Linux).
+func (r goProofRun) variants() ([]buildContext, bool) {
+	if len(r.arches) == 0 {
+		return nil, false
+	}
+	values := func(key string) ([]string, bool) {
+		var result []string
+		for _, layer := range r.env {
+			if _, ok := layer["*"]; ok {
+				return nil, false
+			}
+			if v, ok := layer[key]; ok {
+				if v == unknownEnv {
+					return nil, false
+				}
+				result = append(result, v)
+			}
+		}
+		return result, true
+	}
+	for _, key := range buildVariables {
+		if v, ok := values(key); !ok || len(v) > 0 {
+			return nil, false
+		}
+	}
+	flags, ok := values("GOFLAGS")
+	if !ok {
+		return nil, false
+	}
+	for _, f := range flags {
+		if !parallelismOnly.MatchString(f) {
+			return nil, false
+		}
+	}
+	cgo, ok := values("CGO_ENABLED")
+	if !ok {
+		return nil, false
+	}
+	settings := []bool{false, true}
+	for i, v := range cgo {
+		if v != "0" && v != "1" || i > 0 && v != cgo[0] {
+			return nil, false
+		}
+		settings = []bool{v == "1"}
+	}
+	race := r.tags == ""
+	if race {
+		if len(settings) == 1 && !settings[0] {
+			return nil, false
+		}
+		settings = []bool{true}
+	}
+	var result []buildContext
+	for _, arch := range r.arches {
+		for _, cgo := range settings {
+			result = append(result, buildContext{GOOS: "linux", GOARCH: arch, Tags: r.tags, CGO: cgo, Race: race})
+		}
+	}
+	return result, true
+}
+
+// linuxRunners resolves runs-on exactly; any other value, including an
+// expression that merely contains one of these labels, is not a known Linux
+// runner. The repository variables point at the maintainers' self-hosted
+// Linux runners and are unset in a fork (CONTRIBUTING.md); their
+// architecture is not recorded in the repository, so both count.
+var linuxRunners = map[string][]string{
+	"ubuntu-24.04":     {"amd64"},
+	"ubuntu-22.04":     {"amd64"},
+	"ubuntu-latest":    {"amd64"},
+	"ubuntu-24.04-arm": {"arm64"},
+	"ubuntu-22.04-arm": {"arm64"},
+	`${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}`: {"amd64", "arm64"},
+	`${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}`:  {"amd64", "arm64"},
+}
+
+func runnerArches(n yaml.Node) []string {
+	if n.Kind != yaml.ScalarNode {
+		return nil
+	}
+	return linuxRunners[strings.Join(strings.Fields(n.Value), " ")]
+}
+
+func writesEnvFile(script string) bool {
+	return strings.Contains(script, "GITHUB_ENV") || strings.Contains(script, "GITHUB_PATH")
+}
+
+var (
+	shellSeparator = regexp.MustCompile("[;&|()`]")
+	taskName       = regexp.MustCompile(`^[a-z][a-z0-9:-]*$`)
+	taskVariable   = regexp.MustCompile(`^[A-Z_]+=`)
+)
+
+// taskCalls returns the tasks a shell script runs with the task CLI: every
+// name after a "task" word up to the next shell separator or "--". ok is
+// false when such a call has an argument it cannot read (a flag other than
+// --silent, a variable, a template), so the caller fails closed. Comment
+// lines run nothing.
+func taskCalls(script string) (names []string, ok bool) {
+	for line := range strings.SplitSeq(script, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		for _, segment := range shellSeparator.Split(line, -1) {
+			fields := strings.Fields(segment)
+			for i, f := range fields {
+				if f != "task" && !strings.HasSuffix(f, "/task") {
+					continue
+				}
+			args:
+				for _, a := range fields[i+1:] {
+					a = strings.Trim(a, `"'`)
+					switch {
+					case a == "--":
+						break args
+					case a == "-s" || a == "--silent":
+					case taskName.MatchString(a):
+						names = append(names, a)
+					case taskVariable.MatchString(a):
+					default:
+						return nil, false
+					}
+				}
+				break
+			}
+		}
+	}
+	return names, true
+}
+
+// taskfileTasks holds every task of the Taskfile as written, to find env
+// file writes in any command form: a scalar, a cmd: or defer: mapping, a
+// for: loop, a task: call, deps, or sh: variables.
+type taskfileTasks map[string]yaml.Node
+
+// writesEnvFile reports whether running the task can write GITHUB_ENV or
+// GITHUB_PATH, following the tasks it calls. A task this Taskfile does not
+// define (an include, a template) cannot be read, so it counts as a write.
+func (ts taskfileTasks) writesEnvFile(name string, seen map[string]bool) bool {
+	if seen[name] {
+		return false
+	}
+	seen[name] = true
+	n, ok := ts[name]
+	if !ok {
+		return true
+	}
+	return ts.nodeWritesEnvFile(&n, seen)
+}
+
+// loadTaskfileTasks reads the tasks of Taskfile.yml and of the Taskfiles it
+// includes (flattened or under their namespace). globalWrites reports
+// whether a top-level env or sh: variable of any of them, which runs with
+// every task, can write an env file. An include that itself includes
+// Taskfiles is not followed, so its tasks stay undefined (fail closed).
+func loadTaskfileTasks(root string, b []byte) (tasks taskfileTasks, globalWrites bool, err error) {
+	type rawTaskfile struct {
+		Env      yaml.Node            `yaml:"env"`
+		Vars     yaml.Node            `yaml:"vars"`
+		Includes map[string]yaml.Node `yaml:"includes"`
+		Tasks    taskfileTasks        `yaml:"tasks"`
+	}
+	var top rawTaskfile
+	if err := yaml.Load(b, &top); err != nil {
+		return nil, false, err
+	}
+	tasks = taskfileTasks{}
+	files := []rawTaskfile{top}
+	for ns, n := range top.Includes {
+		var include struct {
+			Taskfile string `yaml:"taskfile"`
+			Flatten  bool   `yaml:"flatten"`
+			Optional bool   `yaml:"optional"`
+		}
+		switch n.Kind {
+		case yaml.ScalarNode:
+			include.Taskfile = n.Value
+		case yaml.MappingNode:
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				k, v := n.Content[i].Value, n.Content[i+1].Value
+				switch k {
+				case "taskfile":
+					include.Taskfile = v
+				case "flatten":
+					include.Flatten = v == "true"
+				case "optional":
+					include.Optional = v == "true"
+				}
+			}
+		}
+		b, err := read(root, path.Clean(include.Taskfile))
+		if errors.Is(err, fs.ErrNotExist) && include.Optional {
+			continue
+		}
+		if err != nil {
+			return nil, false, fmt.Errorf("include %s of Taskfile.yml: %w", ns, err)
+		}
+		var f rawTaskfile
+		if err := yaml.Load(b, &f); err != nil {
+			return nil, false, fmt.Errorf("include %s of Taskfile.yml: %w", ns, err)
+		}
+		if len(f.Includes) > 0 {
+			continue
+		}
+		prefix := ns + ":"
+		if include.Flatten {
+			prefix = ""
+		}
+		for name, task := range f.Tasks {
+			tasks[prefix+name] = task
+		}
+		files = append(files, f)
+	}
+	for name, task := range top.Tasks {
+		tasks[name] = task
+	}
+	for _, f := range files {
+		globalWrites = globalWrites || tasks.nodeWritesEnvFile(&f.Env, map[string]bool{}) || tasks.nodeWritesEnvFile(&f.Vars, map[string]bool{})
+	}
+	return tasks, globalWrites, nil
+}
+
+func (ts taskfileTasks) nodeWritesEnvFile(n *yaml.Node, seen map[string]bool) bool {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		if writesEnvFile(n.Value) {
+			return true
+		}
+		calls, ok := taskCalls(n.Value)
+		if !ok {
+			return true
+		}
+		for _, c := range calls {
+			if ts.writesEnvFile(c, seen) {
+				return true
+			}
+		}
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k, v := n.Content[i], n.Content[i+1]
+			switch k.Value {
+			case "desc", "summary", "label", "prompt":
+				continue
+			case "task":
+				if v.Kind != yaml.ScalarNode || ts.writesEnvFile(v.Value, seen) {
+					return true
+				}
+				continue
+			case "deps":
+				if v.Kind != yaml.SequenceNode {
+					return true
+				}
+				for _, d := range v.Content {
+					if d.Kind == yaml.ScalarNode && ts.writesEnvFile(d.Value, seen) || d.Kind != yaml.ScalarNode && ts.nodeWritesEnvFile(d, seen) {
+						return true
+					}
+				}
+				continue
+			}
+			if ts.nodeWritesEnvFile(v, seen) {
+				return true
+			}
+		}
+	case yaml.SequenceNode, yaml.DocumentNode:
+		for _, c := range n.Content {
+			if ts.nodeWritesEnvFile(c, seen) {
+				return true
+			}
+		}
+	case yaml.AliasNode:
+		if n.Alias == nil || ts.nodeWritesEnvFile(n.Alias, seen) {
+			return true
+		}
+	}
+	return false
+}
+
+func decodeEnv(n yaml.Node) envLayer {
+	layer := envLayer{}
+	switch n.Kind {
+	case 0:
+		return layer
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k, v := n.Content[i], n.Content[i+1]
+			if v.Kind == yaml.ScalarNode && !strings.Contains(v.Value, "${{") {
+				layer[k.Value] = v.Value
+			} else {
+				layer[k.Value] = unknownEnv
+			}
+		}
+		return layer
+	default:
+		return envLayer{"*": unknownEnv}
+	}
 }
 
 func (m proofMapping) mapped(t target) bool {
@@ -83,13 +467,31 @@ func loadProofMapping(root string) (proofMapping, error) {
 		return m, err
 	}
 	var taskfile struct {
+		Env   yaml.Node `yaml:"env"`
 		Tasks map[string]struct {
 			Dir  string      `yaml:"dir"`
+			Env  yaml.Node   `yaml:"env"`
 			Cmds []yaml.Node `yaml:"cmds"`
 		} `yaml:"tasks"`
 	}
 	if err := yaml.Load(b, &taskfile); err != nil {
 		return m, err
+	}
+	tasks, globalWrites, err := loadTaskfileTasks(root, b)
+	if err != nil {
+		return m, err
+	}
+	stepWritesEnvFile := func(script string) bool {
+		calls, ok := taskCalls(script)
+		if writesEnvFile(script) || !ok || len(calls) > 0 && globalWrites {
+			return true
+		}
+		for _, c := range calls {
+			if tasks.writesEnvFile(c, map[string]bool{}) {
+				return true
+			}
+		}
+		return false
 	}
 	b, err = read(root, ".github/workflows/ci.yml")
 	if err != nil {
@@ -105,14 +507,18 @@ func loadProofMapping(root string) (proofMapping, error) {
 		} `yaml:"run"`
 	}
 	var workflow struct {
-		Defaults defaults `yaml:"defaults"`
+		Defaults defaults  `yaml:"defaults"`
+		Env      yaml.Node `yaml:"env"`
 		Jobs     map[string]struct {
 			gate     `yaml:",inline"`
-			Defaults defaults `yaml:"defaults"`
+			RunsOn   yaml.Node `yaml:"runs-on"`
+			Env      yaml.Node `yaml:"env"`
+			Defaults defaults  `yaml:"defaults"`
 			Steps    []struct {
 				gate `yaml:",inline"`
-				Run  string `yaml:"run"`
-				Dir  string `yaml:"working-directory"`
+				Run  string    `yaml:"run"`
+				Dir  string    `yaml:"working-directory"`
+				Env  yaml.Node `yaml:"env"`
 			} `yaml:"steps"`
 		} `yaml:"jobs"`
 	}
@@ -127,15 +533,27 @@ func loadProofMapping(root string) (proofMapping, error) {
 			continue
 		}
 		var mapped proofJob
-		add := func(command string) {
+		arches := runnerArches(job.RunsOn)
+		add := func(command string, env []envLayer) {
 			if run, ok := selectorProofRun(command); ok {
+				run.arches = arches
+				run.env = run.selectorEnv(env)
 				mapped.goRuns = append(mapped.goRuns, run)
 			}
 			if strings.HasPrefix(name, "e2e") && command == "go run ./tools/ci/testselect playwright" {
 				mapped.playwright = true
 			}
 		}
+		// A step that writes GITHUB_ENV or GITHUB_PATH changes the
+		// environment of every later step in ways env maps do not show, so
+		// later runs lend no build (fail closed). This applies to any such
+		// step, blocking or not, and to every task it runs.
+		tainted := false
 		for _, step := range job.Steps {
+			prior := tainted
+			tainted = tainted || stepWritesEnvFile(step.Run)
+			// A one-line block scalar (run: |) runs the same command.
+			run := strings.TrimSpace(step.Run)
 			dir := workflow.Defaults.Run.Dir
 			if job.Defaults.Run.Dir != "" {
 				dir = job.Defaults.Run.Dir
@@ -146,8 +564,12 @@ func loadProofMapping(root string) (proofMapping, error) {
 			if !blocking(step.gate) || (dir != "" && dir != ".") {
 				continue
 			}
-			add(step.Run)
-			match := taskInvocation.FindStringSubmatch(step.Run)
+			env := []envLayer{decodeEnv(workflow.Env), decodeEnv(job.Env), decodeEnv(step.Env)}
+			if prior {
+				env = append(env, envLayer{"*": unknownEnv})
+			}
+			add(run, env)
+			match := taskInvocation.FindStringSubmatch(run)
 			if match == nil {
 				continue
 			}
@@ -155,9 +577,10 @@ func loadProofMapping(root string) (proofMapping, error) {
 			if task.Dir != "" && task.Dir != "." {
 				continue
 			}
+			env = append(env, decodeEnv(taskfile.Env), decodeEnv(task.Env))
 			for _, cmd := range task.Cmds {
 				if cmd.Kind == yaml.ScalarNode {
-					add(cmd.Value)
+					add(cmd.Value, env)
 				}
 			}
 		}
@@ -195,7 +618,8 @@ func proofCondition(condition string) bool {
 
 var (
 	taskInvocation = regexp.MustCompile(`^task ([a-z][a-z0-9:-]*)(?: [A-Z_]+="[A-Za-z0-9_$/{.}:-]+")*$`)
-	rootSelector   = regexp.MustCompile(`^sudo --preserve-env=[A-Z_,]+ env(?: "[A-Z_]+=[A-Za-z0-9_$/{.}:-]*")+ $`)
+	rootSelector   = regexp.MustCompile(`^sudo --preserve-env=([A-Z_,]+) env((?: "[A-Z_]+=[A-Za-z0-9_$/{.}:-]*")+) $`)
+	rootAssignment = regexp.MustCompile(`"([A-Z_]+)=([^"]*)"`)
 )
 
 // Only recognize executable selector invocations, never an echo, a shell
@@ -215,7 +639,7 @@ func selectorProofRun(command string) (goProofRun, bool) {
 	fs.String("base", "", "")
 	fs.Bool("full", false, "")
 	dry := fs.Bool("dry-run", false, "")
-	fs.String("tags", "", "")
+	tags := fs.String("tags", "", "")
 	run := fs.String("run", "", "")
 	fs.Duration("timeout", 0, "")
 	words := strings.Fields(args)
@@ -233,7 +657,19 @@ func selectorProofRun(command string) (goProofRun, bool) {
 	if err := fs.Parse(words); err != nil || *dry {
 		return goProofRun{}, false
 	}
-	r := goProofRun{packages: fs.Args()}
+	r := goProofRun{packages: fs.Args(), tags: *tags}
+	if m := rootSelector.FindStringSubmatch(prefix); m != nil {
+		r.sudo, r.preserve, r.assigned = true, map[string]bool{}, envLayer{}
+		for _, k := range strings.Split(m[1], ",") {
+			r.preserve[k] = true
+		}
+		for _, a := range rootAssignment.FindAllStringSubmatch(m[2], -1) {
+			r.assigned[a[1]] = a[2]
+			if strings.Contains(a[2], "$") {
+				r.assigned[a[1]] = unknownEnv // shell expansion
+			}
+		}
+	}
 	if len(r.packages) == 0 {
 		r.packages = []string{"./..."}
 	}

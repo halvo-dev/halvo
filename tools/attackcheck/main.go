@@ -107,6 +107,21 @@ func output(ctx context.Context, root, name string, args ...string) ([]byte, err
 	return b, nil
 }
 
+// envOutput is output with extra environment variables, such as the GOOS of
+// a CI build context.
+func envOutput(ctx context.Context, root string, env []string, name string, args ...string) ([]byte, error) {
+	cmd, err := process(ctx, root, name, args...)
+	if err != nil {
+		return nil, err
+	}
+	cmd.Env = append(os.Environ(), env...)
+	b, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("%s %s %s: %w: %s", strings.Join(env, " "), name, strings.Join(args, " "), err, b)
+	}
+	return b, nil
+}
+
 func run(ctx context.Context, root string, w io.Writer, name string, args ...string) error {
 	cmd, err := process(ctx, root, name, args...)
 	if err != nil {
