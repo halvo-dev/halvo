@@ -26,11 +26,66 @@ settings, and `mainProtection` in `tools/release/protection.go` checks them.
 | Pull request before merging | required, no approving review (solo mode) | no direct push to `main`; every change runs the required checks first |
 | Review from code owners | not required (solo mode) | Jonas is the only code owner and cannot approve his own pull requests; see [Stricter mode](#stricter-mode) |
 | Dismiss stale pull request approvals when new commits are pushed | on | an approval does not cover commits pushed after it |
-| Required status checks | `lint and test`, `web checks`, `task scope`, `in-repo branch` | the `go`, `web`, `scope` and `in-repo` jobs of `.github/workflows/ci.yml`; see [Pull requests from forks](#pull-requests-from-forks) |
+| Required status checks | `lint and test`, `web checks`, `task scope`, `in-repo branch`, `s16 review` | the `go`, `web`, `scope` and `in-repo` jobs of `.github/workflows/ci.yml` and the `review` job of `.github/workflows/s16-review.yml` |
 | Force pushes blocked | on (classic: "Allow force pushes" off; ruleset: "Block force pushes") | reviewed history cannot be rewritten |
 | Deletion blocked | on | `main` and its history cannot be removed |
 | Require signed commits | on | 06 § 8; merge with **squash and merge** unless every commit in the pull request is signed (GitHub signs the squash commit) |
 | No bypass | classic: "Do not allow bypassing the above settings" (`enforce_admins`) on and no bypass list for pull requests; ruleset: empty bypass list | the rules also bind administrators |
+
+### S-16 review in solo mode
+
+The gate covers S-16 paths, every path matched by the base commit's
+`.github/CODEOWNERS`, and the workflow and ownership files even if their
+ownership rules are missing. One code owner must cover every protected
+file in the PR. A protected path without a base owner fails the check.
+
+Agents use a separate GitHub machine user with Write access and no
+CODEOWNERS assignment. Jonas logs his account out of `gh` on the Mac and
+applies `s16-reviewed` in a browser session inaccessible to agents. Agents
+must have no access to his GitHub tokens, SSH keys or browser session.
+This separation is a release condition for T-L03. The label records the
+sole maintainer's review until the [stricter mode](#stricter-mode) enables
+an independent approval.
+
+Confirm that the head in the browser matches the reviewed head before
+applying the label. A push between reading the diff and labeling can change
+what the label covers. After a push, remove the old label and apply it again.
+Adding or removing the label reruns `s16 review` on the pull request.
+
+The job reads changed files and label events from GitHub with a read-only
+token. It runs `repocheck s16review` with the checker and `.github/CODEOWNERS`
+from the base commit. GitHub's repository activity supplies the server-side
+time of the latest update to the exact head branch and SHA. The timeline
+identifies the actor who last applied or removed the label and records force
+pushes. If the check cannot confirm the push or the label shares its timestamp,
+it fails. Apply the label after the activity appears in GitHub and wait for
+the latest check to finish before merging.
+
+`pull_request_target` loads the workflow from the default branch. The job
+runs on a standard GitHub-hosted Ubuntu runner and checks out only the
+`main` base SHA. It uses no secrets or shared caches. It handles PR data
+as API input and executes the base's checker. The release checker allows
+this trigger only for the approved shape and shell command of
+`.github/workflows/s16-review.yml`.
+
+The gate can classify paths in a fork diff through the base repository's
+API. It requires a maintainer branch for protected changes because its
+push evidence is scoped to the base repository. The `in-repo branch`
+requirement still applies to every fork PR. See [Pull requests from forks](#pull-requests-from-forks).
+
+Roll out the check in this order.
+
+1. Merge the workflow and checker, confirm agent credential separation,
+   and create `s16-reviewed`.
+2. The coordinator explicitly allows `pull_request_target` in the repository's
+   Actions event policy because GitHub blocks it by default in affected
+   public repositories. Target `.github/workflows/s16-review.yml` if GitHub
+   offers file targeting. A repository-wide allowance covers every
+   `pull_request_target` workflow on `main`. The release forkguard rejects
+   other uses of the trigger, and the `.github/**` gate requires code-owner
+   review of workflow changes. [GitHub Actions event policies](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution).
+3. Run the check on a maintainer PR. Once the trusted run reports a result,
+   require `s16 review` from the GitHub Actions app on `main`.
 
 ### Stricter mode
 
@@ -65,7 +120,7 @@ task directory therefore turns the check red, not green (TASK-0335).
 | Repository | Where scope and `security_critical` are enforced |
 |---|---|
 | Private repository (today) | the required `task scope` job, from the task files in the tree |
-| Public `halvo-dev/halvo` after the split | **not by its CI**: the `task scope` job there prints the skip line and passes, so as a required check it proves only that the job ran. Enforcement moves to the maintainers' side: the coordinator runs `task scope` in a working copy with the internal notes cloned (where it fails closed) before a task branch is pushed, and records the result in the task file. A contributor's pull request has no task file; the maintainer who takes it over (fork flow below) assigns one. In solo mode GitHub enforces no review on the public repository; Jonas reviews and merges every pull request himself, and the [stricter mode](#stricter-mode) makes CODEOWNERS review of the S-16 paths, `.github/` and the repository tools a GitHub rule again. |
+| Public `halvo-dev/halvo` after the split | The `task scope` job prints the skip line and passes. The coordinator runs `task scope` in a working copy with the internal notes cloned before pushing a task branch and records the result in the task file. For a contributor's PR, the maintainer assigns a task file during takeover. In solo mode, GitHub requires the [S-16 review check](#s-16-review-in-solo-mode). Jonas reviews and merges every PR himself. The [stricter mode](#stricter-mode) restores required CODEOWNERS approval for the S-16 paths, `.github/` and the repository tools. |
 
 The status check names are the CI job names. When a job is renamed,
 change this table, `mainProtection` in `tools/release/protection.go` and the
@@ -155,11 +210,11 @@ can.
   request the job is skipped instead of being queued and refused by the
   hook. It protects against our own mistakes, not against a fork that edits
   the file.
-- **Triggers.** No workflow uses `pull_request_target`, `workflow_run`,
-  `issue_comment` or the pull request review events, and a workflow with a
-  self-hosted job starts only on `push`, `pull_request`, `schedule` or
-  `workflow_dispatch`. Every `actions/checkout` sets
-  `persist-credentials: false`.
+- **Triggers.** `s16-review.yml` is the only workflow allowed to use
+  `pull_request_target`. `workflow_run`, `issue_comment` and the pull
+  request review events are forbidden. A workflow with a self-hosted job
+  starts only on `push`, `pull_request`, `schedule` or `workflow_dispatch`.
+  Every `actions/checkout` sets `persist-credentials: false`.
 - **Enforcement of our own workflows.** `task lint` runs `tools/release
   check`, which parses every workflow and refuses a self-hosted job without
   the guard, a forbidden trigger or a checkout that keeps credentials
@@ -178,16 +233,19 @@ nothing and has no token permission.
 |---|---|---|
 | `lint and test`, `web checks`, `task scope` and the other self-hosted jobs | skipped (counted as passed); refused by the runner hook if a fork removes the guard | run on the self-hosted runners |
 | `in-repo branch` (GitHub-hosted, required) | fails, so it cannot be merged | passes |
+| `s16 review` (GitHub-hosted, required) | checks the fork diff using the trusted base and requires takeover for protected changes | passes with no protected change or a current code-owner label |
 | Merge possible | never directly (taken over below) | when every required check is green and the review rules hold |
 
-Required checks are no proof for a fork pull request. A fork that edits
-`ci.yml` can give any job a required check's name and replace its steps
-with `true`, the `in-repo branch` job included; GitHub matches required
-checks only by name. In solo mode no review rule stops such a pull request:
-only maintainers can merge, and a maintainer never merges a fork pull request
-directly. It is taken over as below, so its commits reach `main` only through
-a branch of this repository that the maintainer reviewed. The stricter mode
-adds the code-owner review for `/.github/` back as a GitHub-enforced rule.
+GitHub binds required checks to a name and app. Its documentation leaves
+open how it evaluates two same-name check runs from the GitHub Actions app
+on one head SHA. An unlabeled PR that adds a competing workflow keeps the
+genuine `s16 review` red because it changes `.github/**`. This blocks a
+merge only if GitHub requires every same-name run to pass. The protection
+tests catch duplicate names and ambiguous expressions during CI review.
+Before merging a workflow change, confirm the result of the trusted run.
+Fork commits reach `main` through a branch of this repository that the
+maintainer reviewed. The stricter mode restores GitHub-enforced code-owner
+review for `/.github/`. [GitHub required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
 
 The fork flow:
 
@@ -232,10 +290,11 @@ The fork flow:
 4. `in-repo branch` is a required check of `main`, and `cd tools/release &&
    go run . protection` reports no problem.
 
-With approval required, no workflow of a fork pull request starts until a
-maintainer approves the run, including the GitHub-hosted jobs. Approval is
-not a safety check on its own: an approved run uses the fork's workflow
-files, and only the runner hook keeps it off the self-hosted machines.
+With approval required, the `pull_request` workflows of a fork PR wait for
+maintainer approval, including the GitHub-hosted jobs. An approved run uses
+the PR's workflow files and the runner hook keeps it off the self-hosted
+machines. The `pull_request_target` review job uses the trusted default
+branch and may evaluate fork metadata without that approval.
 
 The other GitHub settings a release depends on (the `v*` tag ruleset, the
 `release` environment, GHCR access) are listed in
@@ -243,9 +302,9 @@ The other GitHub settings a release depends on (the `v*` tag ruleset, the
 
 ## Decided by Jonas (2026-12-07)
 
-- **Who opens the pull requests.** Agents open pull requests from Jonas's
-  account. GitHub does not count the author's own approval, so solo mode
-  requires no approval instead of a bypass or a second account.
+- **Who opens the pull requests.** Agents originally opened pull requests
+  from Jonas's account. The 2026-12-10 credential separation supersedes
+  that arrangement. [S-16 review in solo mode](#s-16-review-in-solo-mode).
 - **Signed commits.** Agents commit locally without a signature, so pull
   requests are merged with **squash and merge**; GitHub signs the squash
   commit.

@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -30,9 +35,60 @@ const forkGuard = "(github.event_name != 'pull_request' || github.event.pull_req
 var selfHostedTriggers = []string{"push", "pull_request", "schedule", "workflow_dispatch"}
 
 // forbiddenTriggers run with the base repository's token, secrets and
-// variables while a fork controls the input or the code, so no workflow
-// uses them.
+// variables while a fork controls the input or the code. The only exception
+// is the data-only S-16 review workflow, checked against a closed allowlist.
 var forbiddenTriggers = []string{"pull_request_target", "workflow_run", "issue_comment", "pull_request_review", "pull_request_review_comment"}
+
+const s16ReviewWorkflow = ".github/workflows/s16-review.yml"
+
+// Only this trigger, runner, permissions, checkout, setup and data-only step
+// are approved. Workflow metadata, expressions and extra YAML fields can
+// affect execution, so forbid anything outside this shape.
+const s16ReviewWorkflowShape = `name: s16 review
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: s16-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  review:
+    name: s16 review
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check the current head and review label
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: refs/heads/${{ github.event.pull_request.head.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: approved
+`
+
+// Pin the decoded run block, including its terminating newline. A shell
+// command denylist cannot prove that arbitrary shell code only reads API
+// data and runs the checker from the trusted base checkout.
+const s16ReviewRunSHA256 = "25307762f6aa484ad5844ee3cf97280b53a277847067600272792bf87e2561c9"
 
 // hostedLabel matches the GitHub-hosted runner labels; any other runs-on
 // value (a label, a group, an expression) can select a self-hosted runner.
@@ -76,13 +132,19 @@ func checkForkGuards(root string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		problems = append(problems, checkForkGuard(e.Name(), data)...)
+		problems = append(problems, checkForkGuard(".github/workflows/"+e.Name(), data)...)
 	}
 	return problems, nil
 }
 
 // checkForkGuard checks one workflow (TASK-0325 AC-01, AC-02).
 func checkForkGuard(name string, data []byte) []string {
+	if name == s16ReviewWorkflow {
+		if err := checkS16ReviewTarget(data); err != nil {
+			return []string{name + ": " + err.Error()}
+		}
+		return nil
+	}
 	var problems []string
 	add := func(f string, a ...any) { problems = append(problems, name+": "+fmt.Sprintf(f, a...)) }
 	var wf guardWorkflow
@@ -130,6 +192,36 @@ func checkForkGuard(name string, data []byte) []string {
 		}
 	}
 	return problems
+}
+
+func checkS16ReviewTarget(data []byte) error {
+	var got, allowed map[string]any
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	if err := decoder.Decode(&got); err != nil {
+		return err
+	}
+	if err := decoder.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
+		return fmt.Errorf("expected one S-16 review workflow document")
+	}
+	jobs, _ := got["jobs"].(map[string]any)
+	job, _ := jobs["review"].(map[string]any)
+	steps, _ := job["steps"].([]any)
+	if len(steps) != 3 {
+		return fmt.Errorf("pull_request_target requires only the approved S-16 review steps")
+	}
+	check, _ := steps[2].(map[string]any)
+	script, ok := check["run"].(string)
+	if !ok || fmt.Sprintf("%x", sha256.Sum256([]byte(script))) != s16ReviewRunSHA256 {
+		return fmt.Errorf("pull_request_target requires the reviewed S-16 review shell command")
+	}
+	check["run"] = "approved"
+	if err := yaml.Unmarshal([]byte(s16ReviewWorkflowShape), &allowed); err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(got, allowed) {
+		return fmt.Errorf("pull_request_target requires the approved S-16 review trigger, hosted runner, read-only permissions and trusted base checkout")
+	}
+	return nil
 }
 
 // workflowTriggers returns the event names of on: in its string, list and

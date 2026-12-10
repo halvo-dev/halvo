@@ -97,6 +97,12 @@ Post-v1, publicly reachable IP-only installs get a Let's Encrypt IP address cert
 
 **Amendment (2026-12-07).** Jonas is the only code owner and GitHub does not let him approve his own pull requests, so the protection applied to the public repository runs in a solo mode: a pull request is required without an approval, and `acceptance-criteria coverage` and `release evidence` are not required until rc.1. Code-owner review and the two checks return in the [stricter mode](../release/branch-protection.md#stricter-mode) once a second maintainer can review, and the two checks at the latest with rc.1. Until then the code-owner review of T-L03 is a process rule, not a GitHub-enforced one.
 
+**Amendment (2026-12-10, Jonas).** T-L03 is `mitigated` by the CI tests of S-16 ownership and task scope, the attack corpus and the `s16 review` gate (TASK-0475). In solo mode, `main` requires `s16 review`. For a change to an S-16 path or the gate's definition, a code owner of all affected paths must apply `s16-reviewed` after the latest push. The workflow runs on `pull_request_target` with a read-only token and no secrets. It executes only the checker from the `main` base SHA.
+
+Agents use a separate GitHub machine user with Write access and no CODEOWNERS assignment. Jonas logs his account out of `gh` on the Mac and applies the label in the browser. The gate protects against agents only while the maintainer's credentials remain inaccessible on agent hosts. This is a release condition. The label records Jonas's own review until a second maintainer can give an independent CODEOWNERS approval in stricter mode. Jonas signs that residual in the release checklist. Enable the live required check after the gate merges. [S-16 review in solo mode](../release/branch-protection.md#s-16-review-in-solo-mode).
+
+Jonas keeps the check bound to the GitHub Actions app. GitHub does not document how two same-name check runs from that app on one head SHA are evaluated. The `.github/**` gate keeps the genuine run red for an unlabeled PR that adds a competing workflow. It blocks the merge only if every same-name run must pass. Jonas signs this residual in the release checklist. [GitHub required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+
 ## 7. T-L02: compromised dependency
 
 **Context.** The Renovate policy is in the repository with a 14-day waiting period, but no Renovate app runs for `halvo-dev`, so updates are not automated.
