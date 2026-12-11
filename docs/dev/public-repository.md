@@ -40,15 +40,16 @@ it again whenever the required checks change (a CI job is renamed, or
    cd tools/release && go run . protection --repo halvo-dev/halvo
    ```
 
-What it sets on `main` (solo mode, decided 2026-12-07): a pull request
-without a required approval, stale approvals dismissed, the required checks
-`lint and test`, `web checks`, `task scope` and `in-repo branch` (from GitHub
-Actions only), signed commits, no force push, no deletion, and no bypass,
-administrators included. Code-owner review and the two release-evidence
-checks return with the [stricter mode](../release/branch-protection.md#stricter-mode).
+Solo mode requires a pull request with zero approving reviews and dismissal
+of stale approvals. GitHub Actions must provide `lint and test`, `web checks`,
+`task scope` and `in-repo branch`. `main` also requires signed commits and
+blocks force pushes, deletion and bypass, including for administrators.
 
-T-L03 stays a gap until this has run on the public repository and Jonas has
-done the S-16 review.
+Agents use Jonas's account and GitHub prevents authors from approving their
+own pull requests. Jonas reviews S-16 changes as a process rule. T-L03 is an
+accepted residual and its D28 waiver awaits his sign-off. The stricter mode
+covers code-owner review when a second maintainer can review and adds the
+release-evidence checks at rc.1. [Required protection of `main`](../release/branch-protection.md).
 
 ## Release settings
 

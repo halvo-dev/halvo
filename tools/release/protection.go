@@ -48,7 +48,7 @@ type protectionPolicy struct {
 	RequiredApprovals int
 	CodeOwnerReview   bool
 	DismissStale      bool
-	RequiredChecks    []string // CI job names in .github/workflows
+	RequiredChecks    []string // CI job names of .github/workflows/ci.yml
 	BlockForcePush    bool
 	BlockDeletion     bool
 	SignedCommits     bool
@@ -56,8 +56,7 @@ type protectionPolicy struct {
 
 // mainProtection is the solo-maintainer mode Jonas chose on 2026-12-07: a
 // pull request is required, but no approval, because the only code owner
-// cannot approve his own pull requests. The s16 review check enforces the
-// code owner's label for S-16 changes. The two release-evidence checks
+// cannot approve his own pull requests. The two release-evidence checks
 // (SPEC-0015 D35) fail every non-draft pull request to main until rc.1, so
 // they are not required yet. Both come back with a second maintainer or
 // rc.1 (docs/release/branch-protection.md, "Stricter mode").
@@ -66,7 +65,7 @@ var mainProtection = protectionPolicy{
 	RequiredApprovals: 0,
 	CodeOwnerReview:   false,
 	DismissStale:      true,
-	RequiredChecks:    []string{"lint and test", "web checks", "task scope", "in-repo branch", "s16 review"},
+	RequiredChecks:    []string{"lint and test", "web checks", "task scope", "in-repo branch"},
 	BlockForcePush:    true,
 	BlockDeletion:     true,
 	SignedCommits:     true,

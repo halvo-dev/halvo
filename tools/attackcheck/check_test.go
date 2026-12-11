@@ -82,6 +82,49 @@ func edit(t *testing.T, root, name, from, to string) {
 	put(t, root, name, strings.Replace(string(b), from, to, 1))
 }
 
+func TestD28Waiver(t *testing.T) {
+	const heading = "## Residual acceptance (SPEC-0015 D13)\n\n"
+	const header = "| ID | What Jonas confirms | Evidence | Yes/no | Name | Date |\n|---|---|---|---|---|---|\n"
+	const signed = "| D28-T-B01 | Waive D28 for this residual. | decision reference | yes | Jonas | 2026-12-10 |\n"
+	const missing = "T-B01: D28 requires mitigated, found accepted residual (D28-T-B01 waiver missing or unsigned in Jonas's release checklist)"
+	for _, tt := range []struct {
+		name, checklist string
+		want            []string
+	}{
+		{"signed", heading + header + signed, nil},
+		{"signed without heading spacer", strings.TrimSuffix(heading, "\n") + header + signed, nil},
+		{"absent", "", []string{missing}},
+		{"different threat", heading + header + strings.Replace(signed, "T-B01", "T-B02", 1), []string{missing}},
+		{"D13 approval only", heading + header + strings.Replace(signed, "D28-T-B01", "T-B01", 1), []string{missing}},
+		{"unsigned", heading + header + "| D28-T-B01 | Waive D28 for this residual. | decision reference |  |  |  |\n", []string{missing}},
+		{"empty waiver", heading + header + "| D28-T-B01 |  |  |  |  |  |\n", []string{missing}},
+		{"missing evidence", heading + header + strings.Replace(signed, "decision reference", "", 1), []string{missing}},
+		{"blank formatted evidence", heading + header + strings.Replace(signed, "decision reference", "** **", 1), []string{missing}},
+		{"wrong signer", heading + header + strings.Replace(signed, "| Jonas |", "| Reviewer |", 1), []string{missing}},
+		{"invalid date", heading + header + strings.Replace(signed, "2026-12-10", "2026-02-30", 1), []string{missing}},
+		{"different section", "## Example\n\n" + header + signed, []string{missing}},
+		{"duplicate section", strings.TrimSuffix(heading, "\n") + heading + header + signed, []string{missing}},
+		{"duplicate waiver", heading + header + signed + signed, []string{missing}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := fixture(t)
+			edit(t, root, "docs/security/walkthrough/g1.md", "| mitigated |", "| accepted residual |")
+			if tt.checklist != "" {
+				put(t, root, "docs/release/jonas-release-checklist.md", tt.checklist)
+			}
+			for _, release := range []bool{false, true} {
+				got, err := threats(t.Context(), root, "", release, fakeListing)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(got, tt.want) {
+					t.Errorf("release=%t: got %q, want %q", release, got, tt.want)
+				}
+			}
+		})
+	}
+}
+
 // AC: SPEC-0015 AC-04
 func TestEvidenceFixtures(t *testing.T) {
 	cases := []struct{ name, file, from, to, want string }{
