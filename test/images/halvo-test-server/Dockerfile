@@ -1,4 +1,4 @@
-FROM golang:1.27.4 AS build
+FROM golang:1.27.5 AS build
 WORKDIR /build
 # The image is Linux-only: project_other.go (the non-Linux stub) is not built.
 COPY main.go project_linux.go ./
