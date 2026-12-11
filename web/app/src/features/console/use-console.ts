@@ -43,11 +43,18 @@ export function useConsole(
   options: {
     /** SPEC-0014 D57: the window of the stats ring buffer (graph_period_minutes). */
     graphPeriodMinutes?: number;
+    /**
+     * TASK-0473: called with every `status` frame as it arrives, before React
+     * batches the state (a crash and its automatic restart can render as one).
+     */
+    onStatus?: (state: ServerStatusState) => void;
   } = {},
 ) {
   const windowMs = periodMs(options.graphPeriodMinutes ?? 10);
   const windowRef = useRef(windowMs);
   windowRef.current = windowMs;
+  const onStatusRef = useRef(options.onStatus);
+  onStatusRef.current = options.onStatus;
   // SPEC-0014 D2: the daemon's attach state; undefined until it reported one.
   const [attach, setAttach] = useState<ServerConsoleStateState | undefined>(undefined);
   // SPEC-0014 D22, D57: the samples of the graph period, in memory only.
@@ -113,6 +120,7 @@ export function useConsole(
             setCanCommand(message.perms.includes("console.command"));
             break;
           case "status":
+            onStatusRef.current?.(message.state);
             setState(message.state);
             if (resubscribedRef.current) {
               resubscribedRef.current = false;
