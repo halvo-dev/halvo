@@ -40,6 +40,10 @@ func vuln(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if *root != "." {
+		// An isolated fixture scan never inherits the repository's waivers.
+		exceptions = nil
+	}
 	today := time.Now().UTC().Format(time.DateOnly)
 	for _, dir := range []string{*root, filepath.Join(*root, "tools/release")} {
 		if dir != *root {
@@ -84,25 +88,59 @@ type goException struct {
 // A row counts only when Yes/no is "yes", Name is "Jonas" and Date and
 // Expires are valid dates. Unsigned rows are ignored; malformed rows fail.
 func goExceptions(policy string) ([]goException, error) {
-	_, section, ok := strings.Cut(policy, "## Signed exceptions")
-	if !ok {
+	const header = "| Advisory | Module | Version | Scanned module | Expires | Reason | Yes/no | Name | Date |"
+	lines := strings.Split(policy, "\n")
+	heading := -1
+	fenced := false
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") || strings.HasPrefix(strings.TrimSpace(line), "~~~") {
+			fenced = !fenced
+			continue
+		}
+		if !fenced && strings.TrimRight(line, " \t\r") == "## Signed exceptions" {
+			if heading >= 0 {
+				return nil, fmt.Errorf("vulnerability policy: duplicate exceptions heading")
+			}
+			heading = i
+		}
+	}
+	if heading < 0 {
 		return nil, fmt.Errorf("missing vulnerability policy")
 	}
-	if next := strings.Index(section, "\n## "); next >= 0 {
-		section = section[:next]
+	// The table is the first table after the heading and before the next
+	// heading; only its exact header counts, and it ends at the first line
+	// that is not a table row. Pipe rows anywhere else never waive.
+	i := heading + 1
+	for i < len(lines) && !strings.HasPrefix(lines[i], "|") && !strings.HasPrefix(lines[i], "#") && !strings.HasPrefix(lines[i], "```") {
+		i++
+	}
+	if i >= len(lines) || !strings.HasPrefix(lines[i], "|") {
+		return nil, nil
+	}
+	if strings.TrimRight(lines[i], " \t\r") != header || i+1 >= len(lines) || strings.TrimRight(lines[i+1], " \t\r") != "|---|---|---|---|---|---|---|---|---|" {
+		return nil, fmt.Errorf("vulnerability policy: the exceptions table must start with %q", header)
 	}
 	var out []goException
-	for _, line := range strings.Split(section, "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "|") || strings.HasPrefix(line, "|---") || strings.HasPrefix(line, "| Advisory |") {
-			continue
+	for _, line := range lines[i+2:] {
+		line = strings.TrimRight(line, " \t\r")
+		if !strings.HasPrefix(line, "|") {
+			break
 		}
 		cells := strings.Split(strings.Trim(line, "|"), "|")
 		if len(cells) != 9 {
 			return nil, fmt.Errorf("malformed vulnerability exception row: %s", line)
 		}
 		for i := range cells {
-			cells[i] = strings.Trim(strings.TrimSpace(cells[i]), "`")
+			c := strings.TrimSpace(cells[i])
+			if strings.Count(c, "`") == 2 && strings.HasPrefix(c, "`") && strings.HasSuffix(c, "`") {
+				c = c[1 : len(c)-1]
+			}
+			cells[i] = c
+		}
+		for _, c := range []string{cells[0], cells[1], cells[2], cells[3], cells[4], cells[6], cells[7], cells[8]} {
+			if strings.Contains(c, "`") {
+				return nil, fmt.Errorf("malformed vulnerability exception row: %s", line)
+			}
 		}
 		if cells[6] != "yes" || cells[7] != "Jonas" {
 			continue
