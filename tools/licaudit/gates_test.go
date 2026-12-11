@@ -152,3 +152,57 @@ func TestProductionLicenseCoverageCannotBeFiltered(t *testing.T) {
 		}
 	}
 }
+
+// A reachable Go finding is waived only by a signed, unexpired row that
+// names the same advisory, module, exact version and scanned module.
+func TestGoVulnExceptions(t *testing.T) {
+	const finding = "{\"config\":{}}\n{\"finding\":{\"osv\":\"GO-2026-7043\",\"trace\":[{\"module\":\"github.com/blakesmith/ar\",\"version\":\"v0.0.0-20190502131153-809d4375e1fb\",\"package\":\"github.com/blakesmith/ar\",\"function\":\"NewWriter\"}]}}"
+	const head = "## Signed exceptions\n\n| Advisory | Module | Version | Scanned module | Expires | Reason | Yes/no | Name | Date |\n|---|---|---|---|---|---|---|---|---|\n"
+	row := func(osv, module, version, scope, expires, yes, name, date string) string {
+		return head + "| " + osv + " | `" + module + "` | `" + version + "` | `" + scope + "` | " + expires + " | reason | " + yes + " | " + name + " | " + date + " |\n"
+	}
+	const (
+		osv = "GO-2026-7043"
+		mod = "github.com/blakesmith/ar"
+		ver = "v0.0.0-20190502131153-809d4375e1fb"
+	)
+	for _, tc := range []struct {
+		name, policy, scope, today string
+		waived                     bool
+	}{
+		{"signed", row(osv, mod, ver, "tools/release", "2027-01-31", "yes", "Jonas", "2026-12-11"), "tools/release", "2026-12-11", true},
+		{"last day", row(osv, mod, ver, "tools/release", "2026-12-11", "yes", "Jonas", "2026-12-11"), "tools/release", "2026-12-11", true},
+		{"expired", row(osv, mod, ver, "tools/release", "2026-12-10", "yes", "Jonas", "2026-12-01"), "tools/release", "2026-12-11", false},
+		{"unsigned", row(osv, mod, ver, "tools/release", "2027-01-31", "", "", ""), "tools/release", "2026-12-11", false},
+		{"declined", row(osv, mod, ver, "tools/release", "2027-01-31", "no", "Jonas", "2026-12-11"), "tools/release", "2026-12-11", false},
+		{"other signer", row(osv, mod, ver, "tools/release", "2027-01-31", "yes", "Claude", "2026-12-11"), "tools/release", "2026-12-11", false},
+		{"other advisory", row("GO-2026-6905", mod, ver, "tools/release", "2027-01-31", "yes", "Jonas", "2026-12-11"), "tools/release", "2026-12-11", false},
+		{"other version", row(osv, mod, "v0.0.0-20200101000000-000000000000", "tools/release", "2027-01-31", "yes", "Jonas", "2026-12-11"), "tools/release", "2026-12-11", false},
+		{"other module scanned", row(osv, mod, ver, "tools/release", "2027-01-31", "yes", "Jonas", "2026-12-11"), ".", "2026-12-11", false},
+		{"no table", "## Signed exceptions\n\nnone\n", "tools/release", "2026-12-11", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			exc, err := goExceptions(tc.policy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = checkGoFindingsWith([]byte(finding), tc.scope, exc, tc.today)
+			if tc.waived && err != nil {
+				t.Fatalf("signed exception not applied: %v", err)
+			}
+			if !tc.waived && err == nil {
+				t.Fatal("finding waived without a matching signed exception")
+			}
+		})
+	}
+	for _, bad := range []string{
+		row(osv, mod, ver, "tools/release", "soon", "yes", "Jonas", "2026-12-11"),
+		row(osv, mod, ver, "tools/release", "2027-01-31", "yes", "Jonas", "11.12.2026"),
+		row(osv, mod, ver, "web", "2027-01-31", "yes", "Jonas", "2026-12-11"),
+		head + "| GO-2026-7043 | yes | Jonas |\n",
+	} {
+		if _, err := goExceptions(bad); err == nil {
+			t.Errorf("malformed signed row accepted:\n%s", bad)
+		}
+	}
+}
