@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { stepFailureText } from "@/features/auth/auth-state";
 import type { RecoveryCodes, TotpSetup } from "@/lib/api";
 import { selectContents } from "@/lib/copy";
-import { headingFocusClass } from "@/lib/focus";
+import { headingFocusClass, useDeferredHeadingFocus } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -220,15 +220,14 @@ export function RecoveryCodesPanel({
 }) {
   const { t } = useLingui();
   const id = useId();
+  const panelRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => headingRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  useDeferredHeadingFocus(headingRef, panelRef);
 
   return (
     <section
+      ref={panelRef}
       aria-labelledby={`${id}-heading`}
       className="flex min-w-0 flex-col gap-4 rounded-xl border border-warning-solid/50 bg-warning-soft p-4"
       data-recovery-codes=""
