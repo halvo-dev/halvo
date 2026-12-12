@@ -32,6 +32,9 @@ This is the order of work after v1 (parity with Pelican 1.0). Positions are an o
 - Shareable server blueprints (configs and plugin list, re-downloaded instead of stored)
 - Moderation and platform plugins for Minecraft (web bans, player record, reports), then Rust
 - Fleet management for hosters
+- Elevation-profile console view (planned as TASK-0446, moved after v1 on 2026-12-12)
+- Players as a first-class fact (planned as TASK-0447, moved after v1 on 2026-12-12)
+- Crash card without the browser clock: an optional `exit {reason, exit_code, occurred_at}` on the console's offline status frame, so the card names the exit of exactly this stop even after two quick crashes or a fast restart; old nodes keep the current 60 s rule (TASK-0476, moved after v1 on 2026-12-12)
 
 ## Security follow-ups
 
