@@ -1858,6 +1858,20 @@ export const activityCatalog = [
     "description_de": "Benutzer: Erstellen."
   },
   {
+    "name": "admin:user.data-export",
+    "scope": "admin",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "webhook": false,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/auth",
+    "description_en": "User account data exported by an admin.",
+    "description_de": "Kontodaten durch einen Administrator exportiert."
+  },
+  {
     "name": "admin:user.delete",
     "scope": "admin",
     "subjects": [
@@ -4741,6 +4755,14 @@ export const activityTemplatePlaceholders = {
     "server.name",
     "properties.setup_pending",
     "properties.source"
+  ],
+  "admin:user.data-export": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
   ],
   "admin:user.delete": [
     "event",

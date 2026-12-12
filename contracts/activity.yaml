@@ -1858,6 +1858,20 @@
       "emitted_by": "panel/auth"
     },
     {
+      "name": "admin:user.data-export",
+      "scope": "admin",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": false,
+      "mail": null,
+      "description_en": "User account data exported by an admin.",
+      "description_de": "Kontodaten durch einen Administrator exportiert.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
       "name": "admin:user.delete",
       "scope": "admin",
       "subjects": [

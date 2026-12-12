@@ -28,6 +28,8 @@ var noCodePath = map[genactivity.Name]string{
 	// (TASK-0133); TASK-0135 removed the panel's CLI maintenance.
 	genactivity.ServerFileCopy: "TASK-0133 (SPEC-0014 D10, D64)",
 	genactivity.ServerFilePull: "TASK-0133 (SPEC-0014 D13, D64)",
+	// TASK-0490 removes this entry when the export records the event.
+	genactivity.AdminUserDataExport: "TASK-0490 (admin account export)",
 }
 
 // TestCatalogCoverage is the D6 coverage check (SPEC-0008 AC-12, TASK-0072

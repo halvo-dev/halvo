@@ -551,6 +551,13 @@ permissions:
     description_de: Benutzer anlegen, bearbeiten, sperren und löschen sowie Rollen zuweisen.
     grantable_to: [admin_role, api_key]
     implies: [admin.users.read]
+  - key: admin.users.export
+    group: users
+    action: export
+    scope: admin
+    description_en: Export another user's account data.
+    description_de: Kontodaten anderer Benutzer exportieren.
+    grantable_to: [admin_role]
   - key: admin.roles.read
     group: roles
     action: read
