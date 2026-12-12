@@ -60,9 +60,23 @@ test.describe("desktop: sticky header and independent sidebar", () => {
     await openAllNavGroups(sidebar);
     // The groups grow with a 200 ms height transition: scrolling before it ends
     // stops short of an end that is still moving away (TASK-0300, Linux CI).
-    await sidebar.evaluate((element) =>
-      Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
-    );
+    // Wait until nothing animates any more instead of awaiting `finished`: the
+    // headings' hover colours are transitions too, and one that is interrupted
+    // (the pointer leaves, the heading moves) is cancelled, which rejects its
+    // `finished` with an AbortError (release:check on 8f1361c). A panel that is
+    // about to grow still carries data-starting-style.
+    await expect
+      .poll(() =>
+        sidebar.evaluate(
+          (element) =>
+            // Endless animations (a pulsing badge) never settle; only finite ones gate.
+            element
+              .getAnimations({ subtree: true })
+              .filter((animation) => animation.effect?.getTiming().iterations !== Infinity).length +
+            element.querySelectorAll("[data-starting-style], [data-ending-style]").length,
+        ),
+      )
+      .toBe(0);
     // Clicking the headings may have scrolled them into view; start from the top.
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await sidebar.evaluate((element) => element.scrollTo({ top: 0, behavior: "instant" }));
