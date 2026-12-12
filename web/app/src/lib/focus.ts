@@ -1,4 +1,5 @@
 import type { AnyRouter } from "@tanstack/react-router";
+import { type RefObject, useEffect } from "react";
 
 /**
  * Headings (and short text) that take programmatic focus after navigation or
@@ -36,4 +37,30 @@ export function focusHeadingOnNavigation(router: AnyRouter): () => void {
     if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
     heading.focus();
   });
+}
+
+/**
+ * Moves focus to a panel's heading one frame after the panel appears (and
+ * again each time `when` changes to another truthy value), so it lands after
+ * a closing dialog has returned the focus to its trigger. It never takes the
+ * focus from inside the region the heading names (its closest `<section>`):
+ * on a slow machine the frame can come after the user, or a test, already
+ * focused a control there, and a key press would then reach the heading.
+ * `false` or `0` skips.
+ */
+export function useDeferredHeadingFocus(
+  heading: RefObject<HTMLElement | null>,
+  when: boolean | number = true,
+): void {
+  useEffect(() => {
+    if (when === false || when === 0) return;
+    const frame = requestAnimationFrame(() => {
+      const element = heading.current;
+      if (element === null) return;
+      const region = element.closest("section") ?? element;
+      if (region.contains(document.activeElement)) return;
+      element.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [heading, when]);
 }

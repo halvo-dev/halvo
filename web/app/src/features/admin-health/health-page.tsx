@@ -36,7 +36,7 @@ import {
   summarySentence,
 } from "@/features/admin-health/health-model";
 import { api, type Schemas, unwrap } from "@/lib/api";
-import { headingFocusClass } from "@/lib/focus";
+import { headingFocusClass, useDeferredHeadingFocus } from "@/lib/focus";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
@@ -597,11 +597,7 @@ function TokenPanel({ token, onDone }: { token: string; onDone: () => void }) {
   const id = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    // After the frame in which the closing dialog returns the focus to its trigger.
-    const frame = requestAnimationFrame(() => headingRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  useDeferredHeadingFocus(headingRef);
 
   return (
     <section

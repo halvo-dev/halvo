@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { stepFailureText } from "@/features/auth/auth-state";
 import type { RecoveryCodes, TotpSetup } from "@/lib/api";
 import { selectContents } from "@/lib/copy";
-import { headingFocusClass } from "@/lib/focus";
+import { headingFocusClass, useDeferredHeadingFocus } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -222,10 +222,7 @@ export function RecoveryCodesPanel({
   const id = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => headingRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  useDeferredHeadingFocus(headingRef);
 
   return (
     <section

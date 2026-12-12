@@ -1,6 +1,6 @@
 // SPEC-0009 AC-15, T-B07 (TASK-0088): account and application API keys.
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "@/lib/api";
 import { makeUser } from "@/mocks/fixtures";
 import { json, onDelete, onGet, onPost, problem } from "@/mocks/http";
@@ -94,6 +94,58 @@ describe("account API keys (D16, D56, D72)", () => {
     expect(await screen.findByText("halvo_k_abcdefgh…")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "I have stored the key" }));
     expect(screen.queryByDisplayValue(SECRET)).not.toBeInTheDocument();
+  });
+
+  // AC: SPEC-0009 AC-15. The panel moves the focus to its heading one frame
+  // after it appears (past a closing dialog's focus return), but never away
+  // from a control in the panel that was focused before that frame: on a
+  // loaded machine the frame can come after the "I have stored the key"
+  // button already has the focus, and Enter then did nothing.
+  it("moves the focus to the new key's heading without taking it from the panel", async () => {
+    signIn();
+    serveSudo();
+    server.use(
+      onGet("/api/client/account/api-keys", () => json({ data: [], next_cursor: null })),
+      onPost("/api/client/account/api-keys", async ({ request }) => {
+        const body = await request.json();
+        return json({ ...key({ description: body.description }), key: SECRET }, 201);
+      }),
+    );
+    // Frames run only when the test says so.
+    const frames: FrameRequestCallback[] = [];
+    const runFrames = () => {
+      for (const frame of frames.splice(0)) frame(performance.now());
+    };
+    const { user } = renderApp("/account/api-keys");
+    await user.click(await screen.findByRole("button", { name: "New API key" }));
+    await user.type(screen.getByLabelText("Description"), "CI-Pipeline");
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => {
+      frames.push(frame);
+      return frames.length;
+    });
+    try {
+      // Nothing in the panel has the focus when the frame comes: the heading takes it.
+      await user.click(screen.getByRole("button", { name: "Create key" }));
+      expect(await screen.findByLabelText("API key “CI-Pipeline”")).toHaveValue(SECRET);
+      runFrames();
+      expect(screen.getByRole("heading", { name: "Your new API key" })).toHaveFocus();
+      await user.click(screen.getByRole("button", { name: "I have stored the key" }));
+      expect(screen.queryByDisplayValue(SECRET)).not.toBeInTheDocument();
+
+      // The button already has the focus when the frame comes: it keeps it, and Enter works.
+      await user.click(screen.getByRole("button", { name: "New API key" }));
+      await user.type(screen.getByLabelText("Description"), "CI-Pipeline");
+      await user.click(screen.getByRole("button", { name: "Create key" }));
+      expect(await screen.findByLabelText("API key “CI-Pipeline”")).toHaveValue(SECRET);
+      const done = screen.getByRole("button", { name: "I have stored the key" });
+      done.focus();
+      runFrames();
+      expect(done).toHaveFocus();
+      await user.keyboard("{Enter}");
+      expect(screen.queryByDisplayValue(SECRET)).not.toBeInTheDocument();
+    } finally {
+      raf.mockRestore();
+    }
   });
 
   // AC: SPEC-0009 AC-15

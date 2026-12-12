@@ -56,7 +56,7 @@ import {
   api,
   unwrap,
 } from "@/lib/api";
-import { headingFocusClass } from "@/lib/focus";
+import { headingFocusClass, useDeferredHeadingFocus } from "@/lib/focus";
 import { formatDateTime, getDisplayTimeZone } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -1055,10 +1055,7 @@ function NewKeyPanel({ created, onDone }: { created: ApiKeyCreated; onDone: () =
   const id = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => headingRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  useDeferredHeadingFocus(headingRef);
 
   return (
     <section

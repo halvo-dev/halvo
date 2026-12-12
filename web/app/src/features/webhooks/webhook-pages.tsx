@@ -7,7 +7,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeftIcon, CircleAlertIcon, PencilIcon, Trash2Icon } from "lucide-react";
-import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type Ref, useCallback, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Fact, Facts } from "@/components/facts";
 import { PageHeader } from "@/components/layout/page-header";
@@ -59,7 +59,7 @@ import {
   WebhookBadges,
 } from "@/features/webhooks/webhook-ui";
 import { isApiError, problemCodeFromType, type Server } from "@/lib/api";
-import { headingFocusClass } from "@/lib/focus";
+import { headingFocusClass, useDeferredHeadingFocus } from "@/lib/focus";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
@@ -803,14 +803,9 @@ function SigningSecret({
   // The rotated secret lives only here, until "Done" (S-13).
   const [secret, setSecret] = useState<{ value: string; version: number } | undefined>(undefined);
   // After "Done" the panel's button is gone: the focus moves to this section's heading (WCAG 2.4.3).
-  const returnFocus = useRef(false);
+  const [returns, setReturns] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (secret !== undefined || !returnFocus.current) return;
-    returnFocus.current = false;
-    const frame = requestAnimationFrame(() => headingRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [secret]);
+  useDeferredHeadingFocus(headingRef, returns);
   const version = new Intl.NumberFormat(i18n.locale).format(webhook.secret_version);
   if (secret !== undefined) {
     return (
@@ -820,7 +815,7 @@ function SigningSecret({
         rotated
         doneLabel={t`I have stored the new secret`}
         onDone={() => {
-          returnFocus.current = true;
+          setReturns((count) => count + 1);
           setSecret(undefined);
         }}
       />
