@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -19,6 +20,7 @@ type goProofRun struct {
 	packages []string
 	run      *regexp.Regexp
 	tags     string
+	release  bool
 	// The CI build of this run: the runner's architectures (none when the
 	// runner is not a known Linux runner) and the environment layers the
 	// go command sees, outermost first.
@@ -90,6 +92,9 @@ func (m proofMapping) allows(job string, t target) bool {
 }
 
 func (r goProofRun) covers(t target) bool {
+	if isReleasePackage(t.Package) != r.release {
+		return false
+	}
 	if r.run != nil && !r.run.MatchString(t.Name) {
 		return false
 	}
@@ -225,6 +230,86 @@ func writesEnvFile(script string) bool {
 	return strings.Contains(script, "GITHUB_ENV") || strings.Contains(script, "GITHUB_PATH")
 }
 
+// These runner setup commands have reviewed effects. The AC helper writes
+// only results-directory variables. A content change requires re-review,
+// including any new commands the script calls.
+const acResultsDigest = "eb99a4482baa5a8ecd2c12d82248a97c530576fb47090db3c03c8a93a7b0d5cd"
+
+var reviewedScripts = map[string]string{
+	"bash tools/ci/prepare-host.sh":                                        "417d97430564fe789a54dc2cf18531a1349d60e80d0233376a9f67dfb59b8271",
+	"bash tools/ci/ac-results.sh":                                          acResultsDigest,
+	"bash tools/ci/ac-results.sh AC_SYSTEMD_RESULTS_DIR":                   acResultsDigest,
+	`.github/workflows/scripts/docker-userns.sh "$USERNS"`:                 "5742114cbd3816a3bb9a3697c7a9f44587191ee499a19d067dc13843d4222d88",
+	`.github/workflows/scripts/docker-userland-proxy.sh "$USERLAND_PROXY"`: "0c226625c42a1f7ca02624a0ea8a2550998bdef2b9e96e33eff954c7622b3e8e",
+}
+
+func setupAction(uses string, with yaml.Node) bool {
+	switch uses {
+	case "", "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+		"actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
+		"go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e",
+		"actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1":
+		return true
+	case "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115":
+		// pnpm setup can run arbitrary package lifecycle scripts if asked.
+		return with.Kind == 0
+	default:
+		return false
+	}
+}
+
+// shellScriptCall recognizes shell interpreters and direct file execution
+// in the shell forms the CI uses. Treat indirection through source or eval
+// as opaque. This is a conservative check of CI wiring, not a shell parser.
+func shellScriptCall(line string) bool {
+	for _, segment := range shellSeparator.Split(line, -1) {
+		for _, field := range strings.Fields(segment) {
+			word := strings.Trim(field, `"'`)
+			if word == "" {
+				continue
+			}
+			switch path.Base(word) {
+			case "bash", "sh", "dash", "zsh", "ksh", "source", ".", "eval":
+				return true
+			}
+			switch word {
+			case "if", "elif", "then", "else", "do", "!", "{", "sudo", "env", "exec", "command", "time":
+				continue
+			}
+			if strings.Contains(word, "=") || strings.HasPrefix(word, "-") {
+				continue
+			}
+			if strings.Contains(word, "/") || strings.HasSuffix(word, ".sh") || strings.HasPrefix(word, "$") {
+				return true
+			}
+			break
+		}
+	}
+	return false
+}
+
+func ciScriptWritesEnvFile(root, dir, script string) bool {
+	if writesEnvFile(script) {
+		return true
+	}
+	for raw := range strings.SplitSeq(script, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") || !shellScriptCall(line) {
+			continue
+		}
+		digest, ok := reviewedScripts[line]
+		if !ok || (dir != "" && dir != ".") || strings.Contains(script, "cd ") || strings.Contains(script, "pushd ") {
+			return true
+		}
+		file := strings.Fields(strings.TrimPrefix(line, "bash "))[0]
+		data, err := read(root, file)
+		if err != nil || fmt.Sprintf("%x", sha256.Sum256(data)) != digest {
+			return true
+		}
+	}
+	return false
+}
+
 var (
 	shellSeparator = regexp.MustCompile("[;&|()`]")
 	taskName       = regexp.MustCompile(`^[a-z][a-z0-9:-]*$`)
@@ -285,7 +370,7 @@ func (ts taskfileTasks) writesEnvFile(name string, seen map[string]bool) bool {
 	if !ok {
 		return true
 	}
-	return ts.nodeWritesEnvFile(&n, seen)
+	return ts.nodeWritesEnvFile(&n, seen, false)
 }
 
 // loadTaskfileTasks reads the tasks of Taskfile.yml and of the Taskfiles it
@@ -355,15 +440,17 @@ func loadTaskfileTasks(root string, b []byte) (tasks taskfileTasks, globalWrites
 		tasks[name] = task
 	}
 	for _, f := range files {
-		globalWrites = globalWrites || tasks.nodeWritesEnvFile(&f.Env, map[string]bool{}) || tasks.nodeWritesEnvFile(&f.Vars, map[string]bool{})
+		globalWrites = globalWrites || tasks.nodeWritesEnvFile(&f.Env, map[string]bool{}, false) || tasks.nodeWritesEnvFile(&f.Vars, map[string]bool{}, false)
 	}
 	return tasks, globalWrites, nil
 }
 
-func (ts taskfileTasks) nodeWritesEnvFile(n *yaml.Node, seen map[string]bool) bool {
+func (ts taskfileTasks) nodeWritesEnvFile(n *yaml.Node, seen map[string]bool, command bool) bool {
 	switch n.Kind {
 	case yaml.ScalarNode:
-		if writesEnvFile(n.Value) {
+		// A Taskfile command may change directory before running a script.
+		// Only the workflow's explicit root calls may use reviewed scripts.
+		if writesEnvFile(n.Value) || command && ciScriptWritesEnvFile("", "task", n.Value) {
 			return true
 		}
 		calls, ok := taskCalls(n.Value)
@@ -391,24 +478,25 @@ func (ts taskfileTasks) nodeWritesEnvFile(n *yaml.Node, seen map[string]bool) bo
 					return true
 				}
 				for _, d := range v.Content {
-					if d.Kind == yaml.ScalarNode && ts.writesEnvFile(d.Value, seen) || d.Kind != yaml.ScalarNode && ts.nodeWritesEnvFile(d, seen) {
+					if d.Kind == yaml.ScalarNode && ts.writesEnvFile(d.Value, seen) || d.Kind != yaml.ScalarNode && ts.nodeWritesEnvFile(d, seen, false) {
 						return true
 					}
 				}
 				continue
 			}
-			if ts.nodeWritesEnvFile(v, seen) {
+			isCommand := k.Value == "cmds" || k.Value == "cmd" || k.Value == "defer" || k.Value == "sh"
+			if ts.nodeWritesEnvFile(v, seen, isCommand) {
 				return true
 			}
 		}
 	case yaml.SequenceNode, yaml.DocumentNode:
 		for _, c := range n.Content {
-			if ts.nodeWritesEnvFile(c, seen) {
+			if ts.nodeWritesEnvFile(c, seen, command) {
 				return true
 			}
 		}
 	case yaml.AliasNode:
-		if n.Alias == nil || ts.nodeWritesEnvFile(n.Alias, seen) {
+		if n.Alias == nil || ts.nodeWritesEnvFile(n.Alias, seen, command) {
 			return true
 		}
 	}
@@ -481,9 +569,9 @@ func loadProofMapping(root string) (proofMapping, error) {
 	if err != nil {
 		return m, err
 	}
-	stepWritesEnvFile := func(script string) bool {
+	stepWritesEnvFile := func(dir, script string) bool {
 		calls, ok := taskCalls(script)
-		if writesEnvFile(script) || !ok || len(calls) > 0 && globalWrites {
+		if !ok || len(calls) > 0 && globalWrites || ciScriptWritesEnvFile(root, dir, script) {
 			return true
 		}
 		for _, c := range calls {
@@ -514,33 +602,44 @@ func loadProofMapping(root string) (proofMapping, error) {
 			RunsOn   yaml.Node `yaml:"runs-on"`
 			Env      yaml.Node `yaml:"env"`
 			Defaults defaults  `yaml:"defaults"`
-			Steps    []struct {
+			Strategy struct {
+				Matrix yaml.Node `yaml:"matrix"`
+			} `yaml:"strategy"`
+			Steps []struct {
 				gate `yaml:",inline"`
 				Run  string    `yaml:"run"`
 				Dir  string    `yaml:"working-directory"`
 				Env  yaml.Node `yaml:"env"`
+				Uses string    `yaml:"uses"`
+				With yaml.Node `yaml:"with"`
 			} `yaml:"steps"`
 		} `yaml:"jobs"`
 	}
 	if err := yaml.Load(b, &workflow); err != nil {
 		return m, err
 	}
-	blocking := func(g gate) bool {
-		return proofCondition(g.If) && (g.ContinueOnError == "" || g.ContinueOnError == "false")
+	blocking := func(g gate, offLeg bool) bool {
+		return proofCondition(g.If, offLeg) && (g.ContinueOnError == "" || g.ContinueOnError == "false")
 	}
 	for name, job := range workflow.Jobs {
-		if !blocking(job.gate) {
+		if !blocking(job.gate, false) {
 			continue
 		}
 		var mapped proofJob
 		arches := runnerArches(job.RunsOn)
-		add := func(command string, env []envLayer) {
-			if run, ok := selectorProofRun(command); ok {
+		offLeg := matrixHasUsernsOff(job.Strategy.Matrix)
+		add := func(command string, env []envLayer, prior bool) {
+			const releaseTests = "go run ./tools/accheck run -name go-release -format gotest -C " + releaseModuleDir + " -- go test -race -shuffle=on -timeout 90m ./..."
+			run, ok := selectorProofRun(command)
+			if command == releaseTests {
+				run, ok = goProofRun{packages: []string{"./" + releaseModuleDir + "/..."}, release: true}, true
+			}
+			if ok {
 				run.arches = arches
 				run.env = run.selectorEnv(env)
 				mapped.goRuns = append(mapped.goRuns, run)
 			}
-			if strings.HasPrefix(name, "e2e") && command == "go run ./tools/ci/testselect playwright" {
+			if !prior && strings.HasPrefix(name, "e2e") && command == "go run ./tools/ci/testselect playwright" {
 				mapped.playwright = true
 			}
 		}
@@ -551,7 +650,6 @@ func loadProofMapping(root string) (proofMapping, error) {
 		tainted := false
 		for _, step := range job.Steps {
 			prior := tainted
-			tainted = tainted || stepWritesEnvFile(step.Run)
 			// A one-line block scalar (run: |) runs the same command.
 			run := strings.TrimSpace(step.Run)
 			dir := workflow.Defaults.Run.Dir
@@ -561,14 +659,15 @@ func loadProofMapping(root string) (proofMapping, error) {
 			if step.Dir != "" {
 				dir = step.Dir
 			}
-			if !blocking(step.gate) || (dir != "" && dir != ".") {
+			tainted = tainted || stepWritesEnvFile(dir, step.Run) || !setupAction(step.Uses, step.With)
+			if !blocking(step.gate, offLeg) || (dir != "" && dir != ".") {
 				continue
 			}
 			env := []envLayer{decodeEnv(workflow.Env), decodeEnv(job.Env), decodeEnv(step.Env)}
 			if prior {
 				env = append(env, envLayer{"*": unknownEnv})
 			}
-			add(run, env)
+			add(run, env, prior)
 			match := taskInvocation.FindStringSubmatch(run)
 			if match == nil {
 				continue
@@ -580,7 +679,7 @@ func loadProofMapping(root string) (proofMapping, error) {
 			env = append(env, decodeEnv(taskfile.Env), decodeEnv(task.Env))
 			for _, cmd := range task.Cmds {
 				if cmd.Kind == yaml.ScalarNode {
-					add(cmd.Value, env)
+					add(cmd.Value, env, prior)
 				}
 			}
 		}
@@ -594,7 +693,7 @@ func loadProofMapping(root string) (proofMapping, error) {
 // Static eligibility follows only the reviewed full-matrix guards in ci.yml.
 // Arbitrary expressions may restrict execution to another event/ref or a
 // failure path, so recognizing a safe substring would overstate coverage.
-func proofCondition(condition string) bool {
+func proofCondition(condition string, offLeg bool) bool {
 	condition = strings.TrimSpace(condition)
 	if strings.HasPrefix(condition, "${{") && strings.HasSuffix(condition, "}}") {
 		condition = strings.TrimSpace(condition[3 : len(condition)-2])
@@ -608,12 +707,58 @@ func proofCondition(condition string) bool {
 	case "", "!cancelled()", forkGuard,
 		forkGuard + " && (needs.changes.outputs.daemon_root == 'true')",
 		forkGuard + " && (needs.changes.outputs.e2e == 'true')",
-		forkGuard + " && (needs.changes.outputs.install_scripts == 'true')",
-		"matrix.userns == 'off'":
+		forkGuard + " && (needs.changes.outputs.install_scripts == 'true')":
 		return true
+	case "matrix.userns == 'off'":
+		return offLeg
 	default:
 		return false
 	}
+}
+
+// Credit the guarded step only when a literal matrix shows an off leg.
+// Includes can add legs, while exclusions and expressions can remove them
+// or make them unknowable here.
+func matrixHasUsernsOff(matrix yaml.Node) bool {
+	if matrix.Kind != yaml.MappingNode {
+		return false
+	}
+	var axisOff, includeOff bool
+	for i := 0; i+1 < len(matrix.Content); i += 2 {
+		key, value := matrix.Content[i].Value, matrix.Content[i+1]
+		if value.Kind != yaml.SequenceNode {
+			return false
+		}
+		switch key {
+		case "exclude":
+			if len(value.Content) != 0 {
+				return false
+			}
+		case "include":
+			for _, leg := range value.Content {
+				if leg.Kind != yaml.MappingNode {
+					return false
+				}
+				for j := 0; j+1 < len(leg.Content); j += 2 {
+					k, v := leg.Content[j].Value, leg.Content[j+1]
+					if k == "userns" && v.Kind == yaml.ScalarNode && v.Value == "off" {
+						includeOff = true
+					}
+				}
+			}
+		default:
+			if len(value.Content) == 0 {
+				return false
+			}
+			for _, v := range value.Content {
+				if v.Kind != yaml.ScalarNode || strings.Contains(v.Value, "${{") {
+					return false
+				}
+				axisOff = axisOff || key == "userns" && v.Value == "off"
+			}
+		}
+	}
+	return axisOff || includeOff
 }
 
 var (

@@ -56,7 +56,7 @@ tasks:
 	put(t, root, "specs/SPEC-0015-hardening-release.md", "| D25 | • `g1.md` (TASK-0141): T-B01–T-B02. • `g2.md`: no T-IDs. |\n")
 	put(t, root, "docs/architecture/threat-model.md", "| T-B01 | S | threat \\| extra | evidence | countermeasure | residual | h |\n| T-B02 | T | threat | evidence | countermeasure | – | m |\n### T-E1 – decision\n")
 	put(t, root, "docs/security/walkthrough/g1.md", "| ID | P | Countermeasure | Implementing file | Proving test / AC | Status | Note |\n| T-B01 | h | rule | implementation | TestProof `internal/guard/guard_test.go:3` (job go) | mitigated | cites T-B02 |\n| T-B02 | m | rule | implementation | TestProof | accepted residual | cites T-B01 |\n")
-	put(t, root, ".github/workflows/ci.yml", "jobs:\n  go:\n    steps:\n      - run: task test\n")
+	put(t, root, ".github/workflows/ci.yml", "jobs:\n  go:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: task test\n")
 	return root
 }
 
@@ -122,6 +122,19 @@ func TestD28Waiver(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Task: TASK-0478 AC-01
+func TestD28WaiverFindingGuidance(t *testing.T) {
+	root := fixture(t)
+	edit(t, root, "docs/security/walkthrough/g1.md", "| mitigated |", "| accepted residual |")
+	var stdout, stderr bytes.Buffer
+	if code := command([]string{"check", "-root", root}, &stdout, &stderr); code != 1 {
+		t.Fatalf("exit %d, want 1; stdout %s stderr %s", code, &stdout, &stderr)
+	}
+	if !strings.Contains(stdout.String(), "have Jonas sign the D28 waiver") || strings.Contains(stdout.String(), "TASK-0164") {
+		t.Fatalf("waiver finding gives incorrect guidance: %s", &stdout)
 	}
 }
 

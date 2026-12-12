@@ -22,6 +22,13 @@ import (
 
 type target struct{ Package, Name string }
 
+const releaseModuleDir = "tools/release"
+
+func isReleasePackage(pkg string) bool {
+	const root = "./" + releaseModuleDir
+	return pkg == root || strings.HasPrefix(pkg, root+"/")
+}
+
 // buildContext is the build a test listing selects files for. The zero
 // value is the host without tags (go test -list); any other value is the
 // build of a CI run.
@@ -64,7 +71,7 @@ func testDeclarations(root string) (map[string][]target, map[target][]string, er
 				if d.Name() == "testdata" || d.Name() == "node_modules" || d.Name() == "vendor" {
 					return filepath.SkipDir
 				}
-				if path != filepath.Join(root, base) {
+				if path != filepath.Join(root, base) && path != filepath.Join(root, releaseModuleDir) {
 					if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil {
 						return filepath.SkipDir
 					}
@@ -214,6 +221,13 @@ func ciListing(ctx context.Context, root, pkg string, bc buildContext) (map[stri
 	if bc.Race {
 		args = append(args, "-race")
 	}
+	if isReleasePackage(pkg) {
+		if _, err := goModulePath(root, releaseModuleDir+"/go.mod"); err != nil {
+			return nil, err
+		}
+		root = filepath.Join(root, releaseModuleDir)
+		pkg = "." + strings.TrimPrefix(pkg, "./"+releaseModuleDir)
+	}
 	b, err := envOutput(ctx, root, ciEnv(bc), "go", append(args, pkg)...)
 	if err != nil {
 		return nil, err
@@ -267,7 +281,7 @@ func ciEnv(bc buildContext) []string {
 	if bc.CGO {
 		enabled = "1"
 	}
-	return []string{"GOENV=off", "GOFLAGS=-mod=readonly", "GOOS=" + bc.GOOS, "GOARCH=" + bc.GOARCH, "CGO_ENABLED=" + enabled, "GOEXPERIMENT=", "GOAMD64=v1", "GOARM64=v8.0"}
+	return []string{"GOENV=off", "GOWORK=off", "GOFLAGS=-mod=readonly", "GOOS=" + bc.GOOS, "GOARCH=" + bc.GOARCH, "CGO_ENABLED=" + enabled, "GOEXPERIMENT=", "GOAMD64=v1", "GOARM64=v8.0"}
 }
 
 // registeredTests adds the tests and fuzz targets go test registers from

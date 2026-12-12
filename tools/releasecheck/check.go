@@ -57,14 +57,19 @@ func evaluate(c config, run runner) []criterion {
 	for i, title := range titles {
 		rows[i] = criterion{id: i + 1, title: title}
 	}
-	command := func(id int, name string, args ...string) string {
+	runCommand := func(name string, args ...string) (string, error) {
 		text, err := run(name, args...)
-		if err != nil {
-			if len(text) > 6000 {
-				text = text[len(text)-6000:]
-			}
-			rows[id-1].require(fmt.Errorf("%s %s: %w\n%s", name, strings.Join(args, " "), err, strings.TrimSpace(text)))
+		if err == nil {
+			return text, nil
 		}
+		if len(text) > 6000 {
+			text = text[len(text)-6000:]
+		}
+		return text, fmt.Errorf("%s %s: %w\n%s", name, strings.Join(args, " "), err, strings.TrimSpace(text))
+	}
+	command := func(id int, name string, args ...string) string {
+		text, err := runCommand(name, args...)
+		rows[id-1].require(err)
 		return text
 	}
 	head, err := run("git", "rev-parse", "HEAD")
@@ -83,7 +88,8 @@ func evaluate(c config, run runner) []criterion {
 	}
 	read := func(path string) (string, error) { return readFile(c.root, path) }
 	rows[0].require(checkParity(c.root))
-	command(2, "go", "run", "./tools/attackcheck")
+	_, staticAttackErr := runCommand("go", "run", "./tools/attackcheck")
+	rows[1].require(staticAttackErr)
 	rows[1].require(checkWalkthrough(c.root, false))
 	checklist, checklistErr := read(private(c.root, checklistPath))
 	approve := func(id string) error {
@@ -121,7 +127,7 @@ func evaluate(c config, run runner) []criterion {
 			}
 		}
 	}
-	command(3, "go", "run", "./tools/attackcheck")
+	rows[2].require(staticAttackErr)
 	perf, err := read("docs/release/perf.md")
 	rows[3].require(err)
 	if !strings.Contains(perf, "**Release gate: PASS (dedicated-machine run).**") || !sameReportTree(metadata(perf, "Measured commit"), head, run) || !strings.Contains(perf, "D32: evaluated=true, passed=true;") {

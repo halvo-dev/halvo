@@ -158,6 +158,40 @@ func TestEveryFailingCriterion(t *testing.T) {
 	}
 }
 
+// Task: TASK-0478 AC-01
+func TestStaticAttackcheckRunsOnce(t *testing.T) {
+	f := newFixture(t)
+	const static = "go run ./tools/attackcheck"
+	rows := evaluate(f.c, func(name string, args ...string) (string, error) {
+		call := name + " " + strings.Join(args, " ")
+		if call == static {
+			f.calls = append(f.calls, call)
+			return "static finding", errors.New("exit status 1")
+		}
+		return f.run(name, args...)
+	})
+	var staticCalls, releaseCalls int
+	for _, call := range f.calls {
+		if call == static {
+			staticCalls++
+		}
+		if strings.HasPrefix(call, static+" -release ") {
+			releaseCalls++
+		}
+	}
+	if staticCalls != 1 || releaseCalls != 1 {
+		t.Fatalf("static/release attackcheck calls = %d/%d, want 1/1", staticCalls, releaseCalls)
+	}
+	for _, id := range []int{2, 3} {
+		if got := strings.Join(rows[id-1].problems, "\n"); !strings.Contains(got, "static finding") {
+			t.Errorf("criterion %d lost the static finding: %q", id, got)
+		}
+	}
+	if len(rows[16].problems) != 0 {
+		t.Errorf("release-mode result was replaced with the static failure: %v", rows[16].problems)
+	}
+}
+
 // AC: SPEC-0015 AC-09
 func TestAwaitingJonasAndReadyVerdict(t *testing.T) {
 	f := newFixture(t)

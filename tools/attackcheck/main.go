@@ -18,6 +18,8 @@ import (
 	"github.com/halvo/halvo/tools/internal/notes"
 )
 
+const d28UnsignedResidual = ": D28 requires mitigated, found accepted residual ("
+
 func main() { os.Exit(command(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func command(args []string, out, stderr io.Writer) int {
@@ -56,7 +58,11 @@ func command(args []string, out, stderr io.Writer) int {
 			return 2
 		}
 		for _, f := range findings {
-			_, _ = fmt.Fprintln(out, "FAIL "+f+"; proposed fix: update the owning test/evidence task and re-check with TASK-0164")
+			fix := "update the owning test/evidence task and re-check with TASK-0164"
+			if _, detail, ok := strings.Cut(f, d28UnsignedResidual); ok && strings.HasPrefix(detail, d28WaiverPrefix) {
+				fix = "record the decision and evidence in the D13 table and have Jonas sign the D28 waiver"
+			}
+			_, _ = fmt.Fprintf(out, "FAIL %s; proposed fix: %s\n", f, fix)
 		}
 		_, _ = fmt.Fprintf(out, "attackcheck: %d findings (release=%t)\n", len(findings), *release)
 		if len(findings) != 0 {

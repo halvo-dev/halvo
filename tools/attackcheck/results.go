@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -51,15 +52,17 @@ func ciResults(ctx context.Context, root, dir string) (map[target]map[string]boo
 	if len(bytes.TrimSpace(dirty)) != 0 {
 		return nil, fmt.Errorf("CI candidate worktree is dirty; commit the candidate before checking its results")
 	}
-	b, err = read(root, "go.mod")
+	module, err := goModulePath(root, "go.mod")
 	if err != nil {
 		return nil, err
 	}
-	f := strings.Fields(string(b))
-	if len(f) < 2 || f[0] != "module" {
-		return nil, fmt.Errorf("missing Go module")
+	releaseModule, err := goModulePath(root, releaseModuleDir+"/go.mod")
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
 	}
-	module := f[1]
+	if releaseModule == module {
+		return nil, fmt.Errorf("%s/go.mod must have its own module path", releaseModuleDir)
+	}
 	blocked := map[target]bool{}
 	failedPkg := map[string]bool{}
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -106,10 +109,10 @@ func ciResults(ctx context.Context, root, dir string) (map[target]map[string]boo
 				}
 				return
 			}
-			if !strings.HasPrefix(pkg, module+"/") {
+			pkg = resultPackage(pkg, module, releaseModule)
+			if pkg == "" {
 				return
 			}
-			pkg = "./" + strings.TrimPrefix(pkg, module+"/")
 			if name == "" {
 				if status != "pass" {
 					failedPkg[pkg] = true
@@ -175,6 +178,34 @@ func ciResults(ctx context.Context, root, dir string) (map[target]map[string]boo
 		}
 	}
 	return passed, err
+}
+
+func goModulePath(root, file string) (string, error) {
+	b, err := read(root, file)
+	if err != nil {
+		return "", err
+	}
+	fields := strings.Fields(string(b))
+	if len(fields) < 2 || fields[0] != "module" {
+		return "", fmt.Errorf("%s: missing Go module path", file)
+	}
+	return fields[1], nil
+}
+
+func resultPackage(pkg, module, releaseModule string) string {
+	if releaseModule != "" {
+		if pkg == releaseModule {
+			return "./" + releaseModuleDir
+		}
+		if suffix, ok := strings.CutPrefix(pkg, releaseModule+"/"); ok {
+			return "./" + releaseModuleDir + "/" + suffix
+		}
+	}
+	suffix, ok := strings.CutPrefix(pkg, module+"/")
+	if !ok || isReleasePackage("./"+suffix) {
+		return ""
+	}
+	return "./" + suffix
 }
 
 type playwrightSuite struct {
