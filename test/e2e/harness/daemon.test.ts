@@ -2,7 +2,15 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { daemonContainerPid, daemonRunArgs, ownedContainerPid } from "./daemon.ts";
+import {
+  daemonContainerPid,
+  daemonRunArgs,
+  OPERATOR_ENV,
+  operatorEnvDrift,
+  operatorEnvPath,
+  ownedContainerPid,
+  parseOperatorEnvFacts,
+} from "./daemon.ts";
 import { daemonDirs, NODE_BIN_DIR, nodeHost } from "./node.ts";
 import type { RunState } from "./run-state.ts";
 
@@ -71,5 +79,80 @@ describe("owned container daemon PID", () => {
       () => ownedContainerPid("1 e2e-backuppanel\n2 e2e-backuppanel\n", "e2e-backuppanel"),
       /ambiguous/,
     );
+  });
+});
+
+// Parity D2-10 (SPEC-0014 D52): every `halvod run` reads the run's operator
+// env file, and the teardown compares its fingerprint.
+describe("operator env file", () => {
+  const base = (operatorEnv?: RunState["operatorEnv"]): RunState => ({
+    startedAt: "2026-11-24T00:00:00Z",
+    composeProject: "halvo-e2e-ab12cd34",
+    panelURL: "http://127.0.0.1:8080",
+    daemonListen: "127.0.0.1:8081",
+    daemonURL: "http://127.0.0.1:8081",
+    sftpListen: "127.0.0.1:2022",
+    admin: { username: "admin", email: "admin@example.test" },
+    user: { username: "user", email: "user@example.test" },
+    owner: { username: "owner", email: "owner@example.test" },
+    subuser: { username: "subuser", email: "subuser@example.test" },
+    containerUid: 1000,
+    containerGid: 1000,
+    pids: [],
+    suite: "deterministic",
+    daemonDirs: daemonDirs("ab12cd34", "/var/tmp"),
+    node: nodeHost("sudo", "ab12cd34", "/repo/bin/halvod"),
+    dataFs: "default",
+    usernsRemap: false,
+    ...(operatorEnv === undefined ? {} : { operatorEnv }),
+  });
+  const sha = "a".repeat(64);
+  const facts = { sha256: sha, stat: "600 0:0 180 1577934245" };
+
+  it("passes --env-file once the file is recorded", () => {
+    const path = operatorEnvPath(base().daemonDirs);
+    assert.equal(path, "/var/tmp/halvo-e2e-ab12cd34/halvod.env");
+    const argv = daemonRunArgs(base({ path, facts }));
+    const at = argv.indexOf("--env-file");
+    assert.ok(at >= 0);
+    assert.equal(argv[at + 1], path);
+    assert.ok(!daemonRunArgs(base()).includes("--env-file"));
+  });
+
+  it("holds comments, one default setting and no secret", () => {
+    assert.match(OPERATOR_ENV, /^# /);
+    assert.deepEqual(
+      OPERATOR_ENV.split("\n").filter((l) => /^[A-Z]/.test(l)),
+      ["HALVOD_DISK_CHECK_INTERVAL=60s"],
+    );
+    assert.ok(!OPERATOR_ENV.endsWith("\n"));
+  });
+
+  it("parses sha256sum and stat output and refuses anything else", () => {
+    assert.deepEqual(
+      parseOperatorEnvFacts(`${sha}  /var/tmp/x/halvod.env\n`, "600 0:0 180 1577934245\n"),
+      facts,
+    );
+    assert.throws(
+      () => parseOperatorEnvFacts("sha256sum: x: No such file", facts.stat),
+      /sha256sum/,
+    );
+    assert.throws(() => parseOperatorEnvFacts(`${sha}  x`, "stat: cannot stat"), /stat/);
+  });
+
+  it("reports a changed hash, mode, owner, size or mtime", () => {
+    assert.equal(operatorEnvDrift(facts, { ...facts }), undefined);
+    assert.match(operatorEnvDrift(facts, { ...facts, sha256: "b".repeat(64) }) ?? "", /SHA-256/);
+    for (const stat of [
+      "640 0:0 180 1577934245",
+      "600 0:988 180 1577934245",
+      "600 0:0 181 1577934245",
+      "600 0:0 180 1765500000",
+    ]) {
+      assert.match(
+        operatorEnvDrift(facts, { ...facts, stat }) ?? "",
+        /mode owner:group size mtime/,
+      );
+    }
   });
 });

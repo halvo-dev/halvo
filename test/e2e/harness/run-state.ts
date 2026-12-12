@@ -139,6 +139,12 @@ export interface RunState {
   node: NodeHost;
   /** PID of the local `sudo` or `docker exec` process that runs `halvod run`. */
   daemonPid?: number;
+  /**
+   * The operator env file `halvod run` reads (`--env-file`) and its
+   * fingerprint before the first start; the teardown requires it unchanged
+   * (parity D2-10, SPEC-0014 D52, harness/daemon.ts).
+   */
+  operatorEnv?: { path: string; facts: OperatorEnvFacts };
   /** The filesystem at `--servers-dir` (harness/datafs.ts, SPEC-0004 D37). */
   dataFs: DataFs;
   /** Whether Docker runs with userns-remap (`docker info` security options, ADR-0028). */
@@ -158,6 +164,12 @@ export interface NodeHost {
 }
 
 export type Suite = "deterministic" | "online";
+
+/** SHA-256 and `stat` (mode, owner, size, mtime) of the operator env file. */
+export interface OperatorEnvFacts {
+  sha256: string;
+  stat: string;
+}
 
 export interface DaemonDirs {
   root: string;
