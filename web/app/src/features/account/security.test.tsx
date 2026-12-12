@@ -111,6 +111,10 @@ describe("sudo dialog (SPEC-0009 D9, D64)", () => {
     expect(cache).not.toContain("correct horse battery staple");
     await user.click(screen.getByRole("button", { name: "I have stored the codes" }));
     expect(screen.queryByRole("heading", { name: "Your recovery codes" })).not.toBeInTheDocument();
+    // WCAG 2.4.3: the setup button became "Remove", so the focus goes to the section heading.
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Second factor" })).toHaveFocus(),
+    );
   });
 
   // AC: SPEC-0009 AC-15
@@ -220,6 +224,13 @@ describe("second factors (SPEC-0009 D3, D7, D90)", () => {
     expect(await screen.findByText(/Your old recovery codes no longer work/)).toBeInTheDocument();
     expect(JSON.stringify({ ...window.sessionStorage, ...window.localStorage })).not.toContain(
       CODES[1],
+    );
+    screen.getByRole("button", { name: "I have stored the codes" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByText(/Your old recovery codes no longer work/)).not.toBeInTheDocument();
+    // WCAG 2.4.3: the focus goes back to the button that asked for the new codes.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Create new codes" })).toHaveFocus(),
     );
   });
 

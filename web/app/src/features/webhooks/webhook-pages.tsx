@@ -59,7 +59,7 @@ import {
   WebhookBadges,
 } from "@/features/webhooks/webhook-ui";
 import { isApiError, problemCodeFromType, type Server } from "@/lib/api";
-import { headingFocusClass, useDeferredHeadingFocus } from "@/lib/focus";
+import { headingFocusClass, useFocusReturn } from "@/lib/focus";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
@@ -803,9 +803,8 @@ function SigningSecret({
   // The rotated secret lives only here, until "Done" (S-13).
   const [secret, setSecret] = useState<{ value: string; version: number } | undefined>(undefined);
   // After "Done" the panel's button is gone: the focus moves to this section's heading (WCAG 2.4.3).
-  const [returns, setReturns] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  useDeferredHeadingFocus(headingRef, returns);
+  const returnFocus = useFocusReturn();
   const version = new Intl.NumberFormat(i18n.locale).format(webhook.secret_version);
   if (secret !== undefined) {
     return (
@@ -815,8 +814,8 @@ function SigningSecret({
         rotated
         doneLabel={t`I have stored the new secret`}
         onDone={() => {
-          setReturns((count) => count + 1);
           setSecret(undefined);
+          returnFocus(headingRef);
         }}
       />
     );

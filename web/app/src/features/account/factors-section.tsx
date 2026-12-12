@@ -6,7 +6,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlertIcon, MailIcon, ShieldCheckIcon, SmartphoneIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -32,6 +32,7 @@ import {
   type TotpSetup,
   unwrap,
 } from "@/lib/api";
+import { useFocusReturn } from "@/lib/focus";
 
 type Removal = "totp" | "email" | undefined;
 
@@ -49,6 +50,11 @@ export function FactorsSection() {
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [lastFactor, setLastFactor] = useState(false);
   const [totpHidden, setTotpHidden] = useState(false);
+  // WCAG 2.4.3: after the codes, the focus goes to "Create new codes" when that asked for
+  // them; a new factor's button changed its meaning, so then the heading takes it.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const createCodesRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useFocusReturn();
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: accountQueryKey });
 
@@ -109,6 +115,7 @@ export function FactorsSection() {
   return (
     <SectionCard
       title={t`Second factor`}
+      headingRef={headingRef}
       description={
         <Trans>A second factor protects your account even if someone learns your password.</Trans>
       }
@@ -142,7 +149,11 @@ export function FactorsSection() {
                 codes={codes.codes}
                 replaced={codes.replaced}
                 doneLabel={t`I have stored the codes`}
-                onDone={() => setCodes(undefined)}
+                onDone={() => {
+                  setCodes(undefined);
+                  if (codes.replaced) returnFocus(createCodesRef, headingRef);
+                  else returnFocus(headingRef);
+                }}
               />
             )}
             <ul className="flex min-w-0 flex-col divide-y">
@@ -194,7 +205,12 @@ export function FactorsSection() {
                   </div>
                 </div>
                 {status.factors.length > 0 && (
-                  <Button size="wrap" variant="outline" onClick={() => void askRegenerate()}>
+                  <Button
+                    ref={createCodesRef}
+                    size="wrap"
+                    variant="outline"
+                    onClick={() => void askRegenerate()}
+                  >
                     <Trans>Create new codes</Trans>
                   </Button>
                 )}

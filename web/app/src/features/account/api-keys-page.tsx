@@ -56,7 +56,7 @@ import {
   api,
   unwrap,
 } from "@/lib/api";
-import { headingFocusClass, useDeferredHeadingFocus } from "@/lib/focus";
+import { headingFocusClass, useDeferredHeadingFocus, useFocusReturn } from "@/lib/focus";
 import { formatDateTime, getDisplayTimeZone } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -200,6 +200,10 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const all = keys.data?.pages.flatMap((page) => page.data) ?? [];
   const canCreate = canManage && !creating && created === undefined;
+  // WCAG 2.4.3: after "I have stored the key" the focus goes to "New API key", else the heading.
+  const newKeyRef = useRef<HTMLButtonElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useFocusReturn();
 
   async function askRemove(key: ApiKey) {
     setFailure(undefined);
@@ -215,7 +219,7 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
   }
 
   const newKeyButton = (
-    <Button onClick={() => setCreating(true)}>
+    <Button ref={newKeyRef} onClick={() => setCreating(true)}>
       <PlusIcon aria-hidden="true" />
       <Trans>New API key</Trans>
     </Button>
@@ -229,6 +233,7 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
             created={created}
             onDone={() => {
               setCreated(undefined);
+              returnFocus(newKeyRef, titleRef);
             }}
           />
         )}
@@ -246,7 +251,12 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
         <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
-              <h2 id={`${id}-title`} className="text-section break-words">
+              <h2
+                id={`${id}-title`}
+                ref={titleRef}
+                tabIndex={-1}
+                className={cn("text-section break-words", headingFocusClass)}
+              >
                 {kind === "account" ? t`Your API keys` : t`Application API keys`}
               </h2>
               <p className="max-w-prose text-sm break-words text-muted-foreground">

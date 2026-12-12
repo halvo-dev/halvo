@@ -92,8 +92,11 @@ describe("account API keys (D16, D56, D72)", () => {
       SECRET,
     );
     expect(await screen.findByText("halvo_k_abcdefgh…")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "I have stored the key" }));
+    screen.getByRole("button", { name: "I have stored the key" }).focus();
+    await user.keyboard("{Enter}");
     expect(screen.queryByDisplayValue(SECRET)).not.toBeInTheDocument();
+    // WCAG 2.4.3: the focus goes back to the button that opened the form, not to the page.
+    await waitFor(() => expect(screen.getByRole("button", { name: "New API key" })).toHaveFocus());
   });
 
   // AC: SPEC-0009 AC-15. The panel moves the focus to its heading one frame
@@ -131,6 +134,8 @@ describe("account API keys (D16, D56, D72)", () => {
       expect(screen.getByRole("heading", { name: "Your new API key" })).toHaveFocus();
       await user.click(screen.getByRole("button", { name: "I have stored the key" }));
       expect(screen.queryByDisplayValue(SECRET)).not.toBeInTheDocument();
+      runFrames();
+      expect(screen.getByRole("button", { name: "New API key" })).toHaveFocus();
 
       // The button already has the focus when the frame comes: it keeps it, and Enter works.
       await user.click(screen.getByRole("button", { name: "New API key" }));

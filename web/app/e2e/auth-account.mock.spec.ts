@@ -162,6 +162,8 @@ test("an API key is shown once and never stored in the browser", async ({ page }
   expect(await storedText(page)).not.toContain(secret);
   await page.getByRole("button", { name: "I have stored the key" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Your new API key" })).toHaveCount(0);
+  // WCAG 2.4.3: the focus returns to the button that opened the form, not to the page.
+  await expect(page.getByRole("button", { name: "New API key" })).toBeFocused();
   // A fresh load without ?mock= keeps the mock state (a reload would reset it).
   await page.goto("/account/api-keys");
   await expect(page.getByText("CI-Pipeline")).toBeVisible();

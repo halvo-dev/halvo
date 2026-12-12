@@ -36,7 +36,7 @@ import {
   summarySentence,
 } from "@/features/admin-health/health-model";
 import { api, type Schemas, unwrap } from "@/lib/api";
-import { headingFocusClass, useDeferredHeadingFocus } from "@/lib/focus";
+import { headingFocusClass, useDeferredHeadingFocus, useFocusReturn } from "@/lib/focus";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
@@ -526,6 +526,7 @@ function MonitoringToken() {
   const [confirming, setConfirming] = useState(false);
   const [created, setCreated] = useState<Schemas["HealthTokenCreated"] | undefined>(undefined);
   const createRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useFocusReturn();
   return (
     <SectionCard
       title={t`Monitoring endpoint`}
@@ -550,7 +551,7 @@ function MonitoringToken() {
           onDone={() => {
             setCreated(undefined);
             // WCAG 2.4.3: the panel disappears; the focus goes to the button that replaced it.
-            requestAnimationFrame(() => createRef.current?.focus());
+            returnFocus(createRef);
           }}
         />
       ) : (

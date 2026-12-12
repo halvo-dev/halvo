@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
-import { useRef } from "react";
+import { act, render, screen } from "@testing-library/react";
+import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useDeferredHeadingFocus } from "@/lib/focus";
+import { useDeferredHeadingFocus, useFocusReturn } from "@/lib/focus";
 
 /** Frames run only when the test says so. */
 let frames: FrameRequestCallback[] = [];
@@ -9,25 +9,55 @@ function runFrames() {
   for (const frame of frames.splice(0)) frame(performance.now());
 }
 
-function Panel({ when }: { when?: boolean | number | undefined }) {
+function Panel({ onDone }: { onDone?: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  useDeferredHeadingFocus(heading, when);
+  useDeferredHeadingFocus(heading);
   return (
     <section aria-labelledby="panel-heading">
       <h2 id="panel-heading" ref={heading} tabIndex={-1}>
         Your new secret
       </h2>
-      <button type="button">I have stored it</button>
+      <button type="button" onClick={onDone}>
+        I have stored it
+      </button>
     </section>
   );
 }
 
-function Page({ when }: { when?: boolean | number | undefined }) {
+function Page() {
   return (
     <>
       <button type="button">Outside</button>
-      <Panel when={when} />
+      <Panel />
     </>
+  );
+}
+
+/** A list whose panel goes away with its own button; `opener` false: the opener is gone too. */
+function List({ opener }: { opener: boolean }) {
+  const [open, setOpen] = useState(true);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useFocusReturn();
+  return (
+    <section aria-labelledby="list-heading">
+      <h2 id="list-heading" ref={headingRef} tabIndex={-1}>
+        Your secrets
+      </h2>
+      {opener && !open && (
+        <button type="button" ref={openerRef} onClick={() => setOpen(true)}>
+          New secret
+        </button>
+      )}
+      {open && (
+        <Panel
+          onDone={() => {
+            setOpen(false);
+            returnFocus(openerRef, headingRef);
+          }}
+        />
+      )}
+    </section>
   );
 }
 
@@ -61,20 +91,23 @@ describe("useDeferredHeadingFocus", () => {
     expect(done).toHaveFocus();
   });
 
-  it("skips on false and focuses again each time the trigger changes", () => {
-    const { rerender } = render(<Page when={0} />);
-    const heading = screen.getByRole("heading", { name: "Your new secret" });
-    const outside = screen.getByRole("button", { name: "Outside" });
-    outside.focus();
+  it("returns the focus to the opener after the panel is dismissed", () => {
+    render(<List opener />);
+    const done = screen.getByRole("button", { name: "I have stored it" });
+    done.focus();
+    act(() => done.click());
+    expect(document.activeElement).toBe(document.body);
     runFrames();
-    expect(outside).toHaveFocus();
-    rerender(<Page when={1} />);
+    expect(screen.getByRole("button", { name: "New secret" })).toHaveFocus();
+  });
+
+  it("returns the focus to the heading when the opener is gone", () => {
+    render(<List opener={false} />);
+    const done = screen.getByRole("button", { name: "I have stored it" });
+    done.focus();
+    act(() => done.click());
     runFrames();
-    expect(heading).toHaveFocus();
-    outside.focus();
-    rerender(<Page when={2} />);
-    runFrames();
-    expect(heading).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Your secrets" })).toHaveFocus();
   });
 
   it("drops a pending frame when the panel goes away", () => {
