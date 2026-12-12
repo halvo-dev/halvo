@@ -53,6 +53,21 @@ func (e AccountExportFormat) Valid() bool {
 	}
 }
 
+// Defines values for AccountExportIpRedacted.
+const (
+	AccountExportIpRedactedTrue AccountExportIpRedacted = true
+)
+
+// Valid indicates whether the value is a known member of the AccountExportIpRedacted enum.
+func (e AccountExportIpRedacted) Valid() bool {
+	switch e {
+	case AccountExportIpRedactedTrue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AccountExportTruncated.
 const (
 	AccountExportTruncatedActivity AccountExportTruncated = "activity"
@@ -452,6 +467,21 @@ func (e AllocationKind) Valid() bool {
 	case AllocationKindMacvlan:
 		return true
 	case AllocationKindPort:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ApiKeyAllowedIpsRedacted.
+const (
+	ApiKeyAllowedIpsRedactedTrue ApiKeyAllowedIpsRedacted = true
+)
+
+// Valid indicates whether the value is a known member of the ApiKeyAllowedIpsRedacted enum.
+func (e ApiKeyAllowedIpsRedacted) Valid() bool {
+	switch e {
+	case ApiKeyAllowedIpsRedactedTrue:
 		return true
 	default:
 		return false
@@ -5251,13 +5281,13 @@ func (e WebhookDeliveryState) Valid() bool {
 
 // Defines values for WebhookHeaderKeepKeep.
 const (
-	True WebhookHeaderKeepKeep = true
+	WebhookHeaderKeepKeepTrue WebhookHeaderKeepKeep = true
 )
 
 // Valid indicates whether the value is a known member of the WebhookHeaderKeepKeep enum.
 func (e WebhookHeaderKeepKeep) Valid() bool {
 	switch e {
-	case True:
+	case WebhookHeaderKeepKeepTrue:
 		return true
 	default:
 		return false
@@ -5552,19 +5582,22 @@ type AccountDelete struct {
 	Password   *string                         `json:"password,omitempty"`
 }
 
-// AccountExport The caller's own account data (TASK-0148 FT-P1). Every section reuses the schema of its own read route, so the export never contains more than those routes show the user.
+// AccountExport The account data of the user being exported (FT-P1). Both exportAccount and exportAdminUser use the same schema and the same bounds. The data follows what the account read routes show to that user, with IP fields redacted for administrative exports without admin.activity.ips.
 type AccountExport struct {
-	Account    Account                `json:"account"`
-	Activity   []ActivityEvent        `json:"activity"`
-	ApiKeys    []ApiKey               `json:"api_keys"`
-	ExportedAt time.Time              `json:"exported_at"`
-	Format     AccountExportFormat    `json:"format"`
-	Identities []Identity             `json:"identities"`
-	Mfa        MfaStatus              `json:"mfa"`
-	Passkeys   []Passkey              `json:"passkeys"`
-	Servers    []AccountExportServer  `json:"servers"`
-	Sessions   []AccountExportSession `json:"sessions"`
-	SshKeys    []SshKey               `json:"ssh_keys"`
+	Account    Account             `json:"account"`
+	Activity   []ActivityEvent     `json:"activity"`
+	ApiKeys    []ApiKey            `json:"api_keys"`
+	ExportedAt time.Time           `json:"exported_at"`
+	Format     AccountExportFormat `json:"format"`
+	Identities []Identity          `json:"identities"`
+
+	// IpRedacted Present and true when the administrative export redacts IP fields because the caller lacks admin.activity.ips. The fields sessions[].ip, activity[].ip (actor/request IP) and api_keys[].last_used_ip are null. API-key allowlists are marked with allowed_ips_redacted. Activity event properties, including allocation addresses, retain their catalog values. Omitted for the target user's original IP projection.
+	IpRedacted *AccountExportIpRedacted `json:"ip_redacted,omitempty"`
+	Mfa        MfaStatus                `json:"mfa"`
+	Passkeys   []Passkey                `json:"passkeys"`
+	Servers    []AccountExportServer    `json:"servers"`
+	Sessions   []AccountExportSession   `json:"sessions"`
+	SshKeys    []SshKey                 `json:"ssh_keys"`
 
 	// Truncated The sections cut at their bound (newest entries kept).
 	Truncated []AccountExportTruncated `json:"truncated"`
@@ -5572,6 +5605,9 @@ type AccountExport struct {
 
 // AccountExportFormat defines model for AccountExport.Format.
 type AccountExportFormat string
+
+// AccountExportIpRedacted Present and true when the administrative export redacts IP fields because the caller lacks admin.activity.ips. The fields sessions[].ip, activity[].ip (actor/request IP) and api_keys[].last_used_ip are null. API-key allowlists are marked with allowed_ips_redacted. Activity event properties, including allocation addresses, retain their catalog values. Omitted for the target user's original IP projection.
+type AccountExportIpRedacted bool
 
 // AccountExportTruncated defines model for AccountExport.Truncated.
 type AccountExportTruncated string
@@ -5602,7 +5638,7 @@ type AccountExportSession struct {
 	// Id The public session ID (auth.sessions.public_id, D85); never the cookie token.
 	Id SessionID `json:"id"`
 
-	// Ip Null once activity.retention_days has passed since the session was created (FT-P2).
+	// Ip Null once activity.retention_days has passed since the session was created (FT-P2), or in an AccountExport with ip_redacted true.
 	Ip         *string   `json:"ip"`
 	LastSeenAt time.Time `json:"last_seen_at"`
 	Remember   bool      `json:"remember"`
@@ -5737,10 +5773,12 @@ type ActivityEvent struct {
 	BatchId *string       `json:"batch_id"`
 
 	// Event A subscribable catalog event; halvo:webhook.test is test-only and excluded.
-	Event      ActivityName `json:"event"`
-	Id         int64        `json:"id"`
-	Ip         *string      `json:"ip"`
-	OccurredAt time.Time    `json:"occurred_at"`
+	Event ActivityName `json:"event"`
+	Id    int64        `json:"id"`
+
+	// Ip The actor's recorded IP, or null when absent or hidden. Null in an AccountExport with ip_redacted true.
+	Ip         *string   `json:"ip"`
+	OccurredAt time.Time `json:"occurred_at"`
 
 	// Properties Catalog vocabulary only; exact required keys depend on event in contracts/activity.yaml. Compact encoding/json with HTML escaping off <=12288 bytes; entire event <=16384 bytes as gen/activity CanonicalEnvelope (D53). String values never contain U+0000 (D59).
 	Properties     ActivityProperties `json:"properties"`
@@ -6282,8 +6320,12 @@ type AllocationUpdateRequest struct {
 
 // ApiKey Never contains the key or its hash (S-13, D16).
 type ApiKey struct {
+	// AllowedIps The key's configured IP allowlist. When allowed_ips_redacted is true, the empty array is a placeholder and conveys no access policy.
 	AllowedIps []ApiKeyAllowedIP `json:"allowed_ips"`
-	CreatedAt  time.Time         `json:"created_at"`
+
+	// AllowedIpsRedacted Present and true only in an administrative AccountExport with ip_redacted true. The allowlist is withheld, and allowed_ips contains an empty placeholder regardless of the configured policy.
+	AllowedIpsRedacted *ApiKeyAllowedIpsRedacted `json:"allowed_ips_redacted,omitempty"`
+	CreatedAt          time.Time                 `json:"created_at"`
 
 	// CreatedBy The creator of an application key; omitted for account keys.
 	CreatedBy   *UserID    `json:"created_by,omitempty"`
@@ -6296,7 +6338,9 @@ type ApiKey struct {
 
 	// LastUsedAt Updated at most once per minute.
 	LastUsedAt *time.Time `json:"last_used_at"`
-	LastUsedIp *string    `json:"last_used_ip"`
+
+	// LastUsedIp The recorded IP of the last use, or null when absent. Null in an AccountExport with ip_redacted true.
+	LastUsedIp *string `json:"last_used_ip"`
 
 	// Prefix The first 8 characters of the random part (public lookup prefix, D56).
 	Prefix string `json:"prefix"`
@@ -6304,6 +6348,9 @@ type ApiKey struct {
 	// Scopes Omitted for an account key with every server permission of its user (D56).
 	Scopes *[]ApiKeyScope `json:"scopes,omitempty"`
 }
+
+// ApiKeyAllowedIpsRedacted Present and true only in an administrative AccountExport with ip_redacted true. The allowlist is withheld, and allowed_ips contains an empty placeholder regardless of the configured policy.
+type ApiKeyAllowedIpsRedacted bool
 
 // ApiKeyKind defines model for ApiKey.Kind.
 type ApiKeyKind string
@@ -12892,6 +12939,9 @@ type ServerInterface interface {
 	// ResendAdminAccountSetup Resend admin account setup
 	// (POST /api/application/users/{user_id}/account-setup/resend)
 	ResendAdminAccountSetup(w http.ResponseWriter, r *http.Request, userId UserID)
+	// ExportAdminUser Export a user's account data
+	// (GET /api/application/users/{user_id}/export)
+	ExportAdminUser(w http.ResponseWriter, r *http.Request, userId AdminUserID)
 	// ResetAdminUserMfa Reset a user's second factors
 	// (POST /api/application/users/{user_id}/mfa/reset)
 	ResetAdminUserMfa(w http.ResponseWriter, r *http.Request, userId AdminUserID)
@@ -17459,6 +17509,32 @@ func (siw *ServerInterfaceWrapper) ResendAdminAccountSetup(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ResendAdminAccountSetup(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportAdminUser operation middleware
+func (siw *ServerInterfaceWrapper) ExportAdminUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId AdminUserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportAdminUser(w, r, userId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -22083,6 +22159,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/users/{user_id}", wrapper.DeleteAdminUser)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/users/{user_id}", wrapper.GetAdminUser)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/application/users/{user_id}", wrapper.UpdateAdminUser)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/users/{user_id}/export", wrapper.ExportAdminUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/users/{user_id}/mfa/reset", wrapper.ResetAdminUserMfa)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/application/users/{user_id}/root", wrapper.SetAdminUserRoot)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/health", wrapper.GetAdminHealth)
@@ -27662,6 +27739,63 @@ type ResendAdminAccountSetupdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ResendAdminAccountSetupdefaultApplicationProblemPlusJSONResponse) VisitResendAdminAccountSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAdminUserRequestObject struct {
+	UserId AdminUserID `json:"user_id"`
+}
+
+type ExportAdminUserResponseObject interface {
+	VisitExportAdminUserResponse(w http.ResponseWriter) error
+}
+
+type ExportAdminUser200ResponseHeaders struct {
+	CacheControl       *string
+	ContentDisposition *string
+}
+
+type ExportAdminUser200JSONResponse struct {
+	Body    AccountExport
+	Headers ExportAdminUser200ResponseHeaders
+}
+
+func (response ExportAdminUser200JSONResponse) VisitExportAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAdminUserdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ExportAdminUserdefaultApplicationProblemPlusJSONResponse) VisitExportAdminUserResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -34797,6 +34931,9 @@ type StrictServerInterface interface {
 	// ResendAdminAccountSetup Resend admin account setup
 	// (POST /api/application/users/{user_id}/account-setup/resend)
 	ResendAdminAccountSetup(ctx context.Context, request ResendAdminAccountSetupRequestObject) (ResendAdminAccountSetupResponseObject, error)
+	// ExportAdminUser Export a user's account data
+	// (GET /api/application/users/{user_id}/export)
+	ExportAdminUser(ctx context.Context, request ExportAdminUserRequestObject) (ExportAdminUserResponseObject, error)
 	// ResetAdminUserMfa Reset a user's second factors
 	// (POST /api/application/users/{user_id}/mfa/reset)
 	ResetAdminUserMfa(ctx context.Context, request ResetAdminUserMfaRequestObject) (ResetAdminUserMfaResponseObject, error)
@@ -38947,6 +39084,32 @@ func (sh *strictHandler) ResendAdminAccountSetup(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ResendAdminAccountSetupResponseObject); ok {
 		if err := validResponse.VisitResendAdminAccountSetupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportAdminUser operation middleware
+func (sh *strictHandler) ExportAdminUser(w http.ResponseWriter, r *http.Request, userId AdminUserID) {
+	var request ExportAdminUserRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ExportAdminUser(ctx, request.(ExportAdminUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportAdminUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportAdminUserResponseObject); ok {
+		if err := validResponse.VisitExportAdminUserResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -5702,7 +5702,7 @@ paths:
       security:
         - session: []
       summary: "Export the own account data"
-      description: "TASK-0148 FT-P1 (PRIV-NC, §4.8 access and portability). A JSON copy of the caller's own data as an attachment (Content-Disposition, Cache-Control no-store): profile and preferences, the MFA status, passkeys, identities, live sessions (device label, IP, user agent, created, last seen), account API keys, SSH keys, server memberships (owned servers and subuser memberships with their permissions) and the caller's account activity as listAccountActivity projects it. Never contains a secret: no password hash, TOTP secret, recovery code, passkey public key, API key or its hash, session token or SSH public key body. There is no user parameter: another user's data is never returned. Needs sudo mode (a sudo ticket of the last 15 min, D9); otherwise 403 sudo_required. Bounded: at most 1000 sessions, 1000 server memberships and 5000 activity events, newest first; a cut section is named in truncated. At most 5 exports per user per hour (429 rate_limited with Retry-After). Records account:data.export."
+      description: "TASK-0148 FT-P1 (PRIV-NC, §4.8 access and portability). A JSON copy of the caller's own data as an attachment (Content-Disposition, Cache-Control no-store): profile and preferences, the MFA status, passkeys, identities, live sessions (device label, IP, user agent, created, last seen), account API keys, SSH keys, server memberships (owned servers and subuser memberships with their permissions) and the caller's account activity as listAccountActivity projects it. Never contains a secret: no password hash, TOTP secret, recovery code, passkey public key, API key or its hash, session token or SSH public key body. There is no user parameter: another user's data is never returned. Needs sudo mode (a sudo ticket of the last 15 min, D9); otherwise 403 sudo_required. Bounded: at most 1000 sessions, 1000 server memberships and 5000 activity events, newest first; a cut section is named in truncated. Each caller has a single budget of five attempts per fixed one-hour window across exportAccount and exportAdminUser (429 rate_limited with Retry-After). After authentication and sudo, each attempt that reaches the limiter counts against the caller before account data is read. Failures after admission still count. Records account:data.export."
       x-halvo-permission: none
       x-halvo-access: account_mutation
       x-halvo-transfer: allowed
@@ -6724,6 +6724,44 @@ paths:
       responses:
         '204':
           description: Deleted.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/users/{user_id}/export:
+    get:
+      operationId: exportAdminUser
+      tags: [application]
+      security:
+        - session: []
+      summary: Export a user's account data
+      description: >-
+        TASK-0491 FT-P1 (PRIV-NC, access and portability). Returns the target user's bounded AccountExport JSON attachment with Cache-Control: no-store.
+        First authenticates a session and checks for a sudo ticket from the last 15 minutes, then checks admin.users.export. Missing permission, missing or expired sudo, and API keys receive 403.
+        After these checks, the handler counts the attempt against the caller's budget and returns 429 if exhausted, before looking up the target. An unknown target receives 404 before the handler checks dominance.
+        The handler applies the same dominance rule as deleteAdminUser (SPEC-0010 D25, D52). Only root admins may export a root admin. The acting admin must cover the target's effective admin grants at their node scopes and hold admin.servers.read and admin.servers.delete on every node where the target owns a server or has subuser access. A dominance refusal returns 403 target_not_dominated.
+        With admin.activity.ips (implicit for root), the export includes the IP fields as projected by the target's own export. Without it (SPEC-0008 D4, PRIV-I), ip_redacted is true and sessions[].ip, activity[].ip (actor/request IP) and api_keys[].last_used_ip are null. Each key sets allowed_ips_redacted to true and returns an empty allowed_ips placeholder. Activity event properties retain their catalog values, including allocation addresses.
+        Each caller has a single budget of five attempts per fixed one-hour window across exportAccount and exportAdminUser (429 rate_limited with Retry-After). Each attempt that reaches the limiter counts only against the acting admin, including attempts that later return 404 not_found or 403 target_not_dominated.
+        Records admin:user.data-export with the acting admin as actor and the target user as subject.
+      x-halvo-permission: admin.users.export
+      x-halvo-access: account_mutation
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, sudo_required, target_not_dominated, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminUserID'
+      responses:
+        '200':
+          description: The target user's account data as a JSON attachment.
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/AccountExportContentDisposition'
+            Cache-Control:
+              description: Prevents caching of the account export.
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountExport'
         default:
           $ref: '#/components/responses/Problem'
   /api/application/users/{user_id}/mfa/reset:
@@ -14097,6 +14135,7 @@ components:
         properties:
           $ref: "#/components/schemas/ActivityProperties"
         ip:
+          description: The actor's recorded IP, or null when absent or hidden. Null in an AccountExport with ip_redacted true.
           oneOf:
             -
               type: "string"
@@ -16399,9 +16438,10 @@ components:
           maxLength: 512
     AccountExport:
       description: >-
-        The caller's own account data (TASK-0148 FT-P1). Every section reuses
-        the schema of its own read route, so the export never contains more
-        than those routes show the user.
+        The account data of the user being exported (FT-P1). Both exportAccount
+        and exportAdminUser use the same schema and the same bounds. The data
+        follows what the account read routes show to that user, with IP fields
+        redacted for administrative exports without admin.activity.ips.
       type: object
       additionalProperties: false
       required: [format, exported_at, account, mfa, passkeys, identities, sessions, api_keys, ssh_keys, servers, activity, truncated]
@@ -16452,6 +16492,16 @@ components:
           maxItems: 5000
           items:
             $ref: '#/components/schemas/ActivityEvent'
+        ip_redacted:
+          description: >-
+            Present and true when the administrative export redacts IP fields
+            because the caller lacks admin.activity.ips. The fields sessions[].ip,
+            activity[].ip (actor/request IP) and api_keys[].last_used_ip are null.
+            API-key allowlists are marked with allowed_ips_redacted. Activity
+            event properties, including allocation addresses, retain their
+            catalog values. Omitted for the target user's original IP projection.
+          type: boolean
+          enum: [true]
         truncated:
           description: The sections cut at their bound (newest entries kept).
           type: array
@@ -16473,7 +16523,7 @@ components:
           type: string
           maxLength: 128
         ip:
-          description: Null once activity.retention_days has passed since the session was created (FT-P2).
+          description: Null once activity.retention_days has passed since the session was created (FT-P2), or in an AccountExport with ip_redacted true.
           type: [string, 'null']
           maxLength: 45
         user_agent:
@@ -16563,10 +16613,20 @@ components:
           items:
             $ref: '#/components/schemas/ApiKeyScope'
         allowed_ips:
+          description: >-
+            The key's configured IP allowlist. When allowed_ips_redacted is true,
+            the empty array is a placeholder and conveys no access policy.
           type: array
           maxItems: 50
           items:
             $ref: '#/components/schemas/ApiKeyAllowedIP'
+        allowed_ips_redacted:
+          description: >-
+            Present and true only in an administrative AccountExport with
+            ip_redacted true. The allowlist is withheld, and allowed_ips
+            contains an empty placeholder regardless of the configured policy.
+          type: boolean
+          enum: [true]
         expires_at:
           type: [string, 'null']
           format: date-time
@@ -16575,6 +16635,7 @@ components:
           type: [string, 'null']
           format: date-time
         last_used_ip:
+          description: The recorded IP of the last use, or null when absent. Null in an AccountExport with ip_redacted true.
           type: [string, 'null']
           maxLength: 45
         created_at:

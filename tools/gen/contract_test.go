@@ -75,7 +75,7 @@ func TestGeneratedPermissionsM1(t *testing.T) {
 		"server.power.stop":      {Key: "server.power.stop", Group: "power", Action: "stop", Scope: "server", DescriptionEN: "Stop the server.", DescriptionDE: "Server stoppen.", GrantableTo: []permissions.GrantTarget{"admin_role", "api_key", "subuser"}},
 		"admin.nodes.manage":     {Key: "admin.nodes.manage", Group: "nodes", Action: "manage", Scope: "admin", DescriptionEN: "Manage daemon nodes.", DescriptionDE: "Daemon-Knoten verwalten.", GrantableTo: []permissions.GrantTarget{"admin_role", "api_key"}},
 	}
-	if len(permissions.All()) != len(want)+len(spec0002Permissions)+len(spec0003Permissions)+2+len(spec0005Permissions)+len(spec0006PermissionKeys)+len(spec0007PermissionKeys)+len(spec0008PermissionKeys)+len(spec0009PermissionKeys)+len(spec0010PermissionKeys)+len(spec0011PermissionKeys)+len(spec0012PermissionKeys)+len(spec0014PermissionKeys) {
+	if len(permissions.All()) != len(want)+len(spec0002Permissions)+len(spec0003Permissions)+2+len(spec0005Permissions)+len(spec0006PermissionKeys)+len(spec0007PermissionKeys)+len(spec0008PermissionKeys)+len(spec0009PermissionKeys)+len(spec0010PermissionKeys)+len(spec0011PermissionKeys)+len(spec0012PermissionKeys)+len(spec0014PermissionKeys)+len(task0491PermissionKeys) {
 		t.Fatalf("permissions = %v", permissions.All())
 	}
 	for key, description := range want {
@@ -181,6 +181,8 @@ func TestGeneratedOperationTable(t *testing.T) {
 	for _, op := range task0343Manifest {
 		want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, false})
 	}
+	op := task0491Operation
+	want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, false})
 	// SPEC-0010 D2, D3: the sanctioned manage → read re-annotations.
 	for i := range want {
 		want[i].permission = withSpec0010Permission(want[i].id, want[i].permission)

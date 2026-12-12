@@ -2973,7 +2973,7 @@ export interface paths {
         };
         /**
          * Export the own account data
-         * @description TASK-0148 FT-P1 (PRIV-NC, §4.8 access and portability). A JSON copy of the caller's own data as an attachment (Content-Disposition, Cache-Control no-store): profile and preferences, the MFA status, passkeys, identities, live sessions (device label, IP, user agent, created, last seen), account API keys, SSH keys, server memberships (owned servers and subuser memberships with their permissions) and the caller's account activity as listAccountActivity projects it. Never contains a secret: no password hash, TOTP secret, recovery code, passkey public key, API key or its hash, session token or SSH public key body. There is no user parameter: another user's data is never returned. Needs sudo mode (a sudo ticket of the last 15 min, D9); otherwise 403 sudo_required. Bounded: at most 1000 sessions, 1000 server memberships and 5000 activity events, newest first; a cut section is named in truncated. At most 5 exports per user per hour (429 rate_limited with Retry-After). Records account:data.export.
+         * @description TASK-0148 FT-P1 (PRIV-NC, §4.8 access and portability). A JSON copy of the caller's own data as an attachment (Content-Disposition, Cache-Control no-store): profile and preferences, the MFA status, passkeys, identities, live sessions (device label, IP, user agent, created, last seen), account API keys, SSH keys, server memberships (owned servers and subuser memberships with their permissions) and the caller's account activity as listAccountActivity projects it. Never contains a secret: no password hash, TOTP secret, recovery code, passkey public key, API key or its hash, session token or SSH public key body. There is no user parameter: another user's data is never returned. Needs sudo mode (a sudo ticket of the last 15 min, D9); otherwise 403 sudo_required. Bounded: at most 1000 sessions, 1000 server memberships and 5000 activity events, newest first; a cut section is named in truncated. Each caller has a single budget of five attempts per fixed one-hour window across exportAccount and exportAdminUser (429 rate_limited with Retry-After). After authentication and sudo, each attempt that reaches the limiter counts against the caller before account data is read. Failures after admission still count. Records account:data.export.
          */
         get: operations["exportAccount"];
         put?: never;
@@ -3638,6 +3638,26 @@ export interface paths {
          * @description TASK-0092 implements this SPEC-0010 operation through the auth.Admin services (D33; no direct auth.* writes) and authz for role_ids. Absent fields stay unchanged. Dominance (D25, D52, x-halvo-dominance): every change compares the target's full effective grants with the actor's (for an application key: its scopes ∩ the creator's current grants, never the creator's root flag). The target's grants are its admin grants per permission and node scope (implications and root included) plus its server-scope access: owning a server or holding subuser grants on it counts as requiring admin.servers.read and the admin server key of the mutated class on that server's node (D52). A target holding any (permission, node) the actor lacks, or a root target without a human root actor, is 403 target_not_dominated. Role assignment (role_ids replaces the set, at most 20, 409 role_limit_reached) also needs every permission of each added or removed role (403 role_permission_not_held, D5); nobody assigns roles to themselves (for an application key, self is its creator). email_verified true needs a human root session in sudo mode (403 root_session_required or sudo_required). suspended true is refused for the last active root admin (409 last_root_admin, auth.RootGuard, D26) and deletes the user's sessions; every change of email, password, suspension or roles bumps auth_version (D6, D9, S-03). Self-edit (for an application key: an edit of its creator) through this route follows the personal rules of SPEC-0009: own email only through the email-change confirmation, own password and factors only through the account routes, own roles and suspension never (403 forbidden). The root flag changes only through setAdminUserRoot. Records admin:user.update (changed field names, never values), admin:user.suspend, admin:user.unsuspend, admin:user.role-assign and admin:user.role-remove.
          */
         patch: operations["updateAdminUser"];
+        trace?: never;
+    };
+    "/api/application/users/{user_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a user's account data
+         * @description TASK-0491 FT-P1 (PRIV-NC, access and portability). Returns the target user's bounded AccountExport JSON attachment with Cache-Control: no-store. First authenticates a session and checks for a sudo ticket from the last 15 minutes, then checks admin.users.export. Missing permission, missing or expired sudo, and API keys receive 403. After these checks, the handler counts the attempt against the caller's budget and returns 429 if exhausted, before looking up the target. An unknown target receives 404 before the handler checks dominance. The handler applies the same dominance rule as deleteAdminUser (SPEC-0010 D25, D52). Only root admins may export a root admin. The acting admin must cover the target's effective admin grants at their node scopes and hold admin.servers.read and admin.servers.delete on every node where the target owns a server or has subuser access. A dominance refusal returns 403 target_not_dominated. With admin.activity.ips (implicit for root), the export includes the IP fields as projected by the target's own export. Without it (SPEC-0008 D4, PRIV-I), ip_redacted is true and sessions[].ip, activity[].ip (actor/request IP) and api_keys[].last_used_ip are null. Each key sets allowed_ips_redacted to true and returns an empty allowed_ips placeholder. Activity event properties retain their catalog values, including allocation addresses. Each caller has a single budget of five attempts per fixed one-hour window across exportAccount and exportAdminUser (429 rate_limited with Retry-After). Each attempt that reaches the limiter counts only against the acting admin, including attempts that later return 404 not_found or 403 target_not_dominated. Records admin:user.data-export with the acting admin as actor and the target user as subject.
+         */
+        get: operations["exportAdminUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/application/users/{user_id}/mfa/reset": {
@@ -6868,6 +6888,7 @@ export interface components {
             actor: components["schemas"]["ActivityActor"];
             subjects: components["schemas"]["ActivitySubject"][];
             properties: components["schemas"]["ActivityProperties"];
+            /** @description The actor's recorded IP, or null when absent or hidden. Null in an AccountExport with ip_redacted true. */
             ip: string | null;
             batch_id: string | null;
             reported_by_node: boolean;
@@ -7747,7 +7768,7 @@ export interface components {
             data: components["schemas"]["AccountSession"][];
             next_cursor: string | null;
         };
-        /** @description The caller's own account data (TASK-0148 FT-P1). Every section reuses the schema of its own read route, so the export never contains more than those routes show the user. */
+        /** @description The account data of the user being exported (FT-P1). Both exportAccount and exportAdminUser use the same schema and the same bounds. The data follows what the account read routes show to that user, with IP fields redacted for administrative exports without admin.activity.ips. */
         AccountExport: {
             /** @enum {string} */
             format: "halvo.account-export.v1";
@@ -7762,6 +7783,11 @@ export interface components {
             ssh_keys: components["schemas"]["SshKey"][];
             servers: components["schemas"]["AccountExportServer"][];
             activity: components["schemas"]["ActivityEvent"][];
+            /**
+             * @description Present and true when the administrative export redacts IP fields because the caller lacks admin.activity.ips. The fields sessions[].ip, activity[].ip (actor/request IP) and api_keys[].last_used_ip are null. API-key allowlists are marked with allowed_ips_redacted. Activity event properties, including allocation addresses, retain their catalog values. Omitted for the target user's original IP projection.
+             * @enum {boolean}
+             */
+            ip_redacted?: true;
             /** @description The sections cut at their bound (newest entries kept). */
             truncated: ("sessions" | "servers" | "activity")[];
         };
@@ -7769,7 +7795,7 @@ export interface components {
         AccountExportSession: {
             id: components["schemas"]["SessionID"];
             device_label: string;
-            /** @description Null once activity.retention_days has passed since the session was created (FT-P2). */
+            /** @description Null once activity.retention_days has passed since the session was created (FT-P2), or in an AccountExport with ip_redacted true. */
             ip: string | null;
             /** @description Null once activity.retention_days has passed since the session was created (FT-P2). */
             user_agent: string | null;
@@ -7813,7 +7839,13 @@ export interface components {
             description: string;
             /** @description Omitted for an account key with every server permission of its user (D56). */
             scopes?: components["schemas"]["ApiKeyScope"][];
+            /** @description The key's configured IP allowlist. When allowed_ips_redacted is true, the empty array is a placeholder and conveys no access policy. */
             allowed_ips: components["schemas"]["ApiKeyAllowedIP"][];
+            /**
+             * @description Present and true only in an administrative AccountExport with ip_redacted true. The allowlist is withheld, and allowed_ips contains an empty placeholder regardless of the configured policy.
+             * @enum {boolean}
+             */
+            allowed_ips_redacted?: true;
             /** Format: date-time */
             expires_at: string | null;
             /**
@@ -7821,6 +7853,7 @@ export interface components {
              * @description Updated at most once per minute.
              */
             last_used_at: string | null;
+            /** @description The recorded IP of the last use, or null when absent. Null in an AccountExport with ip_redacted true. */
             last_used_ip: string | null;
             /** Format: date-time */
             created_at: string;
@@ -14629,6 +14662,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: components["parameters"]["AdminUserID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The target user's account data as a JSON attachment. */
+            200: {
+                headers: {
+                    "Content-Disposition": components["headers"]["AccountExportContentDisposition"];
+                    /** @description Prevents caching of the account export. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountExport"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -118,6 +118,7 @@ func Rules() []Rule {
 		{OperationID: "enterSudo", Method: "POST", Path: "/api/client/auth/sudo", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: "", None: true},
 		{OperationID: "executeSchedule", Method: "POST", Path: "/api/client/servers/{server_id}/schedules/{schedule_id}/execute", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: ServerSchedulesUpdate, None: false},
 		{OperationID: "exportAccount", Method: "GET", Path: "/api/client/account/export", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: "", None: true},
+		{OperationID: "exportAdminUser", Method: "GET", Path: "/api/application/users/{user_id}/export", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminUsersExport, None: false},
 		{OperationID: "finishPasskeyLogin", Method: "POST", Path: "/api/client/auth/passkey/verify", Authenticated: false, Field: "", Value: "", WhenPresent: false, Permission: "", None: true},
 		{OperationID: "finishSetupPasskey", Method: "POST", Path: "/api/client/auth/setup/passkey", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: "", None: true},
 		{OperationID: "forceFailBackup", Method: "POST", Path: "/api/application/backups/{backup_id}/force-fail", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminBackupsManage, None: false},
