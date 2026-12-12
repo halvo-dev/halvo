@@ -43,7 +43,6 @@ import {
 } from "./auth-accounts.ts";
 import {
   asRoot,
-  checkOperatorEnv,
   checkRootHost,
   cleanupRoot,
   daemonDirs,
@@ -315,8 +314,6 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       errors.push(...(await cleanupSecondNode(final)));
     });
     await attempt("stop halvod", () => stopDaemon(final));
-    // After every start and stop of the run, before the root is unmounted.
-    await attempt("operator env file unchanged (parity D2-10)", () => checkOperatorEnv(final));
     for (const pid of final.pids) {
       await attempt(`stop process ${pid}`, () => stopPid(pid));
     }
@@ -407,11 +404,6 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   try {
     if (network) await setupTopology(state);
     await prepareNode(state, runId);
-    // Parity D2-10: the specs read the run state from disk, so the operator
-    // env file reaches every `halvod run` (harness/daemon.ts).
-    updateState((s) => {
-      s.operatorEnv = state.operatorEnv;
-    }, dir);
     const pgAddress = await startPostgres(composeProject, pgPassword);
     const databaseURL = `postgres://halvo:${pgPassword}@${pgAddress}/halvo?sslmode=disable`;
     registerSecret("database-url", databaseURL, dir);

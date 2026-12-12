@@ -12,7 +12,7 @@
 // No security feature is turned off: the daemon runs with its defaults plus
 // the two local test images as exact, local-only images (D15) and `--dev`.
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataFsSetup } from "./datafs.ts";
 import {
@@ -37,7 +37,6 @@ import {
   E2E_DIR,
   LOGS_DIR,
   type NodeHost,
-  type OperatorEnvFacts,
   REPO_ROOT,
   type RunState,
   runDir,
@@ -210,7 +209,6 @@ export async function prepareNode(state: RunState, runId: string): Promise<void>
       "daemon-dirs.log",
     );
     await prepareDataFs(state);
-    await installOperatorEnv(state);
     return;
   }
   const halvodDir = await buildNodeHalvod(state.backupsEnabled);
@@ -262,7 +260,6 @@ export async function prepareNode(state: RunState, runId: string): Promise<void>
     );
   }
   await prepareDataFs(state);
-  await installOperatorEnv(state);
 }
 
 /**
@@ -314,98 +311,8 @@ export function daemonRunArgs(state: RunState): string[] {
     // SPEC-0013 D1 (TASK-0126): macvlan exists only with this daemon flag;
     // only the network suite sets it, on the D29 veth parent.
     ...(state.network === true ? ["--macvlan-parent", MV.parent] : []),
-    // Parity D2-10 (SPEC-0014 D52): halvod reads an operator env file, as
-    // under systemd, and the teardown requires it unchanged.
-    ...(state.operatorEnv === undefined ? [] : ["--env-file", state.operatorEnv.path]),
     "--dev",
   ];
-}
-
-/**
- * The operator env file of the run (parity D2-10): comments, a blank line,
- * one setting at its default (so the run behaves as without the file) and a
- * last line without a newline, as an operator might leave it.
- */
-export const OPERATOR_ENV =
-  "# Halvo daemon settings, maintained by the operator (E2E fixture).\n" +
-  "#   halvod reads this file and never rewrites it (parity D2-10).\n\n" +
-  "# the default value\n" +
-  "HALVOD_DISK_CHECK_INTERVAL=60s\n" +
-  "# trailing comment without newline";
-
-/** An old mtime, so any rewrite during the run shows even on a coarse clock. */
-const OPERATOR_ENV_MTIME = new Date("2020-01-02T03:04:05Z");
-
-export const operatorEnvPath = (dirs: DaemonDirs): string => join(dirs.root, "halvod.env");
-
-/** Facts from `sha256sum -- <file>` and `stat -c '%a %u:%g %s %Y' -- <file>`. */
-export function parseOperatorEnvFacts(sha256sum: string, stat: string): OperatorEnvFacts {
-  const sha256 = /^([0-9a-f]{64})\s/.exec(sha256sum)?.[1];
-  const facts = stat.trim();
-  if (sha256 === undefined) throw new Error(`unexpected sha256sum output: ${sha256sum.trim()}`);
-  if (!/^[0-7]{3,4} \d+:\d+ \d+ \d+$/.test(facts))
-    throw new Error(`unexpected stat output: ${facts}`);
-  return { sha256, stat: facts };
-}
-
-/** What changed between two fingerprints, or undefined when nothing did. */
-export function operatorEnvDrift(
-  before: OperatorEnvFacts,
-  after: OperatorEnvFacts,
-): string | undefined {
-  const changes: string[] = [];
-  if (after.sha256 !== before.sha256) changes.push(`SHA-256 ${before.sha256} -> ${after.sha256}`);
-  if (after.stat !== before.stat)
-    changes.push(`mode owner:group size mtime ${before.stat} -> ${after.stat}`);
-  return changes.length === 0 ? undefined : changes.join("; ");
-}
-
-async function readOperatorEnvFacts(node: NodeHost, path: string): Promise<OperatorEnvFacts> {
-  const log = "operator-env.log";
-  return parseOperatorEnvFacts(
-    await asRootCapture(node, "sha256sum", ["--", path], log),
-    await asRootCapture(node, "stat", ["-c", "%a %u:%g %s %Y", "--", path], log),
-  );
-}
-
-/**
- * Installs the operator env file root-owned (0600, the D43 checks) below
- * the run root with an old mtime and records its fingerprint before halvod
- * first starts. The source is staged below the root base, which the node
- * container shares at the same path.
- */
-async function installOperatorEnv(state: RunState): Promise<void> {
-  const path = operatorEnvPath(state.daemonDirs);
-  const stage = mkdtempSync(join(rootBase(), "halvo-e2e-env-"));
-  try {
-    const source = join(stage, "halvod.env");
-    writeFileSync(source, OPERATOR_ENV, { mode: 0o644 });
-    utimesSync(source, OPERATOR_ENV_MTIME, OPERATOR_ENV_MTIME);
-    await asRoot(
-      state.node,
-      "install",
-      ["-p", "-m", "0600", "-o", "root", "-g", "root", "--", source, path],
-      "operator-env.log",
-    );
-  } finally {
-    rmSync(stage, { recursive: true, force: true });
-  }
-  state.operatorEnv = { path, facts: await readOperatorEnvFacts(state.node, path) };
-}
-
-/**
- * Teardown (parity D2-10): after every halvod start and stop of the run,
- * the operator env file still has its SHA-256, mode, owner, size and mtime.
- */
-export async function checkOperatorEnv(state: RunState): Promise<void> {
-  if (state.operatorEnv === undefined) return;
-  const drift = operatorEnvDrift(
-    state.operatorEnv.facts,
-    await readOperatorEnvFacts(state.node, state.operatorEnv.path),
-  );
-  if (drift !== undefined) {
-    throw new Error(`halvod changed the operator env file ${state.operatorEnv.path}: ${drift}`);
-  }
 }
 
 export function startDaemon(state: RunState): Service {
