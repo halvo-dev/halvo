@@ -719,6 +719,9 @@ func expect(rule permissions.Rule, who string, removed permissions.Permission) s
 	if rule.OperationID == "getAdminDashboard" && who != "root" {
 		return "403" // SPEC-0010 D31 (TASK-0093): no admin grant at all
 	}
+	if rule.OperationID == "createApplicationApiKey" && removed == matrixApplicationKeyScope {
+		return "403"
+	}
 	if rule.None {
 		return "allow"
 	}
@@ -931,7 +934,7 @@ func permissionMatrixShard(t *testing.T, removals []permissions.Permission, unau
 				if after := w.after[r.OperationID]; after != nil {
 					after(users[who])
 				}
-				if spec0009StubbedOperations[r.OperationID] || spec0010StubbedOperations[r.OperationID] || spec0011StubbedOperations[r.OperationID] || spec0012StubbedOperations[r.OperationID] || spec0013StubbedOperations[r.OperationID] || spec0014StubbedOperations[r.OperationID] || spec0015WowStubbedOperations[r.OperationID] || r.OperationID == adminExportStubOperation {
+				if spec0009StubbedOperations[r.OperationID] || spec0010StubbedOperations[r.OperationID] || spec0011StubbedOperations[r.OperationID] || spec0012StubbedOperations[r.OperationID] || spec0013StubbedOperations[r.OperationID] || spec0014StubbedOperations[r.OperationID] || spec0015WowStubbedOperations[r.OperationID] {
 					// SPEC-0009 D32, D37: reachable through the generated router,
 					// 501 for every caller until the owner replaces the stub —
 					// after the access decision of the caller's session (D38,
@@ -1655,6 +1658,7 @@ func (w *world) adminUserRequests() map[string]func(string, paneltest.User) pane
 		},
 		"exportAdminUser": func(c string, u paneltest.User) paneltest.Request {
 			if c != "" {
+				w.resetRates() // The shared export budget is tested separately.
 				c = sudo(u)
 			}
 			return paneltest.Request{Method: http.MethodGet, Path: "/api/application/users/" + w.member.ID + "/export", Cookie: c}
@@ -1925,26 +1929,6 @@ func (w *world) mfaSudo(u paneltest.User) string {
 		w.p.T.Fatalf("sudo for %s: %d %s", u.Username, res.Status, res.Body)
 	}
 	return sessionCookie(res)
-}
-
-// TASK-0490 replaces the stub. Until then every request admitted by the
-// session and sudo middleware gets 501, regardless of permission.
-const adminExportStubOperation = "exportAdminUser"
-
-func TestAdminUserExportStubReachesRouter(t *testing.T) {
-	p := paneltest.New(t, paneltest.Options{})
-	root := p.CreateUser("exportroot", true)
-	member := p.CreateUser("exportmember", false)
-	target := p.CreateUser("exporttarget", false)
-	w := &world{p: p}
-	for _, u := range []paneltest.User{root, member} {
-		t.Run(u.Username, func(t *testing.T) {
-			res := p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/users/" + target.ID + "/export", Cookie: w.mfaSudo(u)})
-			if res.Status != http.StatusNotImplemented || res.Code() != string(apierrors.NotImplemented) || res.Header.Get("Content-Disposition") != "" {
-				t.Fatalf("export stub: %d %s", res.Status, res.Body)
-			}
-		})
-	}
 }
 
 // setupLogin is an mfa_setup_required session of u (D38).
@@ -2448,19 +2432,21 @@ func (w *world) identityRequests() map[string]func(string, paneltest.User) panel
 	return requests
 }
 
+const matrixApplicationKeyScope = permissions.AdminAuditRead
+
 // apiKeyRequests are the TASK-0084 rows (SPEC-0009 D9, D16, D17, D41,
 // D56): the creations and deletions run in sudo mode on a fresh session
 // (mfaSudo); a deletion targets a key inserted for the row (an account key
 // of the caller, an application key of the root admin); after each row
-// every key is removed again, so the D56 limits never decide a row. An
-// application key's scope is the route's own permission, so removing any
-// other permission does not change the outcome.
+// every key is removed again, so the D56 limits never decide a row.
+// Creating an application key requires the route grant and the requested
+// key-grantable scope.
 func (w *world) apiKeyRequests() map[string]func(string, paneltest.User) paneltest.Request {
 	insert := func(kind, userID string) string {
 		id := ids.New(ids.Key)
 		var scopes []string
 		if kind == "application" {
-			scopes = []string{string(permissions.AdminApiKeysManage)}
+			scopes = []string{string(matrixApplicationKeyScope)}
 		}
 		if _, err := w.p.Pool.Exec(context.Background(), `INSERT INTO auth.api_keys (id, kind, user_id, prefix, key_sha256, description, scopes, created_at)
 			VALUES ($1, $2, $3, translate(substr(md5($1), 1, 8), '0189', 'wxyz'), sha256(convert_to($1, 'UTF8')), 'matrix', $4, now())`, id, kind, userID, scopes); err != nil {
@@ -2489,7 +2475,7 @@ func (w *world) apiKeyRequests() map[string]func(string, paneltest.User) panelte
 		},
 		"createApplicationApiKey": func(_ string, u paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodPost, Path: application, Cookie: w.mfaSudo(u),
-				Body: map[string]any{"description": "matrix", "scopes": []string{string(permissions.AdminApiKeysManage)}}}
+				Body: map[string]any{"description": "matrix", "scopes": []string{string(matrixApplicationKeyScope)}}}
 		},
 		"deleteApplicationApiKey": func(_ string, u paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodDelete, Path: application + "/" + insert("application", w.root.ID), Cookie: w.mfaSudo(u)}
@@ -2528,7 +2514,7 @@ func TestApplicationKeyRefusedOnResetAdminUserMfa(t *testing.T) {
 		t.Fatalf("sudo: %d %s", sudo.Status, sudo.Body)
 	}
 	created := p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/api-keys", Cookie: sessionCookie(sudo),
-		Body: map[string]any{"description": "f6", "scopes": []string{string(permissions.AdminUsersManage), string(permissions.AdminNodesRead), string(permissions.AdminNodesManage), string(permissions.AdminApiKeysManage)}}})
+		Body: map[string]any{"description": "f6", "scopes": []string{string(permissions.AdminUsersManage), string(permissions.AdminNodesRead)}}})
 	var key struct {
 		Key string `json:"key"`
 	}
@@ -2754,6 +2740,9 @@ func expectDelegate(rule permissions.Rule, held []permissions.Permission) string
 	if rule.OperationID == "restoreAdminBackup" || rule.OperationID == "setServerMounts" {
 		need = append(need, permissions.AdminServersRead)
 	}
+	if rule.OperationID == "createApplicationApiKey" {
+		need = append(need, matrixApplicationKeyScope)
+	}
 	for _, p := range need {
 		if !slices.Contains(held, p) {
 			return "403"
@@ -2851,7 +2840,7 @@ func adminRoleMatrixShard(t *testing.T, removals []permissions.Permission) {
 	cookie := p.Login(delegate)
 	var adminRules []permissions.Rule
 	for _, r := range permissions.Rules() {
-		if d, _ := permissions.Describe(r.Permission); d.Scope == permissions.AdminScope && !spec0010StubbedOperations[r.OperationID] && !spec0009StubbedOperations[r.OperationID] && !spec0011StubbedOperations[r.OperationID] && !spec0012StubbedOperations[r.OperationID] && !spec0013StubbedOperations[r.OperationID] && !spec0014StubbedOperations[r.OperationID] && !spec0015WowStubbedOperations[r.OperationID] && r.OperationID != adminExportStubOperation {
+		if d, _ := permissions.Describe(r.Permission); d.Scope == permissions.AdminScope && !spec0010StubbedOperations[r.OperationID] && !spec0009StubbedOperations[r.OperationID] && !spec0011StubbedOperations[r.OperationID] && !spec0012StubbedOperations[r.OperationID] && !spec0013StubbedOperations[r.OperationID] && !spec0014StubbedOperations[r.OperationID] && !spec0015WowStubbedOperations[r.OperationID] {
 			adminRules = append(adminRules, r)
 		}
 	}

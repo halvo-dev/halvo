@@ -139,7 +139,7 @@ describe("account data export (TASK-0148 FT-P1)", () => {
     await user.click(within(section).getByRole("button", { name: "Export my data" }));
     expect(
       await within(section).findByText(
-        /You exported your data several times in the last hour. Try again in/,
+        "You have reached the hourly limit for data exports. All data exports you started in the last hour count toward it. Try again in 20 minutes.",
       ),
     ).toBeInTheDocument();
     expect(downloads).toEqual([]);

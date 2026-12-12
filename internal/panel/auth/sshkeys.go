@@ -97,7 +97,11 @@ func (s *Service) ListSSHKeys(ctx context.Context, sess Session) ([]SSHKey, erro
 	if sess.ID == 0 || sess.User.ID == "" {
 		return nil, ErrUnauthorized
 	}
-	rows, err := store.New(s.pool).ListUserSshKeys(ctx, sess.User.ID)
+	return s.listSSHKeys(ctx, sess.User.ID)
+}
+
+func (s *Service) listSSHKeys(ctx context.Context, userID string) ([]SSHKey, error) {
+	rows, err := store.New(s.pool).ListUserSshKeys(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("auth: list ssh keys: %w", err)
 	}

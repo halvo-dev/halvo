@@ -111,6 +111,7 @@ export type MockScenario =
   | "captcha-limited"
   | "captcha-turnstile"
   | "settings-admin"
+  | "users-export"
   | "node-admin"
   | "transfers"
   | "node-maintenance"
@@ -168,6 +169,9 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = [
   // SPEC-0010 (TASK-0095): the `servers` seed, signed in as a role holder who is
   // not root, with only the admin keys of SETTINGS_ADMIN_GRANTS.
   "settings-admin",
+  // TASK-0490: the `servers` seed, signed in as a role holder who is not root,
+  // with USERS_EXPORT_GRANTS (export without admin.activity.ips: IPs redacted).
+  "users-export",
   // SPEC-0010 D53 (TASK-0179): the `servers` seed plus a server on node-2,
   // signed in as a role holder with NODE_ADMIN_GRANTS on node-1 only.
   "node-admin",
@@ -284,6 +288,20 @@ export const SETTINGS_ADMIN_GRANTS: readonly Permission[] = [
   "admin.logs.read",
 ];
 
+/**
+ * The admin grants of the `users-export` role holder (TASK-0490): the users
+ * and their roles, the export, but no admin.activity.ips and no server keys.
+ */
+export const USERS_EXPORT_GRANTS: readonly Permission[] = [
+  "admin.users.read",
+  "admin.users.export",
+  "admin.roles.read",
+];
+
+/** The data exports per caller and fixed hour, own and admin together (TASK-0490). */
+const EXPORT_LIMIT = 5;
+const EXPORT_WINDOW_MS = 3_600_000;
+
 /** The node-restricted role holder's node and keys (`node-admin`, D4, D27). */
 export const NODE_ADMIN_NODE = "node_01jd0000000000000000000001";
 export const NODE_ADMIN_GRANTS: readonly Permission[] = [
@@ -332,6 +350,11 @@ interface MockState {
   updates: UpdateSetupMockState;
   /** SPEC-0013: notifications and banners (notifications.ts). */
   notifications: NotificationMockState;
+  /**
+   * TASK-0490: each caller's fixed one-hour window of data exports (start ms,
+   * attempts), one budget for exportAccount and exportAdminUser.
+   */
+  exportsBy?: Record<string, { start: number; count: number }>;
 }
 
 type PowerStep = Pick<Server, "runtime_state"> & {
@@ -449,6 +472,18 @@ function initialState(scenario: MockScenario): MockState {
           id: "usr_01jd0000000000000000000009",
           username: "einstellungen",
           email: "einstellungen@example.com",
+          root_admin: false,
+        }),
+        auth: initialAuth("plain"),
+      };
+    case "users-export":
+      return {
+        ...initialState("servers"),
+        scenario,
+        user: makeUser({
+          id: "usr_01jd000000000000000000000a",
+          username: "datenschutz",
+          email: "datenschutz@example.com",
           root_admin: false,
         }),
         auth: initialAuth("plain"),
@@ -1377,10 +1412,34 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
     ];
   }
 
+  /**
+   * TASK-0490: one attempt of the caller's export budget, shared by the own
+   * and the admin export (contract: five per caller and fixed hour), or the
+   * 429 with Retry-After once it is used.
+   */
+  const spendExport = (): Response | undefined => {
+    const actor = state.user.id;
+    const now = Date.now();
+    const windows = state.exportsBy ?? {};
+    state.exportsBy = windows;
+    const open = windows[actor];
+    const window =
+      open === undefined || now - open.start >= EXPORT_WINDOW_MS ? { start: now, count: 0 } : open;
+    if (window.count >= EXPORT_LIMIT) {
+      return problem("rate_limited", {
+        retryAfterSeconds: Math.ceil((window.start + EXPORT_WINDOW_MS - now) / 1000),
+      });
+    }
+    window.count += 1;
+    windows[actor] = window;
+    save();
+    return undefined;
+  };
   /** The session's admin grants: every key for root, the scenario's set for a role holder. */
   const adminCan = (permission: Permission): boolean =>
     state.user.root_admin ||
-    (state.scenario === "settings-admin" && SETTINGS_ADMIN_GRANTS.includes(permission));
+    (state.scenario === "settings-admin" && SETTINGS_ADMIN_GRANTS.includes(permission)) ||
+    (state.scenario === "users-export" && USERS_EXPORT_GRANTS.includes(permission));
   /** The same per node (D27): `nodeId` undefined asks for any node. */
   const adminOn = (permission: Permission, nodeId?: string): boolean =>
     adminCan(permission) ||
@@ -1398,9 +1457,11 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
     const grants =
       state.scenario === "settings-admin"
         ? scoped(SETTINGS_ADMIN_GRANTS, null)
-        : state.scenario === "node-admin"
-          ? scoped(NODE_ADMIN_GRANTS, [NODE_ADMIN_NODE])
-          : [];
+        : state.scenario === "users-export"
+          ? scoped(USERS_EXPORT_GRANTS, null)
+          : state.scenario === "node-admin"
+            ? scoped(NODE_ADMIN_GRANTS, [NODE_ADMIN_NODE])
+            : [];
     return { root: false, grants, auth_version: 1 };
   };
   const settings = createSettingsMock(
@@ -1797,6 +1858,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
       mailConfigured: () => String(settings.value("mail.host")).trim() !== "",
       hasBackupTarget: () => state.backups.targets.length > 0,
       can: adminCan,
+      spendExport,
     }),
     ...createCoreOpsHandlers(core),
     ...createResourceHistoryHandlers(core, () => state.scenario),
@@ -1832,6 +1894,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
       },
       save,
       ownsServers: () => state.servers.some((server) => server.owner_id === state.user.id),
+      spendExport,
     }),
     ...createNotificationHandlers({
       state: () => state.notifications,

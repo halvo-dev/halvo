@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -11,10 +12,15 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
+	openapi "github.com/halvo/halvo/gen/openapi"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/auth"
+	authhttp "github.com/halvo/halvo/internal/panel/auth/http"
+	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/secret"
 )
 
 // TASK-0148 FT-P1 (PRIV-NC, §4.8 access and portability): GET
@@ -63,6 +69,57 @@ type exportBody struct {
 		} `json:"actor"`
 	} `json:"activity"`
 	Truncated []string `json:"truncated"`
+}
+
+// An unwired export fails before charging the budget. A wired source
+// with no activity produces the empty array required by AccountExport.
+func TestOwnAccountExportSources(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	u := p.CreateUser("exportsources", false)
+	sess, _, err := p.App.Auth.Authenticate(t.Context(), secret.New(sudoLogin(t, p, u)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := auth.WithSession(authz.WithSubject(t.Context(), authz.Subject{UserID: u.ID}), sess)
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/client/account/export", nil)
+	src := authhttp.ExportSources{
+		Servers: func(context.Context, db.DBTX, string, int) ([]openapi.AccountExportServer, bool, error) {
+			return []openapi.AccountExportServer{}, false, nil
+		},
+		Activity: func(context.Context, authz.Subject, int) ([]openapi.ActivityEvent, bool, error) {
+			return nil, false, nil
+		},
+	}
+	h := authhttp.New(p.App.Auth, nil)
+	serve := func(sources authhttp.ExportSources) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.WithExportSources(sources).ExportAccount(w, req)
+		return w
+	}
+	for _, missing := range []authhttp.ExportSources{{Servers: src.Servers}, {Activity: src.Activity}} {
+		if w := serve(missing); w.Code != http.StatusInternalServerError {
+			t.Fatalf("unwired export returned %d, want 500", w.Code)
+		}
+	}
+	for range auth.ExportsPerUser {
+		w := serve(src)
+		if w.Code != http.StatusOK {
+			t.Fatalf("wired export returned %d before the budget was used", w.Code)
+		}
+		var doc struct{ Activity json.RawMessage }
+		if err := json.Unmarshal(w.Body.Bytes(), &doc); err != nil {
+			t.Fatal(err)
+		}
+		if string(doc.Activity) != "[]" {
+			t.Fatalf("empty activity = %s, want []", doc.Activity)
+		}
+	}
+	if w := serve(src); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("wired export returned %d after the budget was used, want 429", w.Code)
+	}
+	if w := serve(authhttp.ExportSources{}); w.Code != http.StatusInternalServerError {
+		t.Fatalf("unwired export returned %d after the budget was used, want 500", w.Code)
+	}
 }
 
 var exportDisposition = regexp.MustCompile(`^attachment; filename="halvo-account-export-[0-9]{4}-[0-9]{2}-[0-9]{2}\.json"$`)

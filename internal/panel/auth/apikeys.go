@@ -227,8 +227,8 @@ type CreateKeyInput struct {
 // ValidateKeyInput checks the fields of a creation (D16, D17, D56) and
 // returns the normalized scopes and allowlist: description ≤ 191
 // characters without NUL; scopes omitted only for account keys, otherwise
-// 1–64 distinct catalog permissions of the kind's scope (server.* for
-// account keys, admin.* for application keys); ≤ 50 allowlist entries,
+// 1–64 distinct, key-grantable catalog permissions of the kind's scope
+// (server.* for account keys, admin.* for application keys); ≤ 50 allowlist entries,
 // each an IPv4 or IPv6 address or CIDR (stored as its canonical prefix,
 // duplicates once); an expiry in the future.
 func ValidateKeyInput(in CreateKeyInput, now time.Time) (scopes, allowed []string, err error) {
@@ -252,7 +252,7 @@ func ValidateKeyInput(in CreateKeyInput, now time.Time) (scopes, allowed []strin
 		scopes = []string{}
 		for i, sc := range in.Scopes {
 			d, ok := permissions.Describe(permissions.Permission(sc))
-			if !ok || d.Scope != want || seen[sc] {
+			if !ok || d.Scope != want || !slices.Contains(d.GrantableTo, permissions.APIKey) || seen[sc] {
 				fields = append(fields, problem.Field(fmt.Sprintf("/scopes/%d", i), apierrors.ValidationFailed))
 				continue
 			}
@@ -662,12 +662,16 @@ func (s *Service) ListKeys(ctx context.Context, sess Session, kind KeyKind, afte
 	if sess.ID == 0 || sess.User.ID == "" {
 		return nil, ErrUnauthorized
 	}
+	return s.listKeys(ctx, sess.User.ID, kind, after, limit)
+}
+
+func (s *Service) listKeys(ctx context.Context, userID string, kind KeyKind, after string, limit int) ([]KeyInfo, error) {
 	q := store.New(s.pool)
 	n := int32(min(max(limit, 1), 100))
 	var out []KeyInfo
 	switch kind {
 	case KeyAccount:
-		rows, err := q.ListAccountApiKeys(ctx, store.ListAccountApiKeysParams{UserID: sess.User.ID, After: after, N: n})
+		rows, err := q.ListAccountApiKeys(ctx, store.ListAccountApiKeysParams{UserID: userID, After: after, N: n})
 		if err != nil {
 			return nil, fmt.Errorf("auth: list api keys: %w", err)
 		}

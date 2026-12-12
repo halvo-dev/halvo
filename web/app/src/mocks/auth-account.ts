@@ -342,6 +342,8 @@ export interface AuthAccountContext {
   save: () => void;
   /** TASK-0176 (D26): the mock user owns a server (409 account_owns_servers). */
   ownsServers?: () => boolean;
+  /** TASK-0490: one attempt of the export budget shared with the admin export, or its 429. */
+  spendExport?: () => Response | undefined;
 }
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
@@ -971,7 +973,7 @@ export function createAuthAccountHandlers(ctx: AuthAccountContext): HttpHandler[
     }),
     // --- Account export (TASK-0148 FT-P1): the own data as a JSON attachment, sudo ---------
     onGet("/api/client/account/export", () => {
-      const blocked = guard(true) ?? lists();
+      const blocked = guard(true) ?? lists() ?? ctx.spendExport?.();
       if (blocked !== undefined) return blocked;
       const exportedAt = new Date().toISOString();
       const body: Schemas["AccountExport"] = {

@@ -60,12 +60,16 @@ type SessionInfo struct {
 // ListSessions returns one keyset page (public IDs after after, at most
 // limit) of the live sessions of sess's user.
 func (s *Service) ListSessions(ctx context.Context, sess Session, after string, limit int) ([]SessionInfo, error) {
+	return s.listSessions(ctx, sess.User.ID, sess.ID, after, limit)
+}
+
+func (s *Service) listSessions(ctx context.Context, userID string, currentSessionID int64, after string, limit int) ([]SessionInfo, error) {
 	var out []SessionInfo
 	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		// Sessions written by an earlier release get their public ID here
 		// (00070, expand only).
-		legacy, err := q.SessionsWithoutPublicID(ctx, sess.User.ID)
+		legacy, err := q.SessionsWithoutPublicID(ctx, userID)
 		if err != nil {
 			return err
 		}
@@ -75,7 +79,7 @@ func (s *Service) ListSessions(ctx context.Context, sess Session, after string, 
 			}
 		}
 		rows, err := q.ListUserSessions(ctx, store.ListUserSessionsParams{
-			UserID: sess.User.ID, Now: s.clock.Now(), After: after, Max: int32(limit), //nolint:gosec // limit ≤ 100
+			UserID: userID, Now: s.clock.Now(), After: after, Max: int32(limit), //nolint:gosec // limit ≤ 100
 		})
 		if err != nil {
 			return err
@@ -84,7 +88,7 @@ func (s *Service) ListSessions(ctx context.Context, sess Session, after string, 
 			out = append(out, SessionInfo{
 				PublicID: r.PublicID, State: r.State, Method: r.AuthMethod, Remember: r.Remember,
 				CreatedAt: r.CreatedAt, LastSeenAt: r.LastSeenAt, IP: r.Ip, UserAgent: r.UserAgent, DeviceLabel: DeviceLabel(r.UserAgent),
-				Current: r.ID == sess.ID,
+				Current: r.ID == currentSessionID,
 			})
 		}
 		return nil

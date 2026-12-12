@@ -149,8 +149,12 @@ type MfaStatus struct {
 
 // MfaStatus returns the session user's factors (D7, D8).
 func (s *Service) MfaStatus(ctx context.Context, sess Session) (MfaStatus, error) {
+	return s.mfaStatus(ctx, sess.User.ID)
+}
+
+func (s *Service) mfaStatus(ctx context.Context, userID string) (MfaStatus, error) {
 	q := store.New(s.pool)
-	u, err := q.GetMfaUser(ctx, sess.User.ID)
+	u, err := q.GetMfaUser(ctx, userID)
 	if db.IsNoRows(err) {
 		return MfaStatus{}, ErrUnauthorized
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/activity"
 	authhttp "github.com/halvo/halvo/internal/panel/auth/http"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/platform/db"
 )
 
 // exportSources wires the module sections of the account export
@@ -17,8 +18,11 @@ import (
 // projection).
 func (a *App) exportSources(pool *pgxpool.Pool, reader *activity.Reader) authhttp.ExportSources {
 	return authhttp.ExportSources{
-		Servers: func(ctx context.Context, userID string, limit int) ([]openapi.AccountExportServer, bool, error) {
-			list, more, err := a.Subusers.ExportServers(ctx, pool, userID, limit)
+		Servers: func(ctx context.Context, dbtx db.DBTX, userID string, limit int) ([]openapi.AccountExportServer, bool, error) {
+			if dbtx == nil {
+				dbtx = pool
+			}
+			list, more, err := a.Subusers.ExportServers(ctx, dbtx, userID, limit)
 			if err != nil {
 				return nil, false, err
 			}

@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"testing"
 
@@ -63,12 +64,14 @@ var matrixNoOp = map[string]string{
 // records at least one event unless matrixNoOp explains why it cannot.
 func (o operationEvents) check(t *testing.T) {
 	t.Helper()
+	readEvents := maps.Clone(activitytest.ReadOperationEvents)
+	readEvents["exportAdminUser"] = []genactivity.Name{genactivity.AdminUserDataExport}
 	notRecorded := map[string]bool{}
 	for _, id := range genactivity.NotRecorded() {
 		notRecorded[id] = true
 	}
 	for op, set := range o {
-		allowed := append(slices.Clone(activitytest.OperationEvents[op]), activitytest.ReadOperationEvents[op]...)
+		allowed := append(slices.Clone(activitytest.OperationEvents[op]), readEvents[op]...)
 		for name := range set {
 			switch {
 			case notRecorded[op]:
@@ -78,7 +81,7 @@ func (o operationEvents) check(t *testing.T) {
 			}
 		}
 	}
-	for op := range activitytest.ReadOperationEvents {
+	for op := range readEvents {
 		if len(o[op]) == 0 {
 			t.Errorf("%s recorded no event in the matrix", op)
 		}
