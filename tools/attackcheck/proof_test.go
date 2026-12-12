@@ -143,8 +143,9 @@ func TestD35RealRunnerWiring(t *testing.T) {
 	if m.allows("restic-shared", target{"./internal/panel/backups", "TestProof"}) {
 		t.Error("restic shared job widened into panel packages")
 	}
-	if m.mapped(target{"./internal/panel/servers", "TestHelloLargePayload"}) {
-		t.Error("quarantine counted as blocking evidence")
+	// The quarantined-proof fixture in TestD35GoProofMapping checks exclusion.
+	if !m.mapped(target{"./internal/panel/servers", "TestHelloLargePayload"}) {
+		t.Error("large Hello test missing from blocking evidence")
 	}
 	for _, name := range []string{"e2e", "e2e-auth", "e2e-tiers"} {
 		if !m.allows(name, target{"test/e2e/specs/flow.spec.ts:1", "proof"}) {

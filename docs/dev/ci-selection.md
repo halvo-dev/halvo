@@ -119,11 +119,11 @@ packages, `TestAttack*` and fuzz targets, build-tagged Go files, and Go files or
 packages carrying `T-<category><two digits>`, `G1-GAP`, `S-NN` or Security comments. Threat markers
 include their category letters, for example `T-D05`.
 
-The split `TestHelloLargePayload` is the sole exception to the protected servers
-package and its package-level markers; its own function still cannot carry
-security markers. Node entries remain limited to the approved runner-clock
-timing test. Mark new security tests with a Security comment so the package scan
-can identify them.
+The Go validator makes one package-level exception for `TestHelloLargePayload`
+in the protected servers package. It still rejects security markers on that
+function. Node entries are limited to the approved runner-clock timing test.
+Mark new security tests with a Security comment so the package scan can identify
+them.
 
 Blocking Go and harness commands exclude only these exact IDs. The CI quarantine
 step runs each entry once, reports PASS/FAIL in the job summary and remains
@@ -131,14 +131,12 @@ non-blocking. A Go attempt reporting no matching tests fails. The step preserves
 a failing exit code; no automatic retry converts a failure into a pass.
 Quarantine results are separate from blocking AC evidence.
 
-TASK-0351 split the former `TestHelloBudget`: `TestHelloBudgetSecurity` still
-checks acceptance of exactly 4,000 bindings, rejection of 4,001 bindings and
-hold/startup preservation after truncated
-Hello messages. Only `TestHelloLargePayload`, the near-1-MiB HTTP/2 success case,
-is quarantined. Its follow-up is to investigate test-client flow control under
-load. The runner-clock follow-up is to replace host-load-sensitive subprocess
-deadlines with deterministic fixture completion. Both follow-ups are owned by
-TASK-0351 until a dedicated repair task takes over.
+`TestHelloLargePayload` is back in the blocking Go suite (TASK-0428). It uses
+protobuf padding to send a near-1-MiB HTTP/2 request with one real command.
+`TestHelloBudgetSecurity` checks acceptance of exactly 4,000 bindings,
+rejection of 4,001 bindings and hold/startup preservation after truncated Hello
+messages. The runner-clock follow-up (TASK-0351) tracks replacing subprocess
+deadlines that depend on host load with deterministic fixture completion.
 
 ```sh
 go run ./tools/ci/testselect check

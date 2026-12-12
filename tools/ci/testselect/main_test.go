@@ -301,8 +301,10 @@ func TestQuarantinePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 2 {
-		t.Fatalf("unexpected quarantine: %v", entries)
+	for _, e := range entries {
+		if e.Test == "TestHelloLargePayload" {
+			t.Fatal("TestHelloLargePayload must run in the blocking suite")
+		}
 	}
 	for _, kind := range []string{"go", "node"} {
 		re := regexp.MustCompile(skipPattern(entries, kind))
@@ -314,6 +316,14 @@ func TestQuarantinePolicy(t *testing.T) {
 		if re.MatchString("TestHelloBudgetSecurity") {
 			t.Fatal("blocking security test excluded")
 		}
+	}
+	fixture := quarantine{
+		Kind: "go", File: "internal/panel/servers/holds_test.go", Test: "TestHelloLargePayload",
+		Reason: "fixture", Owner: "TASK-0351", ApprovedBy: "coordinator", FollowUpTask: "TASK-0428",
+		Date: "2026-12-03", Expires: "9999-12-31",
+	}
+	if err := validateQuarantine(fixture); err != nil {
+		t.Fatalf("invalid Go quarantine fixture: %v", err)
 	}
 	for _, tt := range []struct {
 		name string
@@ -335,7 +345,7 @@ func TestQuarantinePolicy(t *testing.T) {
 		{"unapproved node test", func(q *quarantine) { q.Kind = "node"; q.Test = "security test" }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			q := entries[0]
+			q := fixture
 			tt.edit(&q)
 			if err := validateQuarantine(q); err == nil {
 				t.Fatal("invalid/security quarantine accepted")
