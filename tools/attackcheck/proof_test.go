@@ -90,6 +90,7 @@ func TestD35TaggedCIProof(t *testing.T) {
     steps:
       - run: task test
   restic-shared:
+    runs-on: ubuntu-24.04
     steps:
       - run: go run ./tools/ci/testselect go -tags halvo_restic -- ./internal/guard/...
   restic-panel:
@@ -132,9 +133,11 @@ func TestD35RealRunnerWiring(t *testing.T) {
 		{"daemon-root", "./internal/daemon/fs"},
 		{"dbhost", "./internal/panel/databases"},
 		{"dbhost", "./internal/shared/acmecert"},
+		{"go", "./tools/release"},
 	} {
-		if !m.allows(tc.job, target{tc.pkg, "TestProof"}) {
-			t.Errorf("job %s lost package %s", tc.job, tc.pkg)
+		runs := m.ciRuns(target{tc.pkg, "TestProof"})
+		if !slices.ContainsFunc(runs, func(r ciRun) bool { return r.job == tc.job }) {
+			t.Errorf("job %s lost its build context for %s", tc.job, tc.pkg)
 		}
 	}
 	if m.allows("restic-shared", target{"./internal/panel/backups", "TestProof"}) {
@@ -232,7 +235,7 @@ func TestD35ProofConditions(t *testing.T) {
 		{"${{ }}", false},
 	} {
 		t.Run(tc.condition, func(t *testing.T) {
-			if got := proofCondition(tc.condition); got != tc.want {
+			if got := proofCondition(tc.condition, true); got != tc.want {
 				t.Fatalf("got %t, want %t", got, tc.want)
 			}
 		})
@@ -680,9 +683,6 @@ func TestD28CIReviewActualTC11Registration(t *testing.T) {
 }
 
 // The fixtures below come from the Codex re-review of 9762cc27 (TASK-0474).
-// Host fast path (TestRereviewD28HostNonRace, TestRereviewD28HostGOFLAGS) and
-// matrix guard (TestRereviewD28MatrixGuard) findings predate the task and are
-// follow-ups; their fixtures are not included here.
 
 func TestD28CIRereviewDistinctLinuxDeclaration(t *testing.T) {
 	root := ciProofFixture(t, "//go:build linux && ci\n\n"+ciProofTest, "ubuntu-24.04", " -tags ci -run '^TestOther$'", "")
@@ -851,6 +851,130 @@ func TestD28CIReview90RegistrationFailure(t *testing.T) {
 				want = tc.diagnostic
 			}
 			ciProofVerdict(t, root, want)
+		})
+	}
+}
+
+// Task: TASK-0478 AC-02
+func TestRereviewD28HostNonRace(t *testing.T) {
+	root := ciProofFixture(t, "package guard\n", "ubuntu-24.04", "", "")
+	put(t, root, "internal/guard/local_test.go", "//go:build !race\n\n"+ciProofTest)
+	edit(t, root, "docs/security/walkthrough/g1.md", "candidate_linux_test.go:7", "local_test.go:7")
+	result, err := envOutput(t.Context(), root, []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=1", "GOFLAGS="}, "go", "list", "-race", "-f", "{{.TestGoFiles}}", "./internal/guard")
+	if err != nil || bytes.Contains(result, []byte("local_test.go")) {
+		t.Fatalf("CI file selection = %s; %v", result, err)
+	}
+	t.Logf("CI files: %s", result)
+	ciProofVerdict(t, root, "no executable proving test")
+}
+
+// Task: TASK-0478 AC-02
+func TestRereviewD28HostGOFLAGS(t *testing.T) {
+	root := ciProofFixture(t, "package guard\n", "ubuntu-24.04", " -tags ci", "")
+	put(t, root, "internal/guard/local_test.go", "//go:build review_local\n\n"+ciProofTest)
+	edit(t, root, "docs/security/walkthrough/g1.md", "candidate_linux_test.go:7", "local_test.go:7")
+	t.Setenv("GOENV", "off")
+	t.Setenv("GOFLAGS", "")
+	ciProofVerdict(t, root, "no executable proving test")
+	t.Setenv("GOFLAGS", "-tags=review_local")
+	ciProofVerdict(t, root, "no executable proving test")
+}
+
+// Task: TASK-0478 AC-02
+func TestRereviewD28MatrixGuard(t *testing.T) {
+	root := ciProofFixture(t, "//go:build linux && ci\n\n"+ciProofTest, "ubuntu-24.04", " -tags ci", "        if: matrix.userns == 'off'\n")
+	edit(t, root, ".github/workflows/ci.yml", "    steps:\n", "    strategy:\n      matrix:\n        userns: ['on']\n    steps:\n")
+	ciProofVerdict(t, root, "no executable proving test")
+}
+
+// Task: TASK-0478 AC-01
+func TestD28MatrixGuardNeedsLiteralOffLeg(t *testing.T) {
+	for _, tc := range []struct {
+		name, matrix string
+		want         bool
+	}{
+		{"no matrix", "", false},
+		{"off axis", "        userns: ['on', 'off']\n", true},
+		{"literal include", "        include: [{userns: 'off'}]\n", true},
+		{"excluded off", "        userns: ['on', 'off']\n        exclude: [{userns: 'off'}]\n", false},
+		{"dynamic matrix", "        include: ${{ fromJSON(needs.changes.outputs.root_matrix) }}\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := ciProofFixture(t, "//go:build linux && ci\n\n"+ciProofTest, "ubuntu-24.04", " -tags ci", "        if: matrix.userns == 'off'\n")
+			if tc.matrix != "" {
+				edit(t, root, ".github/workflows/ci.yml", "    steps:\n", "    strategy:\n      matrix:\n"+tc.matrix+"    steps:\n")
+			}
+			m, err := loadProofMapping(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(m.ciRuns(target{"./internal/guard", "TestCandidate"})) > 0; got != tc.want {
+				t.Errorf("guarded step eligible = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+// Task: TASK-0478 AC-01
+func TestD28WorkflowEnvironmentFiles(t *testing.T) {
+	for _, tc := range []struct {
+		name, step, task, file, body string
+	}{
+		{"script env", "run: bash tools/ci/ac-results.sh", "", "tools/ci/ac-results.sh", `echo 'GOFLAGS=-tags=excluded' >> "$GITHUB_ENV"`},
+		{"direct script path", "run: ./tools/ci/setup.sh", "", "tools/ci/setup.sh", `echo /opt/other-go/bin >> "$GITHUB_PATH"`},
+		{"conditional script", "run: if true; then ./tools/ci/setup.sh; fi", "", "tools/ci/setup.sh", `echo /opt/other-go/bin >> "$GITHUB_PATH"`},
+		{"task script", "run: task configure", "    cmds:\n      - bash tools/ci/setup.sh\n", "tools/ci/setup.sh", `echo /opt/other-go/bin >> "$GITHUB_PATH"`},
+		{"unresolved script", `run: bash "$SCRIPT"`, "", "", ""},
+		{"local composite", "uses: ./.github/actions/configure", "", ".github/actions/configure/action.yml", "runs:\n  using: composite\n  steps:\n    - shell: bash\n      run: echo /opt/other-go/bin >> \"$GITHUB_PATH\""},
+		{"unknown external action", "uses: actions/setup-go@v7", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := ciProofFixture(t, "//go:build linux && !excluded\n\n"+ciProofTest, "ubuntu-24.04", "", "")
+			edit(t, root, ".github/workflows/ci.yml", "    steps:\n", "    steps:\n      - "+tc.step+"\n")
+			if tc.file != "" {
+				put(t, root, tc.file, tc.body)
+			}
+			if tc.task != "" {
+				edit(t, root, "Taskfile.yml", "tasks:\n", "tasks:\n  configure:\n"+tc.task)
+			}
+			ciProofVerdict(t, root, "no executable proving test")
+		})
+	}
+}
+
+// Task: TASK-0478 AC-01
+func TestD28ReleaseModuleEvidence(t *testing.T) {
+	for _, tc := range []struct{ name, module, artifact, status, want string }{
+		{"static", "example.test/release", "", "", ""},
+		{"module root pass", "example.test/release", "go", "pass", ""},
+		{"wrong job", "example.test/release", "other", "pass", "no passing CI"},
+		{"wrong module path", "example.test/fixture/tools/release", "go", "pass", "no passing CI"},
+		{"failed test", "example.test/release", "go", "fail", "no passing CI"},
+		{"no nested module runner", "example.test/release", "other", "pass", "no executable proving test"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := fixture(t)
+			put(t, root, "tools/release/go.mod", "module example.test/release\n\ngo 1.27.0\n")
+			put(t, root, "tools/release/release.go", "package release\n")
+			put(t, root, "tools/release/release_test.go", "//go:build linux && race\n\npackage release\nimport \"testing\"\nfunc TestReleaseProof(t *testing.T) {}\n")
+			edit(t, root, "docs/security/walkthrough/g1.md", "TestProof `internal/guard/guard_test.go:3` (job go)", "TestReleaseProof `tools/release/release_test.go:5`")
+			edit(t, root, ".github/workflows/ci.yml", "jobs:\n", "jobs:\n  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: go run ./tools/ci/testselect go\n")
+			if tc.name != "no nested module runner" {
+				edit(t, root, "Taskfile.yml", "      - go run ./tools/ci/testselect go\n", "      - go run ./tools/ci/testselect go\n      - go run ./tools/accheck run -name go-release -format gotest -C tools/release -- go test -race -shuffle=on -timeout 90m ./...\n")
+			}
+			dir := ""
+			if tc.artifact != "" {
+				dir = t.TempDir()
+				put(t, dir, "commit.txt", gitFixture(t, root))
+				put(t, dir, "ac-results-"+tc.artifact+"/go-release.tsv", tc.module+"\tTestReleaseProof\t"+tc.status+"\n")
+			}
+			got, err := check(t.Context(), root, dir, dir != "", goListing)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" && len(got) != 0 || tc.want != "" && !strings.Contains(strings.Join(got, "\n"), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, got)
+			}
 		})
 	}
 }

@@ -431,7 +431,7 @@ func threats(ctx context.Context, root, results string, release bool, list listT
 			status := f[statusColumn]
 			if status == "accepted residual" {
 				if !waivers[id] {
-					findings = append(findings, id+": D28 requires mitigated, found accepted residual ("+d28WaiverPrefix+id+" waiver missing or unsigned in Jonas's release checklist)")
+					findings = append(findings, id+d28UnsignedResidual+d28WaiverPrefix+id+" waiver missing or unsigned in Jonas's release checklist)")
 				}
 				continue
 			}
@@ -440,14 +440,15 @@ func threats(ctx context.Context, root, results string, release bool, list listT
 				continue
 			}
 			proof := f[proofColumn]
-			// jobs binds a proof listed only in CI builds to the jobs whose
-			// build registers it; nil accepts any blocking job's result.
+			// Go proofs are bound to jobs whose builds register them. A
+			// Playwright proof's nil jobs accepts any mapped e2e result.
 			type proving struct {
 				target
 				jobs map[string]bool
 			}
 			var proofs []proving
 			var listErrors []string
+			var goCandidate, mappedGoCandidate bool
 			for _, location := range jsLocation.FindAllStringSubmatch(proof, -1) {
 				data, err := read(root, location[1])
 				if err != nil {
@@ -469,19 +470,8 @@ func threats(ctx context.Context, root, results string, release bool, list listT
 					if !strings.Contains(proof, strings.TrimPrefix(t.Package, "./")+"/") {
 						continue
 					}
-					// A package the host cannot build (Linux-only) may still
-					// be listed in a CI build below.
-					m, err := list(ctx, root, t.Package, buildContext{})
-					if err != nil {
-						listErrors = append(listErrors, firstLine(err))
-					} else if m[t.Name] {
-						proofs = append(proofs, proving{target: t})
-						continue
-					}
-					// D28 proof is a CI run: a test that builds only on the
-					// Linux runners or with a job's tags counts through the
-					// blocking runs whose every possible build registers it
-					// (TASK-0474). A failed listing is reported with the row.
+					goCandidate = true
+					mappedGoCandidate = mappedGoCandidate || mapping.mapped(t)
 					jobs := map[string]bool{}
 					for _, run := range mapping.ciRuns(t) {
 						all := true
@@ -506,6 +496,9 @@ func threats(ctx context.Context, root, results string, release bool, list listT
 			}
 			if len(proofs) == 0 {
 				finding := id + ": no executable proving test with a package path or E2E declaration location in the proof cell"
+				if goCandidate && !mappedGoCandidate {
+					finding += " (no blocking CI job runs proving test)"
+				}
 				if len(listErrors) > 0 {
 					slices.Sort(listErrors)
 					finding += " (listing failed: " + strings.Join(slices.Compact(listErrors), "; ") + ")"
