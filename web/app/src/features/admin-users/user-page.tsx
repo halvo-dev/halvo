@@ -2,7 +2,8 @@
 // profile (username, email, verified mark, password), roles, the account
 // setup mail (SPEC-0008, `admin.users.setup`), suspension, the reset of the
 // second factors (sudo), the root flag (offered only to a root admin; human
-// root session in sudo mode) and deletion. Every change of another account is
+// root session in sudo mode), the data export (TASK-0490, admin.users.export,
+// sudo) and deletion. Every change of another account is
 // checked by the panel against the dominance rule (403 target_not_dominated)
 // and the one root guard (409 last_root_admin). The own account is changed in
 // the account settings (SPEC-0009 personal rules), not here.
@@ -19,6 +20,7 @@ import { Badge, SectionCard, SudoConfirmDialog } from "@/features/account/accoun
 import { AdminQueryFrame, Notice } from "@/features/admin/admin-ui";
 import { roleListQueryOptions } from "@/features/admin-roles/role-queries";
 import { useMailSetup } from "@/features/admin-settings/settings-model";
+import { ExportUserSection } from "@/features/admin-users/export-user-section";
 import { OwnedServersSection, useOwnedServers } from "@/features/admin-users/owned-servers";
 import { RoleChecklist } from "@/features/admin-users/role-checklist";
 import { UserBadges } from "@/features/admin-users/user-list-pages";
@@ -213,6 +215,7 @@ function UserDetail({ target }: { target: AdminUser }) {
         </Facts>
       </SectionCard>
       <OwnedServersSection target={target} />
+      <ExportUserSection target={target} />
 
       {self ? (
         <Notice>

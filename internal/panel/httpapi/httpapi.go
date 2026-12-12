@@ -185,7 +185,6 @@ type operations struct {
 	*platformOps
 	// SPEC-0015 D36–D41 contract stubs (TASK-0450, spec0015_wow_stubs.go).
 	*wowStubs
-	*adminExportStub
 	version string
 }
 
@@ -231,7 +230,7 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Platform == nil {
 		cfg.Platform = platformhttp.New(cfg.Logger)
 	}
-	ops := &operations{activityOps: cfg.Activity, mailOps: cfg.Mail, webhooksOps: cfg.Webhooks, authOps: cfg.Auth, infraOps: cfg.Infra, serversOps: cfg.Servers, eggsOps: cfg.Eggs, backupsOps: cfg.Backups, schedulesOps: cfg.Schedules, databasesOps: cfg.Databases, adminOps: cfg.Admin, platformOps: cfg.Platform, wowStubs: &wowStubs{logger: cfg.Logger}, adminExportStub: &adminExportStub{logger: cfg.Logger}, version: cfg.Version}
+	ops := &operations{activityOps: cfg.Activity, mailOps: cfg.Mail, webhooksOps: cfg.Webhooks, authOps: cfg.Auth, infraOps: cfg.Infra, serversOps: cfg.Servers, eggsOps: cfg.Eggs, backupsOps: cfg.Backups, schedulesOps: cfg.Schedules, databasesOps: cfg.Databases, adminOps: cfg.Admin, platformOps: cfg.Platform, wowStubs: &wowStubs{logger: cfg.Logger}, version: cfg.Version}
 
 	api := http.NewServeMux()
 	table, err := newRouteTable(api, cfg.Auth, cfg.SessionLimit, cfg.Logger)

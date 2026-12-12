@@ -92,7 +92,9 @@ The instance setting `activity.retention_days` controls activity and client-data
 
 Deleting an account removes its login sessions and API keys, but keeps its activity events, including their recorded IP addresses and actor ID, until normal activity retention removes the partition. Account deletion does not immediately erase that audit history.
 
-The account data export is for the signed-in user's own data only (`GET /api/client/account/export`, with sudo re-authentication). It includes retained account activity and live-session client metadata, subject to the export's size limits. Halvo has no admin export of another user's account data; admin activity access does not provide such an export.
+Users can download their own account data with `GET /api/client/account/export` after sudo re-authentication. The export includes retained account activity and live-session client metadata, subject to the export's size limits.
+
+Administrators can use `GET /api/application/users/{user_id}/export` with fresh sudo and `admin.users.export`. The acting admin must cover the target's effective admin permissions and hold `admin.servers.read` and `admin.servers.delete` on each node where the target owns a server or is a subuser. Only a root admin can export another root admin's account. The audit log records both accounts. Without `admin.activity.ips`, the download redacts session and activity IPs, API-key last-use IPs and API-key IP allowlists.
 
 ## More hardening
 

@@ -49,11 +49,18 @@ export function ExportAccountSection() {
       if (error instanceof SudoCancelled) {
         // The user closed the confirmation; nothing was exported.
       } else if (error instanceof ApiError && error.code === "rate_limited") {
-        setFailure(
-          error.retryAfterSeconds !== undefined
-            ? t`You exported your data several times in the last hour. Try again in ${formatWait(error.retryAfterSeconds, i18n.locale)}.`
-            : t`You exported your data several times in the last hour. Try again later.`,
-        );
+        // TASK-0490: the budget is per caller, shared with the exports of other
+        // users' data the caller makes as an administrator; one wording fits both.
+        if (error.retryAfterSeconds === undefined) {
+          setFailure(
+            t`You have reached the hourly limit for data exports. All data exports you started in the last hour count toward it. Try again later.`,
+          );
+        } else {
+          const wait = formatWait(error.retryAfterSeconds, i18n.locale);
+          setFailure(
+            t`You have reached the hourly limit for data exports. All data exports you started in the last hour count toward it. Try again in ${wait}.`,
+          );
+        }
       } else {
         setFailure(
           failureText(

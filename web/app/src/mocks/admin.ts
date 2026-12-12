@@ -9,6 +9,10 @@
 // results, three log days (today with 1 200 lines, among them a hostile one)
 // and a logo. `empty` and `fresh` have nothing of that; `loading` never
 // answers the admin reads, `error` fails them; a non-root session gets 403.
+// The user export (TASK-0490) answers in the contract's order: sudo, grant,
+// the actor's export budget (shared with the own export, panel.ts), not_found,
+// dominance by the D25/D52 rule (role grants and server access); `users-export`
+// is a role holder without admin.activity.ips, who gets the IP fields redacted.
 import { type Permission, permissions } from "@halvo/permissions";
 import { delay, type HttpHandler, HttpResponse, http } from "msw";
 import type { Schemas } from "@/lib/api";
@@ -146,7 +150,8 @@ function role(overrides: Partial<Role> & Pick<Role, "id" | "name" | "permissions
 }
 
 function initialAdmin(scenario: string): AdminMockState {
-  const filled = scenario === "servers" || scenario === "settings-admin";
+  const filled =
+    scenario === "servers" || scenario === "settings-admin" || scenario === "users-export";
   const accounts: Record<string, Account> = {
     [ADMIN_ID]: {
       email_verified: true,
@@ -295,6 +300,8 @@ export function createAdminMock(
     hasBackupTarget: () => boolean;
     /** The session's admin grants (root: all; a mock role holder: its set). */
     can: (permission: Permission) => boolean;
+    /** TASK-0490: spends one attempt of the caller's export budget; a 429 once it is used. */
+    spendExport: () => Response | undefined;
   },
 ): HttpHandler[] {
   const state = load();
@@ -387,6 +394,42 @@ export function createAdminMock(
       .core()
       .users.filter((entry) => entry.root_admin && account(entry.id).suspended_at === null)
       .map((entry) => entry.id);
+  }
+
+  /**
+   * D25, D52 for the export (deleteAdminUser's rule): a root target needs a
+   * root actor; otherwise the actor holds every admin key of the target's
+   * roles (implications included) and admin.servers.read and
+   * admin.servers.delete wherever the target owns a server or is a subuser.
+   * The mock's role holders hold their keys on every node.
+   */
+  function dominates(id: string): boolean {
+    const entry = ctx.core().users.find((candidate) => candidate.id === id);
+    if (entry === undefined) return false;
+    if (entry.root_admin) return isRoot();
+    if (isRoot()) return true;
+    const keys = new Set<Permission>();
+    const queue = state.roles
+      .filter((found) => account(id).role_ids.includes(found.id))
+      .flatMap((found) => found.permissions)
+      .filter((key): key is Permission => Object.hasOwn(permissions, key));
+    while (queue.length > 0) {
+      const key = queue.pop() as Permission;
+      if (keys.has(key)) continue;
+      keys.add(key);
+      queue.push(...permissions[key].implies);
+    }
+    if ([...keys].some((key) => permissions[key].scope === "admin" && !deps.can(key))) {
+      return false;
+    }
+    const serverAccess = ctx
+      .servers()
+      .some(
+        (server) =>
+          server.owner_id === id ||
+          (ctx.core().subusers[server.id] ?? []).some((sub) => sub.user_id === id),
+      );
+    return !serverAccess || (deps.can("admin.servers.read") && deps.can("admin.servers.delete"));
   }
 
   /** The common refusals of a change of another account (D25, D26, D52). */
@@ -788,6 +831,98 @@ export function createAdminMock(
       if (!entry.setup_pending) return problem("user_not_setup_pending");
       if (!deps.mailConfigured()) return problem("mail_not_configured");
       return json({}, 202);
+    }),
+
+    // --- User export (TASK-0490; FT-P1 admin part): AccountExport attachment, sudo ------
+    onGet("/api/application/users/{user_id}/export", ({ params }) => {
+      if (!ctx.signedIn()) return problem("unauthorized");
+      if (!deps.sudoActive()) return problem("sudo_required");
+      const refused = gate("admin.users.export", false);
+      if (refused !== undefined) return refused;
+      const limited = deps.spendExport();
+      if (limited !== undefined) return limited;
+      const entry = ctx.core().users.find((candidate) => candidate.id === params.user_id);
+      if (entry === undefined) return problem("not_found");
+      if (!dominates(entry.id)) return problem("target_not_dominated");
+      const now = Date.now();
+      const extra = account(entry.id);
+      const redacted = !deps.can("admin.activity.ips");
+      const exportedAt = new Date(now).toISOString();
+      const body: Schemas["AccountExport"] = {
+        format: "halvo.account-export.v1",
+        exported_at: exportedAt,
+        account: {
+          id: entry.id,
+          username: entry.username,
+          email: entry.email,
+          root_admin: entry.root_admin,
+          email_verified: extra.email_verified,
+          has_password: extra.has_password,
+          timezone: "Europe/Berlin",
+          language: "de",
+          preferences: {
+            navigation: "sidebar",
+            console_font_family: "system",
+            console_font_size: 14,
+            console_scrollback: 5000,
+            graph_period_minutes: 5,
+            units: null,
+          },
+          security_notices: true,
+          sftp: { password_login: true },
+          created_at: entry.created_at,
+        },
+        mfa: {
+          factors: extra.mfa_enabled ? ["totp"] : [],
+          passkeys: 0,
+          recovery_codes_remaining: extra.mfa_enabled ? 10 : 0,
+          required: false,
+          email_verified: extra.email_verified,
+        },
+        passkeys: [],
+        identities: [],
+        sessions: [
+          {
+            id: "ses_01jd00000000000000000000e1",
+            device_label: "Firefox on Linux",
+            ip: redacted ? null : "198.51.100.23",
+            user_agent: "Mozilla/5.0 (mock)",
+            created_at: entry.created_at,
+            last_seen_at: exportedAt,
+            remember: false,
+            current: false,
+            state: "authenticated",
+            auth_method: "password",
+          },
+        ],
+        api_keys: [
+          {
+            id: "key_01jd00000000000000000000e1",
+            kind: "account",
+            prefix: "hlv0mock",
+            description: "Backup script",
+            allowed_ips: redacted ? [] : ["198.51.100.0/24"],
+            ...(redacted ? { allowed_ips_redacted: true as const } : {}),
+            expires_at: null,
+            last_used_at: exportedAt,
+            last_used_ip: redacted ? null : "198.51.100.23",
+            created_at: entry.created_at,
+          },
+        ],
+        ssh_keys: [],
+        servers: [],
+        activity: [],
+        ...(redacted ? { ip_redacted: true as const } : {}),
+        truncated: [],
+      };
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Disposition": `attachment; filename="halvo-account-export-${exportedAt.slice(0, 10)}.json"`,
+          "Cache-Control": "no-store",
+        },
+      });
     }),
 
     // --- Health (D10, D11, D35) ---------------------------------------------------------

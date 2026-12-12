@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
+	openapi "github.com/halvo/halvo/gen/openapi"
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/authz"
@@ -45,6 +46,40 @@ func createKey(t *testing.T, p *paneltest.Panel, u paneltest.User, path string, 
 
 func bearerHeader(key string) map[string]string {
 	return map[string]string{"Authorization": "Bearer " + key}
+}
+
+// TASK-0490 AC-06 validates scopes on issuance. Stored application
+// keys still authenticate and can be listed with their original scopes.
+func TestLegacyApplicationKeyScopes(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	root := p.CreateUser("exportkeyroot", true)
+	const path = "/api/application/api-keys"
+	key := createKey(t, p, root, path, map[string]any{
+		"description": "Legacy application key", "scopes": []string{string(permissions.AdminNodesRead)},
+	})
+	if _, err := p.Pool.Exec(t.Context(), `UPDATE auth.api_keys SET scopes = array_append(scopes, $2) WHERE id = $1`,
+		key.ID, string(permissions.AdminApiKeysManage)); err != nil {
+		t.Fatal(err)
+	}
+	res := p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/nodes", Headers: bearerHeader(key.Key)})
+	if res.Status != http.StatusOK {
+		t.Fatalf("use legacy key: %d %s", res.Status, res.Code())
+	}
+	res = p.Do(paneltest.Request{Method: http.MethodGet, Path: path, Cookie: p.Login(root)})
+	if res.Status != http.StatusOK {
+		t.Fatalf("list legacy key: %d %s", res.Status, res.Code())
+	}
+	var list openapi.ApiKeyList
+	res.JSON(t, &list)
+	want := []string{string(permissions.AdminNodesRead), string(permissions.AdminApiKeysManage)}
+	if len(list.Data) != 1 || list.Data[0].Id != key.ID || list.Data[0].Scopes == nil || !slices.Equal(*list.Data[0].Scopes, want) {
+		t.Fatal("listing did not preserve the legacy key and its scopes")
+	}
+	res = p.Do(paneltest.Request{Method: http.MethodPost, Path: path, Cookie: sudoLogin(t, p, root),
+		Body: map[string]any{"description": "Role-only scope", "scopes": []string{string(permissions.AdminApiKeysRead)}}})
+	if res.Status != http.StatusUnprocessableEntity || res.Code() != string(apierrors.ValidationFailed) {
+		t.Fatalf("create with role-only scope: %d %s, want 422 validation_failed", res.Status, res.Code())
+	}
 }
 
 // accessRefusals are the codes that mean "refused by authentication or
@@ -117,11 +152,11 @@ func TestAttackAccessMatrixKeys(t *testing.T) {
 	}
 }
 
-// adminScopes is every admin permission.
+// adminScopes is every admin permission an application key can hold.
 func adminScopes() []string {
 	var out []string
 	for _, p := range permissions.All() {
-		if d, _ := permissions.Describe(p); d.Scope == permissions.AdminScope {
+		if d, _ := permissions.Describe(p); d.Scope == permissions.AdminScope && slices.Contains(d.GrantableTo, permissions.APIKey) {
 			out = append(out, string(p))
 		}
 	}

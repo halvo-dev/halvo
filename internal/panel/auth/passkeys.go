@@ -1332,7 +1332,11 @@ func (s *Service) ListPasskeys(ctx context.Context, sess Session) ([]Passkey, er
 	if sess.User.ID == "" {
 		return nil, ErrUnauthorized
 	}
-	rows, err := store.New(s.pool).ListUserPasskeys(ctx, sess.User.ID)
+	return s.listPasskeys(ctx, sess.User.ID)
+}
+
+func (s *Service) listPasskeys(ctx context.Context, userID string) ([]Passkey, error) {
+	rows, err := store.New(s.pool).ListUserPasskeys(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("auth: passkeys: %w", err)
 	}
