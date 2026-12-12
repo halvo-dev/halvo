@@ -31,6 +31,7 @@ import { PASSKEY_NAME_MAX, PasskeyNameForm } from "@/features/auth/first-factor-
 import { useSudo } from "@/features/auth/sudo";
 import { createPasskey, passkeysSupported } from "@/features/auth/webauthn";
 import { api, type Passkey, type RecoveryCodes, unwrap } from "@/lib/api";
+import { useFocusReturn } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
 
 /** D6: at most 20 passkeys per user. */
@@ -50,6 +51,10 @@ export function PasskeysSection() {
   // Hidden while the sudo dialog asks again in the middle of a dialog (F2).
   const [addHidden, setAddHidden] = useState(false);
   const [renameHidden, setRenameHidden] = useState(false);
+  // WCAG 2.4.3: after the codes, the focus goes to "Add passkey", or the heading at the limit.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useFocusReturn();
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: accountQueryKey });
 
@@ -88,6 +93,7 @@ export function PasskeysSection() {
   return (
     <SectionCard
       title={t`Passkeys`}
+      headingRef={headingRef}
       description={
         <Trans>
           Sign in without a password, with your fingerprint, face or device PIN. A passkey also
@@ -98,7 +104,7 @@ export function PasskeysSection() {
         supported &&
         passkeys.data !== undefined &&
         passkeys.data.data.length < PASSKEY_LIMIT && (
-          <Button onClick={() => void withSudo(() => setAdding(true))}>
+          <Button ref={addRef} onClick={() => void withSudo(() => setAdding(true))}>
             <FingerprintIcon aria-hidden="true" />
             <Trans>Add passkey</Trans>
           </Button>
@@ -122,7 +128,10 @@ export function PasskeysSection() {
         <RecoveryCodesPanel
           codes={codes}
           doneLabel={t`I have stored the codes`}
-          onDone={() => setCodes(undefined)}
+          onDone={() => {
+            setCodes(undefined);
+            returnFocus(addRef, headingRef);
+          }}
         />
       )}
       <QueryFrame

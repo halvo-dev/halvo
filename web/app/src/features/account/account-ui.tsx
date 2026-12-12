@@ -2,7 +2,7 @@
 // pages: a titled section, the loading/error frame of one query and a
 // confirmation dialog whose action may fail (the failure stays in the dialog).
 import { Trans, useLingui } from "@lingui/react/macro";
-import { type ComponentProps, type ReactNode, useId, useState } from "react";
+import { type ComponentProps, type ReactNode, type Ref, useId, useState } from "react";
 import { LoadError, RetryingNote } from "@/components/load-error";
 import {
   AlertDialog,
@@ -18,17 +18,21 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { stepFailureText } from "@/features/auth/auth-state";
 import { SudoCancelled, useSudo } from "@/features/auth/sudo";
+import { headingFocusClass } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 
 export function SectionCard({
   title,
   description,
   action,
+  headingRef,
   children,
 }: {
   title: string;
   description?: ReactNode;
   action?: ReactNode;
+  /** A heading that takes programmatic focus (a dismissed panel's focus return). */
+  headingRef?: Ref<HTMLHeadingElement>;
   children: ReactNode;
 }) {
   const id = useId();
@@ -38,7 +42,15 @@ export function SectionCard({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <CardTitle>
-              <h2 id={`${id}-title`} className="text-section break-words">
+              <h2
+                id={`${id}-title`}
+                ref={headingRef}
+                tabIndex={headingRef !== undefined ? -1 : undefined}
+                className={cn(
+                  "text-section break-words",
+                  headingRef !== undefined && headingFocusClass,
+                )}
+              >
                 {title}
               </h2>
             </CardTitle>

@@ -4,12 +4,12 @@
 // panel is closed or the page is left. The text says how receivers verify.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { KeyRoundIcon } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { headingFocusClass } from "@/lib/focus";
+import { headingFocusClass, useDeferredHeadingFocus } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 
 // Passed as a value: angle brackets in a message would be parsed as tags.
@@ -31,17 +31,15 @@ export function SecretPanel({
 }) {
   const { t, i18n } = useLingui();
   const id = useId();
+  const panelRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const kid = new Intl.NumberFormat(i18n.locale).format(version);
-  useEffect(() => {
-    // After the frame in which a closing dialog returns the focus to its trigger.
-    const frame = requestAnimationFrame(() => headingRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  useDeferredHeadingFocus(headingRef, panelRef);
 
   return (
     <section
+      ref={panelRef}
       aria-labelledby={`${id}-heading`}
       className="flex min-w-0 flex-col gap-4 rounded-xl border border-warning-solid/50 bg-warning-soft p-4"
       data-secret-panel=""

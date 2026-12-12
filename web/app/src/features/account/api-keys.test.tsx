@@ -1,6 +1,6 @@
 // SPEC-0009 AC-15, T-B07 (TASK-0088): account and application API keys.
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "@/lib/api";
 import { makeUser } from "@/mocks/fixtures";
 import { json, onDelete, onGet, onPost, problem } from "@/mocks/http";
@@ -92,8 +92,102 @@ describe("account API keys (D16, D56, D72)", () => {
       SECRET,
     );
     expect(await screen.findByText("halvo_k_abcdefgh…")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "I have stored the key" }));
+    screen.getByRole("button", { name: "I have stored the key" }).focus();
+    await user.keyboard("{Enter}");
     expect(screen.queryByDisplayValue(SECRET)).not.toBeInTheDocument();
+    // WCAG 2.4.3: the focus goes back to the button that opened the form, not to the page.
+    await waitFor(() => expect(screen.getByRole("button", { name: "New API key" })).toHaveFocus());
+  });
+
+  // AC: SPEC-0009 AC-15. The panel moves the focus to its heading one frame
+  // after it appears (past a closing dialog's focus return), but never away
+  // from a control in the panel that was focused before that frame: on a
+  // loaded machine the frame can come after the "I have stored the key"
+  // button already has the focus, and Enter then did nothing.
+  it("moves the focus to the new key's heading without taking it from the panel", async () => {
+    signIn();
+    serveSudo();
+    server.use(
+      onGet("/api/client/account/api-keys", () => json({ data: [], next_cursor: null })),
+      onPost("/api/client/account/api-keys", async ({ request }) => {
+        const body = await request.json();
+        return json({ ...key({ description: body.description }), key: SECRET }, 201);
+      }),
+    );
+    // Frames run only when the test says so.
+    const frames: FrameRequestCallback[] = [];
+    const runFrames = () => {
+      for (const frame of frames.splice(0)) frame(performance.now());
+    };
+    const { user } = renderApp("/account/api-keys");
+    await user.click(await screen.findByRole("button", { name: "New API key" }));
+    await user.type(screen.getByLabelText("Description"), "CI-Pipeline");
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => {
+      frames.push(frame);
+      return frames.length;
+    });
+    try {
+      // Nothing in the panel has the focus when the frame comes: the heading takes it.
+      await user.click(screen.getByRole("button", { name: "Create key" }));
+      expect(await screen.findByLabelText("API key “CI-Pipeline”")).toHaveValue(SECRET);
+      runFrames();
+      expect(screen.getByRole("heading", { name: "Your new API key" })).toHaveFocus();
+      await user.click(screen.getByRole("button", { name: "I have stored the key" }));
+      expect(screen.queryByDisplayValue(SECRET)).not.toBeInTheDocument();
+      runFrames();
+      expect(screen.getByRole("button", { name: "New API key" })).toHaveFocus();
+
+      // The button already has the focus when the frame comes: it keeps it, and Enter works.
+      await user.click(screen.getByRole("button", { name: "New API key" }));
+      await user.type(screen.getByLabelText("Description"), "CI-Pipeline");
+      await user.click(screen.getByRole("button", { name: "Create key" }));
+      expect(await screen.findByLabelText("API key “CI-Pipeline”")).toHaveValue(SECRET);
+      const done = screen.getByRole("button", { name: "I have stored the key" });
+      done.focus();
+      runFrames();
+      expect(done).toHaveFocus();
+      await user.keyboard("{Enter}");
+      expect(screen.queryByDisplayValue(SECRET)).not.toBeInTheDocument();
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
+  // AC: SPEC-0009 AC-15. WCAG 2.4.3: the first key is dismissed while the list
+  // still shows its empty state; when the list arrives, "New API key" moves
+  // from the empty state to the header, and the focus follows it.
+  it("keeps the focus on New API key when the list arrives after the dismissal", async () => {
+    signIn();
+    serveSudo();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let lists = 0;
+    server.use(
+      onGet("/api/client/account/api-keys", async () => {
+        lists += 1;
+        if (lists === 1) return json({ data: [], next_cursor: null });
+        await held;
+        return json({ data: [key({ description: "CI-Pipeline" })], next_cursor: null });
+      }),
+      onPost("/api/client/account/api-keys", async ({ request }) => {
+        const body = await request.json();
+        return json({ ...key({ description: body.description }), key: SECRET }, 201);
+      }),
+    );
+    const { user } = renderApp("/account/api-keys");
+    await user.click(await screen.findByRole("button", { name: "New API key" }));
+    await user.type(screen.getByLabelText("Description"), "CI-Pipeline");
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    screen.getByRole("button", { name: "I have stored the key" }).focus();
+    await user.keyboard("{Enter}");
+    // The list request is still held: the empty state's button takes the focus.
+    await waitFor(() => expect(screen.getByRole("button", { name: "New API key" })).toHaveFocus());
+    expect(screen.getByText("There are no API keys yet.")).toBeInTheDocument();
+    release();
+    expect(await screen.findByText("halvo_k_abcdefgh…")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "New API key" })).toHaveFocus());
   });
 
   // AC: SPEC-0009 AC-15
