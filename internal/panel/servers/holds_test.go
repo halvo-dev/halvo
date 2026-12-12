@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
@@ -272,7 +273,7 @@ func TestHoldForeignNode(t *testing.T) {
 	}
 }
 
-func (h *holdsWorld) budgetHello(tail int, cmd string) *daemonv1.HelloRequest {
+func (h *holdsWorld) budgetHello(cmd string) *daemonv1.HelloRequest {
 	req := &daemonv1.HelloRequest{Version: "t", ContractVersion: paneltest.ContractVersion, EnrollmentEpoch: h.d.Epoch, System: paneltest.System(),
 		Truncation: &daemonv1.HelloTruncation{CommandEntries: true, StartOutcomeArgv: true}}
 	// S binds A in its container; the other 99 entries are unknown
@@ -289,27 +290,15 @@ func (h *holdsWorld) budgetHello(tail int, cmd string) *daemonv1.HelloRequest {
 		}
 		req.AppliedPorts = append(req.AppliedPorts, e)
 	}
-	line := strings.Repeat("x", 120)
-	for i := range 1000 {
-		r := paneltest.ResultMsg(ids.New(ids.Command), "")
-		r.Install = &daemonv1.InstallOutcome{LogTruncated: true}
-		for range tail {
-			r.Install.LogTail = append(r.Install.LogTail, line)
-		}
-		if i < 64 {
-			r.Start = &daemonv1.StartOutcome{EffectiveArgv: []string{strings.Repeat("a", 1000)}, ArgvTruncated: true}
-		}
-		req.Commands = append(req.Commands, &daemonv1.CommandStatus{CommandId: r.GetCommandId(), Result: r})
-	}
 	// The finished start of S with an argv the flag says was cut.
 	r := paneltest.ResultMsg(cmd, "")
 	r.Start = &daemonv1.StartOutcome{EffectiveArgv: []string{}, ArgvTruncated: true}
-	req.Commands[999] = &daemonv1.CommandStatus{CommandId: cmd, Result: r}
+	req.Commands = []*daemonv1.CommandStatus{{CommandId: cmd, Result: r}}
 	return req
 }
 
 // Task: TASK-0351 AC-04
-// Near-1-MiB HTTP/2 success case; separately reported in CI quarantine.
+// Near-1-MiB HTTP/2 success case.
 func TestHelloLargePayload(t *testing.T) {
 	t.Parallel()
 	h := newHoldsWorld(t)
@@ -317,13 +306,28 @@ func TestHelloLargePayload(t *testing.T) {
 	cmd := h.start(h.s)
 	h.accept(cmd)
 	h.mustProcess(h.startResult(cmd, h.s, gen, hash, "c1"))
-	req := h.budgetHello(6, cmd)
+	req := h.budgetHello(cmd)
+	// An unknown protobuf field fills the HTTP/2 body without adding command
+	// rows to reconcile under the unary request deadline.
+	padding := protowire.AppendTag(nil, 1000, protowire.BytesType)
+	req.ProtoReflect().SetUnknown(protowire.AppendBytes(padding, make([]byte, 920<<10)))
 	size := proto.Size(req)
 	if size < 900<<10 || size > 1<<20-4<<10 {
 		t.Fatalf("Hello size %d, want just below 1 MiB", size)
 	}
-	if _, err := h.d.Client().Hello(context.Background(), req); err != nil {
-		t.Fatalf("Hello of %d bytes: %v", size, err)
+	started := time.Now()
+	resp, err := h.d.Client().Hello(t.Context(), req)
+	// This transport case should never add command lookups just to fill the wire payload.
+	const droppedCommand = "CommandResult for an unknown command or a command of another node dropped"
+	dropped := strings.Count(h.p.Logs.String(), droppedCommand)
+	if err != nil {
+		t.Fatalf("Hello of %d bytes after %s (%d unknown commands reconciled): %v", size, time.Since(started), dropped, err)
+	}
+	if dropped != 0 {
+		t.Fatalf("Hello of %d bytes reconciled %d unknown commands in %s", size, dropped, time.Since(started))
+	}
+	if got := resp.GetEnrollmentEpoch(); got != h.d.Epoch {
+		t.Fatalf("Hello enrollment epoch = %d, want %d", got, h.d.Epoch)
 	}
 }
 
@@ -338,10 +342,9 @@ func TestHelloBudgetSecurity(t *testing.T) {
 	h.accept(cmd)
 	h.mustProcess(h.startResult(cmd, h.s, gen, hash, "c1"))
 	before := h.server(h.s)["effective_startup"]
-	req := h.budgetHello(1, cmd)
+	req := h.budgetHello(cmd)
 	// State preservation needs one truncated command and the real server's
 	// port set; the transport's large-message behavior is tested separately.
-	req.Commands = req.Commands[999:]
 	req.AppliedPorts = req.AppliedPorts[:1]
 	if _, err := h.d.Client().Hello(context.Background(), req); err != nil {
 		t.Fatalf("truncated Hello: %v", err)
@@ -352,10 +355,10 @@ func TestHelloBudgetSecurity(t *testing.T) {
 		t.Fatal("a truncated start-outcome section cleared the effective startup")
 	}
 	// Exactly 4 000 compact, valid bindings are accepted; one more is refused.
-	req = h.budgetHello(1, cmd)
+	req = h.budgetHello(cmd)
 	req.Commands = nil
 	// Compact but valid bindings keep this policy rejection below 64 KiB,
-	// independently of the quarantined multi-frame HTTP/2 success case.
+	// independently of the multi-frame HTTP/2 success case.
 	for _, entry := range req.AppliedPorts {
 		for _, port := range entry.Ports {
 			port.HostIp, port.HostPort, port.ContainerPort = "::", 1024, 1

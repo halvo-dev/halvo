@@ -1,16 +1,5 @@
 [
   {
-    "kind": "go",
-    "file": "internal/panel/servers/holds_test.go",
-    "test": "TestHelloLargePayload",
-    "reason": "HTTP/2 near-1-MiB success case flakes under load; investigate test-client flow control/frame sizing. Budget rejection and truncated-Hello state checks remain blocking in TestHelloBudgetSecurity.",
-    "owner_task": "TASK-0351",
-    "date": "2026-12-03",
-    "expires": "2026-12-18",
-    "approved_by": "coordinator",
-    "follow_up_task": "TASK-0428"
-  },
-  {
     "kind": "node",
     "file": "test/e2e/harness/ci-runner.test.ts",
     "test": "bounds attempts to three per rolling monotonic hour, including failed clock checks and starts",

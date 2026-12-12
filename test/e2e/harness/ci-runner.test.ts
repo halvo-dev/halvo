@@ -574,7 +574,7 @@ it("wires affected selection and one-attempt quarantine without weakening the bl
   assert.match(ci, /schedule:\n {4}- cron:/);
   assertSelfHostedGoCachePolicy();
   const q = JSON.parse(read("tools/ci/quarantine.json")) as Array<{ test: string }>;
-  assert.ok(q.some((entry) => entry.test === "TestHelloLargePayload"));
+  assert.ok(q.every((entry) => entry.test !== "TestHelloLargePayload"));
   assert.ok(q.every((entry) => entry.test !== "TestHelloBudgetSecurity"));
   assert.match(read("internal/panel/servers/holds_test.go"), /Security: S-07 budget rejection/);
 });
