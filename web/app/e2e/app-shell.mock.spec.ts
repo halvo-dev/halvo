@@ -69,7 +69,10 @@ test.describe("desktop: sticky header and independent sidebar", () => {
       .poll(() =>
         sidebar.evaluate(
           (element) =>
-            element.getAnimations({ subtree: true }).length +
+            // Endless animations (a pulsing badge) never settle; only finite ones gate.
+            element
+              .getAnimations({ subtree: true })
+              .filter((animation) => animation.effect?.getTiming().iterations !== Infinity).length +
             element.querySelectorAll("[data-starting-style], [data-ending-style]").length,
         ),
       )
