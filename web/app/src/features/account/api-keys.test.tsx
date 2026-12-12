@@ -153,6 +153,43 @@ describe("account API keys (D16, D56, D72)", () => {
     }
   });
 
+  // AC: SPEC-0009 AC-15. WCAG 2.4.3: the first key is dismissed while the list
+  // still shows its empty state; when the list arrives, "New API key" moves
+  // from the empty state to the header, and the focus follows it.
+  it("keeps the focus on New API key when the list arrives after the dismissal", async () => {
+    signIn();
+    serveSudo();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let lists = 0;
+    server.use(
+      onGet("/api/client/account/api-keys", async () => {
+        lists += 1;
+        if (lists === 1) return json({ data: [], next_cursor: null });
+        await held;
+        return json({ data: [key({ description: "CI-Pipeline" })], next_cursor: null });
+      }),
+      onPost("/api/client/account/api-keys", async ({ request }) => {
+        const body = await request.json();
+        return json({ ...key({ description: body.description }), key: SECRET }, 201);
+      }),
+    );
+    const { user } = renderApp("/account/api-keys");
+    await user.click(await screen.findByRole("button", { name: "New API key" }));
+    await user.type(screen.getByLabelText("Description"), "CI-Pipeline");
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    screen.getByRole("button", { name: "I have stored the key" }).focus();
+    await user.keyboard("{Enter}");
+    // The list request is still held: the empty state's button takes the focus.
+    await waitFor(() => expect(screen.getByRole("button", { name: "New API key" })).toHaveFocus());
+    expect(screen.getByText("There are no API keys yet.")).toBeInTheDocument();
+    release();
+    expect(await screen.findByText("halvo_k_abcdefgh…")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "New API key" })).toHaveFocus());
+  });
+
   // AC: SPEC-0009 AC-15
   it("limits a key to chosen server permissions", async () => {
     signIn();

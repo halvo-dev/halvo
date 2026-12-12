@@ -234,6 +234,34 @@ describe("second factors (SPEC-0009 D3, D7, D90)", () => {
     );
   });
 
+  // AC: SPEC-0009 AC-15. WCAG 2.4.3: the focus return never takes the focus
+  // from a control the user moved to before the frame, whatever the markup.
+  it("leaves the focus where the user moved it before the return frame", async () => {
+    serveSecurity({ mfa: makeMfaStatus({ factors: ["totp"], recovery_codes_remaining: 2 }) });
+    serveSudo();
+    server.use(onPost("/api/client/account/mfa/recovery-codes", () => json({ codes: CODES })));
+    const { user } = renderApp("/account/security");
+    await user.click(await screen.findByRole("button", { name: "Create new codes" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Create new recovery codes?" });
+    await user.click(within(dialog).getByRole("button", { name: "Create new codes" }));
+    const done = await screen.findByRole("button", { name: "I have stored the codes" });
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Your recovery codes" })).toHaveFocus(),
+    );
+    // Frames run only when the test says so.
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => {
+      frames.push(frame);
+      return frames.length;
+    });
+    done.focus();
+    await user.keyboard("{Enter}");
+    const remove = screen.getByRole("button", { name: "Remove authenticator app" });
+    remove.focus();
+    for (const frame of frames.splice(0)) frame(performance.now());
+    expect(remove).toHaveFocus();
+  });
+
   // AC: SPEC-0009 AC-15
   it("shows the admin notice without a second factor (ADR-0029)", async () => {
     serveSecurity();

@@ -596,12 +596,14 @@ function MonitoringToken() {
 function TokenPanel({ token, onDone }: { token: string; onDone: () => void }) {
   const { t } = useLingui();
   const id = useId();
+  const panelRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  useDeferredHeadingFocus(headingRef);
+  useDeferredHeadingFocus(headingRef, panelRef);
 
   return (
     <section
+      ref={panelRef}
       aria-labelledby={`${id}-heading`}
       className="flex min-w-0 flex-col gap-4 rounded-xl border border-warning-solid/50 bg-warning-soft p-4"
       data-secret-panel=""

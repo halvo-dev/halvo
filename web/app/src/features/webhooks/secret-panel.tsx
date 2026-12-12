@@ -31,13 +31,15 @@ export function SecretPanel({
 }) {
   const { t, i18n } = useLingui();
   const id = useId();
+  const panelRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const kid = new Intl.NumberFormat(i18n.locale).format(version);
-  useDeferredHeadingFocus(headingRef);
+  useDeferredHeadingFocus(headingRef, panelRef);
 
   return (
     <section
+      ref={panelRef}
       aria-labelledby={`${id}-heading`}
       className="flex min-w-0 flex-col gap-4 rounded-xl border border-warning-solid/50 bg-warning-soft p-4"
       data-secret-panel=""
