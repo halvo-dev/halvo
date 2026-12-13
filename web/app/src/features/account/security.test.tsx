@@ -234,6 +234,69 @@ describe("second factors (SPEC-0009 D3, D7, D90)", () => {
     );
   });
 
+  // TASK-0492 AC-01, AC-02. WCAG 2.4.3, 4.1.2: the confirmation stays open until the
+  // factors are loaded again; meanwhile the codes appear behind the modal, where the
+  // page is aria-hidden. Their heading takes the focus only once the dialog is gone.
+  it("moves the focus to the codes only after the confirmation closes", async () => {
+    serveSecurity({ mfa: makeMfaStatus({ factors: ["totp"], recovery_codes_remaining: 2 }) });
+    serveSudo();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let statusRequests = 0;
+    server.use(
+      onPost("/api/client/account/mfa/recovery-codes", () => json({ codes: CODES })),
+      onGet("/api/client/account/mfa", async () => {
+        statusRequests += 1;
+        if (statusRequests > 1) await held;
+        return json(makeMfaStatus({ factors: ["totp"], recovery_codes_remaining: 10 }));
+      }),
+    );
+    const hiddenFocus: string[] = [];
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest('[aria-hidden="true"], [inert]')) {
+        hiddenFocus.push(target.textContent ?? target.tagName);
+      }
+    };
+    document.addEventListener("focusin", onFocusIn);
+    try {
+      const { user } = renderApp("/account/security");
+      await user.click(await screen.findByRole("button", { name: "Create new codes" }));
+      const dialog = await screen.findByRole("alertdialog", { name: "Create new recovery codes?" });
+      await user.click(within(dialog).getByRole("button", { name: "Create new codes" }));
+      // The codes are rendered behind the open confirmation while the refetch is held.
+      await waitFor(() => expect(statusRequests).toBe(2));
+      const heading = await screen.findByRole("heading", {
+        name: "Your recovery codes",
+        hidden: true,
+      });
+      expect(heading.closest('[aria-hidden="true"]')).not.toBeNull();
+      // Give the deferred heading focus several frames to (wrongly) fire.
+      for (let round = 0; round < 5; round += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      expect(screen.getByRole("alertdialog", { name: "Create new recovery codes?" })).toBeVisible();
+      expect(heading).not.toHaveFocus();
+      expect(hiddenFocus).toEqual([]);
+
+      release();
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("alertdialog", { name: "Create new recovery codes?" }),
+        ).not.toBeInTheDocument(),
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("heading", { name: "Your recovery codes" })).toHaveFocus(),
+      );
+      expect(hiddenFocus).toEqual([]);
+    } finally {
+      document.removeEventListener("focusin", onFocusIn);
+      release();
+    }
+  });
+
   // AC: SPEC-0009 AC-15. WCAG 2.4.3: the focus return never takes the focus
   // from a control the user moved to before the frame, whatever the markup.
   it("leaves the focus where the user moved it before the return frame", async () => {
