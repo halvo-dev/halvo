@@ -73,7 +73,7 @@ export function useDeferredHeadingFocus(
     // Set in the first exposed frame after a hiding: where the modal returned the focus.
     let returned: { element: Element | null } | undefined;
     const step = (now: number) => {
-      start ??= now;
+      if (start === undefined) start = now;
       const target = heading.current;
       if (target === null) return;
       const active = document.activeElement;
