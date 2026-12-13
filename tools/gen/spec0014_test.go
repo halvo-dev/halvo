@@ -83,8 +83,8 @@ func TestSPEC0014OperationsAndCatalogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(permissions.All()) != len(frozen)+2 {
-		t.Errorf("%d permissions, want the frozen %d + 2", len(permissions.All()), len(frozen))
+	if want := len(frozen) + len(spec0014PermissionKeys) + len(task0491PermissionKeys); len(permissions.All()) != want {
+		t.Errorf("%d permissions, want %d", len(permissions.All()), want)
 	}
 	for _, key := range spec0014PermissionKeys {
 		d, ok := permissions.Describe(key)

@@ -188,6 +188,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NodeMaintenance, NotFound, NotImplemented, RateLimited, ScheduleRunning, ServerRestoring, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "exportAccount":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, Internal, Maintenance, MfaRequired, RateLimited, SudoRequired, Unauthorized}, true
+	case "exportAdminUser":
+		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, SudoRequired, TargetNotDominated, Unauthorized, ValidationFailed}, true
 	case "finishPasskeyLogin":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, ChallengeInvalid, CrossOriginRejected, Internal, InvalidCredentials, Maintenance, PasskeySuspect, PasskeyUnavailable, RateLimited, ValidationFailed}, true
 	case "finishSetupPasskey":

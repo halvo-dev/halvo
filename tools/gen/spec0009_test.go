@@ -300,6 +300,10 @@ func TestSPEC0009AccessMatrixMatchesSpec(t *testing.T) {
 		case isTask0222Operation(rule.OperationID):
 			// TASK-0222 (SPEC-0006 D115): moveBackupRepository is auth_trust;
 			// TestTASK0222ContractDelta pins the class.
+		case rule.OperationID == task0491Operation.ID:
+			if class != permissions.ClassAccountMutation {
+				t.Errorf("%s: account export requires a session in sudo mode", rule.OperationID)
+			}
 		case strings.HasPrefix(rule.Path, "/api/application/") && rule.Permission != permissions.AdminApiKeysManage && rule.Permission != permissions.AdminApiKeysRead:
 			if class != permissions.ClassApplication {
 				t.Errorf("%s: application routes are application routes", rule.OperationID)
@@ -500,8 +504,10 @@ func TestAttackSPEC0009SecretsNeverReadable(t *testing.T) {
 		t.Error("IdentityProvider returns the client secret")
 	}
 	created, apiKey := mappingKeys(lookup(lookup(schemas, "ApiKeyCreated"), "properties")), mappingKeys(lookup(lookup(schemas, "ApiKey"), "properties"))
-	if !slices.Equal(created, append(slices.Clone(apiKey), "key")) {
-		t.Errorf("ApiKeyCreated = ApiKey + key, got %v vs %v", created, apiKey)
+	// The export-only marker does not belong in the key creation response.
+	wantCreated := append(slices.DeleteFunc(apiKey, func(field string) bool { return field == "allowed_ips_redacted" }), "key")
+	if !slices.Equal(created, wantCreated) {
+		t.Errorf("ApiKeyCreated fields = %v, want %v", created, wantCreated)
 	}
 	read := readSchemaNames(t, document)
 	frozen := lookup(lookup(loadPanel(t, spec0008OpenAPIFile), "components"), "schemas")

@@ -931,7 +931,7 @@ func permissionMatrixShard(t *testing.T, removals []permissions.Permission, unau
 				if after := w.after[r.OperationID]; after != nil {
 					after(users[who])
 				}
-				if spec0009StubbedOperations[r.OperationID] || spec0010StubbedOperations[r.OperationID] || spec0011StubbedOperations[r.OperationID] || spec0012StubbedOperations[r.OperationID] || spec0013StubbedOperations[r.OperationID] || spec0014StubbedOperations[r.OperationID] || spec0015WowStubbedOperations[r.OperationID] {
+				if spec0009StubbedOperations[r.OperationID] || spec0010StubbedOperations[r.OperationID] || spec0011StubbedOperations[r.OperationID] || spec0012StubbedOperations[r.OperationID] || spec0013StubbedOperations[r.OperationID] || spec0014StubbedOperations[r.OperationID] || spec0015WowStubbedOperations[r.OperationID] || r.OperationID == adminExportStubOperation {
 					// SPEC-0009 D32, D37: reachable through the generated router,
 					// 501 for every caller until the owner replaces the stub —
 					// after the access decision of the caller's session (D38,
@@ -1653,6 +1653,12 @@ func (w *world) adminUserRequests() map[string]func(string, paneltest.User) pane
 		"getAdminUser": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodGet, Path: "/api/application/users/" + w.member.ID, Cookie: c}
 		},
+		"exportAdminUser": func(c string, u paneltest.User) paneltest.Request {
+			if c != "" {
+				c = sudo(u)
+			}
+			return paneltest.Request{Method: http.MethodGet, Path: "/api/application/users/" + w.member.ID + "/export", Cookie: c}
+		},
 		"createAdminUser": func(c string, _ paneltest.User) paneltest.Request {
 			n++
 			return paneltest.Request{Method: http.MethodPost, Path: "/api/application/users", Cookie: c, Body: map[string]any{ //nolint:gosec // a test password
@@ -1919,6 +1925,26 @@ func (w *world) mfaSudo(u paneltest.User) string {
 		w.p.T.Fatalf("sudo for %s: %d %s", u.Username, res.Status, res.Body)
 	}
 	return sessionCookie(res)
+}
+
+// TASK-0490 replaces the stub. Until then every request admitted by the
+// session and sudo middleware gets 501, regardless of permission.
+const adminExportStubOperation = "exportAdminUser"
+
+func TestAdminUserExportStubReachesRouter(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	root := p.CreateUser("exportroot", true)
+	member := p.CreateUser("exportmember", false)
+	target := p.CreateUser("exporttarget", false)
+	w := &world{p: p}
+	for _, u := range []paneltest.User{root, member} {
+		t.Run(u.Username, func(t *testing.T) {
+			res := p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/users/" + target.ID + "/export", Cookie: w.mfaSudo(u)})
+			if res.Status != http.StatusNotImplemented || res.Code() != string(apierrors.NotImplemented) || res.Header.Get("Content-Disposition") != "" {
+				t.Fatalf("export stub: %d %s", res.Status, res.Body)
+			}
+		})
+	}
 }
 
 // setupLogin is an mfa_setup_required session of u (D38).
@@ -2825,7 +2851,7 @@ func adminRoleMatrixShard(t *testing.T, removals []permissions.Permission) {
 	cookie := p.Login(delegate)
 	var adminRules []permissions.Rule
 	for _, r := range permissions.Rules() {
-		if d, _ := permissions.Describe(r.Permission); d.Scope == permissions.AdminScope && !spec0010StubbedOperations[r.OperationID] && !spec0009StubbedOperations[r.OperationID] && !spec0011StubbedOperations[r.OperationID] && !spec0012StubbedOperations[r.OperationID] && !spec0013StubbedOperations[r.OperationID] && !spec0014StubbedOperations[r.OperationID] && !spec0015WowStubbedOperations[r.OperationID] {
+		if d, _ := permissions.Describe(r.Permission); d.Scope == permissions.AdminScope && !spec0010StubbedOperations[r.OperationID] && !spec0009StubbedOperations[r.OperationID] && !spec0011StubbedOperations[r.OperationID] && !spec0012StubbedOperations[r.OperationID] && !spec0013StubbedOperations[r.OperationID] && !spec0014StubbedOperations[r.OperationID] && !spec0015WowStubbedOperations[r.OperationID] && r.OperationID != adminExportStubOperation {
 			adminRules = append(adminRules, r)
 		}
 	}

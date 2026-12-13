@@ -128,6 +128,7 @@ func TestContractOperationsValidate(t *testing.T) {
 	for _, op := range task0343Manifest {
 		want = append(want, op.ID)
 	}
+	want = append(want, task0491Operation.ID)
 	for id := range spec0007Operations {
 		want = append(want, id)
 	}

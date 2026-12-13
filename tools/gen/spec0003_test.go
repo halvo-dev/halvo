@@ -163,6 +163,7 @@ func TestOpenAPISPEC0003Operations(t *testing.T) {
 	for _, op := range task0343Manifest {
 		delete(frozen, op.ID)
 	}
+	delete(frozen, task0491Operation.ID)
 	if len(frozen) != 24 { // M1 (13) + SPEC-0002 (11) operation IDs
 		t.Errorf("operations besides SPEC-0003: %d", len(frozen))
 	}

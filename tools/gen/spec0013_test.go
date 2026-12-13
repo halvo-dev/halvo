@@ -116,9 +116,9 @@ func TestSPEC0013OperationsAndCatalogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// SPEC-0014 D66 adds its two (TestSPEC0014OperationsAndCatalogs).
-	if len(permissions.All()) != len(frozen)+len(spec0014PermissionKeys) {
-		t.Errorf("%d permissions, want the frozen %d + %d", len(permissions.All()), len(frozen), len(spec0014PermissionKeys))
+	// SPEC-0014 D66 and TASK-0491 add their permissions after this baseline.
+	if want := len(frozen) + len(spec0014PermissionKeys) + len(task0491PermissionKeys); len(permissions.All()) != want {
+		t.Errorf("%d permissions, want %d", len(permissions.All()), want)
 	}
 }
 

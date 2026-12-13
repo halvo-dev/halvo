@@ -549,6 +549,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassClient, true
 	case "exportAccount":
 		return ClassAccountMutation, true
+	case "exportAdminUser":
+		return ClassAccountMutation, true
 	case "finishPasskeyLogin":
 		return ClassPrimaryLogin, true
 	case "finishSetupPasskey":

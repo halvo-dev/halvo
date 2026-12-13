@@ -44,6 +44,7 @@ const (
 	AdminSettingsRead           Permission = "admin.settings.read"
 	AdminUpdatesManage          Permission = "admin.updates.manage"
 	AdminUpdatesRead            Permission = "admin.updates.read"
+	AdminUsersExport            Permission = "admin.users.export"
 	AdminUsersManage            Permission = "admin.users.manage"
 	AdminUsersRead              Permission = "admin.users.read"
 	AdminUsersSetup             Permission = "admin.users.setup"
@@ -204,6 +205,8 @@ func Describe(key Permission) (Description, bool) {
 		return Description{Key: AdminUpdatesManage, Group: "updates", Action: "manage", Scope: "admin", DescriptionEN: "Check for updates and start panel and node updates (in sudo mode).", DescriptionDE: "Nach Updates suchen und Panel- und Knoten-Updates starten (im Sudo-Modus).", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminUpdatesRead}}, true
 	case AdminUpdatesRead:
 		return Description{Key: AdminUpdatesRead, Group: "updates", Action: "read", Scope: "admin", DescriptionEN: "See the installed and available versions, the update preflight and the update runs of the panel and the nodes.", DescriptionDE: "Installierte und verfügbare Versionen, die Update-Vorprüfung und die Update-Läufe von Panel und Knoten ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}}, true
+	case AdminUsersExport:
+		return Description{Key: AdminUsersExport, Group: "users", Action: "export", Scope: "admin", DescriptionEN: "Export another user's account data.", DescriptionDE: "Kontodaten anderer Benutzer exportieren.", GrantableTo: []GrantTarget{"admin_role"}}, true
 	case AdminUsersManage:
 		return Description{Key: AdminUsersManage, Group: "users", Action: "manage", Scope: "admin", DescriptionEN: "Create, edit, suspend and delete users and assign roles.", DescriptionDE: "Benutzer anlegen, bearbeiten, sperren und löschen sowie Rollen zuweisen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersRead:
@@ -348,6 +351,7 @@ func All() []Permission {
 		AdminSettingsRead,
 		AdminUpdatesManage,
 		AdminUpdatesRead,
+		AdminUsersExport,
 		AdminUsersManage,
 		AdminUsersRead,
 		AdminUsersSetup,

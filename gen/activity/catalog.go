@@ -108,6 +108,7 @@ const (
 	AdminUpdateNodeStart              Name = "admin:update.node-start"
 	AdminUpdateStart                  Name = "admin:update.start"
 	AdminUserCreate                   Name = "admin:user.create"
+	AdminUserDataExport               Name = "admin:user.data-export"
 	AdminUserDelete                   Name = "admin:user.delete"
 	AdminUserMfaDisabled              Name = "admin:user.mfa-disabled"
 	AdminUserMfaReset                 Name = "admin:user.mfa-reset"
@@ -330,6 +331,7 @@ func All() []Name {
 		AdminUpdateNodeStart,
 		AdminUpdateStart,
 		AdminUserCreate,
+		AdminUserDataExport,
 		AdminUserDelete,
 		AdminUserMfaDisabled,
 		AdminUserMfaReset,
@@ -788,6 +790,8 @@ func Describe(name Name) (Definition, bool) {
 			"setup_pending": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"source":        {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"cli", "api"}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User create.", DescriptionDE: "Benutzer: Erstellen."}, true
+	case AdminUserDataExport:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: false, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User account data exported by an admin.", DescriptionDE: "Kontodaten durch einen Administrator exportiert."}, true
 	case AdminUserDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{
 			"username": {Type: "string", MaxLen: 32, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -1444,6 +1448,8 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.from_version", "properties.to_version"}, true
 	case AdminUserCreate:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.setup_pending", "properties.source"}, true
+	case AdminUserDataExport:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserDelete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.username"}, true
 	case AdminUserMfaDisabled:
@@ -3467,6 +3473,23 @@ func (p AdminUserCreateProperties) Build() (map[string]any, error) {
 		return nil, err
 	}
 	return values, ValidateProperties(AdminUserCreate, values)
+}
+
+type AdminUserDataExportProperties struct {
+}
+
+func (p AdminUserDataExportProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminUserDataExport, values)
 }
 
 type AdminUserDeleteProperties struct {

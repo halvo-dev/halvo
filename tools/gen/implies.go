@@ -54,6 +54,7 @@ var normativeImplications = map[string]implicationRow{
 var laterImplications = map[string]implicationRow{
 	"admin.servers.install_log": {implies: []string{"admin.servers.read"}, nodeScoped: true},
 	"admin.servers.files":       {implies: []string{"admin.servers.read"}, nodeScoped: true},
+	"admin.users.export":        {}, // TASK-0491: users are node-independent, and export implies no other grants.
 }
 
 // implicationRowFor returns the row of key in SPEC-0010's table or in a
