@@ -318,13 +318,13 @@ func TestHelloLargePayload(t *testing.T) {
 	started := time.Now()
 	resp, err := h.d.Client().Hello(t.Context(), req)
 	// This transport case should never add command lookups just to fill the wire payload.
-	const droppedCommand = "CommandResult for an unknown command or a command of another node dropped"
-	dropped := strings.Count(h.p.Logs.String(), droppedCommand)
+	const droppedCommands = "invalid Hello command entry discarded (summary)"
+	dropped := strings.Contains(h.p.Logs.String(), droppedCommands)
 	if err != nil {
-		t.Fatalf("Hello of %d bytes after %s (%d unknown commands reconciled): %v", size, time.Since(started), dropped, err)
+		t.Fatalf("Hello of %d bytes after %s (unknown command warning: %t): %v", size, time.Since(started), dropped, err)
 	}
-	if dropped != 0 {
-		t.Fatalf("Hello of %d bytes reconciled %d unknown commands in %s", size, dropped, time.Since(started))
+	if dropped {
+		t.Fatalf("Hello of %d bytes reconciled unknown commands in %s", size, time.Since(started))
 	}
 	if got := resp.GetEnrollmentEpoch(); got != h.d.Epoch {
 		t.Fatalf("Hello enrollment epoch = %d, want %d", got, h.d.Epoch)

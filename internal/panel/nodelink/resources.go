@@ -11,6 +11,7 @@ import (
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/infra"
+	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/servers"
 )
 
@@ -31,31 +32,40 @@ var (
 // line per node and interval; the rest are only counted in that line.
 const DroppedReportLogInterval = time.Minute
 
-// reportLog is the per-node rate limit of the invalid-report log. It is a
+// logThrottle limits a warning or error to one line per node and interval. It is a
 // log throttle, not domain state: losing it on restart costs one log line.
-type reportLog struct {
-	mu   sync.Mutex
-	last map[string]time.Time
-	n    map[string]int
+type logThrottle struct {
+	mu         sync.Mutex
+	last       map[string]time.Time
+	suppressed map[string]int
+}
+
+// allow reports the number of skipped lines since the last logged line.
+func (l *logThrottle) allow(nodeID string, clk clock.Clock, interval time.Duration) (int, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.allowLocked(nodeID, clk, interval)
+}
+
+// allowLocked lets callers update their pending summary under the same lock.
+func (l *logThrottle) allowLocked(nodeID string, clk clock.Clock, interval time.Duration) (int, bool) {
+	if l.last == nil {
+		l.last, l.suppressed = map[string]time.Time{}, map[string]int{}
+	}
+	now := clk.Now()
+	if last, seen := l.last[nodeID]; seen && now.Sub(last) < interval {
+		l.suppressed[nodeID]++
+		return 0, false
+	}
+	suppressed := l.suppressed[nodeID]
+	l.last[nodeID], l.suppressed[nodeID] = now, 0
+	return suppressed, true
 }
 
 func (h *Handler) dropReport(ctx context.Context, nodeID string, cause error) {
-	l := &h.reportLog
-	l.mu.Lock()
-	if l.last == nil {
-		l.last, l.n = map[string]time.Time{}, map[string]int{}
+	if suppressed, ok := h.reportLog.allow(nodeID, h.Clock, DroppedReportLogInterval); ok {
+		h.Logger.ErrorContext(ctx, "invalid ResourceReport dropped", "node_id", nodeID, "dropped", suppressed+1, "error", cause.Error())
 	}
-	l.n[nodeID]++
-	now := h.Clock.Now()
-	last, seen := l.last[nodeID]
-	if seen && now.Sub(last) < DroppedReportLogInterval {
-		l.mu.Unlock()
-		return
-	}
-	dropped := l.n[nodeID]
-	l.last[nodeID], l.n[nodeID] = now, 0
-	l.mu.Unlock()
-	h.Logger.ErrorContext(ctx, "invalid ResourceReport dropped", "node_id", nodeID, "dropped", dropped, "error", cause.Error())
 }
 
 var userlandProxies = map[daemonv1.UserlandProxy]string{
