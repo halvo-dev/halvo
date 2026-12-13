@@ -39,22 +39,66 @@ export function focusHeadingOnNavigation(router: AnyRouter): () => void {
   });
 }
 
+/** Content a modal dialog hides from assistive technology while it is open. */
+const HIDDEN_CONTENT = '[aria-hidden="true"], [inert]';
+/** How long a heading focus waits for a modal in front of its panel to close. */
+export const HEADING_FOCUS_WAIT_MS = 5000;
+
 /**
  * Moves focus to a panel's heading one frame after the panel appears, so it
  * lands after a closing dialog has returned the focus to its trigger. It
  * never takes the focus from inside `panel` (the element the panel renders):
  * on a slow machine the frame can come after the user, or a test, already
  * focused a control there, and a key press would then reach the heading.
+ *
+ * WCAG 2.4.3, 4.1.2: a panel can appear behind a modal that is still open (a
+ * confirmation that waits for a refetch), where the page is aria-hidden or
+ * inert. Only such a hiding ancestor of `panel` counts, not hidden markup
+ * inside it. The focus then waits, frame by frame and for at most
+ * `HEADING_FOCUS_WAIT_MS`, until the panel is exposed again, and one frame
+ * more. The element that holds the focus in the first exposed frame is the
+ * one the closing modal returned it to; the heading takes the focus only
+ * from that element, the page, nothing, or the panel itself, never from a
+ * control the user moved to. After the bound it gives up silently, and the
+ * focus stays where the modal returned it.
  */
 export function useDeferredHeadingFocus(
   heading: RefObject<HTMLElement | null>,
   panel: RefObject<HTMLElement | null>,
 ): void {
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (panel.current?.contains(document.activeElement)) return;
-      heading.current?.focus();
-    });
+    let frame = 0;
+    let start: number | undefined;
+    let hidden = false;
+    // Set in the first exposed frame after a hiding: where the modal returned the focus.
+    let returned: { element: Element | null } | undefined;
+    const step = (now: number) => {
+      start ??= now;
+      const target = heading.current;
+      if (target === null) return;
+      const active = document.activeElement;
+      if ((panel.current ?? target).closest(HIDDEN_CONTENT) !== null) {
+        if (now - start >= HEADING_FOCUS_WAIT_MS) return;
+        hidden = true;
+        frame = requestAnimationFrame(step);
+        return;
+      }
+      if (hidden) {
+        hidden = false;
+        returned = { element: active };
+        frame = requestAnimationFrame(step);
+        return;
+      }
+      if (returned === undefined) {
+        if (panel.current?.contains(active)) return;
+      } else {
+        if (active !== panel.current && panel.current?.contains(active)) return;
+        const unowned = active === null || active === document.body || active === panel.current;
+        if (!unowned && active !== returned.element) return; // The user moved on.
+      }
+      target.focus();
+    };
+    frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [heading, panel]);
 }
