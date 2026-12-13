@@ -1,26 +1,43 @@
 import { act, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FOCUS_RETURN_FRAMES, useDeferredHeadingFocus, useFocusReturn } from "@/lib/focus";
+import {
+  FOCUS_RETURN_FRAMES,
+  HEADING_FOCUS_WAIT_MS,
+  useDeferredHeadingFocus,
+  useFocusReturn,
+} from "@/lib/focus";
 
-/** Frames run only when the test says so. */
+/** Frames run only when the test says so, 60 per second of the frame clock. */
 let frames: FrameRequestCallback[] = [];
+let clock = 0;
 function runFrames(count = 1) {
   for (let round = 0; round < count; round += 1) {
-    for (const frame of frames.splice(0)) frame(performance.now());
+    clock += 1000 / 60;
+    for (const frame of frames.splice(0)) frame(clock);
   }
 }
 
 // The panels and lists are plain `<div>`s, not `<section>`s: the rules must not depend on markup.
-function Panel({ onDone }: { onDone?: () => void }) {
+function Panel({
+  onDone,
+  hiddenHeading = false,
+}: {
+  onDone?: () => void;
+  hiddenHeading?: boolean;
+}) {
   const panel = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useDeferredHeadingFocus(heading, panel);
+  const title = (
+    <h2 ref={heading} tabIndex={-1}>
+      Your new secret
+    </h2>
+  );
   return (
     <div ref={panel}>
-      <h2 ref={heading} tabIndex={-1}>
-        Your new secret
-      </h2>
+      {/* `hiddenHeading`: the panel's own markup hides a wrapper, not a modal. */}
+      {hiddenHeading ? <div aria-hidden="true">{title}</div> : title}
       <button type="button" onClick={onDone}>
         I have stored it
       </button>
@@ -28,11 +45,12 @@ function Panel({ onDone }: { onDone?: () => void }) {
   );
 }
 
-function Page() {
+function Page({ hiddenHeading = false }: { hiddenHeading?: boolean }) {
   return (
     <>
       <button type="button">Outside</button>
-      <Panel />
+      <button type="button">Elsewhere</button>
+      <Panel hiddenHeading={hiddenHeading} />
     </>
   );
 }
@@ -92,6 +110,74 @@ describe("useDeferredHeadingFocus and useFocusReturn", () => {
     screen.getByRole("button", { name: "Outside" }).focus();
     runFrames();
     expect(heading).toHaveFocus();
+  });
+
+  // TASK-0492: a modal still open hides the page; the focus waits until it closes.
+  it.each([
+    ["aria-hidden", "aria-hidden", "true"],
+    ["inert", "inert", ""],
+  ])("waits while the panel lies in %s content behind a modal", (_, name, value) => {
+    const { container: page } = render(<Page />);
+    page.setAttribute(name, value);
+    const heading = screen.getByRole("heading", { name: "Your new secret", hidden: true });
+    runFrames(10);
+    expect(heading).not.toHaveFocus();
+    // The modal closes and returns the focus to its trigger in the same frame.
+    page.removeAttribute(name);
+    const outside = screen.getByRole("button", { name: "Outside" });
+    outside.focus();
+    runFrames();
+    expect(outside).toHaveFocus();
+    runFrames();
+    expect(heading).toHaveFocus();
+    expect(frames).toHaveLength(0);
+  });
+
+  // TASK-0492 review: a modal that stays open past the bound never gets its focus taken later.
+  it("gives up after the wait bound while the panel stays hidden", () => {
+    const { container: page } = render(<Page />);
+    page.setAttribute("inert", "");
+    runFrames(7200);
+    expect(frames).toHaveLength(0);
+    page.removeAttribute("inert");
+    const outside = screen.getByRole("button", { name: "Outside" });
+    outside.focus();
+    runFrames(2);
+    expect(outside).toHaveFocus();
+  });
+
+  it("still waits for a modal that closes within the bound", () => {
+    const { container: page } = render(<Page />);
+    page.setAttribute("aria-hidden", "true");
+    runFrames(Math.floor((HEADING_FOCUS_WAIT_MS * 60) / 1000) - 5);
+    page.removeAttribute("aria-hidden");
+    screen.getByRole("button", { name: "Outside" }).focus();
+    runFrames(2);
+    expect(screen.getByRole("heading", { name: "Your new secret" })).toHaveFocus();
+  });
+
+  // TASK-0492 review: the PR #14 rule holds when the hiding ends.
+  it("never takes the focus the user moved on after the modal returned it", () => {
+    const { container: page } = render(<Page />);
+    page.setAttribute("aria-hidden", "true");
+    runFrames(3);
+    page.removeAttribute("aria-hidden");
+    // The closing modal returns the focus to its opener before the first exposed frame.
+    screen.getByRole("button", { name: "Outside" }).focus();
+    runFrames();
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    elsewhere.focus();
+    runFrames(2);
+    expect(elsewhere).toHaveFocus();
+    expect(frames).toHaveLength(0);
+  });
+
+  // TASK-0492 review: only a hiding ancestor outside the panel means a modal is open.
+  it("does not wait on hidden content inside the panel", () => {
+    render(<Page hiddenHeading />);
+    screen.getByRole("button", { name: "Outside" }).focus();
+    runFrames();
+    expect(screen.getByRole("heading", { name: "Your new secret", hidden: true })).toHaveFocus();
   });
 
   it("leaves the focus on a control in the panel focused before the frame", () => {
