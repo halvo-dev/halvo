@@ -313,22 +313,40 @@ func TestNodeLinkLimits(t *testing.T) {
 		}
 		return out
 	}
-	cmds := func(n int) []*daemonv1.CommandStatus {
-		out := make([]*daemonv1.CommandStatus, n)
-		for i := range out {
-			out[i] = &daemonv1.CommandStatus{CommandId: "cmd_01m834d12we2fb9r23srjpmns9", Open: true}
-		}
-		return out
-	}
 	if _, err := d.Hello(servers(nodelink.MaxHelloServers), nil); err != nil {
 		t.Fatalf("100 servers: %v", err)
 	}
 	_, err := d.Hello(servers(nodelink.MaxHelloServers+1), nil)
 	wantCode(t, "101 servers", err, connect.CodeInvalidArgument, "validation_failed")
-	if _, err := d.Hello(nil, cmds(nodelink.MaxHelloCommands)); err != nil {
+
+	// Repeat a pending settings command. Its open status takes one lookup
+	// instead of falling through every command handler and logging a miss.
+	registry := p.App.Registry
+	conn := registry.Attach(d.NodeID, 1)
+	err = p.App.NodeSettings.Deliver(t.Context(), d.NodeID)
+	registry.Detach(conn)
+	if err != nil {
+		t.Fatalf("deliver node settings: %v", err)
+	}
+	var commandID string
+	select {
+	case cmd := <-conn.Out():
+		commandID = cmd.GetCommandId()
+	default:
+		t.Fatal("no pending settings command")
+	}
+	commands := make([]*daemonv1.CommandStatus, nodelink.MaxHelloCommands+1)
+	for i := range commands {
+		commands[i] = &daemonv1.CommandStatus{CommandId: commandID, Open: true}
+	}
+	if _, err := d.Hello(nil, commands[:nodelink.MaxHelloCommands]); err != nil {
 		t.Fatalf("1000 commands: %v", err)
 	}
-	_, err = d.Hello(nil, cmds(nodelink.MaxHelloCommands+1))
+	const droppedCommand = "Hello command entry for an unknown command or a command of another node dropped"
+	if dropped := strings.Count(p.Logs.String(), droppedCommand); dropped != 0 {
+		t.Fatalf("1000-command limit fixture reconciled %d unknown commands", dropped)
+	}
+	_, err = d.Hello(nil, commands)
 	wantCode(t, "1001 commands", err, connect.CodeInvalidArgument, "validation_failed")
 	_, err = d.Hello([]*daemonv1.ServerObservation{{ServerId: "srv_x", State: daemonv1.ServerState_SERVER_STATE_UNSPECIFIED}}, nil)
 	wantCode(t, "unspecified state", err, connect.CodeInvalidArgument, "")
