@@ -103,22 +103,10 @@ func (h *Handler) applyOperation(ctx context.Context, tx pgx.Tx, node string, ep
 }
 
 func (h *Handler) rejectOperation(ctx context.Context, node string) {
-	l := &h.operationLog
-	l.mu.Lock()
-	if l.last == nil {
-		l.last, l.n = map[string]time.Time{}, map[string]int{}
+	if suppressed, ok := h.operationLog.allow(node, h.Clock, time.Minute); ok {
+		// No payload, raw consumer error or secret-bearing fields enter the log.
+		h.Logger.WarnContext(ctx, "invalid OperationEvent rejected", "node_id", node, "rejected", suppressed+1)
 	}
-	l.n[node]++
-	now := h.Clock.Now()
-	if last, seen := l.last[node]; seen && now.Sub(last) < time.Minute {
-		l.mu.Unlock()
-		return
-	}
-	n := l.n[node]
-	l.last[node], l.n[node] = now, 0
-	l.mu.Unlock()
-	// No payload, raw consumer error or secret-bearing fields enter the log.
-	h.Logger.WarnContext(ctx, "invalid OperationEvent rejected", "node_id", node, "rejected", n)
 }
 
 func (h *Handler) backupsDir(ctx context.Context, node string, epoch int64, u *daemonv1.BackupsDirUsage) error {

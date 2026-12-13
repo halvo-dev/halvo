@@ -19,7 +19,6 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -55,9 +54,11 @@ const (
 	// (Hello, revocation snapshot pages, two spec reads for each of 100
 	// servers) with headroom; beyond it a node gets resource_exhausted +
 	// rate_limited, which the daemon retries.
-	UnaryRate       = 50
-	UnaryBurst      = 500
-	maxVersionBytes = 64
+	UnaryRate              = 50
+	UnaryBurst             = 500
+	maxVersionBytes        = 64
+	commandDropLogInterval = time.Minute
+	commandDropSampleSize  = 5
 )
 
 var contractVersion = regexp.MustCompile(`^v1\.[0-9]{1,4}$`)
@@ -122,12 +123,15 @@ type ActivityIngest interface {
 // Handler implements EnrollLink and NodeLink.
 type Handler struct {
 	Deps
-	preauth      *preAuth
-	enrollLimit  *ratelimit.Limiter
-	sftpBudget   *ratelimit.Bucket
-	unaryBudget  *ratelimit.Bucket
-	reportLog    reportLog
-	operationLog reportLog
+	preauth         *preAuth
+	enrollLimit     *ratelimit.Limiter
+	sftpBudget      *ratelimit.Bucket
+	unaryBudget     *ratelimit.Bucket
+	reportLog       logThrottle
+	operationLog    logThrottle
+	helloDropLog    logThrottle
+	helloRefusalLog logThrottle
+	streamDropLog   streamCommandLog
 }
 
 var (
@@ -295,9 +299,12 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	if err := servers.ValidateAppliedPorts(req.GetAppliedPorts()); err != nil {
 		return nil, invalidArgument("invalid applied ports")
 	}
-	// Each command entry is checked on its own: one malformed journal entry
-	// is discarded with a log line and never refuses the whole Hello, which
-	// would keep the node offline (TASK-0110 E2E).
+	// Each invalid journal entry is discarded alone so the remaining entries
+	// and the node's liveness can still be recorded (TASK-0110 E2E).
+	var dropped helloCommandDrops
+	defer h.logDroppedHelloEntries(ctx, nodeID, &dropped)
+	var refused helloCommandRefusals
+	defer h.logRefusedHelloCommands(ctx, nodeID, &refused)
 	commands := make([]*daemonv1.CommandStatus, 0, len(req.GetCommands()))
 	for _, st := range req.GetCommands() {
 		if err := servers.ValidateCommandStatus(st); err != nil {
@@ -312,7 +319,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 				}
 			}
 			if !own {
-				h.discardEntry(ctx, h.Pool, nodeID, st)
+				dropped.add(st.GetCommandId(), true)
 				continue
 			}
 		}
@@ -332,6 +339,9 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	}
 	var acked, epoch int64
 	var settings infra.Settings
+	onUnrecognizedID := func(commandID string) {
+		dropped.add(commandID, false)
+	}
 	err = db.InTx(ctx, h.Pool, func(tx pgx.Tx) error {
 		// The body must name the epoch of the key that authenticated this
 		// request; the UPDATE then locks the node row and matches only if
@@ -376,12 +386,17 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 			if err != nil {
 				return err
 			}
-			err = h.applyHelloEntry(ctx, entry, nodeID, epoch, session, st, cut.GetStartOutcomeArgv())
+			err = h.applyHelloEntry(ctx, entry, nodeID, epoch, session, st, cut.GetStartOutcomeArgv(), onUnrecognizedID)
 			if errors.Is(err, servers.ErrInvalidMessage) {
 				if err := entry.Rollback(ctx); err != nil {
 					return err
 				}
-				h.discardEntry(ctx, tx, nodeID, st)
+				var invalidResult *servers.CommandResultRefusal
+				if errors.As(err, &invalidResult) {
+					refused.add(st.GetCommandId(), invalidResult.Action)
+				} else {
+					dropped.add(st.GetCommandId(), true)
+				}
 				continue
 			}
 			if err != nil {
@@ -472,7 +487,7 @@ var errEpoch = errors.New("nodelink: message of another enrollment epoch")
 // transaction: node settings, daemon updates and backup operations first,
 // then revocations, then the servers module. servers.ErrInvalidMessage means
 // the entry is refused; the caller rolls it back and discards it alone.
-func (h *Handler) applyHelloEntry(ctx context.Context, tx pgx.Tx, nodeID string, epoch, session int64, st *daemonv1.CommandStatus, keepArgv bool) error {
+func (h *Handler) applyHelloEntry(ctx context.Context, tx pgx.Tx, nodeID string, epoch, session int64, st *daemonv1.CommandStatus, keepArgv bool, onUnrecognizedID func(string)) error {
 	if h.NodeSettings != nil {
 		if found, err := h.NodeSettings.ApplyStatusTx(ctx, tx, nodeID, epoch, st); err != nil || found {
 			return err
@@ -530,32 +545,67 @@ func (h *Handler) applyHelloEntry(ctx context.Context, tx pgx.Tx, nodeID string,
 	if found, err := h.applyRevocationStatus(ctx, tx, nodeID, st); err != nil || found {
 		return err
 	}
-	_, err := h.Servers.ApplyCommandStatus(ctx, tx, nodeID, session, st, keepArgv)
+	_, err := h.Servers.ApplyCommandStatus(ctx, tx, nodeID, session, st, keepArgv, onUnrecognizedID)
 	return err
 }
 
-// discardEntry logs a Hello command entry the panel refused, with the
-// command's action as the panel recorded it (or its backup operation kind),
-// so the journal entry that a node keeps sending can be found.
-func (h *Handler) discardEntry(ctx context.Context, q db.DBTX, nodeID string, st *daemonv1.CommandStatus) {
-	action := "unknown"
-	var a string
-	if err := q.QueryRow(ctx, `SELECT action FROM servers.commands WHERE id=$1 AND node_id=$2`, st.GetCommandId(), nodeID).Scan(&a); err == nil {
-		action = a
-	} else if err := q.QueryRow(ctx, `SELECT kind FROM backups.operation_commands WHERE id=$1 AND node_id=$2`, st.GetCommandId(), nodeID).Scan(&a); err == nil {
-		action = "backup:" + a
+type helloCommandDrops struct {
+	count          int
+	malformedIDs   int
+	invalidEntries int
+	sampleIDs      []string
+}
+
+func (d *helloCommandDrops) add(commandID string, invalidEntry bool) {
+	d.count++
+	// Only canonical command IDs are safe to include in the sample.
+	if !ids.Valid(ids.Command, commandID) {
+		d.malformedIDs++
+		return
 	}
-	var outcome []string
-	if res := st.GetResult(); res != nil {
-		res.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
-			if fd.Message() != nil && fd.Name() != "completed_at" {
-				outcome = append(outcome, string(fd.Name()))
-			}
-			return true
-		})
+	if invalidEntry {
+		d.invalidEntries++
 	}
-	h.Logger.WarnContext(ctx, "invalid Hello command entry discarded", "node_id", nodeID, "command_id", st.GetCommandId(), "action", action,
-		"open", st.GetOpen(), "fenced", st.GetFenced(), "outcome", st.GetResult().GetOutcome().String(), "error_code", st.GetResult().GetErrorCode(), "result_parts", outcome)
+	if len(d.sampleIDs) < commandDropSampleSize {
+		d.sampleIDs = append(d.sampleIDs, commandID)
+	}
+}
+
+func (h *Handler) logDroppedHelloEntries(ctx context.Context, nodeID string, dropped *helloCommandDrops) {
+	if dropped.count == 0 {
+		return
+	}
+	if suppressed, ok := h.helloDropLog.allow(nodeID, h.Clock, commandDropLogInterval); ok {
+		h.Logger.WarnContext(ctx, "invalid Hello command entry discarded (summary)", "node_id", nodeID, "count", dropped.count,
+			"sample_ids", dropped.sampleIDs, "malformed_ids", dropped.malformedIDs, "invalid_entries", dropped.invalidEntries, "suppressed", suppressed)
+	}
+}
+
+type helloCommandRefusal struct {
+	CommandID string `json:"command_id"`
+	Action    string `json:"action"`
+}
+
+type helloCommandRefusals struct {
+	count  int
+	sample []helloCommandRefusal
+}
+
+func (r *helloCommandRefusals) add(commandID, action string) {
+	r.count++
+	if len(r.sample) < commandDropSampleSize {
+		r.sample = append(r.sample, helloCommandRefusal{CommandID: commandID, Action: action})
+	}
+}
+
+func (h *Handler) logRefusedHelloCommands(ctx context.Context, nodeID string, refused *helloCommandRefusals) {
+	if refused.count == 0 {
+		return
+	}
+	if suppressed, ok := h.helloRefusalLog.allow(nodeID, h.Clock, commandDropLogInterval); ok {
+		h.Logger.WarnContext(ctx, "invalid Hello command entry discarded (refused owned commands)", "node_id", nodeID,
+			"count", refused.count, "sample_commands", refused.sample, "suppressed", suppressed)
+	}
 }
 
 // GetServer implements NodeLink.GetServer; another node's server is
@@ -878,6 +928,47 @@ func ValidateConnectRequest(msg *daemonv1.ConnectRequest) error {
 	}
 }
 
+type streamCommandSummary struct {
+	kind      string
+	sampleIDs []string
+}
+
+type streamCommandLog struct {
+	logThrottle
+	pending map[string]streamCommandSummary
+}
+
+func (h *Handler) logUnknownStreamCommand(ctx context.Context, nodeID, kind, unknownID string) {
+	if unknownID == "" {
+		return
+	}
+	l := &h.streamDropLog
+	l.mu.Lock()
+	summary := l.pending[nodeID]
+	switch {
+	case summary.kind == "":
+		summary.kind = kind
+	case summary.kind != kind:
+		summary.kind = "mixed"
+	}
+	if len(summary.sampleIDs) < commandDropSampleSize {
+		summary.sampleIDs = append(summary.sampleIDs, unknownID)
+	}
+	suppressed, ok := l.allowLocked(nodeID, h.Clock, commandDropLogInterval)
+	if !ok {
+		if l.pending == nil {
+			l.pending = make(map[string]streamCommandSummary)
+		}
+		l.pending[nodeID] = summary
+		l.mu.Unlock()
+		return
+	}
+	delete(l.pending, nodeID)
+	l.mu.Unlock()
+	h.Logger.WarnContext(ctx, "unknown NodeLink stream commands dropped", "node_id", nodeID, "kind", summary.kind,
+		"count", suppressed+1, "sample_ids", summary.sampleIDs, "suppressed", suppressed)
+}
+
 // Process handles one ConnectRequest of the stream of nodeID in epoch and
 // returns the cumulative ack to send, if any. An error closes the stream.
 func (h *Handler) Process(ctx context.Context, nodeID string, epoch int64, msg *daemonv1.ConnectRequest) (*daemonv1.EventAck, error) {
@@ -922,7 +1013,8 @@ func (h *Handler) Process(ctx context.Context, nodeID string, epoch int64, msg *
 		if !ids.Valid(ids.Command, m.CommandAccepted.GetCommandId()) {
 			return nil, nil
 		}
-		return nil, h.inEpoch(ctx, nodeID, epoch, func(tx pgx.Tx) error {
+		var unknownID string
+		err := h.inEpoch(ctx, nodeID, epoch, func(tx pgx.Tx) error {
 			if h.NodeSettings != nil {
 				if found, err := h.NodeSettings.ApplyStatusTx(ctx, tx, nodeID, epoch, &daemonv1.CommandStatus{CommandId: m.CommandAccepted.GetCommandId(), Open: true}); err != nil || found {
 					return err
@@ -953,9 +1045,11 @@ func (h *Handler) Process(ctx context.Context, nodeID string, epoch int64, msg *
 			if found, err := h.Revocations.ApplyAccepted(ctx, tx, nodeID, m.CommandAccepted.GetCommandId(), &deadline); err != nil || found {
 				return err
 			}
-			_, err := h.Servers.ApplyAccepted(ctx, tx, nodeID, m.CommandAccepted)
+			_, err := h.Servers.ApplyAccepted(ctx, tx, nodeID, m.CommandAccepted, func(id string) { unknownID = id })
 			return err
 		})
+		h.logUnknownStreamCommand(ctx, nodeID, "CommandAccepted", unknownID)
+		return nil, err
 	case *daemonv1.ConnectRequest_CommandResult:
 		if !ids.Valid(ids.Command, m.CommandResult.GetCommandId()) {
 			return nil, nil
@@ -969,7 +1063,8 @@ func (h *Handler) Process(ctx context.Context, nodeID string, epoch int64, msg *
 		if h.Servers.ResultNeedsExclusiveNode(ctx, nodeID, m.CommandResult.GetCommandId()) {
 			in = h.inEpochExclusive
 		}
-		return nil, in(ctx, nodeID, epoch, func(tx pgx.Tx) error {
+		var unknownID string
+		err := in(ctx, nodeID, epoch, func(tx pgx.Tx) error {
 			if h.NodeSettings != nil {
 				if found, err := h.NodeSettings.ApplyResultTx(ctx, tx, nodeID, epoch, m.CommandResult); err != nil || found {
 					return err
@@ -991,9 +1086,11 @@ func (h *Handler) Process(ctx context.Context, nodeID string, epoch int64, msg *
 			if found, err := h.Revocations.ApplyResult(ctx, tx, nodeID, m.CommandResult.GetCommandId(), resultCode(m.CommandResult)); err != nil || found {
 				return err
 			}
-			_, err := h.Servers.ApplyResult(ctx, tx, nodeID, m.CommandResult)
+			_, err := h.Servers.ApplyStreamResult(ctx, tx, nodeID, m.CommandResult, func(id string) { unknownID = id })
 			return err
 		})
+		h.logUnknownStreamCommand(ctx, nodeID, "CommandResult", unknownID)
+		return nil, err
 	case *daemonv1.ConnectRequest_StateChanged:
 		return h.event(ctx, nodeID, epoch, m.StateChanged)
 	case *daemonv1.ConnectRequest_ResourceReport:

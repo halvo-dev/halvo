@@ -26,16 +26,34 @@ import (
 // unknown error code); the stream is closed with invalid_argument.
 var ErrInvalidMessage = errors.New("servers: invalid NodeLink message")
 
-func (s *Service) lockOwnCommand(ctx context.Context, tx pgx.Tx, nodeID, cmdID, what string) (store.LockCommandRow, bool, error) {
+// CommandResultRefusal identifies the action of an owned command whose
+// result was incompatible with it.
+type CommandResultRefusal struct {
+	Action string
+}
+
+func (*CommandResultRefusal) Error() string { return ErrInvalidMessage.Error() }
+
+func (*CommandResultRefusal) Unwrap() error { return ErrInvalidMessage }
+
+func (s *Service) lockOwnCommand(ctx context.Context, tx pgx.Tx, nodeID, cmdID, what string, onUnrecognizedID func(string)) (store.LockCommandRow, bool, error) {
 	if !ids.Valid(ids.Command, cmdID) {
-		s.Logger.WarnContext(ctx, what+" with a malformed command ID dropped", "node_id", nodeID)
+		if onUnrecognizedID != nil {
+			onUnrecognizedID(cmdID)
+		} else {
+			s.Logger.WarnContext(ctx, what+" with a malformed command ID dropped", "node_id", nodeID)
+		}
 		return store.LockCommandRow{}, false, nil
 	}
 	// The node filter is part of the locking SELECT: a foreign command is
 	// never locked, only reported as not found.
 	cmd, err := store.New(tx).LockCommand(ctx, store.LockCommandParams{ID: cmdID, NodeID: nodeID})
 	if db.IsNoRows(err) {
-		s.Logger.WarnContext(ctx, what+" for an unknown command or a command of another node dropped", "node_id", nodeID, "command_id", cmdID)
+		if onUnrecognizedID != nil {
+			onUnrecognizedID(cmdID)
+		} else {
+			s.Logger.WarnContext(ctx, what+" for an unknown command or a command of another node dropped", "node_id", nodeID, "command_id", cmdID)
+		}
 		return store.LockCommandRow{}, false, nil
 	}
 	if err != nil {
@@ -61,11 +79,11 @@ func lost(cmd store.LockCommandRow) bool {
 }
 
 // ApplyAccepted stores a CommandAccepted with its execution deadline.
-func (s *Service) ApplyAccepted(ctx context.Context, tx pgx.Tx, nodeID string, msg *daemonv1.CommandAccepted) (bool, error) {
+func (s *Service) ApplyAccepted(ctx context.Context, tx pgx.Tx, nodeID string, msg *daemonv1.CommandAccepted, onUnrecognizedID func(string)) (bool, error) {
 	if msg.GetExecutionDeadline() == nil || !msg.GetExecutionDeadline().IsValid() {
 		return false, ErrInvalidMessage
 	}
-	cmd, ok, err := s.lockOwnCommand(ctx, tx, nodeID, msg.GetCommandId(), "CommandAccepted")
+	cmd, ok, err := s.lockOwnCommand(ctx, tx, nodeID, msg.GetCommandId(), "CommandAccepted", onUnrecognizedID)
 	if !ok || err != nil {
 		return false, err
 	}
@@ -190,12 +208,23 @@ func (s *Service) queueFirstInstall(ctx context.Context, tx pgx.Tx, serverID str
 // updates last_command and, for create, provisioning; never runtime_state.
 // A late result replaces command_lost (and expired).
 func (s *Service) ApplyResult(ctx context.Context, tx pgx.Tx, nodeID string, res *daemonv1.CommandResult) (bool, error) {
-	return s.applyResult(ctx, tx, nodeID, res, false)
+	return s.ApplyStreamResult(ctx, tx, nodeID, res, nil)
+}
+
+// ApplyStreamResult applies a final result and reports unknown command IDs
+// to the stream's logger when a callback is supplied.
+func (s *Service) ApplyStreamResult(ctx context.Context, tx pgx.Tx, nodeID string, res *daemonv1.CommandResult, onUnrecognizedID func(string)) (bool, error) {
+	applied, err := s.applyResult(ctx, tx, nodeID, res, false, onUnrecognizedID)
+	var refusal *CommandResultRefusal
+	if errors.As(err, &refusal) {
+		return applied, ErrInvalidMessage
+	}
+	return applied, err
 }
 
 // applyResult is ApplyResult; keepArgv keeps the stored effective startup
 // (a Hello whose start-outcome argv section was truncated, SPEC-0005 D60).
-func (s *Service) applyResult(ctx context.Context, tx pgx.Tx, nodeID string, res *daemonv1.CommandResult, keepArgv bool) (bool, error) {
+func (s *Service) applyResult(ctx context.Context, tx pgx.Tx, nodeID string, res *daemonv1.CommandResult, keepArgv bool, onUnrecognizedID func(string)) (bool, error) {
 	if err := ValidateResult(res); err != nil {
 		return false, err
 	}
@@ -204,19 +233,13 @@ func (s *Service) applyResult(ctx context.Context, tx pgx.Tx, nodeID string, res
 		c := res.GetErrorCode()
 		code = &c
 	}
-	cmd, ok, err := s.lockOwnCommand(ctx, tx, nodeID, res.GetCommandId(), "CommandResult")
+	cmd, ok, err := s.lockOwnCommand(ctx, tx, nodeID, res.GetCommandId(), "CommandResult", onUnrecognizedID)
 	if !ok || err != nil {
 		return false, err
 	}
-	if (cmd.Action == "console") != (res.GetConsole() != nil) {
-		return false, ErrInvalidMessage
-	}
-	if res.GetNodeSettings() != nil {
-		return false, ErrInvalidMessage
-	}
 	// SPEC-0011 D41: a transfer outcome only on its own command (S-07).
-	if !validTransferOutcome(cmd.Action, res) {
-		return false, ErrInvalidMessage
+	if (cmd.Action == "console") != (res.GetConsole() != nil) || res.GetNodeSettings() != nil || !validTransferOutcome(cmd.Action, res) {
+		return false, &CommandResultRefusal{Action: cmd.Action}
 	}
 	definitiveConsole := cmd.Action == "console" && cmd.ErrorCode != nil && *cmd.ErrorCode == string(apierrors.ConsoleWriteUncertain) && res.GetConsole().GetState() != daemonv1.ConsoleWriteState_CONSOLE_WRITE_STATE_UNCERTAIN
 	if cmd.Status == StatusSucceeded || (cmd.Status == StatusFailed && !lost(cmd) && !definitiveConsole) {
@@ -393,7 +416,9 @@ func ValidateCommandStatus(st *daemonv1.CommandStatus) error {
 // the command accepted and binds it to this Hello session (D25); a finished
 // one applies its result. keepArgv is HelloTruncation.start_outcome_argv
 // (SPEC-0005 D60): the truncated argv never replaces the stored one.
-func (s *Service) ApplyCommandStatus(ctx context.Context, tx pgx.Tx, nodeID string, helloSession int64, st *daemonv1.CommandStatus, keepArgv bool) (bool, error) {
+// onUnrecognizedID collects malformed IDs and IDs absent from the node's
+// commands for Hello logging.
+func (s *Service) ApplyCommandStatus(ctx context.Context, tx pgx.Tx, nodeID string, helloSession int64, st *daemonv1.CommandStatus, keepArgv bool, onUnrecognizedID func(string)) (bool, error) {
 	if !st.GetOpen() {
 		if st.GetResult() == nil {
 			return false, ErrInvalidMessage
@@ -401,7 +426,7 @@ func (s *Service) ApplyCommandStatus(ctx context.Context, tx pgx.Tx, nodeID stri
 		if st.GetResult().GetCommandId() != st.GetCommandId() {
 			return false, ErrInvalidMessage
 		}
-		return s.applyResult(ctx, tx, nodeID, st.GetResult(), keepArgv)
+		return s.applyResult(ctx, tx, nodeID, st.GetResult(), keepArgv, onUnrecognizedID)
 	}
 	if st.GetResult() != nil {
 		return false, ErrInvalidMessage
@@ -414,7 +439,7 @@ func (s *Service) ApplyCommandStatus(ctx context.Context, tx pgx.Tx, nodeID stri
 		t := d.AsTime()
 		deadline = &t
 	}
-	cmd, ok, err := s.lockOwnCommand(ctx, tx, nodeID, st.GetCommandId(), "Hello command entry")
+	cmd, ok, err := s.lockOwnCommand(ctx, tx, nodeID, st.GetCommandId(), "Hello command entry", onUnrecognizedID)
 	if !ok || err != nil {
 		return false, err
 	}

@@ -3,8 +3,10 @@ package nodelink_test
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -17,6 +19,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/shared/ids"
 )
 
 const (
@@ -298,6 +301,104 @@ func TestOnlineAndStreamReplacement(t *testing.T) {
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
 	paneltest.Eventually(t, 10*time.Second, "condition", cond)
+}
+
+// Task: TASK-0493
+func TestStreamThrottlesUnknownCommandWarnings(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	admin := p.Login(p.CreateUser("admin", true))
+	a, b := p.EnrollNode("stream-a"), p.EnrollNode("stream-b")
+	a.MustHello(t)
+	b.MustHello(t)
+	serverA, createA := p.CreateServer(admin, a.NodeID, "")
+	serverB, _ := p.CreateServer(admin, b.NodeID, "")
+	streamA, streamB := a.Connect(t), b.Connect(t)
+	accepted := func(id string) *daemonv1.ConnectRequest {
+		return paneltest.Accepted(id, p.Clock.Now().Add(time.Hour))
+	}
+	send := func(stream *paneltest.Stream, server string, seq uint64, messages ...*daemonv1.ConnectRequest) {
+		t.Helper()
+		for _, msg := range messages {
+			if err := stream.Send(msg); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := stream.Send(paneltest.Event(1, seq, server, offline)); err != nil {
+			t.Fatal(err)
+		}
+		if got := ack(t, stream).GetSeq(); got != seq {
+			t.Fatalf("ack = %d, want %d", got, seq)
+		}
+	}
+	type warning struct {
+		Message    string   `json:"msg"`
+		Level      string   `json:"level"`
+		Node       string   `json:"node_id"`
+		Kind       string   `json:"kind"`
+		Count      int      `json:"count"`
+		Sample     []string `json:"sample_ids"`
+		Suppressed int      `json:"suppressed"`
+	}
+	warnings := func(want int) []warning {
+		t.Helper()
+		var found []warning
+		for line := range strings.SplitSeq(strings.TrimSpace(p.Logs.String()), "\n") {
+			var record warning
+			if err := json.Unmarshal([]byte(line), &record); err != nil {
+				t.Fatalf("decode log line: %v", err)
+			}
+			if strings.HasSuffix(record.Message, "for an unknown command or a command of another node dropped") {
+				t.Fatalf("stream logged an individual unknown command: %s", line)
+			}
+			if record.Message == "unknown NodeLink stream commands dropped" {
+				found = append(found, record)
+			}
+		}
+		if len(found) != want {
+			t.Fatalf("got %d summary warnings, want %d: %+v", len(found), want, found)
+		}
+		return found
+	}
+	check := func(got warning, nodeID, kind string, count, suppressed int, sample []string) {
+		t.Helper()
+		if got.Level != "WARN" || got.Node != nodeID || got.Kind != kind || got.Count != count || got.Suppressed != suppressed || !slices.Equal(got.Sample, sample) {
+			t.Fatalf("got %+v, want WARN for %s with kind %s, count %d, %d suppressed and sample %v", got, nodeID, kind, count, suppressed, sample)
+		}
+	}
+
+	first := ids.New(ids.Command)
+	send(streamA, serverA, 1, accepted(first))
+	check(warnings(1)[0], a.NodeID, "CommandAccepted", 1, 0, []string{first})
+	var suppressedIDs []string
+	var messages []*daemonv1.ConnectRequest
+	for i := range 6 {
+		id := ids.New(ids.Command)
+		suppressedIDs = append(suppressedIDs, id)
+		if i%2 == 0 {
+			messages = append(messages, paneltest.Result(id, ""))
+		} else {
+			messages = append(messages, accepted(id))
+		}
+	}
+	p.Clock.Advance(59 * time.Second)
+	send(streamA, serverA, 2, messages...)
+	warnings(1)
+
+	other := ids.New(ids.Command)
+	send(streamB, serverB, 1, paneltest.Result(other, ""))
+	check(warnings(2)[1], b.NodeID, "CommandResult", 1, 0, []string{other})
+	p.Clock.Advance(time.Second)
+	send(streamA, serverA, 3, paneltest.Result(ids.New(ids.Command), ""))
+	check(warnings(3)[2], a.NodeID, "mixed", 7, 6, suppressedIDs[:5])
+
+	// An incompatible result for an owned command still closes the stream.
+	bad := paneltest.Result(createA, "")
+	bad.GetCommandResult().Console = &daemonv1.ConsoleCommandOutcome{State: daemonv1.ConsoleWriteState_CONSOLE_WRITE_STATE_WRITTEN, BytesWritten: 1}
+	if err := streamA.Send(bad); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, "refused owned stream command", streamA.Closed(t), connect.CodeInvalidArgument, "validation_failed")
+	warnings(3)
 }
 
 // AC-22: Hello bounds (100/101 servers, 1000/1001 commands), a message over
