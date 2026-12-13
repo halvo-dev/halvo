@@ -48,7 +48,7 @@ var sessionStatements = map[string][]string{
 	// the idle extension, the policy re-stamp, the legacy public ID.
 	"TouchSession":       {"Authenticate"},
 	"RestampSession":     {"reevaluate"},
-	"SetSessionPublicID": {"ListSessions"},
+	"SetSessionPublicID": {"listSessions"},
 }
 
 func repoRoot(t *testing.T) string {

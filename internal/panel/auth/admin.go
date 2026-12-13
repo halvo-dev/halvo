@@ -211,35 +211,11 @@ func actorForm(actor AdminActor, r adminRule) error {
 // actor and applies the rule and the dominance check.
 func (a Admin) begin(ctx context.Context, tx pgx.Tx, actor AdminActor, targetID string, r adminRule) (*adminTx, error) {
 	q := store.New(tx)
-	c := &adminTx{tx: tx, q: q}
-	actorID := actor.userID()
-	order := []string{targetID}
-	if actorID != "" {
-		order = append(order, actorID)
-		slices.Sort(order)
+	target, locked, err := lockAdminUsers(ctx, q, actor.userID(), targetID)
+	if err != nil {
+		return nil, err
 	}
-	var locked store.LockUserForShareRow
-	for _, id := range order {
-		if id == targetID {
-			t, err := q.LockAdminTarget(ctx, id)
-			if db.IsNoRows(err) {
-				return nil, ErrNoSuchUser
-			}
-			if err != nil {
-				return nil, fmt.Errorf("auth: lock target: %w", err)
-			}
-			c.target = t
-			continue
-		}
-		l, err := q.LockUserForShare(ctx, id)
-		if db.IsNoRows(err) {
-			return nil, ErrUnauthorized
-		}
-		if err != nil {
-			return nil, fmt.Errorf("auth: lock actor: %w", err)
-		}
-		locked = l
-	}
+	c := &adminTx{tx: tx, q: q, target: target}
 	// The clock is read after the row locks (rv0155 F1): a wait on a
 	// locked row must not stretch an expired sudo ticket, and the
 	// mutation's timestamps are those of the decision.
@@ -266,6 +242,43 @@ func (a Admin) begin(ctx context.Context, tx pgx.Tx, actor AdminActor, targetID 
 	}
 	c.actor = actor.eventActor()
 	return c, nil
+}
+
+// lockAdminUsers locks the target FOR UPDATE and the actor FOR SHARE in
+// ascending ID order. A target that is also the actor needs just one lock.
+func lockAdminUsers(ctx context.Context, q *store.Queries, actorID, targetID string) (store.LockAdminTargetRow, store.LockUserForShareRow, error) {
+	order := []string{targetID}
+	if actorID != "" && actorID != targetID {
+		order = append(order, actorID)
+		slices.Sort(order)
+	}
+	var target store.LockAdminTargetRow
+	var actor store.LockUserForShareRow
+	for _, id := range order {
+		if id == targetID {
+			t, err := q.LockAdminTarget(ctx, id)
+			if db.IsNoRows(err) {
+				return target, actor, ErrNoSuchUser
+			}
+			if err != nil {
+				return target, actor, fmt.Errorf("auth: lock target: %w", err)
+			}
+			target = t
+			continue
+		}
+		l, err := q.LockUserForShare(ctx, id)
+		if db.IsNoRows(err) {
+			return target, actor, ErrUnauthorized
+		}
+		if err != nil {
+			return target, actor, fmt.Errorf("auth: lock actor: %w", err)
+		}
+		actor = l
+	}
+	if actorID == targetID {
+		actor = store.LockUserForShareRow{AuthVersion: target.AuthVersion, RootAdmin: target.RootAdmin, Suspended: target.SuspendedAt != nil}
+	}
+	return target, actor, nil
 }
 
 // eventActor is the recorded actor: the key, the human admin or the

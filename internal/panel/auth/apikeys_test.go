@@ -327,6 +327,7 @@ func TestApiKeyLimitsAndScopes(t *testing.T) {
 	for name, in := range map[string]auth.CreateKeyInput{
 		"scopes []":                 {Kind: auth.KeyAccount, Scopes: []string{}},
 		"admin scope on account":    {Kind: auth.KeyAccount, Scopes: []string{string(permissions.AdminNodesRead)}},
+		"role-only admin scope":     {Kind: auth.KeyApplication, Scopes: []string{string(permissions.AdminUsersExport)}},
 		"server scope on app":       {Kind: auth.KeyApplication, Scopes: []string{string(permissions.ServerFilesRead)}},
 		"app without scopes":        {Kind: auth.KeyApplication},
 		"unknown scope":             {Kind: auth.KeyAccount, Scopes: []string{"server.nothing"}},

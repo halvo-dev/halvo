@@ -6645,6 +6645,10 @@ msgstr "Down"
 msgid "Download"
 msgstr "Download"
 
+#: src/features/admin-users/export-user-section.tsx
+msgid "Download a copy of the data the panel stores about this user as a JSON file, for example to answer a request for access to personal data. Passwords, keys and other secrets are never part of it. Every export is recorded in the activity log."
+msgstr "Download a copy of the data the panel stores about this user as a JSON file, for example to answer a request for access to personal data. Passwords, keys and other secrets are never part of it. Every export is recorded in the activity log."
+
 #: src/features/account/export-account-section.tsx
 msgid "Download a copy of the data the panel stores about your account as a JSON file: profile, preferences, sign-in methods, sessions, API keys, SSH keys, your servers and your account activity. Passwords, keys and other secrets are never part of it."
 msgstr "Download a copy of the data the panel stores about your account as a JSON file: profile, preferences, sign-in methods, sessions, API keys, SSH keys, your servers and your account activity. Passwords, keys and other secrets are never part of it."
@@ -7799,6 +7803,10 @@ msgstr "Expired"
 #: src/features/account/api-keys-page.tsx
 msgid "Expires"
 msgstr "Expires"
+
+#: src/features/admin-users/export-user-section.tsx
+msgid "Export data"
+msgstr "Export data"
 
 #: src/features/account/export-account-section.tsx
 msgid "Export my data"
@@ -13532,6 +13540,7 @@ msgid "Preparing command…"
 msgstr "Preparing command…"
 
 #: src/features/account/export-account-section.tsx
+#: src/features/admin-users/export-user-section.tsx
 msgid "Preparing the export…"
 msgstr "Preparing the export…"
 
@@ -17844,6 +17853,10 @@ msgstr "The dashboard could not be loaded"
 msgid "The data and log directories have enough free space."
 msgstr "The data and log directories have enough free space."
 
+#: src/features/admin-users/export-user-section.tsx
+msgid "The data could not be exported. Check your connection and try again."
+msgstr "The data could not be exported. Check your connection and try again."
+
 #: src/features/transfers/transfer-model.ts
 msgid "The data is in place on the target node."
 msgstr "The data is in place on the target node."
@@ -17851,6 +17864,10 @@ msgstr "The data is in place on the target node."
 #: src/features/backups/suspicious-page.tsx
 msgid "The data is removed from the repository by an exclusive job; other operations on this repository wait for it. Keep it instead if you still need it as evidence."
 msgstr "The data is removed from the repository by an exclusive job; other operations on this repository wait for it. Keep it instead if you still need it as evidence."
+
+#: src/features/admin-users/export-user-section.tsx
+msgid "The data of {username} was exported. Keep the file safe: it contains personal data."
+msgstr "The data of {username} was exported. Keep the file safe: it contains personal data."
 
 #: src/features/admin-health/health-model.ts
 msgid "The data or log directory has less than {min_free} or 5 % free space."
@@ -18219,6 +18236,10 @@ msgstr "The EULA was accepted. It applies at the next start of the server."
 #: src/features/eggs/import-page.tsx
 msgid "The existing egg could not be loaded, so the changes cannot be shown."
 msgstr "The existing egg could not be loaded, so the changes cannot be shown."
+
+#: src/features/admin-users/export-user-section.tsx
+msgid "The export hides the IP addresses of sessions, activity and API keys (including their allowlists) because you do not have permission to see them. Addresses of server allocations in activity events stay in the file."
+msgstr "The export hides the IP addresses of sessions, activity and API keys (including their allowlists) because you do not have permission to see them. Addresses of server allocations in activity events stay in the file."
 
 #: src/features/schedules/cron-editor.tsx
 msgid "The expression is too long for a preview."
@@ -21507,6 +21528,7 @@ msgstr "This update changed the database. Going back means restoring the databas
 msgid "This update run does not exist or you cannot see it."
 msgstr "This update run does not exist or you cannot see it."
 
+#: src/features/admin-users/export-user-section.tsx
 #: src/features/admin-users/user-page.tsx
 msgid "This user does not exist (any more). <0>Back to all users</0>"
 msgstr "This user does not exist (any more). <0>Back to all users</0>"
@@ -21518,6 +21540,10 @@ msgstr "This user has rights that you do not hold (on some node or server). Only
 #: src/features/admin-users/user-page.tsx
 msgid "This user is a root admin. Only root admins can change root admins."
 msgstr "This user is a root admin. Only root admins can change root admins."
+
+#: src/features/admin-users/export-user-section.tsx
+msgid "This user is a root admin. Only root admins can export their data."
+msgstr "This user is a root admin. Only root admins can export their data."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 msgid "This user owns no server."
@@ -23261,6 +23287,14 @@ msgstr "You cannot change this variable."
 msgid "You cannot create backups of this server, so the current state cannot be backed up first."
 msgstr "You cannot create backups of this server, so the current state cannot be backed up first."
 
+#: src/features/admin-users/export-user-section.tsx
+msgid "You cannot export the data of {username}: this user holds rights that you do not hold (on some node or server). Only an admin with at least the same rights can export this user."
+msgstr "You cannot export the data of {username}: this user holds rights that you do not hold (on some node or server). Only an admin with at least the same rights can export this user."
+
+#: src/features/admin-users/export-user-section.tsx
+msgid "You cannot export the data of this user: they hold rights that you do not hold (on some node or server)."
+msgstr "You cannot export the data of this user: they hold rights that you do not hold (on some node or server)."
+
 #: src/features/console/console-panel.tsx
 msgid "You cannot open this console."
 msgstr "You cannot open this console."
@@ -23393,6 +23427,10 @@ msgstr "You do not have permission to see application API keys."
 msgid "You do not have permission to see eggs."
 msgstr "You do not have permission to see eggs."
 
+#: src/features/admin-users/export-user-section.tsx
+msgid "You do not have permission to see IP addresses, so the export hides the IP addresses of sessions, activity and API keys (including their allowlists). Addresses of server allocations in activity events stay."
+msgstr "You do not have permission to see IP addresses, so the export hides the IP addresses of sessions, activity and API keys (including their allowlists). Addresses of server allocations in activity events stay."
+
 #: src/features/mounts/mount-pages.tsx
 msgid "You do not have permission to see mounts."
 msgstr "You do not have permission to see mounts."
@@ -23519,15 +23557,6 @@ msgstr "you do not have this permission"
 msgid "You do not have this permission yourself, so you cannot grant or remove it."
 msgstr "You do not have this permission yourself, so you cannot grant or remove it."
 
-#. placeholder {0}: formatWait(error.retryAfterSeconds, i18n.locale)
-#: src/features/account/export-account-section.tsx
-msgid "You exported your data several times in the last hour. Try again in {0}."
-msgstr "You exported your data several times in the last hour. Try again in {0}."
-
-#: src/features/account/export-account-section.tsx
-msgid "You exported your data several times in the last hour. Try again later."
-msgstr "You exported your data several times in the last hour. Try again later."
-
 #: src/features/account/ssh-keys-page.tsx
 msgid "You have already added this key."
 msgstr "You have already added this key."
@@ -23548,6 +23577,14 @@ msgstr "You have no servers yet. An admin can create one for you."
 msgid "You have no SSH keys yet. Add the public key of your computer, for example the content of ~/.ssh/id_ed25519.pub."
 msgstr "You have no SSH keys yet. Add the public key of your computer, for example the content of ~/.ssh/id_ed25519.pub."
 
+#: src/features/account/export-account-section.tsx
+msgid "You have reached the hourly limit for data exports. All data exports you started in the last hour count toward it. Try again in {wait}."
+msgstr "You have reached the hourly limit for data exports. All data exports you started in the last hour count toward it. Try again in {wait}."
+
+#: src/features/account/export-account-section.tsx
+msgid "You have reached the hourly limit for data exports. All data exports you started in the last hour count toward it. Try again later."
+msgstr "You have reached the hourly limit for data exports. All data exports you started in the last hour count toward it. Try again later."
+
 #: src/features/account/ssh-keys-page.tsx
 msgid "You have reached the limit of {SSH_KEY_LIMIT} SSH keys. Remove a key you no longer use first."
 msgstr "You have reached the limit of {SSH_KEY_LIMIT} SSH keys. Remove a key you no longer use first."
@@ -23559,6 +23596,14 @@ msgstr "You have reached the limit of {SSH_KEY_LIMIT} SSH keys. Remove a key you
 #: src/features/admin-settings/test-mail.tsx
 msgid "You have unsaved changes to the mail server. The test uses the saved settings; save first to test your changes."
 msgstr "You have unsaved changes to the mail server. The test uses the saved settings; save first to test your changes."
+
+#: src/features/admin-users/export-user-section.tsx
+msgid "You have used your data exports for this hour (at most 5, your own export included). Try again in {wait}."
+msgstr "You have used your data exports for this hour (at most 5, your own export included). Try again in {wait}."
+
+#: src/features/admin-users/export-user-section.tsx
+msgid "You have used your data exports for this hour (at most 5, your own export included). Try again later."
+msgstr "You have used your data exports for this hour (at most 5, your own export included). Try again later."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "You lack a permission this schedule needs: the schedule permission or the permission of one of its tasks."

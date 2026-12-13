@@ -775,7 +775,11 @@ type Identity struct {
 // ListIdentities lists the session user's identities (GET
 // /api/client/account/identities).
 func (s *Service) ListIdentities(ctx context.Context, sess Session) ([]Identity, error) {
-	rows, err := store.New(s.pool).ListUserIdentities(ctx, sess.User.ID)
+	return s.listIdentities(ctx, sess.User.ID)
+}
+
+func (s *Service) listIdentities(ctx context.Context, userID string) ([]Identity, error) {
+	rows, err := store.New(s.pool).ListUserIdentities(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("auth: identities: %w", err)
 	}
