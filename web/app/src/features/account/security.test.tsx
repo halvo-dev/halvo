@@ -234,7 +234,8 @@ describe("second factors (SPEC-0009 D3, D7, D90)", () => {
     );
   });
 
-  // AC: SPEC-0009 AC-15. WCAG 2.4.3: the focus return never takes the focus
+  // AC: SPEC-0009 AC-15
+  // WCAG 2.4.3: the focus return never takes the focus
   // from a control the user moved to before the frame, whatever the markup.
   it("leaves the focus where the user moved it before the return frame", async () => {
     serveSecurity({ mfa: makeMfaStatus({ factors: ["totp"], recovery_codes_remaining: 2 }) });

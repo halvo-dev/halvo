@@ -317,6 +317,9 @@ func checkParity(root string) error {
 		specs := specID.FindAllString(row[3], -1)
 		found := false
 		for _, t := range statuses {
+			if t.status == "canceled" {
+				continue
+			}
 			if !strings.Contains(t.parity, row[0]) && !slices.Contains(specs, specID.FindString(t.spec)) {
 				continue
 			}

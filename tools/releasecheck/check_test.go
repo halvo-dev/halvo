@@ -371,6 +371,47 @@ func TestParityRejectsMissingUnknownAndNotDone(t *testing.T) {
 	}
 }
 
+func TestParityTaskStatuses(t *testing.T) {
+	cases := []struct {
+		name     string
+		statuses []string
+		want     string
+	}{
+		{
+			name:     "canceled and done",
+			statuses: []string{"canceled", "done"},
+		},
+		{
+			name:     "only canceled",
+			statuses: []string{"canceled"},
+			want:     "P-BASE-01: no implementing task found",
+		},
+		{
+			name:     "review and done",
+			statuses: []string{"review", "done"},
+			want:     "TASK-0001 is review, requires done for claimed parity (D26)",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fixture{t: t, c: config{root: t.TempDir()}}
+			f.write("specs/PARITY-COVERAGE.md", "| P-BASE-01 | Domain | claimed | SPEC-0001 |\n")
+			f.write("docs/parity/v1-parity-list.md", "P-BASE-01\n")
+			for i, status := range tc.statuses {
+				id := fmt.Sprintf("TASK-%04d", i+1)
+				f.write("tasks/"+id+"-fixture.md", fmt.Sprintf("---\nid: %s\nspec: specs/SPEC-0001-fixture.md\nstatus: %s\nparity: []\n---\n", id, status))
+			}
+			var got string
+			if err := checkParity(f.c.root); err != nil {
+				got = err.Error()
+			}
+			if got != tc.want {
+				t.Errorf("checkParity() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestProofFailuresWinAndIdentityMatters(t *testing.T) {
 	f := newFixture(t)
 	f.write("ci/ac-results-go/results.tsv", "github.com/halvo/halvo/internal/p\tTestParity\tpass\ngithub.com/halvo/halvo/internal/p\tTestParity\tfail\n")
