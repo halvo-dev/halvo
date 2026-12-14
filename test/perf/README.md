@@ -78,6 +78,9 @@ A single `--variant` is useful for diagnosis and produces no evaluable gate.
 The driver prints the raw batch directory. Each run first captures the pristine
 generated Paper/Velocity configs, stops the bootstrap servers, deletes only that
 fixture's bootstrap world, then starts the fixed seed with the benchmark patches.
+Before the first Wings start, the fixture seeds Velocity's stock
+`default-velocity.toml` from the SHA-256-verified Velocity JAR so the stock egg can
+apply its bind setting to a complete configuration.
 Pelican installs a disposable Panel + MariaDB and Wings; Halvo installs a
 disposable PostgreSQL + panel and enrolls a separate daemon state directory.
 The Halvo panel uses a temporary loopback TLS certificate, explicitly trusted
@@ -90,8 +93,11 @@ key on the admin "API Keys" form, and uses the application API for the node,
 allocations, egg import (raw egg document as the body) and servers. Power
 actions use the client API with that admin's web session (session cookie plus
 `X-XSRF-TOKEN`), as Pelican's own frontend does, because Pelican refuses
-application keys on client routes. No PHP is injected into the Panel; keys,
-cookies and passwords stay in memory. Wings creates its `pelican` system user
+application keys on client routes. Before starting Paper and Velocity, the
+fixture polls their client API status until both report `null` (installed), with
+a 120-second limit per server. The server directory can appear while Wings is
+still completing installation, even with `skip_scripts`. No PHP is injected into
+the Panel; keys, cookies and passwords stay in memory. Wings creates its `pelican` system user
 on boot; the cleanup removes it only if it did not exist before. Default eggs, upstream versions,
 image digests, world seed, route and container RAM are recorded for audit.
 

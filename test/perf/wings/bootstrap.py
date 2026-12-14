@@ -4,15 +4,45 @@ No upstream model, service, source file or config format is linked or imported.
 CSRF values, cookies, passwords and keys are kept in memory and never logged.
 """
 from html.parser import HTMLParser
+import http.client
 import http.cookiejar
 import json
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 APPLICATION_KEY = re.compile(r"papp_[A-Za-z0-9]{43}")
 LIMIT = 4 * 1024 * 1024
+ERROR_LIMIT = 8192
+ERROR_CODE = re.compile(r"[A-Z][A-Za-z]{0,79}(?:Exception|Error)")
+SAFE_ERROR_DETAILS = {
+    "This server has not yet completed its installation process, please try again later.",
+}
+TERMINAL_INSTALL_STATES = {"install_failed", "reinstall_failed", "suspended", "restoring_backup"}
+
+
+def api_error(error):
+    message = f"Pelican bootstrap HTTP {error.code}"
+    try:
+        body = error.read(ERROR_LIMIT + 1)
+        if len(body) > ERROR_LIMIT:
+            return message
+        item = json.loads(body)["errors"][0]
+    except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, IndexError):
+        return message
+    if not isinstance(item, dict):
+        return message
+    code = item.get("code")
+    detail = item.get("detail")
+    if isinstance(code, str) and ERROR_CODE.fullmatch(code):
+        message += f" {code}"
+    # Free-form error details and metadata can contain credentials. Only include
+    # fixed messages from the pinned panel's public API.
+    if isinstance(detail, str) and detail in SAFE_ERROR_DETAILS:
+        message += f": {detail}"
+    return message
 
 
 class Page(HTMLParser):
@@ -63,13 +93,14 @@ class Forms:
             raise RuntimeError("Refusing off-host bootstrap URL")
         return url
 
-    def read(self, request):
+    def read(self, request, *, timeout=20):
         try:
-            with self.opener.open(request, timeout=20) as response:
+            with self.opener.open(request, timeout=timeout) as response:
                 body = response.read(LIMIT + 1)
         except urllib.error.HTTPError as error:
-            # Bodies and headers can carry session data; report the status only.
-            raise RuntimeError(f"Pelican bootstrap HTTP {error.code}") from None
+            with error:
+                message = api_error(error)
+            raise RuntimeError(message) from None
         if len(body) > LIMIT:
             raise RuntimeError("Oversized bootstrap response")
         return body
@@ -100,14 +131,37 @@ class Forms:
                         return urllib.parse.unquote(cookie.value)
         raise RuntimeError("Pelican session has no XSRF cookie")
 
-    def client_call(self, method, path, body=None):
+    def client_call(self, method, path, body=None, *, timeout=20):
         """Client API with the logged-in session, as the Panel frontend calls it."""
         if not path.startswith("/api/client/"):
             raise RuntimeError("Session calls are limited to the client API")
         data = None if body is None else json.dumps(body).encode()
         headers = {"Accept": "application/json", "Content-Type": "application/json", "Origin": self.base, "Referer": self.base + "/", "X-XSRF-TOKEN": self.xsrf()}
-        payload = self.read(urllib.request.Request(self.url(path), data=data, method=method, headers=headers))
+        request = urllib.request.Request(self.url(path), data=data, method=method, headers=headers)
+        payload = self.read(request, timeout=timeout)
         return json.loads(payload) if payload else None
+
+    def wait_until_installed(self, path, role, *, timeout=120):
+        """Wait for Wings to finish installation and Pelican to clear the status."""
+        deadline = time.monotonic() + timeout
+        last_status = "not observed"
+        while (remaining := deadline - time.monotonic()) > 0:
+            try:
+                response = self.client_call("GET", path, timeout=min(20, remaining))
+            except TimeoutError:
+                break
+            attributes = response.get("attributes") if isinstance(response, dict) else None
+            if not isinstance(attributes, dict) or "status" not in attributes:
+                raise RuntimeError(f"Pelican {role} installation response missing status")
+            status = attributes["status"]
+            if status is None:
+                return
+            if status != "installing":
+                state = status if isinstance(status, str) and status in TERMINAL_INSTALL_STATES else "unrecognized"
+                raise RuntimeError(f"Pelican {role} cannot start (installation status: {state})")
+            last_status = status
+            time.sleep(min(0.25, max(0, deadline - time.monotonic())))
+        raise RuntimeError(f"Timed out waiting for Pelican {role} installation (last status: {last_status})")
 
     def application_keys(self):
         return {value for value in copy_values(self.get("/admin/api-keys")) if APPLICATION_KEY.fullmatch(value)}

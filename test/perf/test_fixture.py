@@ -13,7 +13,9 @@ import tarfile
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError
+import zipfile
 
 import fixture
 import status_ping
@@ -174,6 +176,41 @@ class FixtureTests(unittest.TestCase):
                 archive.addfile(info, io.BytesIO(source))
             self.assertEqual(check.inventory(path)[hashlib.sha256(source).hexdigest()], "vendor/original.java")
 
+    def test_wings_seeds_verified_velocity_default_before_first_start(self):
+        config = b'bind = "0.0.0.0:25577"\n'
+        jar = io.BytesIO()
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("default-velocity.toml", config)
+        jar_bytes = jar.getvalue()
+        with tempfile.TemporaryDirectory() as tmp, FakeHost(tmp) as host:
+            (host.root / "artifacts.lock").write_text(json.dumps({
+                "artifacts": [{"id": "velocity", "sha256": hashlib.sha256(jar_bytes).hexdigest()}],
+            }))
+            downloads = host.root / "downloads"
+            downloads.mkdir()
+            (downloads / "paper").write_bytes(b"paper")
+            (downloads / "velocity").write_bytes(jar_bytes)
+            item = host.fixture()
+            item.paper_dir = host.work / "paper"
+            item.velocity_dir = host.work / "velocity"
+            item.own_file = Mock()
+
+            def first_launch():
+                item.own_file.assert_any_call(item.velocity_dir, "velocity.toml", config)
+                raise StageFailure
+
+            with patch.object(item, "launch_games", side_effect=first_launch):
+                with self.assertRaises(StageFailure):
+                    item.start_games()
+
+            (downloads / "velocity").write_bytes(jar_bytes + b"tampered")
+            item.own_file.reset_mock()
+            with patch.object(item, "launch_games") as launch_games:
+                with self.assertRaisesRegex(RuntimeError, "Unverified artifact: velocity"):
+                    item.start_games()
+            launch_games.assert_not_called()
+            self.assertNotIn("velocity.toml", [call.args[1] for call in item.own_file.call_args_list])
+
     def test_pelican_bootstrap_parses_forms_as_data(self):
         key = "papp_" + "A1" * 21 + "b"
         snapshot = json.dumps({"memo": {"name": "App\\Filament\\Admin\\Resources\\ApiKeys\\Pages\\CreateApiKey"}, "data": {"data": [{"permissions_all": "0", "permissions_node": "0", "memo": None}, {"s": "arr"}]}})
@@ -208,6 +245,53 @@ class FixtureTests(unittest.TestCase):
         listings = iter(({old}, {old}))
         with self.assertRaisesRegex(RuntimeError, "uniquely"):
             forms.application_key("halvo-benchmark")
+
+    def test_pelican_waits_for_installation(self):
+        forms = bootstrap.Forms("http://172.31.254.1:40000")
+        path = "/api/client/servers/00000000-0000-0000-0000-000000000001"
+        with patch.object(forms, "client_call", side_effect=[
+            {"attributes": {"status": "installing"}},
+            {"attributes": {"status": None}},
+        ]) as client_call, patch.object(bootstrap.time, "sleep") as sleep:
+            forms.wait_until_installed(path, "Paper")
+        self.assertEqual(client_call.call_count, 2)
+        self.assertTrue(all(call.args == ("GET", path) for call in client_call.call_args_list))
+        sleep.assert_called_once()
+
+    def test_pelican_installation_timeout_names_last_status(self):
+        forms = bootstrap.Forms("http://172.31.254.1:40000")
+        clock = Mock(side_effect=[0, 0, 0, 1])
+        with patch.object(forms, "client_call", return_value={"attributes": {"status": "installing"}}), \
+                patch.object(bootstrap.time, "monotonic", clock), patch.object(bootstrap.time, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, "Timed out waiting for Pelican Paper installation.*installing"):
+                forms.wait_until_installed("/api/client/servers/server", "Paper", timeout=1)
+
+    def test_pelican_installation_rejects_unexpected_status(self):
+        forms = bootstrap.Forms("http://172.31.254.1:40000")
+        for attributes, reason in (({"status": "install_failed"}, "install_failed"), ({}, "missing status")):
+            with self.subTest(attributes=attributes), patch.object(forms, "client_call", return_value={"attributes": attributes}), \
+                    patch.object(bootstrap.time, "sleep") as sleep:
+                with self.assertRaisesRegex(RuntimeError, reason):
+                    forms.wait_until_installed("/api/client/servers/server", "Velocity")
+                sleep.assert_not_called()
+
+    def test_pelican_bootstrap_errors_only_include_safe_fields(self):
+        forms = bootstrap.Forms("http://172.31.254.1:40000")
+        detail = "This server has not yet completed its installation process, please try again later."
+        code = "ServerStateConflictException"
+        proof_key = "papp_" + "Z" * 43
+        url = forms.url("/api/client/servers/server/power")
+        for response_detail in (detail, "Unexpected credential " + proof_key):
+            with self.subTest(detail_is_safe=response_detail == detail):
+                body = {"errors": [{"code": code, "detail": response_detail, "meta": {"token": proof_key}}]}
+                response = HTTPError(url, 409, "Conflict", {"Set-Cookie": proof_key}, io.BytesIO(json.dumps(body).encode()))
+                with patch.object(forms.opener, "open", side_effect=response):
+                    with self.assertRaises(RuntimeError) as error:
+                        forms.read(url)
+                expected = f"Pelican bootstrap HTTP 409 {code}"
+                if response_detail == detail:
+                    expected += f": {detail}"
+                self.assertEqual(str(error.exception), expected)
 
     def test_bearer_api_client_keeps_no_session(self):
         bearer = fixture.API("http://172.31.254.1:40000", "papp_" + "a" * 43)
