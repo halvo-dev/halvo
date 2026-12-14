@@ -529,6 +529,21 @@ func TestQuarantineReportsEachAttemptAndPreservesFailure(t *testing.T) {
 			t.Fatalf("summary lacks %q: %s", want, report)
 		}
 	}
+	// A shard outside panel can report Node without retrying the Go test.
+	if err := quarantineTests([]string{"-node", "--", "./internal/daemon/..."}, entries); err != nil {
+		t.Fatal(err)
+	}
+	// The panel shard reports its Go failure without rerunning Node.
+	if err := quarantineTests([]string{"--", "./internal/panel/..."}, entries); err == nil {
+		t.Fatal("panel shard did not report its quarantined test")
+	}
+	attempts, err = root.ReadFile("attempts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(attempts) != "go\nnode\nnode\ngo\n" {
+		t.Fatalf("quarantine reports did not honor shard boundaries: %q", attempts)
+	}
 }
 
 // Task: TASK-0351 AC-01

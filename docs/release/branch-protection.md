@@ -72,6 +72,10 @@ change this table, `mainProtection` in `tools/release/protection.go` and the
 branch protection together (`TestProtectionPolicyDocumented` fails
 otherwise).
 
+The required `lint and test` check waits for Go lint, three Go test shards,
+and Go attack. Every Go job must succeed for the gate to pass. In-repository
+drafts run the same jobs with affected-package selection in each shard.
+
 AC coverage (`tools/accheck`) and threat ownership, structural threat rows and
 D28 proof checks (`tools/attackcheck check`) also need the internal notes.
 Missing notes fail these checks in a private working copy. Only a public export

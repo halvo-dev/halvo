@@ -78,6 +78,19 @@ jobs:
 
   go:
     name: lint and test
+    needs: [go-lint, go-tests-1, go-tests-2, go-tests-3, go-attack]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (always())
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    steps:
+      - name: Require all Go jobs to succeed
+        env:
+          GO_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq 'map_values(.result)' <<< "$GO_RESULTS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$GO_RESULTS"
+
+  go-lint:
+    name: go lint
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     steps:
@@ -109,25 +122,6 @@ jobs:
           go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
       - run: task gen:check
       - run: task lint
-      # TASK-0225: with four packages at once the race-instrumented binaries
-      # and their own PostgreSQL containers (internal/panel/httpapi's sharded
-      # matrices alone: ~0.9 GiB plus ~2.8 GiB) exhausted halvo-ci's 8 GiB
-      # machine, and the kernel OOM killer ended the httpapi binary.
-      - run: task test
-        env:
-          GOFLAGS: -p=2
-      - name: Validate quarantine policy
-        if: ${{ !cancelled() }}
-        run: go run ./tools/ci/testselect check
-      - name: Report quarantined tests (one attempt)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: task test:quarantine
-        env:
-          GOFLAGS: -p=2
-      # task attack also executes the SPEC-0006 real-restic fuzz corpus.
-      - run: go run ./tools/binaries fetch
-      - run: task attack
       - run: task vuln
       - run: task build
       # TASK-0130 AC-3: the denylist against git check-ignore as an oracle
@@ -146,7 +140,193 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ac-results-go
+          name: ac-results-go-lint
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  # Run all three shards on in-repository drafts too. testselect still makes
+  # the affected-package decision. Literal package patterns also let the
+  # release evidence checker resolve the build behind each artifact.
+  # Baseline: run 49174635859, task test 33.9 min. The longer packages fell
+  # on separate shards: daemon/store (430 s), panel/httpapi (304 s) and the
+  # separate release module (558 s).
+  # TASK-0225: keep -p=2 so race binaries and their PostgreSQL containers
+  # fit the self-hosted runner's memory.
+  go-tests-1:
+    name: go tests (shard 1/3)
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      # pnpm's version comes from packageManager in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: go run ./tools/ci/testselect go -- ./cmd/... ./deploy/... ./internal/daemon/... ./internal/shared/... ./test/...
+        env:
+          GOFLAGS: -p=2
+      - name: Validate quarantine policy
+        if: ${{ !cancelled() }}
+        run: go run ./tools/ci/testselect check
+      - name: Report quarantined tests (one attempt)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: go run ./tools/ci/testselect quarantine -node -- ./cmd/... ./deploy/... ./internal/daemon/... ./internal/shared/... ./test/...
+        env:
+          GOFLAGS: -p=2
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-go-tests-1
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  go-tests-2:
+    name: go tests (shard 2/3)
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      # pnpm's version comes from packageManager in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: go run ./tools/ci/testselect go -- ./internal/panel/...
+        env:
+          GOFLAGS: -p=2
+      - name: Validate quarantine policy
+        if: ${{ !cancelled() }}
+        run: go run ./tools/ci/testselect check
+      - name: Report quarantined tests (one attempt)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: go run ./tools/ci/testselect quarantine -- ./internal/panel/...
+        env:
+          GOFLAGS: -p=2
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-go-tests-2
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  go-tests-3:
+    name: go tests (shard 3/3)
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      # pnpm's version comes from packageManager in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: go run ./tools/ci/testselect go -- ./gen/... ./tools/...
+        env:
+          GOFLAGS: -p=2
+      # SPEC-0012 AC-03: tools/release is a separate module. Keep task test's
+      # race/shuffle flags and package timeout for its reproducibility tests.
+      - run: go run ./tools/accheck run -name go-release -format gotest -C tools/release -- go test -race -shuffle=on -timeout 90m ./...
+        env:
+          GOFLAGS: -p=2
+      - name: Validate quarantine policy
+        if: ${{ !cancelled() }}
+        run: go run ./tools/ci/testselect check
+      - name: Report quarantined tests (one attempt)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: go run ./tools/ci/testselect quarantine -- ./gen/... ./tools/...
+        env:
+          GOFLAGS: -p=2
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-go-tests-3
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  go-attack:
+    name: go attack
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      # task attack also executes the SPEC-0006 real-restic fuzz corpus.
+      - run: go run ./tools/binaries fetch
+      - run: task attack
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-go-attack
           path: ${{ env.AC_RESULTS_DIR }}
           retention-days: 7
           if-no-files-found: warn
@@ -1214,7 +1394,7 @@ jobs:
   # commit with HEAD.
   ac-coverage:
     name: acceptance-criteria coverage
-    needs: [go, restic-shared, restic-panel, restic-daemon-root, dbhost, web, daemon-root, install-scripts, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers]
+    needs: [go, go-lint, go-tests-1, go-tests-2, go-tests-3, go-attack, restic-shared, restic-panel, restic-daemon-root, dbhost, web, daemon-root, install-scripts, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers]
     # Reduced draft runs cannot provide full D15/D24 evidence. TASK-0350: it
     # also runs when a test job failed or was skipped (!cancelled()), so a
     # required check never passes as "skipped" because evidence is missing;

@@ -345,7 +345,8 @@ func TestWiringCI(t *testing.T) {
 			for _, line := range strings.Split(s.Run, "\n") {
 				initializes = initializes || strings.TrimSpace(line) == "bash tools/ci/ac-results.sh"
 			}
-			if strings.Contains(s.Run, "accheck run") || regexp.MustCompile(`^task (test|test:dbhost|test:daemon-root|test:install|web:check|e2e(:[a-z-]+)?)( |$)`).MatchString(s.Run) {
+			if strings.Contains(s.Run, "accheck run") || strings.Contains(s.Run, "go run ./tools/ci/testselect go ") ||
+				regexp.MustCompile(`^task (attack|test|test:dbhost|test:daemon-root|test:install|web:check|e2e(:[a-z-]+)?)( |$)`).MatchString(s.Run) {
 				records = true
 			}
 			if strings.HasPrefix(s.Uses, "actions/upload-artifact@") && strings.HasPrefix(s.With["name"], "ac-results-") {

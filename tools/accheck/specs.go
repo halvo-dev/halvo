@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -65,8 +66,9 @@ func (a AC) HasPart(base string) bool {
 // Job names of .github/workflows/ci.yml and e2e-eggs.yml, and D24 evidence
 // kinds (<evidence dir>/<kind>/), per class (SPEC-0015 D22).
 var (
-	goJobs      = []string{"go"}
-	intJobs     = []string{"go", "restic-shared", "restic-panel", "dbhost"}
+	// "go" is the pre-split artifact name. Each producer now has its own ID.
+	goJobs      = []string{"go", "go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-attack"}
+	intJobs     = append(slices.Clone(goJobs), "restic-shared", "restic-panel", "dbhost")
 	rootJobs    = []string{"daemon-root", "restic-daemon-root"}
 	webJobs     = []string{"web"}
 	onlineJobs  = []string{"e2e-eggs"}

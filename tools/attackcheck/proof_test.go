@@ -126,14 +126,14 @@ func TestD35RealRunnerWiring(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ job, pkg string }{
-		{"go", "./internal/shared/tokens"},
+		{"go-tests-1", "./internal/shared/tokens"},
 		{"restic-shared", "./internal/shared/recovery"},
 		{"restic-panel", "./internal/panel/backups"},
 		{"restic-daemon-root", "./internal/daemon/backup"},
 		{"daemon-root", "./internal/daemon/fs"},
 		{"dbhost", "./internal/panel/databases"},
 		{"dbhost", "./internal/shared/acmecert"},
-		{"go", "./tools/release"},
+		{"go-tests-3", "./tools/release"},
 	} {
 		runs := m.ciRuns(target{tc.pkg, "TestProof"})
 		if !slices.ContainsFunc(runs, func(r ciRun) bool { return r.job == tc.job }) {
@@ -385,11 +385,11 @@ func TestD28CIRunVariants(t *testing.T) {
 		return nil
 	}
 	seccomp := target{"./internal/daemon/backup", "TestSandboxFilterNamespaceAndIOUring"}
-	if got, want := contexts("go", seccomp), []buildContext{
+	if got, want := contexts("go-tests-1", seccomp), []buildContext{
 		{GOOS: "linux", GOARCH: "amd64", CGO: true, Race: true},
 		{GOOS: "linux", GOARCH: "arm64", CGO: true, Race: true},
 	}; !slices.Equal(got, want) {
-		t.Errorf("untagged go job: got %+v, want %+v", got, want)
+		t.Errorf("untagged Go shard: got %+v, want %+v", got, want)
 	}
 	// sudo resets the environment, so the root job's cgo setting is open.
 	root := target{"./internal/daemon/backup", "TestRootRealResticBackupSandboxAndReceipt"}
