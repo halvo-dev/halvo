@@ -569,8 +569,34 @@ it("wires affected selection and one-attempt quarantine without weakening the bl
   assert.ok(taskfile.includes('"GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}"'));
   assert.doesNotMatch(taskfile, /sudo --preserve-env=GOCACHE,GOMODCACHE/);
   const ci = read(".github/workflows/ci.yml");
-  assert.match(ci, /name: Validate quarantine policy\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}run: go run \.\/tools\/ci\/testselect check/);
-  assert.match(ci, /name: Report quarantined tests \(one attempt\)\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}continue-on-error: true\n {8}run: task test:quarantine/);
+  const jobs = ci.slice(ci.indexOf("\njobs:\n")).split(/^ {2}(?=[\w-]+:\n)/m);
+  for (const id of ["go-tests-1", "go-tests-2", "go-tests-3"]) {
+    const job = jobs.find((block) => block.startsWith(`${id}:\n`));
+    assert.ok(job, `${id} exists`);
+    const [header, body] = job.split(/^ {4}steps:\n/m);
+    assert.ok(body, `${id} has steps`);
+    assert.doesNotMatch(header ?? "", /^ {4}continue-on-error:/m, id);
+    const steps = body.split(/^ {6}- /m);
+
+    const suites = steps.filter((step) => /^(?: {8})?run: go run \.\/tools\/ci\/testselect go\b/m.test(step));
+    assert.equal(suites.length, 1, `${id} runs one blocking selector`);
+    const suite = suites[0] ?? "";
+    const patterns = /^(?: {8})?run: go run \.\/tools\/ci\/testselect go -- (\S.*)$/m.exec(suite)?.[1];
+    assert.ok(patterns, `${id} selects explicit packages`);
+    assert.doesNotMatch(suite, /^ {8}(?:if|continue-on-error):/m, id);
+
+    const policy = steps.filter((step) => step.startsWith("name: Validate quarantine policy\n"));
+    assert.equal(policy.length, 1, `${id} validates quarantine policy once`);
+    assert.match(policy[0] ?? "", /^name: Validate quarantine policy\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}run: go run \.\/tools\/ci\/testselect check$/m, id);
+    assert.doesNotMatch(policy[0] ?? "", /^ {8}continue-on-error:/m, id);
+
+    const reports = steps.filter((step) => /^(?: {8})?run: (?:go run \.\/tools\/ci\/testselect quarantine\b|task test:quarantine\b)/m.test(step));
+    assert.equal(reports.length, 1, `${id} reports quarantine once`);
+    const report = reports[0] ?? "";
+    assert.match(report, /^name: Report quarantined tests \(one attempt\)\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}continue-on-error: true$/m, id);
+    const node = id === "go-tests-1" ? " -node" : "";
+    assert.equal(/^ {8}run: (.+)$/m.exec(report)?.[1], `go run ./tools/ci/testselect quarantine${node} -- ${patterns}`, id);
+  }
   assert.match(ci, /schedule:\n {4}- cron:/);
   assertSelfHostedGoCachePolicy();
   const q = JSON.parse(read("tools/ci/quarantine.json")) as Array<{ test: string }>;
