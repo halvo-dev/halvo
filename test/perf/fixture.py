@@ -447,6 +447,30 @@ class Fixture:
         velocity_config = re.sub(r"(?ms)^\[forced-hosts\].*?(?=^\[|\Z)", '[forced-hosts]\n\n', velocity_config)
         self.own_file(velocity, "velocity.toml", velocity_config)
 
+    def migrate_panel(self, postgres, argv, env):
+        deadline = time.monotonic() + 120
+        last_error = "readiness probe did not run"
+        # The temporary server used by initdb listens on a Unix socket only.
+        # Wait for the final PostgreSQL process to accept TCP connections.
+        probe = ["docker", "exec", "--", postgres, "pg_isready", "-h", "127.0.0.1", "-U", "halvo", "-d", "halvo", "-t", "1"]
+        while (remaining := deadline - time.monotonic()) > 0:
+            try:
+                self.command(probe, timeout=min(2, remaining))
+            except RuntimeError as error:
+                # command reports only the executable and exit status, never stderr.
+                last_error = str(error)
+                time.sleep(min(0.25, max(0, deadline - time.monotonic())))
+                continue
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError("Timed out before panel migration: PostgreSQL became ready at the deadline")
+            try:
+                self.command(argv, env=env, timeout=remaining)
+            except RuntimeError as error:
+                raise RuntimeError(f"Panel migration failed after PostgreSQL became ready: {error}") from None
+            return
+        raise RuntimeError(f"Timed out waiting for fixture PostgreSQL: {last_error}")
+
     def halvo_setup(self):
         cfg = self.config
         # halvod creates the bridge and the nftables table when it starts. Their
@@ -458,25 +482,25 @@ class Fixture:
         password = os.urandom(32).hex()
         env = {**os.environ, "POSTGRES_PASSWORD": password}
         port = free_port()
-        self.docker_run("postgres", self.image("postgres"), ("--env", "POSTGRES_PASSWORD", "--env", "POSTGRES_USER=halvo", "--env", "POSTGRES_DB=halvo", "--publish", f"127.0.0.1:{port}:5432", "--tmpfs", "/var/lib/postgresql"), env=env)
+        postgres = self.docker_run("postgres", self.image("postgres"), ("--env", "POSTGRES_PASSWORD", "--env", "POSTGRES_USER=halvo", "--env", "POSTGRES_DB=halvo", "--publish", f"127.0.0.1:{port}:5432", "--tmpfs", "/var/lib/postgresql"), env=env)
         panel_port, daemon_port, sftp_port = free_port(), free_port(), free_port()
         # Session cookies are Secure, including in --dev. Use a locally trusted
         # fixture certificate rather than weakening cookies or TLS verification.
         cert, key = self.work / "panel-cert.pem", self.work / "panel-key.pem"
         self.command(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", str(key), "-out", str(cert)])
         panel_url = f"https://127.0.0.1:{panel_port}"
-        daemon_env = {**os.environ, "SSL_CERT_FILE": str(cert)}
-        env = {**os.environ, "HALVO_DATABASE_URL": f"postgres://halvo:{password}@127.0.0.1:{port}/halvo?sslmode=disable", "HALVO_PUBLIC_URL": panel_url}
-        def migrate():
-            try:
-                self.command([cfg["halvo_binary"], "migrate", "--master-key-file", str(self.work / "master.key"), "--dev"], env=env)
-                return True
-            except RuntimeError:
-                return False
-        wait_for(migrate, "PostgreSQL and panel migrations")
+        # An explicit empty directory also prevents the panel CLI from falling
+        # back to the installed owner credential when it runs as root.
+        credentials = self.work / "credentials"
+        credentials.mkdir(mode=0o700)
+        isolated_env = {key: value for key, value in os.environ.items() if not key.startswith(("HALVO_", "HALVOD_"))}
+        isolated_env["CREDENTIALS_DIRECTORY"] = str(credentials)
+        daemon_env = {**isolated_env, "SSL_CERT_FILE": str(cert)}
+        env = {**isolated_env, "HALVO_DATABASE_URL": f"postgres://halvo:{password}@127.0.0.1:{port}/halvo?sslmode=disable", "HALVO_PUBLIC_URL": panel_url}
+        self.migrate_panel(postgres, [cfg["halvo_binary"], "migrate", "--env-file=", "--master-key-file", str(self.work / "master.key"), "--dev"], env)
         admin_password = os.urandom(32).hex()
-        self.command([cfg["halvo_binary"], "user", "create", "--username", "benchmark-admin", "--email", "benchmark@example.test", "--root-admin", "--dev"], data=(admin_password + "\n").encode(), env=env)
-        self.start([cfg["halvo_binary"], "serve", "--listen", f"127.0.0.1:{panel_port}", "--master-key-file", str(self.work / "master.key"), "--tls-cert", str(cert), "--tls-key", str(key), "--dev"], env=env)
+        self.command([cfg["halvo_binary"], "user", "create", "--env-file=", "--username", "benchmark-admin", "--email", "benchmark@example.test", "--root-admin", "--dev"], data=(admin_password + "\n").encode(), env=env)
+        self.start([cfg["halvo_binary"], "serve", "--env-file=", "--listen", f"127.0.0.1:{panel_port}", "--master-key-file", str(self.work / "master.key"), "--tls-cert", str(cert), "--tls-key", str(key), "--log-dir", str(self.work / "panel-logs"), "--dev"], env=env)
         self.api = API(panel_url, cafile=cert)
         wait_for(lambda: self.api.reachable("/api/client/session"), "Halvo panel")
         self.api.call("POST", "/api/client/auth/login", {"identifier": "benchmark-admin", "password": admin_password})
@@ -484,8 +508,8 @@ class Fixture:
         node_id = checked_id(created["node"]["id"], NODE_ID)
         # Never execute enrollment.command from the response. Enrollment is HTTP with a
         # generated daemon identity, using the native tool's typed --token input only.
-        self.command([cfg["halvod_binary"], "enroll", "--state-dir", str(self.work / "state"), "--panel", panel_url, "--token", created["enrollment"]["token"], "--dev"], env=daemon_env)
-        self.start([cfg["halvod_binary"], "run", "--state-dir", str(self.work / "state"), "--servers-dir", str(servers), "--volume-dir", str(self.work / "volumes"), "--backups-dir", str(self.work / "backups"), "--restic-path", str(self.root / "bin/backup/restic"), "--install-log-dir", str(self.work / "install-logs"), "--listen", f"127.0.0.1:{daemon_port}", "--sftp-listen", f"127.0.0.1:{sftp_port}", "--allowed-image", self.image("yolks"), "--dev"], env=daemon_env)
+        self.command([cfg["halvod_binary"], "enroll", "--env-file=", "--state-dir", str(self.work / "state"), "--panel", panel_url, "--token", created["enrollment"]["token"], "--dev"], env=daemon_env)
+        self.start([cfg["halvod_binary"], "run", "--env-file=", "--state-dir", str(self.work / "state"), "--servers-dir", str(servers), "--volume-dir", str(self.work / "volumes"), "--backups-dir", str(self.work / "backups"), "--restic-path", str(self.root / "bin/backup/restic"), "--install-log-dir", str(self.work / "install-logs"), "--listen", f"127.0.0.1:{daemon_port}", "--sftp-listen", f"127.0.0.1:{sftp_port}", "--allowed-image", self.image("yolks"), "--dev"], env=daemon_env)
         wait_for(lambda: self.api.call("GET", "/api/application/nodes/" + node_id)["status"] == "online", "Halvo node enrollment")
         facts = self.api.call("GET", "/api/application/nodes/" + node_id)
         if facts.get("disk_quota_mode") != "project_quota" or facts.get("userns_remap") is not True or facts.get("userland_proxy") != "disabled":

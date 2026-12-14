@@ -83,6 +83,10 @@ Before the first Wings start, the fixture seeds Velocity's stock
 apply its bind setting to a complete configuration.
 Pelican installs a disposable Panel + MariaDB and Wings; Halvo installs a
 disposable PostgreSQL + panel and enrolls a separate daemon state directory.
+The benchmark panel and daemon ignore the host's Halvo environment files,
+discard inherited Halvo settings and use a private, empty credentials directory.
+The fixture polls for PostgreSQL TCP readiness, then runs the panel migration
+once with the time remaining in the same 120-second startup budget.
 The Halvo panel uses a temporary loopback TLS certificate, explicitly trusted
 by the API client and daemon via `SSL_CERT_FILE`; Secure session cookies and
 normal certificate/hostname verification remain enabled.
