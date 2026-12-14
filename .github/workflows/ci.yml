@@ -1354,8 +1354,39 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Install the fresh-VM tooling (exact versions, docs/licenses.md)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86=1:8.2.2+ds-0ubuntu1.18 cloud-image-utils=0.33-1
+          # Use a signed archive snapshot and keep its sources and lists local to this step.
+          sources="$RUNNER_TEMP/fresh-vm.sources"
+          # APT gives _apt ownership of partial/ under a traversable parent.
+          lists=/var/lib/apt/halvo-fresh-vm-lists
+          sudo install -d -m 0755 "$lists"
+          printf '%s\n' \
+            'Types: deb' \
+            "URIs: https://snapshot.ubuntu.com/ubuntu/20261208T000000Z/" \
+            'Suites: noble noble-updates noble-security' \
+            'Components: main universe' \
+            'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' > "$sources"
+          apt_options=(
+            -o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=- -o "Dir::State::lists=$lists"
+            -o Acquire::Retries=5 -o Acquire::Retries::Delay=true -o Acquire::https::Timeout=60
+            -o Acquire::Queue-Mode=access -o Acquire::https::Pipeline-Depth=0
+          )
+          packages=(qemu-system-x86=1:8.2.2+ds-0ubuntu1.20 cloud-image-utils=0.33-1)
+          sudo apt-get "${apt_options[@]}" update --error-on=any
+
+          # Noble APT may treat a 503 with an empty body as non-retryable.
+          for attempt in 1 2 3; do
+            if sudo apt-get "${apt_options[@]}" install --download-only -y --no-install-recommends "${packages[@]}"; then
+              break
+            fi
+            if (( attempt == 3 )); then
+              exit 1
+            fi
+            delay=$((10 * attempt))
+            echo "Retrying fresh-VM package downloads in ${delay}s."
+            sleep "$delay"
+          done
+          sudo apt-get "${apt_options[@]}" install --no-download -y --no-install-recommends "${packages[@]}"
+          dpkg-query -W qemu-system-x86 cloud-image-utils
       - run: task web:install
       - run: task test:fresh-vm WORK="${RUNNER_TEMP}/fresh-vm"
       - name: Job summary
