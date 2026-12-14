@@ -60,11 +60,16 @@ describe("SPEC-0012 wiring (AC-09, D36, D46, D47)", () => {
     const job = block(ci, "fresh-vm");
     assert.match(job, /run: task test:fresh-vm WORK=/);
     assert.match(job, /KERNEL=="kvm"/);
+    const snapshot = "https://snapshot.ubuntu.com/ubuntu/20261208T000000Z/";
+    assert.ok(job.includes(`"URIs: ${snapshot}"`), "the Ubuntu archive snapshot in CI");
+    assert.ok(licenses.includes(`](${snapshot}dists/`), "the Ubuntu archive snapshot in docs/licenses.md");
+    const install = /sudo apt-get .* install -y --no-install-recommends \\\n\s+([^\n]+)/.exec(job)?.[1];
+    assert.ok(install, "the fresh-VM tooling install command");
     for (const [pkg, version] of [
-      ["qemu-system-x86", "1:8.2.2+ds-0ubuntu1.18"],
+      ["qemu-system-x86", "1:8.2.2+ds-0ubuntu1.20"],
       ["cloud-image-utils", "0.33-1"],
     ] as const) {
-      assert.ok(job.includes(`${pkg}=${version}`), `${pkg} pinned in CI`);
+      assert.ok(install.split(/\s+/).includes(`${pkg}=${version}`), `${pkg} pinned in the CI install command`);
       assert.ok(licenses.includes(`\`${pkg}\` \`${version}\``), `${pkg} ${version} in docs/licenses.md`);
     }
     assert.match(block(tasks, "test:fresh-vm"), /test\/install\/fresh-vm\.sh all "\{\{\.WORK\}\}"/);

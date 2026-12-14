@@ -1354,8 +1354,21 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Install the fresh-VM tooling (exact versions, docs/licenses.md)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86=1:8.2.2+ds-0ubuntu1.18 cloud-image-utils=0.33-1
+          # Use a signed archive snapshot and keep its sources and lists local to this step.
+          sources="$RUNNER_TEMP/fresh-vm.sources"
+          lists="$RUNNER_TEMP/fresh-vm-apt-lists"
+          mkdir -p "$lists"
+          printf '%s\n' \
+            'Types: deb' \
+            "URIs: https://snapshot.ubuntu.com/ubuntu/20261208T000000Z/" \
+            'Suites: noble noble-updates noble-security' \
+            'Components: main universe' \
+            'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' > "$sources"
+          apt_options=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=- -o "Dir::State::lists=$lists")
+          sudo apt-get "${apt_options[@]}" update --error-on=any
+          sudo apt-get "${apt_options[@]}" install -y --no-install-recommends \
+            qemu-system-x86=1:8.2.2+ds-0ubuntu1.20 cloud-image-utils=0.33-1
+          dpkg-query -W qemu-system-x86 cloud-image-utils
       - run: task web:install
       - run: task test:fresh-vm WORK="${RUNNER_TEMP}/fresh-vm"
       - name: Job summary
