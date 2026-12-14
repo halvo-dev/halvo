@@ -10,13 +10,21 @@ trust roots live in the two `BuiltinKeys` slots of
 
 ## Provisioned public keys
 
-Only public key IDs are recorded here; no private file, password or backup
-location.
+Only public keys and their key IDs are recorded here; no private file,
+password or backup location. Operators pass the public key to
+`minisign -P` to verify a download (see
+[Verify the script first](../operator/install.md#verify-the-script-first-recommended)).
 
-| Slot | Public key ID | Generated | Entered |
-|---|---|---|---|
-| 1 | `FA2FB7405E648E08` | 2026-12-02, offline (§1, §2) | TASK-0334: `BuiltinKeys[0]` and both installers' `HALVO_RELEASE_KEYS` |
-| 2 | empty | (second key follows) | |
+| Slot | Public key ID | Public key (`minisign -P`) | Generated | Entered |
+|---|---|---|---|---|
+| 1 | `FA2FB7405E648E08` | `RWQIjmReQLcv+gPVH4b95fePHaZfUPZPcgv7u5q04vXu7uTVfC/cOE39` | 2026-12-02, offline (§1, §2) | TASK-0334: `BuiltinKeys[0]` and both installers' `HALVO_RELEASE_KEYS` |
+| 2 | empty | | (second key follows) | |
+
+The key is the same string as `BuiltinKeys[0]` in
+`internal/shared/release/keys.go` and `HALVO_RELEASE_KEYS` in
+`deploy/install/install.sh` and `deploy/install/node.sh`; compare it with
+one of those files in the repository on GitHub, which is served
+independently of the download host, before you trust it.
 
 `tools/release check` (part of `task lint`) refuses when either installer's
 `HALVO_RELEASE_KEYS` differs from the filled slots of `keys.go`;

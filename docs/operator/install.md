@@ -45,7 +45,7 @@ Piping `curl` into `bash` trusts TLS to the download host. To check the script's
 
 ```sh
 HALVO_RELEASE_URL='https://get.halvo.dev/releases/<version>'
-HALVO_RELEASE_KEY='<Halvo release public key>'
+HALVO_RELEASE_KEY='RWQIjmReQLcv+gPVH4b95fePHaZfUPZPcgv7u5q04vXu7uTVfC/cOE39'
 curl --proto '=https' --proto-redir '=https' -fsSLo install.sh "$HALVO_RELEASE_URL/install.sh" &&
 curl --proto '=https' --proto-redir '=https' -fsSLo install.sh.minisig "$HALVO_RELEASE_URL/install.sh.minisig" &&
 minisign -Vm install.sh -P "$HALVO_RELEASE_KEY" &&
@@ -53,9 +53,13 @@ sudo bash install.sh
 ```
 
 Install `minisign` for this optional check (for example
-`sudo apt-get install minisign` on Ubuntu/Debian). Replace the URL and public
-key placeholders; obtain the key from a trusted channel independent of the
-download host and compare its key ID with the release announcement. The
+`sudo apt-get install minisign` on Ubuntu/Debian). Replace `<version>` with
+the release you install. `HALVO_RELEASE_KEY` is the Halvo release public key
+with key ID `FA2FB7405E648E08`, the key built into `halvo` and `halvod` and
+listed in [Release keys](../release/release-keys.md). Before you trust it,
+compare it with a copy from a channel independent of the download host, for
+example `internal/shared/release/keys.go` in the repository on GitHub. When a
+release announces a key rotation, use the key that announcement names. The
 `&&` chain stops before execution if either download or verification fails.
 For a node, replace every `install.sh` in the block with `node.sh` and pass
 the node options to `sudo bash node.sh`.

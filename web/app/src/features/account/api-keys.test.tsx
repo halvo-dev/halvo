@@ -99,7 +99,8 @@ describe("account API keys (D16, D56, D72)", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "New API key" })).toHaveFocus());
   });
 
-  // AC: SPEC-0009 AC-15. The panel moves the focus to its heading one frame
+  // AC: SPEC-0009 AC-15
+  // The panel moves the focus to its heading one frame
   // after it appears (past a closing dialog's focus return), but never away
   // from a control in the panel that was focused before that frame: on a
   // loaded machine the frame can come after the "I have stored the key"
@@ -153,7 +154,8 @@ describe("account API keys (D16, D56, D72)", () => {
     }
   });
 
-  // AC: SPEC-0009 AC-15. WCAG 2.4.3: the first key is dismissed while the list
+  // AC: SPEC-0009 AC-15
+  // WCAG 2.4.3: the first key is dismissed while the list
   // still shows its empty state; when the list arrives, "New API key" moves
   // from the empty state to the header, and the focus follows it.
   it("keeps the focus on New API key when the list arrives after the dismissal", async () => {
