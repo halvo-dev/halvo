@@ -87,6 +87,10 @@ The benchmark panel and daemon ignore the host's Halvo environment files,
 discard inherited Halvo settings and use a private, empty credentials directory.
 The fixture polls for PostgreSQL TCP readiness, then runs the panel migration
 once with the time remaining in the same 120-second startup budget.
+For the bot phase, the Halvo variants set Paper's `ONLINE_MODE=false` and
+Velocity's `FORWARDING_MODE=none` through the client startup API so the next start
+preserves the same modes used by Wings. Every variant checks the effective
+settings after restart and records them in `effective-network-config.json`.
 The Halvo panel uses a temporary loopback TLS certificate, explicitly trusted
 by the API client and daemon via `SSL_CERT_FILE`; Secure session cookies and
 normal certificate/hostname verification remain enabled.

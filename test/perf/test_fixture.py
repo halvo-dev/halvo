@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 from urllib.error import HTTPError
 import zipfile
 
@@ -262,6 +262,45 @@ class FixtureTests(unittest.TestCase):
                     item.start_games()
             launch_games.assert_not_called()
             self.assertNotIn("velocity.toml", [call.args[1] for call in item.own_file.call_args_list])
+
+    def test_halvo_network_settings_are_written_through_client_startup_api(self):
+        item = fixture.Fixture.__new__(fixture.Fixture)
+        item.paper_id = "srv_" + "1" * 26
+        item.velocity_id = "srv_" + "2" * 26
+        item.api = Mock()
+        item.set_halvo_network_modes()
+        self.assertEqual(item.api.call.call_args_list, [
+            call("PATCH", f"/api/client/servers/{item.paper_id}/startup", {"variables": {"ONLINE_MODE": "false"}}),
+            call("PATCH", f"/api/client/servers/{item.velocity_id}/startup", {"variables": {"FORWARDING_MODE": "none"}}),
+        ])
+
+    def test_effective_network_config_evidence_requires_the_same_modes_for_every_variant(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            item = fixture.Fixture.__new__(fixture.Fixture)
+            item.paper_dir, item.velocity_dir, item.output = (Path(tmp) / name for name in ("paper", "velocity", "output"))
+            for directory in (item.paper_dir, item.velocity_dir, item.output):
+                directory.mkdir()
+            paper = item.paper_dir / "server.properties"
+            velocity = item.velocity_dir / "velocity.toml"
+            evidence = item.output / "effective-network-config.json"
+            for paper_mode, velocity_mode, expected_error in (
+                ("true", "none", "Paper online-mode"),
+                ("false", "modern", "Velocity forwarding mode"),
+                ("false", "NONE", None),
+                ("false", "none", None),
+            ):
+                with self.subTest(paper_mode=paper_mode, velocity_mode=velocity_mode):
+                    paper.write_text(f"online-mode={paper_mode}\n")
+                    velocity.write_text(f'player-info-forwarding-mode = "{velocity_mode}"\n')
+                    if expected_error:
+                        with self.assertRaisesRegex(RuntimeError, expected_error):
+                            item.verify_network_modes()
+                        self.assertFalse(evidence.exists())
+                    else:
+                        item.verify_network_modes()
+                        self.assertEqual(json.loads(evidence.read_text()), {
+                            "paper_online_mode": False, "velocity_forwarding_mode": "none",
+                        })
 
     def test_pelican_bootstrap_parses_forms_as_data(self):
         key = "papp_" + "A1" * 21 + "b"

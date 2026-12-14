@@ -22,6 +22,7 @@ import socket
 import ssl
 import subprocess
 import time
+import tomllib
 import traceback
 import urllib.error
 import urllib.request
@@ -647,7 +648,38 @@ class Fixture:
         backend_host = "[" + self.backend[0] + "]" if ":" in self.backend[0] else self.backend[0]
         backend = f"{backend_host}:{self.backend[1]}"
         self.configure_games(self.paper_dir, self.velocity_dir, backend)
+        if self.args.variant != "wings-default":
+            self.set_halvo_network_modes()
         self.launch_games()
+        self.verify_network_modes()
+
+    def set_halvo_network_modes(self):
+        # halvod reapplies egg variables on start, after the file patches.
+        self.api.call("PATCH", f"/api/client/servers/{self.paper_id}/startup", {"variables": {"ONLINE_MODE": "false"}})
+        self.api.call("PATCH", f"/api/client/servers/{self.velocity_id}/startup", {"variables": {"FORWARDING_MODE": "none"}})
+
+    def verify_network_modes(self):
+        effective = []
+        limit = 64 * 1024
+        for path in (self.paper_dir / "server.properties", self.velocity_dir / "velocity.toml"):
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(fd, "rb") as stream:
+                data = stream.read(limit + 1)
+            if len(data) > limit:
+                raise RuntimeError("Oversized effective benchmark server configuration")
+            effective.append(data.decode("utf-8"))
+        online = re.findall(r"(?m)^[ \t]*online-mode[ \t]*=[ \t]*([^\r\n]*?)[ \t]*\r?$", effective[0])
+        if online != ["false"]:
+            raise RuntimeError("Benchmark requires effective Paper online-mode=false")
+        try:
+            forwarding = tomllib.loads(effective[1]).get("player-info-forwarding-mode")
+        except tomllib.TOMLDecodeError:
+            raise RuntimeError("Invalid effective Velocity configuration") from None
+        if not isinstance(forwarding, str) or forwarding.lower() != "none":
+            raise RuntimeError("Benchmark requires effective Velocity forwarding mode none")
+        write_json(self.output / "effective-network-config.json", {
+            "paper_online_mode": False, "velocity_forwarding_mode": forwarding.lower(),
+        })
 
     def launch_games(self):
         self.power(self.paper_id, "start")
