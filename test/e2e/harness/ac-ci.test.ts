@@ -19,18 +19,19 @@ function job(name: string): string {
 }
 
 // AC: SPEC-0001 AC-50
-it("pull requests run the deterministic E2E suite after generation, lint, Go and web checks", () => {
+it("pull requests run the deterministic E2E suites in parallel with Go and web checks", () => {
   assert.match(ci, /^ {2}pull_request:/m);
-  const go = job("go");
-  const commands = ["task gen:check", "task lint", "task test"].map((command) =>
-    go.indexOf(`- run: ${command}\n`),
-  );
-  assert.ok(commands.every((index) => index >= 0));
-  assert.ok((commands[0] as number) < (commands[1] as number));
-  assert.ok((commands[1] as number) < (commands[2] as number));
+  assert.match(job("go-lint"), /- run: task gen:check\n\s+- run: task lint\n/);
+  const gate = job("go");
+  assert.match(gate, /name: lint and test\n/);
+  assert.match(gate, /needs: \[go-lint, go-tests-1, go-tests-2, go-tests-3, go-attack\]/);
+  for (const shard of [1, 2, 3]) {
+    assert.match(job(`go-tests-${shard}`), /- run: go run \.\/tools\/ci\/testselect go -- \S+/);
+  }
   assert.match(job("web"), /- run: task web:check/);
-  // TASK-0349 adds the planner (changes) as a further need.
-  assert.match(job("e2e"), /needs: \[go, web(, changes)?\]/);
+  for (const [, name] of ci.matchAll(/^  (e2e(?:-[\w-]+)?):$/gm)) {
+    assert.match(job(name), /^ {4}needs: \[changes\]$/m, name);
+  }
   assert.match(job("e2e"), /- run: task e2e\n/);
   assertE2ERunners("e2e");
 });
@@ -49,7 +50,7 @@ it("the M3 E2E flow and every M3 parser fuzz target remain in the PR jobs", () =
   ]) {
     assert.ok(targets.includes(target), `task attack runs ${target}`);
   }
-  assert.match(job("go"), /- run: task attack\n/);
+  assert.match(job("go-attack"), /- run: go run \.\/tools\/binaries fetch\n\s+- run: task attack\n/);
   assert.match(job("e2e"), /- run: task e2e\n/);
   assert.match(read("test/e2e/playwright.config.ts"), /name: "m3", spec: \/m3-files/);
 });

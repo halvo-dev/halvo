@@ -14,7 +14,7 @@ import (
 // dockerSuite matches a step that runs a Go or E2E suite with Docker
 // fixtures: task test[:x], task e2e[:x] or an accheck-wrapped go test.
 // test:install and test:fresh-vm bring their own containers or VM.
-var dockerSuite = regexp.MustCompile(`(?m)(^|\s)(task (test|e2e)(:[\w-]+)?|go run \./tools/accheck run)\b`)
+var dockerSuite = regexp.MustCompile(`(?m)(^|\s)(task (test|e2e|attack)(:[\w-]+)?|go run \./tools/(accheck run|ci/testselect go))\b`)
 
 // TASK-0350 (SPEC-0015 D35): which jobs need the host preparation follows
 // from what they run, not from a list of job names, so adding, renaming or
@@ -160,7 +160,7 @@ func TestDockerRestartsResetTheStartLimit(t *testing.T) {
 	}
 }
 
-// TASK-0225: the go job's `task test` runs at most two packages at once, so
+// TASK-0225: the Go shards run at most two packages at once, so
 // their race-instrumented binaries and PostgreSQL containers fit the 8 GiB
 // self-hosted machine (maintainer runner notes: reduce parallelism, not limits).
 // TASK-0226: the restic-panel job ran internal/panel/... with the workflow's
@@ -187,7 +187,9 @@ func TestGoJobBoundsTestPackageConcurrency(t *testing.T) {
 		t.Fatal(err)
 	}
 	for job, prefix := range map[string]string{
-		"go":           "task test",
+		"go-tests-1":   "go run ./tools/ci/testselect go -- ",
+		"go-tests-2":   "go run ./tools/ci/testselect go -- ",
+		"go-tests-3":   "go run ./tools/ci/testselect go -- ",
 		"restic-panel": "go run ./tools/ci/testselect go -tags halvo_restic ",
 	} {
 		found := false

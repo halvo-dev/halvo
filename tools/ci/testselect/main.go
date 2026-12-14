@@ -350,6 +350,28 @@ func runQuarantine(entries []quarantine) error {
 	return errors.Join(failures...)
 }
 
+func quarantineTests(args []string, entries []quarantine) error {
+	fs := flag.NewFlagSet("quarantine", flag.ContinueOnError)
+	node := fs.Bool("node", false, "include Node tests when reporting a Go shard")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() == 0 {
+		return runQuarantine(entries)
+	}
+	selected := slices.DeleteFunc(slices.Clone(entries), func(e quarantine) bool {
+		if e.Kind == "node" {
+			return !*node
+		}
+		pkg := "./" + filepath.ToSlash(filepath.Dir(e.File))
+		return !slices.ContainsFunc(fs.Args(), func(pattern string) bool {
+			dir, subtree := strings.CutSuffix(pattern, "/...")
+			return pkg == dir || subtree && strings.HasPrefix(pkg, dir+"/")
+		})
+	})
+	return runQuarantine(selected)
+}
+
 func executeQuarantine(args []string) error {
 	fmt.Printf("+ %s\n", strings.Join(args, " "))
 	c, err := command(args[0], args[1:]...)
@@ -391,7 +413,7 @@ func run(args []string) error {
 	case "playwright":
 		return playwright(args[1:])
 	case "quarantine":
-		return runQuarantine(entries)
+		return quarantineTests(args[1:], entries)
 	case "check":
 		fmt.Printf("quarantine checked: %d entries\n", len(entries))
 		return nil

@@ -685,6 +685,10 @@ func loadProofs(dir string) (map[ciProof]bool, error) {
 			return nil
 		}
 		job, _, _ := strings.Cut(strings.TrimPrefix(parts[0], "ac-results-"), "--")
+		// The [go] proof class covers the jobs behind the lint and test gate.
+		if job == "go-lint" || job == "go-attack" || strings.HasPrefix(job, "go-tests-") {
+			job = "go"
+		}
 		if !slices.Contains([]string{"go", "web", "daemon-root", "restic-shared", "restic-panel", "restic-daemon-root", "dbhost", "systemd", "install-scripts"}, job) && !strings.HasPrefix(job, "e2e") {
 			return nil
 		}

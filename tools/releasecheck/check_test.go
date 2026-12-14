@@ -433,6 +433,25 @@ func TestProofFailuresWinAndIdentityMatters(t *testing.T) {
 	}
 }
 
+func TestGoJobFamilyProvesParity(t *testing.T) {
+	const resultTSV = "github.com/halvo/halvo/internal/p\tTestParity\tpass\n"
+	for _, job := range []string{"go-tests-2", "go-lint", "go-attack"} {
+		t.Run(job, func(t *testing.T) {
+			f := &fixture{t: t, c: config{root: t.TempDir(), results: "ci"}}
+			f.write("docs/security/walkthrough/privacy-parity-bugs.md",
+				"| D1-01 | bug | SPEC-0001 D1 | impl | TestParity internal/p/proof_test.go:12 [go] | mitigated |\n")
+			f.write("ci/ac-results-web/results.tsv", resultTSV)
+			if err := checkParityProofs(f.c.root, f.c.results); err == nil || !strings.Contains(err.Error(), "D1-01: no passing normalized CI proof") {
+				t.Fatalf("without a Go artifact, want a missing proof for D1-01, got %v", err)
+			}
+			f.write("ci/ac-results-"+job+"/results.tsv", resultTSV)
+			if err := checkParityProofs(f.c.root, f.c.results); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestJSProofLocation(t *testing.T) {
 	f := newFixture(t)
 	f.replace("docs/security/walkthrough/privacy-parity-bugs.md", "TestParity internal/p/proof_test.go:12 [go]", "web/app/src/proof.test.tsx:12 [web]")
