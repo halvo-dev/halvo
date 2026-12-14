@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 from urllib.error import HTTPError
 import zipfile
 
@@ -84,6 +84,58 @@ class FixtureTests(unittest.TestCase):
                 self.assertIn(["nft", "delete", "table", "inet", "halvo"], cleanup_calls, stage)
                 self.assertIn(["docker", "ps", "--all", "--quiet", "--no-trunc", "--filter", "label=halvo.server_id"], cleanup_calls, stage)
                 self.assertIn(["docker", "rm", "--force", "--volumes", "--", "c" * 64], cleanup_calls, stage)
+
+    def test_halvo_fixture_uses_only_its_own_panel_configuration(self):
+        inherited = {
+            "CREDENTIALS_DIRECTORY": "/host/credentials",
+            "HALVO_DATABASE_OWNER_URL": "inherited-owner-configuration",
+            "HALVOD_REGISTRY_AUTH_FILE": "inherited-registry-configuration",
+        }
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(fixture.os.environ, inherited):
+            root = Path(tmp) / "fixture"
+            halvo_calls = []
+            halvo_stage_run(root, None, halvo_calls=halvo_calls)
+            self.assertEqual([argv[:3] for argv, _ in halvo_calls], [
+                ("/opt/halvo", "migrate", "--env-file="),
+                ("/opt/halvo", "user", "create"),
+                ("/opt/halvo", "serve", "--env-file="),
+                ("/opt/halvod", "enroll", "--env-file="),
+                ("/opt/halvod", "run", "--env-file="),
+            ])
+            for argv, env in halvo_calls:
+                self.assertEqual(argv.count("--env-file="), 1)
+                self.assertEqual(env["CREDENTIALS_DIRECTORY"], str(root / "credentials"))
+                self.assertNotIn("HALVO_DATABASE_OWNER_URL", env)
+                self.assertNotIn("HALVOD_REGISTRY_AUTH_FILE", env)
+            credentials = root / "credentials"
+            self.assertEqual(credentials.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(list(credentials.iterdir()), [])
+
+    def test_panel_migration_retries_postgres_readiness_and_fails_once_on_migration_error(self):
+        item = fixture.Fixture.__new__(fixture.Fixture)
+        item.command = Mock(side_effect=[
+            RuntimeError("Fixture command docker exec exited 2"), b"",
+            RuntimeError("Fixture command halvo exited 1"),
+        ])
+        migrate = ["/opt/halvo", "migrate", "--env-file="]
+        with patch.object(fixture.time, "sleep") as sleep:
+            with self.assertRaisesRegex(RuntimeError, r"Panel migration failed.*halvo exited 1"):
+                item.migrate_panel("b" * 64, migrate, {})
+        self.assertEqual([call.args[0][:2] for call in item.command.call_args_list],
+                         [["docker", "exec"], ["docker", "exec"], ["/opt/halvo", "migrate"]])
+        self.assertIn("127.0.0.1", item.command.call_args_list[0].args[0])
+        self.assertLessEqual(item.command.call_args.kwargs["timeout"], 120)
+        sleep.assert_called_once()
+
+    def test_panel_migration_readiness_timeout_has_safe_last_error(self):
+        item = fixture.Fixture.__new__(fixture.Fixture)
+        failure = subprocess.CompletedProcess([], 2, b"", b"postgres://user:fixture-secret@localhost")
+        with patch.object(fixture.subprocess, "run", return_value=failure) as run, \
+                patch.object(fixture.time, "monotonic", side_effect=[0, 0, 0, 120]), patch.object(fixture.time, "sleep"):
+            with self.assertRaises(RuntimeError) as error:
+                item.migrate_panel("b" * 64, ["/opt/halvo", "migrate"], {})
+        self.assertEqual(str(error.exception), "Timed out waiting for fixture PostgreSQL: Fixture command docker exec exited 2")
+        self.assertEqual(run.call_count, 1)
 
     def test_symlink_write_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -210,6 +262,45 @@ class FixtureTests(unittest.TestCase):
                     item.start_games()
             launch_games.assert_not_called()
             self.assertNotIn("velocity.toml", [call.args[1] for call in item.own_file.call_args_list])
+
+    def test_halvo_network_settings_are_written_through_client_startup_api(self):
+        item = fixture.Fixture.__new__(fixture.Fixture)
+        item.paper_id = "srv_" + "1" * 26
+        item.velocity_id = "srv_" + "2" * 26
+        item.api = Mock()
+        item.set_halvo_network_modes()
+        self.assertEqual(item.api.call.call_args_list, [
+            call("PATCH", f"/api/client/servers/{item.paper_id}/startup", {"variables": {"ONLINE_MODE": "false"}}),
+            call("PATCH", f"/api/client/servers/{item.velocity_id}/startup", {"variables": {"FORWARDING_MODE": "none"}}),
+        ])
+
+    def test_effective_network_config_evidence_requires_the_same_modes_for_every_variant(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            item = fixture.Fixture.__new__(fixture.Fixture)
+            item.paper_dir, item.velocity_dir, item.output = (Path(tmp) / name for name in ("paper", "velocity", "output"))
+            for directory in (item.paper_dir, item.velocity_dir, item.output):
+                directory.mkdir()
+            paper = item.paper_dir / "server.properties"
+            velocity = item.velocity_dir / "velocity.toml"
+            evidence = item.output / "effective-network-config.json"
+            for paper_mode, velocity_mode, expected_error in (
+                ("true", "none", "Paper online-mode"),
+                ("false", "modern", "Velocity forwarding mode"),
+                ("false", "NONE", None),
+                ("false", "none", None),
+            ):
+                with self.subTest(paper_mode=paper_mode, velocity_mode=velocity_mode):
+                    paper.write_text(f"online-mode={paper_mode}\n")
+                    velocity.write_text(f'player-info-forwarding-mode = "{velocity_mode}"\n')
+                    if expected_error:
+                        with self.assertRaisesRegex(RuntimeError, expected_error):
+                            item.verify_network_modes()
+                        self.assertFalse(evidence.exists())
+                    else:
+                        item.verify_network_modes()
+                        self.assertEqual(json.loads(evidence.read_text()), {
+                            "paper_online_mode": False, "velocity_forwarding_mode": "none",
+                        })
 
     def test_pelican_bootstrap_parses_forms_as_data(self):
         key = "papp_" + "A1" * 21 + "b"
@@ -380,7 +471,7 @@ class FakeHalvoAPI:
         return {}
 
 
-def halvo_stage_run(tmp, fail_at):
+def halvo_stage_run(tmp, fail_at, *, halvo_calls=None):
     """Run halvo_setup with every host/API operation faked, failing at one stage,
     then run the real cleanup against a host where halvod left its bridge,
     firewall table and a server container."""
@@ -388,6 +479,8 @@ def halvo_stage_run(tmp, fail_at):
     count = [0]
 
     def ops(*_args, **_kwargs):
+        if halvo_calls is not None and _args and _args[0][0] in ("/opt/halvo", "/opt/halvod"):
+            halvo_calls.append((tuple(_args[0]), _kwargs["env"]))
         if count[0] == fail_at:
             count[0] += 1
             raise StageFailure("injected failure")
@@ -405,7 +498,9 @@ def halvo_stage_run(tmp, fail_at):
     item.docker_run = lambda *a, **k: ops() and "" or "b" * 64
     item.command = ops
     item.start = ops
-    with patch.object(fixture, "API", lambda *a, **k: FakeHalvoAPI(ops)), patch.object(fixture, "wait_for", lambda predicate, description, timeout=0: predicate() or True):
+    with patch.object(fixture, "API", lambda *a, **k: FakeHalvoAPI(ops)), \
+            patch.object(fixture, "wait_for", lambda predicate, description, timeout=0: predicate() or True), \
+            patch.object(fixture.time, "sleep"):
         try:
             item.halvo_setup()
         except (StageFailure, RuntimeError):
