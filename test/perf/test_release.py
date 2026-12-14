@@ -2,6 +2,7 @@
 import argparse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import re
 from pathlib import Path
 import ssl
 import subprocess
@@ -148,9 +149,16 @@ class ReleaseTests(unittest.TestCase):
                 server.server_close()
 
     def test_smoke_profile_matches_driver_and_skips_pelican(self):
-        self.assertEqual(fixture.get_profile("smoke"), {"name": "smoke", "radius": 32, "bots": 2, "warmup_seconds": 10, "measure_seconds": 60, "repetitions": 1, "pregen_timeout_seconds": 3600})
-        self.assertEqual(fixture.get_profile("gate")["pregen_timeout_seconds"], 14400)
-        self.assertEqual(fixture.get_profile("validation")["pregen_timeout_seconds"], 3600)
+        self.assertEqual(fixture.get_profile("smoke"), {"name": "smoke", "radius": 32, "bots": 2, "warmup_seconds": 10, "measure_seconds": 60, "repetitions": 1})
+        self.assertEqual(fixture.pregen_timeout_seconds("gate"), 14400)
+        self.assertEqual(fixture.pregen_timeout_seconds("validation"), 3600)
+        self.assertEqual(fixture.pregen_timeout_seconds("smoke"), 3600)
+        # The manifest profile must keep exactly the Go collector's fields.
+        go = (Path(__file__).resolve().parent / "harness/metrics.go").read_text()
+        struct = go[go.index("type Profile struct"):]
+        go_fields = set(re.findall(r'json:"([a-z_]+)"', struct[:struct.index("}")]))
+        for name in ("gate", "validation", "smoke"):
+            self.assertEqual(set(fixture.get_profile(name)), go_fields)
         artifacts = json.loads((release.BENCH / "artifacts.lock").read_text())["artifacts"]
         selected = fixture.profile_artifacts(artifacts, "smoke")
         self.assertEqual(len(selected), len(artifacts) - 6)
