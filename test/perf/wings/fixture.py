@@ -112,6 +112,10 @@ def setup(f):
         wait_for(directory.is_dir, "Wings server directory")
         servers.append((server_id, directory))
     (f.paper_id, f.paper_dir), (f.velocity_id, f.velocity_dir) = servers
+    # A server directory appears before Wings acknowledges installation, even
+    # with skip_scripts. Pelican rejects power until the client status is null.
+    forms.wait_until_installed("/api/client/servers/" + f.paper_id, "Paper")
+    forms.wait_until_installed("/api/client/servers/" + f.velocity_id, "Velocity")
     f.backend = (host, f.settings["paper_port"])
     f.proxy_host, f.proxy_port = host, f.settings["velocity_port"]
     # Power actions use the client API with the admin's web session, exactly as

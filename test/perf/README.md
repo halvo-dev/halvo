@@ -90,8 +90,11 @@ key on the admin "API Keys" form, and uses the application API for the node,
 allocations, egg import (raw egg document as the body) and servers. Power
 actions use the client API with that admin's web session (session cookie plus
 `X-XSRF-TOKEN`), as Pelican's own frontend does, because Pelican refuses
-application keys on client routes. No PHP is injected into the Panel; keys,
-cookies and passwords stay in memory. Wings creates its `pelican` system user
+application keys on client routes. Before starting Paper and Velocity, the
+fixture polls their client API status until both report `null` (installed), with
+a 120-second limit per server. The server directory can appear while Wings is
+still completing installation, even with `skip_scripts`. No PHP is injected into
+the Panel; keys, cookies and passwords stay in memory. Wings creates its `pelican` system user
 on boot; the cleanup removes it only if it did not exist before. Default eggs, upstream versions,
 image digests, world seed, route and container RAM are recorded for audit.
 

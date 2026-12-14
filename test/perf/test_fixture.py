@@ -13,7 +13,8 @@ import tarfile
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 
 import fixture
 import status_ping
@@ -208,6 +209,53 @@ class FixtureTests(unittest.TestCase):
         listings = iter(({old}, {old}))
         with self.assertRaisesRegex(RuntimeError, "uniquely"):
             forms.application_key("halvo-benchmark")
+
+    def test_pelican_waits_for_installation(self):
+        forms = bootstrap.Forms("http://172.31.254.1:40000")
+        path = "/api/client/servers/00000000-0000-0000-0000-000000000001"
+        with patch.object(forms, "client_call", side_effect=[
+            {"attributes": {"status": "installing"}},
+            {"attributes": {"status": None}},
+        ]) as client_call, patch.object(bootstrap.time, "sleep") as sleep:
+            forms.wait_until_installed(path, "Paper")
+        self.assertEqual(client_call.call_count, 2)
+        self.assertTrue(all(call.args == ("GET", path) for call in client_call.call_args_list))
+        sleep.assert_called_once()
+
+    def test_pelican_installation_timeout_names_last_status(self):
+        forms = bootstrap.Forms("http://172.31.254.1:40000")
+        clock = Mock(side_effect=[0, 0, 0, 1])
+        with patch.object(forms, "client_call", return_value={"attributes": {"status": "installing"}}), \
+                patch.object(bootstrap.time, "monotonic", clock), patch.object(bootstrap.time, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, "Timed out waiting for Pelican Paper installation.*installing"):
+                forms.wait_until_installed("/api/client/servers/server", "Paper", timeout=1)
+
+    def test_pelican_installation_rejects_unexpected_status(self):
+        forms = bootstrap.Forms("http://172.31.254.1:40000")
+        for attributes, reason in (({"status": "install_failed"}, "install_failed"), ({}, "missing status")):
+            with self.subTest(attributes=attributes), patch.object(forms, "client_call", return_value={"attributes": attributes}), \
+                    patch.object(bootstrap.time, "sleep") as sleep:
+                with self.assertRaisesRegex(RuntimeError, reason):
+                    forms.wait_until_installed("/api/client/servers/server", "Velocity")
+                sleep.assert_not_called()
+
+    def test_pelican_bootstrap_errors_only_include_safe_fields(self):
+        forms = bootstrap.Forms("http://172.31.254.1:40000")
+        detail = "This server has not yet completed its installation process, please try again later."
+        code = "ServerStateConflictException"
+        proof_key = "papp_" + "Z" * 43
+        url = forms.url("/api/client/servers/server/power")
+        for response_detail in (detail, "Unexpected credential " + proof_key):
+            with self.subTest(detail_is_safe=response_detail == detail):
+                body = {"errors": [{"code": code, "detail": response_detail, "meta": {"token": proof_key}}]}
+                response = HTTPError(url, 409, "Conflict", {"Set-Cookie": proof_key}, io.BytesIO(json.dumps(body).encode()))
+                with patch.object(forms.opener, "open", side_effect=response):
+                    with self.assertRaises(RuntimeError) as error:
+                        forms.read(url)
+                expected = f"Pelican bootstrap HTTP 409 {code}"
+                if response_detail == detail:
+                    expected += f": {detail}"
+                self.assertEqual(str(error.exception), expected)
 
     def test_bearer_api_client_keeps_no_session(self):
         bearer = fixture.API("http://172.31.254.1:40000", "papp_" + "a" * 43)
