@@ -78,6 +78,9 @@ A single `--variant` is useful for diagnosis and produces no evaluable gate.
 The driver prints the raw batch directory. Each run first captures the pristine
 generated Paper/Velocity configs, stops the bootstrap servers, deletes only that
 fixture's bootstrap world, then starts the fixed seed with the benchmark patches.
+Before the first Wings start, the fixture seeds Velocity's stock
+`default-velocity.toml` from the SHA-256-verified Velocity JAR so the stock egg can
+apply its bind setting to a complete configuration.
 Pelican installs a disposable Panel + MariaDB and Wings; Halvo installs a
 disposable PostgreSQL + panel and enrolls a separate daemon state directory.
 The Halvo panel uses a temporary loopback TLS certificate, explicitly trusted

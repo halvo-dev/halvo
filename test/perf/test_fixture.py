@@ -15,6 +15,7 @@ import threading
 import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
+import zipfile
 
 import fixture
 import status_ping
@@ -174,6 +175,41 @@ class FixtureTests(unittest.TestCase):
                 info.size = len(source)
                 archive.addfile(info, io.BytesIO(source))
             self.assertEqual(check.inventory(path)[hashlib.sha256(source).hexdigest()], "vendor/original.java")
+
+    def test_wings_seeds_verified_velocity_default_before_first_start(self):
+        config = b'bind = "0.0.0.0:25577"\n'
+        jar = io.BytesIO()
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("default-velocity.toml", config)
+        jar_bytes = jar.getvalue()
+        with tempfile.TemporaryDirectory() as tmp, FakeHost(tmp) as host:
+            (host.root / "artifacts.lock").write_text(json.dumps({
+                "artifacts": [{"id": "velocity", "sha256": hashlib.sha256(jar_bytes).hexdigest()}],
+            }))
+            downloads = host.root / "downloads"
+            downloads.mkdir()
+            (downloads / "paper").write_bytes(b"paper")
+            (downloads / "velocity").write_bytes(jar_bytes)
+            item = host.fixture()
+            item.paper_dir = host.work / "paper"
+            item.velocity_dir = host.work / "velocity"
+            item.own_file = Mock()
+
+            def first_launch():
+                item.own_file.assert_any_call(item.velocity_dir, "velocity.toml", config)
+                raise StageFailure
+
+            with patch.object(item, "launch_games", side_effect=first_launch):
+                with self.assertRaises(StageFailure):
+                    item.start_games()
+
+            (downloads / "velocity").write_bytes(jar_bytes + b"tampered")
+            item.own_file.reset_mock()
+            with patch.object(item, "launch_games") as launch_games:
+                with self.assertRaisesRegex(RuntimeError, "Unverified artifact: velocity"):
+                    item.start_games()
+            launch_games.assert_not_called()
+            self.assertNotIn("velocity.toml", [call.args[1] for call in item.own_file.call_args_list])
 
     def test_pelican_bootstrap_parses_forms_as_data(self):
         key = "papp_" + "A1" * 21 + "b"

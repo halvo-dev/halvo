@@ -10,6 +10,7 @@ import fcntl
 import hashlib
 import http.cookiejar
 import importlib.util
+import io
 import ipaddress
 import json
 import os
@@ -24,6 +25,7 @@ import time
 import traceback
 import urllib.error
 import urllib.request
+import zipfile
 
 LABEL = "io.halvo.benchmark"
 HEX = re.compile(r"[a-f0-9]{64}")
@@ -586,7 +588,19 @@ class Fixture:
         # Generate and capture pristine upstream configuration before applying
         # benchmark patches. Discard the bootstrap world before pre-generation.
         for role, directory in (("paper", self.paper_dir), ("velocity", self.velocity_dir)):
-            self.own_file(directory, "server.jar", (self.root / "downloads" / role).read_bytes())
+            artifact = (self.root / "downloads" / role).read_bytes()
+            if role == "velocity" and self.args.variant == "wings-default":
+                # Wings can leave a partial TOML before Velocity has generated
+                # its defaults. Seed the stock resource before Wings patches it.
+                if hashlib.sha256(artifact).hexdigest() != self.pins["velocity"]["sha256"]:
+                    raise RuntimeError("Unverified artifact: velocity")
+                limit = 64 * 1024
+                with zipfile.ZipFile(io.BytesIO(artifact)) as jar, jar.open("default-velocity.toml") as stream:
+                    config = stream.read(limit + 1)
+                if not config or len(config) > limit:
+                    raise RuntimeError("Invalid size for stock Velocity configuration")
+                self.own_file(directory, "velocity.toml", config)
+            self.own_file(directory, "server.jar", artifact)
             self.own_file(directory, "logs/.halvo-benchmark", "")
         self.own_file(self.paper_dir, "eula.txt", "eula=true\n")
         self.own_file(self.paper_dir, "server.properties", "server-port=25565\n")
