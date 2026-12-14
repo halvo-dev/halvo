@@ -51,10 +51,13 @@ class DockerObjectMissing(RuntimeError):
 
 
 def get_profile(name):
-    values = {"gate": (2000, 40, 120, 1200, 3), "validation": (250, 5, 120, 180, 3), "smoke": (32, 2, 10, 60, 1)}
+    # The last field bounds Chunky pre-generation. A gate world (radius 2000,
+    # about 63,000 chunks) took longer than 3,600 s on a four-vCPU KVM host
+    # (40,799 chunks at the limit), so the gate allows four hours.
+    values = {"gate": (2000, 40, 120, 1200, 3, 14400), "validation": (250, 5, 120, 180, 3, 3600), "smoke": (32, 2, 10, 60, 1, 3600)}
     if name not in values:
         raise RuntimeError("Unknown benchmark profile")
-    return dict(zip(("name", "radius", "bots", "warmup_seconds", "measure_seconds", "repetitions"), (name, *values[name])))
+    return dict(zip(("name", "radius", "bots", "warmup_seconds", "measure_seconds", "repetitions", "pregen_timeout_seconds"), (name, *values[name])))
 
 
 def profile_artifacts(artifacts, name):
@@ -705,7 +708,7 @@ class Fixture:
             self.stdin_command(self.paper, command)
         start = time.monotonic()
         self.stdin_command(self.paper, "chunky start")
-        match = wait_for(lambda: re.search(r"(?:Task finished|Task completed).*?([0-9,]+)\s+chunks", self.logs(self.paper), re.IGNORECASE), "Chunky pre-generation", timeout=3600)
+        match = wait_for(lambda: re.search(r"(?:Task finished|Task completed).*?([0-9,]+)\s+chunks", self.logs(self.paper), re.IGNORECASE), "Chunky pre-generation", timeout=profile["pregen_timeout_seconds"])
         duration, chunks = time.monotonic() - start, int(match.group(1).replace(",", ""))
         self.stdin_command(self.paper, "halvobench idle")
         jdk = self.command(["docker", "exec", "--", self.paper, "java", "--version"]).decode()
