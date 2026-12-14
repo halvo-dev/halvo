@@ -16,6 +16,7 @@ type goJob struct {
 	If              string
 	Needs           []string
 	ContinueOnError string `yaml:"continue-on-error"`
+	Env             map[string]string
 	Steps           []struct {
 		If              string
 		Run             string
@@ -50,13 +51,77 @@ func readGoJobs(t *testing.T) map[string]goJob {
 	return jobs
 }
 
+type testTaskfile struct {
+	Env   map[string]string
+	Tasks map[string]struct {
+		Cmds []yaml.Node
+	}
+}
+
+func readTestTaskfile(t *testing.T) testTaskfile {
+	t.Helper()
+	data, err := os.ReadFile("../../Taskfile.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var taskfile testTaskfile
+	if err := yaml.Unmarshal(data, &taskfile); err != nil {
+		t.Fatal(err)
+	}
+	return taskfile
+}
+
+func TestGoShardRyukTimeouts(t *testing.T) {
+	taskfile := readTestTaskfile(t)
+	jobs := readGoJobs(t)
+	for _, key := range []string{"RYUK_CONNECTION_TIMEOUT", "RYUK_RECONNECTION_TIMEOUT"} {
+		value, prefix := strings.CutPrefix(taskfile.Env[key], "{{."+key+" | default \"")
+		want, suffix := strings.CutSuffix(value, "\"}}")
+		if !prefix || !suffix || want == "" {
+			t.Fatalf("Taskfile.yml has no default for %s", key)
+		}
+		for name, job := range jobs {
+			if !strings.HasPrefix(name, "go-tests-") {
+				continue
+			}
+			if got := job.Env[key]; got != want {
+				t.Errorf("%s: %s = %q, want Taskfile.yml default %q", name, key, got, want)
+			}
+			for _, step := range job.Steps {
+				if got, ok := step.Env[key]; ok && got != want {
+					t.Errorf("%s: step %q overrides %s to %q, want %q", name, step.Run, key, got, want)
+				}
+			}
+		}
+	}
+}
+
 // Task: TASK-0495 AC-01
 func TestGoShardPartition(t *testing.T) {
-	const goPrefix = "go run ./tools/ci/testselect go -- "
+	const selector = "go run ./tools/ci/testselect go"
 	const quarantinePrefix = "go run ./tools/ci/testselect quarantine"
 	const release = "go run ./tools/accheck run -name go-release -format gotest -C tools/release -- go test -race -shuffle=on -timeout 90m ./..."
+	taskRuns := map[string]int{}
+	for _, node := range readTestTaskfile(t).Tasks["test"].Cmds {
+		if node.Kind != yaml.ScalarNode || node.Tag != "!!str" {
+			t.Fatalf("task test command on line %d needs an explicit CI mapping", node.Line)
+		}
+		command := strings.TrimSpace(node.Value)
+		if _, ok := taskRuns[command]; ok {
+			t.Fatalf("task test repeats command %q", command)
+		}
+		taskRuns[command] = 0
+	}
+	for _, command := range []string{selector, release} {
+		if _, ok := taskRuns[command]; !ok {
+			t.Fatalf("task test is missing %q", command)
+		}
+	}
+	// The package selector is covered by the complete, disjoint union below.
+	// Every other task test command must run in exactly one shard.
+	delete(taskRuns, selector)
 	owners := map[string]string{}
-	var shards, releaseRuns, nodeReports int
+	var shards, nodeReports int
 	for name, job := range readGoJobs(t) {
 		if !strings.HasPrefix(name, "go-tests-") {
 			continue
@@ -64,17 +129,18 @@ func TestGoShardPartition(t *testing.T) {
 		shards++
 		var patterns, reportPatterns string
 		for _, step := range job.Steps {
-			if args, ok := strings.CutPrefix(step.Run, goPrefix); ok {
+			command := strings.TrimSpace(step.Run)
+			if args, ok := strings.CutPrefix(command, selector+" -- "); ok {
 				if patterns != "" || step.If != "" || step.ContinueOnError != "" {
 					t.Fatalf("%s must run one blocking selector step", name)
 				}
 				patterns = args
 			}
-			if step.Run == release {
+			if _, ok := taskRuns[command]; ok {
 				if step.If != "" || step.ContinueOnError != "" || step.Env["GOFLAGS"] != "-p=2" {
-					t.Fatalf("%s must run blocking release tests with -p=2", name)
+					t.Fatalf("%s must run %q as a blocking step with -p=2", name, command)
 				}
-				releaseRuns++
+				taskRuns[command]++
 			}
 			if args, ok := strings.CutPrefix(step.Run, quarantinePrefix); ok {
 				if rest, node := strings.CutPrefix(args, " -node"); node {
@@ -97,8 +163,13 @@ func TestGoShardPartition(t *testing.T) {
 			owners[pkg] = name
 		}
 	}
-	if shards != 3 || releaseRuns != 1 || nodeReports != 1 {
-		t.Errorf("want three shards, one release suite and one Node quarantine report, got %d, %d, %d", shards, releaseRuns, nodeReports)
+	if shards != 3 || nodeReports != 1 {
+		t.Errorf("want three shards and one Node quarantine report, got %d and %d", shards, nodeReports)
+	}
+	for command, runs := range taskRuns {
+		if runs != 1 {
+			t.Errorf("task test command %q runs %d times in CI shards, want 1", command, runs)
+		}
 	}
 	want := listShardPackages(t, "./...")
 	for _, pkg := range want {

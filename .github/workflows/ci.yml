@@ -157,6 +157,10 @@ jobs:
     name: go tests (shard 1/3)
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    # Match the Taskfile defaults for testcontainers (TASK-0188).
+    env:
+      RYUK_CONNECTION_TIMEOUT: 5m
+      RYUK_RECONNECTION_TIMEOUT: 30s
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -204,6 +208,10 @@ jobs:
     name: go tests (shard 2/3)
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    # Match the Taskfile defaults for testcontainers (TASK-0188).
+    env:
+      RYUK_CONNECTION_TIMEOUT: 5m
+      RYUK_RECONNECTION_TIMEOUT: 30s
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -251,6 +259,10 @@ jobs:
     name: go tests (shard 3/3)
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    # Match the Taskfile defaults for testcontainers (TASK-0188).
+    env:
+      RYUK_CONNECTION_TIMEOUT: 5m
+      RYUK_RECONNECTION_TIMEOUT: 30s
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -646,9 +658,11 @@ jobs:
   # pinned restic/rest-server/rclone and verifies their lock hashes (SPEC-0006
   # D14): every halvod verifies its --restic-path at startup. Dev mode (plain
   # HTTP on loopback) only here and in the harness.
+  # The E2E jobs build their own binaries and run in parallel with Go and web
+  # checks. They wait for the CI plan to select the suites and matrix legs.
   e2e:
     name: end-to-end
-    needs: [go, web, changes]
+    needs: [changes]
     # TASK-0247: in the halvo-root VM (loop devices, AppArmor). TASK-0264: the
     # suite deletes the servers each project no longer needs
     # (test/e2e/harness/cleanup.ts), so it fits the VM's 6 GiB at the node's
@@ -711,7 +725,7 @@ jobs:
   # pinned-binary fetch.
   e2e-backups:
     name: end-to-end (backups)
-    needs: [go, web, changes]
+    needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
@@ -772,7 +786,7 @@ jobs:
   e2e-sched-db:
     name: end-to-end (schedules and databases)
     # TASK-0247: the MariaDB fixture requests linux/amd64 (Rosetta in halvo-root).
-    needs: [go, web, changes]
+    needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
@@ -829,7 +843,7 @@ jobs:
   # shipped `halvo serve`. Local images and loopback only.
   e2e-activity:
     name: end-to-end (activity, mail and webhooks)
-    needs: [go, web, changes]
+    needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
@@ -887,7 +901,7 @@ jobs:
   # `halvo serve`. Steps of unmerged M5 tasks are reported as pending.
   e2e-auth:
     name: end-to-end (authentication and account)
-    needs: [go, web, changes]
+    needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
@@ -941,7 +955,7 @@ jobs:
   # /health probe and the panel log download on the shipped panel.
   e2e-admin:
     name: end-to-end (administration)
-    needs: [go, web, changes]
+    needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
@@ -997,7 +1011,7 @@ jobs:
   # mount. The earlier suites above stay on their own compositions.
   e2e-transfers:
     name: end-to-end (transfers)
-    needs: [go, web, changes]
+    needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
@@ -1054,7 +1068,7 @@ jobs:
   # with util-linux.
   e2e-network:
     name: end-to-end (macvlan network)
-    needs: [go, web, changes]
+    needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
@@ -1111,7 +1125,7 @@ jobs:
   # the panel on localhost and the node on 127.0.0.1.
   e2e-parity:
     name: end-to-end (parity remainder)
-    needs: [go, web, changes]
+    needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
@@ -1168,7 +1182,7 @@ jobs:
   # flows run on both tiers too.
   e2e-tiers:
     name: end-to-end (${{ matrix.data_fs }}, userns-remap ${{ matrix.userns }})
-    needs: [go, web, changes]
+    needs: [changes]
     # TASK-0247: in the halvo-root VM (loop devices, AppArmor). TASK-0264: the
     # suite deletes the servers each project no longer needs
     # (test/e2e/harness/cleanup.ts), so it fits the VM's 6 GiB at the node's

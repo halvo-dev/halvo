@@ -19,7 +19,7 @@ function job(name: string): string {
 }
 
 // AC: SPEC-0001 AC-50
-it("pull requests run the deterministic E2E suite after generation, lint, Go and web checks", () => {
+it("pull requests run the deterministic E2E suites in parallel with Go and web checks", () => {
   assert.match(ci, /^ {2}pull_request:/m);
   assert.match(job("go-lint"), /- run: task gen:check\n\s+- run: task lint\n/);
   const gate = job("go");
@@ -29,8 +29,9 @@ it("pull requests run the deterministic E2E suite after generation, lint, Go and
     assert.match(job(`go-tests-${shard}`), /- run: go run \.\/tools\/ci\/testselect go -- \S+/);
   }
   assert.match(job("web"), /- run: task web:check/);
-  // TASK-0349 adds the planner (changes) as a further need.
-  assert.match(job("e2e"), /needs: \[go, web(, changes)?\]/);
+  for (const [, name] of ci.matchAll(/^  (e2e(?:-[\w-]+)?):$/gm)) {
+    assert.match(job(name), /^ {4}needs: \[changes\]$/m, name);
+  }
   assert.match(job("e2e"), /- run: task e2e\n/);
   assertE2ERunners("e2e");
 });
