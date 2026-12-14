@@ -148,7 +148,9 @@ class ReleaseTests(unittest.TestCase):
                 server.server_close()
 
     def test_smoke_profile_matches_driver_and_skips_pelican(self):
-        self.assertEqual(fixture.get_profile("smoke"), {"name": "smoke", "radius": 32, "bots": 2, "warmup_seconds": 10, "measure_seconds": 60, "repetitions": 1})
+        self.assertEqual(fixture.get_profile("smoke"), {"name": "smoke", "radius": 32, "bots": 2, "warmup_seconds": 10, "measure_seconds": 60, "repetitions": 1, "pregen_timeout_seconds": 3600})
+        self.assertEqual(fixture.get_profile("gate")["pregen_timeout_seconds"], 14400)
+        self.assertEqual(fixture.get_profile("validation")["pregen_timeout_seconds"], 3600)
         artifacts = json.loads((release.BENCH / "artifacts.lock").read_text())["artifacts"]
         selected = fixture.profile_artifacts(artifacts, "smoke")
         self.assertEqual(len(selected), len(artifacts) - 6)
