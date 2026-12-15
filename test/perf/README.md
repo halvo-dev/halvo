@@ -28,7 +28,10 @@ parallel second run is refused without touching the host. A host that runs other
 Docker services needs isolation before the full validation.
 
 The run changes Docker's `userland-proxy` and `userns-remap`, restarts Docker,
-creates an XFS loop filesystem with `prjquota` for the Halvo data directories,
+creates an XFS loop filesystem with `prjquota` for the Halvo data directories
+on a direct-I/O loop device (`losetup --direct-io=on`, checked as `DIO=1`;
+setup refuses a buffered loop because it charges a second page-cache copy of
+world writes to Paper's memory cgroup),
 and restores the original Docker configuration in `finally`. Nothing disables
 seccomp, AppArmor, capabilities, no-new-privileges, limits, or quota enforcement.
 Allow disk space for downloaded images and the sparse XFS filesystem
@@ -239,7 +242,8 @@ and documented in [Paper's profiling guide](https://docs.papermc.io/paper/profil
 ## Recovery and retained state
 
 On a normal error or SIGINT/SIGTERM, cleanup stops its services, removes its
-objects, unmounts its nested bind mounts and XFS test filesystem, and restores
+objects, unmounts its nested bind mounts and XFS test filesystem, detaches its
+loop device, and restores
 Docker. A hard kill or power loss can interrupt cleanup: the private workspace
 retains `docker-original.json`, the ownership marker and service logs. Inspect
 the retained workspace and `cleanup-errors.json` before recovery; never remove

@@ -178,7 +178,7 @@ class Fixture:
         self.settings = json.loads((self.root / "eggs/benchmark.json").read_text())
         self.route_bytes = (self.root / "bots/route.json").read_bytes()
         self.route = json.loads(self.route_bytes)
-        self.children, self.containers, self.networks, self.mounts = [], [], [], []
+        self.children, self.containers, self.networks, self.mounts, self.loops = [], [], [], [], []
         self.defaults = {}
         self.docker_original = None
         self.docker_changed = False
@@ -348,7 +348,17 @@ class Fixture:
         with image.open("xb") as stream:
             stream.truncate((self.config["disk_mib"] * 2 + 4096) * 1024 * 1024)
         self.command(["mkfs.xfs", "-f", "--", str(image)])
-        self.command(["mount", "-o", "loop,prjquota", "--", str(image), str(mount)])
+        # Direct I/O keeps the backing image out of the page cache. A buffered
+        # loop charges a second copy of every world write to Paper's memory
+        # cgroup, which production project quotas (ADR-0034) never do.
+        device = self.command(["losetup", "--find", "--show", "--direct-io=on", "--", str(image)]).decode().strip()
+        if not re.fullmatch(r"/dev/loop[0-9]{1,4}", device):
+            raise RuntimeError("Fixture loop device was not created uniquely")
+        self.loops.append(device)
+        dio = self.command(["losetup", "--list", "--noheadings", "--output", "DIO", "--", device]).decode().strip()
+        if dio != "1":
+            raise RuntimeError("Benchmark requires a direct-I/O loop device for the XFS test filesystem")
+        self.command(["mount", "-o", "prjquota", "--", device, str(mount)])
         self.mounts.append(mount)
         # mkfs creates a 0755 filesystem root; quota.Detect requires root:0700.
         mount.chmod(0o700)
@@ -848,6 +858,11 @@ class Fixture:
                 for target in sorted(nested, key=lambda p: len(p.parts), reverse=True):
                     self.command(["umount", "--", str(target)])
                 self.command(["umount", "--", str(mount)])
+            except RuntimeError as error:
+                failures.append(str(error))
+        for device in reversed(self.loops):
+            try:
+                self.command(["losetup", "--detach", "--", device])
             except RuntimeError as error:
                 failures.append(str(error))
         if self.docker_changed:
