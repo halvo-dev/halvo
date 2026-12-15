@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 from urllib.error import HTTPError
 import zipfile
@@ -280,17 +281,20 @@ class FixtureTests(unittest.TestCase):
             item.paper_dir, item.velocity_dir, item.output = (Path(tmp) / name for name in ("paper", "velocity", "output"))
             for directory in (item.paper_dir, item.velocity_dir, item.output):
                 directory.mkdir()
+            item.args = SimpleNamespace(profile="gate")
             paper = item.paper_dir / "server.properties"
             velocity = item.velocity_dir / "velocity.toml"
             evidence = item.output / "effective-network-config.json"
-            for paper_mode, velocity_mode, expected_error in (
-                ("true", "none", "Paper online-mode"),
-                ("false", "modern", "Velocity forwarding mode"),
-                ("false", "NONE", None),
-                ("false", "none", None),
+            for paper_mode, max_players, velocity_mode, expected_error in (
+                ("true", "50", "none", "Paper online-mode"),
+                ("false", "50", "modern", "Velocity forwarding mode"),
+                ("false", "20", "none", "Paper max-players"),
+                ("false", None, "none", "Paper max-players"),
+                ("false", "50", "NONE", None),
+                ("false", "50", "none", None),
             ):
-                with self.subTest(paper_mode=paper_mode, velocity_mode=velocity_mode):
-                    paper.write_text(f"online-mode={paper_mode}\n")
+                with self.subTest(paper_mode=paper_mode, max_players=max_players, velocity_mode=velocity_mode):
+                    paper.write_text(f"online-mode={paper_mode}\n" + (f"max-players={max_players}\n" if max_players else ""))
                     velocity.write_text(f'player-info-forwarding-mode = "{velocity_mode}"\n')
                     if expected_error:
                         with self.assertRaisesRegex(RuntimeError, expected_error):
@@ -299,7 +303,7 @@ class FixtureTests(unittest.TestCase):
                     else:
                         item.verify_network_modes()
                         self.assertEqual(json.loads(evidence.read_text()), {
-                            "paper_online_mode": False, "velocity_forwarding_mode": "none",
+                            "paper_online_mode": False, "paper_max_players": 50, "velocity_forwarding_mode": "none",
                         })
 
     def test_pelican_bootstrap_parses_forms_as_data(self):

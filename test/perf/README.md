@@ -91,6 +91,8 @@ For the bot phase, the Halvo variants set Paper's `ONLINE_MODE=false` and
 Velocity's `FORWARDING_MODE=none` through the client startup API so the next start
 preserves the same modes used by Wings. Every variant checks the effective
 settings after restart and records them in `effective-network-config.json`.
+`eggs/benchmark.json` raises Paper's `max-players` from its stock 20 to 50, and
+the check refuses a run whose effective limit is below the profile's bot count.
 The Halvo panel uses a temporary loopback TLS certificate, explicitly trusted
 by the API client and daemon via `SSL_CERT_FILE`; Secure session cookies and
 normal certificate/hostname verification remain enabled.
