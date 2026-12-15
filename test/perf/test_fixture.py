@@ -73,7 +73,7 @@ class FixtureTests(unittest.TestCase):
             with patch.object(fixture.Path, "read_text", return_value=""):
                 item.cleanup()
             self.assertIn(["umount", "--", str(mount)], calls)
-            self.assertEqual(calls[-1], ["losetup", "--detach", "--", "/dev/loop7"])
+            self.assertEqual(calls[-1], ["losetup", "--detach", "/dev/loop7"])
             self.assertLess(calls.index(["umount", "--", str(mount)]), calls.index(calls[-1]))
 
     def test_wings_memory_discontinuities(self):

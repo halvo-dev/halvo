@@ -862,7 +862,7 @@ class Fixture:
                 failures.append(str(error))
         for device in reversed(self.loops):
             try:
-                self.command(["losetup", "--detach", "--", device])
+                self.command(["losetup", "--detach", device])
             except RuntimeError as error:
                 failures.append(str(error))
         if self.docker_changed:
