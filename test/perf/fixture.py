@@ -683,6 +683,11 @@ class Fixture:
         online = re.findall(r"(?m)^[ \t]*online-mode[ \t]*=[ \t]*([^\r\n]*?)[ \t]*\r?$", effective[0])
         if online != ["false"]:
             raise RuntimeError("Benchmark requires effective Paper online-mode=false")
+        # Paper's stock limit is 20; the gate profile joins 40 bots.
+        players = re.findall(r"(?m)^[ \t]*max-players[ \t]*=[ \t]*([0-9]{1,6})[ \t]*\r?$", effective[0])
+        bots = get_profile(self.args.profile)["bots"]
+        if len(players) != 1 or int(players[0]) < bots:
+            raise RuntimeError("Benchmark requires effective Paper max-players of at least the profile's bots")
         try:
             forwarding = tomllib.loads(effective[1]).get("player-info-forwarding-mode")
         except tomllib.TOMLDecodeError:
@@ -690,7 +695,7 @@ class Fixture:
         if not isinstance(forwarding, str) or forwarding.lower() != "none":
             raise RuntimeError("Benchmark requires effective Velocity forwarding mode none")
         write_json(self.output / "effective-network-config.json", {
-            "paper_online_mode": False, "velocity_forwarding_mode": forwarding.lower(),
+            "paper_online_mode": False, "paper_max_players": int(players[0]), "velocity_forwarding_mode": forwarding.lower(),
         })
 
     def launch_games(self):

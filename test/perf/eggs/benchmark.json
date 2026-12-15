@@ -3,6 +3,7 @@
   "seed": 731993,
   "server_properties": {
     "online-mode": "false",
+    "max-players": "50",
     "view-distance": "10",
     "simulation-distance": "10",
     "spawn-protection": "0",
