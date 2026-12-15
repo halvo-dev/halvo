@@ -246,6 +246,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/client/servers/{server_id}/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the latest server resources
+         * @description TASK-0508 F2-API-03 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Return the latest observed sample with its timestamp, even if the node is offline. No sample returns 404. Until implemented, returns 501.
+         */
+        get: operations["getServerResources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/client/servers/{server_id}/resources/history": {
         parameters: {
             query?: never;
@@ -443,6 +463,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/client/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the permission catalog
+         * @description TASK-0508 F2-API-07 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Returns the generated permission catalog with descriptions, grant targets and scope. No individual grants are included. Until implemented, returns 501.
+         */
+        get: operations["listPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/client/servers": {
         parameters: {
             query?: never;
@@ -451,8 +491,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the servers the caller owns
-         * @description Each item requires server.details.read on that server.
+         * List accessible servers
+         * @description TASK-0508 F2-UI-05 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Each item requires server.details.read on that server. A filter cannot grant additional access.
          */
         get: operations["listServers"];
         put?: never;
@@ -494,6 +534,46 @@ export interface paths {
          * @description restart needs server.power.restart and queues RestartServer; kill needs server.power.stop and queues KillServer (SPEC-0005 D31). Start/restart return 409 restore_incomplete after a restore failed from publishing onward; other fenced actions return server_restoring.
          */
         post: operations["powerServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/servers/{server_id}/command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a console command
+         * @description TASK-0508 F2-API-01 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Queue one line for the running server via SendConsoleCommand and return 204 after a confirmed write. An Idempotency-Key scopes retries to the same caller and server. A write with an uncertain outcome returns console_write_uncertain and is never replayed automatically. Until implemented, returns 501. Command text stays out of activity and logs.
+         */
+        post: operations["sendServerCommand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/servers/{server_id}/console-log-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a token to read the server console log
+         * @description TASK-0508 F2-API-02. Issues a short-lived console.read data-path token with no permissions, bound to this server and node. Send it as Authorization Bearer to log_url. Like the WebSocket token issuer, return 404 for a server the caller cannot see or read. Until implemented, returns 501.
+         */
+        post: operations["createConsoleLogToken"];
         delete?: never;
         options?: never;
         head?: never;
@@ -871,7 +951,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read a server subuser membership
+         * @description TASK-0508 F2-API-07 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Returns the membership scoped to this server, with the same fields as the list. Until implemented, returns 501.
+         */
+        get: operations["getSubuser"];
         put?: never;
         post?: never;
         /**
@@ -910,6 +994,26 @@ export interface paths {
          * @description Only write variables (403 /variables/<NAME> otherwise), validated by the egg rules and the render check of D51, atomically; image_label additionally needs server.startup.image, checked before any field is read (S-01). Clients never change the startup command. Applies at the next start. Rate limit 10 per minute per server. Body limit 64 KiB.
          */
         patch: operations["updateServerStartup"];
+        trace?: never;
+    };
+    "/api/client/servers/{server_id}/settings/description": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update the server description
+         * @description TASK-0508 F2-AA-03 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Only changes the description and requires its own permission. The existing settings operation retains its legacy permissions for existing clients. Until implemented, returns 501.
+         */
+        patch: operations["updateServerDescription"];
         trace?: never;
     };
     "/api/client/servers/{server_id}/settings": {
@@ -1655,7 +1759,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read a server database
+         * @description TASK-0508 F2-API-08 (https://github.com/pterodactyl/panel/blob/1.0-develop/routes/api-client.php). Returns the database on this server with the list item shape and without credentials. Until implemented, returns 501.
+         */
+        get: operations["getDatabase"];
         put?: never;
         post?: never;
         /**
@@ -1933,7 +2041,7 @@ export interface paths {
         };
         /**
          * List account activity
-         * @description TASK-0068 implements this SPEC-0008 operation.
+         * @description TASK-0068 implements this SPEC-0008 operation. TASK-0508 F2-API-09 adds exact event and IP filters corresponding to Pterodactyl's account activity query. Filters combine with AND and are limited to activity visible to the authenticated user.
          */
         get: operations["listAccountActivity"];
         put?: never;
@@ -2152,6 +2260,26 @@ export interface paths {
         patch: operations["updateNotificationSettings"];
         trace?: never;
     };
+    "/api/application/webhooks/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List subscribable webhook events
+         * @description TASK-0508 F2-API-07 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Lists events the caller can subscribe to in this scope. The synthetic test event is excluded. Until implemented, returns 501.
+         */
+        get: operations["listAdminWebhookEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/application/webhooks": {
         parameters: {
             query?: never;
@@ -2276,6 +2404,26 @@ export interface paths {
          * @description TASK-0071 implements this SPEC-0008 operation. Server subscriptions contain visible server events only; halvo:webhook.test is never subscribable. Protected headers are refused case-insensitively: Host, Content-Length, Content-Type, Transfer-Encoding, Connection, Upgrade, TE, Trailer, Cookie, Proxy-*, X-Halvo-*; Authorization is admin-global only. Test sends have no retries, five per webhook per minute. Every attempt uses the current secret_version (kid).
          */
         get: operations["listAdminWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/servers/{server_id}/webhooks/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List subscribable webhook events
+         * @description TASK-0508 F2-API-07 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Lists events the caller can subscribe to in this scope. The synthetic test event is excluded. Until implemented, returns 501.
+         */
+        get: operations["listServerWebhookEvents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2942,6 +3090,34 @@ export interface paths {
          * @description TASK-0085 implements this SPEC-0009 operation. Timezone (IANA, validated), language, preferences and the per-user security_notices mail toggle (D25, D77) need an authenticated session. A username in the body additionally needs sudo (403 sudo_required, D9) and follows the SPEC-0001 rules; at most 3 username changes per 30 days (429 username_change_limited). Records account:profile.update (changed keys) and account:username.change.
          */
         patch: operations["updateAccount"];
+        trace?: never;
+    };
+    "/api/client/account/console-font": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current account console font
+         * @description TASK-0508 F2-UI-04. Serve only the authenticated account’s own validated font, with its detected font MIME type, no-store and nosniff. No uploaded font returns 404. Until implemented, returns 501.
+         */
+        get: operations["getAccountConsoleFont"];
+        /**
+         * Upload a custom console font
+         * @description TASK-0508 F2-UI-04 (https://github.com/pelican-dev/panel). A single local TTF or WOFF2 up to 1 MiB, identified and validated by bytes before storage, with bounded decoding and a two-second deadline. It replaces the existing font without selecting it. Invalid or oversized files return 422 validation_failed. Until implemented, returns 501.
+         */
+        put: operations["uploadAccountConsoleFont"];
+        post?: never;
+        /**
+         * Delete the custom console font
+         * @description TASK-0508 F2-UI-04. Idempotently remove the uploaded font and unset use_custom_console_font. The selected bundled fallback stays available. Until implemented, returns 501.
+         */
+        delete: operations["deleteAccountConsoleFont"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/client/account/dashboard-seen": {
@@ -4880,8 +5056,55 @@ export interface components {
             data: components["schemas"]["Node"][];
             next_cursor: components["schemas"]["NullableString"];
         };
+        /** @description TASK-0508. Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation. */
+        ServerContainerSettings: {
+            /** @description TASK-0508 F2-ER-03 (Pelican app/Models/Server.php docker_labels). An empty list sets no custom labels. Reject duplicate keys and reserved daemon and platform namespaces, including Halvo, Docker and Compose metadata. */
+            docker_labels?: {
+                key: string;
+                value: string;
+            }[];
+            /** @description TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Overrides the node’s size, which defaults to 100 MiB. */
+            tmpfs_size_mib?: number;
+            /** @description TASK-0508 F2-ER-08. Optional admin-only /tmp execution, inheriting the node setting. The default is noexec. Security widening requiring Jonas’s approval at contract freeze before the SPEC-0002 amendment. nosuid and nodev always apply. */
+            tmpfs_exec?: boolean;
+        };
+        ConsoleLogToken: {
+            token: string;
+            /** Format: uri */
+            log_url: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        /** @description One valid UTF-8 line, at most 1024 bytes with no Unicode control characters, as required by NodeLink SendConsoleCommand. */
+        ServerCommandRequest: {
+            line: string;
+        };
+        ServerDescriptionUpdate: {
+            description: components["schemas"]["ServerDescription"];
+        };
+        PermissionCatalog: {
+            permissions: {
+                key: string;
+                group: string;
+                action: string;
+                /** @enum {string} */
+                scope: "admin" | "server";
+                grantable_to: ("subuser" | "admin_role" | "api_key")[];
+                implies: string[];
+                node_scoped: boolean;
+                description_en: string;
+                description_de: string;
+            }[];
+        };
+        WebhookEventCatalog: {
+            events: components["schemas"]["WebhookEventName"][];
+        };
         /** @description Numeric limits stay positive; explicit unlimited flags default to false. */
         ServerLimits: {
+            /** @description TASK-0508 F2-ER-01 (Pelican app/Models/Server.php, ADR-0037). -1 permits unlimited swap, 0 disables swap, and a positive value is extra swap in MiB above RAM. Absent on create is 0 and absent on update preserves the existing setting. */
+            swap_mib?: number;
+            /** @description TASK-0508 F2-ER-09 (Wings docker.container_pid_limit). Use this per-server limit instead of the node default. Omit on create to inherit and on update to keep the current override. Halvo retains a finite PID cap. */
+            pids?: number;
             /** @description Container RAM (memory.max), ADR-0037; the heap is derived from it. */
             memory_mib: number;
             /** @description 100 = one core; unlimited.cpu removes the ceiling, retaining weight. */
@@ -4897,6 +5120,9 @@ export interface components {
         Egg: "halvo-test-server" | "egg_id";
         /** @description SPEC-0014 D21, D65 (TASK-0136); exactly one of node_id and deploy (422 validation_failed otherwise). */
         ServerCreateRequest: {
+            /** @description TASK-0508 F2-API-11 (Pelican ServerCreationService). Queue one start after successful provisioning, including provisioning with the install script skipped. Authorize this provisioning option with admin.servers.create on the selected node. The option permits only the initial start of the newly created server. An unsuccessful create or install queues no start. An absent value preserves manual start. */
+            start_on_completion?: boolean;
+            container_settings?: components["schemas"]["ServerContainerSettings"];
             deploy?: components["schemas"]["ServerDeploy"];
             /**
              * Format: int64
@@ -5365,6 +5591,7 @@ export interface components {
             log_truncated: boolean;
         };
         AdminServer: {
+            container_settings?: components["schemas"]["ServerContainerSettings"];
             server: components["schemas"]["Server"];
             variables: components["schemas"]["AdminServerVariable"][];
             install: components["schemas"]["InstallStatus"];
@@ -5407,8 +5634,10 @@ export interface components {
             profile: components["schemas"]["JvmProfileID"] | null;
             extra_flags: string[];
         };
-        /** @description At least one of limits, cpu, jvm or io_weight must be non-null (422 otherwise); each non-null part completely replaces that part. Changes to unlimited flags additionally require admin.servers.unlimited before reading those fields (S-01). Body limit 64 KiB. */
+        /** @description At least one of limits, cpu, jvm, io_weight or container_settings must be non-null (422 otherwise); each non-null part completely replaces that part. Changes to unlimited flags additionally require admin.servers.unlimited before reading those fields (S-01). Body limit 64 KiB. */
         ServerResourcesUpdate: {
+            /** @description TASK-0508. Absent preserves overrides. A supplied object replaces the overrides, with omitted members inheriting node defaults. */
+            container_settings?: components["schemas"]["ServerContainerSettings"];
             /** @description SPEC-0014 D23, D49 (TASK-0136): 10–1000; absent or null keeps it. */
             io_weight?: number | null;
             expected_generation: number;
@@ -5421,6 +5650,22 @@ export interface components {
             command_id: components["schemas"]["CommandID"];
         };
         NodeSettings: {
+            /** @description TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. */
+            tmpfs_size_mib?: number;
+            /** @description TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only security widening requiring Jonas’s approval at contract freeze before the SPEC-0002 amendment. nosuid and nodev always apply. */
+            tmpfs_exec?: boolean;
+            /** @description TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap. */
+            pids?: number;
+            /** @description TASK-0508 F2-ER-10 (Wings Docker network configuration). Empty uses Docker’s bridge default. Applies to the Halvo bridge only. */
+            bridge_mtu?: number;
+            /** @description TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root. */
+            chown_on_start?: boolean;
+            /** @description TASK-0508 F2-ER-14 (Pelican Wings throttles.lines and line_reset_interval). Effective default 2000, with burst twice this rate. Throttling stays enabled. */
+            console_lines_per_second?: number;
+            /** @description TASK-0508 F2-ER-14 (Wings system.websocket_log_count). Effective default 500, with the existing 1 MiB cap per server. */
+            console_backlog_lines?: number;
+            /** @description TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Reject loopback, link-local, unspecified and multicast addresses. Empty uses Docker’s default resolver configuration. */
+            dns_servers?: string[];
             /** Format: int64 */
             backup_upload_limit_kib?: number;
             /** Format: int64 */
@@ -5441,6 +5686,22 @@ export interface components {
         };
         /** @description At least one field must be non-null; null preserves its value. Body limit 64 KiB. Lowering capacity below current allocation is allowed and refuses only new admissions (D42). */
         NodeSettingsUpdate: {
+            /** @description TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. Absent or null preserves the configured value. */
+            tmpfs_size_mib?: number | null;
+            /** @description TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only security widening requiring Jonas’s approval at contract freeze before the SPEC-0002 amendment. nosuid and nodev always apply. Absent or null preserves the configured value. */
+            tmpfs_exec?: boolean | null;
+            /** @description TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap. Absent or null preserves the configured value. */
+            pids?: number | null;
+            /** @description TASK-0508 F2-ER-10 (Wings Docker network configuration). Empty uses Docker’s bridge default. Applies to the Halvo bridge only. Absent or null preserves the configured value. */
+            bridge_mtu?: number | null;
+            /** @description TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root. Absent or null preserves the configured value. */
+            chown_on_start?: boolean | null;
+            /** @description TASK-0508 F2-ER-14 (Pelican Wings throttles.lines and line_reset_interval). Effective default 2000, with burst twice this rate. Throttling stays enabled. Absent or null preserves the configured value. */
+            console_lines_per_second?: number | null;
+            /** @description TASK-0508 F2-ER-14 (Wings system.websocket_log_count). Effective default 500, with the existing 1 MiB cap per server. Absent or null preserves the configured value. */
+            console_backlog_lines?: number | null;
+            /** @description TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Reject loopback, link-local, unspecified and multicast addresses. Empty uses Docker’s default resolver configuration. Absent or null preserves the configured value. */
+            dns_servers?: string[] | null;
             /** Format: int64 */
             backup_upload_limit_kib?: number | null;
             /** Format: int64 */
@@ -7605,10 +7866,33 @@ export interface components {
             /** @description SPEC-0001 password rules, checked by the panel. */
             new_password: string;
         };
-        /** @description Typed preferences (D25); the fonts are bundled with the SPA (ADR-0002). */
+        /** @description Typed preferences (D25). The default fonts are bundled with the SPA (ADR-0002). An uploaded font can override the selected bundled family. */
         AccountPreferences: {
+            /** @description TASK-0508 F2-UI-04. Indicates whether the account has uploaded a font. */
+            readonly has_custom_console_font?: boolean;
+            /** @description TASK-0508 F2-UI-04. Use the uploaded font if present. Absent or false uses console_font_family. */
+            use_custom_console_font?: boolean;
+            /**
+             * @description TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
+             * @enum {string}
+             */
+            content_width?: "default" | "narrow" | "wide" | "full";
+            /**
+             * @description TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+             * @enum {string}
+             */
+            dashboard_layout?: "grid" | "table";
+            /**
+             * @description TASK-0508 F2-UI-03 (Pelican app/Filament/Pages/Auth/EditProfile.php). Choose an icon with its label or a compact icon button. Absence preserves existing controls.
+             * @enum {string}
+             */
+            button_style?: "icon" | "icon_button";
+            /** @description TASK-0508 F2-UI-03 (Pelican redirect_to_admin). Default false. Has effect only for an authorized admin without an explicit return destination. */
+            redirect_to_admin?: boolean;
+            /** @description TASK-0508 F2-UI-03 (Pelican server pagination). Absent keeps the existing page size. Uses Halvo’s existing list page ceiling. */
+            servers_per_page?: number;
             /** @enum {string} */
-            navigation: "sidebar" | "top";
+            navigation: "sidebar" | "top" | "mixed";
             /** @enum {string} */
             console_font_family: "system" | "jetbrains_mono" | "fira_code" | "source_code_pro" | "ibm_plex_mono";
             console_font_size: number;
@@ -7624,8 +7908,29 @@ export interface components {
         };
         /** @description Absent fields stay unchanged. */
         AccountPreferencesUpdate: {
+            /** @description TASK-0508 F2-UI-04. Enabling this requires an uploaded font. Omission keeps the current preference. */
+            use_custom_console_font?: boolean;
+            /**
+             * @description TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
+             * @enum {string}
+             */
+            content_width?: "default" | "narrow" | "wide" | "full";
+            /**
+             * @description TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+             * @enum {string}
+             */
+            dashboard_layout?: "grid" | "table";
+            /**
+             * @description TASK-0508 F2-UI-03 (Pelican app/Filament/Pages/Auth/EditProfile.php). Choose an icon with its label or a compact icon button. Absence preserves existing controls.
+             * @enum {string}
+             */
+            button_style?: "icon" | "icon_button";
+            /** @description TASK-0508 F2-UI-03 (Pelican redirect_to_admin). Default false. Has effect only for an authorized admin without an explicit return destination. */
+            redirect_to_admin?: boolean;
+            /** @description TASK-0508 F2-UI-03 (Pelican server pagination). Absent keeps the existing page size. Uses Halvo’s existing list page ceiling. */
+            servers_per_page?: number;
             /** @enum {string} */
-            navigation?: "sidebar" | "top";
+            navigation?: "sidebar" | "top" | "mixed";
             /** @enum {string} */
             console_font_family?: "system" | "jetbrains_mono" | "fira_code" | "source_code_pro" | "ibm_plex_mono";
             console_font_size?: number;
@@ -9465,6 +9770,29 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getServerResources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerResources"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     getServerResourceHistory: {
         parameters: {
             query: {
@@ -9793,12 +10121,37 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listPermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionCatalog"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listServers: {
         parameters: {
             query?: {
                 /** @description Opaque cursor from next_cursor of the previous page. */
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                /** @description Owner selects the caller’s servers, others selects non-owned servers shared with the caller, and all keeps the unfiltered list including any additional admin visibility. */
+                ownership?: "owner" | "others" | "all";
+                /** @description Search visible names. Only for owned rows, also match the server ID and allocation address. */
+                search?: string;
             };
             header?: never;
             path?: never;
@@ -9863,6 +10216,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PowerAccepted"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    sendServerCommand: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Same key and body return the first response; same key, different body fail with idempotency_key_reused. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerCommandRequest"];
+            };
+        };
+        responses: {
+            /** @description The command was written to the running server. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createConsoleLogToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsoleLogToken"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -10473,6 +10877,30 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getSubuser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+                subuser_id: components["parameters"]["SubuserID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subuser"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     deleteSubuser: {
         parameters: {
             query?: never;
@@ -10568,6 +10996,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientStartupUpdateResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateServerDescription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerDescriptionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettingsResult"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -11774,6 +12229,30 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getDatabase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+                database_id: components["schemas"]["DatabaseID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Database"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     deleteDatabase: {
         parameters: {
             query?: never;
@@ -12192,6 +12671,10 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                /** @description TASK-0508 F2-API-09. Exact account activity event name. */
+                event?: components["schemas"]["ActivityName"];
+                /** @description Exact IPv4 or IPv6 address, parsed and compared canonically. Requires admin.activity.ips or returns 403 forbidden before applying the filter. */
+                ip?: string;
             };
             header?: never;
             path?: never;
@@ -12502,6 +12985,27 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listAdminWebhookEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookEventCatalog"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listAdminWebhooks: {
         parameters: {
             query?: {
@@ -12716,6 +13220,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookDeliveryList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listServerWebhookEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookEventCatalog"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -13612,6 +14139,70 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Account"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAccountConsoleFont: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "font/woff2": string;
+                    "font/ttf": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadAccountConsoleFont: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Success. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteAccountConsoleFont: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

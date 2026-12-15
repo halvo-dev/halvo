@@ -107,6 +107,24 @@ func (e AccountExportServerRole) Valid() bool {
 	}
 }
 
+// Defines values for AccountPreferencesButtonStyle.
+const (
+	AccountPreferencesButtonStyleIcon       AccountPreferencesButtonStyle = "icon"
+	AccountPreferencesButtonStyleIconButton AccountPreferencesButtonStyle = "icon_button"
+)
+
+// Valid indicates whether the value is a known member of the AccountPreferencesButtonStyle enum.
+func (e AccountPreferencesButtonStyle) Valid() bool {
+	switch e {
+	case AccountPreferencesButtonStyleIcon:
+		return true
+	case AccountPreferencesButtonStyleIconButton:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AccountPreferencesConsoleFontFamily.
 const (
 	AccountPreferencesConsoleFontFamilyFiraCode      AccountPreferencesConsoleFontFamily = "fira_code"
@@ -134,6 +152,48 @@ func (e AccountPreferencesConsoleFontFamily) Valid() bool {
 	}
 }
 
+// Defines values for AccountPreferencesContentWidth.
+const (
+	AccountPreferencesContentWidthDefault AccountPreferencesContentWidth = "default"
+	AccountPreferencesContentWidthFull    AccountPreferencesContentWidth = "full"
+	AccountPreferencesContentWidthNarrow  AccountPreferencesContentWidth = "narrow"
+	AccountPreferencesContentWidthWide    AccountPreferencesContentWidth = "wide"
+)
+
+// Valid indicates whether the value is a known member of the AccountPreferencesContentWidth enum.
+func (e AccountPreferencesContentWidth) Valid() bool {
+	switch e {
+	case AccountPreferencesContentWidthDefault:
+		return true
+	case AccountPreferencesContentWidthFull:
+		return true
+	case AccountPreferencesContentWidthNarrow:
+		return true
+	case AccountPreferencesContentWidthWide:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccountPreferencesDashboardLayout.
+const (
+	AccountPreferencesDashboardLayoutGrid  AccountPreferencesDashboardLayout = "grid"
+	AccountPreferencesDashboardLayoutTable AccountPreferencesDashboardLayout = "table"
+)
+
+// Valid indicates whether the value is a known member of the AccountPreferencesDashboardLayout enum.
+func (e AccountPreferencesDashboardLayout) Valid() bool {
+	switch e {
+	case AccountPreferencesDashboardLayoutGrid:
+		return true
+	case AccountPreferencesDashboardLayoutTable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AccountPreferencesInstanceUnits.
 const (
 	AccountPreferencesInstanceUnitsBinary  AccountPreferencesInstanceUnits = "binary"
@@ -154,6 +214,7 @@ func (e AccountPreferencesInstanceUnits) Valid() bool {
 
 // Defines values for AccountPreferencesNavigation.
 const (
+	AccountPreferencesNavigationMixed   AccountPreferencesNavigation = "mixed"
 	AccountPreferencesNavigationSidebar AccountPreferencesNavigation = "sidebar"
 	AccountPreferencesNavigationTop     AccountPreferencesNavigation = "top"
 )
@@ -161,6 +222,8 @@ const (
 // Valid indicates whether the value is a known member of the AccountPreferencesNavigation enum.
 func (e AccountPreferencesNavigation) Valid() bool {
 	switch e {
+	case AccountPreferencesNavigationMixed:
+		return true
 	case AccountPreferencesNavigationSidebar:
 		return true
 	case AccountPreferencesNavigationTop:
@@ -182,6 +245,24 @@ func (e AccountPreferencesUnits) Valid() bool {
 	case AccountPreferencesUnitsBinary:
 		return true
 	case AccountPreferencesUnitsDecimal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccountPreferencesUpdateButtonStyle.
+const (
+	AccountPreferencesUpdateButtonStyleIcon       AccountPreferencesUpdateButtonStyle = "icon"
+	AccountPreferencesUpdateButtonStyleIconButton AccountPreferencesUpdateButtonStyle = "icon_button"
+)
+
+// Valid indicates whether the value is a known member of the AccountPreferencesUpdateButtonStyle enum.
+func (e AccountPreferencesUpdateButtonStyle) Valid() bool {
+	switch e {
+	case AccountPreferencesUpdateButtonStyleIcon:
+		return true
+	case AccountPreferencesUpdateButtonStyleIconButton:
 		return true
 	default:
 		return false
@@ -215,8 +296,51 @@ func (e AccountPreferencesUpdateConsoleFontFamily) Valid() bool {
 	}
 }
 
+// Defines values for AccountPreferencesUpdateContentWidth.
+const (
+	AccountPreferencesUpdateContentWidthDefault AccountPreferencesUpdateContentWidth = "default"
+	AccountPreferencesUpdateContentWidthFull    AccountPreferencesUpdateContentWidth = "full"
+	AccountPreferencesUpdateContentWidthNarrow  AccountPreferencesUpdateContentWidth = "narrow"
+	AccountPreferencesUpdateContentWidthWide    AccountPreferencesUpdateContentWidth = "wide"
+)
+
+// Valid indicates whether the value is a known member of the AccountPreferencesUpdateContentWidth enum.
+func (e AccountPreferencesUpdateContentWidth) Valid() bool {
+	switch e {
+	case AccountPreferencesUpdateContentWidthDefault:
+		return true
+	case AccountPreferencesUpdateContentWidthFull:
+		return true
+	case AccountPreferencesUpdateContentWidthNarrow:
+		return true
+	case AccountPreferencesUpdateContentWidthWide:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccountPreferencesUpdateDashboardLayout.
+const (
+	AccountPreferencesUpdateDashboardLayoutGrid  AccountPreferencesUpdateDashboardLayout = "grid"
+	AccountPreferencesUpdateDashboardLayoutTable AccountPreferencesUpdateDashboardLayout = "table"
+)
+
+// Valid indicates whether the value is a known member of the AccountPreferencesUpdateDashboardLayout enum.
+func (e AccountPreferencesUpdateDashboardLayout) Valid() bool {
+	switch e {
+	case AccountPreferencesUpdateDashboardLayoutGrid:
+		return true
+	case AccountPreferencesUpdateDashboardLayoutTable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AccountPreferencesUpdateNavigation.
 const (
+	AccountPreferencesUpdateNavigationMixed   AccountPreferencesUpdateNavigation = "mixed"
 	AccountPreferencesUpdateNavigationSidebar AccountPreferencesUpdateNavigation = "sidebar"
 	AccountPreferencesUpdateNavigationTop     AccountPreferencesUpdateNavigation = "top"
 )
@@ -224,6 +348,8 @@ const (
 // Valid indicates whether the value is a known member of the AccountPreferencesUpdateNavigation enum.
 func (e AccountPreferencesUpdateNavigation) Valid() bool {
 	switch e {
+	case AccountPreferencesUpdateNavigationMixed:
+		return true
 	case AccountPreferencesUpdateNavigationSidebar:
 		return true
 	case AccountPreferencesUpdateNavigationTop:
@@ -2393,6 +2519,45 @@ func (e PendingResourceUpdateState) Valid() bool {
 	case PendingResourceUpdateStatePending:
 		return true
 	case PendingResourceUpdateStateUncertain:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PermissionCatalogPermissionsGrantableTo.
+const (
+	PermissionCatalogPermissionsGrantableToAdminRole PermissionCatalogPermissionsGrantableTo = "admin_role"
+	PermissionCatalogPermissionsGrantableToApiKey    PermissionCatalogPermissionsGrantableTo = "api_key"
+	PermissionCatalogPermissionsGrantableToSubuser   PermissionCatalogPermissionsGrantableTo = "subuser"
+)
+
+// Valid indicates whether the value is a known member of the PermissionCatalogPermissionsGrantableTo enum.
+func (e PermissionCatalogPermissionsGrantableTo) Valid() bool {
+	switch e {
+	case PermissionCatalogPermissionsGrantableToAdminRole:
+		return true
+	case PermissionCatalogPermissionsGrantableToApiKey:
+		return true
+	case PermissionCatalogPermissionsGrantableToSubuser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PermissionCatalogPermissionsScope.
+const (
+	PermissionCatalogPermissionsScopeAdmin  PermissionCatalogPermissionsScope = "admin"
+	PermissionCatalogPermissionsScopeServer PermissionCatalogPermissionsScope = "server"
+)
+
+// Valid indicates whether the value is a known member of the PermissionCatalogPermissionsScope enum.
+func (e PermissionCatalogPermissionsScope) Valid() bool {
+	switch e {
+	case PermissionCatalogPermissionsScopeAdmin:
+		return true
+	case PermissionCatalogPermissionsScopeServer:
 		return true
 	default:
 		return false
@@ -5534,6 +5699,27 @@ func (e GetCaptchaChallengeParamsPurpose) Valid() bool {
 	}
 }
 
+// Defines values for ListServersParamsOwnership.
+const (
+	ListServersParamsOwnershipAll    ListServersParamsOwnership = "all"
+	ListServersParamsOwnershipOthers ListServersParamsOwnership = "others"
+	ListServersParamsOwnershipOwner  ListServersParamsOwnership = "owner"
+)
+
+// Valid indicates whether the value is a known member of the ListServersParamsOwnership enum.
+func (e ListServersParamsOwnership) Valid() bool {
+	switch e {
+	case ListServersParamsOwnershipAll:
+		return true
+	case ListServersParamsOwnershipOthers:
+		return true
+	case ListServersParamsOwnershipOwner:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account defines model for Account.
 type Account struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -5551,7 +5737,7 @@ type Account struct {
 	// LastVisitAt SPEC-0015 D37 (Seit Ihrem letzten Besuch, implementation task W4 of D41): the end of the caller's previous dashboard visit, the reference time of the since-last-visit line; null before the second visit. Moved only by markDashboardSeen. Absent before W4.
 	LastVisitAt *time.Time `json:"last_visit_at,omitempty"`
 
-	// Preferences Typed preferences (D25); the fonts are bundled with the SPA (ADR-0002).
+	// Preferences Typed preferences (D25). The default fonts are bundled with the SPA (ADR-0002). An uploaded font can override the selected bundled family.
 	Preferences AccountPreferences `json:"preferences"`
 	RootAdmin   bool               `json:"root_admin"`
 
@@ -5650,23 +5836,52 @@ type AccountExportSession struct {
 	UserAgent *string `json:"user_agent"`
 }
 
-// AccountPreferences Typed preferences (D25); the fonts are bundled with the SPA (ADR-0002).
+// AccountPreferences Typed preferences (D25). The default fonts are bundled with the SPA (ADR-0002). An uploaded font can override the selected bundled family.
 type AccountPreferences struct {
-	ConsoleFontFamily  AccountPreferencesConsoleFontFamily `json:"console_font_family"`
-	ConsoleFontSize    int                                 `json:"console_font_size"`
-	ConsoleScrollback  int                                 `json:"console_scrollback"`
-	GraphPeriodMinutes int                                 `json:"graph_period_minutes"`
+	// ButtonStyle TASK-0508 F2-UI-03 (Pelican app/Filament/Pages/Auth/EditProfile.php). Choose an icon with its label or a compact icon button. Absence preserves existing controls.
+	ButtonStyle       *AccountPreferencesButtonStyle      `json:"button_style,omitempty"`
+	ConsoleFontFamily AccountPreferencesConsoleFontFamily `json:"console_font_family"`
+	ConsoleFontSize   int                                 `json:"console_font_size"`
+	ConsoleScrollback int                                 `json:"console_scrollback"`
+
+	// ContentWidth TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
+	ContentWidth *AccountPreferencesContentWidth `json:"content_width,omitempty"`
+
+	// DashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+	DashboardLayout    *AccountPreferencesDashboardLayout `json:"dashboard_layout,omitempty"`
+	GraphPeriodMinutes int                                `json:"graph_period_minutes"`
+
+	// HasCustomConsoleFont TASK-0508 F2-UI-04. Indicates whether the account has uploaded a font.
+	HasCustomConsoleFont *bool `json:"has_custom_console_font,omitempty"`
 
 	// InstanceUnits The instance's app.units (SPEC-0010 D18), read-only, so an account without admin.settings.read can follow it: sizes use units, else instance_units, else binary (SPEC-0014 D40). Absent from a panel older than this field.
 	InstanceUnits *AccountPreferencesInstanceUnits `json:"instance_units,omitempty"`
 	Navigation    AccountPreferencesNavigation     `json:"navigation"`
 
+	// RedirectToAdmin TASK-0508 F2-UI-03 (Pelican redirect_to_admin). Default false. Has effect only for an authorized admin without an explicit return destination.
+	RedirectToAdmin *bool `json:"redirect_to_admin,omitempty"`
+
+	// ServersPerPage TASK-0508 F2-UI-03 (Pelican server pagination). Absent keeps the existing page size. Uses Halvo’s existing list page ceiling.
+	ServersPerPage *int `json:"servers_per_page,omitempty"`
+
 	// Units Overrides the instance's app.units; null follows the instance.
 	Units *AccountPreferencesUnits `json:"units"`
+
+	// UseCustomConsoleFont TASK-0508 F2-UI-04. Use the uploaded font if present. Absent or false uses console_font_family.
+	UseCustomConsoleFont *bool `json:"use_custom_console_font,omitempty"`
 }
+
+// AccountPreferencesButtonStyle TASK-0508 F2-UI-03 (Pelican app/Filament/Pages/Auth/EditProfile.php). Choose an icon with its label or a compact icon button. Absence preserves existing controls.
+type AccountPreferencesButtonStyle string
 
 // AccountPreferencesConsoleFontFamily defines model for AccountPreferences.ConsoleFontFamily.
 type AccountPreferencesConsoleFontFamily string
+
+// AccountPreferencesContentWidth TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
+type AccountPreferencesContentWidth string
+
+// AccountPreferencesDashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+type AccountPreferencesDashboardLayout string
 
 // AccountPreferencesInstanceUnits The instance's app.units (SPEC-0010 D18), read-only, so an account without admin.settings.read can follow it: sizes use units, else instance_units, else binary (SPEC-0014 D40). Absent from a panel older than this field.
 type AccountPreferencesInstanceUnits string
@@ -5679,16 +5894,42 @@ type AccountPreferencesUnits string
 
 // AccountPreferencesUpdate Absent fields stay unchanged.
 type AccountPreferencesUpdate struct {
-	ConsoleFontFamily  *AccountPreferencesUpdateConsoleFontFamily `json:"console_font_family,omitempty"`
-	ConsoleFontSize    *int                                       `json:"console_font_size,omitempty"`
-	ConsoleScrollback  *int                                       `json:"console_scrollback,omitempty"`
-	GraphPeriodMinutes *int                                       `json:"graph_period_minutes,omitempty"`
-	Navigation         *AccountPreferencesUpdateNavigation        `json:"navigation,omitempty"`
-	Units              *AccountPreferencesUpdateUnits             `json:"units,omitempty"`
+	// ButtonStyle TASK-0508 F2-UI-03 (Pelican app/Filament/Pages/Auth/EditProfile.php). Choose an icon with its label or a compact icon button. Absence preserves existing controls.
+	ButtonStyle       *AccountPreferencesUpdateButtonStyle       `json:"button_style,omitempty"`
+	ConsoleFontFamily *AccountPreferencesUpdateConsoleFontFamily `json:"console_font_family,omitempty"`
+	ConsoleFontSize   *int                                       `json:"console_font_size,omitempty"`
+	ConsoleScrollback *int                                       `json:"console_scrollback,omitempty"`
+
+	// ContentWidth TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
+	ContentWidth *AccountPreferencesUpdateContentWidth `json:"content_width,omitempty"`
+
+	// DashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+	DashboardLayout    *AccountPreferencesUpdateDashboardLayout `json:"dashboard_layout,omitempty"`
+	GraphPeriodMinutes *int                                     `json:"graph_period_minutes,omitempty"`
+	Navigation         *AccountPreferencesUpdateNavigation      `json:"navigation,omitempty"`
+
+	// RedirectToAdmin TASK-0508 F2-UI-03 (Pelican redirect_to_admin). Default false. Has effect only for an authorized admin without an explicit return destination.
+	RedirectToAdmin *bool `json:"redirect_to_admin,omitempty"`
+
+	// ServersPerPage TASK-0508 F2-UI-03 (Pelican server pagination). Absent keeps the existing page size. Uses Halvo’s existing list page ceiling.
+	ServersPerPage *int                           `json:"servers_per_page,omitempty"`
+	Units          *AccountPreferencesUpdateUnits `json:"units,omitempty"`
+
+	// UseCustomConsoleFont TASK-0508 F2-UI-04. Enabling this requires an uploaded font. Omission keeps the current preference.
+	UseCustomConsoleFont *bool `json:"use_custom_console_font,omitempty"`
 }
+
+// AccountPreferencesUpdateButtonStyle TASK-0508 F2-UI-03 (Pelican app/Filament/Pages/Auth/EditProfile.php). Choose an icon with its label or a compact icon button. Absence preserves existing controls.
+type AccountPreferencesUpdateButtonStyle string
 
 // AccountPreferencesUpdateConsoleFontFamily defines model for AccountPreferencesUpdate.ConsoleFontFamily.
 type AccountPreferencesUpdateConsoleFontFamily string
+
+// AccountPreferencesUpdateContentWidth TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
+type AccountPreferencesUpdateContentWidth string
+
+// AccountPreferencesUpdateDashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+type AccountPreferencesUpdateDashboardLayout string
 
 // AccountPreferencesUpdateNavigation defines model for AccountPreferencesUpdate.Navigation.
 type AccountPreferencesUpdateNavigation string
@@ -6087,6 +6328,9 @@ type AdminRestoreRequest struct {
 type AdminServer struct {
 	AllocationLimit *int                `json:"allocation_limit,omitempty"`
 	Allocations     *[]ServerAllocation `json:"allocations,omitempty"`
+
+	// ContainerSettings TASK-0508. Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation.
+	ContainerSettings *ServerContainerSettings `json:"container_settings,omitempty"`
 
 	// CrashPolicy SPEC-0014 D1 (admin.servers.details); the defaults until an admin changes it.
 	CrashPolicy *CrashPolicy `json:"crash_policy,omitempty"`
@@ -6914,6 +7158,13 @@ type CommandQueued struct {
 
 // ConsoleCommandLine Valid UTF-8; <=1024 bytes, not characters; no control characters/newline. Daemon appends one newline.
 type ConsoleCommandLine = string
+
+// ConsoleLogToken defines model for ConsoleLogToken.
+type ConsoleLogToken struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	LogUrl    string    `json:"log_url"`
+	Token     string    `json:"token"`
+}
 
 // ConsoleToken defines model for ConsoleToken.
 type ConsoleToken struct {
@@ -8412,8 +8663,23 @@ type NodeSettings struct {
 	BackupLocalMaxBytes    *NodeSettings_BackupLocalMaxBytes `json:"backup_local_max_bytes,omitempty"`
 	BackupUploadLimitKib   *int64                            `json:"backup_upload_limit_kib,omitempty"`
 
+	// BridgeMtu TASK-0508 F2-ER-10 (Wings Docker network configuration). Empty uses Docker’s bridge default. Applies to the Halvo bridge only.
+	BridgeMtu *int `json:"bridge_mtu,omitempty"`
+
+	// ChownOnStart TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root.
+	ChownOnStart *bool `json:"chown_on_start,omitempty"`
+
+	// ConsoleBacklogLines TASK-0508 F2-ER-14 (Wings system.websocket_log_count). Effective default 500, with the existing 1 MiB cap per server.
+	ConsoleBacklogLines *int `json:"console_backlog_lines,omitempty"`
+
+	// ConsoleLinesPerSecond TASK-0508 F2-ER-14 (Pelican Wings throttles.lines and line_reset_interval). Effective default 2000, with burst twice this rate. Throttling stays enabled.
+	ConsoleLinesPerSecond *int `json:"console_lines_per_second,omitempty"`
+
 	// DiskOverallocationPercent Enforced by the daemon for disk admission and by the panel pre-check (D60).
 	DiskOverallocationPercent int `json:"disk_overallocation_percent"`
+
+	// DnsServers TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Reject loopback, link-local, unspecified and multicast addresses. Empty uses Docker’s default resolver configuration.
+	DnsServers *[]string `json:"dns_servers,omitempty"`
 
 	// Macvlan SPEC-0013 D1, D28 (TASK-0123): the node's macvlan pool (NodeLink NodeSettings.macvlan = 14), null without one. A pool alone does not enable macvlan: the daemon also needs --macvlan-parent (D1).
 	Macvlan *MacvlanPool `json:"macvlan,omitempty"`
@@ -8424,11 +8690,20 @@ type NodeSettings struct {
 	// MemoryReserveMib Panel-only; daemon does not enforce this reserve (D60). Panel checks at most node RAM minus 1024 MiB (D50); unknown RAM permits only 1024.
 	MemoryReserveMib int `json:"memory_reserve_mib"`
 
+	// Pids TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap.
+	Pids *int `json:"pids,omitempty"`
+
 	// ReservedSharedCores Panel-only; daemon independently keeps its shared pool non-empty (D60). Upper bound is physical cores; unknown topology permits only 1.
 	ReservedSharedCores int `json:"reserved_shared_cores"`
 
 	// SftpReadOnly SPEC-0010 D46, D29 (TASK-0093 panel, TASK-0094 daemon): NodeLink NodeSettings.sftp_read_only = 11; true makes the daemon refuse every SFTP write on this node, open sessions and write handles included.
 	SftpReadOnly *bool `json:"sftp_read_only,omitempty"`
+
+	// TmpfsExec TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only security widening requiring Jonas’s approval at contract freeze before the SPEC-0002 amendment. nosuid and nodev always apply.
+	TmpfsExec *bool `json:"tmpfs_exec,omitempty"`
+
+	// TmpfsSizeMib TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100.
+	TmpfsSizeMib *int `json:"tmpfs_size_mib,omitempty"`
 }
 
 // NodeSettingsBackupLocalMaxBytes0 defines model for NodeSettings.BackupLocalMaxBytes.0.
@@ -8450,8 +8725,23 @@ type NodeSettingsUpdate struct {
 	BackupLocalMaxBytes    *NodeSettingsUpdate_BackupLocalMaxBytes `json:"backup_local_max_bytes,omitempty"`
 	BackupUploadLimitKib   *int64                                  `json:"backup_upload_limit_kib,omitempty"`
 
+	// BridgeMtu TASK-0508 F2-ER-10 (Wings Docker network configuration). Empty uses Docker’s bridge default. Applies to the Halvo bridge only. Absent or null preserves the configured value.
+	BridgeMtu *int `json:"bridge_mtu,omitempty"`
+
+	// ChownOnStart TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root. Absent or null preserves the configured value.
+	ChownOnStart *bool `json:"chown_on_start,omitempty"`
+
+	// ConsoleBacklogLines TASK-0508 F2-ER-14 (Wings system.websocket_log_count). Effective default 500, with the existing 1 MiB cap per server. Absent or null preserves the configured value.
+	ConsoleBacklogLines *int `json:"console_backlog_lines,omitempty"`
+
+	// ConsoleLinesPerSecond TASK-0508 F2-ER-14 (Pelican Wings throttles.lines and line_reset_interval). Effective default 2000, with burst twice this rate. Throttling stays enabled. Absent or null preserves the configured value.
+	ConsoleLinesPerSecond *int `json:"console_lines_per_second,omitempty"`
+
 	// DiskOverallocationPercent Enforced by the daemon for disk admission and by the panel pre-check (D60).
 	DiskOverallocationPercent *int `json:"disk_overallocation_percent"`
+
+	// DnsServers TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Reject loopback, link-local, unspecified and multicast addresses. Empty uses Docker’s default resolver configuration. Absent or null preserves the configured value.
+	DnsServers *[]string `json:"dns_servers,omitempty"`
 
 	// Macvlan SPEC-0013 D1, D28 (TASK-0123): absent keeps the pool; see MacvlanPoolChange.
 	Macvlan *MacvlanPoolChange `json:"macvlan,omitempty"`
@@ -8465,6 +8755,9 @@ type NodeSettingsUpdate struct {
 	// MemoryReserveMib Panel-only; daemon does not enforce this reserve (D60). Panel checks at most node RAM minus 1024 MiB (D50); unknown RAM permits only 1024.
 	MemoryReserveMib *int `json:"memory_reserve_mib"`
 
+	// Pids TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap. Absent or null preserves the configured value.
+	Pids *int `json:"pids,omitempty"`
+
 	// ReservedSharedCores Panel-only; daemon independently keeps its shared pool non-empty (D60). Upper bound is physical cores; unknown topology permits only 1.
 	ReservedSharedCores *int `json:"reserved_shared_cores"`
 
@@ -8473,6 +8766,12 @@ type NodeSettingsUpdate struct {
 
 	// Tags SPEC-0014 D20 (TASK-0136): absent or null keeps the tags; a list replaces them (an empty list removes all).
 	Tags *[]NodeTag `json:"tags,omitempty"`
+
+	// TmpfsExec TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only security widening requiring Jonas’s approval at contract freeze before the SPEC-0002 amendment. nosuid and nodev always apply. Absent or null preserves the configured value.
+	TmpfsExec *bool `json:"tmpfs_exec,omitempty"`
+
+	// TmpfsSizeMib TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. Absent or null preserves the configured value.
+	TmpfsSizeMib *int `json:"tmpfs_size_mib,omitempty"`
 }
 
 // NodeSettingsUpdateBackupLocalMaxBytes0 defines model for NodeSettingsUpdate.BackupLocalMaxBytes.0.
@@ -8771,6 +9070,27 @@ type PendingResourceUpdateState string
 
 // Permission A key of contracts/permissions.yaml.
 type Permission = string
+
+// PermissionCatalog defines model for PermissionCatalog.
+type PermissionCatalog struct {
+	Permissions []struct {
+		Action        string                                    `json:"action"`
+		DescriptionDe string                                    `json:"description_de"`
+		DescriptionEn string                                    `json:"description_en"`
+		GrantableTo   []PermissionCatalogPermissionsGrantableTo `json:"grantable_to"`
+		Group         string                                    `json:"group"`
+		Implies       []string                                  `json:"implies"`
+		Key           string                                    `json:"key"`
+		NodeScoped    bool                                      `json:"node_scoped"`
+		Scope         PermissionCatalogPermissionsScope         `json:"scope"`
+	} `json:"permissions"`
+}
+
+// PermissionCatalogPermissionsGrantableTo defines model for PermissionCatalog.Permissions.GrantableTo.
+type PermissionCatalogPermissionsGrantableTo string
+
+// PermissionCatalogPermissionsScope defines model for PermissionCatalog.Permissions.Scope.
+type PermissionCatalogPermissionsScope string
 
 // Port A host port; 1024 is allowed (D3).
 type Port = int
@@ -9460,6 +9780,26 @@ type ServerAllocationsUpdate struct {
 	RemoveIds []AllocationID `json:"remove_ids"`
 }
 
+// ServerCommandRequest One valid UTF-8 line, at most 1024 bytes with no Unicode control characters, as required by NodeLink SendConsoleCommand.
+type ServerCommandRequest struct {
+	Line string `json:"line"`
+}
+
+// ServerContainerSettings TASK-0508. Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation.
+type ServerContainerSettings struct {
+	// DockerLabels TASK-0508 F2-ER-03 (Pelican app/Models/Server.php docker_labels). An empty list sets no custom labels. Reject duplicate keys and reserved daemon and platform namespaces, including Halvo, Docker and Compose metadata.
+	DockerLabels *[]struct {
+		Key   string `json:"key"`
+		Value string `json:"value"`
+	} `json:"docker_labels,omitempty"`
+
+	// TmpfsExec TASK-0508 F2-ER-08. Optional admin-only /tmp execution, inheriting the node setting. The default is noexec. Security widening requiring Jonas’s approval at contract freeze before the SPEC-0002 amendment. nosuid and nodev always apply.
+	TmpfsExec *bool `json:"tmpfs_exec,omitempty"`
+
+	// TmpfsSizeMib TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Overrides the node’s size, which defaults to 100 MiB.
+	TmpfsSizeMib *int `json:"tmpfs_size_mib,omitempty"`
+}
+
 // ServerCpu defines model for ServerCpu.
 type ServerCpu struct {
 	CoreIndexes    []int   `json:"core_indexes"`
@@ -9502,6 +9842,9 @@ type ServerCreateRequest struct {
 
 	// ContainerPort Defaults to the egg's default_port (SPEC-0002 D45).
 	ContainerPort *int `json:"container_port,omitempty"`
+
+	// ContainerSettings TASK-0508. Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation.
+	ContainerSettings *ServerContainerSettings `json:"container_settings,omitempty"`
 
 	// Cpu Defaults to shared. Dedicated mode requires 1–64 whole cores and cpu_percent = dedicated_cores × 100; shared requires null.
 	Cpu *ServerCpuRequest `json:"cpu,omitempty"`
@@ -9549,6 +9892,9 @@ type ServerCreateRequest struct {
 	// SkipInstall Do not run the egg's install script; install_state becomes skipped.
 	SkipInstall *bool `json:"skip_install,omitempty"`
 
+	// StartOnCompletion TASK-0508 F2-API-11 (Pelican ServerCreationService). Queue one start after successful provisioning, including provisioning with the install script skipped. Authorize this provisioning option with admin.servers.create on the selected node. The option permits only the initial start of the newly created server. An unsuccessful create or install queues no start. An absent value preserves manual start.
+	StartOnCompletion *bool `json:"start_on_completion,omitempty"`
+
 	// StartupLabel Defaults to the egg's first startup command.
 	StartupLabel *string `json:"startup_label,omitempty"`
 
@@ -9579,6 +9925,12 @@ type ServerDeploy struct {
 
 // ServerDescription At most 500 characters of valid UTF-8; no control characters except a line feed (D24).
 type ServerDescription = string
+
+// ServerDescriptionUpdate defines model for ServerDescriptionUpdate.
+type ServerDescriptionUpdate struct {
+	// Description At most 500 characters of valid UTF-8; no control characters except a line feed (D24).
+	Description ServerDescription `json:"description"`
+}
 
 // ServerDetailsResult defines model for ServerDetailsResult.
 type ServerDetailsResult struct {
@@ -9643,7 +9995,13 @@ type ServerLimits struct {
 	DiskMib int `json:"disk_mib"`
 
 	// MemoryMib Container RAM (memory.max), ADR-0037; the heap is derived from it.
-	MemoryMib int              `json:"memory_mib"`
+	MemoryMib int `json:"memory_mib"`
+
+	// Pids TASK-0508 F2-ER-09 (Wings docker.container_pid_limit). Use this per-server limit instead of the node default. Omit on create to inherit and on update to keep the current override. Halvo retains a finite PID cap.
+	Pids *int `json:"pids,omitempty"`
+
+	// SwapMib TASK-0508 F2-ER-01 (Pelican app/Models/Server.php, ADR-0037). -1 permits unlimited swap, 0 disables swap, and a positive value is extra swap in MiB above RAM. Absent on create is 0 and absent on update preserves the existing setting.
+	SwapMib   *int             `json:"swap_mib,omitempty"`
 	Unlimited *ServerUnlimited `json:"unlimited,omitempty"`
 }
 
@@ -9710,11 +10068,14 @@ type ServerResourcesCpuBurst string
 // ServerResourcesDiskState defines model for ServerResources.DiskState.
 type ServerResourcesDiskState string
 
-// ServerResourcesUpdate At least one of limits, cpu, jvm or io_weight must be non-null (422 otherwise); each non-null part completely replaces that part. Changes to unlimited flags additionally require admin.servers.unlimited before reading those fields (S-01). Body limit 64 KiB.
+// ServerResourcesUpdate At least one of limits, cpu, jvm, io_weight or container_settings must be non-null (422 otherwise); each non-null part completely replaces that part. Changes to unlimited flags additionally require admin.servers.unlimited before reading those fields (S-01). Body limit 64 KiB.
 type ServerResourcesUpdate struct {
-	ConfirmUnlimitedCpuContention bool              `json:"confirm_unlimited_cpu_contention"`
-	Cpu                           *ServerCpuRequest `json:"cpu"`
-	ExpectedGeneration            int               `json:"expected_generation"`
+	ConfirmUnlimitedCpuContention bool `json:"confirm_unlimited_cpu_contention"`
+
+	// ContainerSettings TASK-0508. Absent preserves overrides. A supplied object replaces the overrides, with omitted members inheriting node defaults.
+	ContainerSettings  *ServerContainerSettings `json:"container_settings,omitempty"`
+	Cpu                *ServerCpuRequest        `json:"cpu"`
+	ExpectedGeneration int                      `json:"expected_generation"`
 
 	// IoWeight SPEC-0014 D23, D49 (TASK-0136): 10–1000; absent or null keeps it.
 	IoWeight *int               `json:"io_weight,omitempty"`
@@ -10940,6 +11301,14 @@ type WebhookDeliveryList struct {
 	NextCursor *string           `json:"next_cursor"`
 }
 
+// WebhookEventCatalog defines model for WebhookEventCatalog.
+type WebhookEventCatalog struct {
+	Events []WebhookEventName `json:"events"`
+}
+
+// WebhookEventName A catalog event name; halvo:webhook.test only on test sends (D26, D49).
+type WebhookEventName = string
+
 // WebhookHeader defines model for WebhookHeader.
 type WebhookHeader struct {
 	HasValue bool   `json:"has_value"`
@@ -11379,6 +11748,12 @@ type RedeliverAdminWebhookDeliveryParams struct {
 type ListAccountActivityParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *int64  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Event TASK-0508 F2-API-09. Exact account activity event name.
+	Event *ActivityName `form:"event,omitempty" json:"event,omitempty"`
+
+	// Ip Exact IPv4 or IPv6 address, parsed and compared canonically. Requires admin.activity.ips or returns 403 forbidden before applying the filter.
+	Ip *string `form:"ip,omitempty" json:"ip,omitempty"`
 }
 
 // ListAccountApiKeysParams defines parameters for ListAccountApiKeys.
@@ -11442,7 +11817,16 @@ type ListServersParams struct {
 	// Cursor Opaque cursor from next_cursor of the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Ownership Owner selects the caller’s servers, others selects non-owned servers shared with the caller, and all keeps the unfiltered list including any additional admin visibility.
+	Ownership *ListServersParamsOwnership `form:"ownership,omitempty" json:"ownership,omitempty"`
+
+	// Search Search visible names. Only for owned rows, also match the server ID and allocation address.
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
 }
+
+// ListServersParamsOwnership defines parameters for ListServers.
+type ListServersParamsOwnership string
 
 // ListServerActivityParams defines parameters for ListServerActivity.
 type ListServerActivityParams struct {
@@ -11453,6 +11837,12 @@ type ListServerActivityParams struct {
 
 // CreateServerAllocationParams defines parameters for CreateServerAllocation.
 type CreateServerAllocationParams struct {
+	// IdempotencyKey Same key and body return the first response; same key, different body fail with idempotency_key_reused.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// SendServerCommandParams defines parameters for SendServerCommand.
+type SendServerCommandParams struct {
 	// IdempotencyKey Same key and body return the first response; same key, different body fail with idempotency_key_reused.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
@@ -11744,6 +12134,9 @@ type RestoreBackupJSONRequestBody = RestoreRequest
 // RestoreBackupWithSafetyBackupJSONRequestBody defines body for RestoreBackupWithSafetyBackup for application/json ContentType.
 type RestoreBackupWithSafetyBackupJSONRequestBody = RestoreWithBackupRequest
 
+// SendServerCommandJSONRequestBody defines body for SendServerCommand for application/json ContentType.
+type SendServerCommandJSONRequestBody = ServerCommandRequest
+
 // CreateDatabaseJSONRequestBody defines body for CreateDatabase for application/json ContentType.
 type CreateDatabaseJSONRequestBody = DatabaseCreate
 
@@ -11773,6 +12166,9 @@ type UpdateScheduleTaskJSONRequestBody = TaskUpdate
 
 // UpdateServerSettingsJSONRequestBody defines body for UpdateServerSettings for application/json ContentType.
 type UpdateServerSettingsJSONRequestBody = ServerSettingsUpdate
+
+// UpdateServerDescriptionJSONRequestBody defines body for UpdateServerDescription for application/json ContentType.
+type UpdateServerDescriptionJSONRequestBody = ServerDescriptionUpdate
 
 // UpdateServerStartupJSONRequestBody defines body for UpdateServerStartup for application/json ContentType.
 type UpdateServerStartupJSONRequestBody = ServerStartupUpdate
@@ -12954,6 +13350,9 @@ type ServerInterface interface {
 	// CreateAdminWebhook Create admin webhook
 	// (POST /api/application/webhooks)
 	CreateAdminWebhook(w http.ResponseWriter, r *http.Request)
+	// ListAdminWebhookEvents List subscribable webhook events
+	// (GET /api/application/webhooks/events)
+	ListAdminWebhookEvents(w http.ResponseWriter, r *http.Request)
 	// DeleteAdminWebhook Delete admin webhook
 	// (DELETE /api/application/webhooks/{webhook_id})
 	DeleteAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID)
@@ -12999,6 +13398,15 @@ type ServerInterface interface {
 	// DeleteAccountApiKey Delete an account API key
 	// (DELETE /api/client/account/api-keys/{key_id})
 	DeleteAccountApiKey(w http.ResponseWriter, r *http.Request, keyId ApiKeyID)
+	// DeleteAccountConsoleFont Delete the custom console font
+	// (DELETE /api/client/account/console-font)
+	DeleteAccountConsoleFont(w http.ResponseWriter, r *http.Request)
+	// GetAccountConsoleFont Read the current account console font
+	// (GET /api/client/account/console-font)
+	GetAccountConsoleFont(w http.ResponseWriter, r *http.Request)
+	// UploadAccountConsoleFont Upload a custom console font
+	// (PUT /api/client/account/console-font)
+	UploadAccountConsoleFont(w http.ResponseWriter, r *http.Request)
 	// MarkDashboardSeen Mark the dashboard as seen by the caller
 	// (POST /api/client/account/dashboard-seen)
 	MarkDashboardSeen(w http.ResponseWriter, r *http.Request)
@@ -13203,7 +13611,10 @@ type ServerInterface interface {
 	// MarkAllNotificationsRead Mark every notification as read
 	// (POST /api/client/notifications/read-all)
 	MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request)
-	// ListServers List the servers the caller owns
+	// ListPermissions List the permission catalog
+	// (GET /api/client/permissions)
+	ListPermissions(w http.ResponseWriter, r *http.Request)
+	// ListServers List accessible servers
 	// (GET /api/client/servers)
 	ListServers(w http.ResponseWriter, r *http.Request, params ListServersParams)
 	// GetServer Read a server
@@ -13260,6 +13671,12 @@ type ServerInterface interface {
 	// RestoreBackupWithSafetyBackup Back up the current state, then restore a backup
 	// (POST /api/client/servers/{server_id}/backups/{backup_id}/restore-with-backup)
 	RestoreBackupWithSafetyBackup(w http.ResponseWriter, r *http.Request, serverId ServerID, backupId BackupID)
+	// SendServerCommand Send a console command
+	// (POST /api/client/servers/{server_id}/command)
+	SendServerCommand(w http.ResponseWriter, r *http.Request, serverId ServerID, params SendServerCommandParams)
+	// CreateConsoleLogToken Issue a token to read the server console log
+	// (POST /api/client/servers/{server_id}/console-log-token)
+	CreateConsoleLogToken(w http.ResponseWriter, r *http.Request, serverId ServerID)
 	// CreateConsoleToken Issue a data-path token for the server console
 	// (POST /api/client/servers/{server_id}/console-token)
 	CreateConsoleToken(w http.ResponseWriter, r *http.Request, serverId ServerID)
@@ -13272,6 +13689,9 @@ type ServerInterface interface {
 	// DeleteDatabase Delete database
 	// (DELETE /api/client/servers/{server_id}/databases/{database_id})
 	DeleteDatabase(w http.ResponseWriter, r *http.Request, serverId ServerID, databaseId DatabaseID)
+	// GetDatabase Read a server database
+	// (GET /api/client/servers/{server_id}/databases/{database_id})
+	GetDatabase(w http.ResponseWriter, r *http.Request, serverId ServerID, databaseId DatabaseID)
 	// GetDatabaseOperation Get database operation
 	// (GET /api/client/servers/{server_id}/databases/{database_id}/operations/{operation_id})
 	GetDatabaseOperation(w http.ResponseWriter, r *http.Request, serverId ServerID, databaseId DatabaseID, operationId DatabaseOperationID)
@@ -13305,6 +13725,9 @@ type ServerInterface interface {
 	// ReinstallClientServer Run the egg's install script again
 	// (POST /api/client/servers/{server_id}/reinstall)
 	ReinstallClientServer(w http.ResponseWriter, r *http.Request, serverId ServerID)
+	// GetServerResources Read the latest server resources
+	// (GET /api/client/servers/{server_id}/resources)
+	GetServerResources(w http.ResponseWriter, r *http.Request, serverId ServerID)
 	// GetServerResourceHistory Read the server's resource history
 	// (GET /api/client/servers/{server_id}/resources/history)
 	GetServerResourceHistory(w http.ResponseWriter, r *http.Request, serverId ServerID, params GetServerResourceHistoryParams)
@@ -13341,6 +13764,9 @@ type ServerInterface interface {
 	// UpdateServerSettings Rename the server or change its description
 	// (PATCH /api/client/servers/{server_id}/settings)
 	UpdateServerSettings(w http.ResponseWriter, r *http.Request, serverId ServerID)
+	// UpdateServerDescription Update the server description
+	// (PATCH /api/client/servers/{server_id}/settings/description)
+	UpdateServerDescription(w http.ResponseWriter, r *http.Request, serverId ServerID)
 	// GetSftpDetails Read the SFTP connection details of a server
 	// (GET /api/client/servers/{server_id}/sftp)
 	GetSftpDetails(w http.ResponseWriter, r *http.Request, serverId ServerID)
@@ -13359,6 +13785,9 @@ type ServerInterface interface {
 	// DeleteSubuser Remove a subuser, or leave the server
 	// (DELETE /api/client/servers/{server_id}/subusers/{subuser_id})
 	DeleteSubuser(w http.ResponseWriter, r *http.Request, serverId ServerID, subuserId SubuserID)
+	// GetSubuser Read a server subuser membership
+	// (GET /api/client/servers/{server_id}/subusers/{subuser_id})
+	GetSubuser(w http.ResponseWriter, r *http.Request, serverId ServerID, subuserId SubuserID)
 	// UpdateSubuser Change a subuser's permissions
 	// (PATCH /api/client/servers/{server_id}/subusers/{subuser_id})
 	UpdateSubuser(w http.ResponseWriter, r *http.Request, serverId ServerID, subuserId SubuserID)
@@ -13368,6 +13797,9 @@ type ServerInterface interface {
 	// CreateServerWebhook Create server webhook
 	// (POST /api/client/servers/{server_id}/webhooks)
 	CreateServerWebhook(w http.ResponseWriter, r *http.Request, serverId ServerID)
+	// ListServerWebhookEvents List subscribable webhook events
+	// (GET /api/client/servers/{server_id}/webhooks/events)
+	ListServerWebhookEvents(w http.ResponseWriter, r *http.Request, serverId ServerID)
 	// DeleteServerWebhook Delete server webhook
 	// (DELETE /api/client/servers/{server_id}/webhooks/{webhook_id})
 	DeleteServerWebhook(w http.ResponseWriter, r *http.Request, serverId ServerID, webhookId WebhookID)
@@ -17656,6 +18088,20 @@ func (siw *ServerInterfaceWrapper) CreateAdminWebhook(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListAdminWebhookEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListAdminWebhookEvents(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdminWebhookEvents(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteAdminWebhook operation middleware
 func (siw *ServerInterfaceWrapper) DeleteAdminWebhook(w http.ResponseWriter, r *http.Request) {
 
@@ -17977,6 +18423,32 @@ func (siw *ServerInterfaceWrapper) ListAccountActivity(w http.ResponseWriter, r 
 		return
 	}
 
+	// ------------- Optional query parameter "event" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "event", r.URL.Query(), &params.Event, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "event"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "event", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ip" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ip", r.URL.Query(), &params.Ip, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ip"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAccountActivity(w, r, params)
 	}))
@@ -18079,6 +18551,48 @@ func (siw *ServerInterfaceWrapper) DeleteAccountApiKey(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteAccountApiKey(w, r, keyId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAccountConsoleFont operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAccountConsoleFont(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAccountConsoleFont operation middleware
+func (siw *ServerInterfaceWrapper) GetAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAccountConsoleFont(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadAccountConsoleFont operation middleware
+func (siw *ServerInterfaceWrapper) UploadAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadAccountConsoleFont(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19473,6 +19987,20 @@ func (siw *ServerInterfaceWrapper) MarkAllNotificationsRead(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// ListPermissions operation middleware
+func (siw *ServerInterfaceWrapper) ListPermissions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPermissions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListServers operation middleware
 func (siw *ServerInterfaceWrapper) ListServers(w http.ResponseWriter, r *http.Request) {
 
@@ -19504,6 +20032,32 @@ func (siw *ServerInterfaceWrapper) ListServers(w http.ResponseWriter, r *http.Re
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ownership" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ownership", r.URL.Query(), &params.Ownership, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ownership"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ownership", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
 		}
 		return
 	}
@@ -20170,6 +20724,82 @@ func (siw *ServerInterfaceWrapper) RestoreBackupWithSafetyBackup(w http.Response
 	handler.ServeHTTP(w, r)
 }
 
+// SendServerCommand operation middleware
+func (siw *ServerInterfaceWrapper) SendServerCommand(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SendServerCommandParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendServerCommand(w, r, serverId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateConsoleLogToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateConsoleLogToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateConsoleLogToken(w, r, serverId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateConsoleToken operation middleware
 func (siw *ServerInterfaceWrapper) CreateConsoleToken(w http.ResponseWriter, r *http.Request) {
 
@@ -20274,6 +20904,41 @@ func (siw *ServerInterfaceWrapper) DeleteDatabase(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteDatabase(w, r, serverId, databaseId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDatabase operation middleware
+func (siw *ServerInterfaceWrapper) GetDatabase(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "database_id" -------------
+	var databaseId DatabaseID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "database_id", r.PathValue("database_id"), &databaseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "database_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDatabase(w, r, serverId, databaseId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20605,6 +21270,32 @@ func (siw *ServerInterfaceWrapper) ReinstallClientServer(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReinstallClientServer(w, r, serverId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetServerResources operation middleware
+func (siw *ServerInterfaceWrapper) GetServerResources(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetServerResources(w, r, serverId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -21032,6 +21723,32 @@ func (siw *ServerInterfaceWrapper) UpdateServerSettings(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// UpdateServerDescription operation middleware
+func (siw *ServerInterfaceWrapper) UpdateServerDescription(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateServerDescription(w, r, serverId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSftpDetails operation middleware
 func (siw *ServerInterfaceWrapper) GetSftpDetails(w http.ResponseWriter, r *http.Request) {
 
@@ -21221,6 +21938,41 @@ func (siw *ServerInterfaceWrapper) DeleteSubuser(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetSubuser operation middleware
+func (siw *ServerInterfaceWrapper) GetSubuser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "subuser_id" -------------
+	var subuserId SubuserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subuser_id", r.PathValue("subuser_id"), &subuserId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subuser_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSubuser(w, r, serverId, subuserId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UpdateSubuser operation middleware
 func (siw *ServerInterfaceWrapper) UpdateSubuser(w http.ResponseWriter, r *http.Request) {
 
@@ -21328,6 +22080,32 @@ func (siw *ServerInterfaceWrapper) CreateServerWebhook(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateServerWebhook(w, r, serverId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListServerWebhookEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListServerWebhookEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListServerWebhookEvents(w, r, serverId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -21946,6 +22724,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/servers", wrapper.CreateServer)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/servers/{server_id}", wrapper.DeleteServer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/servers/{server_id}", wrapper.GetAdminServer)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/resources", wrapper.GetServerResources)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/resources/history", wrapper.GetServerResourceHistory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/servers/{server_id}/resources/history", wrapper.GetAdminServerResourceHistory)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/application/servers/{server_id}/resources", wrapper.UpdateServerResources)
@@ -21959,9 +22738,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/egg-imports", wrapper.CreateEggImport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/egg-imports/{import_id}", wrapper.GetEggImport)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/egg-imports/{import_id}/confirm", wrapper.ConfirmEggImport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/permissions", wrapper.ListPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers", wrapper.ListServers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}", wrapper.GetServer)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/power", wrapper.PowerServer)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/command", wrapper.SendServerCommand)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/console-log-token", wrapper.CreateConsoleLogToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/console-token", wrapper.CreateConsoleToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/files-token", wrapper.CreateFilesToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/install-log-token", wrapper.CreateInstallLogToken)
@@ -21986,9 +22768,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/subusers", wrapper.ListSubusers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/subusers", wrapper.CreateSubuser)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/client/servers/{server_id}/subusers/{subuser_id}", wrapper.DeleteSubuser)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/subusers/{subuser_id}", wrapper.GetSubuser)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/client/servers/{server_id}/subusers/{subuser_id}", wrapper.UpdateSubuser)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/startup", wrapper.GetServerStartup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/client/servers/{server_id}/startup", wrapper.UpdateServerStartup)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/client/servers/{server_id}/settings/description", wrapper.UpdateServerDescription)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/client/servers/{server_id}/settings", wrapper.UpdateServerSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/reinstall", wrapper.ReinstallClientServer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/backups", wrapper.ListBackups)
@@ -22038,6 +22822,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/databases/{database_id}/password", wrapper.RotateDatabasePassword)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/databases/{database_id}/operations/{operation_id}", wrapper.GetDatabaseOperation)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/client/servers/{server_id}/databases/{database_id}", wrapper.DeleteDatabase)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/databases/{database_id}", wrapper.GetDatabase)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/cron/preview", wrapper.PreviewCron)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/database-hosts", wrapper.ListDatabaseHosts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/database-hosts", wrapper.CreateDatabaseHost)
@@ -22067,6 +22852,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/users/{user_id}/account-setup/resend", wrapper.ResendAdminAccountSetup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/notification-settings", wrapper.GetNotificationSettings)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/client/servers/{server_id}/notification-settings", wrapper.UpdateNotificationSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/webhooks/events", wrapper.ListAdminWebhookEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/webhooks", wrapper.ListAdminWebhooks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/webhooks", wrapper.CreateAdminWebhook)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/webhooks/{webhook_id}", wrapper.DeleteAdminWebhook)
@@ -22076,6 +22862,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/webhooks/{webhook_id}/rotate-secret", wrapper.RotateAdminWebhookSecret)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/webhooks/{webhook_id}/deliveries/{delivery_id}/redeliver", wrapper.RedeliverAdminWebhookDelivery)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/webhooks/{webhook_id}/deliveries", wrapper.ListAdminWebhookDeliveries)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/webhooks/events", wrapper.ListServerWebhookEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/webhooks", wrapper.ListServerWebhooks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/webhooks", wrapper.CreateServerWebhook)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/client/servers/{server_id}/webhooks/{webhook_id}", wrapper.DeleteServerWebhook)
@@ -22113,6 +22900,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/client/account", wrapper.DeleteAccount)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/account", wrapper.GetAccount)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/client/account", wrapper.UpdateAccount)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/client/account/console-font", wrapper.DeleteAccountConsoleFont)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/account/console-font", wrapper.GetAccountConsoleFont)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/client/account/console-font", wrapper.UploadAccountConsoleFont)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/account/dashboard-seen", wrapper.MarkDashboardSeen)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/account/export", wrapper.ExportAccount)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/account/admin-grants", wrapper.GetAccountAdminGrants)
@@ -27977,6 +28767,48 @@ func (response CreateAdminWebhookdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ListAdminWebhookEventsRequestObject struct {
+}
+
+type ListAdminWebhookEventsResponseObject interface {
+	VisitListAdminWebhookEventsResponse(w http.ResponseWriter) error
+}
+
+type ListAdminWebhookEvents200JSONResponse WebhookEventCatalog
+
+func (response ListAdminWebhookEvents200JSONResponse) VisitListAdminWebhookEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminWebhookEventsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ListAdminWebhookEventsdefaultApplicationProblemPlusJSONResponse) VisitListAdminWebhookEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteAdminWebhookRequestObject struct {
 	WebhookId WebhookID `json:"webhook_id"`
 }
@@ -28592,6 +29424,147 @@ type DeleteAccountApiKeydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DeleteAccountApiKeydefaultApplicationProblemPlusJSONResponse) VisitDeleteAccountApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAccountConsoleFontRequestObject struct {
+}
+
+type DeleteAccountConsoleFontResponseObject interface {
+	VisitDeleteAccountConsoleFontResponse(w http.ResponseWriter) error
+}
+
+type DeleteAccountConsoleFont204Response struct {
+}
+
+func (response DeleteAccountConsoleFont204Response) VisitDeleteAccountConsoleFontResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAccountConsoleFontdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response DeleteAccountConsoleFontdefaultApplicationProblemPlusJSONResponse) VisitDeleteAccountConsoleFontResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountConsoleFontRequestObject struct {
+}
+
+type GetAccountConsoleFontResponseObject interface {
+	VisitGetAccountConsoleFontResponse(w http.ResponseWriter) error
+}
+
+type GetAccountConsoleFont200FontttfResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetAccountConsoleFont200FontttfResponse) VisitGetAccountConsoleFontResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "font/ttf")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetAccountConsoleFont200Fontwoff2Response struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetAccountConsoleFont200Fontwoff2Response) VisitGetAccountConsoleFontResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "font/woff2")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetAccountConsoleFontdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetAccountConsoleFontdefaultApplicationProblemPlusJSONResponse) VisitGetAccountConsoleFontResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountConsoleFontRequestObject struct {
+	Body io.Reader
+}
+
+type UploadAccountConsoleFontResponseObject interface {
+	VisitUploadAccountConsoleFontResponse(w http.ResponseWriter) error
+}
+
+type UploadAccountConsoleFont204Response struct {
+}
+
+func (response UploadAccountConsoleFont204Response) VisitUploadAccountConsoleFontResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UploadAccountConsoleFontdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response UploadAccountConsoleFontdefaultApplicationProblemPlusJSONResponse) VisitUploadAccountConsoleFontResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -31411,6 +32384,48 @@ func (response MarkAllNotificationsReaddefaultApplicationProblemPlusJSONResponse
 	return err
 }
 
+type ListPermissionsRequestObject struct {
+}
+
+type ListPermissionsResponseObject interface {
+	VisitListPermissionsResponse(w http.ResponseWriter) error
+}
+
+type ListPermissions200JSONResponse PermissionCatalog
+
+func (response ListPermissions200JSONResponse) VisitListPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPermissionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ListPermissionsdefaultApplicationProblemPlusJSONResponse) VisitListPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListServersRequestObject struct {
 	Params ListServersParams
 }
@@ -32236,6 +33251,88 @@ func (response RestoreBackupWithSafetyBackupdefaultApplicationProblemPlusJSONRes
 	return err
 }
 
+type SendServerCommandRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+	Params   SendServerCommandParams
+	Body     *SendServerCommandJSONRequestBody
+}
+
+type SendServerCommandResponseObject interface {
+	VisitSendServerCommandResponse(w http.ResponseWriter) error
+}
+
+type SendServerCommand204Response struct {
+}
+
+func (response SendServerCommand204Response) VisitSendServerCommandResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SendServerCommanddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response SendServerCommanddefaultApplicationProblemPlusJSONResponse) VisitSendServerCommandResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateConsoleLogTokenRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+}
+
+type CreateConsoleLogTokenResponseObject interface {
+	VisitCreateConsoleLogTokenResponse(w http.ResponseWriter) error
+}
+
+type CreateConsoleLogToken200JSONResponse ConsoleLogToken
+
+func (response CreateConsoleLogToken200JSONResponse) VisitCreateConsoleLogTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateConsoleLogTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response CreateConsoleLogTokendefaultApplicationProblemPlusJSONResponse) VisitCreateConsoleLogTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateConsoleTokenRequestObject struct {
 	ServerId ServerID `json:"server_id"`
 }
@@ -32396,6 +33493,50 @@ type DeleteDatabasedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DeleteDatabasedefaultApplicationProblemPlusJSONResponse) VisitDeleteDatabaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDatabaseRequestObject struct {
+	ServerId   ServerID   `json:"server_id"`
+	DatabaseId DatabaseID `json:"database_id"`
+}
+
+type GetDatabaseResponseObject interface {
+	VisitGetDatabaseResponse(w http.ResponseWriter) error
+}
+
+type GetDatabase200JSONResponse Database
+
+func (response GetDatabase200JSONResponse) VisitGetDatabaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDatabasedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetDatabasedefaultApplicationProblemPlusJSONResponse) VisitGetDatabaseResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -32878,6 +34019,49 @@ type ReinstallClientServerdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ReinstallClientServerdefaultApplicationProblemPlusJSONResponse) VisitReinstallClientServerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetServerResourcesRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+}
+
+type GetServerResourcesResponseObject interface {
+	VisitGetServerResourcesResponse(w http.ResponseWriter) error
+}
+
+type GetServerResources200JSONResponse ServerResources
+
+func (response GetServerResources200JSONResponse) VisitGetServerResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetServerResourcesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetServerResourcesdefaultApplicationProblemPlusJSONResponse) VisitGetServerResourcesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -33428,6 +34612,50 @@ func (response UpdateServerSettingsdefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type UpdateServerDescriptionRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+	Body     *UpdateServerDescriptionJSONRequestBody
+}
+
+type UpdateServerDescriptionResponseObject interface {
+	VisitUpdateServerDescriptionResponse(w http.ResponseWriter) error
+}
+
+type UpdateServerDescription200JSONResponse ServerSettingsResult
+
+func (response UpdateServerDescription200JSONResponse) VisitUpdateServerDescriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateServerDescriptiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response UpdateServerDescriptiondefaultApplicationProblemPlusJSONResponse) VisitUpdateServerDescriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSftpDetailsRequestObject struct {
 	ServerId ServerID `json:"server_id"`
 }
@@ -33684,6 +34912,50 @@ func (response DeleteSubuserdefaultApplicationProblemPlusJSONResponse) VisitDele
 	return err
 }
 
+type GetSubuserRequestObject struct {
+	ServerId  ServerID  `json:"server_id"`
+	SubuserId SubuserID `json:"subuser_id"`
+}
+
+type GetSubuserResponseObject interface {
+	VisitGetSubuserResponse(w http.ResponseWriter) error
+}
+
+type GetSubuser200JSONResponse Subuser
+
+func (response GetSubuser200JSONResponse) VisitGetSubuserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSubuserdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetSubuserdefaultApplicationProblemPlusJSONResponse) VisitGetSubuserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateSubuserRequestObject struct {
 	ServerId  ServerID  `json:"server_id"`
 	SubuserId SubuserID `json:"subuser_id"`
@@ -33803,6 +35075,49 @@ type CreateServerWebhookdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateServerWebhookdefaultApplicationProblemPlusJSONResponse) VisitCreateServerWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListServerWebhookEventsRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+}
+
+type ListServerWebhookEventsResponseObject interface {
+	VisitListServerWebhookEventsResponse(w http.ResponseWriter) error
+}
+
+type ListServerWebhookEvents200JSONResponse WebhookEventCatalog
+
+func (response ListServerWebhookEvents200JSONResponse) VisitListServerWebhookEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListServerWebhookEventsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ListServerWebhookEventsdefaultApplicationProblemPlusJSONResponse) VisitListServerWebhookEventsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -34946,6 +36261,9 @@ type StrictServerInterface interface {
 	// CreateAdminWebhook Create admin webhook
 	// (POST /api/application/webhooks)
 	CreateAdminWebhook(ctx context.Context, request CreateAdminWebhookRequestObject) (CreateAdminWebhookResponseObject, error)
+	// ListAdminWebhookEvents List subscribable webhook events
+	// (GET /api/application/webhooks/events)
+	ListAdminWebhookEvents(ctx context.Context, request ListAdminWebhookEventsRequestObject) (ListAdminWebhookEventsResponseObject, error)
 	// DeleteAdminWebhook Delete admin webhook
 	// (DELETE /api/application/webhooks/{webhook_id})
 	DeleteAdminWebhook(ctx context.Context, request DeleteAdminWebhookRequestObject) (DeleteAdminWebhookResponseObject, error)
@@ -34991,6 +36309,15 @@ type StrictServerInterface interface {
 	// DeleteAccountApiKey Delete an account API key
 	// (DELETE /api/client/account/api-keys/{key_id})
 	DeleteAccountApiKey(ctx context.Context, request DeleteAccountApiKeyRequestObject) (DeleteAccountApiKeyResponseObject, error)
+	// DeleteAccountConsoleFont Delete the custom console font
+	// (DELETE /api/client/account/console-font)
+	DeleteAccountConsoleFont(ctx context.Context, request DeleteAccountConsoleFontRequestObject) (DeleteAccountConsoleFontResponseObject, error)
+	// GetAccountConsoleFont Read the current account console font
+	// (GET /api/client/account/console-font)
+	GetAccountConsoleFont(ctx context.Context, request GetAccountConsoleFontRequestObject) (GetAccountConsoleFontResponseObject, error)
+	// UploadAccountConsoleFont Upload a custom console font
+	// (PUT /api/client/account/console-font)
+	UploadAccountConsoleFont(ctx context.Context, request UploadAccountConsoleFontRequestObject) (UploadAccountConsoleFontResponseObject, error)
 	// MarkDashboardSeen Mark the dashboard as seen by the caller
 	// (POST /api/client/account/dashboard-seen)
 	MarkDashboardSeen(ctx context.Context, request MarkDashboardSeenRequestObject) (MarkDashboardSeenResponseObject, error)
@@ -35195,7 +36522,10 @@ type StrictServerInterface interface {
 	// MarkAllNotificationsRead Mark every notification as read
 	// (POST /api/client/notifications/read-all)
 	MarkAllNotificationsRead(ctx context.Context, request MarkAllNotificationsReadRequestObject) (MarkAllNotificationsReadResponseObject, error)
-	// ListServers List the servers the caller owns
+	// ListPermissions List the permission catalog
+	// (GET /api/client/permissions)
+	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
+	// ListServers List accessible servers
 	// (GET /api/client/servers)
 	ListServers(ctx context.Context, request ListServersRequestObject) (ListServersResponseObject, error)
 	// GetServer Read a server
@@ -35252,6 +36582,12 @@ type StrictServerInterface interface {
 	// RestoreBackupWithSafetyBackup Back up the current state, then restore a backup
 	// (POST /api/client/servers/{server_id}/backups/{backup_id}/restore-with-backup)
 	RestoreBackupWithSafetyBackup(ctx context.Context, request RestoreBackupWithSafetyBackupRequestObject) (RestoreBackupWithSafetyBackupResponseObject, error)
+	// SendServerCommand Send a console command
+	// (POST /api/client/servers/{server_id}/command)
+	SendServerCommand(ctx context.Context, request SendServerCommandRequestObject) (SendServerCommandResponseObject, error)
+	// CreateConsoleLogToken Issue a token to read the server console log
+	// (POST /api/client/servers/{server_id}/console-log-token)
+	CreateConsoleLogToken(ctx context.Context, request CreateConsoleLogTokenRequestObject) (CreateConsoleLogTokenResponseObject, error)
 	// CreateConsoleToken Issue a data-path token for the server console
 	// (POST /api/client/servers/{server_id}/console-token)
 	CreateConsoleToken(ctx context.Context, request CreateConsoleTokenRequestObject) (CreateConsoleTokenResponseObject, error)
@@ -35264,6 +36600,9 @@ type StrictServerInterface interface {
 	// DeleteDatabase Delete database
 	// (DELETE /api/client/servers/{server_id}/databases/{database_id})
 	DeleteDatabase(ctx context.Context, request DeleteDatabaseRequestObject) (DeleteDatabaseResponseObject, error)
+	// GetDatabase Read a server database
+	// (GET /api/client/servers/{server_id}/databases/{database_id})
+	GetDatabase(ctx context.Context, request GetDatabaseRequestObject) (GetDatabaseResponseObject, error)
 	// GetDatabaseOperation Get database operation
 	// (GET /api/client/servers/{server_id}/databases/{database_id}/operations/{operation_id})
 	GetDatabaseOperation(ctx context.Context, request GetDatabaseOperationRequestObject) (GetDatabaseOperationResponseObject, error)
@@ -35297,6 +36636,9 @@ type StrictServerInterface interface {
 	// ReinstallClientServer Run the egg's install script again
 	// (POST /api/client/servers/{server_id}/reinstall)
 	ReinstallClientServer(ctx context.Context, request ReinstallClientServerRequestObject) (ReinstallClientServerResponseObject, error)
+	// GetServerResources Read the latest server resources
+	// (GET /api/client/servers/{server_id}/resources)
+	GetServerResources(ctx context.Context, request GetServerResourcesRequestObject) (GetServerResourcesResponseObject, error)
 	// GetServerResourceHistory Read the server's resource history
 	// (GET /api/client/servers/{server_id}/resources/history)
 	GetServerResourceHistory(ctx context.Context, request GetServerResourceHistoryRequestObject) (GetServerResourceHistoryResponseObject, error)
@@ -35333,6 +36675,9 @@ type StrictServerInterface interface {
 	// UpdateServerSettings Rename the server or change its description
 	// (PATCH /api/client/servers/{server_id}/settings)
 	UpdateServerSettings(ctx context.Context, request UpdateServerSettingsRequestObject) (UpdateServerSettingsResponseObject, error)
+	// UpdateServerDescription Update the server description
+	// (PATCH /api/client/servers/{server_id}/settings/description)
+	UpdateServerDescription(ctx context.Context, request UpdateServerDescriptionRequestObject) (UpdateServerDescriptionResponseObject, error)
 	// GetSftpDetails Read the SFTP connection details of a server
 	// (GET /api/client/servers/{server_id}/sftp)
 	GetSftpDetails(ctx context.Context, request GetSftpDetailsRequestObject) (GetSftpDetailsResponseObject, error)
@@ -35351,6 +36696,9 @@ type StrictServerInterface interface {
 	// DeleteSubuser Remove a subuser, or leave the server
 	// (DELETE /api/client/servers/{server_id}/subusers/{subuser_id})
 	DeleteSubuser(ctx context.Context, request DeleteSubuserRequestObject) (DeleteSubuserResponseObject, error)
+	// GetSubuser Read a server subuser membership
+	// (GET /api/client/servers/{server_id}/subusers/{subuser_id})
+	GetSubuser(ctx context.Context, request GetSubuserRequestObject) (GetSubuserResponseObject, error)
 	// UpdateSubuser Change a subuser's permissions
 	// (PATCH /api/client/servers/{server_id}/subusers/{subuser_id})
 	UpdateSubuser(ctx context.Context, request UpdateSubuserRequestObject) (UpdateSubuserResponseObject, error)
@@ -35360,6 +36708,9 @@ type StrictServerInterface interface {
 	// CreateServerWebhook Create server webhook
 	// (POST /api/client/servers/{server_id}/webhooks)
 	CreateServerWebhook(ctx context.Context, request CreateServerWebhookRequestObject) (CreateServerWebhookResponseObject, error)
+	// ListServerWebhookEvents List subscribable webhook events
+	// (GET /api/client/servers/{server_id}/webhooks/events)
+	ListServerWebhookEvents(ctx context.Context, request ListServerWebhookEventsRequestObject) (ListServerWebhookEventsResponseObject, error)
 	// DeleteServerWebhook Delete server webhook
 	// (DELETE /api/client/servers/{server_id}/webhooks/{webhook_id})
 	DeleteServerWebhook(ctx context.Context, request DeleteServerWebhookRequestObject) (DeleteServerWebhookResponseObject, error)
@@ -39233,6 +40584,30 @@ func (sh *strictHandler) CreateAdminWebhook(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ListAdminWebhookEvents operation middleware
+func (sh *strictHandler) ListAdminWebhookEvents(w http.ResponseWriter, r *http.Request) {
+	var request ListAdminWebhookEventsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAdminWebhookEvents(ctx, request.(ListAdminWebhookEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdminWebhookEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminWebhookEventsResponseObject); ok {
+		if err := validResponse.VisitListAdminWebhookEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteAdminWebhook operation middleware
 func (sh *strictHandler) DeleteAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
 	var request DeleteAdminWebhookRequestObject
@@ -39637,6 +41012,80 @@ func (sh *strictHandler) DeleteAccountApiKey(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteAccountApiKeyResponseObject); ok {
 		if err := validResponse.VisitDeleteAccountApiKeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAccountConsoleFont operation middleware
+func (sh *strictHandler) DeleteAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
+	var request DeleteAccountConsoleFontRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAccountConsoleFont(ctx, request.(DeleteAccountConsoleFontRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAccountConsoleFont")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAccountConsoleFontResponseObject); ok {
+		if err := validResponse.VisitDeleteAccountConsoleFontResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAccountConsoleFont operation middleware
+func (sh *strictHandler) GetAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
+	var request GetAccountConsoleFontRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAccountConsoleFont(ctx, request.(GetAccountConsoleFontRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAccountConsoleFont")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAccountConsoleFontResponseObject); ok {
+		if err := validResponse.VisitGetAccountConsoleFontResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadAccountConsoleFont operation middleware
+func (sh *strictHandler) UploadAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
+	var request UploadAccountConsoleFontRequestObject
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UploadAccountConsoleFont(ctx, request.(UploadAccountConsoleFontRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadAccountConsoleFont")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadAccountConsoleFontResponseObject); ok {
+		if err := validResponse.VisitUploadAccountConsoleFontResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -41487,6 +42936,30 @@ func (sh *strictHandler) MarkAllNotificationsRead(w http.ResponseWriter, r *http
 	}
 }
 
+// ListPermissions operation middleware
+func (sh *strictHandler) ListPermissions(w http.ResponseWriter, r *http.Request) {
+	var request ListPermissionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPermissions(ctx, request.(ListPermissionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPermissions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPermissionsResponseObject); ok {
+		if err := validResponse.VisitListPermissionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListServers operation middleware
 func (sh *strictHandler) ListServers(w http.ResponseWriter, r *http.Request, params ListServersParams) {
 	var request ListServersRequestObject
@@ -42031,6 +43504,66 @@ func (sh *strictHandler) RestoreBackupWithSafetyBackup(w http.ResponseWriter, r 
 	}
 }
 
+// SendServerCommand operation middleware
+func (sh *strictHandler) SendServerCommand(w http.ResponseWriter, r *http.Request, serverId ServerID, params SendServerCommandParams) {
+	var request SendServerCommandRequestObject
+
+	request.ServerId = serverId
+	request.Params = params
+
+	var body SendServerCommandJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SendServerCommand(ctx, request.(SendServerCommandRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendServerCommand")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendServerCommandResponseObject); ok {
+		if err := validResponse.VisitSendServerCommandResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateConsoleLogToken operation middleware
+func (sh *strictHandler) CreateConsoleLogToken(w http.ResponseWriter, r *http.Request, serverId ServerID) {
+	var request CreateConsoleLogTokenRequestObject
+
+	request.ServerId = serverId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateConsoleLogToken(ctx, request.(CreateConsoleLogTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateConsoleLogToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateConsoleLogTokenResponseObject); ok {
+		if err := validResponse.VisitCreateConsoleLogTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateConsoleToken operation middleware
 func (sh *strictHandler) CreateConsoleToken(w http.ResponseWriter, r *http.Request, serverId ServerID) {
 	var request CreateConsoleTokenRequestObject
@@ -42136,6 +43669,33 @@ func (sh *strictHandler) DeleteDatabase(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteDatabaseResponseObject); ok {
 		if err := validResponse.VisitDeleteDatabaseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDatabase operation middleware
+func (sh *strictHandler) GetDatabase(w http.ResponseWriter, r *http.Request, serverId ServerID, databaseId DatabaseID) {
+	var request GetDatabaseRequestObject
+
+	request.ServerId = serverId
+	request.DatabaseId = databaseId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetDatabase(ctx, request.(GetDatabaseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDatabase")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDatabaseResponseObject); ok {
+		if err := validResponse.VisitGetDatabaseResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -42455,6 +44015,32 @@ func (sh *strictHandler) ReinstallClientServer(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReinstallClientServerResponseObject); ok {
 		if err := validResponse.VisitReinstallClientServerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetServerResources operation middleware
+func (sh *strictHandler) GetServerResources(w http.ResponseWriter, r *http.Request, serverId ServerID) {
+	var request GetServerResourcesRequestObject
+
+	request.ServerId = serverId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetServerResources(ctx, request.(GetServerResourcesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetServerResources")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetServerResourcesResponseObject); ok {
+		if err := validResponse.VisitGetServerResourcesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -42820,6 +44406,39 @@ func (sh *strictHandler) UpdateServerSettings(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// UpdateServerDescription operation middleware
+func (sh *strictHandler) UpdateServerDescription(w http.ResponseWriter, r *http.Request, serverId ServerID) {
+	var request UpdateServerDescriptionRequestObject
+
+	request.ServerId = serverId
+
+	var body UpdateServerDescriptionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateServerDescription(ctx, request.(UpdateServerDescriptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateServerDescription")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateServerDescriptionResponseObject); ok {
+		if err := validResponse.VisitUpdateServerDescriptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetSftpDetails operation middleware
 func (sh *strictHandler) GetSftpDetails(w http.ResponseWriter, r *http.Request, serverId ServerID) {
 	var request GetSftpDetailsRequestObject
@@ -42992,6 +44611,33 @@ func (sh *strictHandler) DeleteSubuser(w http.ResponseWriter, r *http.Request, s
 	}
 }
 
+// GetSubuser operation middleware
+func (sh *strictHandler) GetSubuser(w http.ResponseWriter, r *http.Request, serverId ServerID, subuserId SubuserID) {
+	var request GetSubuserRequestObject
+
+	request.ServerId = serverId
+	request.SubuserId = subuserId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSubuser(ctx, request.(GetSubuserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSubuser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSubuserResponseObject); ok {
+		if err := validResponse.VisitGetSubuserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UpdateSubuser operation middleware
 func (sh *strictHandler) UpdateSubuser(w http.ResponseWriter, r *http.Request, serverId ServerID, subuserId SubuserID) {
 	var request UpdateSubuserRequestObject
@@ -43079,6 +44725,32 @@ func (sh *strictHandler) CreateServerWebhook(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateServerWebhookResponseObject); ok {
 		if err := validResponse.VisitCreateServerWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListServerWebhookEvents operation middleware
+func (sh *strictHandler) ListServerWebhookEvents(w http.ResponseWriter, r *http.Request, serverId ServerID) {
+	var request ListServerWebhookEventsRequestObject
+
+	request.ServerId = serverId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListServerWebhookEvents(ctx, request.(ListServerWebhookEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListServerWebhookEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListServerWebhookEventsResponseObject); ok {
+		if err := validResponse.VisitListServerWebhookEventsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

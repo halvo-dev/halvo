@@ -1161,6 +1161,11 @@ type DownloadBackupFormdataBody struct {
 	Token *string `form:"token,omitempty" json:"token,omitempty"`
 }
 
+// GetConsoleLogParams defines parameters for GetConsoleLog.
+type GetConsoleLogParams struct {
+	Tail *int `form:"tail,omitempty" json:"tail,omitempty"`
+}
+
 // ReadContentParams defines parameters for ReadContent.
 type ReadContentParams struct {
 	// Path A relative path per the fs rules; the root is .
@@ -1254,6 +1259,9 @@ type ServerInterface interface {
 	// DownloadBackup Stream a prepared backup as gzip tar
 	// (POST /api/servers/{server_id}/backups/{backup_id}/download)
 	DownloadBackup(w http.ResponseWriter, r *http.Request, serverId ServerID, backupId string)
+	// GetConsoleLog Read the tail of the server console log
+	// (GET /api/servers/{server_id}/console/log)
+	GetConsoleLog(w http.ResponseWriter, r *http.Request, serverId ServerID, params GetConsoleLogParams)
 	// CreateArchive Compress entries into a new archive (file operation)
 	// (POST /api/servers/{server_id}/fs/archives)
 	CreateArchive(w http.ResponseWriter, r *http.Request, serverId ServerID)
@@ -1357,6 +1365,48 @@ func (siw *ServerInterfaceWrapper) DownloadBackup(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DownloadBackup(w, r, serverId, backupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetConsoleLog operation middleware
+func (siw *ServerInterfaceWrapper) GetConsoleLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetConsoleLogParams
+
+	// ------------- Optional query parameter "tail" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tail", r.URL.Query(), &params.Tail, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tail"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tail", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetConsoleLog(w, r, serverId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2311,6 +2361,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/servers/{server_id}/fs/download-sessions/{session_id}", wrapper.GetDownloadSession)
 	m.HandleFunc(http.MethodHead+" "+options.BaseURL+"/api/servers/{server_id}/fs/download-sessions/{session_id}", wrapper.HeadDownloadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/servers/{server_id}/fs/download-archive", wrapper.DownloadArchive)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/servers/{server_id}/console/log", wrapper.GetConsoleLog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/servers/{server_id}/install/log", wrapper.GetInstallLog)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/servers/{server_id}/backups/{backup_id}/download", wrapper.DownloadBackup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/transfers/{transfer_id}/stream", wrapper.StreamTransfer)
@@ -2372,6 +2423,52 @@ type DownloadBackupdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DownloadBackupdefaultApplicationProblemPlusJSONResponse) VisitDownloadBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConsoleLogRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+	Params   GetConsoleLogParams
+}
+
+type GetConsoleLogResponseObject interface {
+	VisitGetConsoleLogResponse(w http.ResponseWriter) error
+}
+
+type GetConsoleLog200JSONResponse struct {
+	Lines []string `json:"lines"`
+}
+
+func (response GetConsoleLog200JSONResponse) VisitGetConsoleLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConsoleLogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetConsoleLogdefaultApplicationProblemPlusJSONResponse) VisitGetConsoleLogResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -3590,6 +3687,9 @@ type StrictServerInterface interface {
 	// DownloadBackup Stream a prepared backup as gzip tar
 	// (POST /api/servers/{server_id}/backups/{backup_id}/download)
 	DownloadBackup(ctx context.Context, request DownloadBackupRequestObject) (DownloadBackupResponseObject, error)
+	// GetConsoleLog Read the tail of the server console log
+	// (GET /api/servers/{server_id}/console/log)
+	GetConsoleLog(ctx context.Context, request GetConsoleLogRequestObject) (GetConsoleLogResponseObject, error)
 	// CreateArchive Compress entries into a new archive (file operation)
 	// (POST /api/servers/{server_id}/fs/archives)
 	CreateArchive(ctx context.Context, request CreateArchiveRequestObject) (CreateArchiveResponseObject, error)
@@ -3728,6 +3828,33 @@ func (sh *strictHandler) DownloadBackup(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DownloadBackupResponseObject); ok {
 		if err := validResponse.VisitDownloadBackupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetConsoleLog operation middleware
+func (sh *strictHandler) GetConsoleLog(w http.ResponseWriter, r *http.Request, serverId ServerID, params GetConsoleLogParams) {
+	var request GetConsoleLogRequestObject
+
+	request.ServerId = serverId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetConsoleLog(ctx, request.(GetConsoleLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetConsoleLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetConsoleLogResponseObject); ok {
+		if err := validResponse.VisitGetConsoleLogResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

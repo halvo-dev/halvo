@@ -233,6 +233,7 @@ func (f *Files) Register(mux *http.ServeMux) {
 		mux.Handle(ep.Method+" "+ep.Path, routed)
 	}
 	mux.Handle("OPTIONS /api/servers/{server_id}/fs/", http.HandlerFunc(f.preflight))
+	mux.Handle("OPTIONS /api/servers/{server_id}/console/log", http.HandlerFunc(f.preflight))
 	// SPEC-0011 D21 (TASK-0103): the node-to-node transfer stream.
 	f.registerPeer(mux)
 	// SPEC-0014 D29, D61 (TASK-0128): the download-session reads.
@@ -261,9 +262,15 @@ func (f *Files) handlers() map[string]opHandler {
 		"createDownloadSession": f.createDownloadSession,
 		"downloadArchive":       f.downloadArchive,
 		"getInstallLog":         f.getInstallLog,
+		"getConsoleLog":         f.getConsoleLog,
 		"createPull":            f.createPull,
 	}
 	return handlers
+}
+
+// getConsoleLog is the TASK-0508 contract stub, reached after console.read verification.
+func (f *Files) getConsoleLog(req *request) {
+	f.problem(req.w, req.r, apierrors.NotImplemented, nil, false)
 }
 
 func baseHeaders(w http.ResponseWriter) {

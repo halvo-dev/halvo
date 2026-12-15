@@ -6804,13 +6804,15 @@ func (x *InstallSpec) GetTimeoutSeconds() uint32 {
 // Memory 128–65536 MiB; CPU 10–6400 percent; disk 256–1048576 MiB.
 // Numeric values stay positive even when the explicit unlimited flag is set.
 type ServerLimits struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MemoryBytes   uint64                 `protobuf:"varint,1,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
-	CpuPercent    uint32                 `protobuf:"varint,2,opt,name=cpu_percent,json=cpuPercent,proto3" json:"cpu_percent,omitempty"`
-	DiskBytes     uint64                 `protobuf:"varint,3,opt,name=disk_bytes,json=diskBytes,proto3" json:"disk_bytes,omitempty"`
-	Pids          uint32                 `protobuf:"varint,4,opt,name=pids,proto3" json:"pids,omitempty"`
-	UnlimitedDisk bool                   `protobuf:"varint,5,opt,name=unlimited_disk,json=unlimitedDisk,proto3" json:"unlimited_disk,omitempty"`
-	UnlimitedCpu  bool                   `protobuf:"varint,6,opt,name=unlimited_cpu,json=unlimitedCpu,proto3" json:"unlimited_cpu,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	MemoryBytes uint64                 `protobuf:"varint,1,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
+	CpuPercent  uint32                 `protobuf:"varint,2,opt,name=cpu_percent,json=cpuPercent,proto3" json:"cpu_percent,omitempty"`
+	DiskBytes   uint64                 `protobuf:"varint,3,opt,name=disk_bytes,json=diskBytes,proto3" json:"disk_bytes,omitempty"`
+	// TASK-0508 F2-ER-09: 1–32768. Zero inherits the node default (512).
+	Pids          uint32 `protobuf:"varint,4,opt,name=pids,proto3" json:"pids,omitempty"`
+	UnlimitedDisk bool   `protobuf:"varint,5,opt,name=unlimited_disk,json=unlimitedDisk,proto3" json:"unlimited_disk,omitempty"`
+	UnlimitedCpu  bool   `protobuf:"varint,6,opt,name=unlimited_cpu,json=unlimitedCpu,proto3" json:"unlimited_cpu,omitempty"`
+	SwapMib       int32  `protobuf:"varint,7,opt,name=swap_mib,json=swapMib,proto3" json:"swap_mib,omitempty"` // TASK-0508 F2-ER-01: -1 unlimited, 0 off, 1–65536 extra MiB.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6885,6 +6887,13 @@ func (x *ServerLimits) GetUnlimitedCpu() bool {
 		return x.UnlimitedCpu
 	}
 	return false
+}
+
+func (x *ServerLimits) GetSwapMib() int32 {
+	if x != nil {
+		return x.SwapMib
+	}
+	return 0
 }
 
 // The only fields the daemon receives for a server: no capabilities,
@@ -6977,7 +6986,15 @@ type ServerSpec struct {
 	// extract uses the new one. Installers are not restricted. Only a File
 	// API request whose verified data-path token carries dlb: true bypasses
 	// it, never SFTP. Never sent to a v1.9 node (D56).
-	FileDenylist  []string `protobuf:"bytes,29,rep,name=file_denylist,json=fileDenylist,proto3" json:"file_denylist,omitempty"`
+	FileDenylist []string `protobuf:"bytes,29,rep,name=file_denylist,json=fileDenylist,proto3" json:"file_denylist,omitempty"`
+	// TASK-0508 F2-ER-03: at most 32 non-reserved Docker label keys,
+	// each 1–128 bytes; values at most 256 bytes. Empty adds no labels.
+	DockerLabels map[string]string `protobuf:"bytes,30,rep,name=docker_labels,json=dockerLabels,proto3" json:"docker_labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// TASK-0508 F2-ER-08: 1–4096 MiB; absent inherits the node default (100).
+	TmpfsSizeMib *uint32 `protobuf:"varint,31,opt,name=tmpfs_size_mib,json=tmpfsSizeMib,proto3,oneof" json:"tmpfs_size_mib,omitempty"`
+	// TASK-0508 F2-ER-08: absent inherits the node default (noexec).
+	// Security widening subject to approval at contract freeze.
+	TmpfsExec     *bool `protobuf:"varint,32,opt,name=tmpfs_exec,json=tmpfsExec,proto3,oneof" json:"tmpfs_exec,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7199,6 +7216,27 @@ func (x *ServerSpec) GetFileDenylist() []string {
 		return x.FileDenylist
 	}
 	return nil
+}
+
+func (x *ServerSpec) GetDockerLabels() map[string]string {
+	if x != nil {
+		return x.DockerLabels
+	}
+	return nil
+}
+
+func (x *ServerSpec) GetTmpfsSizeMib() uint32 {
+	if x != nil && x.TmpfsSizeMib != nil {
+		return *x.TmpfsSizeMib
+	}
+	return 0
+}
+
+func (x *ServerSpec) GetTmpfsExec() bool {
+	if x != nil && x.TmpfsExec != nil {
+		return *x.TmpfsExec
+	}
+	return false
 }
 
 // SPEC-0014 D1, D38 (v1.10): what the daemon does when the server crashes.
@@ -8932,9 +8970,21 @@ type NodeSettings struct {
 	// SPEC-0012 D58: at most 16 canonical browser origins, each <=255 bytes.
 	// Enrollment identity remains authoritative in Hello; these only authorize
 	// browser console/file requests and arrive on authenticated NodeLink.
-	PanelOrigins  []string `protobuf:"bytes,16,rep,name=panel_origins,json=panelOrigins,proto3" json:"panel_origins,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PanelOrigins []string `protobuf:"bytes,16,rep,name=panel_origins,json=panelOrigins,proto3" json:"panel_origins,omitempty"`
+	// TASK-0508 F2-ER-08/09/10/12/14: game container defaults.
+	// Zero numeric fields use the documented default.
+	TmpfsSizeMib uint32 `protobuf:"varint,17,opt,name=tmpfs_size_mib,json=tmpfsSizeMib,proto3" json:"tmpfs_size_mib,omitempty"` // 1–4096 MiB; default 100.
+	TmpfsExec    bool   `protobuf:"varint,18,opt,name=tmpfs_exec,json=tmpfsExec,proto3" json:"tmpfs_exec,omitempty"`            // Default false (noexec); subject to approval at contract freeze.
+	Pids         uint32 `protobuf:"varint,19,opt,name=pids,proto3" json:"pids,omitempty"`                                       // 1–32768; default 512.
+	// Up to 3 literal resolver addresses. Reject loopback, link-local,
+	// unspecified and multicast addresses. Empty uses Docker's defaults.
+	DnsServers            []string `protobuf:"bytes,20,rep,name=dns_servers,json=dnsServers,proto3" json:"dns_servers,omitempty"`
+	BridgeMtu             uint32   `protobuf:"varint,21,opt,name=bridge_mtu,json=bridgeMtu,proto3" json:"bridge_mtu,omitempty"`                                         // 1280–65535; default is Docker's bridge MTU.
+	ChownOnStart          bool     `protobuf:"varint,22,opt,name=chown_on_start,json=chownOnStart,proto3" json:"chown_on_start,omitempty"`                              // Default false; confined to the server's own root.
+	ConsoleLinesPerSecond uint32   `protobuf:"varint,23,opt,name=console_lines_per_second,json=consoleLinesPerSecond,proto3" json:"console_lines_per_second,omitempty"` // 1–20000, default 2000, burst twice the rate.
+	ConsoleBacklogLines   uint32   `protobuf:"varint,24,opt,name=console_backlog_lines,json=consoleBacklogLines,proto3" json:"console_backlog_lines,omitempty"`         // 1–5000, default 500, always capped at 1 MiB.
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *NodeSettings) Reset() {
@@ -9063,6 +9113,62 @@ func (x *NodeSettings) GetPanelOrigins() []string {
 		return x.PanelOrigins
 	}
 	return nil
+}
+
+func (x *NodeSettings) GetTmpfsSizeMib() uint32 {
+	if x != nil {
+		return x.TmpfsSizeMib
+	}
+	return 0
+}
+
+func (x *NodeSettings) GetTmpfsExec() bool {
+	if x != nil {
+		return x.TmpfsExec
+	}
+	return false
+}
+
+func (x *NodeSettings) GetPids() uint32 {
+	if x != nil {
+		return x.Pids
+	}
+	return 0
+}
+
+func (x *NodeSettings) GetDnsServers() []string {
+	if x != nil {
+		return x.DnsServers
+	}
+	return nil
+}
+
+func (x *NodeSettings) GetBridgeMtu() uint32 {
+	if x != nil {
+		return x.BridgeMtu
+	}
+	return 0
+}
+
+func (x *NodeSettings) GetChownOnStart() bool {
+	if x != nil {
+		return x.ChownOnStart
+	}
+	return false
+}
+
+func (x *NodeSettings) GetConsoleLinesPerSecond() uint32 {
+	if x != nil {
+		return x.ConsoleLinesPerSecond
+	}
+	return 0
+}
+
+func (x *NodeSettings) GetConsoleBacklogLines() uint32 {
+	if x != nil {
+		return x.ConsoleBacklogLines
+	}
+	return 0
 }
 
 // SPEC-0007 D67: applies settings to the asserted node, never a server or
@@ -14438,7 +14544,7 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x05image\x18\x01 \x01(\tR\x05image\x123\n" +
 	"\x05shell\x18\x02 \x01(\x0e2\x1d.halvo.daemon.v1.InstallShellR\x05shell\x12\x16\n" +
 	"\x06script\x18\x03 \x01(\tR\x06script\x12'\n" +
-	"\x0ftimeout_seconds\x18\x04 \x01(\rR\x0etimeoutSeconds\"\xd1\x01\n" +
+	"\x0ftimeout_seconds\x18\x04 \x01(\rR\x0etimeoutSeconds\"\xec\x01\n" +
 	"\fServerLimits\x12!\n" +
 	"\fmemory_bytes\x18\x01 \x01(\x04R\vmemoryBytes\x12\x1f\n" +
 	"\vcpu_percent\x18\x02 \x01(\rR\n" +
@@ -14447,8 +14553,8 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"disk_bytes\x18\x03 \x01(\x04R\tdiskBytes\x12\x12\n" +
 	"\x04pids\x18\x04 \x01(\rR\x04pids\x12%\n" +
 	"\x0eunlimited_disk\x18\x05 \x01(\bR\runlimitedDisk\x12#\n" +
-	"\runlimited_cpu\x18\x06 \x01(\bR\funlimitedCpu\"\xd1\n" +
-	"\n" +
+	"\runlimited_cpu\x18\x06 \x01(\bR\funlimitedCpu\x12\x19\n" +
+	"\bswap_mib\x18\a \x01(\x05R\aswapMib\"\xd7\f\n" +
 	"\n" +
 	"ServerSpec\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12\x1e\n" +
@@ -14480,10 +14586,19 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\bfeatures\x18\x1a \x03(\x0e2\x1b.halvo.daemon.v1.EggFeatureR\bfeatures\x12?\n" +
 	"\fcrash_policy\x18\x1b \x01(\v2\x1c.halvo.daemon.v1.CrashPolicyR\vcrashPolicy\x12\x1b\n" +
 	"\tio_weight\x18\x1c \x01(\rR\bioWeight\x12#\n" +
-	"\rfile_denylist\x18\x1d \x03(\tR\ffileDenylist\x1a>\n" +
+	"\rfile_denylist\x18\x1d \x03(\tR\ffileDenylist\x12R\n" +
+	"\rdocker_labels\x18\x1e \x03(\v2-.halvo.daemon.v1.ServerSpec.DockerLabelsEntryR\fdockerLabels\x12)\n" +
+	"\x0etmpfs_size_mib\x18\x1f \x01(\rH\x00R\ftmpfsSizeMib\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"tmpfs_exec\x18  \x01(\bH\x01R\ttmpfsExec\x88\x01\x01\x1a>\n" +
 	"\x10EnvironmentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\v\x10\fJ\x04\b\f\x10\r\"V\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a?\n" +
+	"\x11DockerLabelsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x11\n" +
+	"\x0f_tmpfs_size_mibB\r\n" +
+	"\v_tmpfs_execJ\x04\b\v\x10\fJ\x04\b\f\x10\r\"V\n" +
 	"\vCrashPolicy\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12-\n" +
 	"\x13clean_exit_is_crash\x18\x02 \x01(\bR\x10cleanExitIsCrash\"\x96\x03\n" +
@@ -14621,7 +14736,7 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\aservers\x18\x04 \x03(\v2 .halvo.daemon.v1.ServerResourcesR\aservers\x12@\n" +
 	"\n" +
 	"migrations\x18\x05 \x03(\v2 .halvo.daemon.v1.MigrationStatusR\n" +
-	"migrations\"\x95\x06\n" +
+	"migrations\"\xc1\b\n" +
 	"\fNodeSettings\x12>\n" +
 	"\x1bdisk_overallocation_percent\x18\x01 \x01(\rR\x19diskOverallocationPercent\x12B\n" +
 	"\x1dmemory_overallocation_percent\x18\x02 \x01(\rR\x1bmemoryOverallocationPercent\x122\n" +
@@ -14637,7 +14752,18 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x11settings_revision\x18\r \x01(\x04R\x10settingsRevision\x126\n" +
 	"\amacvlan\x18\x0e \x01(\v2\x1c.halvo.daemon.v1.MacvlanPoolR\amacvlan\x12#\n" +
 	"\rpull_disabled\x18\x0f \x01(\bR\fpullDisabled\x12#\n" +
-	"\rpanel_origins\x18\x10 \x03(\tR\fpanelOriginsJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
+	"\rpanel_origins\x18\x10 \x03(\tR\fpanelOrigins\x12$\n" +
+	"\x0etmpfs_size_mib\x18\x11 \x01(\rR\ftmpfsSizeMib\x12\x1d\n" +
+	"\n" +
+	"tmpfs_exec\x18\x12 \x01(\bR\ttmpfsExec\x12\x12\n" +
+	"\x04pids\x18\x13 \x01(\rR\x04pids\x12\x1f\n" +
+	"\vdns_servers\x18\x14 \x03(\tR\n" +
+	"dnsServers\x12\x1d\n" +
+	"\n" +
+	"bridge_mtu\x18\x15 \x01(\rR\tbridgeMtu\x12$\n" +
+	"\x0echown_on_start\x18\x16 \x01(\bR\fchownOnStart\x127\n" +
+	"\x18console_lines_per_second\x18\x17 \x01(\rR\x15consoleLinesPerSecond\x122\n" +
+	"\x15console_backlog_lines\x18\x18 \x01(\rR\x13consoleBacklogLinesJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
 	"\"W\n" +
 	"\x11ApplyNodeSettings\x12B\n" +
 	"\rnode_settings\x18\x01 \x01(\v2\x1d.halvo.daemon.v1.NodeSettingsR\fnodeSettings\"B\n" +
@@ -15395,7 +15521,7 @@ func file_halvo_daemon_v1_node_link_proto_rawDescGZIP() []byte {
 }
 
 var file_halvo_daemon_v1_node_link_proto_enumTypes = make([]protoimpl.EnumInfo, 41)
-var file_halvo_daemon_v1_node_link_proto_msgTypes = make([]protoimpl.MessageInfo, 137)
+var file_halvo_daemon_v1_node_link_proto_msgTypes = make([]protoimpl.MessageInfo, 138)
 var file_halvo_daemon_v1_node_link_proto_goTypes = []any{
 	(ServerState)(0),                      // 0: halvo.daemon.v1.ServerState
 	(SftpAuthMethod)(0),                   // 1: halvo.daemon.v1.SftpAuthMethod
@@ -15575,7 +15701,8 @@ var file_halvo_daemon_v1_node_link_proto_goTypes = []any{
 	(*UpdateStatus)(nil),                  // 175: halvo.daemon.v1.UpdateStatus
 	(*UpdateDaemonOutcome)(nil),           // 176: halvo.daemon.v1.UpdateDaemonOutcome
 	nil,                                   // 177: halvo.daemon.v1.ServerSpec.EnvironmentEntry
-	(*timestamppb.Timestamp)(nil),         // 178: google.protobuf.Timestamp
+	nil,                                   // 178: halvo.daemon.v1.ServerSpec.DockerLabelsEntry
+	(*timestamppb.Timestamp)(nil),         // 179: google.protobuf.Timestamp
 }
 var file_halvo_daemon_v1_node_link_proto_depIdxs = []int32{
 	14,  // 0: halvo.daemon.v1.SystemInfo.disk_quota_mode:type_name -> halvo.daemon.v1.DiskQuotaMode
@@ -15596,7 +15723,7 @@ var file_halvo_daemon_v1_node_link_proto_depIdxs = []int32{
 	47,  // 15: halvo.daemon.v1.HelloRequest.truncation:type_name -> halvo.daemon.v1.HelloTruncation
 	48,  // 16: halvo.daemon.v1.ServerPorts.ports:type_name -> halvo.daemon.v1.PortBinding
 	79,  // 17: halvo.daemon.v1.CommandStatus.result:type_name -> halvo.daemon.v1.CommandResult
-	178, // 18: halvo.daemon.v1.CommandStatus.execution_deadline:type_name -> google.protobuf.Timestamp
+	179, // 18: halvo.daemon.v1.CommandStatus.execution_deadline:type_name -> google.protobuf.Timestamp
 	42,  // 19: halvo.daemon.v1.HelloResponse.signing_keys:type_name -> halvo.daemon.v1.SigningKey
 	56,  // 20: halvo.daemon.v1.HelloResponse.revocations:type_name -> halvo.daemon.v1.RevocationEntry
 	114, // 21: halvo.daemon.v1.HelloResponse.node_settings:type_name -> halvo.daemon.v1.NodeSettings
@@ -15605,13 +15732,13 @@ var file_halvo_daemon_v1_node_link_proto_depIdxs = []int32{
 	54,  // 24: halvo.daemon.v1.GetRevocationSnapshotResponse.users:type_name -> halvo.daemon.v1.UserVersion
 	55,  // 25: halvo.daemon.v1.GetRevocationSnapshotResponse.servers:type_name -> halvo.daemon.v1.ServerVersion
 	62,  // 26: halvo.daemon.v1.AuthenticateSftpKeyResponse.grant:type_name -> halvo.daemon.v1.AuthenticateSftpResponse
-	178, // 27: halvo.daemon.v1.AuthenticateSftpResponse.authenticated_at:type_name -> google.protobuf.Timestamp
-	178, // 28: halvo.daemon.v1.AuthenticateSftpResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
+	179, // 27: halvo.daemon.v1.AuthenticateSftpResponse.authenticated_at:type_name -> google.protobuf.Timestamp
+	179, // 28: halvo.daemon.v1.AuthenticateSftpResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
 	1,   // 29: halvo.daemon.v1.AuthenticateSftpResponse.auth_method:type_name -> halvo.daemon.v1.SftpAuthMethod
-	178, // 30: halvo.daemon.v1.SftpLease.authenticated_at:type_name -> google.protobuf.Timestamp
+	179, // 30: halvo.daemon.v1.SftpLease.authenticated_at:type_name -> google.protobuf.Timestamp
 	1,   // 31: halvo.daemon.v1.SftpLease.auth_method:type_name -> halvo.daemon.v1.SftpAuthMethod
 	63,  // 32: halvo.daemon.v1.RenewSftpSessionsRequest.leases:type_name -> halvo.daemon.v1.SftpLease
-	178, // 33: halvo.daemon.v1.SftpLeaseRenewal.lease_expires_at:type_name -> google.protobuf.Timestamp
+	179, // 33: halvo.daemon.v1.SftpLeaseRenewal.lease_expires_at:type_name -> google.protobuf.Timestamp
 	65,  // 34: halvo.daemon.v1.RenewSftpSessionsResponse.renewals:type_name -> halvo.daemon.v1.SftpLeaseRenewal
 	79,  // 35: halvo.daemon.v1.ConnectRequest.command_result:type_name -> halvo.daemon.v1.CommandResult
 	81,  // 36: halvo.daemon.v1.ConnectRequest.state_changed:type_name -> halvo.daemon.v1.ServerStateChanged
@@ -15631,7 +15758,7 @@ var file_halvo_daemon_v1_node_link_proto_depIdxs = []int32{
 	82,  // 50: halvo.daemon.v1.ConnectResponse.event_ack:type_name -> halvo.daemon.v1.EventAck
 	164, // 51: halvo.daemon.v1.ConnectResponse.activity_ack:type_name -> halvo.daemon.v1.ActivityAck
 	149, // 52: halvo.daemon.v1.ConnectResponse.operation_event_ack:type_name -> halvo.daemon.v1.OperationEventAck
-	178, // 53: halvo.daemon.v1.Command.expires_at:type_name -> google.protobuf.Timestamp
+	179, // 53: halvo.daemon.v1.Command.expires_at:type_name -> google.protobuf.Timestamp
 	75,  // 54: halvo.daemon.v1.Command.create_server:type_name -> halvo.daemon.v1.CreateServer
 	76,  // 55: halvo.daemon.v1.Command.start_server:type_name -> halvo.daemon.v1.StartServer
 	77,  // 56: halvo.daemon.v1.Command.stop_server:type_name -> halvo.daemon.v1.StopServer
@@ -15667,9 +15794,9 @@ var file_halvo_daemon_v1_node_link_proto_depIdxs = []int32{
 	136, // 86: halvo.daemon.v1.Command.remove_profile_file:type_name -> halvo.daemon.v1.RemoveProfileFile
 	126, // 87: halvo.daemon.v1.Command.compare_backup:type_name -> halvo.daemon.v1.CompareBackup
 	56,  // 88: halvo.daemon.v1.RevokeSessions.revocation:type_name -> halvo.daemon.v1.RevocationEntry
-	178, // 89: halvo.daemon.v1.CommandAccepted.execution_deadline:type_name -> google.protobuf.Timestamp
+	179, // 89: halvo.daemon.v1.CommandAccepted.execution_deadline:type_name -> google.protobuf.Timestamp
 	2,   // 90: halvo.daemon.v1.CommandResult.outcome:type_name -> halvo.daemon.v1.CommandOutcome
-	178, // 91: halvo.daemon.v1.CommandResult.completed_at:type_name -> google.protobuf.Timestamp
+	179, // 91: halvo.daemon.v1.CommandResult.completed_at:type_name -> google.protobuf.Timestamp
 	80,  // 92: halvo.daemon.v1.CommandResult.install:type_name -> halvo.daemon.v1.InstallOutcome
 	110, // 93: halvo.daemon.v1.CommandResult.start:type_name -> halvo.daemon.v1.StartOutcome
 	120, // 94: halvo.daemon.v1.CommandResult.resource_update:type_name -> halvo.daemon.v1.ResourceUpdateOutcome
@@ -15686,9 +15813,9 @@ var file_halvo_daemon_v1_node_link_proto_depIdxs = []int32{
 	176, // 105: halvo.daemon.v1.CommandResult.update_daemon:type_name -> halvo.daemon.v1.UpdateDaemonOutcome
 	128, // 106: halvo.daemon.v1.CommandResult.compare_backup:type_name -> halvo.daemon.v1.CompareBackupOutcome
 	0,   // 107: halvo.daemon.v1.ServerStateChanged.state:type_name -> halvo.daemon.v1.ServerState
-	178, // 108: halvo.daemon.v1.ServerStateChanged.occurred_at:type_name -> google.protobuf.Timestamp
+	179, // 108: halvo.daemon.v1.ServerStateChanged.occurred_at:type_name -> google.protobuf.Timestamp
 	23,  // 109: halvo.daemon.v1.ServerStateChanged.exit_reason:type_name -> halvo.daemon.v1.ExitReason
-	178, // 110: halvo.daemon.v1.Heartbeat.sent_at:type_name -> google.protobuf.Timestamp
+	179, // 110: halvo.daemon.v1.Heartbeat.sent_at:type_name -> google.protobuf.Timestamp
 	92,  // 111: halvo.daemon.v1.GetServerResponse.server:type_name -> halvo.daemon.v1.ServerSpec
 	114, // 112: halvo.daemon.v1.GetServerResponse.node_settings:type_name -> halvo.daemon.v1.NodeSettings
 	3,   // 113: halvo.daemon.v1.StopMethod.signal:type_name -> halvo.daemon.v1.StopSignal
@@ -15710,126 +15837,127 @@ var file_halvo_daemon_v1_node_link_proto_depIdxs = []int32{
 	100, // 129: halvo.daemon.v1.ServerSpec.network:type_name -> halvo.daemon.v1.ServerNetwork
 	13,  // 130: halvo.daemon.v1.ServerSpec.features:type_name -> halvo.daemon.v1.EggFeature
 	93,  // 131: halvo.daemon.v1.ServerSpec.crash_policy:type_name -> halvo.daemon.v1.CrashPolicy
-	178, // 132: halvo.daemon.v1.ServerRuntimeReport.last_crash_at:type_name -> google.protobuf.Timestamp
-	7,   // 133: halvo.daemon.v1.ServerRuntimeReport.restart_decision:type_name -> halvo.daemon.v1.RestartDecision
-	8,   // 134: halvo.daemon.v1.ServerRuntimeReport.io_weight_state:type_name -> halvo.daemon.v1.IoWeightState
-	95,  // 135: halvo.daemon.v1.NodeRuntimeReport.orphans:type_name -> halvo.daemon.v1.OrphanContainer
-	97,  // 136: halvo.daemon.v1.NodeRuntimeReport.runtime_versions:type_name -> halvo.daemon.v1.RuntimeVersions
-	98,  // 137: halvo.daemon.v1.NodeRuntimeReport.runtime_advisories:type_name -> halvo.daemon.v1.RuntimeAdvisoryMatch
-	11,  // 138: halvo.daemon.v1.NodeRuntimeReport.advisory_list:type_name -> halvo.daemon.v1.AdvisoryListState
-	178, // 139: halvo.daemon.v1.NodeRuntimeReport.advisories_issued_at:type_name -> google.protobuf.Timestamp
-	10,  // 140: halvo.daemon.v1.RuntimeAdvisoryMatch.severity:type_name -> halvo.daemon.v1.AdvisorySeverity
-	99,  // 141: halvo.daemon.v1.RuntimeAdvisoryMatch.matches:type_name -> halvo.daemon.v1.RuntimeComponentMatch
-	9,   // 142: halvo.daemon.v1.RuntimeComponentMatch.component:type_name -> halvo.daemon.v1.RuntimeComponent
-	12,  // 143: halvo.daemon.v1.ServerNetwork.mode:type_name -> halvo.daemon.v1.NetworkMode
-	17,  // 144: halvo.daemon.v1.NodeCheck.id:type_name -> halvo.daemon.v1.NodeCheckId
-	19,  // 145: halvo.daemon.v1.NodeCheck.status:type_name -> halvo.daemon.v1.CheckStatus
-	18,  // 146: halvo.daemon.v1.NodeCheck.firewall_manager:type_name -> halvo.daemon.v1.FirewallManager
-	21,  // 147: halvo.daemon.v1.CpuPlacement.mode:type_name -> halvo.daemon.v1.CpuMode
-	22,  // 148: halvo.daemon.v1.JvmSettings.mode:type_name -> halvo.daemon.v1.JvmMode
-	109, // 149: halvo.daemon.v1.StartOutcome.jvm:type_name -> halvo.daemon.v1.JvmPlan
-	117, // 150: halvo.daemon.v1.StartOutcome.applied:type_name -> halvo.daemon.v1.AppliedResources
-	50,  // 151: halvo.daemon.v1.StartOutcome.applied_port_set:type_name -> halvo.daemon.v1.PortSetRef
-	103, // 152: halvo.daemon.v1.StartOutcome.skipped_mounts:type_name -> halvo.daemon.v1.SkippedMount
-	24,  // 153: halvo.daemon.v1.ServerResources.disk_state:type_name -> halvo.daemon.v1.DiskState
-	25,  // 154: halvo.daemon.v1.ServerResources.disk_source:type_name -> halvo.daemon.v1.DiskSource
-	178, // 155: halvo.daemon.v1.ServerResources.disk_measured_at:type_name -> google.protobuf.Timestamp
-	26,  // 156: halvo.daemon.v1.ServerResources.cpu_burst:type_name -> halvo.daemon.v1.CpuBurstState
-	178, // 157: halvo.daemon.v1.ResourceReport.sampled_at:type_name -> google.protobuf.Timestamp
-	112, // 158: halvo.daemon.v1.ResourceReport.node:type_name -> halvo.daemon.v1.NodeResources
-	111, // 159: halvo.daemon.v1.ResourceReport.servers:type_name -> halvo.daemon.v1.ServerResources
-	118, // 160: halvo.daemon.v1.ResourceReport.migrations:type_name -> halvo.daemon.v1.MigrationStatus
-	157, // 161: halvo.daemon.v1.NodeSettings.container_access:type_name -> halvo.daemon.v1.ContainerAccess
-	158, // 162: halvo.daemon.v1.NodeSettings.protected_tuples:type_name -> halvo.daemon.v1.ProtectedTuple
-	101, // 163: halvo.daemon.v1.NodeSettings.macvlan:type_name -> halvo.daemon.v1.MacvlanPool
-	114, // 164: halvo.daemon.v1.ApplyNodeSettings.node_settings:type_name -> halvo.daemon.v1.NodeSettings
-	21,  // 165: halvo.daemon.v1.AppliedResources.cpu_mode:type_name -> halvo.daemon.v1.CpuMode
-	178, // 166: halvo.daemon.v1.AppliedResources.container_started_at:type_name -> google.protobuf.Timestamp
-	14,  // 167: halvo.daemon.v1.AppliedResources.disk_quota_mode:type_name -> halvo.daemon.v1.DiskQuotaMode
-	27,  // 168: halvo.daemon.v1.AppliedResources.migration_phase:type_name -> halvo.daemon.v1.MigrationPhase
-	27,  // 169: halvo.daemon.v1.MigrationStatus.phase:type_name -> halvo.daemon.v1.MigrationPhase
-	178, // 170: halvo.daemon.v1.MigrationStatus.updated_at:type_name -> google.protobuf.Timestamp
-	91,  // 171: halvo.daemon.v1.UpdateResources.limits:type_name -> halvo.daemon.v1.ServerLimits
-	107, // 172: halvo.daemon.v1.UpdateResources.cpu:type_name -> halvo.daemon.v1.CpuPlacement
-	108, // 173: halvo.daemon.v1.UpdateResources.jvm:type_name -> halvo.daemon.v1.JvmSettings
-	114, // 174: halvo.daemon.v1.UpdateResources.node_settings:type_name -> halvo.daemon.v1.NodeSettings
-	28,  // 175: halvo.daemon.v1.ResourceUpdateOutcome.applied_live:type_name -> halvo.daemon.v1.ResourceField
-	28,  // 176: halvo.daemon.v1.ResourceUpdateOutcome.on_restart:type_name -> halvo.daemon.v1.ResourceField
-	117, // 177: halvo.daemon.v1.ResourceUpdateOutcome.applied:type_name -> halvo.daemon.v1.AppliedResources
-	29,  // 178: halvo.daemon.v1.RepositoryAccess.kind:type_name -> halvo.daemon.v1.RepositoryKind
-	121, // 179: halvo.daemon.v1.BackupServer.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	122, // 180: halvo.daemon.v1.BackupServer.init:type_name -> halvo.daemon.v1.RepositoryInit
-	123, // 181: halvo.daemon.v1.BackupServer.lease:type_name -> halvo.daemon.v1.RepositoryLease
-	121, // 182: halvo.daemon.v1.RestoreBackup.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	30,  // 183: halvo.daemon.v1.RestoreBackup.mode:type_name -> halvo.daemon.v1.RestoreMode
-	123, // 184: halvo.daemon.v1.RestoreBackup.lease:type_name -> halvo.daemon.v1.RepositoryLease
-	121, // 185: halvo.daemon.v1.CompareBackup.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	123, // 186: halvo.daemon.v1.CompareBackup.lease:type_name -> halvo.daemon.v1.RepositoryLease
-	127, // 187: halvo.daemon.v1.CompareBackupOutcome.top_level:type_name -> halvo.daemon.v1.CompareTopLevel
-	121, // 188: halvo.daemon.v1.PrepareBackupDownload.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	178, // 189: halvo.daemon.v1.PrepareBackupDownload.expires_at:type_name -> google.protobuf.Timestamp
-	123, // 190: halvo.daemon.v1.PrepareBackupDownload.lease:type_name -> halvo.daemon.v1.RepositoryLease
-	121, // 191: halvo.daemon.v1.ForgetSnapshots.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	121, // 192: halvo.daemon.v1.InitRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	121, // 193: halvo.daemon.v1.AddRecoveryKey.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	121, // 194: halvo.daemon.v1.RemoveKey.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	121, // 195: halvo.daemon.v1.WriteRecoveryFile.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	121, // 196: halvo.daemon.v1.RemoveRecoveryFile.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	121, // 197: halvo.daemon.v1.PruneRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	121, // 198: halvo.daemon.v1.UnlockRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	121, // 199: halvo.daemon.v1.RepositoryStats.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	31,  // 200: halvo.daemon.v1.RepositoryStats.mode:type_name -> halvo.daemon.v1.StatsMode
-	121, // 201: halvo.daemon.v1.SampleRestore.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	121, // 202: halvo.daemon.v1.DeleteRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	121, // 203: halvo.daemon.v1.ListSnapshots.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	32,  // 204: halvo.daemon.v1.LeaseEvent.kind:type_name -> halvo.daemon.v1.LeaseEventKind
-	178, // 205: halvo.daemon.v1.LeaseEvent.deadline:type_name -> google.protobuf.Timestamp
-	178, // 206: halvo.daemon.v1.LeaseEvent.at:type_name -> google.protobuf.Timestamp
-	146, // 207: halvo.daemon.v1.OperationEvent.download:type_name -> halvo.daemon.v1.BackupDownloadOutcome
-	147, // 208: halvo.daemon.v1.OperationEvent.lease:type_name -> halvo.daemon.v1.LeaseEvent
-	178, // 209: halvo.daemon.v1.BackupsDirUsage.measured_at:type_name -> google.protobuf.Timestamp
-	144, // 210: halvo.daemon.v1.BackupOutcome.receipt:type_name -> halvo.daemon.v1.BackupReceipt
-	33,  // 211: halvo.daemon.v1.RestoreOutcome.phase_reached:type_name -> halvo.daemon.v1.RestorePhase
-	178, // 212: halvo.daemon.v1.SnapshotInfo.time:type_name -> google.protobuf.Timestamp
-	153, // 213: halvo.daemon.v1.SnapshotList.snapshots:type_name -> halvo.daemon.v1.SnapshotInfo
-	34,  // 214: halvo.daemon.v1.BackupProgress.kind:type_name -> halvo.daemon.v1.ProgressKind
-	35,  // 215: halvo.daemon.v1.ConsoleCommandOutcome.state:type_name -> halvo.daemon.v1.ConsoleWriteState
-	160, // 216: halvo.daemon.v1.ActivityProperty.list:type_name -> halvo.daemon.v1.StringList
-	178, // 217: halvo.daemon.v1.ActivityEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	161, // 218: halvo.daemon.v1.ActivityEvent.properties:type_name -> halvo.daemon.v1.ActivityProperty
-	162, // 219: halvo.daemon.v1.ActivityBatch.events:type_name -> halvo.daemon.v1.ActivityEvent
-	92,  // 220: halvo.daemon.v1.PrepareTransferIn.server_spec:type_name -> halvo.daemon.v1.ServerSpec
-	121, // 221: halvo.daemon.v1.PrepareTransferIn.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	121, // 222: halvo.daemon.v1.CommitTransferIn.repository_credentials:type_name -> halvo.daemon.v1.RepositoryAccess
-	37,  // 223: halvo.daemon.v1.TransferProgress.side:type_name -> halvo.daemon.v1.TransferSide
-	36,  // 224: halvo.daemon.v1.TransferProgress.phase:type_name -> halvo.daemon.v1.TransferPhase
-	36,  // 225: halvo.daemon.v1.PrepareTransferInOutcome.phase_reached:type_name -> halvo.daemon.v1.TransferPhase
-	38,  // 226: halvo.daemon.v1.CancelTransferOutcome.state:type_name -> halvo.daemon.v1.CancelTransferState
-	39,  // 227: halvo.daemon.v1.UpdateDaemon.channel:type_name -> halvo.daemon.v1.ReleaseChannel
-	40,  // 228: halvo.daemon.v1.UpdateStatus.phase:type_name -> halvo.daemon.v1.UpdatePhase
-	40,  // 229: halvo.daemon.v1.UpdateDaemonOutcome.phase_reached:type_name -> halvo.daemon.v1.UpdatePhase
-	40,  // 230: halvo.daemon.v1.UpdateDaemonOutcome.failed_phase:type_name -> halvo.daemon.v1.UpdatePhase
-	46,  // 231: halvo.daemon.v1.NodeLink.Hello:input_type -> halvo.daemon.v1.HelloRequest
-	67,  // 232: halvo.daemon.v1.NodeLink.Connect:input_type -> halvo.daemon.v1.ConnectRequest
-	84,  // 233: halvo.daemon.v1.NodeLink.GetServer:input_type -> halvo.daemon.v1.GetServerRequest
-	59,  // 234: halvo.daemon.v1.NodeLink.AuthenticateSftp:input_type -> halvo.daemon.v1.AuthenticateSftpRequest
-	64,  // 235: halvo.daemon.v1.NodeLink.RenewSftpSessions:input_type -> halvo.daemon.v1.RenewSftpSessionsRequest
-	57,  // 236: halvo.daemon.v1.NodeLink.GetRevocationSnapshot:input_type -> halvo.daemon.v1.GetRevocationSnapshotRequest
-	60,  // 237: halvo.daemon.v1.NodeLink.AuthenticateSftpKey:input_type -> halvo.daemon.v1.AuthenticateSftpKeyRequest
-	43,  // 238: halvo.daemon.v1.EnrollLink.Enroll:input_type -> halvo.daemon.v1.EnrollRequest
-	53,  // 239: halvo.daemon.v1.NodeLink.Hello:output_type -> halvo.daemon.v1.HelloResponse
-	68,  // 240: halvo.daemon.v1.NodeLink.Connect:output_type -> halvo.daemon.v1.ConnectResponse
-	85,  // 241: halvo.daemon.v1.NodeLink.GetServer:output_type -> halvo.daemon.v1.GetServerResponse
-	62,  // 242: halvo.daemon.v1.NodeLink.AuthenticateSftp:output_type -> halvo.daemon.v1.AuthenticateSftpResponse
-	66,  // 243: halvo.daemon.v1.NodeLink.RenewSftpSessions:output_type -> halvo.daemon.v1.RenewSftpSessionsResponse
-	58,  // 244: halvo.daemon.v1.NodeLink.GetRevocationSnapshot:output_type -> halvo.daemon.v1.GetRevocationSnapshotResponse
-	61,  // 245: halvo.daemon.v1.NodeLink.AuthenticateSftpKey:output_type -> halvo.daemon.v1.AuthenticateSftpKeyResponse
-	44,  // 246: halvo.daemon.v1.EnrollLink.Enroll:output_type -> halvo.daemon.v1.EnrollResponse
-	239, // [239:247] is the sub-list for method output_type
-	231, // [231:239] is the sub-list for method input_type
-	231, // [231:231] is the sub-list for extension type_name
-	231, // [231:231] is the sub-list for extension extendee
-	0,   // [0:231] is the sub-list for field type_name
+	178, // 132: halvo.daemon.v1.ServerSpec.docker_labels:type_name -> halvo.daemon.v1.ServerSpec.DockerLabelsEntry
+	179, // 133: halvo.daemon.v1.ServerRuntimeReport.last_crash_at:type_name -> google.protobuf.Timestamp
+	7,   // 134: halvo.daemon.v1.ServerRuntimeReport.restart_decision:type_name -> halvo.daemon.v1.RestartDecision
+	8,   // 135: halvo.daemon.v1.ServerRuntimeReport.io_weight_state:type_name -> halvo.daemon.v1.IoWeightState
+	95,  // 136: halvo.daemon.v1.NodeRuntimeReport.orphans:type_name -> halvo.daemon.v1.OrphanContainer
+	97,  // 137: halvo.daemon.v1.NodeRuntimeReport.runtime_versions:type_name -> halvo.daemon.v1.RuntimeVersions
+	98,  // 138: halvo.daemon.v1.NodeRuntimeReport.runtime_advisories:type_name -> halvo.daemon.v1.RuntimeAdvisoryMatch
+	11,  // 139: halvo.daemon.v1.NodeRuntimeReport.advisory_list:type_name -> halvo.daemon.v1.AdvisoryListState
+	179, // 140: halvo.daemon.v1.NodeRuntimeReport.advisories_issued_at:type_name -> google.protobuf.Timestamp
+	10,  // 141: halvo.daemon.v1.RuntimeAdvisoryMatch.severity:type_name -> halvo.daemon.v1.AdvisorySeverity
+	99,  // 142: halvo.daemon.v1.RuntimeAdvisoryMatch.matches:type_name -> halvo.daemon.v1.RuntimeComponentMatch
+	9,   // 143: halvo.daemon.v1.RuntimeComponentMatch.component:type_name -> halvo.daemon.v1.RuntimeComponent
+	12,  // 144: halvo.daemon.v1.ServerNetwork.mode:type_name -> halvo.daemon.v1.NetworkMode
+	17,  // 145: halvo.daemon.v1.NodeCheck.id:type_name -> halvo.daemon.v1.NodeCheckId
+	19,  // 146: halvo.daemon.v1.NodeCheck.status:type_name -> halvo.daemon.v1.CheckStatus
+	18,  // 147: halvo.daemon.v1.NodeCheck.firewall_manager:type_name -> halvo.daemon.v1.FirewallManager
+	21,  // 148: halvo.daemon.v1.CpuPlacement.mode:type_name -> halvo.daemon.v1.CpuMode
+	22,  // 149: halvo.daemon.v1.JvmSettings.mode:type_name -> halvo.daemon.v1.JvmMode
+	109, // 150: halvo.daemon.v1.StartOutcome.jvm:type_name -> halvo.daemon.v1.JvmPlan
+	117, // 151: halvo.daemon.v1.StartOutcome.applied:type_name -> halvo.daemon.v1.AppliedResources
+	50,  // 152: halvo.daemon.v1.StartOutcome.applied_port_set:type_name -> halvo.daemon.v1.PortSetRef
+	103, // 153: halvo.daemon.v1.StartOutcome.skipped_mounts:type_name -> halvo.daemon.v1.SkippedMount
+	24,  // 154: halvo.daemon.v1.ServerResources.disk_state:type_name -> halvo.daemon.v1.DiskState
+	25,  // 155: halvo.daemon.v1.ServerResources.disk_source:type_name -> halvo.daemon.v1.DiskSource
+	179, // 156: halvo.daemon.v1.ServerResources.disk_measured_at:type_name -> google.protobuf.Timestamp
+	26,  // 157: halvo.daemon.v1.ServerResources.cpu_burst:type_name -> halvo.daemon.v1.CpuBurstState
+	179, // 158: halvo.daemon.v1.ResourceReport.sampled_at:type_name -> google.protobuf.Timestamp
+	112, // 159: halvo.daemon.v1.ResourceReport.node:type_name -> halvo.daemon.v1.NodeResources
+	111, // 160: halvo.daemon.v1.ResourceReport.servers:type_name -> halvo.daemon.v1.ServerResources
+	118, // 161: halvo.daemon.v1.ResourceReport.migrations:type_name -> halvo.daemon.v1.MigrationStatus
+	157, // 162: halvo.daemon.v1.NodeSettings.container_access:type_name -> halvo.daemon.v1.ContainerAccess
+	158, // 163: halvo.daemon.v1.NodeSettings.protected_tuples:type_name -> halvo.daemon.v1.ProtectedTuple
+	101, // 164: halvo.daemon.v1.NodeSettings.macvlan:type_name -> halvo.daemon.v1.MacvlanPool
+	114, // 165: halvo.daemon.v1.ApplyNodeSettings.node_settings:type_name -> halvo.daemon.v1.NodeSettings
+	21,  // 166: halvo.daemon.v1.AppliedResources.cpu_mode:type_name -> halvo.daemon.v1.CpuMode
+	179, // 167: halvo.daemon.v1.AppliedResources.container_started_at:type_name -> google.protobuf.Timestamp
+	14,  // 168: halvo.daemon.v1.AppliedResources.disk_quota_mode:type_name -> halvo.daemon.v1.DiskQuotaMode
+	27,  // 169: halvo.daemon.v1.AppliedResources.migration_phase:type_name -> halvo.daemon.v1.MigrationPhase
+	27,  // 170: halvo.daemon.v1.MigrationStatus.phase:type_name -> halvo.daemon.v1.MigrationPhase
+	179, // 171: halvo.daemon.v1.MigrationStatus.updated_at:type_name -> google.protobuf.Timestamp
+	91,  // 172: halvo.daemon.v1.UpdateResources.limits:type_name -> halvo.daemon.v1.ServerLimits
+	107, // 173: halvo.daemon.v1.UpdateResources.cpu:type_name -> halvo.daemon.v1.CpuPlacement
+	108, // 174: halvo.daemon.v1.UpdateResources.jvm:type_name -> halvo.daemon.v1.JvmSettings
+	114, // 175: halvo.daemon.v1.UpdateResources.node_settings:type_name -> halvo.daemon.v1.NodeSettings
+	28,  // 176: halvo.daemon.v1.ResourceUpdateOutcome.applied_live:type_name -> halvo.daemon.v1.ResourceField
+	28,  // 177: halvo.daemon.v1.ResourceUpdateOutcome.on_restart:type_name -> halvo.daemon.v1.ResourceField
+	117, // 178: halvo.daemon.v1.ResourceUpdateOutcome.applied:type_name -> halvo.daemon.v1.AppliedResources
+	29,  // 179: halvo.daemon.v1.RepositoryAccess.kind:type_name -> halvo.daemon.v1.RepositoryKind
+	121, // 180: halvo.daemon.v1.BackupServer.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	122, // 181: halvo.daemon.v1.BackupServer.init:type_name -> halvo.daemon.v1.RepositoryInit
+	123, // 182: halvo.daemon.v1.BackupServer.lease:type_name -> halvo.daemon.v1.RepositoryLease
+	121, // 183: halvo.daemon.v1.RestoreBackup.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	30,  // 184: halvo.daemon.v1.RestoreBackup.mode:type_name -> halvo.daemon.v1.RestoreMode
+	123, // 185: halvo.daemon.v1.RestoreBackup.lease:type_name -> halvo.daemon.v1.RepositoryLease
+	121, // 186: halvo.daemon.v1.CompareBackup.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	123, // 187: halvo.daemon.v1.CompareBackup.lease:type_name -> halvo.daemon.v1.RepositoryLease
+	127, // 188: halvo.daemon.v1.CompareBackupOutcome.top_level:type_name -> halvo.daemon.v1.CompareTopLevel
+	121, // 189: halvo.daemon.v1.PrepareBackupDownload.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	179, // 190: halvo.daemon.v1.PrepareBackupDownload.expires_at:type_name -> google.protobuf.Timestamp
+	123, // 191: halvo.daemon.v1.PrepareBackupDownload.lease:type_name -> halvo.daemon.v1.RepositoryLease
+	121, // 192: halvo.daemon.v1.ForgetSnapshots.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	121, // 193: halvo.daemon.v1.InitRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	121, // 194: halvo.daemon.v1.AddRecoveryKey.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	121, // 195: halvo.daemon.v1.RemoveKey.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	121, // 196: halvo.daemon.v1.WriteRecoveryFile.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	121, // 197: halvo.daemon.v1.RemoveRecoveryFile.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	121, // 198: halvo.daemon.v1.PruneRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	121, // 199: halvo.daemon.v1.UnlockRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	121, // 200: halvo.daemon.v1.RepositoryStats.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	31,  // 201: halvo.daemon.v1.RepositoryStats.mode:type_name -> halvo.daemon.v1.StatsMode
+	121, // 202: halvo.daemon.v1.SampleRestore.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	121, // 203: halvo.daemon.v1.DeleteRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	121, // 204: halvo.daemon.v1.ListSnapshots.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	32,  // 205: halvo.daemon.v1.LeaseEvent.kind:type_name -> halvo.daemon.v1.LeaseEventKind
+	179, // 206: halvo.daemon.v1.LeaseEvent.deadline:type_name -> google.protobuf.Timestamp
+	179, // 207: halvo.daemon.v1.LeaseEvent.at:type_name -> google.protobuf.Timestamp
+	146, // 208: halvo.daemon.v1.OperationEvent.download:type_name -> halvo.daemon.v1.BackupDownloadOutcome
+	147, // 209: halvo.daemon.v1.OperationEvent.lease:type_name -> halvo.daemon.v1.LeaseEvent
+	179, // 210: halvo.daemon.v1.BackupsDirUsage.measured_at:type_name -> google.protobuf.Timestamp
+	144, // 211: halvo.daemon.v1.BackupOutcome.receipt:type_name -> halvo.daemon.v1.BackupReceipt
+	33,  // 212: halvo.daemon.v1.RestoreOutcome.phase_reached:type_name -> halvo.daemon.v1.RestorePhase
+	179, // 213: halvo.daemon.v1.SnapshotInfo.time:type_name -> google.protobuf.Timestamp
+	153, // 214: halvo.daemon.v1.SnapshotList.snapshots:type_name -> halvo.daemon.v1.SnapshotInfo
+	34,  // 215: halvo.daemon.v1.BackupProgress.kind:type_name -> halvo.daemon.v1.ProgressKind
+	35,  // 216: halvo.daemon.v1.ConsoleCommandOutcome.state:type_name -> halvo.daemon.v1.ConsoleWriteState
+	160, // 217: halvo.daemon.v1.ActivityProperty.list:type_name -> halvo.daemon.v1.StringList
+	179, // 218: halvo.daemon.v1.ActivityEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	161, // 219: halvo.daemon.v1.ActivityEvent.properties:type_name -> halvo.daemon.v1.ActivityProperty
+	162, // 220: halvo.daemon.v1.ActivityBatch.events:type_name -> halvo.daemon.v1.ActivityEvent
+	92,  // 221: halvo.daemon.v1.PrepareTransferIn.server_spec:type_name -> halvo.daemon.v1.ServerSpec
+	121, // 222: halvo.daemon.v1.PrepareTransferIn.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	121, // 223: halvo.daemon.v1.CommitTransferIn.repository_credentials:type_name -> halvo.daemon.v1.RepositoryAccess
+	37,  // 224: halvo.daemon.v1.TransferProgress.side:type_name -> halvo.daemon.v1.TransferSide
+	36,  // 225: halvo.daemon.v1.TransferProgress.phase:type_name -> halvo.daemon.v1.TransferPhase
+	36,  // 226: halvo.daemon.v1.PrepareTransferInOutcome.phase_reached:type_name -> halvo.daemon.v1.TransferPhase
+	38,  // 227: halvo.daemon.v1.CancelTransferOutcome.state:type_name -> halvo.daemon.v1.CancelTransferState
+	39,  // 228: halvo.daemon.v1.UpdateDaemon.channel:type_name -> halvo.daemon.v1.ReleaseChannel
+	40,  // 229: halvo.daemon.v1.UpdateStatus.phase:type_name -> halvo.daemon.v1.UpdatePhase
+	40,  // 230: halvo.daemon.v1.UpdateDaemonOutcome.phase_reached:type_name -> halvo.daemon.v1.UpdatePhase
+	40,  // 231: halvo.daemon.v1.UpdateDaemonOutcome.failed_phase:type_name -> halvo.daemon.v1.UpdatePhase
+	46,  // 232: halvo.daemon.v1.NodeLink.Hello:input_type -> halvo.daemon.v1.HelloRequest
+	67,  // 233: halvo.daemon.v1.NodeLink.Connect:input_type -> halvo.daemon.v1.ConnectRequest
+	84,  // 234: halvo.daemon.v1.NodeLink.GetServer:input_type -> halvo.daemon.v1.GetServerRequest
+	59,  // 235: halvo.daemon.v1.NodeLink.AuthenticateSftp:input_type -> halvo.daemon.v1.AuthenticateSftpRequest
+	64,  // 236: halvo.daemon.v1.NodeLink.RenewSftpSessions:input_type -> halvo.daemon.v1.RenewSftpSessionsRequest
+	57,  // 237: halvo.daemon.v1.NodeLink.GetRevocationSnapshot:input_type -> halvo.daemon.v1.GetRevocationSnapshotRequest
+	60,  // 238: halvo.daemon.v1.NodeLink.AuthenticateSftpKey:input_type -> halvo.daemon.v1.AuthenticateSftpKeyRequest
+	43,  // 239: halvo.daemon.v1.EnrollLink.Enroll:input_type -> halvo.daemon.v1.EnrollRequest
+	53,  // 240: halvo.daemon.v1.NodeLink.Hello:output_type -> halvo.daemon.v1.HelloResponse
+	68,  // 241: halvo.daemon.v1.NodeLink.Connect:output_type -> halvo.daemon.v1.ConnectResponse
+	85,  // 242: halvo.daemon.v1.NodeLink.GetServer:output_type -> halvo.daemon.v1.GetServerResponse
+	62,  // 243: halvo.daemon.v1.NodeLink.AuthenticateSftp:output_type -> halvo.daemon.v1.AuthenticateSftpResponse
+	66,  // 244: halvo.daemon.v1.NodeLink.RenewSftpSessions:output_type -> halvo.daemon.v1.RenewSftpSessionsResponse
+	58,  // 245: halvo.daemon.v1.NodeLink.GetRevocationSnapshot:output_type -> halvo.daemon.v1.GetRevocationSnapshotResponse
+	61,  // 246: halvo.daemon.v1.NodeLink.AuthenticateSftpKey:output_type -> halvo.daemon.v1.AuthenticateSftpKeyResponse
+	44,  // 247: halvo.daemon.v1.EnrollLink.Enroll:output_type -> halvo.daemon.v1.EnrollResponse
+	240, // [240:248] is the sub-list for method output_type
+	232, // [232:240] is the sub-list for method input_type
+	232, // [232:232] is the sub-list for extension type_name
+	232, // [232:232] is the sub-list for extension extendee
+	0,   // [0:232] is the sub-list for field type_name
 }
 
 func init() { file_halvo_daemon_v1_node_link_proto_init() }
@@ -15907,6 +16035,7 @@ func file_halvo_daemon_v1_node_link_proto_init() {
 		(*StopMethod_StdinCommand)(nil),
 	}
 	file_halvo_daemon_v1_node_link_proto_msgTypes[47].OneofWrappers = []any{}
+	file_halvo_daemon_v1_node_link_proto_msgTypes[51].OneofWrappers = []any{}
 	file_halvo_daemon_v1_node_link_proto_msgTypes[70].OneofWrappers = []any{}
 	file_halvo_daemon_v1_node_link_proto_msgTypes[77].OneofWrappers = []any{}
 	file_halvo_daemon_v1_node_link_proto_msgTypes[107].OneofWrappers = []any{
@@ -15925,7 +16054,7 @@ func file_halvo_daemon_v1_node_link_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_halvo_daemon_v1_node_link_proto_rawDesc), len(file_halvo_daemon_v1_node_link_proto_rawDesc)),
 			NumEnums:      41,
-			NumMessages:   137,
+			NumMessages:   138,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

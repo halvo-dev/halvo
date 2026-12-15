@@ -1,4 +1,4 @@
-# OpenAPI 3.1.0: the daemon's File API on the data path (SPEC-0003 § 3, D22).
+# OpenAPI 3.1.0: the daemon's HTTP API on the data path (SPEC-0003 § 3, D22).
 #
 # The browser calls these endpoints directly on the node's public_url with a
 # files token (Authorization: Bearer, or the form field token of
@@ -783,6 +783,52 @@ paths:
               schema:
                 type: string
                 format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/servers/{server_id}/console/log:
+    get:
+      operationId: getConsoleLog
+      tags: [console]
+      security:
+        - dataPathToken: []
+      summary: Read the tail of the server console log
+      description: >-
+        TASK-0508 F2-API-02 (Pelican Wings router/router_server.go).
+        Accepts only the console.read token from createConsoleLogToken (S-02).
+        Returns up to tail retained lines in chronological order, with a
+        total output ceiling of 1 MiB, or an empty array when nothing is
+        retained. Older lines can be absent after throttling or eviction.
+        The 100-line maximum matches Wings getServerLogs. Until implemented,
+        a verified request returns 501.
+      x-halvo-scope: console.read
+      x-halvo-data-perms: []
+      x-halvo-route-class: rest
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, internal, not_found, not_implemented, rate_limited, server_deleting, server_not_ready, session_revoked, token_expired, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - name: tail
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+      responses:
+        '200':
+          description: The retained lines.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [lines]
+                properties:
+                  lines:
+                    type: array
+                    maxItems: 100
+                    items:
+                      type: string
+                      maxLength: 65536
         default:
           $ref: '#/components/responses/Problem'
   /api/servers/{server_id}/install/log:

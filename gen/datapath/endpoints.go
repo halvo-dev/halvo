@@ -16,6 +16,7 @@ const (
 	ScopeBackupDownload Scope = "backup.download"
 	ScopeTransfer       Scope = "transfer"
 	ScopeInstallRead    Scope = "install.read"
+	ScopeConsoleRead    Scope = "console.read"
 )
 
 // Perm is a fine-grained right in a data-path token's perms claim.
@@ -32,7 +33,7 @@ const (
 
 // Scopes returns every scope in stable order; any other scope is unknown.
 func Scopes() []Scope {
-	return []Scope{ScopeConsole, ScopeFilesRead, ScopeFilesWrite, ScopeBackupDownload, ScopeTransfer, ScopeInstallRead}
+	return []Scope{ScopeConsole, ScopeFilesRead, ScopeFilesWrite, ScopeBackupDownload, ScopeTransfer, ScopeInstallRead, ScopeConsoleRead}
 }
 
 // AllowedPerms returns a fresh list of the permissions a token of scope may
@@ -50,6 +51,8 @@ func AllowedPerms(scope Scope) ([]Perm, bool) {
 	case ScopeTransfer:
 		return []Perm{}, true
 	case ScopeInstallRead:
+		return []Perm{}, true
+	case ScopeConsoleRead:
 		return []Perm{}, true
 	default:
 		return nil, false
@@ -136,6 +139,9 @@ func Endpoints() []Endpoint {
 		{OperationID: "extractArchive", Method: "POST", Path: "/api/servers/{server_id}/fs/extractions", Scope: ScopeFilesWrite,
 			Perms:      []Perm{PermFilesArchive, PermFilesCreate},
 			RouteClass: RouteREST, CredentialFormField: "", Errors: []apierrors.Code{apierrors.AuthorizationUnavailable, apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.FileExists, apierrors.FileTypeUnsupported, apierrors.Forbidden, apierrors.Internal, apierrors.NotFound, apierrors.RateLimited, apierrors.ServerBusy, apierrors.ServerDeleting, apierrors.ServerNotReady, apierrors.ServerRestoring, apierrors.SessionRevoked, apierrors.StorageFailed, apierrors.StorageMigrationRequired, apierrors.TokenExpired, apierrors.TokenInvalid, apierrors.ValidationFailed}},
+		{OperationID: "getConsoleLog", Method: "GET", Path: "/api/servers/{server_id}/console/log", Scope: ScopeConsoleRead,
+			Perms:      []Perm{},
+			RouteClass: RouteREST, CredentialFormField: "", Errors: []apierrors.Code{apierrors.AuthorizationUnavailable, apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.Internal, apierrors.NotFound, apierrors.NotImplemented, apierrors.RateLimited, apierrors.ServerDeleting, apierrors.ServerNotReady, apierrors.SessionRevoked, apierrors.TokenExpired, apierrors.TokenInvalid, apierrors.ValidationFailed}},
 		{OperationID: "getInstallLog", Method: "GET", Path: "/api/servers/{server_id}/install/log", Scope: ScopeInstallRead,
 			Perms:      []Perm{},
 			RouteClass: RouteTransfer, CredentialFormField: "", Errors: []apierrors.Code{apierrors.AuthorizationUnavailable, apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.InstallLogMissing, apierrors.Internal, apierrors.NotFound, apierrors.NotImplemented, apierrors.RateLimited, apierrors.ServerDeleting, apierrors.ServerNotReady, apierrors.SessionRevoked, apierrors.StorageFailed, apierrors.TokenExpired, apierrors.TokenInvalid, apierrors.ValidationFailed}},

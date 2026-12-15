@@ -31,6 +31,8 @@ func endpointRequest(t testing.TB, h *filesHarness, ep datapath.Endpoint, token 
 		query = "?path=."
 	case "readContent":
 		query = "?path=a.txt"
+	case "getConsoleLog":
+		query = "?tail=100"
 	case "writeContent":
 		query = "?path=new.txt&mode=create"
 		body, contentType = strings.NewReader("hello"), "application/octet-stream"
@@ -175,6 +177,12 @@ func TestS02NegativeTableFromGeneratedEndpoints(t *testing.T) {
 			}
 			// The control token is accepted: the fixture is wired correctly.
 			status, body := sendReq(t, h, endpointRequest(t, h, ep, fixture.Valid.Reveal()))
+			if ep.OperationID == "getConsoleLog" {
+				if status != http.StatusNotImplemented || !strings.Contains(body, `"not_implemented"`) || h.roots.acquisitions.Load() != 0 {
+					t.Fatalf("console tail stub: %d %s, root acquisitions %d", status, body, h.roots.acquisitions.Load())
+				}
+				return
+			}
 			if singleUse(ep.OperationID) {
 				// SPEC-0003 D52: the single-use form routes take only fresh
 				// tokens (≤ DownloadTokenLifetime); the fixture's control

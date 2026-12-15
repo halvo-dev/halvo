@@ -241,8 +241,9 @@ func TestSPEC0006Operations(t *testing.T) {
 	if !strings.Contains(lookup(create, "description").Value, "server.backups.delete") || !strings.Contains(lookup(restore, "description").Value, "admin.servers.read") {
 		t.Fatal("additional field/resource checks are not documented")
 	}
+	readTokens := []string{"createConsoleToken", "createInstallLogToken", "createConsoleLogToken"}
 	for _, rule := range permissions.Rules() {
-		if strings.HasPrefix(rule.Path, "/api/client/servers/{server_id}/") && rule.Method != "GET" && rule.OperationID != "createConsoleToken" && rule.OperationID != "createInstallLogToken" { // SPEC-0014 D60: a read token like the console's
+		if strings.HasPrefix(rule.Path, "/api/client/servers/{server_id}/") && rule.Method != "GET" && !slices.Contains(readTokens, rule.OperationID) {
 			codes, _ := apierrors.OperationErrors(rule.OperationID)
 			if !slices.Contains(codes, "server_restoring") {
 				t.Errorf("%s lacks restore conflict", rule.OperationID)

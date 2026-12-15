@@ -83,7 +83,7 @@ func TestSPEC0014OperationsAndCatalogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := len(frozen) + len(spec0014PermissionKeys) + len(task0491PermissionKeys); len(permissions.All()) != want {
+	if want := len(frozen) + len(spec0014PermissionKeys) + len(task0491PermissionKeys) + len(task0508PermissionKeys); len(permissions.All()) != want {
 		t.Errorf("%d permissions, want %d", len(permissions.All()), want)
 	}
 	for _, key := range spec0014PermissionKeys {
@@ -589,6 +589,7 @@ func TestSPEC0014ActivityDelta(t *testing.T) {
 	// D64: not_recorded gains exactly the token issuance and the exchange.
 	wantNotRecorded := append(slices.Clone(baseline.NotRecorded), spec0014NotRecorded...)
 	wantNotRecorded = append(wantNotRecorded, task0450NotRecorded...) // SPEC-0015 D40 (TASK-0450)
+	wantNotRecorded = append(wantNotRecorded, task0508NotRecorded...)
 	slices.Sort(wantNotRecorded)
 	if !slices.Equal(current.NotRecorded, wantNotRecorded) {
 		t.Errorf("not_recorded %v, want the frozen list plus %v", current.NotRecorded, spec0014NotRecorded)

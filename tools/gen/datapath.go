@@ -33,6 +33,9 @@ const (
 	installLogPath      = "/api/servers/{server_id}/install/log"
 	installLogOperation = "getInstallLog"
 	installReadScope    = "install.read"
+	consoleLogPath      = "/api/servers/{server_id}/console/log"
+	consoleLogOperation = "getConsoleLog"
+	consoleReadScope    = "console.read"
 )
 
 // dataScopes is the data-path scope enum with the permissions each scope may
@@ -50,6 +53,7 @@ var dataScopes = []struct {
 	// SPEC-0014 D60: the full install log and the install output stream;
 	// no permissions (the panel checks admin.servers.install_log).
 	{"install.read", nil},
+	{consoleReadScope, nil},
 }
 
 // dataPerms is every data-path permission in a stable order.
@@ -182,7 +186,7 @@ func validateDaemonOperations(document *yaml.Node, errorCodes map[string]bool) (
 	seenIDs := map[string]bool{}
 	for i := 0; i < len(paths.Content); i += 2 {
 		path, item := paths.Content[i].Value, paths.Content[i+1]
-		if path != backupDownloadPath && path != transferStreamPath && path != installLogPath && (!strings.HasPrefix(path, daemonPathRoot) || len(path) == len(daemonPathRoot)) {
+		if path != backupDownloadPath && path != transferStreamPath && path != installLogPath && path != consoleLogPath && (!strings.HasPrefix(path, daemonPathRoot) || len(path) == len(daemonPathRoot)) {
 			return nil, fmt.Errorf("path %q is outside %s", path, daemonPathRoot)
 		}
 		if item.Kind != yaml.MappingNode {
@@ -281,6 +285,10 @@ func validateDaemonOperation(path, method string, node, components *yaml.Node, e
 	isInstallLog := id == installLogOperation && method == "get" && path == installLogPath
 	if (scope == installReadScope) != isInstallLog || (path == installLogPath) != isInstallLog {
 		return fail(fmt.Errorf("scope install.read is exactly GET %s (%s)", installLogPath, installLogOperation))
+	}
+	isConsoleLog := id == consoleLogOperation && method == "get" && path == consoleLogPath
+	if (scope == consoleReadScope) != isConsoleLog || (path == consoleLogPath) != isConsoleLog {
+		return fail(fmt.Errorf("scope console.read is exactly GET %s (%s)", consoleLogPath, consoleLogOperation))
 	}
 
 	tokenInBody, cookie, err := daemonSecurity(node, components)

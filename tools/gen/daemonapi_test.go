@@ -82,6 +82,11 @@ func (f *roundTripFixture) MoveEntries(_ context.Context, r daemonapi.MoveEntrie
 	return daemonapi.MoveEntries200JSONResponse{Results: []daemonapi.MoveResult{{From: "a", To: "b"}, {From: "c", To: "d", Error: &code}}}, nil
 }
 
+func (f *roundTripFixture) GetConsoleLog(_ context.Context, r daemonapi.GetConsoleLogRequestObject) (daemonapi.GetConsoleLogResponseObject, error) {
+	f.record("getConsoleLog", r.Params)
+	return daemonapi.GetConsoleLog200JSONResponse{Lines: []string{"ready"}}, nil
+}
+
 func (f *roundTripFixture) DeleteEntries(_ context.Context, r daemonapi.DeleteEntriesRequestObject) (daemonapi.DeleteEntriesResponseObject, error) {
 	f.record("deleteEntries", *r.Body)
 	code := string(catalogerrors.FileLimitExceeded)

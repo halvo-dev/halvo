@@ -83,6 +83,7 @@ const (
 	ServerSchedulesDelete       Permission = "server.schedules.delete"
 	ServerSchedulesRead         Permission = "server.schedules.read"
 	ServerSchedulesUpdate       Permission = "server.schedules.update"
+	ServerSettingsDescription   Permission = "server.settings.description"
 	ServerSettingsReinstall     Permission = "server.settings.reinstall"
 	ServerSettingsRename        Permission = "server.settings.rename"
 	ServerStartupImage          Permission = "server.startup.image"
@@ -283,6 +284,8 @@ func Describe(key Permission) (Description, bool) {
 		return Description{Key: ServerSchedulesRead, Group: "schedules", Action: "read", Scope: "server", DescriptionEN: "See schedules and run history.", DescriptionDE: "Zeitpläne und Ausführungsverlauf ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSchedulesUpdate:
 		return Description{Key: ServerSchedulesUpdate, Group: "schedules", Action: "update", Scope: "server", DescriptionEN: "Change schedules and tasks and execute schedules.", DescriptionDE: "Zeitpläne und Aufgaben ändern und Zeitpläne ausführen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+	case ServerSettingsDescription:
+		return Description{Key: ServerSettingsDescription, Group: "settings", Action: "description", Scope: "server", DescriptionEN: "Change the server description.", DescriptionDE: "Ändern Sie die Serverbeschreibung.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSettingsReinstall:
 		return Description{Key: ServerSettingsReinstall, Group: "settings", Action: "reinstall", Scope: "server", DescriptionEN: "Reinstall the server.", DescriptionDE: "Server neu installieren.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSettingsRename:
@@ -390,6 +393,7 @@ func All() []Permission {
 		ServerSchedulesDelete,
 		ServerSchedulesRead,
 		ServerSchedulesUpdate,
+		ServerSettingsDescription,
 		ServerSettingsReinstall,
 		ServerSettingsRename,
 		ServerStartupImage,

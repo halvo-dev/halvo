@@ -3901,12 +3901,14 @@
     "cancelOperation",
     "checkForUpdates",
     "createBackupComparison",
+    "createConsoleLogToken",
     "createConsoleToken",
     "createDownloadSession",
     "createEnrollmentToken",
     "createFilesToken",
     "createInstallLogToken",
     "createSetupSession",
+    "deleteAccountConsoleFont",
     "dismissBanner",
     "downloadBackup",
     "handoverSetupSession",
@@ -3918,6 +3920,7 @@
     "requestMfaEmailCode",
     "requestSudoEmailCode",
     "resendAccountSetup",
+    "sendServerCommand",
     "streamTransfer",
     "testAdminWebhook",
     "testBackupTarget",
@@ -3925,6 +3928,8 @@
     "testMail",
     "testServerWebhook",
     "updateNotificationSettings",
-    "updateSetupStep"
+    "updateServerDescription",
+    "updateSetupStep",
+    "uploadAccountConsoleFont"
   ]
 }

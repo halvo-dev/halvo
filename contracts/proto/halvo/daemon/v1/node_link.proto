@@ -732,9 +732,11 @@ message ServerLimits {
   uint64 memory_bytes = 1;
   uint32 cpu_percent = 2;
   uint64 disk_bytes = 3;
+  // TASK-0508 F2-ER-09: 1–32768. Zero inherits the node default (512).
   uint32 pids = 4;
   bool unlimited_disk = 5;
   bool unlimited_cpu = 6;
+  int32 swap_mib = 7; // TASK-0508 F2-ER-01: -1 unlimited, 0 off, 1–65536 extra MiB.
 }
 
 // The only fields the daemon receives for a server: no capabilities,
@@ -829,6 +831,14 @@ message ServerSpec {
   // API request whose verified data-path token carries dlb: true bypasses
   // it, never SFTP. Never sent to a v1.9 node (D56).
   repeated string file_denylist = 29;
+  // TASK-0508 F2-ER-03: at most 32 non-reserved Docker label keys,
+  // each 1–128 bytes; values at most 256 bytes. Empty adds no labels.
+  map<string, string> docker_labels = 30;
+  // TASK-0508 F2-ER-08: 1–4096 MiB; absent inherits the node default (100).
+  optional uint32 tmpfs_size_mib = 31;
+  // TASK-0508 F2-ER-08: absent inherits the node default (noexec).
+  // Security widening subject to approval at contract freeze.
+  optional bool tmpfs_exec = 32;
 }
 
 // SPEC-0014 D1, D38 (v1.10): what the daemon does when the server crashes.
@@ -1348,6 +1358,18 @@ message NodeSettings {
   // Enrollment identity remains authoritative in Hello; these only authorize
   // browser console/file requests and arrive on authenticated NodeLink.
   repeated string panel_origins = 16;
+  // TASK-0508 F2-ER-08/09/10/12/14: game container defaults.
+  // Zero numeric fields use the documented default.
+  uint32 tmpfs_size_mib = 17; // 1–4096 MiB; default 100.
+  bool tmpfs_exec = 18; // Default false (noexec); subject to approval at contract freeze.
+  uint32 pids = 19; // 1–32768; default 512.
+  // Up to 3 literal resolver addresses. Reject loopback, link-local,
+  // unspecified and multicast addresses. Empty uses Docker's defaults.
+  repeated string dns_servers = 20;
+  uint32 bridge_mtu = 21; // 1280–65535; default is Docker's bridge MTU.
+  bool chown_on_start = 22; // Default false; confined to the server's own root.
+  uint32 console_lines_per_second = 23; // 1–20000, default 2000, burst twice the rate.
+  uint32 console_backlog_lines = 24; // 1–5000, default 500, always capped at 1 MiB.
 }
 
 // SPEC-0007 D67: applies settings to the asserted node, never a server or
