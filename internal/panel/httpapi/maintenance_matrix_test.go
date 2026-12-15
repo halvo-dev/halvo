@@ -19,9 +19,8 @@ import (
 // maintenancePending are generated node_maintenance operations whose handler
 // is still a contract stub of another task: they answer 501 until that task
 // implements them, and this test fails as soon as one stops answering 501
-// without answering node_maintenance. None is left: TASK-0136 implemented
-// createInstallLogToken (SPEC-0014 D60).
-var maintenancePending = []string{}
+// without answering node_maintenance.
+var maintenancePending = []string{"createConsoleLogToken", "sendServerCommand"} // TASK-0508
 
 // SPEC-0014 D70, AC-03 (TASK-0183): the matrix generated from the
 // operations that list node_maintenance. While the matrix node is in
@@ -78,9 +77,12 @@ func TestNodeMaintenanceMatrix(t *testing.T) {
 				before := maintenanceEffects(t, p)
 				res := p.Do(req)
 				if slices.Contains(maintenancePending, op) {
-					if res.Status != http.StatusNotImplemented {
+					if res.Status != http.StatusNotImplemented || res.Code() != string(apierrors.NotImplemented) {
 						t.Errorf("%s (%s) is no longer a stub: %d %s; it must answer node_maintenance in maintenance mode and leave maintenancePending",
 							ruleKey(r), caller.name, res.Status, res.Body)
+					}
+					if after := maintenanceEffects(t, p); after != before {
+						t.Errorf("%s (%s) stub created rows: %v -> %v", ruleKey(r), caller.name, before, after)
 					}
 					continue
 				}

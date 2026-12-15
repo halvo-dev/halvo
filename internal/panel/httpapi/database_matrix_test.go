@@ -173,8 +173,10 @@ func TestDatabaseHandlersAuthorizeBeforeReadingBody(t *testing.T) {
 			ops[r.OperationID] = true
 		}
 	}
-	if len(ops) != len(databaseOperations) {
-		t.Fatalf("database operations %v, want %v", ops, databaseOperations)
+	// TASK-0508 adds one stub, exercised through the router by
+	// TestTASK0508StubsReachTheRouter until the database handler owns it.
+	if len(ops) != len(databaseOperations)+1 || !ops["getDatabase"] {
+		t.Fatalf("database operations %v, want %v plus getDatabase", ops, databaseOperations)
 	}
 	for _, id := range databaseOperations {
 		if !ops[id] {
