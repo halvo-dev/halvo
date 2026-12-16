@@ -7424,7 +7424,7 @@ type EggIndexSource struct {
 	Id      EggIndexSourceID `json:"id"`
 	Name    string           `json:"name"`
 
-	// State The result of the last fetch (D24, D38(13)); unsigned is a fetched index that does not verify with the built-in release keys (shown, never trusted silently), expired an index past expires_at.
+	// State The result of the last fetch (D24, D38(13)); unsigned is a fetched index that does not verify with the built-in egg catalog keys (shown, never trusted silently; the default URL is never accepted unsigned), expired an index past expires_at.
 	State EggIndexSourceState `json:"state"`
 
 	// Url An absolute https URL without user info, fetched only through safehttp.
@@ -7448,7 +7448,7 @@ type EggIndexSourceList struct {
 	Data []EggIndexSource `json:"data"`
 }
 
-// EggIndexSourceState The result of the last fetch (D24, D38(13)); unsigned is a fetched index that does not verify with the built-in release keys (shown, never trusted silently), expired an index past expires_at.
+// EggIndexSourceState The result of the last fetch (D24, D38(13)); unsigned is a fetched index that does not verify with the built-in egg catalog keys (shown, never trusted silently; the default URL is never accepted unsigned), expired an index past expires_at.
 type EggIndexSourceState struct {
 	EggCount  int                      `json:"egg_count"`
 	ErrorCode *string                  `json:"error_code"`
@@ -7891,7 +7891,7 @@ type IndexEgg struct {
 	Name   string     `json:"name"`
 	Sha256 SHA256     `json:"sha256"`
 
-	// Signed The entry comes from an index verified with the built-in release keys.
+	// Signed The entry comes from an index verified with the built-in egg catalog keys.
 	Signed   bool             `json:"signed"`
 	SourceId EggIndexSourceID `json:"source_id"`
 	Tags     []string         `json:"tags"`

@@ -4343,7 +4343,7 @@ export interface paths {
         put?: never;
         /**
          * Add an egg index source
-         * @description TASK-0116 implements this SPEC-0012 operation (D24, D38(13)). url is an absolute https URL, fetched only through safehttp; a source whose index does not verify with the built-in release keys is shown as unsigned, never trusted silently. Names and URLs are unique (409 conflict); at most 32 sources (409 conflict). Records admin:egg-index.source-add.
+         * @description TASK-0116 implements this SPEC-0012 operation (D24, D38(13)). url is an absolute https URL, fetched only through safehttp; a source whose index does not verify with the built-in egg catalog keys (a trust root separate from the release keys, TASK-0619) is shown as unsigned, never trusted silently; a source with the default URL must verify with them, whatever its ID. Names and URLs are unique (409 conflict); at most 32 sources (409 conflict). Records admin:egg-index.source-add.
          */
         post: operations["createEggIndexSource"];
         delete?: never;
@@ -4381,7 +4381,7 @@ export interface paths {
         };
         /**
          * List the eggs of the enabled index sources
-         * @description TASK-0116 implements this SPEC-0012 operation (P-EGG-06, D24, D38(13)). Entries of every enabled source (or only source_id), sorted by source and entry ID, at most 100 per page. A source is fetched through safehttp when its cached index is older than an hour: at most 1 MiB and 1 000 entries, schema 1, issued_at monotonic and expires_at in the future as the release index (D2), every egg_url an absolute https URL; a source that fails keeps its last accepted index and reports the failure in its state (never a failing list). signed is true only for an index verified with the built-in release keys.
+         * @description TASK-0116 implements this SPEC-0012 operation (P-EGG-06, D24, D38(13)). Entries of every enabled source (or only source_id), sorted by source and entry ID, at most 100 per page. A source is fetched through safehttp when its cached index is older than an hour: at most 1 MiB and 1 000 entries, schema 1, issued_at monotonic and expires_at in the future and at most 30 days after issued_at as the release index (D2), every egg_url an absolute https URL; a source that fails keeps its last accepted index and reports the failure in its state (never a failing list). signed is true only for an index verified with the built-in egg catalog keys (never the release keys, TASK-0619).
          */
         get: operations["listIndexEggs"];
         put?: never;
@@ -8583,7 +8583,7 @@ export interface components {
         };
         /** @enum {string} */
         MailStage: "connect" | "tls" | "greeting" | "ehlo" | "starttls" | "auth" | "mail_from" | "rcpt" | "data";
-        /** @description The result of the last fetch (D24, D38(13)); unsigned is a fetched index that does not verify with the built-in release keys (shown, never trusted silently), expired an index past expires_at. */
+        /** @description The result of the last fetch (D24, D38(13)); unsigned is a fetched index that does not verify with the built-in egg catalog keys (shown, never trusted silently; the default URL is never accepted unsigned), expired an index past expires_at. */
         EggIndexSourceState: {
             /** @enum {string} */
             state: "never_fetched" | "signed" | "unsigned" | "expired" | "invalid" | "unreachable";
@@ -8626,7 +8626,7 @@ export interface components {
             tags: string[];
             format: components["schemas"]["EggSourceFormat"];
             sha256: components["schemas"]["SHA256"];
-            /** @description The entry comes from an index verified with the built-in release keys. */
+            /** @description The entry comes from an index verified with the built-in egg catalog keys. */
             signed: boolean;
         };
         IndexEggList: {
