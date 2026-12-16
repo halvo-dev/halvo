@@ -153,9 +153,9 @@ func (w *world) transferRequests() map[string]func(string, paneltest.User) panel
 }
 
 // SPEC-0011 AC-03, D29: the conflict matrix generated from x-halvo-transfer.
-// While the servers have a non-terminal transfer, every operation in the
-// conflict state answers 409 server_transferring for a root admin (the
-// caller who passes every other check) and creates nothing.
+// During a non-terminal transfer, implemented conflict operations answer
+// 409 server_transferring for a root admin. Contract stubs stay closed
+// with 501. Neither path may enqueue a command.
 // AC: SPEC-0011 AC-03
 func TestTransferConflictMatrix(t *testing.T) {
 	g := &minusGrants{}
@@ -213,8 +213,13 @@ func TestTransferConflictMatrix(t *testing.T) {
 			}
 			before := commandCount(t, p)
 			res := p.Do(req)
-			if res.Status != http.StatusConflict || res.Code() != string(apierrors.ServerTransferring) {
-				t.Errorf("%s while transferring: %d %s, want 409 server_transferring", ruleKey(r), res.Status, strings.TrimSpace(string(res.Body)))
+			wantStatus, wantCode := http.StatusConflict, apierrors.ServerTransferring
+			if op == "sendServerCommand" && task0508StubbedOperations[op] {
+				// TASK-0508 AC-03: the stub cannot inspect transfer state.
+				wantStatus, wantCode = http.StatusNotImplemented, apierrors.NotImplemented
+			}
+			if res.Status != wantStatus || res.Code() != string(wantCode) {
+				t.Errorf("%s while transferring: %d %s, want %d %s", ruleKey(r), res.Status, strings.TrimSpace(string(res.Body)), wantStatus, wantCode)
 			}
 			if after := commandCount(t, p); after != before {
 				t.Errorf("%s while transferring created %d commands", ruleKey(r), after-before)
