@@ -1,6 +1,6 @@
 # ADR-0005: The parity baseline is Pelican 1.0 without plugins
 
-- **Status:** accepted
+- **Status:** superseded by [ADR-0046](0046-v1-scope-full-visible-parity.md) (2026-12-15)
 - **Date:** 2026-11-22
 - **Decided by:** Jonas (interview, item 2b)
 
