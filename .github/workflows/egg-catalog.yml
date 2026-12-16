@@ -3,8 +3,10 @@
 #
 # build: on changes to the catalog inputs, builds the unsigned catalog twice
 # (byte-identical), verifies it with the panel's checks and uploads it as
-# the artifact Jonas rebuilds and compares before he signs offline. Outside
-# pull requests it attests the build provenance of every file.
+# the artifact Jonas rebuilds and compares before he signs offline.
+# attest: only on a push to main, a job without repository code attests the
+# build provenance of every artifact file (TASK-0619 review S2); pull
+# requests and runs started by hand on any ref get no attestation.
 # check-live: daily, fetches https://eggs.halvo.dev/index.json, its .sigs and
 # every egg, verifies them with the built-in catalog key, warns 10 days
 # before expires_at and fails once the index has expired. It runs once the
@@ -57,8 +59,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write # attest-build-provenance (Sigstore), not a signing key
-      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,16 +89,36 @@ jobs:
             cat dist/egg-catalog.sha256
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        if: github.event_name != 'pull_request'
-        with:
-          subject-checksums: dist/egg-catalog.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: egg-catalog-unsigned
           path: dist/egg-catalog/
           if-no-files-found: error
           retention-days: 30
+
+  attest:
+    name: attest the build provenance (no repository code)
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # attest-build-provenance (Sigstore), not a signing key
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: egg-catalog-unsigned
+          path: egg-catalog
+      - name: Checksums of the artifact files
+        run: |
+          set -eu
+          (cd egg-catalog && find . -type f | sed 's|^\./||' | sort | xargs sha256sum) > egg-catalog.sha256
+          cat egg-catalog.sha256
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: egg-catalog.sha256
 
   check-live:
     name: check the published catalog

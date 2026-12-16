@@ -23,6 +23,7 @@ type wfStep struct {
 
 type wfJob struct {
 	If          string            `yaml:"if"`
+	Needs       string            `yaml:"needs"`
 	RunsOn      string            `yaml:"runs-on"`
 	Permissions map[string]string `yaml:"permissions"`
 	Env         map[string]any    `yaml:"env"`
@@ -39,10 +40,11 @@ type wfDoc struct {
 var pinnedAction = regexp.MustCompile(`^[a-z0-9-]+/[a-z0-9-]+@[0-9a-f]{40}$`)
 
 // TestWorkflowNeverSigns pins .github/workflows/egg-catalog.yml: no secret
-// input, no write permission to the repository or its releases (only the
-// build job's id-token and attestations for provenance), no signing or
-// upload step, hosted runners, pinned actions and no persisted checkout
-// credentials. The private key therefore never reaches CI or its logs.
+// input, no write permission to the repository or its releases, no signing
+// or upload step, hosted runners, pinned actions and no persisted checkout
+// credentials. The private key therefore never reaches CI or its logs. Only
+// the attest job holds id-token and attestations: it runs on a push to main
+// only, after build, and runs no repository code (review S2).
 // Task: TASK-0619 NEG-01
 // AC: SPEC-0012 AC-10
 func TestWorkflowNeverSigns(t *testing.T) {
@@ -63,12 +65,22 @@ func TestWorkflowNeverSigns(t *testing.T) {
 	if !maps.Equal(wf.Permissions, map[string]string{"contents": "read"}) {
 		t.Errorf("workflow permissions %v, want contents: read only", wf.Permissions)
 	}
-	if got := slices.Sorted(maps.Keys(wf.Jobs)); !slices.Equal(got, []string{"build", "check-live"}) {
-		t.Fatalf("jobs %v, want build and check-live", got)
+	if got := slices.Sorted(maps.Keys(wf.Jobs)); !slices.Equal(got, []string{"attest", "build", "check-live"}) {
+		t.Fatalf("jobs %v, want attest, build and check-live", got)
 	}
 	wantPerms := map[string]map[string]string{
-		"build":      {"contents": "read", "id-token": "write", "attestations": "write"},
+		"build":      {"contents": "read"},
+		"attest":     {"contents": "read", "id-token": "write", "attestations": "write"},
 		"check-live": {"contents": "read"},
+	}
+	attest := wf.Jobs["attest"]
+	if attest.If != "github.event_name == 'push' && github.ref == 'refs/heads/main'" || attest.Needs != "build" {
+		t.Errorf("jobs.attest runs if %q after %q, want only on a push to main after build", attest.If, attest.Needs)
+	}
+	for i, st := range attest.Steps {
+		if strings.HasPrefix(st.Uses, "actions/checkout@") || strings.Contains(st.Run, "task ") || strings.Contains(st.Run, "go ") {
+			t.Errorf("jobs.attest.steps[%d] checks out or runs repository code", i)
+		}
 	}
 	for name, job := range wf.Jobs {
 		if !maps.Equal(job.Permissions, wantPerms[name]) {
