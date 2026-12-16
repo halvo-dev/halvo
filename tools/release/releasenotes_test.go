@@ -99,7 +99,7 @@ func TestReleaseNotesStepScript(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			cmd := exec.Command(bash, "-e", "-c", script) //nolint:gosec // the reviewed workflow step
+			cmd := exec.CommandContext(t.Context(), bash, "-e", "-c", script) //nolint:gosec // the reviewed workflow step
 			cmd.Dir = dir
 			cmd.Env = append(os.Environ(), "VERSION=1.0.0-rc.1")
 			out, err := cmd.CombinedOutput()

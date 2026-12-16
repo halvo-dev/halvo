@@ -27,6 +27,11 @@ func checkReleaseNotes(root, version string) error {
 	if err != nil {
 		return fmt.Errorf("release notes missing: %w (copy %s/TEMPLATE.md)", err, releaseNotesDir)
 	}
+	return validateReleaseNotes(rel, version, text)
+}
+
+// validateReleaseNotes checks the text of the notes file rel.
+func validateReleaseNotes(rel, version, text string) error {
 	if strings.Contains(text, releaseNotesTemplateMarker) {
 		return fmt.Errorf("%s: still the template; replace every placeholder and remove the template comment", rel)
 	}

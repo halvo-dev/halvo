@@ -52,7 +52,7 @@ func TestReleaseNotesRequired(t *testing.T) {
 	}
 }
 
-// The repository template is what the check recognises as unwritten, and
+// The repository template is what the check recognizes as unwritten, and
 // it carries the sections the check requires.
 //
 // Task: TASK-0516 AC-04
@@ -70,15 +70,8 @@ func TestRepositoryReleaseNotesTemplate(t *testing.T) {
 			t.Errorf("TEMPLATE.md lacks %q", want)
 		}
 	}
-	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, releaseNotesDir), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	copied := strings.ReplaceAll(text, "<version>", "1.0.0")
-	if err := os.WriteFile(filepath.Join(root, releaseNotesDir, "1.0.0.md"), []byte(copied), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := checkReleaseNotes(root, "1.0.0"); err == nil || !strings.Contains(err.Error(), "still the template") {
+	if err := validateReleaseNotes("1.0.0.md", "1.0.0", copied); err == nil || !strings.Contains(err.Error(), "still the template") {
 		t.Fatalf("an unedited template copy passed: %v", err)
 	}
 }
