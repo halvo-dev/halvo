@@ -181,17 +181,16 @@ func loadCatalogKey(path string, w io.Writer) (release.PublicKey, error) {
 
 // confirmSign shows what will be signed and waits for "sign" unless -yes.
 func confirmSign(o signOptions, idx *eggindex.Index, pub release.PublicKey) error {
-	p := func(f string, a ...any) { _, _ = fmt.Fprintf(o.Stdout, f, a...) }
-	p("egg catalog %s: %d eggs, identical to the reference %s apart from the dates\n", o.Dir, len(idx.Eggs), o.Reference)
-	p("issued_at %s, expires_at %s (re-sign before then)\n", idx.IssuedAt.Format(time.RFC3339), idx.ExpiresAt.Format(time.RFC3339))
+	_, _ = fmt.Fprintf(o.Stdout, "egg catalog %s: %d eggs, identical to the reference %s apart from the dates\n", o.Dir, len(idx.Eggs), o.Reference)
+	_, _ = fmt.Fprintf(o.Stdout, "issued_at %s, expires_at %s (re-sign before then)\n", idx.IssuedAt.Format(time.RFC3339), idx.ExpiresAt.Format(time.RFC3339))
 	for _, e := range idx.Eggs {
-		p("  %s  %s\n", e.SHA256, e.ID)
+		_, _ = fmt.Fprintf(o.Stdout, "  %s  %s\n", e.SHA256, e.ID)
 	}
-	p("catalog key %s will sign index.json into index.json.sigs\n", pub.KeyID())
+	_, _ = fmt.Fprintf(o.Stdout, "catalog key %s will sign index.json into index.json.sigs\n", pub.KeyID())
 	if o.Yes {
 		return nil
 	}
-	p("Type sign to continue: ")
+	_, _ = fmt.Fprintf(o.Stdout, "Type sign to continue: ")
 	line, err := bufio.NewReader(o.Stdin).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return err

@@ -95,9 +95,8 @@ func assets(o assetsOptions) error {
 			return err
 		}
 	}
-	p := func(f string, a ...any) { _, _ = fmt.Fprintf(o.Stdout, f, a...) }
-	p("wrote %d assets to %s; upload the egg files first, the index and its signature last:\n", len(files), o.Out)
-	p("gh release upload %s --repo %s --clobber %s/egg-*.json\n", catalogTag, catalogRepo, o.Out)
-	p("gh release upload %s --repo %s --clobber %s %s\n", catalogTag, catalogRepo, filepath.Join(o.Out, indexName), filepath.Join(o.Out, sigsName))
+	_, _ = fmt.Fprintf(o.Stdout, "wrote %d assets to %s; upload the egg files first, the index and its signature last:\n", len(files), o.Out)
+	_, _ = fmt.Fprintf(o.Stdout, "gh release upload %s --repo %s --clobber %s/egg-*.json\n", catalogTag, catalogRepo, o.Out)
+	_, _ = fmt.Fprintf(o.Stdout, "gh release upload %s --repo %s --clobber %s %s\n", catalogTag, catalogRepo, filepath.Join(o.Out, indexName), filepath.Join(o.Out, sigsName))
 	return nil
 }
