@@ -12,7 +12,43 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/halvo/halvo/internal/panel/paneltest"
 )
+
+// AC-16 saves multiple schedules with the clock near the start of the same
+// injected minute. A different session does not get a fresh creation budget
+// on the same server, but a different server does.
+func TestScheduleCreateBudgetIsPerServer(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	admin := p.Login(p.CreateUser("schedule-admin", true))
+	owner := p.CreateUser("schedule-owner", false)
+	ownerSession := p.Login(owner)
+	node := p.EnrollNode("schedule-node")
+	node.MustHello(t)
+	first, _ := p.CreateServer(admin, node.NodeID, owner.ID)
+	second, _ := p.CreateServer(admin, node.NodeID, owner.ID)
+
+	for _, request := range []struct {
+		name, server, session string
+		status                int
+		code                  string
+	}{
+		{"ordered", first, ownerSession, http.StatusCreated, ""},
+		{"offline", first, ownerSession, http.StatusCreated, ""},
+		{"same server, new session", first, p.Login(owner), http.StatusTooManyRequests, "rate_limited"},
+		{"different server", second, ownerSession, http.StatusCreated, ""},
+	} {
+		res := p.Do(paneltest.Request{
+			Method: http.MethodPost, Path: "/api/client/servers/" + request.server + "/schedules", Cookie: request.session,
+			Body: map[string]any{"name": request.name, "cron": "*/1 * * * *", "timezone": "UTC"},
+		})
+		t.Logf("%s: clock=%s server=%s status=%d code=%s", request.name, p.Clock.Now(), request.server, res.Status, res.Code())
+		if res.Status != request.status || res.Code() != request.code {
+			t.Errorf("%s: got HTTP %d (%s), want HTTP %d (%s)", request.name, res.Status, res.Code(), request.status, request.code)
+		}
+	}
+}
 
 func TestOffsetClockFollowsTheWallClock(t *testing.T) {
 	c := &offsetClock{}
