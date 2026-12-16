@@ -121,6 +121,24 @@ func TestSignRefuses(t *testing.T) {
 		c.opts.PubKey = p
 		wantSignErr(t, c, "is the release key")
 	})
+	t.Run("signature file from an earlier run", func(t *testing.T) {
+		c := newSignCase(t)
+		c.opts.Sigs = filepath.Join(t.TempDir(), "index.json.sigs")
+		writeFile(t, c.opts.Sigs, "stale")
+		wantSignErr(t, c, "already exists")
+		if got, err := os.ReadFile(c.opts.Sigs); err != nil || string(got) != "stale" {
+			t.Fatalf("the earlier file changed: %q %v", got, err)
+		}
+		c = newSignCase(t)
+		inTree := filepath.Join(c.opts.Dir, sigsName)
+		writeFile(t, inTree, "stale")
+		if err := sign(t.Context(), c.opts); err == nil || !strings.Contains(err.Error(), "already exists") {
+			t.Fatalf("err = %v, want already exists", err)
+		}
+		if got, err := os.ReadFile(inTree); err != nil || string(got) != "stale" {
+			t.Fatalf("the earlier %s changed: %q %v", sigsName, got, err)
+		}
+	})
 	t.Run("loader variable", func(t *testing.T) {
 		c := newSignCase(t)
 		t.Setenv("DYLD_INSERT_LIBRARIES", "/tmp/x.dylib")

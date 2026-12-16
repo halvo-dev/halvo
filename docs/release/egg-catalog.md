@@ -187,63 +187,84 @@ an egg with import errors or above the import limit, a wrong upstream
 SHA-256). `OUT` must be new, empty or an earlier catalog build.
 
 CI (`.github/workflows/egg-catalog.yml`) runs the build twice on every
-change to the catalog inputs, compares both, verifies the result, attests
-the build provenance of every file (not on pull requests) and uploads the
-tree as the artifact `egg-catalog-unsigned` (kept 30 days). Its token can
-only read the repository; it has no secret and never signs or uploads to
-the host.
+change to the catalog inputs, compares both, verifies the result and
+uploads the tree as the artifact `egg-catalog-unsigned` (kept 30 days).
+Only on a push to `main`, a separate `attest` job, which runs no
+repository code, attests the build provenance of every artifact file;
+pull requests and runs started by hand get no attestation, so an
+attestation always names `refs/heads/main` and the commit it was built
+from. The build and check jobs can only read the repository; no job has
+a secret, signs or uploads to the host.
 
 ## Sign and publish
 
 Two macOS users, as for releases ([release quickstart](quickstart.md)):
 the normal user runs builds and uploads, the signing user `halvo-sign`
 only signs. Do this after every change to the catalog on `main` and at
-least every 30 days ([Re-sign](#re-sign)). `/Users/Shared/halvo-egg-catalog`
-is the hand-over directory below.
+least every 30 days ([Re-sign](#re-sign)).
 
-1. Normal user: get a fresh artifact of `main` and check its provenance.
+**Every run uses a new, empty directory** below
+`/Users/Shared/halvo-egg-catalog`, named after the time it starts
+(`STAMP`), and a new signature path. Never reuse a directory or `.sigs`
+file of an earlier run: `mkdir` below fails on an existing directory,
+`eggcatalog assets` refuses a non-empty `-out` and `eggcatalog sign`
+refuses an existing `.sigs` file.
+
+1. Normal user: pick the commit of the latest attested build of `main`,
+   create this run's directory and rebuild that commit into it.
 
    ```sh
-   gh workflow run egg-catalog.yml --repo halvo-dev/halvo --ref main
-   gh run list --repo halvo-dev/halvo --workflow egg-catalog.yml --limit 1   # wait for success, note the run ID and commit
+   gh run list --repo halvo-dev/halvo --workflow egg-catalog.yml \
+     --branch main --event push --status success --limit 1 --json databaseId,headSha
+   COMMIT=<headSha of that run>
+   STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+   RUN="/Users/Shared/halvo-egg-catalog/$STAMP"
    mkdir -p /Users/Shared/halvo-egg-catalog
-   gh run download <run ID> --repo halvo-dev/halvo --name egg-catalog-unsigned \
-     --dir /Users/Shared/halvo-egg-catalog/ci
-   find /Users/Shared/halvo-egg-catalog/ci -type f -name '*.json' -print0 | xargs -0 -n1 \
-     gh attestation verify --repo halvo-dev/halvo \
-       --signer-workflow halvo-dev/halvo/.github/workflows/egg-catalog.yml
-   task eggcatalog:verify DIR=/Users/Shared/halvo-egg-catalog/ci UNSIGNED=true
+   mkdir "$RUN"   # fails if it exists: start again with a new STAMP
+   git fetch origin && git checkout --detach "$COMMIT"
+   task eggcatalog:build OUT="$RUN/reference"
    ```
 
-2. Normal user: rebuild that commit and compare, then build the tree to
-   sign with today's date.
+2. Normal user: check that every file of the rebuild is exactly what the
+   `attest` job of a push to `main` attested for that commit, then build
+   the tree to sign with today's date.
 
    ```sh
-   git fetch origin && git checkout --detach <commit of the run>
-   task eggcatalog:build OUT=/tmp/halvo-egg-catalog-rebuild
-   diff -r /Users/Shared/halvo-egg-catalog/ci /tmp/halvo-egg-catalog-rebuild   # must print nothing
-   task eggcatalog:build OUT=/Users/Shared/halvo-egg-catalog/sign \
-     ISSUED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+   find "$RUN/reference" -type f -print0 | xargs -0 -n1 \
+     gh attestation verify --repo halvo-dev/halvo \
+       --signer-workflow halvo-dev/halvo/.github/workflows/egg-catalog.yml \
+       --source-ref refs/heads/main --source-digest "$COMMIT" \
+       --deny-self-hosted-runners
+   task eggcatalog:verify DIR="$RUN/reference" UNSIGNED=true
+   task eggcatalog:build OUT="$RUN/sign" ISSUED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+   echo "$STAMP"   # the signing user needs it
    ```
+
+   `xargs` stops at the first file without a matching attestation; do not
+   sign then. The CI artifact of that run (`gh run download <run ID>
+   --name egg-catalog-unsigned`) holds the same bytes while it is kept;
+   the attestation outlives it.
 
 3. Signing user: switch to `halvo-sign` through fast user switching or the
    login window (never `su`, `sudo -u` or `ssh`). Build the tool from the
    reviewed `main` commit **before** you attach the key image, then sign
-   and detach:
+   into this run's own signature path and detach:
 
    ```sh
+   STAMP=<value printed in step 2>
+   RUN="/Users/Shared/halvo-egg-catalog/$STAMP"
    cd ~/halvo && git fetch origin && git checkout --detach <reviewed main commit>
    CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN="go$(awk '/^toolchain /{sub("go","",$2); print $2}' go.mod)" \
      go build -trimpath -o ~/halvo-eggcatalog ./tools/eggcatalog
    codesign --force -s - -o runtime ~/halvo-eggcatalog
    hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-OFFLINE.dmg
    ~/halvo-eggcatalog sign \
-     -dir /Users/Shared/halvo-egg-catalog/sign \
-     -reference /Users/Shared/halvo-egg-catalog/ci \
+     -dir "$RUN/sign" \
+     -reference "$RUN/reference" \
      -pubkey ~/halvo-key/catalog-keys/halvo-catalog-1.pub \
      -seckey ~/halvo-key/catalog-keys/halvo-catalog-1.key \
      -minisign /usr/local/bin/minisign \
-     -sigs /Users/Shared/halvo-egg-catalog-index.json.sigs
+     -sigs "/Users/Shared/halvo-egg-catalog-$STAMP.sigs"
    hdiutil detach ~/halvo-key
    ```
 
@@ -251,23 +272,24 @@ is the hand-over directory below.
    run as root, with `DYLD_*`/`LD_*` variables or with a user-writable
    `PATH` entry ahead of the system directories, and requires a root-owned
    `minisign` (with root-owned libraries) that it re-hashes before it
-   starts. It verifies both trees with the panel's checks, refuses when
-   the tree to sign differs from the CI artifact in anything but
-   `issued_at` and `expires_at`, refuses a release key, shows a summary
-   and waits for you to type `sign`. Enter the key password only at
-   minisign's prompt. The new signature must verify through the panel's
-   catalog checker before the file is written.
+   starts. It refuses an existing `.sigs` file, verifies both trees with
+   the panel's checks, refuses when the tree to sign differs from the
+   attested rebuild in anything but `issued_at` and `expires_at`, refuses
+   a release key, shows a summary and waits for you to type `sign`. Enter
+   the key password only at minisign's prompt. The new signature must
+   verify through the panel's catalog checker before the file is written.
 
-4. Normal user: put the signature into the tree, write the flat assets
-   and upload them, egg files first.
+4. Normal user, in the shell of steps 1 and 2 (or with `STAMP` and `RUN`
+   set again): put the signature into the tree, write the flat assets
+   into this run's directory and upload them, egg files first.
 
    ```sh
-   cp /Users/Shared/halvo-egg-catalog-index.json.sigs /Users/Shared/halvo-egg-catalog/sign/index.json.sigs
-   task eggcatalog:verify DIR=/Users/Shared/halvo-egg-catalog/sign
-   go run ./tools/eggcatalog assets -dir /Users/Shared/halvo-egg-catalog/sign -out /tmp/halvo-egg-catalog-assets
-   gh release upload egg-catalog --repo halvo-dev/halvo --clobber /tmp/halvo-egg-catalog-assets/egg-*.json
+   cp "/Users/Shared/halvo-egg-catalog-$STAMP.sigs" "$RUN/sign/index.json.sigs"
+   task eggcatalog:verify DIR="$RUN/sign"
+   go run ./tools/eggcatalog assets -dir "$RUN/sign" -out "$RUN/assets"
+   gh release upload egg-catalog --repo halvo-dev/halvo --clobber "$RUN"/assets/egg-*.json
    gh release upload egg-catalog --repo halvo-dev/halvo --clobber \
-     /tmp/halvo-egg-catalog-assets/index.json /tmp/halvo-egg-catalog-assets/index.json.sigs
+     "$RUN/assets/index.json" "$RUN/assets/index.json.sigs"
    task eggcatalog:check-live
    ```
 
@@ -286,8 +308,9 @@ An index is valid for at most 30 days. After `expires_at` panels no
 longer list or import its eggs (they keep the last index they accepted
 but treat it as expired). **Re-sign every 30 days at the latest**: in
 practice every three weeks, or as soon as `check-live` warns. Re-signing
-is the whole [Sign and publish](#sign-and-publish) procedure with a fresh
-artifact; usually only `index.json` and its `.sigs` change.
+is the whole [Sign and publish](#sign-and-publish) procedure with a new
+run directory (a new `STAMP`) and the latest attested commit of `main`;
+usually only `index.json` and its `.sigs` change.
 
 `task eggcatalog:check-live` fetches the published index, its `.sigs` and
 every egg with the panel's limits, verifies them with the built-in

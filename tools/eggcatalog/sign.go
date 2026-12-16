@@ -63,6 +63,15 @@ func sign(ctx context.Context, o signOptions) error {
 	if o.Dir == "" || o.Reference == "" || o.PubKey == "" || o.SecKey == "" {
 		return errors.New("sign: -dir, -reference, -pubkey and -seckey are required")
 	}
+	out := o.Sigs
+	if out == "" {
+		out = filepath.Join(o.Dir, sigsName)
+	}
+	// Every run signs into a new path (review S3): a ".sigs" document left
+	// from an earlier run is never overwritten or mistaken for this one.
+	if _, err := os.Lstat(out); !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("sign: %s already exists: sign into a new, empty directory or a new -sigs path", out)
+	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -131,11 +140,7 @@ func sign(ctx context.Context, o signOptions) error {
 	if now, err := readLimited(filepath.Join(o.Dir, indexName), eggindex.MaxIndexBytes); err != nil || string(now) != string(tree.IndexBytes) {
 		return fmt.Errorf("sign: %s changed since it was verified: refusing", filepath.Join(o.Dir, indexName))
 	}
-	out := o.Sigs
-	if out == "" {
-		out = filepath.Join(o.Dir, sigsName)
-	}
-	if err := os.WriteFile(out, sigs, 0o644); err != nil { //nolint:gosec // public signature document
+	if err := writeNew(out, sigs); err != nil {
 		return err
 	}
 	check, err := eggindex.NewCatalogChecker(pub)
@@ -226,4 +231,17 @@ func sigsFromMinisig(path string, pub release.PublicKey) ([]byte, error) {
 		return nil, err
 	}
 	return append(enc, '\n'), nil
+}
+
+// writeNew writes data to a file that must not exist yet.
+func writeNew(name string, data []byte) error {
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // public signature document
+	if err != nil {
+		return fmt.Errorf("sign: %w", err)
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
