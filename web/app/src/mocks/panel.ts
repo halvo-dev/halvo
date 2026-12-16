@@ -22,6 +22,7 @@ import {
 import { createAuthFlowHandlers } from "@/mocks/auth-flows";
 import { type BackupMockState, createBackupHandlers, initialBackups } from "@/mocks/backups";
 import { createCaptchaMock } from "@/mocks/captcha";
+import { replyWithConsoleExtras } from "@/mocks/console-extras";
 import {
   adminExtras,
   advanceDeletion,
@@ -2065,6 +2066,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
             broadcast(server.id, runtimeFrames(server));
             return;
           }
+          if (replyWithConsoleExtras(message.line, send)) return;
           send({ type: "output", lines: [`echo: ${message.line}`] });
         }
       });

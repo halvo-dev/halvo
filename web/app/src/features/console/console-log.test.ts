@@ -1,6 +1,7 @@
 // TASK-0433: the plain-text helpers behind the console's filter, find and crash summary.
 import { describe, expect, it } from "vitest";
 import {
+  collapseCarriageReturns,
   findInLine,
   lastErrorLine,
   lineLevel,
@@ -91,5 +92,32 @@ describe("last error line (Task: TASK-0433 AC-03)", () => {
     );
     expect(lastErrorLine(["a", "b", "  "])).toBe("b");
     expect(lastErrorLine([])).toBeUndefined();
+  });
+});
+
+// A Minecraft-style world preparation bar as the daemon sends it: one line
+// (split at \n only), every redraw after a carriage return.
+const PROGRESS_FIXTURE =
+  "Preparing spawn area: 0%\rPreparing spawn area: 12%\rPreparing spawn area: 57%\rPreparing spawn area: 100%";
+
+describe("carriage returns (Task: TASK-0586 AC-04)", () => {
+  it("overwrites the line with its newest part, so a progress bar does not stack", () => {
+    expect(collapseCarriageReturns(PROGRESS_FIXTURE)).toBe("Preparing spawn area: 100%");
+  });
+
+  it("leaves no remains of a longer part before a shorter one", () => {
+    expect(collapseCarriageReturns("Downloading 100%\rDone")).toBe("Done");
+  });
+
+  it("keeps lines without a carriage return unchanged and ignores a trailing one", () => {
+    expect(collapseCarriageReturns("plain line")).toBe("plain line");
+    expect(collapseCarriageReturns("50%\r")).toBe("50%");
+    expect(collapseCarriageReturns("\r[12:00:00 INFO]: Done")).toBe("[12:00:00 INFO]: Done");
+  });
+
+  it("keeps the colours set in the overwritten parts", () => {
+    const line = `${ESC}[32mloading 10%\rloading 90%${ESC}[0m`;
+    expect(collapseCarriageReturns(line)).toBe(`${ESC}[32mloading 90%${ESC}[0m`);
+    expect(plainText(collapseCarriageReturns(line))).toBe("loading 90%");
   });
 });

@@ -5213,6 +5213,7 @@ msgid "Continuing…"
 msgstr "Es geht weiter …"
 
 #: src/components/ui/copy-button.tsx
+#: src/features/console/console-panel.tsx
 msgid "Copied"
 msgstr "Kopiert"
 
@@ -5227,6 +5228,10 @@ msgstr "Übernimmt das Forwarding-Secret des Proxys, schaltet „Behind a Veloci
 #: src/components/ui/copy-button.tsx
 msgid "Copy"
 msgstr "Kopieren"
+
+#: src/features/console/console-panel.tsx
+msgid "Copy all"
+msgstr "Alles kopieren"
 
 #: src/features/auth/factor-ui.tsx
 msgid "Copy codes"
@@ -5325,6 +5330,10 @@ msgstr "Token kopieren"
 msgid "Copy the token now and store it in your monitoring tool. It is shown only this once; Halvo keeps only a hash of it."
 msgstr "Kopieren Sie das Token jetzt und hinterlegen Sie es in Ihrem Monitoring. Es wird nur dieses eine Mal angezeigt; Halvo speichert nur einen Hash davon."
 
+#: src/features/console/console-panel.tsx
+msgid "Copy the whole console output"
+msgstr "Die gesamte Konsolenausgabe kopieren"
+
 #: src/features/console/server-overview-connect.tsx
 msgid "Copy username"
 msgstr "Benutzernamen kopieren"
@@ -5334,6 +5343,7 @@ msgid "Copying data"
 msgstr "Daten werden kopiert"
 
 #: src/components/ui/copy-button.tsx
+#: src/features/console/console-panel.tsx
 msgid "Copying failed. Select the text instead."
 msgstr "Kopieren fehlgeschlagen. Markieren Sie den Text stattdessen."
 
@@ -6640,6 +6650,7 @@ msgid "Down"
 msgstr "Nach unten"
 
 #: src/features/backups/server-backups-page.tsx
+#: src/features/console/console-panel.tsx
 #: src/features/files/editor-page.tsx
 #: src/features/files/file-browser.tsx
 msgid "Download"
@@ -6676,6 +6687,10 @@ msgstr "Download-Limit ({rate})"
 #: src/features/files/editor-page.tsx
 msgid "Download my version"
 msgstr "Meine Version herunterladen"
+
+#: src/features/console/console-panel.tsx
+msgid "Download the console output as a log file"
+msgstr "Die Konsolenausgabe als Protokolldatei herunterladen"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Download the day"
@@ -13231,6 +13246,7 @@ msgstr "Passwort"
 #: src/features/admin-users/user-page.tsx
 #: src/features/auth/login-form.tsx
 #: src/features/auth/sudo.tsx
+#: src/features/console/console-panel.tsx
 #: src/features/databases/database-list.tsx
 msgid "Password"
 msgstr "Passwort"
@@ -19961,6 +19977,10 @@ msgstr "Der Server hat bereits das Maximum von 50 Unterbenutzern."
 #: src/lib/problem-messages.ts
 msgid "The server already uses more disk space than the new limit."
 msgstr "Der Server belegt bereits mehr Speicher als das neue Limit."
+
+#: src/features/console/console-panel.tsx
+msgid "The server asks for a password. Your entry is hidden and is not kept in the command history."
+msgstr "Der Server fragt nach einem Passwort. Ihre Eingabe wird verdeckt und nicht im Befehlsverlauf gespeichert."
 
 #. placeholder {0}: owner.label
 #: src/features/servers/create-server-page.tsx
