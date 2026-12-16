@@ -84,8 +84,8 @@ class ReleaseTests(unittest.TestCase):
             item = fixture.Fixture.__new__(fixture.Fixture)
             item.work = Path(tmp)
             item.config = {"disk_mib": 4096}
-            item.mounts = []
-            item.command = lambda *_args, **_kwargs: b""
+            item.mounts, item.loops = [], []
+            item.command = lambda argv, **_kwargs: {"--find": b"/dev/loop0\n", "--list": b"1\n"}.get(argv[1], b"") if argv[0] == "losetup" else b""
             mount = item.xfs()
             self.assertEqual(mount.stat().st_mode & 0o777, 0o700)
 

@@ -25,6 +25,57 @@ from wings.fixture import memory_setting
 
 
 class FixtureTests(unittest.TestCase):
+    def xfs_fixture(self, tmp, dio=b"1\n"):
+        calls = []
+
+        def command(argv, **_kwargs):
+            calls.append(list(argv))
+            if argv[:2] == ["losetup", "--find"]:
+                return b"/dev/loop7\n"
+            if argv[:2] == ["losetup", "--list"]:
+                return dio
+            return b""
+        item = fixture.Fixture.__new__(fixture.Fixture)
+        item.work, item.config = Path(tmp), {"disk_mib": 1}
+        item.mounts, item.loops = [], []
+        item.command = command
+        return item, calls
+
+    def test_xfs_uses_an_owned_direct_io_loop_device(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            item, calls = self.xfs_fixture(tmp)
+            mount = item.xfs()
+            image = str(Path(tmp) / "servers.xfs")
+            self.assertEqual(calls[1], ["losetup", "--find", "--show", "--direct-io=on", "--", image])
+            self.assertEqual(calls[2], ["losetup", "--list", "--noheadings", "--output", "DIO", "--", "/dev/loop7"])
+            self.assertEqual(calls[3], ["mount", "-o", "prjquota", "--", "/dev/loop7", str(mount)])
+            self.assertEqual((item.loops, item.mounts), (["/dev/loop7"], [mount]))
+
+    def test_xfs_refuses_buffered_loop_and_keeps_it_for_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            item, calls = self.xfs_fixture(tmp, dio=b"0\n")
+            with self.assertRaisesRegex(RuntimeError, "direct-I/O loop device"):
+                item.xfs()
+            self.assertEqual(item.loops, ["/dev/loop7"])
+            self.assertFalse(any(c[0] == "mount" for c in calls))
+
+    def test_cleanup_detaches_owned_loop_after_unmount(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            item = fixture.Fixture.__new__(fixture.Fixture)
+            item.args = argparse.Namespace(variant="wings-default")
+            item.output = Path(tmp)
+            item.children, item.containers, item.networks, item.created_users = [], [], [], []
+            item.owned_bridges, item.owned_nft_table, item.docker_changed = [], False, False
+            mount = Path(tmp) / "servers"
+            item.mounts, item.loops = [mount], ["/dev/loop7"]
+            calls = []
+            item.command = lambda argv, **_kwargs: calls.append(list(argv)) or b""
+            with patch.object(fixture.Path, "read_text", return_value=""):
+                item.cleanup()
+            self.assertIn(["umount", "--", str(mount)], calls)
+            self.assertEqual(calls[-1], ["losetup", "--detach", "/dev/loop7"])
+            self.assertLess(calls.index(["umount", "--", str(mount)]), calls.index(calls[-1]))
+
     def test_wings_memory_discontinuities(self):
         for limit in (1024, 2048, 2049, 2253, 2355, 4096, 4097, 4506, 8192):
             memory = memory_setting(limit)
@@ -398,7 +449,7 @@ class FixtureTests(unittest.TestCase):
 class FakeHost:
     """subprocess.run stand-in for the real lifecycle. Unpinned Docker calls see
     an empty (remote) daemon; calls pinned to the local socket see this host."""
-    MUTATING = ("systemctl", "mkfs.xfs", "mount", "umount", "userdel")
+    MUTATING = ("systemctl", "mkfs.xfs", "losetup", "mount", "umount", "userdel")
 
     def __init__(self, tmp, all_containers=b"", context=b"default", env=None):
         self.root = Path(tmp)
@@ -496,7 +547,7 @@ def halvo_stage_run(tmp, fail_at, *, halvo_calls=None):
     item.work, item.output = tmp, tmp
     item.root = tmp
     item.pins = {"postgres": {"image": "postgres@sha256:" + "0" * 64}, "yolks": {"image": "yolks@sha256:" + "0" * 64}}
-    item.children, item.containers, item.networks, item.mounts, item.server_ids, item.created_users = [], [], [], [], [], []
+    item.children, item.containers, item.networks, item.mounts, item.loops, item.server_ids, item.created_users = [], [], [], [], [], [], []
     item.owned_bridges, item.owned_nft_table, item.docker_changed, item.defaults = [], False, False, {}
     item.xfs = lambda: ops() or tmp / "servers"
     item.docker_run = lambda *a, **k: ops() and "" or "b" * 64
