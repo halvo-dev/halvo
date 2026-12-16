@@ -14,6 +14,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/connlimit"
 	"github.com/halvo/halvo/internal/daemon/doctor"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
+	"github.com/halvo/halvo/internal/daemon/runtime"
 )
 
 // runtimePlatform is the start part of SPEC-0014 D3, D8 and D9.
@@ -50,7 +51,7 @@ func setupRuntimePlatform(c config.Config, logger *slog.Logger) (*runtimePlatfor
 // nodeRuntimeReport is the remote-settings part of NodeRuntimeReport
 // (D37, D59); nodeRuntime adds the orphans and the IO weight probe.
 func nodeRuntimeReport(remoteSettingsDisabled bool) *daemonv1.NodeRuntimeReport {
-	r := &daemonv1.NodeRuntimeReport{RemoteSettingsDisabled: remoteSettingsDisabled}
+	r := &daemonv1.NodeRuntimeReport{RemoteSettingsDisabled: remoteSettingsDisabled, UnsupportedNodeSettings: runtime.UnsupportedNodeSettings()}
 	if remoteSettingsDisabled {
 		r.LockedFields = slices.Clone(lockedFields)
 	}

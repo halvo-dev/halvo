@@ -5,11 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"runtime"
+	"slices"
 	"testing"
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
 
+	openapi "github.com/halvo/halvo/gen/openapi"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/nodesettings"
@@ -84,14 +86,32 @@ func (s configuredSnapshot) WireSnapshotForEpoch(ctx context.Context, node strin
 	settings = proto.CloneOf(settings)
 	settings.DnsServers = []string{"192.0.2.53"}
 	settings.TmpfsSizeMib = 200
+	settings.Pids = 512
 	return settings, nil
 }
 
 func TestTASK0508PreviousMinorHelloWithUnappliedNodeSettings(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	p.App.NodeLink.NodeSettings = configuredSnapshot{p.App.NodeSettings}
+	p.App.Servers.NodeSettingsSnapshot = p.App.NodeLink.NodeSettings.WireSnapshotForEpoch
 	admin := p.Login(p.CreateUser("root", true))
 	d := p.EnrollNode("prev-minor-settings")
+	view := func() openapi.Node {
+		t.Helper()
+		var node openapi.Node
+		p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/nodes/" + d.NodeID, Cookie: admin}).JSON(t, &node)
+		if node.Settings == nil {
+			t.Fatal("missing node settings")
+		}
+		return node
+	}
+	wantFields := func(want []openapi.UnappliedNodeSetting) {
+		t.Helper()
+		got := view().Settings.UnappliedFields
+		if (got == nil) != (want == nil) || (got != nil && !slices.Equal(*got, want)) {
+			t.Fatalf("unapplied_fields = %v, want %#v", got, want)
+		}
+	}
 	check := func(version string, outdated bool) {
 		t.Helper()
 		d.Contract = version
@@ -101,24 +121,62 @@ func TestTASK0508PreviousMinorHelloWithUnappliedNodeSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 		if outdated {
-			want.DnsServers, want.TmpfsSizeMib = nil, 0
+			want.DnsServers, want.TmpfsSizeMib, want.Pids = nil, 0, 0
 		}
 		if !proto.Equal(got, want) {
 			t.Fatalf("node settings = %v, want %v", got, want)
 		}
-		var node struct {
-			Status   string `json:"status"`
-			Settings struct {
-				NodeOutdated *bool `json:"node_outdated"`
-			} `json:"settings"`
-		}
-		p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/nodes/" + d.NodeID, Cookie: admin}).JSON(t, &node)
+		node := view()
 		if node.Status != "online" || node.Settings.NodeOutdated == nil || *node.Settings.NodeOutdated != outdated {
 			t.Fatalf("%s node view = %+v, want online and node_outdated=%t", version, node, outdated)
 		}
 	}
 	check("v1.10", true)
+	wantFields([]openapi.UnappliedNodeSetting{
+		{Field: "tmpfs_size_mib", Reason: "node_outdated"},
+		{Field: "dns_servers", Reason: "node_outdated"},
+	})
+	server, _ := p.CreateServer(admin, d.NodeID, "")
+	resp, err := d.Client().GetServer(t.Context(), &daemonv1.GetServerRequest{ServerId: server})
+	if err != nil || len(resp.GetNodeSettings().GetDnsServers()) != 0 || resp.GetServer().GetLimits().GetPids() != 512 {
+		t.Fatalf("v1.10 GetServer = %v, %v", resp, err)
+	}
 	check("v1.11", false)
+	wantFields(nil)
+	stream := d.Connect(t)
+	var seq uint64
+	flush := func() {
+		t.Helper()
+		// The next event's ack fences all previous messages on this stream.
+		seq++
+		if err := stream.Send(paneltest.Event(d.Epoch, seq, server, offline)); err != nil {
+			t.Fatal(err)
+		}
+		if msg, err := stream.NextIgnoringNodeSettings(t); err != nil || msg.GetEventAck().GetSeq() != seq {
+			t.Fatalf("event %d ack = %v, %v", seq, msg, err)
+		}
+	}
+	report := func(fields ...string) {
+		t.Helper()
+		if err := stream.Send(&daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_NodeRuntime{
+			NodeRuntime: &daemonv1.NodeRuntimeReport{UnsupportedNodeSettings: fields},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		flush()
+	}
+	dns := []openapi.UnappliedNodeSetting{{Field: "dns_servers", Reason: "feature_unavailable"}}
+	report("dns_servers", "pids", "bridge_mtu")
+	wantFields(dns)
+	for _, invalid := range [][]string{{"tmpfs_exec", "tmpfs_exec"}, {"protected_tuples"}, make([]string, 9)} {
+		report(invalid...)
+		wantFields(dns)
+	}
+	stream = d.Connect(t)
+	flush()
+	wantFields(nil)
+	report()
+	wantFields([]openapi.UnappliedNodeSetting{})
 }
 
 // sendWhenAttached queues cmd once the stream is in the registry (the

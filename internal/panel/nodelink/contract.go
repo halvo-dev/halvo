@@ -24,14 +24,16 @@ func SupportedContract(v string) bool { return slices.Contains(SupportedContract
 // newerFields lists the v1.11 fields in messages already present in v1.10.
 // A v1.10 node supports all of the earlier fields and enum values.
 var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
-	"halvo.daemon.v1.ServerLimits": {7},
-	"halvo.daemon.v1.ServerSpec":   {30, 31, 32},
-	"halvo.daemon.v1.NodeSettings": {17, 18, 19, 20, 21, 22, 23, 24},
+	"halvo.daemon.v1.ServerLimits":      {7},
+	"halvo.daemon.v1.ServerSpec":        {30, 31, 32},
+	"halvo.daemon.v1.NodeSettings":      {17, 18, 19, 20, 21, 22, 23, 24},
+	"halvo.daemon.v1.NodeRuntimeReport": {9},
 }
 
 // ForContract returns msg as a node on contract may receive it. A v1.10
 // node gets a copy with v1.11 defaults resolved to the legacy wire format.
-// A non-default v1.11 setting or unsupported version refuses the message.
+// Strip node overrides from every snapshot. Only unsupported server
+// overrides or an unknown contract version refuse the message.
 func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 	var zero M
 	switch contract {
@@ -89,7 +91,7 @@ func adaptPrevious(m protoreflect.Message) bool {
 }
 
 // legacyContainerDefaults keeps a v1.10 daemon on its existing behavior.
-// It rejects effective changes that the older daemon cannot apply.
+// It rejects overrides specific to a server, never a shared snapshot.
 func legacyContainerDefaults(msg proto.Message) bool {
 	switch m := msg.(type) {
 	case *daemonv1.ServerLimits:
@@ -102,33 +104,12 @@ func legacyContainerDefaults(msg proto.Message) bool {
 		return len(m.GetDockerLabels()) == 0 &&
 			(m.TmpfsSizeMib == nil || m.GetTmpfsSizeMib() == 100) &&
 			!m.GetTmpfsExec()
-	case *daemonv1.NodeSettings:
-		return unsetOr(m.GetTmpfsSizeMib(), 100) && !m.GetTmpfsExec() &&
-			unsetOr(m.GetPids(), 512) && len(m.GetDnsServers()) == 0 &&
-			m.GetBridgeMtu() == 0 && !m.GetChownOnStart() &&
-			unsetOr(m.GetConsoleLinesPerSecond(), 2000) &&
-			unsetOr(m.GetConsoleBacklogLines(), 500)
 	}
 	return true
 }
 
 func unsetOr(value, legacy uint32) bool {
 	return value == 0 || value == legacy
-}
-
-// helloSettings keeps a v1.10 node connected so it can still receive an
-// update. The node settings view reports the omitted fields as unapplied.
-func helloSettings(s *daemonv1.NodeSettings, contract string) *daemonv1.NodeSettings {
-	if contract != PreviousContractVersion || s == nil {
-		return s
-	}
-	out := proto.CloneOf(s)
-	m := out.ProtoReflect()
-	fields := m.Descriptor().Fields()
-	for _, number := range newerFields[m.Descriptor().FullName()] {
-		m.Clear(fields.ByNumber(number))
-	}
-	return out
 }
 
 // commandFor is ForContract for a command on the node's stream.

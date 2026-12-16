@@ -208,9 +208,7 @@ func (c *nodeSettingsController) Apply(ctx context.Context, s *daemonv1.NodeSett
 }
 
 func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSettings) (uint64, error) {
-	if err := runtime.ValidateSupportedNodeSettings(s); err != nil {
-		return c.applied, err
-	}
+	s = runtime.SupportedNodeSettings(s)
 	if !c.initialized {
 		if err := c.db.SetAppliedSettingsRevision(ctx, 0); err != nil {
 			return 0, err

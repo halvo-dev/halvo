@@ -222,12 +222,18 @@ func TestTASK0508ResourceUpdatesRefuseUnsupportedKnobs(t *testing.T) {
 		u.running(t)
 		serverID := u.spec.GetServerId()
 		withSwap := updateCommand(serverID, u.limits(func(l *daemonv1.ServerLimits) { l.SwapMib = -1 }), nil)
-		withDNS := updateCommand(serverID, proto.CloneOf(u.spec.GetLimits()), nil)
-		withDNS.GetUpdateResources().NodeSettings = &daemonv1.NodeSettings{DnsServers: []string{"192.0.2.53"}}
-		for _, cmd := range []*daemonv1.Command{withSwap, withDNS} {
-			if got := u.update(t, cmd).GetErrorCode(); got != "feature_unavailable" {
-				t.Fatalf("update setting = %s, want feature_unavailable", got)
-			}
+		if got := u.update(t, withSwap).GetErrorCode(); got != "feature_unavailable" {
+			t.Fatalf("swap update = %s, want feature_unavailable", got)
+		}
+		withDNS := updateCommand(serverID, u.limits(func(l *daemonv1.ServerLimits) { l.Pids, l.CpuPercent = 0, 200 }), nil)
+		withDNS.GetUpdateResources().NodeSettings = &daemonv1.NodeSettings{
+			ReservedSharedCores: 1, MemoryReserveMib: 512, PullDisabled: true, DnsServers: []string{"192.0.2.53"},
+		}
+		if r := u.update(t, withDNS); r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || u.cg.get("cpu.weight") != "200" {
+			t.Fatalf("CPU update with unsupported DNS setting = %v", r)
+		}
+		if stored, err := u.o.Store.NodeSettings(t.Context()); err != nil || !stored.GetPullDisabled() || len(stored.GetDnsServers()) != 0 {
+			t.Fatalf("stored = %v, err = %v", stored, err)
 		}
 	})
 }

@@ -67,6 +67,8 @@ func TestTASK0508PanelShapes(t *testing.T) {
 		{"AccountPreferences", "has_custom_console_font", "readOnly", "true"},
 		{"NodeSettings", "node_outdated", "readOnly", "true"},
 		{"NodeSettings", "node_outdated", "type", "boolean"},
+		{"NodeSettings", "unapplied_fields", "readOnly", "true"},
+		{"NodeSettings", "unapplied_fields", "maxItems", "8"},
 		{"ServerCommandRequest", "line", "maxLength", "1024"},
 	} {
 		schema := lookup(schemas, field.schema)
@@ -74,6 +76,15 @@ func TestTASK0508PanelShapes(t *testing.T) {
 		leaf := lookup(property, field.key)
 		if leaf == nil || leaf.Value != field.value {
 			t.Errorf("%s.%s %s = %v, want %s", field.schema, field.name, field.key, leaf, field.value)
+		}
+	}
+	unapplied := lookup(lookup(schemas, "UnappliedNodeSetting"), "properties")
+	for key, want := range map[string][]string{
+		"field":  strings.Fields(task0508NodeSettingsFieldNames),
+		"reason": {"feature_unavailable", "node_outdated"},
+	} {
+		if got := names(lookup(lookup(unapplied, key), "enum")); !slices.Equal(got, want) {
+			t.Errorf("UnappliedNodeSetting.%s = %v, want %v", key, got, want)
 		}
 	}
 	for _, name := range []string{"NodeSettings", "NodeSettingsUpdate"} {
@@ -165,8 +176,9 @@ func task0508Query(op *yaml.Node, name string) *yaml.Node {
 // Task: TASK-0508 AC-01 AC-04 AC-05
 func TestTASK0508NodeLinkFields(t *testing.T) {
 	for message, fields := range map[protoreflect.Name]map[protoreflect.FieldNumber]protoreflect.Name{
-		"ServerLimits": {4: "pids", 7: "swap_mib"},
-		"ServerSpec":   {30: "docker_labels", 31: "tmpfs_size_mib", 32: "tmpfs_exec"},
+		"NodeRuntimeReport": {9: "unsupported_node_settings"},
+		"ServerLimits":      {4: "pids", 7: "swap_mib"},
+		"ServerSpec":        {30: "docker_labels", 31: "tmpfs_size_mib", 32: "tmpfs_exec"},
 		"NodeSettings": {
 			17: "tmpfs_size_mib", 18: "tmpfs_exec", 19: "pids", 20: "dns_servers",
 			21: "bridge_mtu", 22: "chown_on_start", 23: "console_lines_per_second", 24: "console_backlog_lines",
@@ -178,6 +190,10 @@ func TestTASK0508NodeLinkFields(t *testing.T) {
 				t.Errorf("%s field %d must be %s", message, number, name)
 			}
 		}
+	}
+	report := (&daemonv1.NodeRuntimeReport{}).ProtoReflect().Descriptor().Fields().ByNumber(9)
+	if report == nil || !report.IsList() || report.Kind() != protoreflect.StringKind {
+		t.Error("unsupported_node_settings must be a repeated string")
 	}
 	server := (&daemonv1.ServerSpec{}).ProtoReflect().Descriptor()
 	if !server.Fields().ByName("docker_labels").IsMap() || !server.Fields().ByName("tmpfs_size_mib").HasOptionalKeyword() ||

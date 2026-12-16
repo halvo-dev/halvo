@@ -303,7 +303,7 @@ func TestSPEC0014NodeLinkNumbers(t *testing.T) {
 		"CrashPolicy":         {"enabled", "clean_exit_is_crash"},
 		"ServerRuntimeReport": {"server_id", "crash_locked", "last_crash_at", "last_exit_code", "last_oom", "restart_decision", "console_detached", "io_weight_state"},
 		"OrphanContainer":     {"container_id", "name", "server_id"},
-		"NodeRuntimeReport":   append([]string{"orphans", "remote_settings_disabled", "io_weight_supported", "locked_fields"}, spec0012D54RuntimeReportFields...),
+		"NodeRuntimeReport":   append(append([]string{"orphans", "remote_settings_disabled", "io_weight_supported", "locked_fields"}, spec0012D54RuntimeReportFields...), "unsupported_node_settings"),
 	} {
 		if got := fieldNames(message(name)); !slices.Equal(got, want) {
 			t.Errorf("%s fields %v, want %v", name, got, want)

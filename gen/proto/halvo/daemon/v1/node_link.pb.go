@@ -2786,11 +2786,12 @@ func (x *ServerObservation) GetState() ServerState {
 // previous minor v1.9 (SPEC-0012 D41) and sends a v1.9 node no v1.10-only
 // field or enum value (SPEC-0014 D56). TASK-0508 ships v1.11 for container
 // knobs and the HTTP console tail. Hello accepts v1.11 and v1.10 under
-// the D41 window; v1.9 was never released and is now refused. Hello omits
-// v1.11 node settings for v1.10 and the panel reports them as unapplied.
-// For server specs and commands the panel resolves v1.10 PIDs to 512 and
-// refuses non-default knob values. Until the daemon implements these knobs,
-// its v1.11 policy refuses non-default values with feature_unavailable.
+// the D41 window; v1.9 was never released and is now refused. The panel strips
+// NodeSettings 17–24 from every snapshot for v1.10 and reports overrides
+// as node_outdated. For v1.10, resolve inherited server PIDs to 512.
+// Unsupported server overrides fail only that server (feature_unavailable).
+// A v1.11 daemon applies the rest of each snapshot and reports unsupported
+// node fields in NodeRuntimeReport, independently of the revision ack.
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -7522,8 +7523,13 @@ type NodeRuntimeReport struct {
 	AdvisoryList      AdvisoryListState       `protobuf:"varint,7,opt,name=advisory_list,json=advisoryList,proto3,enum=halvo.daemon.v1.AdvisoryListState" json:"advisory_list,omitempty"`
 	// issued_at of the verified list the result comes from; unset without one.
 	AdvisoriesIssuedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=advisories_issued_at,json=advisoriesIssuedAt,proto3" json:"advisories_issued_at,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// TASK-0508 (v1.11): every report lists the NodeSettings overrides this
+	// build cannot apply (feature_unavailable), independent of desired values
+	// and locked_fields. At most 8 distinct names from fields 17–24. The
+	// panel intersects this stream's report with non-default desired values.
+	UnsupportedNodeSettings []string `protobuf:"bytes,9,rep,name=unsupported_node_settings,json=unsupportedNodeSettings,proto3" json:"unsupported_node_settings,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *NodeRuntimeReport) Reset() {
@@ -7608,6 +7614,13 @@ func (x *NodeRuntimeReport) GetAdvisoryList() AdvisoryListState {
 func (x *NodeRuntimeReport) GetAdvisoriesIssuedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.AdvisoriesIssuedAt
+	}
+	return nil
+}
+
+func (x *NodeRuntimeReport) GetUnsupportedNodeSettings() []string {
+	if x != nil {
+		return x.UnsupportedNodeSettings
 	}
 	return nil
 }
@@ -9238,6 +9251,8 @@ func (x *ApplyNodeSettings) GetNodeSettings() *NodeSettings {
 // SPEC-0007 D67: reports the persisted revision verified by nft read-back.
 // For an ignored stale snapshot this is the current applied revision, which
 // may exceed the requested revision; never reports an unapplied revision.
+// As with locked_fields, unsupported overrides do not prevent acknowledgement
+// of the supported settings.
 type NodeSettingsOutcome struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	SettingsRevision uint64                 `protobuf:"varint,1,opt,name=settings_revision,json=settingsRevision,proto3" json:"settings_revision,omitempty"`
@@ -14623,7 +14638,7 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x0fOrphanContainer\x12!\n" +
 	"\fcontainer_id\x18\x01 \x01(\tR\vcontainerId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
-	"\tserver_id\x18\x03 \x01(\tR\bserverId\"\x98\x04\n" +
+	"\tserver_id\x18\x03 \x01(\tR\bserverId\"\xd4\x04\n" +
 	"\x11NodeRuntimeReport\x12:\n" +
 	"\aorphans\x18\x01 \x03(\v2 .halvo.daemon.v1.OrphanContainerR\aorphans\x128\n" +
 	"\x18remote_settings_disabled\x18\x02 \x01(\bR\x16remoteSettingsDisabled\x12.\n" +
@@ -14632,7 +14647,8 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x10runtime_versions\x18\x05 \x01(\v2 .halvo.daemon.v1.RuntimeVersionsR\x0fruntimeVersions\x12T\n" +
 	"\x12runtime_advisories\x18\x06 \x03(\v2%.halvo.daemon.v1.RuntimeAdvisoryMatchR\x11runtimeAdvisories\x12G\n" +
 	"\radvisory_list\x18\a \x01(\x0e2\".halvo.daemon.v1.AdvisoryListStateR\fadvisoryList\x12L\n" +
-	"\x14advisories_issued_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x12advisoriesIssuedAt\"u\n" +
+	"\x14advisories_issued_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x12advisoriesIssuedAt\x12:\n" +
+	"\x19unsupported_node_settings\x18\t \x03(\tR\x17unsupportedNodeSettings\"u\n" +
 	"\x0fRuntimeVersions\x12\x16\n" +
 	"\x06docker\x18\x01 \x01(\tR\x06docker\x12\x1e\n" +
 	"\n" +

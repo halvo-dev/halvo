@@ -16,6 +16,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // Limits of SPEC-0002 § Limits enforced by the daemon policy.
@@ -70,7 +71,7 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 	}
 	// TASK-0508: require the implemented values until the container runtime
 	// can apply these v1.11 fields.
-	if l.GetSwapMib() != 0 || l.GetPids() != 512 || len(s.GetDockerLabels()) != 0 ||
+	if l.GetSwapMib() != 0 || !unsetOrDefault(l.GetPids(), 512) || len(s.GetDockerLabels()) != 0 ||
 		(s.TmpfsSizeMib != nil && s.GetTmpfsSizeMib() != 100) || s.GetTmpfsExec() {
 		return Failure("feature_unavailable")
 	}
@@ -126,16 +127,32 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 	return p.validateInstall(s)
 }
 
-// ValidateSupportedNodeSettings rejects v1.11 knob values the daemon cannot
-// apply yet (TASK-0508). Zero in these node fields selects the legacy default.
-func ValidateSupportedNodeSettings(s *daemonv1.NodeSettings) error {
-	if !unsetOrDefault(s.GetTmpfsSizeMib(), 100) || s.GetTmpfsExec() ||
-		!unsetOrDefault(s.GetPids(), 512) || len(s.GetDnsServers()) != 0 ||
-		s.GetBridgeMtu() != 0 || s.GetChownOnStart() ||
-		!unsetOrDefault(s.GetConsoleLinesPerSecond(), 2000) || !unsetOrDefault(s.GetConsoleBacklogLines(), 500) {
-		return Failure("feature_unavailable")
+// UnsupportedNodeSettings lists the overrides this build cannot apply.
+// The same list drives filtering and every NodeRuntimeReport (TASK-0508).
+func UnsupportedNodeSettings() []string {
+	return []string{"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_servers", "bridge_mtu",
+		"chown_on_start", "console_lines_per_second", "console_backlog_lines"}
+}
+
+// SupportedNodeSettings leaves the caller's snapshot intact. Zero values
+// select today's defaults. Keep the revision and all supported settings,
+// including protection and access changes, even when overrides are refused.
+func SupportedNodeSettings(s *daemonv1.NodeSettings) *daemonv1.NodeSettings {
+	if s == nil {
+		return nil
 	}
-	return nil
+	out := s
+	fields := s.ProtoReflect().Descriptor().Fields()
+	for _, name := range UnsupportedNodeSettings() {
+		field := fields.ByName(protoreflect.Name(name))
+		if s.ProtoReflect().Has(field) {
+			if out == s {
+				out = proto.CloneOf(s)
+			}
+			out.ProtoReflect().Clear(field)
+		}
+	}
+	return out
 }
 
 func unsetOrDefault(value, fallback uint32) bool {

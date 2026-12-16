@@ -461,6 +461,10 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 			return nil, h.internal(ctx, "hello node settings", err)
 		}
 	}
+	wireSettings, ok = ForContract(wireSettings, req.GetContractVersion())
+	if !ok {
+		return nil, containerSettingsUnavailable()
+	}
 	origin, err := h.Infra.EnrolledPanelOrigin(ctx, nodeID, epoch)
 	if err != nil {
 		return nil, errNodeAuth()
@@ -473,7 +477,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		Revocations:              up.Entries,
 		RevocationHead:           up.Head,
 		SnapshotRequired:         up.SnapshotRequired,
-		NodeSettings:             helloSettings(wireSettings, req.GetContractVersion()),
+		NodeSettings:             wireSettings,
 	}, nil
 }
 
@@ -728,7 +732,7 @@ func (h *Handler) Connect(ctx context.Context, stream daemonv1connect.NodeLinkCo
 		}
 	}()
 	recvErr := make(chan error, 1)
-	go func() { recvErr <- h.receiveLoop(ctx, stream, conn, contract, acks) }()
+	go func() { recvErr <- h.receiveLoop(ctx, stream, conn, contract, node.HelloSession, acks) }()
 
 	select {
 	case err := <-recvErr:
@@ -759,7 +763,7 @@ func errText(err error) string {
 
 // sendLoop writes the queued commands, acks and heartbeats. contract is the
 // node's contract version at Connect: a previous-minor node receives each
-// command as ForContract makes it. A command with settings its contract
+// command as ForContract makes it. A command with server overrides its contract
 // cannot express is never written (SPEC-0012 D41, TASK-0508). The
 // command stays undelivered for its owner (expiry), as for a dropped stream.
 func (h *Handler) sendLoop(ctx context.Context, stream daemonv1connect.NodeLinkConnectServerStream, conn *Conn, contract string, acks <-chan *daemonv1.ConnectResponse) error {
@@ -791,7 +795,7 @@ func (h *Handler) sendLoop(ctx context.Context, stream daemonv1connect.NodeLinkC
 	}
 }
 
-func (h *Handler) receiveLoop(ctx context.Context, stream daemonv1connect.NodeLinkConnectServerStream, conn *Conn, contract string, acks chan<- *daemonv1.ConnectResponse) error {
+func (h *Handler) receiveLoop(ctx context.Context, stream daemonv1connect.NodeLinkConnectServerStream, conn *Conn, contract string, session int64, acks chan<- *daemonv1.ConnectResponse) error {
 	for {
 		msg, err := stream.Receive()
 		if err != nil {
@@ -850,7 +854,9 @@ func (h *Handler) receiveLoop(ctx context.Context, stream daemonv1connect.NodeLi
 			}
 			continue
 		}
-		ack, err := h.Process(ctx, conn.NodeID, conn.Epoch, msg)
+		ack, err := h.process(ctx, conn.NodeID, conn.Epoch, msg, func(fields []string) {
+			h.Registry.SetUnsupportedNodeSettings(conn, session, fields)
+		})
 		if err != nil {
 			return err
 		}
@@ -968,6 +974,10 @@ func (h *Handler) logUnknownStreamCommand(ctx context.Context, nodeID, kind, unk
 // Process handles one ConnectRequest of the stream of nodeID in epoch and
 // returns the cumulative ack to send, if any. An error closes the stream.
 func (h *Handler) Process(ctx context.Context, nodeID string, epoch int64, msg *daemonv1.ConnectRequest) (*daemonv1.EventAck, error) {
+	return h.process(ctx, nodeID, epoch, msg, nil)
+}
+
+func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *daemonv1.ConnectRequest, onRuntime func([]string)) (*daemonv1.EventAck, error) {
 	if err := ValidateConnectRequest(msg); err != nil {
 		if msg.GetResourceReport() != nil || msg.GetServerRuntime() != nil || msg.GetNodeRuntime() != nil {
 			// A report is a droppable sample (SPEC-0004 D15): an invalid one
@@ -1120,9 +1130,13 @@ func (h *Handler) Process(ctx context.Context, nodeID string, epoch int64, msg *
 		})
 	case *daemonv1.ConnectRequest_NodeRuntime:
 		// SPEC-0014 D2, D37, D59: the asserted node's own state.
-		return nil, h.inEpoch(ctx, nodeID, epoch, func(tx pgx.Tx) error {
+		err := h.inEpoch(ctx, nodeID, epoch, func(tx pgx.Tx) error {
 			return h.Infra.SetNodeRuntimeTx(ctx, tx, nodeID, m.NodeRuntime)
 		})
+		if err == nil && onRuntime != nil {
+			onRuntime(m.NodeRuntime.GetUnsupportedNodeSettings())
+		}
+		return nil, err
 	default:
 		return nil, invalidArgument("message not set")
 	}

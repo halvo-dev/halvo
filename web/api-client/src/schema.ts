@@ -136,7 +136,7 @@ export interface paths {
         head?: never;
         /**
          * Update node settings
-         * @description Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require NodeLink v1.11 or later. An older node answers 503 feature_unavailable.
+         * @description Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply.
          */
         patch: operations["updateNodeSettings"];
         trace?: never;
@@ -5649,7 +5649,15 @@ export interface components {
         ResourceUpdateAccepted: {
             command_id: components["schemas"]["CommandID"];
         };
+        UnappliedNodeSetting: {
+            /** @enum {string} */
+            field: "tmpfs_size_mib" | "tmpfs_exec" | "pids" | "dns_servers" | "bridge_mtu" | "chown_on_start" | "console_lines_per_second" | "console_backlog_lines";
+            /** @enum {string} */
+            reason: "feature_unavailable" | "node_outdated";
+        };
         NodeSettings: {
+            /** @description Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision. */
+            readonly unapplied_fields?: components["schemas"]["UnappliedNodeSetting"][];
             /** @description True when the node last reported a contract older than NodeLink v1.11. The v1.11 settings are unapplied on that node. A v1.10 node can still connect and receive updates. Omitted until the first Hello. */
             readonly node_outdated?: boolean;
             /** @description TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. */

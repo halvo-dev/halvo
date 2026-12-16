@@ -15,7 +15,6 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/gen/proto/halvo/daemon/v1/daemonv1connect"
 	"github.com/halvo/halvo/internal/daemon/enroll"
-	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/secret"
@@ -209,13 +208,15 @@ func (h *linkHarness) open(ctx context.Context, spec connect.Spec) (connect.Clie
 	return s, nil
 }
 
-func TestTASK0508GetSpecRefusesUnsupportedNodeSettings(t *testing.T) {
+func TestTASK0508GetSpecWithUnsupportedNodeSettings(t *testing.T) {
 	h := newLinkHarness(t)
 	defer h.close()
-	h.settings = &daemonv1.NodeSettings{ChownOnStart: true}
+	h.settings = &daemonv1.NodeSettings{ChownOnStart: true, PullDisabled: true}
+	var applied *daemonv1.NodeSettings
+	h.client.Settings = func(_ context.Context, s *daemonv1.NodeSettings) { applied = s }
 	spec, err := h.client.GetSpec(t.Context(), ids.New(ids.Server))
-	if spec != nil || runtime.Code(err) != "feature_unavailable" {
-		t.Fatalf("GetSpec = %v, %v, want feature_unavailable", spec, err)
+	if err != nil || spec == nil || !applied.GetPullDisabled() || applied.GetChownOnStart() {
+		t.Fatalf("GetSpec = %v, %v, settings = %v", spec, err, applied)
 	}
 }
 

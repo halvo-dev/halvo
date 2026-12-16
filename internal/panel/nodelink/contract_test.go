@@ -114,6 +114,8 @@ func TestNewerFieldsMatchTheV110Baseline(t *testing.T) {
 		t.Fatalf("baseline parse found only %d messages", len(base))
 	}
 	cur := protoFields(t, filepath.Join(repoRoot(t), "contracts", "proto", "halvo", "daemon", "v1", "node_link.proto"))
+	// NodeRuntimeReport itself first appeared in v1.10.
+	base["halvo.daemon.v1.NodeRuntimeReport"] = []protoreflect.FieldNumber{1, 2, 3, 4, 5, 6, 7, 8}
 	want := map[protoreflect.FullName][]protoreflect.FieldNumber{}
 	for msg, fields := range base {
 		desc, err := protoregistry.GlobalFiles.FindDescriptorByName(msg)
@@ -191,14 +193,6 @@ func TestTASK0508V110ContainerSettings(t *testing.T) {
 		{"labels", func(r *daemonv1.GetServerResponse) { r.Server.DockerLabels = map[string]string{"app": "game"} }},
 		{"server tmpfs size", func(r *daemonv1.GetServerResponse) { r.Server.TmpfsSizeMib = proto.Uint32(200) }},
 		{"server tmpfs exec", func(r *daemonv1.GetServerResponse) { r.Server.TmpfsExec = proto.Bool(true) }},
-		{"node tmpfs size", func(r *daemonv1.GetServerResponse) { r.NodeSettings.TmpfsSizeMib = 200 }},
-		{"node tmpfs exec", func(r *daemonv1.GetServerResponse) { r.NodeSettings.TmpfsExec = true }},
-		{"node pids", func(r *daemonv1.GetServerResponse) { r.NodeSettings.Pids = 1024 }},
-		{"DNS", func(r *daemonv1.GetServerResponse) { r.NodeSettings.DnsServers = []string{"1.1.1.1"} }},
-		{"MTU", func(r *daemonv1.GetServerResponse) { r.NodeSettings.BridgeMtu = 1400 }},
-		{"chown", func(r *daemonv1.GetServerResponse) { r.NodeSettings.ChownOnStart = true }},
-		{"throttle", func(r *daemonv1.GetServerResponse) { r.NodeSettings.ConsoleLinesPerSecond = 1000 }},
-		{"backlog", func(r *daemonv1.GetServerResponse) { r.NodeSettings.ConsoleBacklogLines = 1000 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			configured := proto.CloneOf(defaults)
@@ -289,4 +283,62 @@ func TestForContractKeepsV110Reports(t *testing.T) {
 			t.Fatalf("v1.10 report changed or refused: %v", got)
 		}
 	}
+}
+
+func TestReviewR4V110NodeSettings(t *testing.T) {
+	const old = "v1.10"
+	want := &daemonv1.NodeSettings{
+		SettingsRevision: 7, PullDisabled: true, SftpReadOnly: true,
+		ProtectedTuples: []*daemonv1.ProtectedTuple{{Port: 15432}},
+		ContainerAccess: []*daemonv1.ContainerAccess{{Address: "192.0.2.1", Port: 3306}},
+	}
+	settings := proto.CloneOf(want)
+	settings.DnsServers = []string{"192.0.2.53"}
+	settings.TmpfsSizeMib, settings.TmpfsExec, settings.Pids = 200, true, 1024
+	settings.BridgeMtu, settings.ChownOnStart = 1400, true
+	settings.ConsoleLinesPerSecond, settings.ConsoleBacklogLines = 1000, 1000
+	original := proto.CloneOf(settings)
+	spec := &daemonv1.ServerSpec{ServerId: "srv_x", Limits: &daemonv1.ServerLimits{MemoryBytes: 512 << 20}}
+	resp, ok := ForContract(&daemonv1.GetServerResponse{Server: spec, NodeSettings: settings}, old)
+	if !ok || !proto.Equal(resp.GetNodeSettings(), want) || resp.GetServer().GetLimits().GetPids() != 512 {
+		t.Errorf("GetServer = %v, accepted = %v", resp, ok)
+	}
+	apply, ok := commandFor(&daemonv1.Command{Action: &daemonv1.Command_ApplyNodeSettings{
+		ApplyNodeSettings: &daemonv1.ApplyNodeSettings{NodeSettings: settings}}}, old)
+	if !ok || !proto.Equal(apply.GetApplyNodeSettings().GetNodeSettings(), want) {
+		t.Errorf("ApplyNodeSettings = %v, accepted = %v", apply, ok)
+	}
+	update, ok := commandFor(&daemonv1.Command{Action: &daemonv1.Command_UpdateResources{
+		UpdateResources: &daemonv1.UpdateResources{NodeSettings: settings, Limits: spec.Limits}}}, old)
+	if !ok || !proto.Equal(update.GetUpdateResources().GetNodeSettings(), want) || update.GetUpdateResources().GetLimits().GetPids() != 512 {
+		t.Errorf("UpdateResources = %v, accepted = %v", update, ok)
+	}
+	if !proto.Equal(settings, original) || spec.Limits.Pids != 0 {
+		t.Fatal("wire conversion modified the desired settings")
+	}
+}
+
+func TestTASK0508UnsupportedSettingsFollowConnection(t *testing.T) {
+	r := NewMemRegistry()
+	const node = "node"
+	old := r.Attach(node, 1)
+	r.SetUnsupportedNodeSettings(old, 2, []string{"pids"})
+	check := func(epoch, session int64, want []string) {
+		t.Helper()
+		got, known := r.UnsupportedNodeSettings(node, epoch, session)
+		if known != (want != nil) || !slices.Equal(got, want) {
+			t.Fatalf("epoch %d session %d: got %v, known %t, want %#v", epoch, session, got, known, want)
+		}
+	}
+	check(1, 2, []string{"pids"})
+	check(1, 3, nil)
+	check(2, 2, nil)
+	current := r.Attach(node, 1)
+	check(1, 2, nil)
+	r.SetUnsupportedNodeSettings(current, 2, nil)
+	r.SetUnsupportedNodeSettings(old, 2, []string{"pids"})
+	r.Detach(old)
+	check(1, 2, []string{})
+	r.Detach(current)
+	check(1, 2, nil)
 }

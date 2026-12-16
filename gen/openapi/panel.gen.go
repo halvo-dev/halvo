@@ -4907,6 +4907,60 @@ func (e TransferState) Valid() bool {
 	}
 }
 
+// Defines values for UnappliedNodeSettingField.
+const (
+	UnappliedBridgeMtu      UnappliedNodeSettingField = "bridge_mtu"
+	UnappliedChownOnStart   UnappliedNodeSettingField = "chown_on_start"
+	UnappliedConsoleBacklog UnappliedNodeSettingField = "console_backlog_lines"
+	UnappliedConsoleRate    UnappliedNodeSettingField = "console_lines_per_second"
+	UnappliedDnsServers     UnappliedNodeSettingField = "dns_servers"
+	UnappliedPids           UnappliedNodeSettingField = "pids"
+	UnappliedTmpfsExec      UnappliedNodeSettingField = "tmpfs_exec"
+	UnappliedTmpfsSize      UnappliedNodeSettingField = "tmpfs_size_mib"
+)
+
+// Valid indicates whether the value is a known member of the UnappliedNodeSettingField enum.
+func (e UnappliedNodeSettingField) Valid() bool {
+	switch e {
+	case UnappliedBridgeMtu:
+		return true
+	case UnappliedChownOnStart:
+		return true
+	case UnappliedConsoleBacklog:
+		return true
+	case UnappliedConsoleRate:
+		return true
+	case UnappliedDnsServers:
+		return true
+	case UnappliedPids:
+		return true
+	case UnappliedTmpfsExec:
+		return true
+	case UnappliedTmpfsSize:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UnappliedNodeSettingReason.
+const (
+	UnappliedFeatureUnavailable UnappliedNodeSettingReason = "feature_unavailable"
+	UnappliedNodeOutdated       UnappliedNodeSettingReason = "node_outdated"
+)
+
+// Valid indicates whether the value is a known member of the UnappliedNodeSettingReason enum.
+func (e UnappliedNodeSettingReason) Valid() bool {
+	switch e {
+	case UnappliedFeatureUnavailable:
+		return true
+	case UnappliedNodeOutdated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateIndexStateState.
 const (
 	UpdateIndexExpired      UpdateIndexStateState = "expired"
@@ -8707,6 +8761,9 @@ type NodeSettings struct {
 
 	// TmpfsSizeMib TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100.
 	TmpfsSizeMib *int `json:"tmpfs_size_mib,omitempty"`
+
+	// UnappliedFields Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision.
+	UnappliedFields *[]UnappliedNodeSetting `json:"unapplied_fields,omitempty"`
 }
 
 // NodeSettingsBackupLocalMaxBytes0 defines model for NodeSettings.BackupLocalMaxBytes.0.
@@ -10860,6 +10917,18 @@ type TransferPhase string
 
 // TransferState SPEC-0011 D1, D24, D37: pending → claimed → source_stopped → streaming → verified → committing → committed → source_cleaned → done; failed or canceling → canceled before committing; commit_failed → reverting → reverted. done, failed, canceled and reverted are terminal, every other state is non-terminal. SPEC-0011 D49: the transfer conflict state (x-halvo-transfer, D29) holds from pending up to committing and in canceling, commit_failed and reverting; it ends at committed, when the server is live on the target and start_on_completion fires (only the D25 backup refusal stays until the repository probe). Removing the server from the source is a per-node pending_transfer_cleanup record, reconciled from Hello whenever the source node returns (deleting the source node drops its records); the transfer becomes source_cleaned when that record is done, so a source that never returns no longer blocks the server.
 type TransferState string
+
+// UnappliedNodeSetting defines model for UnappliedNodeSetting.
+type UnappliedNodeSetting struct {
+	Field  UnappliedNodeSettingField  `json:"field"`
+	Reason UnappliedNodeSettingReason `json:"reason"`
+}
+
+// UnappliedNodeSettingField defines model for UnappliedNodeSetting.Field.
+type UnappliedNodeSettingField string
+
+// UnappliedNodeSettingReason defines model for UnappliedNodeSetting.Reason.
+type UnappliedNodeSettingReason string
 
 // UpdateIndexState The result of the last channel index check (D2, D9, D38(8), D48); expired shows the update information outdated notice and blocks updates. Fixed verifier mapping (D49(4)), also for the start operations and UpdateDaemonOutcome: ErrKeysMissing → release_keys_missing (invalid); ErrIndexExpired → update_index_expired (expired); ErrIndexFromFuture → update_index_from_future, ErrIndexRollback → update_index_rollback, ErrMismatch → release_mismatch, ErrNotInIndex → release_not_in_index, every signature, parse, size, schema and artifact digest error → release_signature_invalid (all invalid); ErrState and every Record error → update_state_failed (invalid: an index whose state cannot be recorded is not trusted, D48(4)); a fetch failure → unreachable with the last accepted index kept.
 type UpdateIndexState struct {

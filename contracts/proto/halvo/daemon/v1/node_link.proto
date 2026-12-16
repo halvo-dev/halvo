@@ -127,11 +127,12 @@ message ServerObservation {
 // previous minor v1.9 (SPEC-0012 D41) and sends a v1.9 node no v1.10-only
 // field or enum value (SPEC-0014 D56). TASK-0508 ships v1.11 for container
 // knobs and the HTTP console tail. Hello accepts v1.11 and v1.10 under
-// the D41 window; v1.9 was never released and is now refused. Hello omits
-// v1.11 node settings for v1.10 and the panel reports them as unapplied.
-// For server specs and commands the panel resolves v1.10 PIDs to 512 and
-// refuses non-default knob values. Until the daemon implements these knobs,
-// its v1.11 policy refuses non-default values with feature_unavailable.
+// the D41 window; v1.9 was never released and is now refused. The panel strips
+// NodeSettings 17–24 from every snapshot for v1.10 and reports overrides
+// as node_outdated. For v1.10, resolve inherited server PIDs to 512.
+// Unsupported server overrides fail only that server (feature_unavailable).
+// A v1.11 daemon applies the rest of each snapshot and reports unsupported
+// node fields in NodeRuntimeReport, independently of the revision ack.
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -958,6 +959,11 @@ message NodeRuntimeReport {
   AdvisoryListState advisory_list = 7;
   // issued_at of the verified list the result comes from; unset without one.
   google.protobuf.Timestamp advisories_issued_at = 8;
+  // TASK-0508 (v1.11): every report lists the NodeSettings overrides this
+  // build cannot apply (feature_unavailable), independent of desired values
+  // and locked_fields. At most 8 distinct names from fields 17–24. The
+  // panel intersects this stream's report with non-default desired values.
+  repeated string unsupported_node_settings = 9;
 }
 
 // SPEC-0012 D54: the installed runtime versions as reported (Docker's
@@ -1399,6 +1405,8 @@ message ApplyNodeSettings {
 // SPEC-0007 D67: reports the persisted revision verified by nft read-back.
 // For an ignored stale snapshot this is the current applied revision, which
 // may exceed the requested revision; never reports an unapplied revision.
+// As with locked_fields, unsupported overrides do not prevent acknowledgement
+// of the supported settings.
 message NodeSettingsOutcome {
   uint64 settings_revision = 1;
 }

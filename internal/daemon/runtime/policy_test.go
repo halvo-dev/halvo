@@ -25,7 +25,7 @@ func TestTASK0508ServerKnobsRefused(t *testing.T) {
 		}, ""},
 		{"unlimited swap", func(s *daemonv1.ServerSpec) { s.Limits.SwapMib = -1 }, "feature_unavailable"},
 		{"positive swap", func(s *daemonv1.ServerSpec) { s.Limits.SwapMib = 1024 }, "feature_unavailable"},
-		{"inherited pids", func(s *daemonv1.ServerSpec) { s.Limits.Pids = 0 }, "feature_unavailable"},
+		{"inherited pids", func(s *daemonv1.ServerSpec) { s.Limits.Pids = 0 }, ""},
 		{"pids override", func(s *daemonv1.ServerSpec) { s.Limits.Pids = 256 }, "feature_unavailable"},
 		{"labels", func(s *daemonv1.ServerSpec) { s.DockerLabels = map[string]string{"app": "game"} }, "feature_unavailable"},
 		{"tmpfs size", func(s *daemonv1.ServerSpec) { s.TmpfsSizeMib = proto.Uint32(200) }, "feature_unavailable"},
@@ -51,7 +51,7 @@ func TestAttackHostileSpecs(t *testing.T) {
 	if err := policy.Validate(base); err != nil {
 		t.Fatal(err)
 	}
-	cases := map[string]func(*daemonv1.ServerSpec){"image": func(s *daemonv1.ServerSpec) { s.Image = "attacker/image" }, "path ID": func(s *daemonv1.ServerSpec) { s.ServerId = "../../docker.sock" }, "zero generation": func(s *daemonv1.ServerSpec) { s.Generation = 0 }, "shell": func(s *daemonv1.ServerSpec) { s.StartupArgv = []string{"sh", "-c", "evil"} }, "unknown environment": func(s *daemonv1.ServerSpec) { s.Environment["LD_PRELOAD"] = "evil" }, "nul environment": func(s *daemonv1.ServerSpec) { s.Environment["HALVO_TEST_GREETING"] = "a\x00b" }, "memory lower": func(s *daemonv1.ServerSpec) { s.Limits.MemoryBytes = (128 << 20) - 1 }, "memory upper": func(s *daemonv1.ServerSpec) { s.Limits.MemoryBytes = (65536 << 20) + 1 }, "cpu lower": func(s *daemonv1.ServerSpec) { s.Limits.CpuPercent = 9 }, "cpu upper": func(s *daemonv1.ServerSpec) { s.Limits.CpuPercent = 6401 }, "disk lower": func(s *daemonv1.ServerSpec) { s.Limits.DiskBytes = 0 }, "pids": func(s *daemonv1.ServerSpec) { s.Limits.Pids = 0 }, "no stop": func(s *daemonv1.ServerSpec) { s.Stop = nil }, "unspecified stop": func(s *daemonv1.ServerSpec) {
+	cases := map[string]func(*daemonv1.ServerSpec){"image": func(s *daemonv1.ServerSpec) { s.Image = "attacker/image" }, "path ID": func(s *daemonv1.ServerSpec) { s.ServerId = "../../docker.sock" }, "zero generation": func(s *daemonv1.ServerSpec) { s.Generation = 0 }, "shell": func(s *daemonv1.ServerSpec) { s.StartupArgv = []string{"sh", "-c", "evil"} }, "unknown environment": func(s *daemonv1.ServerSpec) { s.Environment["LD_PRELOAD"] = "evil" }, "nul environment": func(s *daemonv1.ServerSpec) { s.Environment["HALVO_TEST_GREETING"] = "a\x00b" }, "memory lower": func(s *daemonv1.ServerSpec) { s.Limits.MemoryBytes = (128 << 20) - 1 }, "memory upper": func(s *daemonv1.ServerSpec) { s.Limits.MemoryBytes = (65536 << 20) + 1 }, "cpu lower": func(s *daemonv1.ServerSpec) { s.Limits.CpuPercent = 9 }, "cpu upper": func(s *daemonv1.ServerSpec) { s.Limits.CpuPercent = 6401 }, "disk lower": func(s *daemonv1.ServerSpec) { s.Limits.DiskBytes = 0 }, "pids": func(s *daemonv1.ServerSpec) { s.Limits.Pids = 32769 }, "no stop": func(s *daemonv1.ServerSpec) { s.Stop = nil }, "unspecified stop": func(s *daemonv1.ServerSpec) {
 		s.Stop = &daemonv1.StopMethod{Method: &daemonv1.StopMethod_Signal{Signal: 0}}
 	}, "unknown stop": func(s *daemonv1.ServerSpec) {
 		s.Stop = &daemonv1.StopMethod{Method: &daemonv1.StopMethod_Signal{Signal: 99}}
