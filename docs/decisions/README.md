@@ -54,6 +54,8 @@ One file per decision. A decision is never changed silently: whoever changes it 
 | [0044](0044-cloud-backup-key-random-passkey-emergency-kit.md) | Cloud backup key is random, unlocked by passkey, with an emergency kit | 2026-12-02 | accepted |
 | [0045](0045-residual-risks-and-threat-narrowing-v1.md) | Residual risks and threat narrowing for v1 (2026-12-04) | 2026-12-04 | accepted |
 | [0046](0046-v1-scope-full-visible-parity.md) | v1 scope is full visible parity with Pelican 1.0 and Pterodactyl 1.x | 2026-12-15 | accepted |
+| [0047](0047-runtime-parity-narrowings.md) | Runtime and node parity under the isolation rules | 2026-12-15 | accepted |
+| [0048](0048-egg-export-and-opt-in-integrations.md) | Egg export in three formats, and opt-in rules for third-party integrations | 2026-12-15 | accepted |
 
 ## Older decisions, still valid
 

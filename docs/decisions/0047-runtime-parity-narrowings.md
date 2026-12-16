@@ -1,6 +1,6 @@
 # ADR-0047: Runtime and node parity under the isolation rules (2026-12-15)
 
-- **Status:** proposed
+- **Status:** accepted (2026-12-16: Jonas accepted the security points, the coordinator the rest under ADR-0046)
 - **Date:** 2026-12-15
 - **Proposed by:** Claude (TASK-0505, with SPEC-0017). Acceptance: Jonas for the points in "What Jonas accepts"; the coordinator for the rest under the delegation of ADR-0046.
 - **Amends:** [ADR-0008](0008-daemon-root-with-hardened-docker.md), [ADR-0025](0025-cgroup-v2-only.md), [ADR-0027](0027-isolation-against-other-tenants.md), [ADR-0028](0028-user-namespaces-default-on-new-nodes.md). **Keeps:** [ADR-0019](0019-daemon-opens-control-channel-outbound.md), [ADR-0021](0021-one-command-install-panel-native.md), [ADR-0024](0024-release-signing-own-key-plus-sigstore.md).

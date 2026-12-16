@@ -1,6 +1,6 @@
 # ADR-0048: Egg export in three formats, and opt-in rules for third-party integrations (2026-12-15)
 
-- **Status:** proposed
+- **Status:** accepted (2026-12-16: Jonas accepted the security points, the coordinator the rest under ADR-0046)
 - **Date:** 2026-12-15
 - **Decided by:** draft by the coordinator's spec task TASK-0506 under ADR-0046; open for review. Q1 below needs Jonas.
 - **Amends:** ADR-0012 (export is no longer deferred). **Applies:** ADR-0046 §7 to the integrations named below. **Keeps:** ADR-0002 (fully local by default), ADR-0006 (no plugin API).
