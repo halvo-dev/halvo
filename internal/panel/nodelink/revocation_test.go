@@ -526,7 +526,7 @@ func TestRevocationDelivery(t *testing.T) {
 
 // SPEC-0003 § Contract delta (NodeLink), D37: Hello validates sftp and
 // revocation_cursor and accepts only the current contract version and the
-// previous minor (v1.10, v1.9: SPEC-0014 D55, SPEC-0012 D41).
+// previous minor (v1.11 and v1.10, TASK-0508, SPEC-0012 D41).
 func TestHelloSftpAndContractVersion(t *testing.T) {
 	w := newSftpWorld(t)
 	for name, s := range map[string]*daemonv1.SftpInfo{
@@ -541,14 +541,14 @@ func TestHelloSftpAndContractVersion(t *testing.T) {
 	}
 	_, err := w.a.HelloWith(nil, 1<<62+1)
 	wantCode(t, "cursor", err, connect.CodeInvalidArgument, "validation_failed")
-	// SPEC-0012 D41, SPEC-0014 D56: v1.10 and the previous minor v1.9 are
-	// accepted; v1.8 and older and v1.11 are a conflict.
-	for _, cv := range []string{"v1.10", "v1.9"} {
+	// TASK-0508: v1.11 and the previous minor v1.10 are accepted.
+	// Older nodes and v1.12 are a conflict.
+	for _, cv := range []string{"v1.11", "v1.10"} {
 		if _, err := w.a.Client().Hello(context.Background(), &daemonv1.HelloRequest{Version: "t", ContractVersion: cv, EnrollmentEpoch: w.a.Epoch, System: paneltest.System()}); err != nil {
 			t.Fatalf("%s: %v", cv, err)
 		}
 	}
-	for _, cv := range []string{"v1.0", "v1.1", "v1.2", "v1.3", "v1.4", "v1.5", "v1.6", "v1.7", "v1.8", "v1.11", ""} {
+	for _, cv := range []string{"v1.0", "v1.1", "v1.2", "v1.3", "v1.4", "v1.5", "v1.6", "v1.7", "v1.8", "v1.9", "v1.12", ""} {
 		_, err := w.a.Client().Hello(context.Background(), &daemonv1.HelloRequest{Version: "t", ContractVersion: cv, EnrollmentEpoch: w.a.Epoch})
 		if cv == "" {
 			wantCode(t, "empty", err, connect.CodeInvalidArgument, "validation_failed")
@@ -591,7 +591,7 @@ func TestHelloRefusesV11(t *testing.T) {
 
 	_, err := w.a.Client().Hello(context.Background(), v11Hello(w.a))
 	wantCode(t, "v1.1 Hello", err, connect.CodeFailedPrecondition, "conflict")
-	if !strings.Contains(err.Error(), "contract_version "+paneltest.ContractVersion+" or v1.9 required") {
+	if !strings.Contains(err.Error(), "contract_version "+paneltest.ContractVersion+" or v1.10 required") {
 		t.Fatalf("unclear error: %v", err)
 	}
 	if st := status(); st == "online" {

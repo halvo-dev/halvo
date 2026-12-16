@@ -14,8 +14,8 @@ import (
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
 
-// SPEC-0012 D41, AC-04 (TASK-0114 AC-5), SPEC-0014 D55/D56: a v1.9
-// daemon says Hello, connects and is online; it knows every v1.9 command,
+// SPEC-0012 D41, AC-04 (TASK-0114 AC-5), TASK-0508: a v1.10
+// daemon says Hello, connects and is online; it knows every v1.10 command,
 // so UpdateDaemon and the next command reach its stream in order; a v1.8
 // Hello is refused and leaves the node offline.
 // AC: SPEC-0012 AC-04
@@ -23,7 +23,7 @@ func TestPreviousMinorHelloAndConnect(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	admin := p.Login(p.CreateUser("root", true))
 	d := p.EnrollNode("prev-minor")
-	d.Contract = "v1.9"
+	d.Contract = "v1.10"
 	d.MustHello(t)
 	status := func() string {
 		var n struct {
@@ -33,7 +33,7 @@ func TestPreviousMinorHelloAndConnect(t *testing.T) {
 		return n.Status
 	}
 	if st := status(); st != "online" {
-		t.Fatalf("v1.9 node: %s", st)
+		t.Fatalf("v1.10 node: %s", st)
 	}
 	stream := d.Connect(t)
 	if err := stream.Send(paneltest.Heartbeat()); err != nil {
@@ -54,7 +54,7 @@ func TestPreviousMinorHelloAndConnect(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := msg.GetCommand().GetCommandId(); got != want {
-			t.Fatalf("command on the v1.9 stream: %q, want %q (%v)", got, want, msg)
+			t.Fatalf("command on the v1.10 stream: %q, want %q (%v)", got, want, msg)
 		}
 	}
 

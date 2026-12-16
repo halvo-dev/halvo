@@ -8678,7 +8678,7 @@ type NodeSettings struct {
 	// DiskOverallocationPercent Enforced by the daemon for disk admission and by the panel pre-check (D60).
 	DiskOverallocationPercent int `json:"disk_overallocation_percent"`
 
-	// DnsServers TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Reject loopback, link-local, unspecified and multicast addresses. Empty uses Docker’s default resolver configuration.
+	// DnsServers TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Refuse loopback, link-local, unspecified and multicast addresses, 0.0.0.0/8, 255.255.255.255, and IPv4-compatible (::/96) and IPv4-mapped IPv6 addresses. Apply the protected-destination rules of SPEC-0007 D41 and leave S-15 firewall restrictions in force. Empty uses Docker’s default resolver configuration.
 	DnsServers *[]string `json:"dns_servers,omitempty"`
 
 	// Macvlan SPEC-0013 D1, D28 (TASK-0123): the node's macvlan pool (NodeLink NodeSettings.macvlan = 14), null without one. A pool alone does not enable macvlan: the daemon also needs --macvlan-parent (D1).
@@ -8699,7 +8699,7 @@ type NodeSettings struct {
 	// SftpReadOnly SPEC-0010 D46, D29 (TASK-0093 panel, TASK-0094 daemon): NodeLink NodeSettings.sftp_read_only = 11; true makes the daemon refuse every SFTP write on this node, open sessions and write handles included.
 	SftpReadOnly *bool `json:"sftp_read_only,omitempty"`
 
-	// TmpfsExec TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only security widening requiring Jonas’s approval at contract freeze before the SPEC-0002 amendment. nosuid and nodev always apply.
+	// TmpfsExec TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only. nosuid and nodev always apply.
 	TmpfsExec *bool `json:"tmpfs_exec,omitempty"`
 
 	// TmpfsSizeMib TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100.
@@ -8740,7 +8740,7 @@ type NodeSettingsUpdate struct {
 	// DiskOverallocationPercent Enforced by the daemon for disk admission and by the panel pre-check (D60).
 	DiskOverallocationPercent *int `json:"disk_overallocation_percent"`
 
-	// DnsServers TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Reject loopback, link-local, unspecified and multicast addresses. Empty uses Docker’s default resolver configuration. Absent or null preserves the configured value.
+	// DnsServers TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Refuse loopback, link-local, unspecified and multicast addresses, 0.0.0.0/8, 255.255.255.255, and IPv4-compatible (::/96) and IPv4-mapped IPv6 addresses. Apply the protected-destination rules of SPEC-0007 D41 and leave S-15 firewall restrictions in force. Empty uses Docker’s default resolver configuration. Absent or null preserves the configured value.
 	DnsServers *[]string `json:"dns_servers,omitempty"`
 
 	// Macvlan SPEC-0013 D1, D28 (TASK-0123): absent keeps the pool; see MacvlanPoolChange.
@@ -8767,7 +8767,7 @@ type NodeSettingsUpdate struct {
 	// Tags SPEC-0014 D20 (TASK-0136): absent or null keeps the tags; a list replaces them (an empty list removes all).
 	Tags *[]NodeTag `json:"tags,omitempty"`
 
-	// TmpfsExec TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only security widening requiring Jonas’s approval at contract freeze before the SPEC-0002 amendment. nosuid and nodev always apply. Absent or null preserves the configured value.
+	// TmpfsExec TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only. nosuid and nodev always apply. Absent or null preserves the configured value.
 	TmpfsExec *bool `json:"tmpfs_exec,omitempty"`
 
 	// TmpfsSizeMib TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. Absent or null preserves the configured value.
@@ -9612,7 +9612,7 @@ type Server struct {
 	NodeMaintenance *bool `json:"node_maintenance,omitempty"`
 	NodeOnline      bool  `json:"node_online"`
 
-	// NodeOutdated SPEC-0014 D56: the server's node runs the previous contract minor v1.9, so the file denylist, crash policy and IO weight are not applied, and the SPEC-0014 daemon routes (copy, search, pull, download sessions, archive download, install log and install stream) do not exist there; clients use downloadFile instead, and createInstallLogToken answers 503 feature_unavailable.
+	// NodeOutdated SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11.
 	NodeOutdated          *bool                  `json:"node_outdated,omitempty"`
 	OwnerId               UserID                 `json:"owner_id"`
 	PendingResourceUpdate *PendingResourceUpdate `json:"pending_resource_update,omitempty"`
@@ -9787,13 +9787,13 @@ type ServerCommandRequest struct {
 
 // ServerContainerSettings TASK-0508. Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation.
 type ServerContainerSettings struct {
-	// DockerLabels TASK-0508 F2-ER-03 (Pelican app/Models/Server.php docker_labels). An empty list sets no custom labels. Reject duplicate keys and reserved daemon and platform namespaces, including Halvo, Docker and Compose metadata.
+	// DockerLabels TASK-0508 F2-ER-03 (Pelican app/Models/Server.php docker_labels). An empty list sets no custom labels. Reject duplicate keys and the case-sensitive prefixes halvo., com.docker., io.containerd. and org.opencontainers. (including the trailing dot).
 	DockerLabels *[]struct {
 		Key   string `json:"key"`
 		Value string `json:"value"`
 	} `json:"docker_labels,omitempty"`
 
-	// TmpfsExec TASK-0508 F2-ER-08. Optional admin-only /tmp execution, inheriting the node setting. The default is noexec. Security widening requiring Jonas’s approval at contract freeze before the SPEC-0002 amendment. nosuid and nodev always apply.
+	// TmpfsExec TASK-0508 F2-ER-08. Optional admin-only /tmp execution, inheriting the node setting. The default is noexec. nosuid and nodev always apply.
 	TmpfsExec *bool `json:"tmpfs_exec,omitempty"`
 
 	// TmpfsSizeMib TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Overrides the node’s size, which defaults to 100 MiB.
@@ -10068,7 +10068,7 @@ type ServerResourcesCpuBurst string
 // ServerResourcesDiskState defines model for ServerResources.DiskState.
 type ServerResourcesDiskState string
 
-// ServerResourcesUpdate At least one of limits, cpu, jvm, io_weight or container_settings must be non-null (422 otherwise); each non-null part completely replaces that part. Changes to unlimited flags additionally require admin.servers.unlimited before reading those fields (S-01). Body limit 64 KiB.
+// ServerResourcesUpdate At least one of limits, cpu, jvm, io_weight or container_settings must be non-null (422 otherwise); a supplied non-null part replaces that part, except that absent limits.swap_mib and limits.pids preserve their current values. Changes to unlimited flags additionally require admin.servers.unlimited before reading those fields (S-01). Body limit 64 KiB.
 type ServerResourcesUpdate struct {
 	ConfirmUnlimitedCpuContention bool `json:"confirm_unlimited_cpu_contention"`
 

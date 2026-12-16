@@ -30,6 +30,20 @@ var noCodePath = map[genactivity.Name]string{
 	genactivity.ServerFilePull: "TASK-0133 (SPEC-0014 D13, D64)",
 }
 
+func TestTASK0508ActivityOperations(t *testing.T) {
+	for operation, event := range map[string]genactivity.Name{
+		"sendServerCommand":       genactivity.ServerConsoleCommand,
+		"updateServerDescription": genactivity.ServerSettingsDescription,
+	} {
+		if got := activitytest.OperationEvents[operation]; !slices.Equal(got, []genactivity.Name{event}) {
+			t.Errorf("%s records %v, want %s", operation, got, event)
+		}
+		if slices.Contains(genactivity.NotRecorded(), operation) {
+			t.Errorf("%s is listed as not recorded", operation)
+		}
+	}
+}
+
 // TestCatalogCoverage is the D6 coverage check (SPEC-0008 AC-12, TASK-0072
 // AC-3): every catalog event appears in at least one assertion in a
 // _test.go file under the module its emitted_by names.

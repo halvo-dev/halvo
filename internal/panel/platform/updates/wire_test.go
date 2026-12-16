@@ -97,7 +97,7 @@ func TestContracts(t *testing.T) {
 		}
 	}
 	v := func(s string) *string { return &s }
-	if compatibility(v("v1.10")) != "current" || compatibility(v("v1.9")) != "previous" || compatibility(v("v1.8")) != "outdated" || compatibility(nil) != "unknown" {
+	if compatibility(v("v1.11")) != "current" || compatibility(v("v1.10")) != "previous" || compatibility(v("v1.9")) != "outdated" || compatibility(nil) != "unknown" {
 		t.Fatal("compatibility")
 	}
 	if Reportable("v1.2.3") != "1.2.3" || Reportable("dev") != "0.0.0-dev" {

@@ -32,8 +32,7 @@ var task0508Operations = []spec0011Operation{
 }
 
 var task0508NotRecorded = []string{
-	"createConsoleLogToken", "deleteAccountConsoleFont", "sendServerCommand",
-	"updateServerDescription", "uploadAccountConsoleFont",
+	"createConsoleLogToken", "deleteAccountConsoleFont", "uploadAccountConsoleFont",
 }
 
 const task0508NodeSettingsFieldCount = 8
@@ -44,6 +43,14 @@ func TestTASK0508PanelShapes(t *testing.T) {
 	panel := loadPanel(t, "contracts/openapi/panel.yaml")
 	paths := lookup(panel, "paths")
 	schemas := lookup(lookup(panel, "components"), "schemas")
+	container := lookup(schemas, "ServerContainerSettings")
+	labels := lookup(lookup(container, "properties"), "docker_labels")
+	key := lookup(lookup(lookup(labels, "items"), "properties"), "key")
+	denied := lookup(lookup(key, "not"), "pattern")
+	const reservedLabels = `^(halvo\.|com\.docker\.|io\.containerd\.|org\.opencontainers\.)`
+	if denied == nil || denied.Value != reservedLabels {
+		t.Errorf("Docker label denial = %v, want %s", denied, reservedLabels)
+	}
 	for _, field := range []struct {
 		schema, name, key, value string
 	}{
@@ -81,6 +88,12 @@ func TestTASK0508PanelShapes(t *testing.T) {
 		maxItems := lookup(lookup(properties, "dns_servers"), "maxItems")
 		if maxItems == nil || maxItems.Value != "3" || lookup(properties, "chown_on_start") == nil || lookup(properties, "tmpfs_exec") == nil {
 			t.Errorf("%s must expose DNS, chown and tmpfs execution settings", name)
+		}
+		description := lookup(lookup(properties, "dns_servers"), "description")
+		for _, policy := range []string{"0.0.0.0/8", "255.255.255.255", "IPv4-compatible (::/96)", "IPv4-mapped", "SPEC-0007 D41"} {
+			if description == nil || !strings.Contains(description.Value, policy) {
+				t.Errorf("%s.dns_servers must document %s", name, policy)
+			}
 		}
 	}
 	for _, name := range []string{"AccountPreferences", "AccountPreferencesUpdate"} {
@@ -179,6 +192,10 @@ func TestTASK0508ConsoleScopeAndTail(t *testing.T) {
 	doc := loadPanel(t, daemonOpenAPI)
 	op := lookup(lookup(lookup(doc, "paths"), consoleLogPath), "get")
 	tail := task0508Query(op, "tail")
+	body := lookup(lookup(lookup(lookup(lookup(op, "responses"), "200"), "content"), "application/json"), "schema")
+	if maxBytes := lookup(body, "x-halvo-max-output-bytes"); maxBytes == nil || maxBytes.Value != "1048576" {
+		t.Error("console tail must declare the 1 MiB aggregate response cap")
+	}
 	for key, want := range map[string]string{"minimum": "1", "maximum": "100", "default": "100"} {
 		if node := lookup(tail, key); node == nil || node.Value != want {
 			t.Errorf("tail %s must be %s", key, want)

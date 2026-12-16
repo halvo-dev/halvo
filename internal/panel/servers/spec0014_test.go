@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"google.golang.org/protobuf/proto"
+
 	genactivity "github.com/halvo/halvo/gen/activity"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
@@ -292,8 +294,8 @@ func TestNodeStats(t *testing.T) {
 // AC-09 (D1, D23, D36, D49, D56, D58): crash policy and IO weight are
 // stored, recorded and sent in the ServerSpec with the egg's file denylist
 // and ini/xml/toml config files; an IO weight change of a running server
-// sets restart_required io_weight; a v1.9 node gets none of the v1.10
-// fields and its servers are node_outdated.
+// sets restart_required io_weight. A v1.10 node keeps those capabilities
+// and receives the legacy defaults for the TASK-0508 settings.
 // AC: SPEC-0014 AC-09
 func TestCrashPolicyIOWeightAndSpec(t *testing.T) {
 	t.Parallel()
@@ -352,7 +354,7 @@ func TestCrashPolicyIOWeightAndSpec(t *testing.T) {
 	if ev := activitytest.Events(t, w.p.Pool, genactivity.AdminServerResources); len(ev) != 1 || !slices.Equal(strs(ev[0].Properties["changed"]), []string{"io_weight"}) {
 		t.Fatalf("resources events %+v", ev)
 	}
-	// The spec of a v1.10 node carries all of it.
+	// The current spec carries all of it.
 	get := func() *daemonv1.ServerSpec {
 		t.Helper()
 		r, err := w.d.Client().GetServer(context.Background(), &daemonv1.GetServerRequest{ServerId: id})
@@ -369,27 +371,22 @@ func TestCrashPolicyIOWeightAndSpec(t *testing.T) {
 	if spec.GetCrashPolicy().GetEnabled() || !spec.GetCrashPolicy().GetCleanExitIsCrash() || spec.GetIoWeight() != 800 ||
 		!slices.Equal(spec.GetFileDenylist(), []string{"*.jar", "!plugins/"}) ||
 		parsers["server.toml"] != daemonv1.ConfigParser_CONFIG_PARSER_TOML || parsers["game.ini"] != daemonv1.ConfigParser_CONFIG_PARSER_INI {
-		t.Fatalf("v1.10 spec: %v", spec)
+		t.Fatalf("current spec: %v", spec)
 	}
-	// A v1.9 node: none of the v1.10 fields, no ini/xml/toml file.
-	w.d.Contract = "v1.9"
+	// The preceding minor keeps the v1.10 features and a usable PID limit.
+	w.d.Contract = "v1.10"
 	w.d.MustHello(t)
-	spec = get()
-	for _, f := range spec.GetConfigFiles() {
-		if f.GetParser() == daemonv1.ConfigParser_CONFIG_PARSER_TOML || f.GetParser() == daemonv1.ConfigParser_CONFIG_PARSER_INI {
-			t.Fatalf("v1.9 node got %s", f.GetPath())
-		}
+	legacy := get()
+	if !proto.Equal(legacy, spec) || legacy.GetLimits().GetPids() != 512 {
+		t.Fatalf("v1.10 wire spec lost known fields or legacy PIDs: %v", legacy)
 	}
-	if spec.GetCrashPolicy() != nil || spec.GetIoWeight() != 0 || len(spec.GetFileDenylist()) != 0 || spec.GetServerId() != id {
-		t.Fatalf("v1.9 spec: %v", spec)
-	}
-	if w.server(id)["node_outdated"] != true {
-		t.Fatal("node_outdated is false on a v1.9 node")
+	if w.server(id)["node_outdated"] != false {
+		t.Fatal("a v1.10 node must keep its file and install features enabled")
 	}
 }
 
 // AC-09 (D67(1)): NodeSettings.pull_disabled follows files.pull_enabled;
-// a change bumps the node's settings revision; a v1.9 node never gets it.
+// a change bumps the node's settings revision; a v1.10 node still gets it.
 // AC: SPEC-0014 AC-09
 func TestPullDisabledSetting(t *testing.T) {
 	t.Parallel()
@@ -409,10 +406,10 @@ func TestPullDisabledSetting(t *testing.T) {
 	if err != nil || !next.Settings.GetPullDisabled() || next.Revision <= snap.Revision {
 		t.Fatalf("after disabling: %v rev %d → %d (%v)", next.Settings, snap.Revision, next.Revision, err)
 	}
-	w.d.Contract = "v1.9"
+	w.d.Contract = "v1.10"
 	hello := w.d.MustHello(t)
-	if hello.GetNodeSettings().GetPullDisabled() {
-		t.Fatal("a v1.9 Hello got pull_disabled")
+	if !hello.GetNodeSettings().GetPullDisabled() {
+		t.Fatal("a v1.10 Hello lost pull_disabled")
 	}
 }
 

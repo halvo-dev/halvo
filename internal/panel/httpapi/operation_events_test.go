@@ -41,10 +41,11 @@ func (o operationEvents) since(t *testing.T, pool *pgxpool.Pool, op string, befo
 }
 
 // matrixNoOp lists the recorded write operations whose matrix request
-// changes nothing, so they record no event there (each change records only
-// what changed, D3); their events are asserted by the module tests. The
+// changes nothing or reaches a contract stub, so they record no event
+// there (each change records only what changed, D3). The
 // list is closed: an entry that records an event in the matrix fails.
 var matrixNoOp = map[string]string{
+	"sendServerCommand":          "TASK-0508 contract stub",
 	"setNodeBackupTarget":        "unbinds a node without a binding",
 	"setPrimaryServerAllocation": "sets the current primary allocation",
 	"setServerSuspension":        "unsuspends a server that is not suspended",
@@ -52,6 +53,7 @@ var matrixNoOp = map[string]string{
 	"updateEgg":                  "writes the stored definition",
 	"updateNodeSettings":         "writes the stored node settings",
 	"updateServerFeatureLimits":  "writes the stored backup limit",
+	"updateServerDescription":    "TASK-0508 contract stub",
 	"updateServerSettings":       "renames to the current name",
 	"updateServerStartup":        "changes no variable",
 	"updateSubuser":              "writes the stored permissions",

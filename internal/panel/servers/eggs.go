@@ -133,9 +133,8 @@ var stopSignals = map[string]daemonv1.StopSignal{
 	"SIGINT":  daemonv1.StopSignal_STOP_SIGNAL_SIGINT,
 }
 
-// configParsers maps the egg format's parsers to NodeLink; ini, xml and
-// toml are v1.10 values (SPEC-0014 D58) that nodelink.ForContract drops,
-// with their config file, for a v1.9 node (D56).
+// configParsers maps the egg format's parsers to NodeLink. Both supported
+// versions know the ini, xml and toml editors (SPEC-0014 D58).
 var configParsers = map[string]daemonv1.ConfigParser{
 	"properties": daemonv1.ConfigParser_CONFIG_PARSER_PROPERTIES,
 	"file":       daemonv1.ConfigParser_CONFIG_PARSER_FILE,

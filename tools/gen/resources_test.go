@@ -44,8 +44,8 @@ func TestSPEC0004CatalogsAndOperations(t *testing.T) {
 		permission permissions.Permission
 		errors     []apierrors.Code
 	}{
-		{"updateNodeSettings", "/api/application/nodes/{node_id}", permissions.AdminNodesManage, sortedCodes("bad_request", "cpu_cores_unavailable", "cross_origin_rejected", "forbidden", "internal", "not_found", "not_implemented", "rate_limited", "unauthorized", "validation_failed")},
-		{"updateServerResources", "/api/application/servers/{server_id}/resources", permissions.AdminServersResources, sortedCodes("bad_request", "conflict", "cpu_cores_unavailable", "cross_origin_rejected", "disk_allocation_exceeded", "forbidden", "internal", "node_capacity_exceeded", "node_offline", "not_found", "not_implemented", "rate_limited", "server_busy", "server_deleting", "server_not_ready", "unauthorized", "validation_failed")}, // server_deleting: TASK-0041 review M2
+		{"updateNodeSettings", "/api/application/nodes/{node_id}", permissions.AdminNodesManage, sortedCodes("bad_request", "cpu_cores_unavailable", "cross_origin_rejected", "feature_unavailable", "forbidden", "internal", "not_found", "not_implemented", "rate_limited", "unauthorized", "validation_failed")},
+		{"updateServerResources", "/api/application/servers/{server_id}/resources", permissions.AdminServersResources, sortedCodes("bad_request", "conflict", "cpu_cores_unavailable", "cross_origin_rejected", "disk_allocation_exceeded", "feature_unavailable", "forbidden", "internal", "node_capacity_exceeded", "node_offline", "not_found", "not_implemented", "rate_limited", "server_busy", "server_deleting", "server_not_ready", "unauthorized", "validation_failed")}, // server_deleting: TASK-0041 review M2
 	} {
 		rules := permissions.OperationRules(op.id)
 		errors, _ := apierrors.OperationErrors(op.id)

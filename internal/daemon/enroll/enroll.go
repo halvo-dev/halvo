@@ -173,8 +173,9 @@ func untrusted(err error) bool {
 // v1.7 ActivityBatch/ActivityAck, SPEC-0008 D28; v1.8 AuthenticateSftpKey and
 // the SFTP lease method fields, SPEC-0009 D29, D42, D74, and SPEC-0010's
 // NodeSettings.sftp_read_only, D46; v1.9 the SPEC-0011 transfers and mounts
-// for all of M6, D39; v1.10 the SPEC-0014 parity remainder, D55).
-const ContractVersion = "v1.10"
+// for all of M6, D39; v1.10 the SPEC-0014 parity remainder, D55;
+// v1.11 the TASK-0508 container settings and console tail).
+const ContractVersion = "v1.11"
 
 func System() *daemonv1.SystemInfo {
 	cpus := runtime.NumCPU()

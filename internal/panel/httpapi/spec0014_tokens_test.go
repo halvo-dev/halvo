@@ -90,8 +90,8 @@ func (w *tokenWorld) verify(res paneltest.Response, scope tokens.Scope) tokens.D
 // server's node: a root admin and a role on the node get it, an owner who
 // sees the server 403, a role on another node only 404 (P-PERM-04), a role
 // without the permission 403; API keys get none (an account key holds no
-// admin grant, an application key no client route); a v1.9 node answers
-// 503 feature_unavailable and an offline node 409 node_offline.
+// admin grant, an application key no client route). A v1.10 node supports
+// the install log, an older node answers 503 and an offline node 409.
 // AC: SPEC-0014 AC-09
 func TestInstallLogToken(t *testing.T) {
 	w := newTokenWorld(t)
@@ -143,8 +143,12 @@ func TestInstallLogToken(t *testing.T) {
 			t.Errorf("%s: %d %s, want %d", c.name, res.Status, res.Body, c.status)
 		}
 	}
-	// A v1.9 node knows neither the scope nor the routes (D56).
+	// TASK-0508: the previous minor still serves the install log.
 	ctx := context.Background()
+	if _, err := w.p.Pool.Exec(ctx, `UPDATE infra.nodes SET contract_version = 'v1.10' WHERE id = $1`, w.a.NodeID); err != nil {
+		t.Fatal(err)
+	}
+	w.verify(w.installToken(w.p.Login(w.root), nil), tokens.ScopeInstallRead)
 	if _, err := w.p.Pool.Exec(ctx, `UPDATE infra.nodes SET contract_version = 'v1.9' WHERE id = $1`, w.a.NodeID); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +167,7 @@ func TestInstallLogToken(t *testing.T) {
 // that holds admin.servers.files on the server's node: a root session and
 // the owner with a role holding it on the node get it on both accesses; the
 // owner without such a role or with it on another node only, an account
-// key of a holder and any token for a server on a v1.9 node do not.
+// key of a holder does not. A v1.10 node still understands the claim.
 // AC: SPEC-0014 AC-09
 func TestFilesTokenDenylistBypass(t *testing.T) {
 	w := newTokenWorld(t)
@@ -207,10 +211,10 @@ func TestFilesTokenDenylistBypass(t *testing.T) {
 	bypass("account key of a root admin", "", rootKey, false)
 	assign(onB)
 	bypass("owner with admin.servers.files on another node only", w.p.Login(w.owner), nil, false)
-	if _, err := w.p.Pool.Exec(ctx, `UPDATE infra.nodes SET contract_version = 'v1.9' WHERE id = $1`, w.a.NodeID); err != nil {
+	if _, err := w.p.Pool.Exec(ctx, `UPDATE infra.nodes SET contract_version = 'v1.10' WHERE id = $1`, w.a.NodeID); err != nil {
 		t.Fatal(err)
 	}
-	bypass("root session on a v1.9 node", w.p.Login(w.root), nil, false)
+	bypass("root session on a v1.10 node", w.p.Login(w.root), nil, true)
 }
 
 // Re-check N2 (SPEC-0014 D70, D73): createInstallLogToken decides the

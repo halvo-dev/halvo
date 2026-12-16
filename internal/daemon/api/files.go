@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -270,6 +271,18 @@ func (f *Files) handlers() map[string]opHandler {
 
 // getConsoleLog is the TASK-0508 contract stub, reached after console.read verification.
 func (f *Files) getConsoleLog(req *request) {
+	query, err := url.ParseQuery(req.r.URL.RawQuery)
+	if err != nil {
+		f.validation(req.w, req.r, "/tail")
+		return
+	}
+	if tail, present := query["tail"]; present {
+		count, err := strconv.Atoi(query.Get("tail"))
+		if len(tail) != 1 || err != nil || count < 1 || count > 100 {
+			f.validation(req.w, req.r, "/tail")
+			return
+		}
+	}
 	f.problem(req.w, req.r, apierrors.NotImplemented, nil, false)
 }
 

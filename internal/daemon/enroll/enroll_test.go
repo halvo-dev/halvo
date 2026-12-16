@@ -59,7 +59,7 @@ func TestEnrollmentSuccessForceAndEpoch(t *testing.T) {
 		if err != nil || info.Mode().Perm() != 0600 {
 			t.Error("request before durable private pending key", err)
 		}
-		if r.GetContractVersion() != "v1.10" || len(r.GetNodePublicKey()) != 32 {
+		if r.GetContractVersion() != "v1.11" || len(r.GetNodePublicKey()) != 32 {
 			t.Error("invalid enrollment request")
 		}
 		return &daemonv1.EnrollResponse{NodeId: node, EnrollmentEpoch: epoch, PanelOrigin: origin, SigningKeys: []*daemonv1.SigningKey{{Kid: "current", PublicKey: pub}}}, nil

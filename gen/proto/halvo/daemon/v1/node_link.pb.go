@@ -2784,7 +2784,10 @@ func (x *ServerObservation) GetState() ServerState {
 // ConnectRequest 25–26 (24 stays free, D57), NodeResources 8–9,
 // ServerResources 17–18 and ConfigParser 5–7. The panel accepts the
 // previous minor v1.9 (SPEC-0012 D41) and sends a v1.9 node no v1.10-only
-// field or enum value (SPEC-0014 D56). The whole HelloRequest is at most 1 MiB (SPEC-0005
+// field or enum value (SPEC-0014 D56). TASK-0508 ships v1.11 for container
+// knobs and the HTTP console tail. The previous minor is v1.10: the panel
+// omits the v1.11 fields, resolves ServerLimits.pids to 512 and rejects
+// non-default knob values with feature_unavailable. The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
 // command entries (install tails ≤ 256 KiB, down from 512 KiB) and the
@@ -6987,13 +6990,13 @@ type ServerSpec struct {
 	// API request whose verified data-path token carries dlb: true bypasses
 	// it, never SFTP. Never sent to a v1.9 node (D56).
 	FileDenylist []string `protobuf:"bytes,29,rep,name=file_denylist,json=fileDenylist,proto3" json:"file_denylist,omitempty"`
-	// TASK-0508 F2-ER-03: at most 32 non-reserved Docker label keys,
-	// each 1–128 bytes; values at most 256 bytes. Empty adds no labels.
+	// TASK-0508 F2-ER-03: at most 32 Docker label keys of 1–128 bytes.
+	// Reject the case-sensitive prefixes halvo., com.docker., io.containerd.
+	// and org.opencontainers. Values are at most 256 bytes. Empty adds no labels.
 	DockerLabels map[string]string `protobuf:"bytes,30,rep,name=docker_labels,json=dockerLabels,proto3" json:"docker_labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// TASK-0508 F2-ER-08: 1–4096 MiB; absent inherits the node default (100).
 	TmpfsSizeMib *uint32 `protobuf:"varint,31,opt,name=tmpfs_size_mib,json=tmpfsSizeMib,proto3,oneof" json:"tmpfs_size_mib,omitempty"`
 	// TASK-0508 F2-ER-08: absent inherits the node default (noexec).
-	// Security widening subject to approval at contract freeze.
 	TmpfsExec     *bool `protobuf:"varint,32,opt,name=tmpfs_exec,json=tmpfsExec,proto3,oneof" json:"tmpfs_exec,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -8974,10 +8977,12 @@ type NodeSettings struct {
 	// TASK-0508 F2-ER-08/09/10/12/14: game container defaults.
 	// Zero numeric fields use the documented default.
 	TmpfsSizeMib uint32 `protobuf:"varint,17,opt,name=tmpfs_size_mib,json=tmpfsSizeMib,proto3" json:"tmpfs_size_mib,omitempty"` // 1–4096 MiB; default 100.
-	TmpfsExec    bool   `protobuf:"varint,18,opt,name=tmpfs_exec,json=tmpfsExec,proto3" json:"tmpfs_exec,omitempty"`            // Default false (noexec); subject to approval at contract freeze.
+	TmpfsExec    bool   `protobuf:"varint,18,opt,name=tmpfs_exec,json=tmpfsExec,proto3" json:"tmpfs_exec,omitempty"`            // Default false (noexec).
 	Pids         uint32 `protobuf:"varint,19,opt,name=pids,proto3" json:"pids,omitempty"`                                       // 1–32768; default 512.
 	// Up to 3 literal resolver addresses. Reject loopback, link-local,
-	// unspecified and multicast addresses. Empty uses Docker's defaults.
+	// unspecified, multicast, 0.0.0.0/8, 255.255.255.255, IPv4-compatible
+	// (::/96), IPv4-mapped addresses and protected destinations (SPEC-0007 D41).
+	// Empty uses Docker's defaults. S-15 restrictions still apply.
 	DnsServers            []string `protobuf:"bytes,20,rep,name=dns_servers,json=dnsServers,proto3" json:"dns_servers,omitempty"`
 	BridgeMtu             uint32   `protobuf:"varint,21,opt,name=bridge_mtu,json=bridgeMtu,proto3" json:"bridge_mtu,omitempty"`                                         // 1280–65535; default is Docker's bridge MTU.
 	ChownOnStart          bool     `protobuf:"varint,22,opt,name=chown_on_start,json=chownOnStart,proto3" json:"chown_on_start,omitempty"`                              // Default false; confined to the server's own root.

@@ -281,13 +281,13 @@ func TestComparisonLifecycleAndUnsupportedDevDaemon(t *testing.T) {
 	w := opsWorld(t, 5)
 	b := safetyTarget(t, w)
 	ctx := t.Context()
-	if _, err := w.p.Pool.Exec(ctx, `UPDATE infra.nodes SET daemon_version='dev',contract_version=$2 WHERE id=$1`, w.node, infra.PreviousContractVersion); err != nil {
+	if _, err := w.p.Pool.Exec(ctx, `UPDATE infra.nodes SET daemon_version='dev',contract_version='v1.9' WHERE id=$1`, w.node); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.s.CreateComparison(ctx, w.subj, w.server, b.Id); problem.CodeOf(err) != apierrors.FeatureUnavailable {
-		t.Fatalf("previous-minor command would be stripped: %v", err)
+		t.Fatalf("v1.9 must refuse comparisons: %v", err)
 	}
-	if _, err := w.p.Pool.Exec(ctx, `UPDATE infra.nodes SET contract_version=$2 WHERE id=$1`, w.node, infra.ContractVersion); err != nil {
+	if _, err := w.p.Pool.Exec(ctx, `UPDATE infra.nodes SET contract_version=$2 WHERE id=$1`, w.node, infra.PreviousContractVersion); err != nil {
 		t.Fatal(err)
 	}
 	for _, version := range []string{"0.91.99", "0.92.0", "dev"} {

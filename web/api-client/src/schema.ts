@@ -136,7 +136,7 @@ export interface paths {
         head?: never;
         /**
          * Update node settings
-         * @description Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact.
+         * @description Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require NodeLink v1.11 or later. An older node answers 503 feature_unavailable.
          */
         patch: operations["updateNodeSettings"];
         trace?: never;
@@ -213,7 +213,7 @@ export interface paths {
         put?: never;
         /**
          * Create a server
-         * @description Always requires admin.servers.create; supplying from_backup_id also requires admin.backups.manage, checked before any state or command is created. SPEC-0014 D21, D65 (TASK-0136): exactly one of node_id and deploy is required (422 validation_failed at / for none or both); deploy together with from_backup_id is 422 at /deploy (a backup is node-local), and deploy together with allocations is 422 at /allocations (the deploy's port_range selects the primary). With deploy the candidates are the online nodes on which the caller holds admin.servers.create (node_scoped) that carry every tag of deploy.tags (AND), pass admission (SPEC-0004) and have a free allocation that matches (dedicated_ip: an IP address no other server uses; port_range: a port inside it). The panel picks the candidate with the most free memory, ties broken by node ID; selection, admission and the allocation hold run in the create transaction under the node locks in node-ID order (S-11). Without a candidate the answer is 422 no_deployable_node with Problem.deploy_rejections, which names only nodes in the caller's scope that carry every tag (never a node outside it, P-PERM-04). Recorded by admin:server.create like an explicit node.
+         * @description Always requires admin.servers.create; supplying from_backup_id also requires admin.backups.manage, checked before any state or command is created. SPEC-0014 D21, D65 (TASK-0136): exactly one of node_id and deploy is required (422 validation_failed at / for none or both); deploy together with from_backup_id is 422 at /deploy (a backup is node-local), and deploy together with allocations is 422 at /allocations (the deploy's port_range selects the primary). With deploy the candidates are the online nodes on which the caller holds admin.servers.create (node_scoped) that carry every tag of deploy.tags (AND), pass admission (SPEC-0004) and have a free allocation that matches (dedicated_ip: an IP address no other server uses; port_range: a port inside it). The panel picks the candidate with the most free memory, ties broken by node ID; selection, admission and the allocation hold run in the create transaction under the node locks in node-ID order (S-11). Without a candidate the answer is 422 no_deployable_node with Problem.deploy_rejections, which names only nodes in the caller's scope that carry every tag (never a node outside it, P-PERM-04). Recorded by admin:server.create like an explicit node. Non-default TASK-0508 settings require NodeLink v1.11 or later. An older node answers 503 feature_unavailable.
          */
         post: operations["createServer"];
         delete?: never;
@@ -321,7 +321,7 @@ export interface paths {
         head?: never;
         /**
          * Update server resources
-         * @description Body limit 64 KiB. SPEC-0014 D23, D49 (TASK-0136): io_weight (10–1000, default 500) is stored and sent as ServerSpec.io_weight; a change applies at the next start and sets restart_required with the field io_weight (Server.io_weight_state pending). Recorded by admin:server.resources with changed [io_weight].
+         * @description Body limit 64 KiB. SPEC-0014 D23, D49 (TASK-0136): io_weight (10–1000, default 500) is stored and sent as ServerSpec.io_weight; a change applies at the next start and sets restart_required with the field io_weight (Server.io_weight_state pending). Recorded by admin:server.resources with changed [io_weight]. Non-default TASK-0508 settings require NodeLink v1.11 or later. An older node answers 503 feature_unavailable.
          */
         patch: operations["updateServerResources"];
         trace?: never;
@@ -551,7 +551,7 @@ export interface paths {
         put?: never;
         /**
          * Send a console command
-         * @description TASK-0508 F2-API-01 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Queue one line for the running server via SendConsoleCommand and return 204 after a confirmed write. An Idempotency-Key scopes retries to the same caller and server. A write with an uncertain outcome returns console_write_uncertain and is never replayed automatically. Until implemented, returns 501. Command text stays out of activity and logs.
+         * @description TASK-0508 F2-API-01 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Queue one line for the running server via SendConsoleCommand and return 204 after a confirmed write. An Idempotency-Key scopes retries to the same caller and server. A write with an uncertain outcome returns console_write_uncertain and is never replayed automatically. Record server:console.command with source api and the line length when queued. Command text stays out of activity and logs. Until implemented, returns 501.
          */
         post: operations["sendServerCommand"];
         delete?: never;
@@ -571,7 +571,7 @@ export interface paths {
         put?: never;
         /**
          * Issue a token to read the server console log
-         * @description TASK-0508 F2-API-02. Issues a short-lived console.read data-path token with no permissions, bound to this server and node. Send it as Authorization Bearer to log_url. Like the WebSocket token issuer, return 404 for a server the caller cannot see or read. Until implemented, returns 501.
+         * @description TASK-0508 F2-API-02. Issues a short-lived console.read data-path token with no permissions, bound to this server and node. Requires NodeLink v1.11 or later. Send it as Authorization Bearer to log_url. Like the WebSocket token issuer, return 404 for a server the caller cannot see or read. Until implemented, returns 501.
          */
         post: operations["createConsoleLogToken"];
         delete?: never;
@@ -631,7 +631,7 @@ export interface paths {
         put?: never;
         /**
          * Issue an install.read data-path token for the full install log
-         * @description TASK-0136 implements this SPEC-0014 operation (D19, D60); until then it answers 501 not_implemented. Requires admin.servers.install_log on the server's node (node_scoped, D66); a caller who can see the server but lacks it gets 403, a caller who cannot see it 404. The token has scope install.read and no perms (S-02) and the data-path lifetime; the browser sends it as Authorization: Bearer to log_url (getInstallLog) or in the auth message of the WebSocket socket_url (install output stream), never in a URL (SPEC-0009 D80). Owners keep the shortened install log of SPEC-0002. A server whose node runs the previous contract minor v1.9 (Server.node_outdated) answers 503 feature_unavailable: that node knows neither the scope nor the routes (D56, D60). Not recorded (D64, like createFilesToken).
+         * @description TASK-0136 implements this SPEC-0014 operation (D19, D60); until then it answers 501 not_implemented. Requires admin.servers.install_log on the server's node (node_scoped, D66); a caller who can see the server but lacks it gets 403, a caller who cannot see it 404. The token has scope install.read and no perms (S-02) and the data-path lifetime; the browser sends it as Authorization: Bearer to log_url (getInstallLog) or in the auth message of the WebSocket socket_url (install output stream), never in a URL (SPEC-0009 D80). Owners keep the shortened install log of SPEC-0002. A server whose node runs a contract older than v1.10 answers 503 feature_unavailable: that node knows neither the scope nor the routes (D56, D60). Not recorded (D64, like createFilesToken).
          */
         post: operations["createInstallLogToken"];
         delete?: never;
@@ -1011,7 +1011,7 @@ export interface paths {
         head?: never;
         /**
          * Update the server description
-         * @description TASK-0508 F2-AA-03 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Only changes the description and requires its own permission. The existing settings operation retains its legacy permissions for existing clients. Until implemented, returns 501.
+         * @description TASK-0508 F2-AA-03 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Changes the description under server.settings.description. A change records server:settings.description, like updateServerSettings. The legacy settings operation still authorizes by server.settings.rename. Until implemented, returns 501.
          */
         patch: operations["updateServerDescription"];
         trace?: never;
@@ -5058,14 +5058,14 @@ export interface components {
         };
         /** @description TASK-0508. Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation. */
         ServerContainerSettings: {
-            /** @description TASK-0508 F2-ER-03 (Pelican app/Models/Server.php docker_labels). An empty list sets no custom labels. Reject duplicate keys and reserved daemon and platform namespaces, including Halvo, Docker and Compose metadata. */
+            /** @description TASK-0508 F2-ER-03 (Pelican app/Models/Server.php docker_labels). An empty list sets no custom labels. Reject duplicate keys and the case-sensitive prefixes halvo., com.docker., io.containerd. and org.opencontainers. (including the trailing dot). */
             docker_labels?: {
                 key: string;
                 value: string;
             }[];
             /** @description TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Overrides the node’s size, which defaults to 100 MiB. */
             tmpfs_size_mib?: number;
-            /** @description TASK-0508 F2-ER-08. Optional admin-only /tmp execution, inheriting the node setting. The default is noexec. Security widening requiring Jonas’s approval at contract freeze before the SPEC-0002 amendment. nosuid and nodev always apply. */
+            /** @description TASK-0508 F2-ER-08. Optional admin-only /tmp execution, inheriting the node setting. The default is noexec. nosuid and nodev always apply. */
             tmpfs_exec?: boolean;
         };
         ConsoleLogToken: {
@@ -5262,7 +5262,7 @@ export interface components {
             io_weight_state?: components["schemas"]["IoWeightState"] | null;
             /** @description SPEC-0014 D2, D37; the daemon lost the console attach stream after its reattach backoff while the container runs. */
             console_detached?: boolean;
-            /** @description SPEC-0014 D56: the server's node runs the previous contract minor v1.9, so the file denylist, crash policy and IO weight are not applied, and the SPEC-0014 daemon routes (copy, search, pull, download sessions, archive download, install log and install stream) do not exist there; clients use downloadFile instead, and createInstallLogToken answers 503 feature_unavailable. */
+            /** @description SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11. */
             node_outdated?: boolean;
             /** @description SPEC-0014 D70, D73 (TASK-0183): the server's node is in maintenance mode (Node.maintenance_mode), so the client operations that are x-halvo-node-maintenance: refused answer 409 node_maintenance for every caller, root included. It never names the node or carries other node state. */
             node_maintenance?: boolean;
@@ -5634,7 +5634,7 @@ export interface components {
             profile: components["schemas"]["JvmProfileID"] | null;
             extra_flags: string[];
         };
-        /** @description At least one of limits, cpu, jvm, io_weight or container_settings must be non-null (422 otherwise); each non-null part completely replaces that part. Changes to unlimited flags additionally require admin.servers.unlimited before reading those fields (S-01). Body limit 64 KiB. */
+        /** @description At least one of limits, cpu, jvm, io_weight or container_settings must be non-null (422 otherwise); a supplied non-null part replaces that part, except that absent limits.swap_mib and limits.pids preserve their current values. Changes to unlimited flags additionally require admin.servers.unlimited before reading those fields (S-01). Body limit 64 KiB. */
         ServerResourcesUpdate: {
             /** @description TASK-0508. Absent preserves overrides. A supplied object replaces the overrides, with omitted members inheriting node defaults. */
             container_settings?: components["schemas"]["ServerContainerSettings"];
@@ -5652,7 +5652,7 @@ export interface components {
         NodeSettings: {
             /** @description TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. */
             tmpfs_size_mib?: number;
-            /** @description TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only security widening requiring Jonas’s approval at contract freeze before the SPEC-0002 amendment. nosuid and nodev always apply. */
+            /** @description TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only. nosuid and nodev always apply. */
             tmpfs_exec?: boolean;
             /** @description TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap. */
             pids?: number;
@@ -5664,7 +5664,7 @@ export interface components {
             console_lines_per_second?: number;
             /** @description TASK-0508 F2-ER-14 (Wings system.websocket_log_count). Effective default 500, with the existing 1 MiB cap per server. */
             console_backlog_lines?: number;
-            /** @description TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Reject loopback, link-local, unspecified and multicast addresses. Empty uses Docker’s default resolver configuration. */
+            /** @description TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Refuse loopback, link-local, unspecified and multicast addresses, 0.0.0.0/8, 255.255.255.255, and IPv4-compatible (::/96) and IPv4-mapped IPv6 addresses. Apply the protected-destination rules of SPEC-0007 D41 and leave S-15 firewall restrictions in force. Empty uses Docker’s default resolver configuration. */
             dns_servers?: string[];
             /** Format: int64 */
             backup_upload_limit_kib?: number;
@@ -5688,7 +5688,7 @@ export interface components {
         NodeSettingsUpdate: {
             /** @description TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. Absent or null preserves the configured value. */
             tmpfs_size_mib?: number | null;
-            /** @description TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only security widening requiring Jonas’s approval at contract freeze before the SPEC-0002 amendment. nosuid and nodev always apply. Absent or null preserves the configured value. */
+            /** @description TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only. nosuid and nodev always apply. Absent or null preserves the configured value. */
             tmpfs_exec?: boolean | null;
             /** @description TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap. Absent or null preserves the configured value. */
             pids?: number | null;
@@ -5700,7 +5700,7 @@ export interface components {
             console_lines_per_second?: number | null;
             /** @description TASK-0508 F2-ER-14 (Wings system.websocket_log_count). Effective default 500, with the existing 1 MiB cap per server. Absent or null preserves the configured value. */
             console_backlog_lines?: number | null;
-            /** @description TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Reject loopback, link-local, unspecified and multicast addresses. Empty uses Docker’s default resolver configuration. Absent or null preserves the configured value. */
+            /** @description TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Refuse loopback, link-local, unspecified and multicast addresses, 0.0.0.0/8, 255.255.255.255, and IPv4-compatible (::/96) and IPv4-mapped IPv6 addresses. Apply the protected-destination rules of SPEC-0007 D41 and leave S-15 firewall restrictions in force. Empty uses Docker’s default resolver configuration. Absent or null preserves the configured value. */
             dns_servers?: string[] | null;
             /** Format: int64 */
             backup_upload_limit_kib?: number | null;

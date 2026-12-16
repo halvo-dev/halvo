@@ -67,7 +67,7 @@ func (s *Service) denylistBypass(ctx context.Context, c lockedCheck, subj authz.
 // server.details.read, or admin.servers.read on the server's node for an
 // admin without a subuser grant), suspended 409 server_suspended, without
 // admin.servers.install_log on the server's node 403, node offline 409
-// node_offline, a node on the previous contract minor 503
+// node_offline, a node too old for install.read 503
 // feature_unavailable (D56); the decision is repeated on the locked rows.
 // Not recorded (D64).
 func (s *Service) IssueInstallLogToken(ctx context.Context, subj authz.Subject, serverID string) (InstallLogToken, error) {
@@ -83,11 +83,11 @@ func (s *Service) IssueInstallLogToken(ctx context.Context, subj authz.Subject, 
 	if err != nil {
 		return InstallLogToken{}, err
 	}
+	if node.ContractVersion != nil && !node.Supported() {
+		return InstallLogToken{}, problem.New(apierrors.FeatureUnavailable, "The node runs an older Halvo version without the full install log; update the node.")
+	}
 	if !node.Online(s.Clock.Now()) {
 		return InstallLogToken{}, problem.New(apierrors.NodeOffline, "The node is offline.")
-	}
-	if !node.Current() {
-		return InstallLogToken{}, problem.New(apierrors.FeatureUnavailable, "The node runs an older Halvo version without the full install log; update the node.")
 	}
 	s.Hooks.Run(ctx, hook.TokenChecked)
 	tok, claims, err := s.signLocked(ctx, subj, srv.ID, func(row lockedServer, c lockedCheck) (tokens.DataPathRequest, error) {

@@ -2754,7 +2754,8 @@ export const activityCatalog = [
         "max_len": 16,
         "values": [
           "websocket",
-          "schedule"
+          "schedule",
+          "api"
         ]
       }
     },

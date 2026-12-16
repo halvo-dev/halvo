@@ -168,12 +168,17 @@ const (
 // everything else.
 func withoutLaterEventChanges(e activityEntry) activityEntry {
 	_, linked := e.Properties["command_id"]
-	if e.Name != "server:crashed" && !linked {
+	if e.Name != "server:crashed" && e.Name != "server:console.command" && !linked {
 		return e
 	}
 	properties := maps.Clone(e.Properties)
 	if e.Name == "server:crashed" {
 		delete(properties, "restart_decision")
+	}
+	if e.Name == "server:console.command" {
+		source := properties["source"]
+		source.Values = slices.DeleteFunc(slices.Clone(source.Values), func(value string) bool { return value == "api" })
+		properties["source"] = source
 	}
 	// G2-GAP-2 (T-P07): the command_id of the events whose action queues a
 	// node command (TestG2CommandIDLink).

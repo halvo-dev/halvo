@@ -958,7 +958,7 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{
 			"command_id": {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "cmd", Values: []string{}, Optional: true},
 			"length":     {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-			"source":     {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"websocket", "schedule"}, Optional: false},
+			"source":     {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"websocket", "schedule", "api"}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: true, EmittedBy: "daemon", DescriptionEN: "Console command.", DescriptionDE: "Konsole: Befehl senden."}, true
 	case ServerCrashed:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{
@@ -1643,7 +1643,7 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 
 // NotRecorded lists the write operations that record no event (D56, D59); every other panel write operation has a catalog event.
 func NotRecorded() []string {
-	return []string{"beginMfaPasskey", "beginPasskeyLogin", "beginPasskeyRegistration", "beginSetupEmail", "beginSetupPasskey", "beginSetupTotp", "beginSudoPasskey", "beginTotpSetup", "cancelOperation", "checkForUpdates", "createBackupComparison", "createConsoleLogToken", "createConsoleToken", "createDownloadSession", "createEnrollmentToken", "createFilesToken", "createInstallLogToken", "createSetupSession", "deleteAccountConsoleFont", "dismissBanner", "downloadBackup", "handoverSetupSession", "markAllNotificationsRead", "markDashboardSeen", "markNotificationsRead", "previewCron", "readContent", "requestMfaEmailCode", "requestSudoEmailCode", "resendAccountSetup", "sendServerCommand", "streamTransfer", "testAdminWebhook", "testBackupTarget", "testDatabaseHost", "testMail", "testServerWebhook", "updateNotificationSettings", "updateServerDescription", "updateSetupStep", "uploadAccountConsoleFont"}
+	return []string{"beginMfaPasskey", "beginPasskeyLogin", "beginPasskeyRegistration", "beginSetupEmail", "beginSetupPasskey", "beginSetupTotp", "beginSudoPasskey", "beginTotpSetup", "cancelOperation", "checkForUpdates", "createBackupComparison", "createConsoleLogToken", "createConsoleToken", "createDownloadSession", "createEnrollmentToken", "createFilesToken", "createInstallLogToken", "createSetupSession", "deleteAccountConsoleFont", "dismissBanner", "downloadBackup", "handoverSetupSession", "markAllNotificationsRead", "markDashboardSeen", "markNotificationsRead", "previewCron", "readContent", "requestMfaEmailCode", "requestSudoEmailCode", "resendAccountSetup", "streamTransfer", "testAdminWebhook", "testBackupTarget", "testDatabaseHost", "testMail", "testServerWebhook", "updateNotificationSettings", "updateSetupStep", "uploadAccountConsoleFont"}
 }
 
 // CanonicalJSON uses compact encoding/json, HTML escaping off and invalid UTF-8 replacement.

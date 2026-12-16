@@ -635,7 +635,7 @@ func TestMacvlanMixedWritersRace(t *testing.T) {
 }
 
 // Review F2, SPEC-0014 D55: a macvlan server on a node of the previous
-// minor (v1.9, which knows ServerSpec.network) starts and gets its network;
+// minor (v1.10, which knows ServerSpec.network) starts and gets its network;
 // a node whose contract is older than both supported minors is offline and
 // refuses the start before any spec is built.
 func TestMacvlanPreviousMinorNode(t *testing.T) {
@@ -650,10 +650,10 @@ func TestMacvlanPreviousMinorNode(t *testing.T) {
 	if res.Status != http.StatusConflict || res.Code() != "node_offline" {
 		t.Fatalf("start on a v1.8 node: %d %s", res.Status, res.Body)
 	}
-	w.exec(`UPDATE infra.nodes SET contract_version=$2 WHERE id=$1`, w.d.NodeID, "v1.9")
+	w.exec(`UPDATE infra.nodes SET contract_version=$2 WHERE id=$1`, w.d.NodeID, "v1.10")
 	spec, err := w.d.Client().GetServer(context.Background(), &daemonv1.GetServerRequest{ServerId: a})
 	if err != nil || spec.GetServer().GetNetwork().GetMode() != daemonv1.NetworkMode_NETWORK_MODE_MACVLAN {
-		t.Fatalf("GetServer on a v1.9 node: %v %v", spec, err)
+		t.Fatalf("GetServer on a v1.10 node: %v %v", spec, err)
 	}
 	w.start(a)
 	// A bridge server on the same node still starts.
