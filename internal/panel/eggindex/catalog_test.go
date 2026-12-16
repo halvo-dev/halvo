@@ -174,7 +174,7 @@ func TestCatalogRefusals(t *testing.T) {
 	})
 }
 
-// TestIsDefaultURL (review B2): the default source is recognised by its
+// TestIsDefaultURL (review B2): the default source is recognized by its
 // normalised URL, so spellings of the same URL cannot dodge the catalog
 // signature, while other hosts, ports and paths are other sources.
 // Task: TASK-0619 AC-03

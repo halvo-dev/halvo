@@ -135,7 +135,7 @@ func TestSignRefuses(t *testing.T) {
 		if err := sign(t.Context(), c.opts); err == nil || !strings.Contains(err.Error(), "already exists") {
 			t.Fatalf("err = %v, want already exists", err)
 		}
-		if got, err := os.ReadFile(inTree); err != nil || string(got) != "stale" {
+		if got, err := os.ReadFile(filepath.Clean(inTree)); err != nil || string(got) != "stale" {
 			t.Fatalf("the earlier %s changed: %q %v", sigsName, got, err)
 		}
 	})
