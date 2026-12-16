@@ -28,6 +28,22 @@ describe("installCommand (SPEC-0012 D52, review M2)", () => {
     );
   });
 
+  it.each([
+    { version: "1.2.3", updateChannel: "beta", publishChannel: "stable" },
+    { version: "1.0.0-rc.1", updateChannel: "stable", publishChannel: "beta" },
+  ] as const)(
+    "uses $publishChannel for $version while the panel checks $updateChannel",
+    ({ version, updateChannel, publishChannel }) => {
+      const release = makeUpdateOverview({
+        channel: updateChannel,
+        current: { ...stable.current, version },
+      });
+      expect(installCommand(enroll, "https://node.example.com", release)).toContain(
+        `--channel ${publishChannel} --version ${version}`,
+      );
+    },
+  );
+
   it("passes the host of the node's public URL as --public-host", () => {
     expect(installCommand(enroll, "https://Node-1.Example.com:8443/", stable)).toBe(
       `${stablePrefix} --panel https://panel.example.com --public-host node-1.example.com`,

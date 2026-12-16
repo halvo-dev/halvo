@@ -136,11 +136,14 @@ release. If the requested version differs from the installed package, the
 installer exits before changing packages, services or the database. Start
 an upgrade on the [Updates page](updates.md#panel-update-package-install),
 or undo the last update with [`sudo halvo update rollback`](updates.md#rollback).
+If the first install stopped after installing the package, use the
+`--channel` and `--version` values printed by the refusal to finish setup.
 
 ## Node
 
 The panel's install command downloads the script for the installed panel
-version and pins that version and the configured channel. Reading this
+version and pins that version and its publishing channel (`beta` for a
+prerelease, `stable` otherwise). Reading the installed version
 information requires `admin.updates.read`. The `halvod enroll` command
 remains available for a node that already has the daemon installed.
 

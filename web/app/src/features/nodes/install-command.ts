@@ -56,7 +56,7 @@ export function publicHost(publicUrl: string): string | null {
 export function installCommand(
   enroll: { command: string; panel_fingerprint?: string | undefined },
   publicUrl: string,
-  release: Pick<UpdateOverview, "channel" | "current">,
+  release: Pick<UpdateOverview, "current">,
   { local = false }: { local?: boolean } = {},
 ): string | null {
   const match = enrollCommand.exec(enroll.command);
@@ -70,15 +70,14 @@ export function installCommand(
   if (fingerprint !== undefined && !fingerprintPattern.test(fingerprint)) {
     return null;
   }
-  const {
-    channel,
-    current: { version },
-  } = release;
+  const { version } = release.current;
   if (version === "0.0.0-dev" || !releaseVersion.test(version)) return null;
+  // Match tools/release channelOf: the version belongs to its publishing channel.
+  const channel = version.includes("-") ? "beta" : "stable";
 
   return [
     `curl -fsSL ${shellQuote(`${releaseHost}/releases/${version}/node.sh`)} | sudo bash -s --`,
-    `--channel ${shellQuote(channel)}`,
+    `--channel ${channel}`,
     `--version ${shellQuote(version)}`,
     `--panel ${shellQuote(panel)}`,
     ...(fingerprint === undefined ? [] : [`--fingerprint ${shellQuote(fingerprint)}`]),

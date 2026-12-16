@@ -42,6 +42,7 @@ setup() {
 		[ "$status" -eq 1 ]
 		assert_contains "$output" "halvo 1.2.3 differs from requested 1.2.4"
 		assert_contains "$output" "halvo update apply"
+		assert_contains "$output" "--channel stable --version 1.2.3"
 		[ "$(cat "$T/dpkg/halvo")" = 1.2.3 ]
 		[ ! -e "$T/dpkg/curl" ]
 		if grep -E '^(apt-get |systemctl (start|restart|enable) |runuser )' "$STUBLOG"; then
@@ -54,6 +55,33 @@ setup() {
 	[ "$status" -eq 0 ] || fail "$output"
 	[ -e "$T/dpkg/curl" ]
 	assert_contains "$output" "halvo 1.2.3 is installed already"
+}
+
+# Task: TASK-0515 AC-03
+@test "an interrupted prerelease install points to and accepts a same-version repair" {
+	make_release 1.0.0-rc.1 beta
+	set_knob MIGRATE_RC=1
+	run_main --channel beta --version 1.0.0-rc.1
+	[ "$status" -eq 1 ]
+	assert_contains "$output" "halvo migrate failed"
+	[ "$(cat "$T/dpkg/halvo")" = '1.0.0~rc.1' ]
+	: >"$T/knobs"
+
+	make_release 1.0.0-rc.2 beta
+	run_main --channel beta
+	[ "$status" -eq 1 ]
+	assert_contains "$output" "differs from requested 1.0.0-rc.2"
+	assert_contains "$output" "--channel beta --version 1.0.0-rc.1"
+	[ "$(cat "$T/dpkg/halvo")" = '1.0.0~rc.1' ]
+
+	make_release 1.0.0-rc.1 beta
+	run_main --channel beta --version 1.0.0-rc.1
+	[ "$status" -eq 0 ] || fail "$output"
+	assert_contains "$output" "halvo 1.0.0~rc.1 is installed already"
+	run_main --channel beta
+	[ "$status" -eq 0 ] || fail "$output"
+	assert_contains "$output" "halvo 1.0.0~rc.1 is installed already"
+	[ "$(cat "$T/dpkg/halvo")" = '1.0.0~rc.1' ]
 }
 
 @test "fresh PostgreSQL and the verified panel use one apt transaction" {

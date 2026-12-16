@@ -1661,9 +1661,14 @@ EOF
 # A version change must use the updater's preflight, dump and rollback
 # journal. Check the recorded dpkg version even after a partial install.
 refuse_version_change() {
-	local requested=$1 installed
+	local requested=$1 installed repair_version repair_channel=stable
 	installed=$(pkg_version halvo)
 	if [[ -n "$installed" ]] && ! dpkg --compare-versions "$installed" eq "${requested/-/\~}"; then
+		repair_version=${installed/\~/-}
+		if valid_version "$repair_version"; then
+			if [[ "$repair_version" == *-* ]]; then repair_channel=beta; fi
+			say "To repair the installation, run the installer again with --channel $repair_channel --version $repair_version"
+		fi
 		die "halvo $installed differs from requested $requested. Start upgrades on the panel's Updates page (which runs halvo update apply). To roll back the last update, run: sudo halvo update rollback"
 	fi
 }

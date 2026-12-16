@@ -450,14 +450,13 @@ func (f *flow) recordPhases(out string) {
 // nodeInstallCommand executes the actual UI command formatter (audit T1).
 // Only the fixture download host, sudo (the guest is already root), and
 // token input are adapted; no fingerprint is supplied by this flow.
-func (f *flow) nodeInstallCommand(ctx context.Context, enroll openapi.Enrollment, publicURL string, overview openapi.UpdateOverview) (string, error) {
+func (f *flow) nodeInstallCommand(ctx context.Context, enroll openapi.Enrollment, publicURL string, current openapi.InstalledVersion) (string, error) {
 	input, err := json.Marshal(struct {
 		Enrollment openapi.Enrollment       `json:"enrollment"`
 		PublicURL  string                   `json:"publicURL"`
 		Module     string                   `json:"module"`
-		Channel    openapi.ReleaseChannel   `json:"channel"`
 		Current    openapi.InstalledVersion `json:"current"`
-	}{enroll, publicURL, f.nodeUIModule, overview.Channel, overview.Current})
+	}{enroll, publicURL, f.nodeUIModule, current})
 	if err != nil {
 		return "", err
 	}
@@ -478,7 +477,7 @@ process.stdout.write(command);
 	if err != nil {
 		return "", fmt.Errorf("UI install command unavailable: %w", err)
 	}
-	prefix := "curl -fsSL https://get.halvo.dev/releases/" + overview.Current.Version + "/node.sh | sudo bash -s --"
+	prefix := "curl -fsSL https://get.halvo.dev/releases/" + current.Version + "/node.sh | sudo bash -s --"
 	command := string(out)
 	if !strings.HasPrefix(command, prefix+" ") {
 		return "", errors.New("unexpected UI install command prefix")
@@ -661,7 +660,7 @@ func (f *flow) node(ctx context.Context) error {
 	}
 	// The one-time token reaches the guest only inside the script on ssh's
 	// stdin and lands in a 0600 file (D22); it is never formatted or logged.
-	command, err := f.nodeInstallCommand(ctx, nc.Enrollment, nc.Node.PublicUrl, overview)
+	command, err := f.nodeInstallCommand(ctx, nc.Enrollment, nc.Node.PublicUrl, overview.Current)
 	if err != nil {
 		return err
 	}
