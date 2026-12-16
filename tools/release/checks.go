@@ -801,7 +801,45 @@ func checkWorkflow(data []byte) []string {
 		add("no publish job")
 	}
 	checkDownloadHostSteps(wf, add)
+	checkReleaseNotesStep(wf, add)
 	return problems
+}
+
+// The release-notes step and the fragments its script must keep
+// (TASK-0516 AC-04; tools/releasecheck applies the same rule).
+const releaseNotesStepName = "Require the release notes"
+
+var releaseNotesStepChecks = []string{
+	`notes="docs/release/notes/$VERSION.md"`,
+	`[ ! -s "$notes" ]`,
+	`grep -Fq '<!-- release-notes-template:' "$notes"`,
+	`!= "# Halvo $VERSION" ]`,
+	`grep -qx '## Security' "$notes"`,
+}
+
+// checkReleaseNotesStep requires the build job to refuse a tag without
+// written release notes before it builds anything.
+func checkReleaseNotesStep(wf workflowDoc, add func(string, ...any)) {
+	found := false
+	for i, s := range wf.Jobs["build"].Steps {
+		if s.Name == releaseNotesStepName {
+			found = true
+			for _, w := range releaseNotesStepChecks {
+				if !strings.Contains(s.Run, w) {
+					add("job build step %d (%s): must check %s", i+1, s.Name, w)
+				}
+			}
+			continue
+		}
+		for _, c := range buildCommands {
+			if strings.Contains(s.Run, c) && !found {
+				add("job build step %d (%s) runs %s before the %q step", i+1, s.Name, c, releaseNotesStepName)
+			}
+		}
+	}
+	if !found {
+		add("job build has no %q step: a release needs docs/release/notes/<version>.md", releaseNotesStepName)
+	}
 }
 
 // checkDownloadHostSteps keeps the steps behind get.halvo.dev from moving

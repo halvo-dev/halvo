@@ -1392,16 +1392,18 @@ jobs:
       - name: Job summary
         if: always()
         run: cat "${RUNNER_TEMP}/fresh-vm/artifacts/report.md" >> "$GITHUB_STEP_SUMMARY" || true
-      # The artifacts hold logs, the guest's journal and the public layout;
-      # the key directory stays out (it is removed with the runner).
-      - name: Upload the fresh-VM logs
-        if: failure()
+      # The artifacts hold report.md, logs, the guest's journal and the public
+      # layout; the key directory stays out (it is removed with the runner).
+      # TASK-0516: kept on success too, so the KVM report outlives the job
+      # summary (pinned by tools/release TestFreshVMReportArtifact).
+      - name: Upload the fresh-VM report and logs
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fresh-vm-artifacts
           path: ${{ runner.temp }}/fresh-vm/artifacts/
           retention-days: 7
-          if-no-files-found: ignore
+          if-no-files-found: warn
 
   scope:
     name: task scope

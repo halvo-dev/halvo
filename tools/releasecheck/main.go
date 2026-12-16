@@ -21,12 +21,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/halvo/halvo/internal/shared/release"
 	"github.com/halvo/halvo/tools/internal/notes"
 )
 
 type config struct {
 	root, results, freshVM, version string
 	timeout                         time.Duration
+	// now, fetch and keys judge the published channel indexes (TASK-0516
+	// AC-03); tests inject them, main uses the clock, the network and the
+	// built-in release keys.
+	now   func() time.Time
+	fetch fetcher
+	keys  []release.PublicKey
 }
 
 type runner func(string, ...string) (string, error)
@@ -34,7 +41,7 @@ type runner func(string, ...string) (string, error)
 func main() { os.Exit(command(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func command(args []string, out, stderr io.Writer) int {
-	c := config{root: ".", version: "1.0.0-rc.1", timeout: 30 * time.Minute}
+	c := config{root: ".", version: "1.0.0-rc.1", timeout: 30 * time.Minute, now: time.Now, fetch: httpFetch, keys: release.BuiltinKeys[:]}
 	f := flag.NewFlagSet("releasecheck", flag.ContinueOnError)
 	f.SetOutput(stderr)
 	f.StringVar(&c.root, "root", c.root, "repository root")
@@ -92,6 +99,9 @@ type criterion struct {
 	id       int
 	title    string
 	problems []string
+	// notes are printed under the criterion but never fail it (a
+	// "warning: " or "note: " line).
+	notes []string
 }
 
 func (c *criterion) require(err error) {
@@ -111,6 +121,9 @@ func printReport(out io.Writer, rows []criterion) int {
 		_, _ = fmt.Fprintf(out, "%s (%d) %s\n", state, r.id, r.title)
 		for _, p := range r.problems {
 			_, _ = fmt.Fprintf(out, "  %s\n", p)
+		}
+		for _, n := range r.notes {
+			_, _ = fmt.Fprintf(out, "  %s\n", n)
 		}
 	}
 	if len(failing) > 0 {

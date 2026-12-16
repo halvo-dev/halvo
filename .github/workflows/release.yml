@@ -72,6 +72,29 @@ jobs:
             exit 1
           fi
           go mod verify
+      # TASK-0516: every release publishes its notes (external-review status
+      # or waiver, vulnerability exceptions). task release:check applies the
+      # same rule (tools/releasecheck/releasenotes.go).
+      - name: Require the release notes
+        run: |
+          set -eu
+          notes="docs/release/notes/$VERSION.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::$notes is missing: copy docs/release/notes/TEMPLATE.md and write it"
+            exit 1
+          fi
+          if grep -Fq '<!-- release-notes-template:' "$notes"; then
+            echo "::error::$notes is still the template"
+            exit 1
+          fi
+          if [ "$(grep -m 1 -v '^[[:space:]]*$' "$notes")" != "# Halvo $VERSION" ]; then
+            echo "::error::$notes must start with '# Halvo $VERSION'"
+            exit 1
+          fi
+          if ! grep -qx '## Security' "$notes"; then
+            echo "::error::$notes has no '## Security' section"
+            exit 1
+          fi
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           version: ${{ env.TASK_VERSION }}
