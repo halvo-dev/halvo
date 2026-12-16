@@ -1235,6 +1235,16 @@ func TestNoContractStubsLeft(t *testing.T) {
 			}
 			return nil
 		}
+		// TASK-0508: non-default container settings on a node older than
+		// NodeLink v1.11 answer the contracted 503 feature_unavailable
+		// (panel.yaml createServer/updateServerResources); not a stub. The
+		// count stays closed so another stub cannot hide in the file.
+		if filepath.ToSlash(path) == "../nodelink/service.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
+				t.Errorf("%s has %d capability refusals, want exactly one", path, count)
+			}
+			return nil
+		}
 		if strings.Contains(string(data), "apierrors.FeatureUnavailable") {
 			t.Errorf("%s still uses feature_unavailable", path)
 		}
