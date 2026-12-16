@@ -10,6 +10,8 @@ Three secrets matter:
 | Master key | `/etc/halvo/credentials/master.key` (Compose: `./secrets/master.key`) | the secrets in the panel database (repository passwords, SMTP password, tokens) | offline, exported with `halvo master-key export` |
 | Panel database | PostgreSQL on the panel host | users, servers, settings, backup records | regular `pg_dump` (below) |
 
+To rebuild a lost panel host from these, see [Panel disaster recovery](disaster-recovery.md).
+
 ## Backup targets
 
 Admins choose where backups go under **Servers & games → Backups → Targets** (**Ziele**) with **Add a target** (**Ziel hinzufügen**); the wizard's **Backup target** step links there. Each server's repository lives in one target.
@@ -129,4 +131,4 @@ shred -u /root/restic-password
 
 ### Drill 3: the panel itself
 
-Restore a database dump into a scratch PostgreSQL (`pg_restore --list` at least) and confirm that you can find the exported master key. Both are needed to rebuild a panel.
+Rebuild the panel from its recovery kit (the database dump, the master key, the configuration bundle and the version) on a scratch host, as [Panel disaster recovery](disaster-recovery.md) describes; its section [Practise it](disaster-recovery.md#practise-it) says how to keep the nodes out of the test. At the very least, check that the newest dump lists its contents (`pg_restore --list`) and that you can find the exported master key.

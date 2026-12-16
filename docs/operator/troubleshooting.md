@@ -19,9 +19,9 @@ First steps for any problem:
 | `setup_step_done` | That wizard step is already done or skipped. | Continue with the next step. |
 | `setup_completed` | Setup is finished; every setup endpoint is closed. | Sign in normally. |
 | `enrollment_token_invalid` | The node's token is wrong, used or older than 1 hour. | Issue a new token with **New enrollment token** (**Neues Registrierungstoken**) on the node's card under **Infrastructure → Nodes** (or `halvo node token NODE_ID`) and re-run `node.sh`. |
-| `node_auth_failed` | The panel refused a node's identity (unknown node, replaced key, replayed assertion). | If the node was deleted or reinstalled, enroll it again with a new token (`halvod enroll --force`). |
+| `node_auth_failed` | The panel refused a node's identity (unknown node, replaced key, replayed assertion). | If the node was deleted or reinstalled, enroll it again with a new token (`halvod enroll --force`). After a panel restore from a dump, a node re-enrolled after that dump needs the same ([Reconnect the nodes](disaster-recovery.md#reconnect-the-nodes)). |
 
-A panel that does not start: `journalctl -u halvo.service` shows the reason. Common ones are a missing `app.public_url` with no `HALVO_INITIAL_PUBLIC_URL` seed, an unknown or secret key in `halvo.env`, an env file with wrong owner or mode ([Configuration](configuration.md#rules-of-an-env-file)), or `schema_too_new`.
+A panel that does not start: `journalctl -u halvo.service` shows the reason. Common ones are a missing `app.public_url` with no `HALVO_INITIAL_PUBLIC_URL` seed, an unknown or secret key in `halvo.env`, an env file with wrong owner or mode ([Configuration](configuration.md#rules-of-an-env-file)), or `schema_too_new`. `keys: the master key does not match the encrypted data in the database` means the master key file belongs to another database, typically after a restore: put the exported key of that database in place ([Panel disaster recovery](disaster-recovery.md#5-start-the-panel-and-check-it)); never start it with a new key.
 
 ### Installer and uninstaller messages
 

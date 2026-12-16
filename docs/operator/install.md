@@ -87,7 +87,7 @@ curl -fsSL https://get.halvo.dev/install.sh | sudo bash -s -- [--https-port 443]
 4. installs PostgreSQL 18 from the PostgreSQL project's repository (key pinned in the script) together with the verified panel package in one APT transaction on a fresh host;
 5. creates two database logins and their credential files in `/etc/halvo/credentials/`: `halvo_owner` (owns the schema, used only by `halvo migrate`) and `halvo` (runtime, no `CREATEROLE`), then runs `halvo migrate` and starts `halvo.service`;
 6. checks an active `ufw` or `firewalld` for the panel's HTTPS and HTTP ports and prints the exact allow commands for any that are blocked; with `--open-firewall` it runs them and verifies the result ([Firewall](security.md#ufw-and-firewalld));
-7. prints the setup URL, the one-time **setup code** and the certificate fingerprint to the terminal only (never to the log), and names the two terminal steps of the wizard, `halvo recovery init` and `halvo master-key export --out FILE`. For now, run them with the credentials directory set, as shown in [Configuration](configuration.md#running-halvo-commands-from-a-shell): until finding F2 is fixed (branch `fix/operator-findings`), the plain `sudo halvo recovery init` the script prints does not find the database.
+7. prints the setup URL, the one-time **setup code** and the certificate fingerprint to the terminal only (never to the log), and names the two terminal steps of the wizard, `halvo recovery init` and `halvo master-key export --out FILE`. Run them with `sudo`: as root they read the database URL and the master key from `/etc/halvo/credentials` ([Running halvo commands from a shell](configuration.md#running-halvo-commands-from-a-shell)).
 
 The install log is `/var/log/halvo-install.log`; it holds no secret.
 
@@ -143,7 +143,7 @@ The script:
 6. starts `halvod` and checks an active `ufw` or `firewalld` for the data-path and SFTP ports: it prints the exact allow commands for any that are blocked, or with `--open-firewall` runs them and verifies the result ([Firewall](security.md#ufw-and-firewalld));
 7. runs `halvod doctor` and prints the result; the node's page in the panel shows the same checks under **Checks** (**Prüfungen**).
 
-The script never formats a device. When the data filesystem cannot enforce disk quotas it prints the commands for a dedicated volume ([Nodes](nodes.md#quota-modes)). The log is `/var/log/halvo-node-install.log`.
+The script never formats a device. When the data filesystem cannot enforce disk quotas it prints the commands for a dedicated volume ([Nodes](nodes.md#quota-modes)). On a host you share with other tenants, check that the limits are hard before you sell servers on it: [Shared hosts: check that disk limits are hard](security.md#shared-hosts-check-that-disk-limits-are-hard). The log is `/var/log/halvo-node-install.log`.
 
 If the self-signed data-path certificate is used, every browser must trust it once before the console and file manager work: see [one-time browser trust](tls-and-domains.md#one-time-browser-trust).
 

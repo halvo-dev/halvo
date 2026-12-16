@@ -2,6 +2,57 @@
 
 Halvo assumes that every server owner may run arbitrary code in their own container and must not reach other tenants, the node or the panel (ADR-0027). The defaults enforce that; this page lists what the operator adds on top.
 
+## Shared hosts: check that disk limits are hard
+
+**Run this on every node before you give servers to people you do not fully trust.** The one-command install also succeeds on a filesystem without project quotas. The node then only *measures* disk use: it scans each running server every 60 seconds (`--disk-check-interval`) and stops a server above its limit. Between two scans a server can write until the filesystem is full, and every other server on that filesystem, and the host itself, runs out of disk with it ([Quota modes](nodes.md#quota-modes)). Halvo's own uploads, file manager writes and restores reserve space first; writes from inside the container do not.
+
+On the node, as root:
+
+```sh
+sudo halvod doctor --probe | grep -A1 '^disk_quota'
+```
+
+`--probe` runs the quota enforcement probe: a test directory below the servers directory with at most 3 MiB of writes, removed again afterwards ([Quota modes](nodes.md#quota-modes)). Without `--probe` the line only says `not probed` and proves nothing.
+
+**Hard limits** (mode `project_quota`: the kernel enforces every write, and Docker userns-remap keeps containers from changing their project) print `ok` and no `fix:` line, so `grep -A1` shows the next check after it:
+
+```text
+disk_quota               ok
+memory                   ok
+```
+
+**Soft limits** (mode `measured`: no project quotas on the servers directory's filesystem, or the probe write did not finish in 30 seconds) print a warning with the fix:
+
+```text
+disk_quota               warning
+    fix: use a dedicated XFS data volume mounted with prjquota at --servers-dir, or run tune2fs -O project,quota on the unmounted ext4 filesystem and mount it with prjquota
+```
+
+**Kernel limits without userns-remap** (mode `project_quota_without_userns`) are not hard either: root in a container can move its files out of its project until the next start's repair. They print:
+
+```text
+disk_quota               warning
+    fix: enable Docker userns-remap (ADR-0028): halvod setup-docker --userns-remap=default on a fresh Docker
+```
+
+Accept only `ok`. A `failed` line means the probe could not run at all; the detail in brackets names the reason. For a servers directory that is not `0700` and owned by root, or `probe project ID in use`, fix it as the line says and probe again.
+
+On a node that was re-enrolled (`halvod enroll --force`, for example after a [panel restore](disaster-recovery.md#reconnect-the-nodes) or a re-pin), the probe currently fails with `the quota probe could not run: the daemon store cannot be opened`, and its `fix:` line about `--servers-dir` does not apply. Read the mode the running daemon detected at its last start instead:
+
+```sh
+sudo journalctl -u halvod -b -o cat | grep '"disk quota' | tail -n 1
+```
+
+Hard limits show `"mode":"project_quota"`. Soft limits show `"mode":"measured"` or the warning `disk quota probe not enforced; the node uses measured disk limits`:
+
+```text
+{"time":"…","level":"INFO","msg":"disk quota mode detected","mode":"measured","filesystem":"ext4"}
+```
+
+On the panel host, `sudo halvo doctor` lists the result each node reported at its last start, one line per node (`WARNING  node NAME: disk_quota  halvod doctor: warning` for a soft node). The panel shows the same result: a node with hard limits says **Hard disk quotas active** (**Harte Speicherquoten aktiv**) under **Host** on its page; a soft node carries the warning **Disk limits are only measured, not enforced** (**Speicherlimits nur gemessen, nicht hart durchgesetzt**) or **Disk limits are not fully enforced** (**Speicherlimits nicht vollständig durchgesetzt**) on its page and its card.
+
+To get hard limits, follow [Getting hard quotas](nodes.md#getting-hard-quotas) and [User namespaces](nodes.md#user-namespaces-userns-remap), restart `halvod` and run the check again. Repeat it after you change the data disk or reinstall Docker, and after a start on a busy disk: a probe that timed out leaves the node in `measured` mode until `halvod` restarts.
+
 ## Firewall ports
 
 Open only these ports. Everything Halvo does not list here can stay closed.
