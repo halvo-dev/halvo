@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -42,7 +43,7 @@ func readReleaseNotes(path, version string) ([]byte, error) {
 	if filepath.Base(path) != version+".md" {
 		return nil, fmt.Errorf("release notes: %s is not named %s.md", path, version)
 	}
-	text, err := readLimitedFile(path, maxReleaseNotesBytes)
+	text, err := readReleaseNotesFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("release notes missing: %w (copy %s/TEMPLATE.md)", err, releaseNotesDir)
 	}
@@ -54,6 +55,17 @@ func readReleaseNotes(path, version string) ([]byte, error) {
 		return nil, err
 	}
 	return text, nil
+}
+
+// readReleaseNotesFile reads at most one byte more than maxReleaseNotesBytes,
+// so validateReleaseNotes refuses an oversized file with its own message.
+func readReleaseNotesFile(path string) ([]byte, error) {
+	f, err := os.OpenInRoot(filepath.Dir(path), filepath.Base(path))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.LimitReader(f, maxReleaseNotesBytes+1))
 }
 
 // runNotes is the release.yml build-job gate: release notes -version V
@@ -77,10 +89,13 @@ func runNotes(args []string, stdout io.Writer) error {
 }
 
 // validateReleaseNotes checks the notes text of file name against the
-// template text: no template comment, not the template itself, none of the
+// template text: at most maxReleaseNotesBytes, no template comment, not the template itself, none of the
 // template's placeholders left, the heading "# Halvo <version>" first and a
 // non-empty "## Security" section.
 func validateReleaseNotes(name, version, text, template string) error {
+	if len(text) > maxReleaseNotesBytes {
+		return fmt.Errorf("%s: larger than %d bytes (the GitHub release body limit)", name, maxReleaseNotesBytes)
+	}
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	template = strings.ReplaceAll(template, "\r\n", "\n")
 	if strings.Contains(text, releaseNotesTemplateMarker) {

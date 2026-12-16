@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -71,6 +72,16 @@ func templateNotesCases(template string) []notesCase {
 	}
 }
 
+// sizeNotesCases pads written notes to exactly maxReleaseNotesBytes
+// (accepted) and one byte more (refused); tools/release builds the same cases.
+func sizeNotesCases(written string) []notesCase {
+	at := written + strings.Repeat("x", maxReleaseNotesBytes-len(written)-1) + "\n"
+	return []notesCase{
+		{"exactly the size limit", at, ""},
+		{"one byte over the size limit", at + "x", "larger than 102400 bytes"},
+	}
+}
+
 // docs/release/notes/<version>.md is required and must be written from the
 // template: no template comment or placeholder left, not the template
 // itself, the version heading first and a non-empty Security section. Each
@@ -82,6 +93,7 @@ func TestReleaseNotesRequired(t *testing.T) {
 	cases = append(cases,
 		notesCase{"missing", "", "release notes missing"},
 		notesCase{"written, CRLF", strings.ReplaceAll(cases[0].text, "\n", "\r\n"), ""})
+	cases = append(cases, sizeNotesCases(cases[0].text)...)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -150,5 +162,25 @@ func TestReleaseNotesValidatorCopiesMatch(t *testing.T) {
 	}
 	if tail("releasecheck/releasenotes.go") != tail("release/releasenotes.go") {
 		t.Fatal("validateReleaseNotes differs between tools/releasecheck and tools/release; keep both copies identical")
+	}
+	// Both modules enforce the same size limit (the GitHub release body).
+	limit := regexp.MustCompile(`(?m)^\s*maxReleaseNotesBytes\s*=\s*(.+)$`)
+	decl := func(path string) string {
+		t.Helper()
+		b, err := tools.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := limit.FindAllStringSubmatch(string(b), -1)
+		if len(m) != 1 {
+			t.Fatalf("%s: want one maxReleaseNotesBytes declaration, found %d", path, len(m))
+		}
+		return strings.TrimSpace(m[0][1])
+	}
+	if a, b := decl("releasecheck/releasenotes.go"), decl("release/releasenotes.go"); a != b {
+		t.Fatalf("maxReleaseNotesBytes differs: releasecheck %s, release %s", a, b)
+	}
+	if maxReleaseNotesBytes != 100<<10 {
+		t.Fatalf("maxReleaseNotesBytes = %d, want 100 KiB", maxReleaseNotesBytes)
 	}
 }

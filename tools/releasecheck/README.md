@@ -14,8 +14,9 @@ There is no approval/publish mode. Only Jonas can supply approvals.
 
 Criterion 9 also requires `docs/release/notes/<version>.md`, written from
 `docs/release/notes/TEMPLATE.md`. No template comment or `<…>` placeholder
-of the template may be left, and the file must not equal the template.
-`tools/release notes` applies the same validator in `release.yml`, and
+of the template may be left, the file must not equal the template, and it
+may be at most 100 KiB (GitHub's release body limit). `tools/release notes`
+applies the same validator and limit in `release.yml`, and
 `publish-channel -notes` publishes the file as the release body. It also reads the published
 channel indexes `https://get.halvo.dev/channels/{stable,beta}.json` with
 their `.sigs` (TASK-0516). This is the checker's only network access. The

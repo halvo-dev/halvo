@@ -66,6 +66,16 @@ func templateNotesCases(template string) []notesCase {
 	}
 }
 
+// sizeNotesCases pads written notes to exactly maxReleaseNotesBytes
+// (accepted) and one byte more (refused); tools/releasecheck builds the same cases.
+func sizeNotesCases(written string) []notesCase {
+	at := written + strings.Repeat("x", maxReleaseNotesBytes-len(written)-1) + "\n"
+	return []notesCase{
+		{"exactly the size limit", at, ""},
+		{"one byte over the size limit", at + "x", "larger than 102400 bytes"},
+	}
+}
+
 func readTemplate(t *testing.T) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(repoRoot, "docs", "release", "notes", "TEMPLATE.md"))
@@ -93,6 +103,7 @@ func TestValidateReleaseNotes(t *testing.T) {
 	template := readTemplate(t)
 	cases := append(sharedNotesCases(t), templateNotesCases(template)...)
 	cases = append(cases, notesCase{"written, CRLF", strings.ReplaceAll(cases[0].text, "\n", "\r\n"), ""})
+	cases = append(cases, sizeNotesCases(cases[0].text)...)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			checkNotesCase(t, tc, validateReleaseNotes("notes.md", notesVersion, tc.text, template))
@@ -176,6 +187,7 @@ func TestReleaseNotesStep(t *testing.T) {
 	}
 	cases := append(sharedNotesCases(t), templateNotesCases(readTemplate(t))...)
 	cases = append(cases, notesCase{"missing", "-", "release notes missing"})
+	cases = append(cases, sizeNotesCases(cases[0].text)...)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := writeNotesTree(t, tc.text)

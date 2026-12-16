@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,6 +24,8 @@ const (
 	// that still carries it has not been written yet.
 	releaseNotesTemplateMarker = "<!-- release-notes-template:"
 	releaseNotesSecurity       = "## Security"
+	// maxReleaseNotesBytes stays below GitHub's release body limit.
+	maxReleaseNotesBytes = 100 << 10
 )
 
 // releaseNotesPlaceholder matches a template placeholder such as <version>
@@ -33,7 +37,7 @@ var releaseNotesPlaceholder = regexp.MustCompile(`<[^<>\n]+>`)
 // path elements).
 func checkReleaseNotes(root, version string) error {
 	rel := releaseNotesDir + "/" + version + ".md"
-	text, err := readFile(root, rel)
+	text, err := readReleaseNotesFile(root, rel)
 	if err != nil {
 		return fmt.Errorf("release notes missing: %w (copy %s/TEMPLATE.md)", err, releaseNotesDir)
 	}
@@ -44,11 +48,29 @@ func checkReleaseNotes(root, version string) error {
 	return validateReleaseNotes(rel, version, text, template)
 }
 
+// readReleaseNotesFile reads at most one byte more than maxReleaseNotesBytes,
+// so validateReleaseNotes refuses an oversized file with its own message.
+func readReleaseNotesFile(root, rel string) (string, error) {
+	f, err := os.OpenInRoot(root, rel)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", rel, err)
+	}
+	defer func() { _ = f.Close() }()
+	b, err := io.ReadAll(io.LimitReader(f, maxReleaseNotesBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", rel, err)
+	}
+	return string(b), nil
+}
+
 // validateReleaseNotes checks the notes text of file name against the
-// template text: no template comment, not the template itself, none of the
+// template text: at most maxReleaseNotesBytes, no template comment, not the template itself, none of the
 // template's placeholders left, the heading "# Halvo <version>" first and a
 // non-empty "## Security" section.
 func validateReleaseNotes(name, version, text, template string) error {
+	if len(text) > maxReleaseNotesBytes {
+		return fmt.Errorf("%s: larger than %d bytes (the GitHub release body limit)", name, maxReleaseNotesBytes)
+	}
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	template = strings.ReplaceAll(template, "\r\n", "\n")
 	if strings.Contains(text, releaseNotesTemplateMarker) {

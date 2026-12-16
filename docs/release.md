@@ -79,9 +79,10 @@ else). `.github/workflows/release.yml`:
 
 1. **build** (read-only token, no cache): refuses a test build
    (`internal/shared/release/zz_testkeys.go` present or tracked, `GOFLAGS`
-   set; D32), runs `go mod verify`, fetches and verifies the pinned backup
-   executables (SPEC-0006 D14) and runs `task release:build VERSION=V
-   IMAGES=false`.
+   set; D32), refuses a tag without written release notes
+   `docs/release/notes/V.md` (`release notes`, see below), runs `go mod
+   verify`, fetches and verifies the pinned backup executables (SPEC-0006
+   D14) and runs `task release:build VERSION=V IMAGES=false`.
 2. **image** (read-only, one job per architecture on a native runner):
    switches Docker to the containerd image store, builds the panel image from
    the tarball's `halvo` with `task release:image`, runs `pg_dump --version`
@@ -98,6 +99,14 @@ else). `.github/workflows/release.yml`:
 5. **upload** (the only write token before publish; runs no repository
    code): creates the **draft** (a `-` version is a pre-release, never
    "Latest") and uploads everything, the index as `channel-<channel>.json`.
+   The draft's body is an internal signing note; it is never published.
+
+The release notes are written from `docs/release/notes/TEMPLATE.md` and
+committed before the tag. `release notes` (and criterion 9 of `task
+release:check`) refuses a missing file, a copy that still carries the
+template comment or any of its `<…>` placeholders, a copy equal to the
+template, a file over 100 KiB (GitHub's release body limit), a first line
+other than `# Halvo V` and an empty `## Security` section.
 
 No workflow has a secret other than `GITHUB_TOKEN`. `task lint` checks that
 `release.yml` triggers only on `v*` tags, references no other secret (also
@@ -517,8 +526,10 @@ multi-architecture tag, signs it and its children keyless with cosign
 (`--recursive`), attests its provenance in the registry, downloads the draft
 once more and refuses if any asset differs from the verified files. The image
 repository is `vars.HALVO_IMAGE_REPOSITORY` (a `ghcr.io` repository;
-placeholder until Jonas sets it). Then `release publish-channel`, still under
-the job's global lock:
+placeholder until Jonas sets it). Then `release publish-channel -notes
+docs/release/notes/V.md`, still under the job's global lock. `-notes` is
+required; the command validates the file like `release notes` before any
+`gh` call and refuses to run without it:
 
 1. Downloads the current channel index and advisory list with their `.sigs`
    from the fixed pre-release `channels`. Transport errors, incomplete pairs
@@ -535,8 +546,10 @@ the job's global lock:
    (including different content) keep the published pair. Authenticated,
    structurally valid but expired current documents retain their timestamp
    and history for these comparisons.
-3. Decides GitHub's Latest by SemVer and publishes the version release. A
-   beta or older stable backport never takes Latest from a newer stable.
+3. Decides GitHub's Latest by SemVer and publishes the version release,
+   replacing the draft body with the release notes file in the same `gh
+   release edit` that undrafts it. A beta or older stable backport never
+   takes Latest from a newer stable.
 4. Uploads the selected channel pair, then the selected advisory pair, each
    in the order **data, then `.sigs`**. After each pair, downloads both files
    again, compares them byte for byte with the selected pair and verifies
@@ -698,6 +711,7 @@ were built with any tag.
 | `task release:build VERSION=V [ARCHES=amd64] [IMAGES=false]` | everything of step 1 locally into `dist/`, unsigned; needs pnpm, Docker for the images and network for the backup executables |
 | `task release:image VERSION=V ARCH=A` | the panel image of one architecture from `dist/` |
 | `task release:assemble VERSION=V [PREVIOUS=index.json]` | manifest and index of `dist/releases/V` |
+| `go -C tools/release run . notes -version V` | step 1's release-notes gate on `docs/release/notes/V.md` |
 | `task release:rebuild RELEASE_VERSION=V REPO=… PUBKEYS=… [REPORT=…]` | step 2a (never as the signing user; runs the tag's build code) |
 | `task release:sign BIN=… RELEASE_VERSION=V REPO=… PUBKEYS=… SECKEY=… REPORT=…` | optional wrapper of step 2b's direct `~/halvo-release sign …` (Jonas only, as the signing user; runs no build code) |
 | `task release:verify VERSION=V [DIR=dist]` | step 3's gate (fetches the pinned backup executables) |
