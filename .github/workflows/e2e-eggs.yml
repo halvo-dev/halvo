@@ -101,7 +101,7 @@ jobs:
           node-version-file: .nvmrc
       # SPEC-0002 D47: nft and mkfs.ext4 are host requirements of halvod.
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs jq
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs jq
       - name: Configure Docker userns-remap
         env:
           USERNS: ${{ matrix.userns }}

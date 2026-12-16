@@ -129,7 +129,7 @@ jobs:
       # TASK-0226: against the pinned git of tools/ci/oracle-git.sh; distro
       # gits (2.43.0, 2.47.3) mis-match "a**/" patterns and are refused.
       - name: Install the oracle git's build requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends make gcc libc6-dev zlib1g-dev xz-utils
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends make gcc libc6-dev zlib1g-dev xz-utils
       - name: Denylist git oracle
         run: |
           oracle_git=$(bash tools/ci/oracle-git.sh "${RUNNER_TEMP}/oracle-git")
@@ -437,7 +437,7 @@ jobs:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs xfsprogs dmsetup
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs xfsprogs dmsetup
       - run: go run ./tools/binaries fetch
       - run: sudo --preserve-env=AC_RESULTS_DIR,GITHUB_EVENT_NAME,GITHUB_EVENT_PATH,HALVO_CI_FULL env "PATH=$PATH" "GOCACHE=${HALVO_CI_ROOT_GOCACHE:-/root/.cache/go-build}" "GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}" go run ./tools/ci/testselect go -tags halvo_root,halvo_restic -- ./internal/daemon/...
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
@@ -579,7 +579,7 @@ jobs:
       # SPEC-0004 D37: mkfs.xfs for the XFS test filesystems; dmsetup for the
       # delayed probe filesystem (TASK-0274).
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs xfsprogs dmsetup jq
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs xfsprogs dmsetup jq
       - name: Configure Docker userns-remap
         env:
           USERNS: ${{ matrix.userns }}
@@ -691,7 +691,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
       - run: task web:install
       - name: Install the Playwright browser
         run: pnpm --dir test/e2e exec playwright install --with-deps chromium
@@ -751,7 +751,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
       - run: task web:install
       - name: Install the Playwright browser
         run: pnpm --dir test/e2e exec playwright install --with-deps chromium
@@ -812,7 +812,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
       - run: task web:install
       - name: Install the Playwright browser
         run: pnpm --dir test/e2e exec playwright install --with-deps chromium
@@ -869,7 +869,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
       - run: task web:install
       - name: Install the Playwright browser
         run: pnpm --dir test/e2e exec playwright install --with-deps chromium
@@ -927,7 +927,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
       - run: task web:install
       - name: Install the Playwright browser
         run: pnpm --dir test/e2e exec playwright install --with-deps chromium
@@ -981,7 +981,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
       - run: task web:install
       - name: Install the Playwright browser
         run: pnpm --dir test/e2e exec playwright install --with-deps chromium
@@ -1037,7 +1037,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
       - run: task web:install
       - name: Install the Playwright browser
         run: pnpm --dir test/e2e exec playwright install --with-deps chromium
@@ -1094,7 +1094,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs util-linux iproute2
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs util-linux iproute2
       - run: task web:install
       - name: Install the Playwright browser
         run: pnpm --dir test/e2e exec playwright install --with-deps chromium
@@ -1151,7 +1151,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
       - run: task web:install
       - name: Install the Playwright browser
         run: pnpm --dir test/e2e exec playwright install --with-deps chromium
@@ -1215,7 +1215,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs xfsprogs jq
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs xfsprogs jq
       - name: Configure Docker userns-remap
         env:
           USERNS: ${{ matrix.userns }}
