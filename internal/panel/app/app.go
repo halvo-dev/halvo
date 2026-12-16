@@ -49,6 +49,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/notifications"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
+	"github.com/halvo/halvo/internal/panel/platform/config"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/keys"
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
@@ -257,6 +258,11 @@ func New(o Options) (*App, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if o.Env != nil {
+		if err := a.Settings.InitializeUpdateChannel(ctx, o.Env(config.EnvInitialUpdateChannel)); err != nil {
+			return nil, fmt.Errorf("app: initialize update channel: %w", err)
+		}
+	}
 	initialURL := o.PublicURL
 	if o.PublicURL, err = a.Settings.RequestedPublicURL(ctx, nil, initialURL, o.Dev); err != nil {
 		return nil, err

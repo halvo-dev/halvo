@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Node } from "@/lib/api";
-import { makeEnrollment, makeNode } from "@/mocks/fixtures";
+import { makeEnrollment, makeNode, makeUser } from "@/mocks/fixtures";
 import { json, onGet, onPost, problem } from "@/mocks/http";
+import { makeUpdateOverview } from "@/mocks/update-fixtures";
 import { renderApp, serializedQueryCache, signIn } from "@/test/app";
 import { server } from "@/test/msw";
 
@@ -34,6 +35,14 @@ describe("/admin/nodes (AC-46)", () => {
     });
     const enrollment = makeEnrollment();
     server.use(
+      onGet("/api/application/updates", () =>
+        json(
+          makeUpdateOverview({
+            channel: "beta",
+            current: { version: "1.0.0-rc.1", contract_version: "v1.9" },
+          }),
+        ),
+      ),
       onGet("/api/application/nodes", () => json({ data: nodes, next_cursor: null })),
       onPost("/api/application/nodes", async ({ request }) => {
         expect(await request.json()).toEqual({
@@ -75,6 +84,7 @@ describe("/admin/nodes (AC-46)", () => {
       expect(within(panel).getByRole("heading", { name: "Enroll node-9" })).toHaveFocus(),
     );
     expect(within(panel).getByText(enrollment.command)).toBeInTheDocument();
+    await within(panel).findByTestId("install-command");
     expect(panel).toHaveTextContent("They are shown only once");
     expect(panel).toHaveTextContent(/expire at .*2026/);
     expect(panel).toHaveTextContent("Waiting for the node to connect…");
@@ -84,7 +94,8 @@ describe("/admin/nodes (AC-46)", () => {
     // covers the host browsers use; the halvod enroll line stays.
     // TASK-0186 AC-02: the line carries no token; the token is shown on its
     // own for node.sh's prompt.
-    const install = `curl -fsSL https://get.halvo.dev/node.sh | sudo bash -s -- --panel https://panel.example.com --public-host node-9.example.com`;
+    const install =
+      "curl -fsSL https://get.halvo.dev/releases/1.0.0-rc.1/node.sh | sudo bash -s -- --channel beta --version 1.0.0-rc.1 --panel https://panel.example.com --public-host node-9.example.com";
     const newServer = within(panel).getByRole("region", { name: "New server" });
     expect(within(newServer).getByTestId("install-command")).toHaveTextContent(install);
     expect(within(newServer).getByTestId("install-command").textContent).not.toContain(
@@ -218,10 +229,32 @@ describe("/admin/nodes (AC-46)", () => {
     const pin = within(panel).getByRole("region", { name: "Panel certificate" });
     expect(within(pin).getByTestId("panel-fingerprint")).toHaveTextContent(fp);
     expect(pin).toHaveTextContent("so the node trusts only this certificate");
-    expect(within(panel).getByTestId("install-command")).toHaveTextContent(
+    expect(await within(panel).findByTestId("install-command")).toHaveTextContent(
       `--panel https://203.0.113.10 --fingerprint ${fp} --public-host 203.0.113.20`,
     );
     expect(within(panel).getByTestId("enrollment-command")).toHaveTextContent(command);
+  });
+
+  it("keeps enrollment available without permission to read update settings", async () => {
+    signIn(makeUser({ root_admin: false }), [
+      { permission: "admin.nodes.manage", scope: { all: true, node_ids: [] } },
+    ]);
+    const existing = makeNode({ name: "node-1", status: "offline" });
+    const enrollment = makeEnrollment();
+    const readUpdates = vi.fn(() => json(makeUpdateOverview()));
+    server.use(
+      onGet("/api/application/updates", readUpdates),
+      onGet("/api/application/nodes", () => json({ data: [existing], next_cursor: null })),
+      onPost("/api/application/nodes/{node_id}/enrollment-token", () => json(enrollment, 201)),
+      onGet("/api/application/nodes/{node_id}", () => json(existing)),
+    );
+    const { user } = renderApp("/admin/nodes");
+    const card = await screen.findByRole("article", { name: "node-1" });
+    await user.click(within(card).getByRole("button", { name: "New enrollment token for node-1" }));
+    const panel = await screen.findByRole("dialog", { name: "Enroll node-1" });
+    expect(within(panel).getByTestId("enrollment-command")).toHaveTextContent(enrollment.command);
+    expect(within(panel).queryByTestId("install-command")).not.toBeInTheDocument();
+    expect(readUpdates).not.toHaveBeenCalled();
   });
 
   // AC: SPEC-0001 AC-46

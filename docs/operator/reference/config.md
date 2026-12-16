@@ -24,6 +24,7 @@ The panel (`halvo serve`) and every `halvo` command that reads configuration rea
 | `HALVO_DEPLOYMENT` | – | `EnvDeployment` (`internal/panel/platform/updates/service.go`) | Environment switches (D9, D14, D42): both disable self-update (the notice stays). |
 | `HALVO_HTTP_LISTEN` | – | `envHTTPListen` (`internal/panel/cli/setup.go`) | Environment of the automatic TLS (D21). |
 | `HALVO_INITIAL_PUBLIC_URL` | – | `EnvInitialPublicURL` (`internal/panel/platform/config/config.go`) | EnvInitialPublicURL is the installer's one-time DB seed, not a lock. |
+| `HALVO_INITIAL_UPDATE_CHANNEL` | – | `EnvInitialUpdateChannel` (`internal/panel/platform/config/config.go`) | EnvInitialUpdateChannel seeds the update channel during initial setup without locking it. |
 | `HALVO_LISTEN` | `--listen` | `EnvListen` (`internal/panel/platform/config/config.go`) | flag: listen address (env HALVO_LISTEN, default :8443) |
 | `HALVO_LOG_DIR` | `--log-dir` | `EnvLogDir` (`internal/panel/platform/config/config.go`) | EnvLogDir is the panel log directory (SPEC-0010 D50). |
 | `HALVO_LOG_LEVEL` | `--log-level` | `EnvLogLevel` (`internal/panel/platform/config/envfile.go`) | EnvLogLevel is the log verbosity (--log-level; SPEC-0014 D6). |

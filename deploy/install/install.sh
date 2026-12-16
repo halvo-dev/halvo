@@ -712,10 +712,10 @@ fetch() {
 	fi
 }
 
-# fetch_signed URL NAME MAX fetches URL and URL.sigs into the work directory
+# fetch_signed URL NAME MAX [HINT] fetches URL and URL.sigs into the work directory
 # and verifies the signature.
 fetch_signed() {
-	fetch "$1" "$WORK/$2" "$3" || die "cannot download $1"
+	fetch "$1" "$WORK/$2" "$3" || die "cannot download $1${4:+. $4}"
 	fetch "$1.sigs" "$WORK/$2.sigs" "$MAX_SIGS_BYTES" || die "cannot download $1.sigs"
 	minisign_verify "$WORK/$2" "$WORK/$2.sigs" ||
 		die "the signature of $1 does not verify with Halvo's release keys; no Halvo, PostgreSQL or Docker package was installed"
@@ -792,8 +792,11 @@ sigstore_verify() {
 # index's latest. Sets REL_VERSION, REL_MANIFEST and REL_DEB.
 release_resolve() {
 	local base=${1%/} channel=$2 want=$3 package=$4 flat="$WORK/index.flat" mflat="$WORK/manifest.flat"
-	local now issued expires n i v msha="" art="" name kind os arch distro url size sha fallback=""
-	fetch_signed "$base/channels/$channel.json" index.json "$MAX_INDEX_BYTES"
+	local now issued expires n i v msha="" art="" name kind os arch distro url size sha fallback="" hint=""
+	if [[ "$channel" == stable ]]; then
+		hint="If no stable release has been published, use the versioned installer with --channel beta --version VERSION"
+	fi
+	fetch_signed "$base/channels/$channel.json" index.json "$MAX_INDEX_BYTES" "$hint"
 	json_flat "$WORK/index.json" >"$flat" 2>>"$LOG_FILE" || die "the channel index is malformed"
 	[[ "$(json_get "$flat" schema)" == 1 && "$(json_get "$flat" channel)" == "$channel" ]] ||
 		die "the channel index is not the $channel index"
@@ -1424,6 +1427,9 @@ write_config() {
 		printf 'HALVO_HTTP_LISTEN=:%s\n' "$OPT_HTTP_PORT"
 		printf 'HALVO_TLS_AUTO=true\n'
 		printf 'HALVO_UPDATE_BASE_URL=%s\n' "$OPT_RELEASE_URL"
+		if [[ -z "$(pkg_version halvo)" ]]; then
+			printf 'HALVO_INITIAL_UPDATE_CHANNEL=%s\n' "$REL_CHANNEL"
+		fi
 		[[ -z "$public_url" ]] || printf 'HALVO_INITIAL_PUBLIC_URL=%s\n' "$public_url"
 		[[ -z "$OPT_ACME_EMAIL" ]] || printf 'HALVO_ACME_EMAIL=%s\n' "$OPT_ACME_EMAIL"
 	} >"$WORK/halvo.env"
@@ -1652,6 +1658,16 @@ EOF
 	log_only "printed the recovery and master-key steps"
 }
 
+# A version change must use the updater's preflight, dump and rollback
+# journal. Check the recorded dpkg version even after a partial install.
+refuse_version_change() {
+	local requested=$1 installed
+	installed=$(pkg_version halvo)
+	if [[ -n "$installed" ]] && ! dpkg --compare-versions "$installed" eq "${requested/-/\~}"; then
+		die "halvo $installed differs from requested $requested. Start upgrades on the panel's Updates page (which runs halvo update apply). To roll back the last update, run: sudo halvo update rollback"
+	fi
+}
+
 main() {
 	parse_args "$@"
 	require_root
@@ -1666,16 +1682,27 @@ main() {
 	# Before the first apt-get and before anything is changed (TASK-0251).
 	check_dpkg_state
 	make_work_dir
+	if [[ -n "$OPT_VERSION" ]]; then
+		refuse_version_change "$OPT_VERSION"
+	elif [[ -n "$(pkg_version halvo)" ]]; then
+		# Resolve an unpinned rerun before APT can repair any base tools.
+		# A host that needs those tools repaired can pin its installed version.
+		timed_step release-verification release_resolve "$OPT_RELEASE_URL" "$OPT_CHANNEL" "$OPT_VERSION" halvo
+		refuse_version_change "$REL_VERSION"
+	fi
 	timed_step base-tools ensure_base_tools
 	check_ports
 	check_public_url
 	# Everything is verified before a third-party repository or package is
 	# added (review F2): only the distribution's base tools come first.
-	timed_step release-verification release_resolve "$OPT_RELEASE_URL" "$OPT_CHANNEL" "$OPT_VERSION" halvo
-	refuse_downgrade halvo
+	if [[ -z "$REL_VERSION" ]]; then
+		timed_step release-verification release_resolve "$OPT_RELEASE_URL" "$OPT_CHANNEL" "$OPT_VERSION" halvo
+	fi
+	refuse_version_change "$REL_VERSION"
 	write_config
 	repair_env_group
 	timed_step postgres-and-panel-packages install_postgres
+	refuse_version_change "$REL_VERSION"
 	if ((PACKAGE_INSTALLED == 0)) && install_package halvo; then
 		PACKAGE_INSTALLED=1
 	fi

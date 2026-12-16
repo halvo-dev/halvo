@@ -12,6 +12,50 @@ setup() {
 	load_script install.sh
 }
 
+# Task: TASK-0515 AC-02
+@test "the panel installer installs a pinned rc from beta without a stable index" {
+	rm "$T/release/channels/stable.json" "$T/release/channels/stable.json.sigs"
+	make_release 1.0.0-rc.1 beta
+	run_main --channel stable
+	[ "$status" -eq 1 ]
+	assert_contains "$output" "--channel beta"
+	[ ! -e "$T/dpkg/halvo" ]
+	run_main --channel beta --version 1.0.0-rc.1
+	[ "$status" -eq 0 ] || fail "$output"
+	[ "$(cat "$T/dpkg/halvo")" = '1.0.0~rc.1' ]
+	grep -qx 'HALVO_INITIAL_UPDATE_CHANNEL=beta' "$ETC_DIR/halvo.env"
+	grep -q '"channels":{"beta":' "$UPDATE_DIR/private/index-state.json"
+}
+
+# Task: TASK-0515 AC-03
+@test "panel reruns refuse an upgrade before APT, systemd or PostgreSQL can change anything" {
+	run_main
+	[ "$status" -eq 0 ] || fail "$output"
+	make_release 1.2.4
+	# Force a base-tools repair if the guard runs too late.
+	rm "$T/dpkg/curl"
+	for target in explicit latest; do
+		: >"$STUBLOG"
+		args=()
+		if [[ "$target" == explicit ]]; then args=(--version 1.2.4); fi
+		run_main "${args[@]}"
+		[ "$status" -eq 1 ]
+		assert_contains "$output" "halvo 1.2.3 differs from requested 1.2.4"
+		assert_contains "$output" "halvo update apply"
+		[ "$(cat "$T/dpkg/halvo")" = 1.2.3 ]
+		[ ! -e "$T/dpkg/curl" ]
+		if grep -E '^(apt-get |systemctl (start|restart|enable) |runuser )' "$STUBLOG"; then
+			fail "a refused rerun invoked a mutating command"
+		fi
+	done
+	make_release 1.2.3
+	: >"$STUBLOG"
+	run_main --version 1.2.3
+	[ "$status" -eq 0 ] || fail "$output"
+	[ -e "$T/dpkg/curl" ]
+	assert_contains "$output" "halvo 1.2.3 is installed already"
+}
+
 @test "fresh PostgreSQL and the verified panel use one apt transaction" {
 	run_main
 	[ "$status" -eq 0 ] || fail "$output"
@@ -326,7 +370,7 @@ STUB
 	printf '2.0.0' >"$T/dpkg/halvo"
 	run_main
 	[ "$status" -eq 1 ]
-	assert_contains "$output" "halvo 2.0.0 is newer than 1.2.3"
+	assert_contains "$output" "halvo 2.0.0 differs from requested 1.2.3"
 	rm "$T/dpkg/halvo"
 	printf '\n' >>"$T/release/releases/1.2.3/manifest.json"
 	run_main
@@ -384,7 +428,7 @@ STUB
 	printf '2.0.0' >"$T/dpkg/halvo"
 	run_main
 	[ "$status" -eq 1 ]
-	assert_contains "$output" "newer than 1.2.3"
+	assert_contains "$output" "sudo halvo update rollback"
 	[ ! -e "$T/dpkg/postgresql-18" ]
 }
 

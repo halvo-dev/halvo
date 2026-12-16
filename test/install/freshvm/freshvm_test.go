@@ -134,6 +134,7 @@ func TestNodeInstallUsesOnlyTheUIPin(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &flow{nodeUIModule: module, origin: "https://release.example.com", fingerprint: "terminal-pin-must-not-be-used"}
+	overview := openapi.UpdateOverview{Channel: "beta", Current: openapi.InstalledVersion{Version: "1.0.0-rc.1"}}
 	for _, tc := range []struct {
 		name, command string
 		pin           *string
@@ -146,12 +147,15 @@ func TestNodeInstallUsesOnlyTheUIPin(t *testing.T) {
 		{"mismatched pin", "halvod enroll --panel https://panel.example.com --fingerprint other --token token", &pin, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			command, err := f.nodeInstallCommand(context.Background(), openapi.Enrollment{Command: tc.command, Token: "token", PanelFingerprint: tc.pin}, "https://node.example.com:8443")
+			command, err := f.nodeInstallCommand(context.Background(), openapi.Enrollment{Command: tc.command, Token: "token", PanelFingerprint: tc.pin}, "https://node.example.com:8443", overview)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("command %q, error %v", command, err)
 			}
 			if !tc.wantErr && (strings.Contains(command, f.fingerprint) || !strings.Contains(command, "--public-host node.example.com")) {
 				t.Fatalf("unexpected UI command: %s", command)
+			}
+			if !tc.wantErr && !strings.Contains(command, "--channel beta --version 1.0.0-rc.1") {
+				t.Fatalf("UI command did not pin the release: %s", command)
 			}
 		})
 	}

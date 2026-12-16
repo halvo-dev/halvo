@@ -44,17 +44,20 @@ image downloads and Paper's first world generation affect the total time.
 Piping `curl` into `bash` trusts TLS to the download host. To check the script's signature before it runs, download it with its minisign signature and verify it with the Halvo release key:
 
 ```sh
-HALVO_RELEASE_URL='https://get.halvo.dev/releases/<version>'
+HALVO_VERSION='<version>'
+HALVO_CHANNEL=stable
+HALVO_RELEASE_URL="https://get.halvo.dev/releases/$HALVO_VERSION"
 HALVO_RELEASE_KEY='RWQIjmReQLcv+gPVH4b95fePHaZfUPZPcgv7u5q04vXu7uTVfC/cOE39'
 curl --proto '=https' --proto-redir '=https' -fsSLo install.sh "$HALVO_RELEASE_URL/install.sh" &&
 curl --proto '=https' --proto-redir '=https' -fsSLo install.sh.minisig "$HALVO_RELEASE_URL/install.sh.minisig" &&
 minisign -Vm install.sh -P "$HALVO_RELEASE_KEY" &&
-sudo bash install.sh
+sudo bash install.sh --channel "$HALVO_CHANNEL" --version "$HALVO_VERSION"
 ```
 
 Install `minisign` for this optional check (for example
 `sudo apt-get install minisign` on Ubuntu/Debian). Replace `<version>` with
-the release you install. `HALVO_RELEASE_KEY` is the Halvo release public key
+the release you install and set `HALVO_CHANNEL=beta` for a prerelease.
+`HALVO_RELEASE_KEY` is the Halvo release public key
 with key ID `FA2FB7405E648E08`, the key built into `halvo` and `halvod` and
 listed in [Release keys](../release/release-keys.md). Before you trust it,
 compare it with a copy from a channel independent of the download host, for
@@ -74,6 +77,22 @@ The scripts only define functions; the last line starts them, so a truncated dow
 A build without production release keys refuses with `release_keys_missing` before it changes anything.
 
 ## Panel
+
+### Install a prerelease
+
+For `1.0.0-rc.1`, use the versioned script and the `beta` channel:
+
+```sh
+curl -fsSL https://get.halvo.dev/releases/1.0.0-rc.1/install.sh | sudo bash -s -- --channel beta --version 1.0.0-rc.1
+```
+
+Use the same form for a published beta, with its version in both places.
+The short `install.sh` URL tracks the latest stable release and is unavailable
+before the first stable release. A fresh package install sets the panel's
+initial update channel to the selected channel. You can change it later in
+Settings. For the first stable update, follow [Moving from beta or RC to stable](updates.md#moving-from-beta-or-rc-to-stable).
+
+### Installer options
 
 ```sh
 curl -fsSL https://get.halvo.dev/install.sh | sudo bash -s -- [--https-port 443] [--http-port 80] [--public-url https://panel.example.com] [--acme-email ops@example.com]
@@ -98,6 +117,7 @@ HALVO_LISTEN=:443
 HALVO_HTTP_LISTEN=:80
 HALVO_TLS_AUTO=true
 HALVO_UPDATE_BASE_URL=https://get.halvo.dev
+HALVO_INITIAL_UPDATE_CHANNEL=stable      # the selected channel on a fresh install
 HALVO_INITIAL_PUBLIC_URL=https://203.0.113.7 # --public-url, else the first IPv4 address; seeds the DB once
 HALVO_ACME_EMAIL=ops@example.com            # only with --acme-email
 ```
@@ -108,9 +128,21 @@ Next: open the printed URL and follow the [setup wizard](setup-wizard.md).
 
 ### Re-running the script
 
-A re-run is safe. It keeps `halvo.env`, `update.env`, the credential files, the database logins and their passwords, and all data. It does not reinstall the same version and never downgrades; use [`halvo update rollback`](updates.md#rollback) for that.
+To repair a package installation, pass its installed release with
+`--version` and select the channel that published it. This keeps the panel
+package, configuration, working credentials and data, and repairs missing
+installation prerequisites. An unpinned rerun selects the channel's latest
+release. If the requested version differs from the installed package, the
+installer exits before changing packages, services or the database. Start
+an upgrade on the [Updates page](updates.md#panel-update-package-install),
+or undo the last update with [`sudo halvo update rollback`](updates.md#rollback).
 
 ## Node
+
+The panel's install command downloads the script for the installed panel
+version and pins that version and the configured channel. Reading this
+information requires `admin.updates.read`. The `halvod enroll` command
+remains available for a node that already has the daemon installed.
 
 Create the node in the panel under **Infrastructure → Nodes** with **Add a node** (**Knoten hinzufügen**), or in the wizard's **This server as a node** (**Dieser Server als Knoten**) step. After **Create node** the dialog shows the exact install command for that node, the enrollment token and the `halvod enroll` command, once ([Adding a node](nodes.md#adding-a-node)). The enrollment token is valid for 1 hour and works once; **New enrollment token** on the node's card issues a new one. From a shell on the panel host, `halvo node create --name NAME --public-url https://node1.example.com:8443` prints a token once, and `halvo node token NODE_ID` issues a new one (run them as shown in [Configuration](configuration.md#running-halvo-commands-from-a-shell)).
 

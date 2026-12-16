@@ -10,7 +10,7 @@ import type { Node, SetupState } from "@/lib/api";
 import { makeEnrollment, makeNode } from "@/mocks/fixtures";
 import { json, onGet, onPost, onPut, problem, type RequestBody } from "@/mocks/http";
 import { makeSetupState } from "@/mocks/update-fixtures";
-import { renderApp, serializedQueryCache } from "@/test/app";
+import { renderApp, serializedQueryCache, signIn } from "@/test/app";
 import { makeAuthState, serveAuthState } from "@/test/auth";
 import { server as network } from "@/test/msw";
 
@@ -53,6 +53,7 @@ function serveWizard(nodes: () => Node[]) {
   const bodies: StepBody[] = [];
   let state: SetupState = makeSetupState("node");
   serveAuthState(makeAuthState());
+  signIn();
   network.use(
     onGet("/api/setup/state", () => json(state)),
     onGet("/api/application/nodes", () => json({ data: nodes(), next_cursor: null })),
@@ -119,9 +120,9 @@ describe("setup wizard: node step (J-05)", () => {
     await user.click(screen.getByRole("button", { name: "Create the node" }));
     const panel = await screen.findByRole("region", { name: "Enroll Spielwiese" });
     expect(created).toEqual({ name: "Spielwiese", public_url: "https://panel.example.com:8443" });
-    const install = within(panel).getByTestId("install-command");
+    const install = await within(panel).findByTestId("install-command");
     expect(install).toHaveTextContent(
-      `curl -fsSL https://get.halvo.dev/node.sh | sudo bash -s -- --panel https://panel.example.com --fingerprint ${FINGERPRINT} --public-host panel.example.com --local`,
+      `curl -fsSL https://get.halvo.dev/releases/1.0.0/node.sh | sudo bash -s -- --channel stable --version 1.0.0 --panel https://panel.example.com --fingerprint ${FINGERPRINT} --public-host panel.example.com --local`,
     );
     expect(install.textContent).not.toContain(TOKEN);
     expect(within(panel).getByTestId("panel-fingerprint")).toHaveTextContent(FINGERPRINT);
@@ -231,7 +232,7 @@ describe("setup wizard: node step (J-05)", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Show the command for main" }));
     const panel = await screen.findByRole("region", { name: "Enroll main" });
-    expect(within(panel).getByTestId("install-command")).toHaveTextContent(/ --local$/);
+    expect(await within(panel).findByTestId("install-command")).toHaveTextContent(/ --local$/);
   });
 
   // TASK-0216 AC-03

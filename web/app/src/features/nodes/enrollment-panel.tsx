@@ -7,10 +7,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { CopyButton } from "@/components/ui/copy-button";
 import { installCommand, publicHost } from "@/features/nodes/install-command";
 import { isEnrollmentConnected, nodeEnrollmentQueryOptions } from "@/features/nodes/node-queries";
+import { updatesQueryOptions } from "@/features/updates/update-queries";
 import type { Enrollment, Node } from "@/lib/api";
 import { selectContents } from "@/lib/copy";
 import { headingFocusClass } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
+import { canPerform } from "@/lib/permissions";
+import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 /**
@@ -50,6 +53,9 @@ export function EnrollmentPanel({
   const [enrolledAtBefore] = useState(node.enrolled_at);
   const live = useQuery(nodeEnrollmentQueryOptions(node.id, enrolledAtBefore));
   const connected = live.data !== undefined && isEnrollmentConnected(live.data, enrolledAtBefore);
+  const user = useCurrentUser();
+  const mayReadUpdates = canPerform(user, "admin.updates.read");
+  const overview = useQuery({ ...updatesQueryOptions, enabled: mayReadUpdates });
 
   useEffect(() => {
     if (!bare) headingRef.current?.focus();
@@ -63,7 +69,10 @@ export function EnrollmentPanel({
 
   const expires = formatDateTime(enrollment.expires_at, i18n.locale);
   const name = node.name;
-  const install = installCommand(enrollment, node.public_url, { local });
+  const install =
+    mayReadUpdates && overview.isSuccess
+      ? installCommand(enrollment, node.public_url, overview.data, { local })
+      : null;
   const certHost = publicHost(node.public_url);
   const fingerprint = enrollment.panel_fingerprint;
 

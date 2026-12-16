@@ -504,7 +504,7 @@ make_release() {
 		for cn in noble resolute bookworm trixie; do
 			for arch in amd64 arm64; do
 				name="${pkg}_${v}_${cn}_${arch}.deb"
-				printf 'package=%s\nversion=%s\ncodename=%s\narch=%s\n' "$pkg" "$v" "$cn" "$arch" >"$r/releases/$v/$name"
+				printf 'package=%s\nversion=%s\ncodename=%s\narch=%s\n' "$pkg" "${v/-/\~}" "$cn" "$arch" >"$r/releases/$v/$name"
 				sha=$(sha256sum "$r/releases/$v/$name" | cut -d' ' -f1)
 				size=$(wc -c <"$r/releases/$v/$name" | tr -d ' ')
 				arts+="$sep"$'\n    {\n'"      \"name\": \"$name\","$'\n'"      \"kind\": \"deb\","$'\n'"      \"os\": \"linux\","$'\n'"      \"arch\": \"$arch\","$'\n'"      \"distro\": \"$cn\","$'\n'"      \"url\": \"$name\","$'\n'"      \"size\": $size,"$'\n'"      \"sha256\": \"$sha\""$'\n    }'
