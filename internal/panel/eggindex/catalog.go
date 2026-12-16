@@ -5,10 +5,14 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"net/netip"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/net/idna"
 
 	"github.com/halvo/halvo/internal/shared/release"
 )
@@ -23,12 +27,14 @@ import (
 // their local server (SetDefaultURLForTest).
 var defaultURL = DefaultURL
 
-// IsDefaultURL reports whether raw names Halvo's index: the same https
-// host as the default URL (case-insensitive, a trailing dot and port 443
-// ignored) and the same cleaned path; query and fragment do not count, a
-// static host serves the same file. Every source with such a URL needs a
-// catalog signature, whatever its ID (TASK-0619 review B2: a deleted and
-// re-added default source gets a new ID).
+// IsDefaultURL reports whether raw names Halvo's index as the fetcher
+// reaches it: the same https host after the IDNA lookup mapping the HTTP
+// client applies (canonicalHost; case, full-width dots and a trailing dot
+// do not count), the same port as a number (443 when absent) and the same
+// cleaned path; query and fragment do not count, a static host serves the
+// same file. Every source with such a URL needs a catalog signature,
+// whatever its ID (TASK-0619 review B2: a deleted and re-added default
+// source gets a new ID).
 func IsDefaultURL(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -38,18 +44,64 @@ func IsDefaultURL(raw string) bool {
 	if err != nil {
 		return false
 	}
-	return strings.EqualFold(u.Scheme, d.Scheme) && sameHost(u, d) && cleanPath(u.Path) == cleanPath(d.Path)
+	uh, up, ok := authority(u)
+	dh, dp, dok := authority(d)
+	return ok && dok && strings.EqualFold(u.Scheme, d.Scheme) && uh == dh && up == dp && cleanPath(u.Path) == cleanPath(d.Path)
 }
 
-func sameHost(a, b *url.URL) bool {
-	host := func(u *url.URL) string { return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".") }
-	port := func(u *url.URL) string {
-		if p := u.Port(); p != "" && p != "443" {
-			return p
-		}
-		return ""
+// authority returns the host of u in its canonical form without a
+// trailing dot and its port as a number, 443 when absent, as the HTTP
+// client and safehttp's dialer use them.
+func authority(u *url.URL) (string, uint64, bool) {
+	host, ok := canonicalHost(strings.TrimSuffix(u.Hostname(), "."))
+	if !ok {
+		return "", 0, false
 	}
-	return host(a) == host(b) && port(a) == port(b)
+	if u.Port() == "" {
+		return host, 443, true // "host:" also dials 443
+	}
+	port, err := strconv.ParseUint(u.Port(), 10, 16)
+	return host, port, err == nil && port != 0
+}
+
+// canonicalHost maps a host as the HTTP client does before it resolves
+// it: an IP literal in its canonical form, a name through the IDNA lookup
+// profile (lowercase ASCII, punycode for non-ASCII labels, full-width
+// dots as dots).
+func canonicalHost(host string) (string, bool) {
+	if host == "" {
+		return "", false
+	}
+	if a, err := netip.ParseAddr(host); err == nil {
+		return a.String(), a.Zone() == ""
+	}
+	ascii, err := idna.Lookup.ToASCII(host)
+	if err != nil || ascii == "" {
+		return "", false
+	}
+	return strings.ToLower(ascii), true
+}
+
+// canonicalAuthority reports whether u's host and port are already in the
+// form the fetcher uses (review of TASK-0619): canonicalHost leaves the
+// host unchanged, no trailing dot, and a port, if present, is a decimal
+// number from 1 to 65535 without leading zeros. Equivalent spellings of
+// one host therefore cannot be added as different sources.
+func canonicalAuthority(u *url.URL) bool {
+	host := u.Hostname()
+	if c, ok := canonicalHost(host); !ok || c != host || strings.HasSuffix(host, ".") {
+		return false
+	}
+	if strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	if p := u.Port(); p != "" {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil || n == 0 || p[0] == '0' {
+			return false
+		}
+	}
+	return true
 }
 
 func cleanPath(p string) string { return path.Clean("/" + p) }

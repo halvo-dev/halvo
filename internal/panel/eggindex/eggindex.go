@@ -256,13 +256,15 @@ func (s *Service) List(ctx context.Context, subj authz.Subject) ([]Source, error
 }
 
 // ValidSourceURL checks a source URL: absolute https, a host, no user info,
-// at most 2048 bytes, printable.
+// at most 2048 bytes, printable, and a canonical host and port
+// (canonicalAuthority: lowercase IDNA ASCII host without a trailing dot,
+// a port without leading zeros).
 func ValidSourceURL(raw string) bool {
 	if len(raw) > MaxURLBytes || !utf8.ValidString(raw) || strings.ContainsFunc(raw, func(r rune) bool { return r < 0x21 || r == 0x7f }) {
 		return false
 	}
 	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && u.Fragment == "" && u.Opaque == ""
+	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && u.Fragment == "" && u.Opaque == "" && canonicalAuthority(u)
 }
 
 // ValidSourceName checks a source name: 1–64 characters without control

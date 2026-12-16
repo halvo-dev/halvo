@@ -174,6 +174,51 @@ func TestCatalogRefusals(t *testing.T) {
 	})
 }
 
+// TestDefaultURLNormalization (re-review of TASK-0619, the reviewer's
+// repro): spellings the fetcher treats as the default host (IDNA lookup
+// mapping, a zero-padded port, a trailing dot, an empty port) count as the
+// default URL, and ValidSourceURL refuses every non-canonical authority, so
+// no such spelling can be added or fetched as another source.
+// Task: TASK-0619 AC-03
+// AC: SPEC-0012 AC-10
+func TestDefaultURLNormalization(t *testing.T) {
+	eggindex.SetDefaultURLForTest(t, "https://example.invalid/index.json")
+	for _, tc := range []struct {
+		raw          string
+		valid, isDef bool
+	}{
+		{"https://example.invalid/index.json", true, true},
+		{"https://example.invalid:443/index.json", true, true},
+		{"https://example.invalid/%69ndex.json", true, true},
+		{"https://EXAMPLE.INVALID./%69ndex.json", false, true},
+		{"https://Example.invalid/index.json", false, true},
+		{"https://example.invalid./index.json", false, true},
+		{"https://example.invalid:0443/index.json", false, true},
+		{"https://example.invalid:00443/index.json", false, true},
+		{"https://example.invalid:/index.json", false, true},
+		{"https://example\u3002invalid/index.json", false, true},
+		{"https://example\uff0einvalid/index.json", false, true},
+		{"https://user@example.invalid/index.json", false, true},
+		{"https://example.invalid:8443/index.json", true, false},
+		{"https://example.invalid:08443/index.json", false, false},
+		{"https://example.invalid:65536/index.json", false, false},
+		{"https://example.invalid:0/index.json", false, false},
+		{"https://example.invalid.example/index.json", true, false},
+		{"https://ex\u00e4mple.invalid/index.json", false, false},
+		{"https://xn--exmple-cua.invalid/index.json", true, false},
+		{"https://93.184.215.14/index.json", true, false},
+		{"https://[2001:db8::1]/index.json", true, false},
+		{"https://[2001:0db8::1]/index.json", false, false},
+	} {
+		if got := eggindex.ValidSourceURL(tc.raw); got != tc.valid {
+			t.Errorf("ValidSourceURL(%q) = %v, want %v", tc.raw, got, tc.valid)
+		}
+		if got := eggindex.IsDefaultURL(tc.raw); got != tc.isDef {
+			t.Errorf("IsDefaultURL(%q) = %v, want %v", tc.raw, got, tc.isDef)
+		}
+	}
+}
+
 // TestIsDefaultURL (review B2): the default source is recognized by its
 // normalised URL, so spellings of the same URL cannot dodge the catalog
 // signature, while other hosts, ports and paths are other sources.

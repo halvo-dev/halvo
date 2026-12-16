@@ -230,18 +230,27 @@ refuses an existing `.sigs` file.
    the tree to sign with today's date.
 
    ```sh
-   find "$RUN/reference" -type f -print0 | xargs -0 -n1 \
-     gh attestation verify --repo halvo-dev/halvo \
-       --signer-workflow halvo-dev/halvo/.github/workflows/egg-catalog.yml \
-       --source-ref refs/heads/main --source-digest "$COMMIT" \
-       --deny-self-hosted-runners
-   task eggcatalog:verify DIR="$RUN/reference" UNSIGNED=true
-   task eggcatalog:build OUT="$RUN/sign" ISSUED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-   echo "$STAMP"   # the signing user needs it
+   attested() (
+     cd "$RUN/reference" || exit 1
+     for f in index.json eggs/*/*.json; do
+       gh attestation verify "$f" --repo halvo-dev/halvo \
+         --signer-workflow halvo-dev/halvo/.github/workflows/egg-catalog.yml \
+         --source-ref refs/heads/main --source-digest "$COMMIT" \
+         --deny-self-hosted-runners || exit 1
+     done
+   )
+   attested \
+     && task eggcatalog:verify DIR="$RUN/reference" UNSIGNED=true \
+     && task eggcatalog:build OUT="$RUN/sign" ISSUED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+     && echo "attested and built: STAMP=$STAMP"   # the signing user needs STAMP
    ```
 
-   `xargs` stops at the first file without a matching attestation; do not
-   sign then. The CI artifact of that run (`gh run download <run ID>
+   The build runs only after every file verified: `attested` leaves at
+   the first file without a matching attestation with a non-zero status
+   (explicitly with `|| exit 1`: shells ignore `set -e` in a function
+   called from an `&&` list), and `eggcatalog:verify` refuses any file
+   outside the catalog layout, so no file escapes the loop. Without the
+   final `attested and built` line, do not go on to sign. The CI artifact of that run (`gh run download <run ID>
    --name egg-catalog-unsigned`) holds the same bytes while it is kept;
    the attestation outlives it.
 
