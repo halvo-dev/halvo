@@ -11,8 +11,10 @@
 // never trusted silently); a source whose last accepted index was signed
 // never falls back to an unsigned one. The parsed index must be schema 1 with
 // at most 1 000 entries, an issued_at not before the last accepted one and at
-// most 24 h in the future, an expires_at in the future (as D2, D48), and
-// every egg_url an absolute https URL. A failing fetch keeps the last
+// most 24 h in the future, an expires_at in the future and at most 30 days
+// after issued_at (as D2, D48), and every egg_url an absolute https URL.
+// Every source with the default URL (IsDefaultURL) needs a catalog
+// signature, whatever its ID. A failing fetch keeps the last
 // accepted index and reports the failure in the source's state; entries of an
 // index past its expires_at are neither listed nor imported.
 //
@@ -161,8 +163,8 @@ type Source struct {
 	entries   []Entry
 }
 
-// Default reports whether s is Halvo's index.
-func (s Source) Default() bool { return s.URL == DefaultURL }
+// Default reports whether s is Halvo's index (IsDefaultURL).
+func (s Source) Default() bool { return IsDefaultURL(s.URL) }
 
 // Entry is one egg of an index.
 type Entry struct {
@@ -534,9 +536,10 @@ func (s *Service) fetchIndex(ctx context.Context, src Source) (*Index, bool, err
 	}
 	// A source whose accepted index was signed never falls back to an
 	// unsigned one (stripped signatures, D24).
-	// The default source is Halvo's signed index (D24): with a checker
-	// (always in production, TASK-0619) it is never accepted unsigned (F7).
-	if !signed && src.ID == DefaultSourceID && s.Checker != nil {
+	// The default source is Halvo's signed index (D24): the seeded source
+	// and every source with the default URL, whatever its ID, is never
+	// accepted unsigned (F7, TASK-0619 review B2).
+	if !signed && (src.ID == DefaultSourceID || src.Default()) {
 		return nil, false, failed(StateInvalid, "signature_invalid")
 	}
 	if src.Signed && !signed {
@@ -546,12 +549,8 @@ func (s *Service) fetchIndex(ctx context.Context, src Source) (*Index, bool, err
 	if err != nil {
 		return nil, false, err
 	}
-	now := s.Clock.Now()
-	if !now.Before(idx.ExpiresAt) {
-		return nil, false, failed(StateExpired, "index_expired")
-	}
-	if idx.IssuedAt.After(now.Add(MaxFutureSkew)) {
-		return nil, false, failed(StateInvalid, "index_from_future")
+	if err := checkValidity(idx, s.Clock.Now()); err != nil {
+		return nil, false, err
 	}
 	if src.IssuedAt != nil && idx.IssuedAt.Before(*src.IssuedAt) {
 		return nil, false, failed(StateInvalid, "index_rollback")

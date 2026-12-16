@@ -155,6 +155,56 @@ func TestCatalogRefusals(t *testing.T) {
 		_, err := eggindex.VerifyCatalog(check, data, sigs, time.Date(2026, 11, 29, 23, 0, 0, 0, time.UTC))
 		wantCode(t, err, "index_from_future")
 	})
+	// Review S1: a validly signed index valid for longer than 30 days.
+	t.Run("validity over 30 days", func(t *testing.T) {
+		for expires, code := range map[string]string{
+			"2026-12-31T00:00:00Z": "",
+			"2026-12-31T00:00:01Z": "index_validity_too_long",
+			"2027-12-01T00:00:00Z": "index_validity_too_long",
+		} {
+			long := bytes.Replace(data, []byte(`"expires_at": "2026-12-31T00:00:00Z"`), []byte(`"expires_at": "`+expires+`"`), 1)
+			if !bytes.Contains(long, []byte(expires)) {
+				t.Fatal("the fixture has no expires_at to change")
+			}
+			_, err := eggindex.VerifyCatalog(check, long, key.Sign(long), catalogNow)
+			if got := eggindex.ErrorCode(err); got != code || (code == "" && err != nil) {
+				t.Errorf("expires_at %s: %v, want code %q", expires, err, code)
+			}
+		}
+	})
+}
+
+// TestIsDefaultURL (review B2): the default source is recognised by its
+// normalised URL, so spellings of the same URL cannot dodge the catalog
+// signature, while other hosts, ports and paths are other sources.
+// Task: TASK-0619 AC-03
+// AC: SPEC-0012 AC-10
+func TestIsDefaultURL(t *testing.T) {
+	for raw, want := range map[string]bool{
+		eggindex.DefaultURL:                             true,
+		"https://EGGS.halvo.invalid/index.json":         true,
+		"https://eggs.halvo.invalid./index.json":        true,
+		"https://eggs.halvo.invalid:443/index.json":     true,
+		"HTTPS://eggs.halvo.invalid/index.json":         true,
+		"https://eggs.halvo.invalid//index.json":        true,
+		"https://eggs.halvo.invalid/./x/../index.json":  true,
+		"https://eggs.halvo.invalid/%69ndex.json":       true,
+		"https://eggs.halvo.invalid/index.json?v=2":     true,
+		"https://eggs.halvo.invalid/index.json#x":       true,
+		"https://eggs.halvo.invalid:8443/index.json":    false,
+		"https://eggs.halvo.invalid/other.json":         false,
+		"https://eggs.halvo.invalid.example/index.json": false,
+		"https://example.com/index.json":                false,
+		"http://eggs.halvo.invalid/index.json":          false,
+		"::not a url":                                   false,
+	} {
+		if got := eggindex.IsDefaultURL(raw); got != want {
+			t.Errorf("IsDefaultURL(%q) = %v, want %v", raw, got, want)
+		}
+		if got := (eggindex.Source{URL: raw}).Default(); got != want {
+			t.Errorf("Source{URL: %q}.Default() = %v, want %v", raw, got, want)
+		}
+	}
 }
 
 // TestCatalogLimits (S-07): the catalog checks keep the eggindex limits:
