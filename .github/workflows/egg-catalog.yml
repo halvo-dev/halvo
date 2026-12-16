@@ -1,0 +1,121 @@
+# Halvo's signed egg catalog at eggs.halvo.dev (TASK-0619; SPEC-0012 D24 as
+# amended on 2026-12-16; docs/release/egg-catalog.md).
+#
+# build: on changes to the catalog inputs, builds the unsigned catalog twice
+# (byte-identical), verifies it with the panel's checks and uploads it as
+# the artifact Jonas rebuilds and compares before he signs offline. Outside
+# pull requests it attests the build provenance of every file.
+# check-live: daily, fetches https://eggs.halvo.dev/index.json, its .sigs and
+# every egg, verifies them with the built-in catalog key, warns 10 days
+# before expires_at and fails once the index has expired. It runs once the
+# repository variable HALVO_EGG_CATALOG_LIVE is "true" (set by Jonas after
+# the first upload), or when started by hand.
+#
+# This workflow never signs, holds no key and consumes no secret, and its
+# token cannot write releases: signing and upload stay with Jonas
+# (tools/eggcatalog workflow_test.go pins this).
+name: egg-catalog
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/eggcatalog/**"
+      - "internal/panel/eggs/**"
+      - "internal/panel/eggindex/**"
+      - "internal/shared/release/**"
+      - "taskfiles/egg-catalog.yml"
+      - ".github/workflows/egg-catalog.yml"
+  pull_request:
+    paths:
+      - "tools/eggcatalog/**"
+      - "internal/panel/eggs/**"
+      - "internal/panel/eggindex/**"
+      - "internal/shared/release/**"
+      - "taskfiles/egg-catalog.yml"
+      - ".github/workflows/egg-catalog.yml"
+  schedule:
+    # Daily, off the full hour.
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: egg-catalog-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TASK_VERSION: 3.54.0
+
+jobs:
+  build:
+    name: build the unsigned catalog
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # attest-build-provenance (Sigstore), not a signing key
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - name: Build twice and compare
+        run: |
+          set -eu
+          task eggcatalog:build OUT=dist/egg-catalog
+          task eggcatalog:build OUT=dist/egg-catalog-again
+          diff -r dist/egg-catalog dist/egg-catalog-again
+          task eggcatalog:verify DIR=dist/egg-catalog UNSIGNED=true
+      - name: Checksums and job summary
+        run: |
+          set -eu
+          (cd dist/egg-catalog && find . -type f | sed 's|^\./||' | sort | xargs sha256sum) > dist/egg-catalog.sha256
+          {
+            echo "### Unsigned egg catalog"
+            echo
+            echo "Commit ${GITHUB_SHA}. Sign offline as described in docs/release/egg-catalog.md."
+            echo
+            echo '```'
+            cat dist/egg-catalog.sha256
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: github.event_name != 'pull_request'
+        with:
+          subject-checksums: dist/egg-catalog.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: egg-catalog-unsigned
+          path: dist/egg-catalog/
+          if-no-files-found: error
+          retention-days: 30
+
+  check-live:
+    name: check the published catalog
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HALVO_EGG_CATALOG_LIVE == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - name: Check https://eggs.halvo.dev
+        run: task eggcatalog:check-live

@@ -6,8 +6,8 @@
 // through the panel's safehttp public client (T-B12) when its cached index is
 // older than an hour: the index (at most 1 MiB) and its detached signature
 // document "<url>.sigs" (the D1 format). The index is parsed only after the
-// signature check: an index that verifies with the built-in release keys
-// (release.Verifier.VerifySigned) is signed, any other is unsigned (shown,
+// signature check: an index that verifies with the built-in catalog keys
+// (CatalogChecker, TASK-0619) is signed, any other is unsigned (shown,
 // never trusted silently); a source whose last accepted index was signed
 // never falls back to an unsigned one. The parsed index must be schema 1 with
 // at most 1 000 entries, an issued_at not before the last accepted one and at
@@ -98,24 +98,16 @@ const (
 	StateUnreachable  = "unreachable"
 )
 
-// Checker verifies the detached signature document sigs over data with the
-// built-in release keys; nil means signed. Production uses VerifySigned of
-// release.NewBuiltinVerifier (slot 1 holds a production key since
-// TASK-0334); without built-in keys every index is unsigned.
+// Checker verifies the detached signature document sigs over data; nil
+// means signed. Production uses CatalogChecker: the egg catalog key slots
+// (release.CatalogKeys), never the release keys (SPEC-0012 D24 as amended
+// on 2026-12-16, TASK-0619).
 type Checker func(data, sigs []byte) error
 
-// BuiltinChecker returns the production checker, or nil while the built-in
-// key slots are empty (release_keys_missing: every source is unsigned).
-func BuiltinChecker() Checker {
-	v, err := release.NewBuiltinVerifier()
-	if err != nil {
-		return nil
-	}
-	return func(data, sigs []byte) error {
-		_, err := v.VerifySigned(data, sigs, MaxIndexBytes)
-		return err
-	}
-}
+// BuiltinChecker returns the production checker, CatalogChecker. It is never
+// nil: while the catalog key slots are empty every signature fails, so the
+// default source stays refused and every other source is unsigned.
+func BuiltinChecker() Checker { return CatalogChecker() }
 
 // Fetcher sends the index and egg requests (a safehttp public client).
 type Fetcher interface {
@@ -542,8 +534,8 @@ func (s *Service) fetchIndex(ctx context.Context, src Source) (*Index, bool, err
 	}
 	// A source whose accepted index was signed never falls back to an
 	// unsigned one (stripped signatures, D24).
-	// The default source is Halvo's signed index (D24): once the binary
-	// has release keys, it is never accepted unsigned (F7).
+	// The default source is Halvo's signed index (D24): with a checker
+	// (always in production, TASK-0619) it is never accepted unsigned (F7).
 	if !signed && src.ID == DefaultSourceID && s.Checker != nil {
 		return nil, false, failed(StateInvalid, "signature_invalid")
 	}

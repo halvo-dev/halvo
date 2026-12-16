@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "eggs": [
+    {
+      "id": "paper",
+      "name": "Paper",
+      "description": "Paper, a high-performance Minecraft server (https://papermc.io). JVM flags are planned by Halvo. Behind a Velocity proxy: turn VELOCITY_ENABLED on, ONLINE_MODE off and set VELOCITY_SECRET to the proxy's forwarding secret.",
+      "tags": [
+        "minecraft",
+        "paper"
+      ],
+      "egg_url": "https://eggs.halvo.dev/eggs/paper/882b357fe4965987e3473077fee56101181752577cb6bb4fac45a08f6103840a.json",
+      "sha256": "882b357fe4965987e3473077fee56101181752577cb6bb4fac45a08f6103840a",
+      "format": "halvo.egg/v1"
+    },
+    {
+      "id": "vanilla",
+      "name": "Vanilla",
+      "description": "The vanilla Minecraft server from Mojang. JVM flags are planned by Halvo.",
+      "tags": [
+        "minecraft",
+        "vanilla"
+      ],
+      "egg_url": "https://eggs.halvo.dev/eggs/vanilla/a2107eab63386e98e2288a3c2c68ac2564dca0cd1a91a0227d47141d4f534b78.json",
+      "sha256": "a2107eab63386e98e2288a3c2c68ac2564dca0cd1a91a0227d47141d4f534b78",
+      "format": "halvo.egg/v1"
+    },
+    {
+      "id": "velocity",
+      "name": "Velocity",
+      "description": "Velocity, a Minecraft proxy (https://papermc.io/software/velocity), with modern player information forwarding. Point BACKEND_ADDRESS at the bridge address of a backend on the same node and give each Paper backend the same forwarding secret (VELOCITY_SECRET with VELOCITY_ENABLED on).",
+      "tags": [
+        "minecraft",
+        "proxy",
+        "velocity"
+      ],
+      "egg_url": "https://eggs.halvo.dev/eggs/velocity/c3c8e5b53059513c991e1d1eea93753a48f382d3c58212e502b1f8ee0f97ea41.json",
+      "sha256": "c3c8e5b53059513c991e1d1eea93753a48f382d3c58212e502b1f8ee0f97ea41",
+      "format": "halvo.egg/v1"
+    }
+  ],
+  "issued_at": "2026-12-01T00:00:00Z",
+  "expires_at": "2026-12-31T00:00:00Z"
+}

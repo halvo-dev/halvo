@@ -33,6 +33,25 @@ independently of the download host, before you trust it.
 values. A reviewed commit that fills slot 2 or rotates a key updates the
 table, both lists and those tests together.
 
+## Catalog key
+
+The signed egg catalog at `eggs.halvo.dev` has its own key, separate from
+the release keys (decided on 2026-12-16; SPEC-0012 D24). Its trust root is
+`CatalogKeys` in `internal/shared/release/catalogkeys.go`: the panel
+verifies egg indexes only with these slots and never with a release key,
+and `eggcatalog sign` refuses a release key. Generation, signing and
+re-signing are in [Egg catalog](egg-catalog.md); storage and backups
+follow §1 and §2 below.
+
+| Slot | Public key ID | Public key (`minisign -P`) | Generated | Entered |
+|---|---|---|---|---|
+| 1 | empty (placeholder) | | not yet ([Generate the catalog key](egg-catalog.md#generate-the-catalog-key-once-offline)) | |
+| 2 | empty | | (rotation) | |
+
+While both slots are empty, panels refuse the default egg catalog. The
+reviewed commit that fills slot 1 updates this table and
+`TestCatalogKeySlots` together.
+
 ## 1. Generate offline
 
 On Jonas's trusted offline machine, with minisign installed and trusted,

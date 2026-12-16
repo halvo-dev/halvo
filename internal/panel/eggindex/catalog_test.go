@@ -1,0 +1,215 @@
+package eggindex_test
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/halvo/halvo/internal/panel/eggindex"
+	"github.com/halvo/halvo/internal/shared/release"
+	"github.com/halvo/halvo/internal/shared/release/releasetest"
+)
+
+// catalogDir is a catalog tree as `task eggcatalog:build` writes it
+// (issued 2026-12-01, expires 2026-12-31); the tests sign it with
+// throwaway keys at run time, so no key material is checked in.
+const catalogDir = "testdata/catalog"
+
+var catalogNow = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+
+func readCatalog(t *testing.T) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(catalogDir, "index.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func catalogChecker(t *testing.T, keys ...release.PublicKey) eggindex.Checker {
+	t.Helper()
+	c, err := eggindex.NewCatalogChecker(keys...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func wantCode(t *testing.T, err error, code string) {
+	t.Helper()
+	if got := eggindex.ErrorCode(err); got != code {
+		t.Fatalf("error %v: code %q, want %q", err, got, code)
+	}
+}
+
+// eggFile returns the egg file of e in the catalog tree: the path of its
+// egg_url below https://eggs.halvo.dev/.
+func eggFile(t *testing.T, e eggindex.Entry) []byte {
+	t.Helper()
+	rel, ok := strings.CutPrefix(e.EggURL, "https://eggs.halvo.dev/")
+	if !ok {
+		t.Fatalf("%s: egg_url %s is not below https://eggs.halvo.dev/", e.ID, e.EggURL)
+	}
+	data, err := os.ReadFile(filepath.Join(catalogDir, filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// TestCatalogSignedVerifies: a catalog signed with a catalog test key in the
+// D1 ".sigs" format verifies through the panel's own path (the catalog
+// checker, ParseIndex, the freshness checks) and every egg file matches its
+// entry.
+// Task: TASK-0619 AC-03
+// AC: SPEC-0012 AC-10
+func TestCatalogSignedVerifies(t *testing.T) {
+	key := releasetest.NewKey(t)
+	data := readCatalog(t)
+	idx, err := eggindex.VerifyCatalog(catalogChecker(t, key.PublicKey()), data, key.Sign(data), catalogNow)
+	if err != nil {
+		t.Fatalf("VerifyCatalog: %v", err)
+	}
+	if len(idx.Eggs) == 0 {
+		t.Fatal("the test catalog lists no egg")
+	}
+	for _, e := range idx.Eggs {
+		if err := eggindex.CheckEgg(e, eggFile(t, e)); err != nil {
+			t.Fatalf("%s: %v", e.ID, err)
+		}
+	}
+	// A second signature from another key does not hide a valid one.
+	other := releasetest.NewKey(t)
+	both := releasetest.Sigs(other.Entry(data, "other"), key.Entry(data, "catalog"))
+	if _, err := eggindex.VerifyCatalog(catalogChecker(t, key.PublicKey()), data, both, catalogNow); err != nil {
+		t.Fatalf("two signatures: %v", err)
+	}
+}
+
+// TestCatalogRefusals: a tampered index, a tampered egg file, a stripped or
+// foreign signature and an expired index are refused.
+// Task: TASK-0619 AC-03
+// AC: SPEC-0012 AC-10
+func TestCatalogRefusals(t *testing.T) {
+	key := releasetest.NewKey(t)
+	check := catalogChecker(t, key.PublicKey())
+	data := readCatalog(t)
+	sigs := key.Sign(data)
+
+	t.Run("tampered index", func(t *testing.T) {
+		bad := bytes.Replace(data, []byte(`"name": "Paper"`), []byte(`"name": "Paqer"`), 1)
+		if bytes.Equal(bad, data) {
+			t.Fatal("the fixture has no Paper entry to tamper with")
+		}
+		_, err := eggindex.VerifyCatalog(check, bad, sigs, catalogNow)
+		wantCode(t, err, "signature_invalid")
+	})
+	t.Run("tampered egg file", func(t *testing.T) {
+		idx, err := eggindex.VerifyCatalog(check, data, sigs, catalogNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := idx.Eggs[0]
+		egg := eggFile(t, e)
+		bad := bytes.Replace(egg, []byte(`"stop_timeout_seconds":`), []byte(`"stop_timeout_seconds": `), 1)
+		if bytes.Equal(bad, egg) {
+			t.Fatal("no field to tamper with")
+		}
+		wantCode(t, eggindex.CheckEgg(e, bad), "egg_sha256_mismatch")
+	})
+	t.Run("stripped signature", func(t *testing.T) {
+		for name, s := range map[string][]byte{
+			"missing":        nil,
+			"empty list":     []byte(`{"signatures":[]}`),
+			"not json":       []byte("untrusted comment: x"),
+			"other alg only": []byte(`{"signatures":[{"alg":"ml-dsa-65","key_id":"0000000000000000","signature":"x","trusted_comment":"x","global_signature":"x"}]}`),
+		} {
+			_, err := eggindex.VerifyCatalog(check, data, s, catalogNow)
+			if eggindex.ErrorCode(err) != "signature_invalid" {
+				t.Errorf("%s: %v, want signature_invalid", name, err)
+			}
+		}
+	})
+	t.Run("legacy signature", func(t *testing.T) {
+		_, err := eggindex.VerifyCatalog(check, data, releasetest.Sigs(key.LegacyEntry(data, "legacy")), catalogNow)
+		wantCode(t, err, "signature_invalid")
+	})
+	t.Run("foreign key", func(t *testing.T) {
+		other := releasetest.NewKey(t)
+		_, err := eggindex.VerifyCatalog(check, data, other.Sign(data), catalogNow)
+		wantCode(t, err, "signature_invalid")
+	})
+	t.Run("no checker", func(t *testing.T) {
+		_, err := eggindex.VerifyCatalog(nil, data, sigs, catalogNow)
+		wantCode(t, err, "signature_invalid")
+	})
+	t.Run("expired", func(t *testing.T) {
+		_, err := eggindex.VerifyCatalog(check, data, sigs, time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC))
+		wantCode(t, err, "index_expired")
+	})
+	t.Run("from the future", func(t *testing.T) {
+		_, err := eggindex.VerifyCatalog(check, data, sigs, time.Date(2026, 11, 29, 23, 0, 0, 0, time.UTC))
+		wantCode(t, err, "index_from_future")
+	})
+}
+
+// TestCatalogLimits (S-07): the catalog checks keep the eggindex limits:
+// the 1 MiB index, the 16 KiB signature document and the egg import limit.
+// Task: TASK-0619 NEG-02
+// AC: SPEC-0012 AC-10
+func TestCatalogLimits(t *testing.T) {
+	key := releasetest.NewKey(t)
+	check := catalogChecker(t, key.PublicKey())
+	big := make([]byte, eggindex.MaxIndexBytes+1)
+	_, err := eggindex.VerifyCatalog(check, big, key.Sign(big), catalogNow)
+	wantCode(t, err, "too_large")
+
+	data := readCatalog(t)
+	sigs := key.Sign(data)
+	padded := append(bytes.TrimSuffix(sigs, []byte("}")), []byte(`,"pad":"`+strings.Repeat("a", eggindex.MaxSigsBytes)+`"}`)...)
+	_, err = eggindex.VerifyCatalog(check, data, padded, catalogNow)
+	wantCode(t, err, "signature_invalid")
+
+	egg := make([]byte, eggindex.MaxEggBytes+1)
+	wantCode(t, eggindex.CheckEgg(eggindex.Entry{SHA256: strings.Repeat("0", 64)}, egg), "egg_too_large")
+}
+
+// TestCatalogCheckerKeySlots: the production checker uses the catalog key
+// slots only. With both slots empty it is not nil (the default source stays
+// refused instead of being accepted unsigned) and refuses every signature;
+// BuiltinChecker is the same checker; a release key never verifies an egg
+// index.
+// Task: TASK-0619 AC-03
+// AC: SPEC-0012 AC-10
+func TestCatalogCheckerKeySlots(t *testing.T) {
+	if release.TestKeyBuild() {
+		t.Skip("production key slots only exist without the halvo_testkeys tag")
+	}
+	data := readCatalog(t)
+	key := releasetest.NewKey(t)
+	for name, c := range map[string]eggindex.Checker{"CatalogChecker": eggindex.CatalogChecker(), "BuiltinChecker": eggindex.BuiltinChecker()} {
+		if c == nil {
+			t.Fatalf("%s is nil: the default source would be accepted unsigned", name)
+		}
+		if release.CatalogKeys == [2]release.PublicKey{} {
+			if err := c(data, key.Sign(data)); !errors.Is(err, release.ErrKeysMissing) {
+				t.Fatalf("%s with empty catalog slots: err = %v, want ErrKeysMissing", name, err)
+			}
+		}
+		if _, err := eggindex.VerifyCatalog(c, data, key.Sign(data), catalogNow); eggindex.ErrorCode(err) != "signature_invalid" {
+			t.Fatalf("%s accepted a non-catalog key: %v", name, err)
+		}
+	}
+	// The release key (slot 1 since TASK-0334) is not a catalog key.
+	for _, k := range release.BuiltinKeys {
+		for _, c := range release.CatalogKeys {
+			if !k.IsZero() && k == c {
+				t.Fatalf("release key %s is a catalog key", k.KeyID())
+			}
+		}
+	}
+}
