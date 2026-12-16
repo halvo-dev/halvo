@@ -1,4 +1,4 @@
-<!-- release-notes-template: copy this file to docs/release/notes/<version>.md (for example 1.0.0-rc.1.md), replace every <…> and delete this comment. release.yml and task release:check refuse a tag without that file, and they refuse a copy that still has this comment (TASK-0516). -->
+<!-- release-notes-template: copy this file to docs/release/notes/<version>.md (for example 1.0.0-rc.1.md), replace every <…> and delete this comment. release.yml and task release:check refuse a tag without that file, and they refuse a copy that still has this comment, any placeholder of this template or no change at all. The publish job publishes the file as the body of the GitHub release (TASK-0516). -->
 
 # Halvo <version>
 

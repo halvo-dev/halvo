@@ -12,8 +12,11 @@ is attempted after a failed criterion. The process prints exactly one final
 verdict and exits 1 for any failing criterion, 2 for invalid CLI usage.
 There is no approval/publish mode. Only Jonas can supply approvals.
 
-Criterion 9 also requires `docs/release/notes/<version>.md` (copied from
-`docs/release/notes/TEMPLATE.md` and written) and reads the published
+Criterion 9 also requires `docs/release/notes/<version>.md`, written from
+`docs/release/notes/TEMPLATE.md`. No template comment or `<…>` placeholder
+of the template may be left, and the file must not equal the template.
+`tools/release notes` applies the same validator in `release.yml`, and
+`publish-channel -notes` publishes the file as the release body. It also reads the published
 channel indexes `https://get.halvo.dev/channels/{stable,beta}.json` with
 their `.sigs` (TASK-0516). This is the checker's only network access. The
 fetch goes through `internal/shared/safehttp`, and the signature is checked

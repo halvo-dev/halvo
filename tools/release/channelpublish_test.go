@@ -333,7 +333,7 @@ func TestGHPublicationLatest(t *testing.T) {
 		{"1.3.0-beta.1", "v1.2.0", "--latest=false"},
 		{"1.0.0", "", "--latest=true"},
 	} {
-		g := &ghPublication{repo: "halvo-dev/halvo", version: tc.version, target: "commit", channelsExist: true}
+		g := &ghPublication{repo: "halvo-dev/halvo", version: tc.version, target: "commit", channelsExist: true, notes: "notes.md"}
 		calls := 0
 		g.run = func(_ context.Context, args ...string) ([]byte, error) {
 			calls++

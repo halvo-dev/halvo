@@ -71,6 +71,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{t: t, c: config{root: t.TempDir(), results: "ci", freshVM: "fresh/report.md", version: "1.0.0-rc.1", now: fixedNow, fetch: notPublished}, acReport: cleanACReport}
 	f.write("docs/release/notes/1.0.0-rc.1.md", "# Halvo 1.0.0-rc.1\n\nFixture.\n\n## Security\n\nNo external review yet; waiver signed.\n")
+	f.write("docs/release/notes/TEMPLATE.md", releaseNotesTemplate(t))
 	f.write("specs/PARITY-COVERAGE.md", "| P-BASE-01 | Domain | claimed | SPEC-0001 |\n")
 	f.write("docs/parity/v1-parity-list.md", "P-BASE-01\n")
 	f.write("tasks/TASK-0001-fixture.md", "---\nid: TASK-0001\nspec: specs/SPEC-0001-fixture.md\nstatus: done\nparity: [P-BASE-01]\n---\n")

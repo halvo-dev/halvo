@@ -170,11 +170,13 @@ func publishChannel(ctx context.Context, tr publicationTransport, v *release.Ver
 }
 
 type ghPublication struct {
-	repo, version, target, work string
-	channelsExist               bool
-	assets                      map[string]bool
-	repairs                     []string
-	run                         func(context.Context, ...string) ([]byte, error)
+	// notes is the validated docs/release/notes/<version>.md: it replaces
+	// the draft's internal signing text as the published body (TASK-0516).
+	repo, version, target, work, notes string
+	channelsExist                      bool
+	assets                             map[string]bool
+	repairs                            []string
+	run                                func(context.Context, ...string) ([]byte, error)
 }
 
 func (g *ghPublication) Read(ctx context.Context, name string) (publicationPair, error) {
@@ -227,7 +229,10 @@ func (g *ghPublication) MakePublic(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if _, err := g.run(ctx, "release", "edit", "v"+g.version, "--repo", g.repo, "--draft=false", fmt.Sprintf("--latest=%t", latest)); err != nil {
+	if g.notes == "" {
+		return errors.New("publish-channel: no release notes; the draft body is never published")
+	}
+	if _, err := g.run(ctx, "release", "edit", "v"+g.version, "--repo", g.repo, "--notes-file", g.notes, "--draft=false", fmt.Sprintf("--latest=%t", latest)); err != nil {
 		return err
 	}
 	if !g.channelsExist {
@@ -282,10 +287,23 @@ func runPublishChannel(ctx context.Context, args []string, stdout io.Writer) err
 	repo := fs.String("repo", "", "GitHub owner/name")
 	dir := fs.String("dir", "../../dist", "verified download layout")
 	target := fs.String("target", "", "tag commit for the channels release (required on first publication)")
+	notes := fs.String("notes", "", "docs/release/notes/<version>.md, published as the release body")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if err := checkReleaseVersion(*version); err != nil {
+		return err
+	}
+	// Validate before any network call: a release is never published with
+	// the draft body or unwritten notes.
+	if *notes == "" {
+		return errors.New("publish-channel: -notes docs/release/notes/<version>.md is required")
+	}
+	if _, err := readReleaseNotes(*notes, *version); err != nil {
+		return err
+	}
+	notesPath, err := filepath.Abs(*notes)
+	if err != nil {
 		return err
 	}
 	if !repoName.MatchString(*repo) || strings.Contains(*repo, "..") {
@@ -316,7 +334,7 @@ func runPublishChannel(ctx context.Context, args []string, stdout io.Writer) err
 	if err != nil {
 		return err
 	}
-	g := &ghPublication{repo: *repo, version: *version, target: *target, work: work, assets: make(map[string]bool)}
+	g := &ghPublication{repo: *repo, version: *version, target: *target, work: work, notes: notesPath, assets: make(map[string]bool)}
 	g.run = func(ctx context.Context, args ...string) ([]byte, error) {
 		var output bytes.Buffer
 		err := runTool(ctx, "gh", args, nil, &output)

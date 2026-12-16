@@ -8,70 +8,138 @@ import (
 	"testing"
 )
 
-// docs/release/notes/<version>.md is required, must be written (not the
-// template) and must carry the version heading and a Security section.
+const notesVersion = "1.0.0-rc.1"
+
+type notesCase struct{ name, text, want string }
+
+func releaseNotesTemplate(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile("../../docs/release/notes/TEMPLATE.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// sharedNotesCases reads tools/release/testdata/release-notes/cases.tsv,
+// the fixtures tools/release's validator runs too, so both agree.
+func sharedNotesCases(t *testing.T) []notesCase {
+	t.Helper()
+	dir := filepath.Join("..", "release", "testdata", "release-notes")
+	table, err := os.ReadFile(filepath.Join(dir, "cases.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []notesCase
+	for line := range strings.SplitSeq(strings.TrimSpace(string(table)), "\n") {
+		file, want, ok := strings.Cut(line, "\t")
+		if !ok {
+			t.Fatalf("cases.tsv: malformed line %q", line)
+		}
+		text, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cases = append(cases, notesCase{file, string(text), strings.TrimPrefix(want, "ok")})
+	}
+	return cases
+}
+
+// templateNotesCases derives partly edited copies from the real template
+// (TASK-0516 review finding 2), the same cases as in tools/release.
+func templateNotesCases(template string) []notesCase {
+	_, body, _ := strings.Cut(template, "\n")
+	versioned := strings.ReplaceAll(body, "<version>", notesVersion)
+	intro := releaseNotesPlaceholder.FindString(strings.SplitN(versioned, "\n## ", 2)[0])
+	withIntro := strings.Replace(versioned, intro, "The first release candidate.", 1)
+	allButSecurity := withIntro
+	for _, p := range releaseNotesPlaceholder.FindAllString(withIntro, -1) {
+		if !strings.HasPrefix(p, "<External review status") {
+			allButSecurity = strings.Replace(allButSecurity, p, "Written.", 1)
+		}
+	}
+	return []notesCase{
+		{"template copy", template, "still the template"},
+		{"template without comment, heading set", strings.Replace(body, "# Halvo <version>", "# Halvo "+notesVersion, 1), "equals the template"},
+		{"template without comment, CRLF", strings.ReplaceAll(versioned, "\n", "\r\n"), "equals the template"},
+		{"intro written, other placeholders left", withIntro, "still contains template placeholders: <user- or admin-visible change>"},
+		{"only the Security placeholder left", allButSecurity, "still contains template placeholders: <External review status"},
+	}
+}
+
+// docs/release/notes/<version>.md is required and must be written from the
+// template: no template comment or placeholder left, not the template
+// itself, the version heading first and a non-empty Security section. Each
+// refusal fails criterion 9.
 //
 // Task: TASK-0516 AC-04
 func TestReleaseNotesRequired(t *testing.T) {
-	const good = "# Halvo 1.0.0-rc.1\n\nIntro.\n\n## Security\n\nWaiver text.\n"
-	for _, tc := range []struct {
-		name, text, want string
-	}{
-		{"missing", "", "release notes missing"},
-		{"template copy", "<!-- release-notes-template: copy me -->\n" + good, "still the template"},
-		{"other version", strings.Replace(good, "1.0.0-rc.1", "1.0.0-rc.2", 1), `the first line must be "# Halvo 1.0.0-rc.1"`},
-		{"heading not first", "Intro.\n" + good, "the first line must be"},
-		{"no security section", "# Halvo 1.0.0-rc.1\n\nIntro.\n", `non-empty "## Security" section`},
-		{"empty security section", "# Halvo 1.0.0-rc.1\n\n## Security\n\n## Known issues\n\nNone.\n", `non-empty "## Security" section`},
-		{"security section last and empty", "# Halvo 1.0.0-rc.1\n\n## Security\n", `non-empty "## Security" section`},
-	} {
+	cases := append(sharedNotesCases(t), templateNotesCases(releaseNotesTemplate(t))...)
+	cases = append(cases,
+		notesCase{"missing", "", "release notes missing"},
+		notesCase{"written, CRLF", strings.ReplaceAll(cases[0].text, "\n", "\r\n"), ""})
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
-			path := filepath.Join(f.c.root, "docs/release/notes/1.0.0-rc.1.md")
 			if tc.text == "" {
-				if err := os.Remove(path); err != nil {
+				if err := os.Remove(filepath.Join(f.c.root, "docs/release/notes/1.0.0-rc.1.md")); err != nil {
 					t.Fatal(err)
 				}
 			} else {
 				f.write("docs/release/notes/1.0.0-rc.1.md", tc.text)
 			}
 			rows := evaluate(f.c, f.run)
-			if got := strings.Join(rows[8].problems, "\n"); !strings.Contains(got, tc.want) {
-				t.Fatalf("criterion 9 problems %q, want %q", got, tc.want)
-			}
+			got := strings.Join(rows[8].problems, "\n")
 			var b bytes.Buffer
-			if code := printReport(&b, rows); code != 1 {
-				t.Fatalf("exit %d: %s", code, b.String())
+			code := printReport(&b, rows)
+			if tc.want == "" {
+				if got != "" || code != 0 {
+					t.Fatalf("written notes refused (exit %d): %s", code, b.String())
+				}
+				return
+			}
+			if !strings.Contains(got, tc.want) || code != 1 {
+				t.Fatalf("criterion 9 problems %q (exit %d), want %q", got, code, tc.want)
 			}
 		})
 	}
+}
+
+// Without the template the notes cannot be judged, so criterion 9 fails.
+//
+// Task: TASK-0516 AC-04
+func TestReleaseNotesNeedTemplate(t *testing.T) {
 	f := newFixture(t)
-	f.write("docs/release/notes/1.0.0-rc.1.md", strings.ReplaceAll(good, "\n", "\r\n"))
-	if err := checkReleaseNotes(f.c.root, "1.0.0-rc.1"); err != nil {
-		t.Fatalf("CRLF notes refused: %v", err)
+	if err := os.Remove(filepath.Join(f.c.root, "docs/release/notes/TEMPLATE.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkReleaseNotes(f.c.root, notesVersion); err == nil || !strings.Contains(err.Error(), "release notes template missing") {
+		t.Fatalf("missing template: %v", err)
+	}
+	if err := validateReleaseNotes("n.md", notesVersion, sharedNotesCases(t)[0].text, "# no comment\n"); err == nil {
+		t.Fatal("a template without its comment was accepted")
 	}
 }
 
-// The repository template is what the check recognizes as unwritten, and
-// it carries the sections the check requires.
+// tools/release (its own module) carries the same validator for the
+// release.yml gate and publish-channel; the two copies must not drift.
 //
 // Task: TASK-0516 AC-04
-func TestRepositoryReleaseNotesTemplate(t *testing.T) {
-	b, err := os.ReadFile("../../docs/release/notes/TEMPLATE.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(b)
-	if !strings.HasPrefix(text, releaseNotesTemplateMarker) {
-		t.Fatalf("TEMPLATE.md must start with %q", releaseNotesTemplateMarker)
-	}
-	for _, want := range []string{"\n# Halvo <version>\n", "\n" + releaseNotesSecurity + "\n"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("TEMPLATE.md lacks %q", want)
+func TestReleaseNotesValidatorCopiesMatch(t *testing.T) {
+	const from = "// validateReleaseNotes checks"
+	tail := func(path string) string {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
 		}
+		_, rest, ok := strings.Cut(string(b), from)
+		if !ok {
+			t.Fatalf("%s has no %q", path, from)
+		}
+		return rest
 	}
-	copied := strings.ReplaceAll(text, "<version>", "1.0.0")
-	if err := validateReleaseNotes("1.0.0.md", "1.0.0", copied); err == nil || !strings.Contains(err.Error(), "still the template") {
-		t.Fatalf("an unedited template copy passed: %v", err)
+	if tail("releasenotes.go") != tail("../release/releasenotes.go") {
+		t.Fatal("validateReleaseNotes differs between tools/releasecheck and tools/release; keep both copies identical")
 	}
 }
