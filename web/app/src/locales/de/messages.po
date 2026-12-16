@@ -5213,7 +5213,6 @@ msgid "Continuing…"
 msgstr "Es geht weiter …"
 
 #: src/components/ui/copy-button.tsx
-#: src/features/console/console-panel.tsx
 msgid "Copied"
 msgstr "Kopiert"
 
@@ -5330,10 +5329,6 @@ msgstr "Token kopieren"
 msgid "Copy the token now and store it in your monitoring tool. It is shown only this once; Halvo keeps only a hash of it."
 msgstr "Kopieren Sie das Token jetzt und hinterlegen Sie es in Ihrem Monitoring. Es wird nur dieses eine Mal angezeigt; Halvo speichert nur einen Hash davon."
 
-#: src/features/console/console-panel.tsx
-msgid "Copy the whole console output"
-msgstr "Die gesamte Konsolenausgabe kopieren"
-
 #: src/features/console/server-overview-connect.tsx
 msgid "Copy username"
 msgstr "Benutzernamen kopieren"
@@ -5343,7 +5338,6 @@ msgid "Copying data"
 msgstr "Daten werden kopiert"
 
 #: src/components/ui/copy-button.tsx
-#: src/features/console/console-panel.tsx
 msgid "Copying failed. Select the text instead."
 msgstr "Kopieren fehlgeschlagen. Markieren Sie den Text stattdessen."
 

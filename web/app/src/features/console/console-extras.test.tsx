@@ -2,13 +2,17 @@
 // (AC-01), the history across a reload (AC-02), carriage returns (AC-04) and
 // a password prompt that keeps its entry out of the history.
 import { act, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CopyButton } from "@/components/ui/copy-button";
+import { loadHistory, storeCommand } from "@/features/console/console-history";
 import { makeConsoleToken, makeServer, makeUser } from "@/mocks/fixtures";
-import { json, onGet, onPost } from "@/mocks/http";
+import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { FakeTerminal } from "@/test/fake-terminal";
 import { FakeWebSocket } from "@/test/fake-websocket";
 import { server } from "@/test/msw";
+import { renderWithProviders } from "@/test/render";
 
 const SERVER_ID = "srv_01jd0000000000000000000001";
 const ESC = String.fromCharCode(27);
@@ -151,5 +155,49 @@ describe("console extras (Task: TASK-0586)", () => {
     await user.keyboard("{ArrowUp}");
     expect(input).toHaveValue("list");
     expect(JSON.stringify({ ...window.localStorage })).toContain("list");
+  });
+
+  it.each([
+    ["a successful logout", () => new Response(null, { status: 204 })],
+    ["a 401 on logout (already signed out)", () => problem("unauthorized")],
+  ])("AC-02: signing out removes the stored history (%s)", async (_, answer) => {
+    const user = signIn(makeUser());
+    storeCommand(user.id, SERVER_ID, "whitelist add alex");
+    server.use(
+      onGet("/api/client/servers", () => json({ data: [], next_cursor: null })),
+      onPost("/api/client/auth/logout", answer),
+    );
+    const app = renderApp("/servers");
+    await app.user.click(await screen.findByRole("button", { name: "User menu" }));
+    await app.user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    await screen.findByRole("heading", { level: 1, name: "Sign in to Halvo" });
+    expect(loadHistory(user.id, SERVER_ID)).toEqual([]);
+    expect(JSON.stringify({ ...window.localStorage })).not.toContain("whitelist add alex");
+  });
+
+  it("AC-02: a failed sign-out keeps the history (the session may still be valid)", async () => {
+    const user = signIn(makeUser());
+    storeCommand(user.id, SERVER_ID, "list");
+    server.use(
+      onGet("/api/client/servers", () => json({ data: [], next_cursor: null })),
+      onPost("/api/client/auth/logout", () => problem("internal")),
+    );
+    const app = renderApp("/servers");
+    await app.user.click(await screen.findByRole("button", { name: "User menu" }));
+    await app.user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sign-out failed");
+    expect(loadHistory(user.id, SERVER_ID)).toEqual(["list"]);
+  });
+});
+
+describe("CopyButton with a lazy value (Task: TASK-0586 AC-01)", () => {
+  it("reads the value only when clicked", async () => {
+    const value = vi.fn(() => "the whole output\n");
+    const user = userEvent.setup();
+    renderWithProviders(<CopyButton value={value}>Copy all</CopyButton>);
+    expect(value).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Copy all" }));
+    expect(value).toHaveBeenCalledTimes(1);
+    expect(await navigator.clipboard.readText()).toBe("the whole output\n");
   });
 });

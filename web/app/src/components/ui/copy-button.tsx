@@ -20,7 +20,11 @@ export function CopyButton({
   onFailed,
   className,
 }: {
-  value: string;
+  /**
+   * The text to copy; a function is called only on click (TASK-0586: the
+   * console's whole output is read when copied, not on every render).
+   */
+  value: string | (() => string);
   /** The accessible name when the visible text does not name the value (per row, icon only). */
   label?: string;
   /** The visible text; default "Copy". */
@@ -45,7 +49,8 @@ export function CopyButton({
   const icon =
     state === "copied" ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />;
   async function run() {
-    if ((await copy(value)) === "failed") onFailed?.();
+    const text = typeof value === "function" ? value() : value;
+    if ((await copy(text)) === "failed") onFailed?.();
   }
   const status = (
     <span role="status" className="text-xs text-muted-foreground" data-copy-status="">

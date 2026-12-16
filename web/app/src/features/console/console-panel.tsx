@@ -4,11 +4,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownIcon,
   ArrowDownToLineIcon,
-  CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   CircleAlertIcon,
-  CopyIcon,
   DownloadIcon,
   KeyRoundIcon,
   PauseIcon,
@@ -54,7 +52,6 @@ import { useExitReasonLabel } from "@/features/resources/resource-ui";
 import { ErrorCodeDisclosure, RestartAfterCrashAction } from "@/features/servers/power-controls";
 import { serverKeys } from "@/features/servers/server-queries";
 import { isApiError, type Server } from "@/lib/api";
-import { useCopyFeedback } from "@/lib/copy";
 import { saveTextFile } from "@/lib/download";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
@@ -535,7 +532,12 @@ function ConsoleToolbar({
           {/* TASK-0586 (AC-01): only with output, like "Copy selection" only with a selection. */}
           {view.hasOutput && (
             <>
-              <CopyAllButton text={view.shownText} />
+              {/* The text is read on click only: the output can hold thousands of lines. */}
+              <CopyButton variant="ghost" value={view.shownText}>
+                <span className="@max-2xl:sr-only">
+                  <Trans>Copy all</Trans>
+                </span>
+              </CopyButton>
               <Button
                 variant="ghost"
                 size="sm"
@@ -556,39 +558,6 @@ function ConsoleToolbar({
         </div>
       </div>
     </div>
-  );
-}
-
-/**
- * TASK-0586 (AC-01): copies the whole shown output as plain text. The shared
- * copy feedback (lib/copy.ts) as in CopyButton, but the text is read only
- * when copying: the output can hold thousands of lines.
- */
-function CopyAllButton({ text }: { text: () => string }) {
-  const { t } = useLingui();
-  const { state, message, copy } = useCopyFeedback({
-    copied: t`Copied`,
-    failed: t`Copying failed. Select the text instead.`,
-  });
-  return (
-    <span className="inline-flex items-center gap-2">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-8"
-        title={t`Copy the whole console output`}
-        onClick={() => void copy(text())}
-        data-console-copy-all=""
-      >
-        {state === "copied" ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
-        <span className="@max-2xl:sr-only">
-          <Trans>Copy all</Trans>
-        </span>
-      </Button>
-      <span role="status" className="text-xs text-muted-foreground" data-copy-status="">
-        {message}
-      </span>
-    </span>
   );
 }
 
