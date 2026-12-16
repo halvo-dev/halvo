@@ -10995,6 +10995,10 @@ components:
       additionalProperties: false
       required: ["disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib"]
       properties:
+        node_outdated:
+          type: boolean
+          readOnly: true
+          description: True when the node last reported a contract older than NodeLink v1.11. The v1.11 settings are unapplied on that node. A v1.10 node can still connect and receive updates. Omitted until the first Hello.
         tmpfs_size_mib:
           type: integer
           minimum: 1

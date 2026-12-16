@@ -116,6 +116,21 @@ func unsetOr(value, legacy uint32) bool {
 	return value == 0 || value == legacy
 }
 
+// helloSettings keeps a v1.10 node connected so it can still receive an
+// update. The node settings view reports the omitted fields as unapplied.
+func helloSettings(s *daemonv1.NodeSettings, contract string) *daemonv1.NodeSettings {
+	if contract != PreviousContractVersion || s == nil {
+		return s
+	}
+	out := proto.CloneOf(s)
+	m := out.ProtoReflect()
+	fields := m.Descriptor().Fields()
+	for _, number := range newerFields[m.Descriptor().FullName()] {
+		m.Clear(fields.ByNumber(number))
+	}
+	return out
+}
+
 // commandFor is ForContract for a command on the node's stream.
 func commandFor(cmd *daemonv1.Command, contract string) (*daemonv1.Command, bool) {
 	return ForContract(cmd, contract)

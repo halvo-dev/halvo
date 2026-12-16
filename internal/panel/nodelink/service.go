@@ -274,7 +274,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		return nil, invalidArgument("too many commands")
 	}
 	// SPEC-0012 D41: the current and the previous contract minor; a
-	// previous-minor Hello is processed without the v1.9 fields it cannot
+	// previous-minor Hello is processed without the v1.11 fields it cannot
 	// have sent (review F9).
 	if !SupportedContract(req.GetContractVersion()) {
 		return nil, linkError(connect.CodeFailedPrecondition, apierrors.Conflict, contractRequired+"; update the daemon")
@@ -461,10 +461,6 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 			return nil, h.internal(ctx, "hello node settings", err)
 		}
 	}
-	// SPEC-0012 D41: a previous-minor node gets only the fields it knows.
-	if wireSettings, ok = ForContract(wireSettings, req.GetContractVersion()); !ok {
-		return nil, containerSettingsUnavailable()
-	}
 	origin, err := h.Infra.EnrolledPanelOrigin(ctx, nodeID, epoch)
 	if err != nil {
 		return nil, errNodeAuth()
@@ -477,7 +473,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		Revocations:              up.Entries,
 		RevocationHead:           up.Head,
 		SnapshotRequired:         up.SnapshotRequired,
-		NodeSettings:             wireSettings,
+		NodeSettings:             helloSettings(wireSettings, req.GetContractVersion()),
 	}, nil
 }
 

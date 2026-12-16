@@ -2782,12 +2782,16 @@ func (x *ServerObservation) GetState() ServerState {
 // SPEC-0013 D28 amends it again (network modes, egg features; TASK-0120).
 // SPEC-0014 D55 ships v1.10 (parity remainder; TASK-0128): ServerSpec 27–29,
 // ConnectRequest 25–26 (24 stays free, D57), NodeResources 8–9,
-// ServerResources 17–18 and ConfigParser 5–7. The panel accepts the
+// ServerResources 17–18 and ConfigParser 5–7. At v1.10 the panel accepts the
 // previous minor v1.9 (SPEC-0012 D41) and sends a v1.9 node no v1.10-only
 // field or enum value (SPEC-0014 D56). TASK-0508 ships v1.11 for container
-// knobs and the HTTP console tail. The previous minor is v1.10: the panel
-// omits the v1.11 fields, resolves ServerLimits.pids to 512 and rejects
-// non-default knob values with feature_unavailable. The whole HelloRequest is at most 1 MiB (SPEC-0005
+// knobs and the HTTP console tail. Hello accepts v1.11 and v1.10 under
+// the D41 window; v1.9 was never released and is now refused. Hello omits
+// v1.11 node settings for v1.10 and the panel reports them as unapplied.
+// For server specs and commands the panel resolves v1.10 PIDs to 512 and
+// refuses non-default knob values. Until the daemon implements these knobs,
+// its v1.11 policy refuses non-default values with feature_unavailable.
+// The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
 // command entries (install tails ≤ 256 KiB, down from 512 KiB) and the

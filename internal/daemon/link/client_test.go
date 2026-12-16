@@ -15,6 +15,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/gen/proto/halvo/daemon/v1/daemonv1connect"
 	"github.com/halvo/halvo/internal/daemon/enroll"
+	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/secret"
@@ -88,6 +89,7 @@ type linkHarness struct {
 	verifier *tokens.NodeAssertionVerifier
 	peers    chan *peer
 	hello    func(*daemonv1.HelloRequest) (*daemonv1.HelloResponse, error)
+	settings *daemonv1.NodeSettings
 	// rpc answers the other unary procedures (SPEC-0003 RPCs).
 	rpc       func(procedure string, request proto.Message) (proto.Message, error)
 	calls     []string
@@ -156,7 +158,10 @@ func (h *linkHarness) open(ctx context.Context, spec connect.Spec) (connect.Clie
 				}
 				proto.Merge(m.(proto.Message), response)
 			case daemonv1connect.NodeLinkGetServerProcedure:
-				proto.Merge(m.(proto.Message), &daemonv1.GetServerResponse{Server: &daemonv1.ServerSpec{ServerId: request.(*daemonv1.GetServerRequest).GetServerId()}})
+				proto.Merge(m.(proto.Message), &daemonv1.GetServerResponse{
+					Server:       &daemonv1.ServerSpec{ServerId: request.(*daemonv1.GetServerRequest).GetServerId()},
+					NodeSettings: h.settings,
+				})
 			default:
 				if h.rpc == nil {
 					return connect.NewError(connect.CodeUnimplemented, "unimplemented")
@@ -202,6 +207,16 @@ func (h *linkHarness) open(ctx context.Context, spec connect.Spec) (connect.Clie
 	}
 	h.peers <- p
 	return s, nil
+}
+
+func TestTASK0508GetSpecRefusesUnsupportedNodeSettings(t *testing.T) {
+	h := newLinkHarness(t)
+	defer h.close()
+	h.settings = &daemonv1.NodeSettings{ChownOnStart: true}
+	spec, err := h.client.GetSpec(t.Context(), ids.New(ids.Server))
+	if spec != nil || runtime.Code(err) != "feature_unavailable" {
+		t.Fatalf("GetSpec = %v, %v, want feature_unavailable", spec, err)
+	}
 }
 
 func TestFreshAssertionsHelloOrderedReplayAndHeartbeat(t *testing.T) {

@@ -215,6 +215,23 @@ func (u *updateHarness) running(t *testing.T) {
 	}
 }
 
+func TestTASK0508ResourceUpdatesRefuseUnsupportedKnobs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := newUpdateHarness(t)
+		defer u.close()
+		u.running(t)
+		serverID := u.spec.GetServerId()
+		withSwap := updateCommand(serverID, u.limits(func(l *daemonv1.ServerLimits) { l.SwapMib = -1 }), nil)
+		withDNS := updateCommand(serverID, proto.CloneOf(u.spec.GetLimits()), nil)
+		withDNS.GetUpdateResources().NodeSettings = &daemonv1.NodeSettings{DnsServers: []string{"192.0.2.53"}}
+		for _, cmd := range []*daemonv1.Command{withSwap, withDNS} {
+			if got := u.update(t, cmd).GetErrorCode(); got != "feature_unavailable" {
+				t.Fatalf("update setting = %s, want feature_unavailable", got)
+			}
+		}
+	})
+}
+
 // AC-49, § 17: per effects-table row on a running server, with the live
 // values in the cgroup and the applied_live/on_restart lists.
 // AC: SPEC-0004 AC-49

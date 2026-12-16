@@ -13,6 +13,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/network/macvlan"
 	"github.com/halvo/halvo/internal/daemon/resources"
+	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -207,6 +208,9 @@ func (c *nodeSettingsController) Apply(ctx context.Context, s *daemonv1.NodeSett
 }
 
 func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSettings) (uint64, error) {
+	if err := runtime.ValidateSupportedNodeSettings(s); err != nil {
+		return c.applied, err
+	}
 	if !c.initialized {
 		if err := c.db.SetAppliedSettingsRevision(ctx, 0); err != nil {
 			return 0, err

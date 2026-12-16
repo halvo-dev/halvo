@@ -131,6 +131,10 @@ func (h *Handlers) node(ctx context.Context, n infra.Node) (openapi.Node, error)
 		return openapi.Node{}, err
 	}
 	withView(&out, v)
+	if n.ContractVersion != nil {
+		outdated := !n.Current()
+		out.Settings.NodeOutdated = &outdated
+	}
 	return out, nil
 }
 

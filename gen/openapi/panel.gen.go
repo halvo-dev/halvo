@@ -8690,6 +8690,9 @@ type NodeSettings struct {
 	// MemoryReserveMib Panel-only; daemon does not enforce this reserve (D60). Panel checks at most node RAM minus 1024 MiB (D50); unknown RAM permits only 1024.
 	MemoryReserveMib int `json:"memory_reserve_mib"`
 
+	// NodeOutdated True when the node last reported a contract older than NodeLink v1.11. The v1.11 settings are unapplied on that node. A v1.10 node can still connect and receive updates. Omitted until the first Hello.
+	NodeOutdated *bool `json:"node_outdated,omitempty"`
+
 	// Pids TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap.
 	Pids *int `json:"pids,omitempty"`
 

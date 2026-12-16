@@ -5650,6 +5650,8 @@ export interface components {
             command_id: components["schemas"]["CommandID"];
         };
         NodeSettings: {
+            /** @description True when the node last reported a contract older than NodeLink v1.11. The v1.11 settings are unapplied on that node. A v1.10 node can still connect and receive updates. Omitted until the first Hello. */
+            readonly node_outdated?: boolean;
             /** @description TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. */
             tmpfs_size_mib?: number;
             /** @description TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only. nosuid and nodev always apply. */

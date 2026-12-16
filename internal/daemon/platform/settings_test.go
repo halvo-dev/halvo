@@ -8,7 +8,9 @@ import (
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/network"
+	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
+	"google.golang.org/protobuf/proto"
 )
 
 func settingsAddress(t *testing.T) string {
@@ -65,5 +67,43 @@ func TestNodeSettingsPersistOnlyValidatedEntries(t *testing.T) {
 	}
 	if len(stored.GetContainerAccess()) != 1 || !errors.Is(g.AccessStatus(), network.ErrAccessProtected) {
 		t.Fatal("unvalidated settings persisted or warning lost", stored, g.AccessStatus())
+	}
+}
+
+func TestTASK0508NodeKnobsRefused(t *testing.T) {
+	c, _, db := settingsHarness(t)
+	ctx := t.Context()
+	base := &daemonv1.NodeSettings{
+		SettingsRevision: 1, ReservedSharedCores: 1, MemoryReserveMib: 512,
+		ProtectedTuples: []*daemonv1.ProtectedTuple{{Port: 15432}},
+		TmpfsSizeMib:    100, Pids: 512, ConsoleLinesPerSecond: 2000, ConsoleBacklogLines: 500,
+	}
+	if revision, err := c.Apply(ctx, base); err != nil || revision != 1 {
+		t.Fatalf("apply defaults = %d, %v", revision, err)
+	}
+	for _, tc := range []struct {
+		name string
+		set  func(*daemonv1.NodeSettings)
+	}{
+		{"tmpfs size", func(s *daemonv1.NodeSettings) { s.TmpfsSizeMib = 200 }},
+		{"tmpfs exec", func(s *daemonv1.NodeSettings) { s.TmpfsExec = true }},
+		{"pids", func(s *daemonv1.NodeSettings) { s.Pids = 1024 }},
+		{"DNS", func(s *daemonv1.NodeSettings) { s.DnsServers = []string{"192.0.2.53"} }},
+		{"MTU", func(s *daemonv1.NodeSettings) { s.BridgeMtu = 1400 }},
+		{"chown", func(s *daemonv1.NodeSettings) { s.ChownOnStart = true }},
+		{"throttle", func(s *daemonv1.NodeSettings) { s.ConsoleLinesPerSecond = 1000 }},
+		{"backlog", func(s *daemonv1.NodeSettings) { s.ConsoleBacklogLines = 1000 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			settings := proto.CloneOf(base)
+			settings.SettingsRevision++
+			tc.set(settings)
+			if revision, err := c.Apply(ctx, settings); revision != 0 || runtime.Code(err) != "feature_unavailable" {
+				t.Fatalf("apply = %d, %v, want feature_unavailable", revision, err)
+			}
+			if stored, err := db.NodeSettings(ctx); err != nil || stored.GetSettingsRevision() != 1 || c.applied != 0 || c.guard.Require() == nil {
+				t.Fatalf("refused settings were persisted or left start admission open: applied = %d, stored = %v, err = %v", c.applied, stored, err)
+			}
+		})
 	}
 }

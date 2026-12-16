@@ -8,15 +8,17 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/proto"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/nodelink"
+	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
 
 // SPEC-0012 D41, AC-04 (TASK-0114 AC-5), TASK-0508: a v1.10
 // daemon says Hello, connects and is online; it knows every v1.10 command,
-// so UpdateDaemon and the next command reach its stream in order; a v1.8
+// so UpdateDaemon and the next command reach its stream in order; a v1.9
 // Hello is refused and leaves the node offline.
 // AC: SPEC-0012 AC-04
 func TestPreviousMinorHelloAndConnect(t *testing.T) {
@@ -58,18 +60,65 @@ func TestPreviousMinorHelloAndConnect(t *testing.T) {
 		}
 	}
 
-	// v1.8 is refused; the node is no longer online.
-	d.Contract = "v1.8"
+	// v1.9 is refused; its last accepted Hello is outside the window.
+	d.Contract = "v1.9"
 	_, err := d.Hello(nil, nil)
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || paneltest.ErrorCode(err) != "conflict" {
-		t.Fatalf("v1.8 Hello: %v", err)
+		t.Fatalf("v1.9 Hello: %v", err)
 	}
-	if _, err := p.Pool.Exec(ctx, "UPDATE infra.nodes SET contract_version = 'v1.8' WHERE id = $1", d.NodeID); err != nil {
+	if _, err := p.Pool.Exec(ctx, "UPDATE infra.nodes SET contract_version = 'v1.9' WHERE id = $1", d.NodeID); err != nil {
 		t.Fatal(err)
 	}
 	if st := status(); st != "offline" {
-		t.Fatalf("v1.8 node: %s", st)
+		t.Fatalf("v1.9 node: %s", st)
 	}
+}
+
+type configuredSnapshot struct{ *nodesettings.Service }
+
+func (s configuredSnapshot) WireSnapshotForEpoch(ctx context.Context, node string, epoch int64) (*daemonv1.NodeSettings, error) {
+	settings, err := s.Service.WireSnapshotForEpoch(ctx, node, epoch)
+	if err != nil {
+		return nil, err
+	}
+	settings = proto.CloneOf(settings)
+	settings.DnsServers = []string{"192.0.2.53"}
+	settings.TmpfsSizeMib = 200
+	return settings, nil
+}
+
+func TestTASK0508PreviousMinorHelloWithUnappliedNodeSettings(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	p.App.NodeLink.NodeSettings = configuredSnapshot{p.App.NodeSettings}
+	admin := p.Login(p.CreateUser("root", true))
+	d := p.EnrollNode("prev-minor-settings")
+	check := func(version string, outdated bool) {
+		t.Helper()
+		d.Contract = version
+		got := d.MustHello(t).GetNodeSettings()
+		want, err := p.App.NodeLink.NodeSettings.WireSnapshotForEpoch(t.Context(), d.NodeID, int64(d.Epoch)) //nolint:gosec // test epoch is 1
+		if err != nil {
+			t.Fatal(err)
+		}
+		if outdated {
+			want.DnsServers, want.TmpfsSizeMib = nil, 0
+		}
+		if !proto.Equal(got, want) {
+			t.Fatalf("node settings = %v, want %v", got, want)
+		}
+		var node struct {
+			Status   string `json:"status"`
+			Settings struct {
+				NodeOutdated *bool `json:"node_outdated"`
+			} `json:"settings"`
+		}
+		p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/nodes/" + d.NodeID, Cookie: admin}).JSON(t, &node)
+		if node.Status != "online" || node.Settings.NodeOutdated == nil || *node.Settings.NodeOutdated != outdated {
+			t.Fatalf("%s node view = %+v, want online and node_outdated=%t", version, node, outdated)
+		}
+	}
+	check("v1.10", true)
+	check("v1.11", false)
 }
 
 // sendWhenAttached queues cmd once the stream is in the registry (the

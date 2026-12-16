@@ -65,6 +65,8 @@ func TestTASK0508PanelShapes(t *testing.T) {
 		{"ServerResourcesUpdate", "container_settings", "$ref", componentPrefix + "ServerContainerSettings"},
 		{"AdminServer", "container_settings", "$ref", componentPrefix + "ServerContainerSettings"},
 		{"AccountPreferences", "has_custom_console_font", "readOnly", "true"},
+		{"NodeSettings", "node_outdated", "readOnly", "true"},
+		{"NodeSettings", "node_outdated", "type", "boolean"},
 		{"ServerCommandRequest", "line", "maxLength", "1024"},
 	} {
 		schema := lookup(schemas, field.schema)
