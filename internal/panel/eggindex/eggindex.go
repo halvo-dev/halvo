@@ -255,10 +255,11 @@ func (s *Service) List(ctx context.Context, subj authz.Subject) ([]Source, error
 	return s.sources(ctx, s.Pool)
 }
 
-// ValidSourceURL checks a source URL: absolute https, a host, no user info,
-// at most 2048 bytes, printable, and a canonical host and port
-// (canonicalAuthority: lowercase IDNA ASCII host without a trailing dot,
-// a port without leading zeros).
+// ValidSourceURL checks a source URL as it is added: absolute https, a
+// host, no user info, at most 2048 bytes, printable, and a canonical host
+// and port (canonicalAuthority: lowercase IDNA ASCII host without a
+// trailing dot, a port without leading zeros). A stored source is fetched
+// through CanonicalSourceURL.
 func ValidSourceURL(raw string) bool {
 	if len(raw) > MaxURLBytes || !utf8.ValidString(raw) || strings.ContainsFunc(raw, func(r rune) bool { return r < 0x21 || r == 0x7f }) {
 		return false
@@ -523,16 +524,19 @@ func (s *Service) refresh(ctx context.Context, id string, timeout time.Duration)
 }
 
 func (s *Service) fetchIndex(ctx context.Context, src Source) (*Index, bool, error) {
-	if !ValidSourceURL(src.URL) {
+	// A source stored before ValidSourceURL required a canonical authority
+	// is fetched and classified in its canonical form (CanonicalSourceURL).
+	fetchURL, ok := CanonicalSourceURL(src.URL)
+	if !ok {
 		return nil, false, failed(StateInvalid, "url_invalid")
 	}
-	data, err := s.get(ctx, src.URL, MaxIndexBytes)
+	data, err := s.get(ctx, fetchURL, MaxIndexBytes)
 	if err != nil {
 		return nil, false, err
 	}
 	signed := false
 	if s.Checker != nil {
-		if sigs, err := s.get(ctx, sigsURL(src.URL), MaxSigsBytes); err == nil && s.Checker(data, sigs) == nil {
+		if sigs, err := s.get(ctx, sigsURL(fetchURL), MaxSigsBytes); err == nil && s.Checker(data, sigs) == nil {
 			signed = true
 		}
 	}
@@ -541,7 +545,7 @@ func (s *Service) fetchIndex(ctx context.Context, src Source) (*Index, bool, err
 	// The default source is Halvo's signed index (D24): the seeded source
 	// and every source with the default URL, whatever its ID, is never
 	// accepted unsigned (F7, TASK-0619 review B2).
-	if !signed && (src.ID == DefaultSourceID || src.Default()) {
+	if !signed && (src.ID == DefaultSourceID || IsDefaultURL(fetchURL)) {
 		return nil, false, failed(StateInvalid, "signature_invalid")
 	}
 	if src.Signed && !signed {

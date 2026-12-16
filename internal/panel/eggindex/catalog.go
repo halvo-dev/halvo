@@ -82,6 +82,42 @@ func canonicalHost(host string) (string, bool) {
 	return strings.ToLower(ascii), true
 }
 
+// CanonicalSourceURL returns raw with its authority in the canonical form
+// ValidSourceURL requires: the host through canonicalHost without a
+// trailing dot, the port as a decimal number without leading zeros. The
+// panel refuses non-canonical URLs when a source is added; a source stored
+// before that rule is fetched and classified in this form, so it keeps
+// working. ok is false when raw cannot be made a valid source URL.
+func CanonicalSourceURL(raw string) (string, bool) {
+	if ValidSourceURL(raw) {
+		return raw, true
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
+		return "", false
+	}
+	host, ok := canonicalHost(strings.TrimSuffix(u.Hostname(), "."))
+	if !ok {
+		return "", false
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if p := u.Port(); p != "" {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil || n == 0 {
+			return "", false
+		}
+		host += ":" + strconv.FormatUint(n, 10)
+	}
+	u.Host = host
+	out := u.String()
+	if !ValidSourceURL(out) {
+		return "", false
+	}
+	return out, true
+}
+
 // canonicalAuthority reports whether u's host and port are already in the
 // form the fetcher uses (review of TASK-0619): canonicalHost leaves the
 // host unchanged, no trailing dot, and a port, if present, is a decimal

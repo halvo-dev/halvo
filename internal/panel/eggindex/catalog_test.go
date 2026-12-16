@@ -219,6 +219,37 @@ func TestDefaultURLNormalization(t *testing.T) {
 	}
 }
 
+// TestCanonicalSourceURL: a stored source URL with a non-canonical
+// authority maps to the canonical form the fetcher uses; one that cannot
+// be made canonical is refused.
+// Task: TASK-0619 AC-03
+// AC: SPEC-0012 AC-10
+func TestCanonicalSourceURL(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://example.com/index.json":          "https://example.com/index.json",
+		"https://EXAMPLE.com:0443/index.json":     "https://example.com:443/index.json",
+		"https://Example.COM./a/b.json?x=1":       "https://example.com/a/b.json?x=1",
+		"https://example.com:/index.json":         "https://example.com/index.json",
+		"https://example\u3002com/index.json":     "https://example.com/index.json",
+		"https://ex\u00e4mple.com/index.json":     "https://xn--exmple-cua.com/index.json",
+		"https://[2001:0db8::1]:08443/index.json": "https://[2001:db8::1]:8443/index.json",
+		"https://example.com:0/index.json":        "",
+		"https://example.com:65536/index.json":    "",
+		"https://[fe80::1%25eth0]/index.json":     "",
+		"https://user@example.com/index.json":     "",
+		"http://example.com/index.json":           "",
+		"https://example.com/index.json#fragment": "",
+	} {
+		got, ok := eggindex.CanonicalSourceURL(raw)
+		if got != want || ok != (want != "") {
+			t.Errorf("CanonicalSourceURL(%q) = %q, %v, want %q", raw, got, ok, want)
+		}
+		if ok && !eggindex.ValidSourceURL(got) {
+			t.Errorf("CanonicalSourceURL(%q) = %q is not a valid source URL", raw, got)
+		}
+	}
+}
+
 // TestIsDefaultURL (review B2): the default source is recognized by its
 // normalised URL, so spellings of the same URL cannot dodge the catalog
 // signature, while other hosts, ports and paths are other sources.

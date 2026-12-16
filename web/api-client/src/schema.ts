@@ -8604,7 +8604,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
-        /** @description An absolute https URL without user info, fetched only through safehttp. */
+        /** @description An absolute https URL without user info in canonical form (lowercase ASCII host after IDNA lookup mapping, no trailing dot, decimal port without leading zeros), fetched only through safehttp. Adding a source with a non-canonical URL is refused; a source stored before this rule keeps its URL and is fetched and classified in its canonical form. */
         EggIndexURL: string;
         EggIndexSourceList: {
             data: components["schemas"]["EggIndexSource"][];

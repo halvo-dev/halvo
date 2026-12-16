@@ -7427,7 +7427,7 @@ type EggIndexSource struct {
 	// State The result of the last fetch (D24, D38(13)); unsigned is a fetched index that does not verify with the built-in egg catalog keys (shown, never trusted silently; the default URL is never accepted unsigned), expired an index past expires_at.
 	State EggIndexSourceState `json:"state"`
 
-	// Url An absolute https URL without user info, fetched only through safehttp.
+	// Url An absolute https URL without user info in canonical form (lowercase ASCII host after IDNA lookup mapping, no trailing dot, decimal port without leading zeros), fetched only through safehttp. Adding a source with a non-canonical URL is refused; a source stored before this rule keeps its URL and is fetched and classified in its canonical form.
 	Url EggIndexURL `json:"url"`
 }
 
@@ -7436,7 +7436,7 @@ type EggIndexSourceCreate struct {
 	Enabled *bool  `json:"enabled,omitempty"`
 	Name    string `json:"name"`
 
-	// Url An absolute https URL without user info, fetched only through safehttp.
+	// Url An absolute https URL without user info in canonical form (lowercase ASCII host after IDNA lookup mapping, no trailing dot, decimal port without leading zeros), fetched only through safehttp. Adding a source with a non-canonical URL is refused; a source stored before this rule keeps its URL and is fetched and classified in its canonical form.
 	Url EggIndexURL `json:"url"`
 }
 
@@ -7461,7 +7461,7 @@ type EggIndexSourceState struct {
 // EggIndexSourceStateState defines model for EggIndexSourceState.State.
 type EggIndexSourceStateState string
 
-// EggIndexURL An absolute https URL without user info, fetched only through safehttp.
+// EggIndexURL An absolute https URL without user info in canonical form (lowercase ASCII host after IDNA lookup mapping, no trailing dot, decimal port without leading zeros), fetched only through safehttp. Adding a source with a non-canonical URL is refused; a source stored before this rule keeps its URL and is fetched and classified in its canonical form.
 type EggIndexURL = string
 
 // EggInstall The install script is literal and never templated (SPEC-0002 D3).
