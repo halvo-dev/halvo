@@ -25,8 +25,12 @@ func releaseNotesTemplate(t *testing.T) string {
 // the fixtures tools/release's validator runs too, so both agree.
 func sharedNotesCases(t *testing.T) []notesCase {
 	t.Helper()
-	dir := filepath.Join("..", "release", "testdata", "release-notes")
-	table, err := os.ReadFile(filepath.Join(dir, "cases.tsv"))
+	dir, err := os.OpenRoot(filepath.Join("..", "release", "testdata", "release-notes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	table, err := dir.ReadFile("cases.tsv")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +40,7 @@ func sharedNotesCases(t *testing.T) []notesCase {
 		if !ok {
 			t.Fatalf("cases.tsv: malformed line %q", line)
 		}
-		text, err := os.ReadFile(filepath.Join(dir, file))
+		text, err := dir.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,9 +131,14 @@ func TestReleaseNotesNeedTemplate(t *testing.T) {
 // Task: TASK-0516 AC-04
 func TestReleaseNotesValidatorCopiesMatch(t *testing.T) {
 	const from = "// validateReleaseNotes checks"
+	tools, err := os.OpenRoot("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tools.Close() }()
 	tail := func(path string) string {
 		t.Helper()
-		b, err := os.ReadFile(path)
+		b, err := tools.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -139,7 +148,7 @@ func TestReleaseNotesValidatorCopiesMatch(t *testing.T) {
 		}
 		return rest
 	}
-	if tail("releasenotes.go") != tail("../release/releasenotes.go") {
+	if tail("releasecheck/releasenotes.go") != tail("release/releasenotes.go") {
 		t.Fatal("validateReleaseNotes differs between tools/releasecheck and tools/release; keep both copies identical")
 	}
 }

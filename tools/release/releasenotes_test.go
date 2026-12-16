@@ -20,8 +20,12 @@ type notesCase struct{ name, text, want string }
 // runs the same files, so both validators must agree on every case.
 func sharedNotesCases(t *testing.T) []notesCase {
 	t.Helper()
-	dir := filepath.Join("testdata", "release-notes")
-	table, err := os.ReadFile(filepath.Join(dir, "cases.tsv"))
+	dir, err := os.OpenRoot(filepath.Join("testdata", "release-notes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	table, err := dir.ReadFile("cases.tsv")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +35,7 @@ func sharedNotesCases(t *testing.T) []notesCase {
 		if !ok {
 			t.Fatalf("cases.tsv: malformed line %q", line)
 		}
-		text, err := os.ReadFile(filepath.Join(dir, file))
+		text, err := dir.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
