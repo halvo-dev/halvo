@@ -35,7 +35,6 @@ type TaskCreate = components["schemas"]["TaskCreate"];
 type Backup = components["schemas"]["Backup"];
 
 const NATIVE_EGG_NAME = "Halvo test server";
-const SERVER_NAME = "e2e-sched";
 const LIMITS = { memory_mib: 256, cpu_percent: 100, disk_mib: 1024 };
 /** Offsets of the ordered flow (D4: delay after the previous step finished). */
 const OFFSET_SECONDS = 5;
@@ -69,6 +68,29 @@ function fromFlow(): string {
     throw new Error("serverId is missing: the setup step of the schedule flow failed");
   }
   return shared.serverId;
+}
+
+async function provisionServer(
+  admin: Session,
+  panelURL: string,
+  ownerEmail: string,
+  name: string,
+  backupLimit: number,
+): Promise<string> {
+  const node = readState().nodeId;
+  if (node === undefined) throw new Error("M1 did not enroll the node");
+  const body = {
+    name,
+    node_id: node,
+    egg_id: await eggIdByName(admin.page, NATIVE_EGG_NAME),
+    owner_id: await userId(admin.page, panelURL, ownerEmail),
+    limits: LIMITS,
+    backup_limit: backupLimit,
+  };
+  const { id } = await createServer(admin, panelURL, body);
+  const installed = await waitForInstallDone(admin.page, id, 120_000);
+  expect(installed.server.provisioning).toBe("ready");
+  return id;
 }
 
 /** Saves a schedule with the clock behind; its first slot is due in the real past. */
@@ -179,18 +201,8 @@ test("AC-16 setup: a running server of the owner with a node-local backup target
     data: { target_id: target.id },
   });
   expect(bound.status(), "bind the node-local target").toBe(200);
-  const body = {
-    name: SERVER_NAME,
-    node_id: node,
-    egg_id: await eggIdByName(admin.page, NATIVE_EGG_NAME),
-    owner_id: await userId(admin.page, url, state.owner.email),
-    limits: LIMITS,
-    // Backups on (SPEC-0006 D18): the schedule's backup task needs a slot.
-    backup_limit: 5,
-  };
-  const { id } = await createServer(admin, url, body);
-  const installed = await waitForInstallDone(admin.page, id, 120_000);
-  expect(installed.server.provisioning).toBe("ready");
+  // The schedule's backup task needs a slot (SPEC-0006 D18).
+  const id = await provisionServer(admin, url, state.owner.email, "e2e-sched", 5);
   expect(await powerAction(owner.page, url, id, "start")).toMatchObject({ status: 202 });
   await waitForRuntime(owner.page, id, "running", 120_000);
   shared.serverId = id;
@@ -339,13 +351,16 @@ test("AC-16: authority loss fails the step and pauses the schedule (D9, D37)", a
 }) => {
   test.setTimeout(8 * 60_000);
   const url = state.panelURL;
-  const id = fromFlow();
   const admin = await openSession("sched-authority-admin", { access: "privileged" });
   await login(admin, state.admin, "admin-password");
   const owner = await openSession("sched-authority-owner", { access: "nonPrivileged" });
   await login(owner, state.owner, "owner-password");
   const sub = await openSession("sched-authority-subuser", { access: "nonPrivileged" });
   await login(sub, state.subuser, "subuser-password");
+  // Schedule creation allows two saves per server per minute on the injected
+  // clock. The ordered and offline cases can spend both slots in one minute,
+  // so run the subuser's save against its own server.
+  const id = await provisionServer(admin, url, state.owner.email, "e2e-sched-authority", 0);
   expect(await powerAction(owner.page, url, id, "start")).toMatchObject({ status: 202 });
   await waitForRuntime(owner.page, id, "running", 120_000);
   const invited = await ok<Subuser>(
@@ -434,4 +449,8 @@ test("AC-16: authority loss fails the step and pauses the schedule (D9, D37)", a
     expect(server.runtime_state).toBe("running");
     expect(server.last_command?.id ?? null, "no power command after the loss").toBe(commandBefore);
   });
+
+  // Release the running container before another repeat starts.
+  expect(await powerAction(owner.page, url, id, "stop")).toMatchObject({ status: 202 });
+  await waitForRuntime(owner.page, id, "offline", 120_000);
 });
