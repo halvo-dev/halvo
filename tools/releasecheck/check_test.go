@@ -13,6 +13,15 @@ import (
 )
 
 const candidate = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const (
+	published       = "v1.0.0-beta.1"
+	publishedCommit = "cccccccccccccccccccccccccccccccccccccccc"
+)
+
+// passingPerf is the generated results block of an absolute smoke run that
+// meets the v1 bar (ADR-0049).
+const passingPerf = "**Release gate: PASS (absolute smoke).**\n\nThe bar: Variant, Bots, MSPT p99: prose above the results is ignored.\n\n<!-- gate-results -->\n\n- Measured commit: " + candidate + "\n- Variant: halvod-default\n- Bots: 40\n- D70 load valid: true\n- Memory limit matches L: true\n- OOM kills: 0\n- MSPT p99: 31.4 ms\n"
+
 const cleanACReport = "accheck (results): 481 ACs: 481 covered, 0 awaiting Jonas, 0 missing (0 allowed by test/ac-gaps.yaml); 0 errors, 0 warnings\n"
 
 type fixture struct {
@@ -89,12 +98,12 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.write("docs/security/walkthrough/privacy-parity-bugs.md", bugs)
 	checklist := "Candidate commit: " + candidate + "\n\n"
-	checklist += "<!-- accheck:manual:begin -->\n| SPEC-0015 AC-09 | reason | steps | evidence | Jonas | 2026-11-28 |\n<!-- accheck:manual:end -->\n| MANUAL SPEC-0015 AC-09 | confirm | evidence | yes |\n"
+	checklist += "<!-- accheck:manual:begin -->\n| SPEC-0015 AC-06 | reason | steps | evidence | Jonas | 2026-11-28 |\n<!-- accheck:manual:end -->\n"
 	for _, section := range []struct {
 		heading    string
 		criterion  int
 		stableOnly bool
-	}{{"Residual acceptance (SPEC-0015 D13)", 2, false}, {"Performance: missed M3 gate (D17)", 4, false}, {"External review and pentest decision (D9/D28)", 10, false}, {"Release prerequisites", 9, false}, {"RC plan: v1.0.0-rc.1 before v1.0.0", 9, true}} {
+	}{{"v1 residual acceptance (batched, SPEC-0015 D13)", 2, false}, {"External review and pentest decision (D9/D28)", 10, false}, {"Release prerequisites", 9, false}, {"RC result: v1.0.0-rc.1 before v1.0.0", 9, true}} {
 		checklist += "\n## " + section.heading + "\n\n| ID | What Jonas confirms | Evidence | Yes/no | Name | Date |\n|---|---|---|---|---|---|\n"
 		for _, s := range minimumSignoffs {
 			if s.criterion == section.criterion && s.stableOnly == section.stableOnly {
@@ -102,21 +111,27 @@ func newFixture(t *testing.T) *fixture {
 			}
 		}
 	}
+	for _, b := range batchSections {
+		checklist += "\n## " + b.prefix + " (" + b.batch + ")\n\n| ID | What is accepted or checked | Evidence |\n|---|---|---|\n"
+		for _, id := range minimumItems[b.batch] {
+			checklist += "| " + id + " | item fixture | fixture evidence |\n"
+		}
+	}
 	// FINAL-GO is never set by releasecheck; the ready fixture leaves it open.
 	checklist += "\n## Final release go (Jonas only; never set by releasecheck)\n\n| ID | What Jonas confirms | Evidence | Yes/no | Name | Date |\n|---|---|---|---|---|---|\n| FINAL-GO | approve | |  |  |  |\n"
 	f.write("docs/release/jonas-release-checklist.md", checklist)
-	f.write("docs/release/perf.md", "**Release gate: PASS (dedicated-machine run).**\n- Measured commit: "+candidate+"\nD32: evaluated=true, passed=true; ok\n")
+	f.write("docs/release/perf.md", passingPerf)
 	f.write("ci/commit.txt", candidate+"\n")
 	f.write("ci/ac-results-go/results.tsv", "github.com/halvo/halvo/internal/p\tTestParity\tpass\n")
 	f.write("fresh/commit.txt", candidate+"\n")
-	f.write("fresh/report.md", "**Result: passed**\n| ↳ Paper reachable | 4m59s | |\n| ↳ panel usable | 1m59s | |\n")
-	f.write("test/upgrade/start-points.txt", "# fixture\nM1/TASK-0001 "+candidate+"\n")
+	f.write("fresh/report.md", "**Result: passed**\n| ↳ Measurement conditions: 4 vCPU, NVMe, 1 Gbit/s | | |\n| ↳ Paper reachable | 4m59s | |\n| ↳ panel usable | 1m59s | |\n")
+	f.write("test/upgrade/start-points.txt", "# fixture\n"+published+" "+publishedCommit+"\n")
 	f.write("docs/release/evidence/upgrade/2026-11-28-aaaaaaaaaaaa.md", "- Commit: "+candidate+"\n- Exit code: 0\n\n## Results\n")
-	f.write("docs/release/evidence/upgrade/2026-11-28-aaaaaaaaaaaa.results.tsv", "github.com/halvo/halvo/test/upgrade\tExpandOnly/M1-TASK-0001\tpass\ngithub.com/halvo/halvo/test/upgrade\tHistorical/M1-TASK-0001\tpass\ngithub.com/halvo/halvo/test/upgrade\tTestOldDaemonRefusedUntilUpgraded\tpass\ngithub.com/halvo/halvo/test/upgrade\tCandidateSelfUpdateAndRollback\tpass\n")
+	f.write("docs/release/evidence/upgrade/2026-11-28-aaaaaaaaaaaa.results.tsv", "github.com/halvo/halvo/test/upgrade\tExpandOnly/"+published+"\tpass\ngithub.com/halvo/halvo/test/upgrade\tPublished/"+published+"\tpass\ngithub.com/halvo/halvo/test/upgrade\tTestOldDaemonRefusedUntilUpgraded\tpass\ngithub.com/halvo/halvo/test/upgrade\tCandidateSelfUpdateAndRollback\tpass\n")
 	return f
 }
 
-// AC: SPEC-0015 AC-09
+// Task: TASK-0518 AC-02
 func TestEveryFailingCriterion(t *testing.T) {
 	cases := []struct {
 		id     int
@@ -125,9 +140,9 @@ func TestEveryFailingCriterion(t *testing.T) {
 		{1, func(f *fixture) { f.replace("tasks/TASK-0001-fixture.md", "status: done", "status: review") }},
 		{2, func(f *fixture) { f.replace("docs/security/walkthrough/g1.md", "mitigated", "gap") }},
 		{3, func(f *fixture) { f.fail = "go run ./tools/attackcheck" }},
-		{4, func(f *fixture) { f.replace("docs/release/perf.md", "PASS", "NOT RUN") }},
+		{4, func(f *fixture) { f.replace("docs/release/perf.md", "PASS (absolute", "NOT RUN (absolute") }},
 		{5, func(f *fixture) { f.acReport = "missing SPEC-0001 AC-01\n" + cleanACReport }},
-		{6, func(f *fixture) { f.replace("fresh/report.md", "1m59s", "2m1s") }},
+		{6, func(f *fixture) { f.replace("fresh/report.md", "1m59s", "4m1s") }},
 		{7, func(f *fixture) {
 			f.replace("docs/release/evidence/upgrade/2026-11-28-aaaaaaaaaaaa.md", "Exit code: 0", "Exit code: 1")
 		}},
@@ -194,7 +209,7 @@ func TestStaticAttackcheckRunsOnce(t *testing.T) {
 	}
 }
 
-// AC: SPEC-0015 AC-09
+// Task: TASK-0518 AC-02
 func TestAwaitingJonasAndReadyVerdict(t *testing.T) {
 	f := newFixture(t)
 	var b bytes.Buffer
@@ -204,14 +219,14 @@ func TestAwaitingJonasAndReadyVerdict(t *testing.T) {
 	if !strings.Contains(b.String(), "Verdict: ready for Jonas's decision") {
 		t.Fatal(b.String())
 	}
-	f.acReport = "awaiting Jonas SPEC-0015 AC-09 (D)\n" + cleanACReport
+	f.acReport = "awaiting Jonas SPEC-0015 AC-06 (D)\n" + cleanACReport
 	rows := evaluate(f.c, f.run)
 	if len(rows[4].problems) == 0 || !strings.Contains(strings.Join(rows[4].problems, " "), "awaiting Jonas") {
 		t.Fatal(rows[4])
 	}
 }
 
-// AC: SPEC-0015 AC-09
+// Task: TASK-0518 AC-02
 func TestPlanContinuesAndCannotPublish(t *testing.T) {
 	f := newFixture(t)
 	f.fail = "task license:audit"
@@ -276,27 +291,123 @@ func TestCandidateBindingAndMissingInputs(t *testing.T) {
 	}
 }
 
-func TestFreshBudgetsAndOldReport(t *testing.T) {
-	for _, test := range []struct{ old, new string }{{"panel usable", "panel installed"}, {"4m59s", "5m1s"}, {"1m59s", "0s"}, {"1m59s", "invalid"}, {"Result: passed", "Result: failed"}} {
+// Task: TASK-0518 AC-02
+func TestFreshInstallTargetsBlockOnlyGrossRegression(t *testing.T) {
+	for _, test := range []struct{ old, new string }{
+		{"panel usable", "panel installed"}, {"4m59s", "10m1s"}, {"1m59s", "4m1s"}, {"1m59s", "0s"}, {"1m59s", "invalid"},
+		{"Result: passed", "Result: failed"},
+		{"| ↳ Measurement conditions: 4 vCPU, NVMe, 1 Gbit/s | | |\n", ""},
+		{"Measurement conditions: 4 vCPU, NVMe, 1 Gbit/s ", "Measurement conditions:  "},
+	} {
 		f := newFixture(t)
 		f.replace("fresh/report.md", test.old, test.new)
-		if err := checkFreshVM(f.c.root, f.c.freshVM, candidate); err == nil {
-			t.Fatalf("accepted %s", test.new)
+		if _, err := checkFreshVM(f.c.root, f.c.freshVM, candidate); err == nil {
+			t.Fatalf("accepted %q -> %q", test.old, test.new)
 		}
 	}
+	// Within the targets: no note. Above a target but at most twice it:
+	// passes with a note naming the time (the targets are not blockers).
 	f := newFixture(t)
-	f.replace("fresh/report.md", "4m59s", "5m0s")
-	f.replace("fresh/report.md", "1m59s", "2m0s")
-	if err := checkFreshVM(f.c.root, rootPath(f.c.root, f.c.freshVM), candidate); err != nil {
-		t.Fatal(err)
+	if notes, err := checkFreshVM(f.c.root, rootPath(f.c.root, f.c.freshVM), candidate); err != nil || len(notes) != 0 {
+		t.Fatalf("within targets: %v %v", notes, err)
+	}
+	f.replace("fresh/report.md", "4m59s", "10m0s")
+	f.replace("fresh/report.md", "1m59s", "4m0s")
+	notes, err := checkFreshVM(f.c.root, f.c.freshVM, candidate)
+	if err != nil || len(notes) != 2 || !strings.Contains(notes[0], "panel usable took 4m0s") || !strings.Contains(notes[1], "Paper reachable took 10m0s") {
+		t.Fatalf("at twice the targets: %v %v", notes, err)
+	}
+	rows := evaluate(f.c, f.run)
+	if len(rows[5].problems) != 0 || len(rows[5].notes) != 2 {
+		t.Fatalf("criterion 6: %+v", rows[5])
 	}
 }
 
-func TestChecklistValidationAndStableSoak(t *testing.T) {
+// Task: TASK-0518 AC-02
+func TestPerfAbsoluteBar(t *testing.T) {
+	run := (&fixture{}).run
+	if err := checkPerf(passingPerf, candidate, run); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkPerf(strings.Replace(passingPerf, "31.4 ms", "50 ms", 1), candidate, run); err != nil {
+		t.Fatalf("p99 of exactly one tick rejected: %v", err)
+	}
+	for _, test := range []struct{ old, new string }{
+		{"PASS (absolute smoke)", "NOT RUN (absolute smoke)"},
+		{"PASS (absolute smoke)", "PASS (dedicated-machine run)"},
+		{"<!-- gate-results -->", ""},
+		{candidate, strings.Repeat("b", 40)},
+		{"halvod-default", "wings-default"},
+		{"Bots: 40", "Bots: 2"},
+		{"D70 load valid: true", "D70 load valid: false"},
+		{"Memory limit matches L: true", "Memory limit matches L: false"},
+		{"OOM kills: 0", "OOM kills: 1"},
+		{"31.4 ms", "50.1 ms"},
+		{"31.4 ms", "31.4"},
+		{"31.4 ms", "0 ms"},
+		{"- MSPT p99: 31.4 ms\n", ""},
+	} {
+		if err := checkPerf(strings.Replace(passingPerf, test.old, test.new, 1), candidate, run); err == nil {
+			t.Errorf("accepted %q -> %q", test.old, test.new)
+		}
+	}
+}
+
+// Task: TASK-0518 AC-01, AC-02
+func TestUpgradeStartPointsArePublishedVersions(t *testing.T) {
+	for _, bad := range []string{
+		"M1/TASK-0011 96256de2835b593e4b3474a4e46f70183c886ced\n", // a dev-build integration merge
+		"1.0.0-beta.1 " + publishedCommit + "\n",
+		"v1.0 " + publishedCommit + "\n",
+		"v1.0.0-beta.1 abc1234\n",
+		"v1.0.0-beta.1 " + publishedCommit + "\nv1.0.0-beta.1 " + strings.Repeat("d", 40) + "\n",
+		"v1.0.0-beta.1 " + publishedCommit + "\nv1.0.0-beta.2 " + publishedCommit + "\n",
+	} {
+		f := newFixture(t)
+		f.write("test/upgrade/start-points.txt", bad)
+		if _, err := checkUpgrade(f.c.root, candidate, false, f.run); err == nil {
+			t.Errorf("accepted start points %q", bad)
+		}
+	}
+	// A published start point needs both its expand-only and its upgrade result.
+	for _, name := range []string{"ExpandOnly/", "Published/"} {
+		f := newFixture(t)
+		f.replace("docs/release/evidence/upgrade/2026-11-28-aaaaaaaaaaaa.results.tsv", name+published+"\tpass", name+published+"\tfail")
+		if _, err := checkUpgrade(f.c.root, candidate, false, f.run); err == nil {
+			t.Errorf("accepted missing %s%s", name, published)
+		}
+	}
+	// Before the first published version: a pre-release passes on the
+	// local candidate → candidate+1 run, with a note; a stable release
+	// cannot, and the evidence must record that no start point exists.
+	f := newFixture(t)
+	f.write("test/upgrade/start-points.txt", "# No published version yet.\n")
+	if _, err := checkUpgrade(f.c.root, candidate, false, f.run); err == nil {
+		t.Fatal("accepted evidence that does not record the missing published start point")
+	}
+	f.write("docs/release/evidence/upgrade/2026-11-28-aaaaaaaaaaaa.results.tsv", "github.com/halvo/halvo/test/upgrade\tNoPublishedStartPoint\tpass\ngithub.com/halvo/halvo/test/upgrade\tTestOldDaemonRefusedUntilUpgraded\tpass\ngithub.com/halvo/halvo/test/upgrade\tCandidateSelfUpdateAndRollback\tpass\n")
+	notes, err := checkUpgrade(f.c.root, candidate, false, f.run)
+	if err != nil || len(notes) != 1 || !strings.Contains(notes[0], "no published start point exists yet") {
+		t.Fatalf("pre-release without published start point: %v %v", notes, err)
+	}
+	if _, err := checkUpgrade(f.c.root, candidate, true, f.run); err == nil {
+		t.Fatal("stable release accepted without a published start point")
+	}
+	for _, name := range []string{"TestOldDaemonRefusedUntilUpgraded", "CandidateSelfUpdateAndRollback"} {
+		f.replace("docs/release/evidence/upgrade/2026-11-28-aaaaaaaaaaaa.results.tsv", name+"\tpass", name+"\tskip")
+		if _, err := checkUpgrade(f.c.root, candidate, false, f.run); err == nil {
+			t.Errorf("accepted upgrade evidence without %s", name)
+		}
+		f.replace("docs/release/evidence/upgrade/2026-11-28-aaaaaaaaaaaa.results.tsv", name+"\tskip", name+"\tpass")
+	}
+}
+
+// Task: TASK-0518 AC-02
+func TestChecklistValidationAndStableRCResult(t *testing.T) {
 	fm := newFixture(t)
-	fm.replace("docs/release/jonas-release-checklist.md", "| MANUAL SPEC-0015 AC-09 | confirm | evidence | yes |", "| MANUAL SPEC-0015 AC-09 | confirm | evidence | no |")
+	fm.replace("docs/release/jonas-release-checklist.md", "| SPEC-0015 AC-06 | reason | steps | evidence | Jonas | 2026-11-28 |", "| SPEC-0015 AC-06 | reason | steps | evidence |  |  |")
 	if len(evaluate(fm.c, fm.run)[4].problems) == 0 {
-		t.Fatal("manual no decision accepted")
+		t.Fatal("unsigned manual AC accepted")
 	}
 	for _, bad := range []string{"| no | Jonas | 2026-11-28 |", "| yes | Agent | 2026-11-28 |", "| yes | Jonas | 2026-02-30 |", "|  |  |  |"} {
 		f := newFixture(t)
@@ -305,13 +416,23 @@ func TestChecklistValidationAndStableSoak(t *testing.T) {
 			t.Fatalf("accepted %s", bad)
 		}
 	}
-	f := newFixture(t)
-	f.c.version = "1.0.0"
-	f.replace("docs/release/jonas-release-checklist.md", "| RC-INSTALL | confirm fixture | fixture evidence | yes", "| RC-INSTALL | confirm fixture | fixture evidence | no")
-	if len(evaluate(f.c, f.run)[8].problems) == 0 {
-		t.Fatal("stable accepted incomplete RC plan")
+	// The RC result and its checks bind a stable release only.
+	for _, mutate := range []struct{ old, new string }{
+		{"| RC-RESULT | confirm fixture | fixture evidence | yes", "| RC-RESULT | confirm fixture | fixture evidence | no"},
+		{"| RC-SOAK | item fixture | fixture evidence |", "| RC-SOAK | item fixture |  |"},
+		{"| RC-UPDATE | item fixture | fixture evidence |\n", ""},
+	} {
+		f := newFixture(t)
+		f.replace("docs/release/jonas-release-checklist.md", mutate.old, mutate.new)
+		if rows := evaluate(f.c, f.run); len(rows[8].problems) != 0 {
+			t.Fatalf("pre-release required the RC result (%q): %+v", mutate.new, rows[8])
+		}
+		f.c.version = "1.0.0"
+		if len(evaluate(f.c, f.run)[8].problems) == 0 {
+			t.Fatalf("stable accepted incomplete RC result: %q", mutate.new)
+		}
 	}
-	if err := approval("| M3-GATE | x | evidence | yes | Jonas | 2026-11-28 |\n| M3-GATE | x | evidence | yes | Jonas | 2026-11-28 |", "M3-GATE"); err == nil {
+	if err := approval("| BLOCKERS | x | evidence | yes | Jonas | 2026-11-28 |\n| BLOCKERS | x | evidence | yes | Jonas | 2026-11-28 |", "BLOCKERS"); err == nil {
 		t.Fatal("duplicate approvals accepted")
 	}
 }
@@ -493,22 +614,38 @@ func TestACSummaryAndUsage(t *testing.T) {
 	}
 }
 
-var decisionRows = []string{"T-D10", "S16-UPD-WATCH", "S16-PRESTAGE-NODES", "S16-UPD-STABLE", "S16-PURGE", "S16-RUNNER-ROOT", "S16-QUOTA-PROBE"}
-
-// Task: TASK-0318 AC-01
-func TestMissingResidualOrDecisionApprovalFails(t *testing.T) {
-	for _, id := range decisionRows {
-		for _, mutation := range []string{"open", "no", "removed"} {
+// Task: TASK-0518 AC-02
+func TestBatchedResidualAcceptance(t *testing.T) {
+	const checklist = "docs/release/jonas-release-checklist.md"
+	signed := "| V1-RESIDUALS | confirm fixture | fixture evidence | yes | Jonas | 2026-11-28 |\n"
+	for _, mutation := range []string{"open", "no", "removed"} {
+		f := newFixture(t)
+		switch mutation {
+		case "open":
+			f.replace(checklist, signed, "| V1-RESIDUALS | confirm fixture | fixture evidence |  |  |  |\n")
+		case "no":
+			f.replace(checklist, signed, "| V1-RESIDUALS | confirm fixture | fixture evidence | no | Jonas | 2026-11-28 |\n")
+		case "removed":
+			f.replace(checklist, signed, "")
+		}
+		if !strings.Contains(strings.Join(evaluate(f.c, f.run)[1].problems, "\n"), "V1-RESIDUALS:") {
+			t.Fatalf("V1-RESIDUALS %s accepted", mutation)
+		}
+	}
+	for _, id := range minimumItems["V1-RESIDUALS"] {
+		item := "| " + id + " | item fixture | fixture evidence |\n"
+		for _, mutation := range []string{"removed", "no evidence", "duplicate", "signed one by one"} {
 			t.Run(id+"/"+mutation, func(t *testing.T) {
 				f := newFixture(t)
-				row := "| " + id + " | confirm fixture | fixture evidence | yes | Jonas | 2026-11-28 |\n"
 				switch mutation {
-				case "open":
-					f.replace("docs/release/jonas-release-checklist.md", row, "| "+id+" | confirm fixture | fixture evidence |  |  |  |\n")
-				case "no":
-					f.replace("docs/release/jonas-release-checklist.md", row, "| "+id+" | confirm fixture | fixture evidence | no | Jonas | 2026-11-28 |\n")
 				case "removed":
-					f.replace("docs/release/jonas-release-checklist.md", row, "")
+					f.replace(checklist, item, "")
+				case "no evidence":
+					f.replace(checklist, item, "| "+id+" | item fixture |  |\n")
+				case "duplicate":
+					f.replace(checklist, item, item+item)
+				case "signed one by one":
+					f.replace(checklist, item, "| "+id+" | item fixture | fixture evidence | yes | Jonas | 2026-11-28 |\n")
 				}
 				rows := evaluate(f.c, f.run)
 				if !strings.Contains(strings.Join(rows[1].problems, "\n"), id+":") {
@@ -521,6 +658,16 @@ func TestMissingResidualOrDecisionApprovalFails(t *testing.T) {
 			})
 		}
 	}
+	// A residual a walk-through newly marks "needs Jonas" must be listed.
+	f := newFixture(t)
+	f.replace("docs/security/walkthrough/g1.md", "| T-B01 | mitigated |", "| T-B01 | accepted residual | needs Jonas sign-off |")
+	if !strings.Contains(strings.Join(evaluate(f.c, f.run)[1].problems, "\n"), "T-B01: not listed") {
+		t.Fatal("new residual accepted without a listed item")
+	}
+	f.replace(checklist, "| T-A05 | item fixture |", "| T-B01 | new residual | g1.md |\n| T-A05 | item fixture |")
+	if rows := evaluate(f.c, f.run); len(rows[1].problems) != 0 {
+		t.Fatalf("listed new residual rejected: %+v", rows[1])
+	}
 }
 
 // Task: TASK-0318 AC-01
@@ -530,8 +677,8 @@ func TestSignoffRowsDerivedFromChecklistSections(t *testing.T) {
 		name, section, id string
 		criterion         int
 	}{
-		{"new residual row", "## Residual acceptance (SPEC-0015 D13)\n", "T-X99", 2},
-		{"new S-16 section row", "## S-16 packet refresh: open decisions\n\n| ID | What Jonas confirms | Evidence | Yes/no | Name | Date |\n|---|---|---|---|---|---|\n", "S16-NEW-ROW", 2},
+		{"new decision in the residual section", "## v1 residual acceptance (batched, SPEC-0015 D13)\n", "T-X99", 2},
+		{"retired per-row section fails closed", "## S-16 packet refresh: open decisions\n\n| ID | What Jonas confirms | Evidence | Yes/no | Name | Date |\n|---|---|---|---|---|---|\n", "S16-NEW-ROW", 9},
 		{"vulnerability exception", "## Vulnerability-policy exceptions (D14 criterion 13)\n\n| ID | What Jonas confirms | Evidence | Yes/no | Name | Date |\n|---|---|---|---|---|---|\n", "GHSA-xxxx-yyyy-zzzz", 13},
 		{"unknown section fails closed", "## A future decision section\n\n| ID | What Jonas confirms | Evidence | Yes/no | Name | Date |\n|---|---|---|---|---|---|\n", "FUTURE-ROW", 9},
 	} {
@@ -542,7 +689,7 @@ func TestSignoffRowsDerivedFromChecklistSections(t *testing.T) {
 				t.Fatal(err)
 			}
 			if strings.Contains(text, test.section) {
-				text = strings.Replace(text, "| T-A05 |", "| "+test.id+open+"| T-A05 |", 1)
+				text = strings.Replace(text, "| V1-RESIDUALS |", "| "+test.id+open+"| V1-RESIDUALS |", 1)
 			} else {
 				text = strings.Replace(text, "\n## Final release go", "\n"+test.section+"| "+test.id+open+"\n## Final release go", 1)
 			}
@@ -553,15 +700,15 @@ func TestSignoffRowsDerivedFromChecklistSections(t *testing.T) {
 			}
 		})
 	}
-	// RC rows, including RC-INSTALL-BUDGET, bind a stable release only.
+	// The RC result binds a stable release only.
 	f := newFixture(t)
-	f.replace("docs/release/jonas-release-checklist.md", "| RC-INSTALL-BUDGET | confirm fixture | fixture evidence | yes", "| RC-INSTALL-BUDGET | confirm fixture | fixture evidence | ")
+	f.replace("docs/release/jonas-release-checklist.md", "| RC-RESULT | confirm fixture | fixture evidence | yes", "| RC-RESULT | confirm fixture | fixture evidence | ")
 	if rows := evaluate(f.c, f.run); len(rows[8].problems) != 0 {
 		t.Fatalf("pre-release required RC row: %+v", rows[8])
 	}
 	f.c.version = "1.0.0"
-	if rows := evaluate(f.c, f.run); !strings.Contains(strings.Join(rows[8].problems, "\n"), "RC-INSTALL-BUDGET:") {
-		t.Fatalf("stable accepted open RC-INSTALL-BUDGET: %+v", rows[8])
+	if rows := evaluate(f.c, f.run); !strings.Contains(strings.Join(rows[8].problems, "\n"), "RC-RESULT:") {
+		t.Fatalf("stable accepted open RC-RESULT: %+v", rows[8])
 	}
 }
 
@@ -590,6 +737,26 @@ func TestCurrentChecklistFailsNamingOpenRows(t *testing.T) {
 	}
 	if _, ok := derived["FINAL-GO"]; ok {
 		t.Error("FINAL-GO must never be required by releasecheck")
+	}
+	// Every floor item of a batch is listed once, with evidence, and no
+	// item is a sign-off row of its own (ADR-0049).
+	// The RC checks get their evidence only during the RC phase.
+	if problems := batchProblems(real, nil, false); len(problems) != 0 {
+		t.Errorf("checklist residual items: %v", problems)
+	}
+	listed := map[string]int{}
+	for _, item := range checklistItems(real) {
+		if _, ok := derived[item.id]; ok {
+			t.Errorf("%s: batch item is also a separate sign-off row", item.id)
+		}
+		if len(item.row) == 3 {
+			listed[item.batch+"/"+item.id]++
+		}
+	}
+	for _, id := range minimumItems["RC-RESULT"] {
+		if listed["RC-RESULT/"+id] != 1 {
+			t.Errorf("%s: want one three-column RC check row, got %d", id, listed["RC-RESULT/"+id])
+		}
 	}
 	for _, candidateLine := range []bool{false, true} {
 		f := newFixture(t)

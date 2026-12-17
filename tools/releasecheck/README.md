@@ -29,19 +29,39 @@ must be reported, not refused. An expired index fails the criterion
 signature error fails it. Tests inject the fetcher and a fixed clock.
 
 See [the criteria](../../docs/release/v1-criteria.md) for evidence formats,
-candidate binding, prerequisites and all seventeen pass conditions. The
+candidate binding, prerequisites and all seventeen pass conditions, as
+simplified by ADR-0049 (report D, Jonas 2026-12-16). The
 checker reads the current tools' output; static accheck success with allowed
-gaps or `awaiting Jonas` is never sufficient for release. Manual ACs retain
-accheck's generated Name/Date table and have companion yes/no decisions in
-the same checklist. Conditional residuals require an explicit disposition.
+gaps or `awaiting Jonas` is never sufficient for release. Manual ACs keep
+accheck's generated Name/Date table, signed once per AC; the separate yes/no
+companion table is gone. Conditional residuals require an explicit disposition.
+
+The criteria that ADR-0049 changed, and how the checker decides them:
+
+- (4) reads the generated record of `docs/release/perf.md` and re-derives
+  the absolute smoke verdict: `halvod-default`, 40 bots, D70 valid, memory
+  limits equal to L, zero OOM kills, MSPT p99 ≤ 50 ms, for the candidate.
+  A head-to-head `(dedicated-machine run)` report no longer passes.
+- (6) needs a passed fresh install with the panel usable / Paper reachable
+  milestones and a measurement-conditions row. The 120 s / 300 s targets
+  print a `note:` when exceeded; only more than twice a target fails.
+- (7) reads `test/upgrade/start-points.txt` as published versions
+  (`vX.Y.Z[-pre] SHA`); a dev-build `M1/TASK-0011`-style line is invalid.
+  With no published version, a pre-release passes on evidence that records
+  `NoPublishedStartPoint` (printed as a `note:`); a stable release fails.
 
 Jonas sign-off rows are derived from the checklist itself: every data row
-of a sign-off section (residuals, S-16 decisions, performance, external
-review, vulnerability exceptions, prerequisites, and for a stable release
-the RC plan) gates its criterion, and a row in an unknown section gates
+of a sign-off section (the batched v1 residual acceptance, external review,
+vulnerability exceptions, prerequisites, and for a stable release the RC
+result) gates its criterion, and a row in an unknown section gates
 criterion 9, so a new row cannot be forgotten. A fixed minimum list in
 `signoff.go` additionally fails the gate when a known row is deleted.
-The manual-AC tables are checked separately; FINAL-GO is never required.
+Two sign-offs are batched: `V1-RESIDUALS` (criterion 2) and `RC-RESULT`
+(criterion 9, stable only). Their items are listed in the "Residual items"
+and "RC checks" sections as three-column rows (ID, what, evidence); each
+item of the fixed floor must be listed exactly once with evidence, and a
+walk-through residual newly marked "needs Jonas" must be listed too.
+The manual-AC table is checked separately; FINAL-GO is never required.
 
 All child commands are sequential. Each has a 30-minute default timeout;
 `CHECK_TIMEOUT=2m` is useful for a bounded diagnostic run and turns any
@@ -54,8 +74,10 @@ is a failure, not an automatically committed change.
 
 Tests inject command results and create temporary candidate repository layouts:
 one failing fixture for each criterion, ready/awaiting-Jonas verdicts,
-candidate mismatch/dirty/missing evidence, D26 status enforcement, VM
-budgets, duplicate/invalid approvals, stable RC completion, proof identity
+candidate mismatch/dirty/missing evidence, D26 status enforcement, the
+absolute perf bar per recorded value, install targets and the gross-regression
+line, published start points and the no-published-version case, batched
+residual items, duplicate/invalid approvals, stable RC result, proof identity
 and failure precedence, evidence-only ancestry, and the no-publish plan.
 The Unix process test uses a synchronized helper process, without sleeps.
 
@@ -63,7 +85,6 @@ The Unix process test uses a synchronized helper process, without sleeps.
 go test -race -p 4 ./tools/releasecheck/...
 ```
 
-Use the required heavy-test wrapper for this command on the shared Mac.
 
 ## Internal notes
 

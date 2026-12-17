@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -20,24 +21,49 @@ class StartPointTests(unittest.TestCase):
             path.write_text(text)
             return gate.start_points(path)
 
-    def test_confirmed_list_has_every_gate(self):
-        points = gate.start_points(Path(__file__).with_name("start-points.txt"))
-        self.assertEqual(len(points), 14)
-        self.assertEqual([p[0].split("/")[1] for p in points], [
-            "TASK-0011", "TASK-0013", "TASK-0027", "TASK-0036", "TASK-0046", "TASK-0059", "TASK-0066",
-            "TASK-0075", "TASK-0089", "TASK-0096", "TASK-0110", "TASK-0119", "TASK-0126", "TASK-0138",
-        ])
+    def test_no_published_version_yet(self):
+        """Task: TASK-0518 AC-01: the committed list holds no dev-build start point."""
+        self.assertEqual(gate.start_points(Path(__file__).with_name("start-points.txt")), [])
+        self.assertEqual(gate.REINSTALL_REQUIRED, {})
 
-    def test_tags_short_shas_duplicates_and_empty_list_are_refused(self):
-        valid = "M1/TASK-0011 " + "a" * 40 + "\n"
-        for bad in ("", "# nothing\n", "M1/TASK-0011 dev-m1\n", "M1/TASK-0011 abc1234\n", valid * 2,
-                    valid + "M1/TASK-0013 " + "a" * 40 + "\n"):
+    def test_dev_builds_short_shas_and_duplicates_are_refused(self):
+        """Task: TASK-0518 AC-01: only published versions are start points."""
+        valid = "v1.0.0-beta.1 " + "a" * 40 + "\n"
+        for bad in ("M1/TASK-0011 96256de2835b593e4b3474a4e46f70183c886ced\n", "1.0.0-beta.1 " + "a" * 40 + "\n",
+                    "v1.0 " + "a" * 40 + "\n", "v1.0.0-beta.01 " + "a" * 40 + "\n", "v1.0.0+build " + "a" * 40 + "\n",
+                    "v1.0.0-beta.1 abc1234\n", "v1.0.0-beta.1\n", valid * 2, valid + "v1.0.0-beta.2 " + "a" * 40 + "\n"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.parse(bad)
 
-    def test_comments_are_allowed(self):
-        self.assertEqual(self.parse("# coordinator confirmed\n\nM1/TASK-0011 " + "a" * 40 + "\n"),
-                         [("M1/TASK-0011", "a" * 40)])
+    def test_published_versions_and_comments(self):
+        self.assertEqual(self.parse("# published\n\nv1.0.0-beta.1 " + "a" * 40 + "\nv1.0.0-rc.1 " + "b" * 40 + "\nv1.0.0 " + "c" * 40 + "\n"),
+                         [("v1.0.0-beta.1", "a" * 40), ("v1.0.0-rc.1", "b" * 40), ("v1.0.0", "c" * 40)])
+        self.assertEqual(self.parse(""), [])
+
+    def test_published_start_needs_its_release_tag(self):
+        """Task: TASK-0518 AC-01: a listed version without its local tag fails before any build."""
+        runner = gate.Gate.__new__(gate.Gate)
+        runner.commit = "c" * 40
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, stdout="d" * 40 + "\n")
+        runner.run = run
+        with self.assertRaisesRegex(RuntimeError, "release tag missing"):
+            runner.published("v1.0.0-beta.1", "a" * 40, Path("fixture"))
+        self.assertEqual(calls, [["git", "rev-parse", "--verify", "--quiet", "refs/tags/v1.0.0-beta.1^{commit}"]])
+
+    def test_no_published_start_point_is_recorded(self):
+        """Task: TASK-0518 AC-01: before the first published version the gate says so."""
+        with tempfile.TemporaryDirectory() as directory:
+            runner = gate.Gate.__new__(gate.Gate)
+            runner.log = Path(directory) / "run.log"
+            runner.results, runner.rows = [], []
+            runner.no_published_start()
+            self.assertEqual(runner.results, [(gate.PACKAGE, "NoPublishedStartPoint", "pass")])
+            self.assertEqual(runner.rows[0][2], "no published start point")
+            self.assertIn("no published start point exists yet", runner.summary())
 
     def test_daemon_journal_steps_are_compared_by_persisted_value(self):
         self.assertEqual(gate.migration_phases('// Phases of the migration.\nconst (\n Detected = "detected"\n Done = "done"\n)\n'),
@@ -47,19 +73,24 @@ class StartPointTests(unittest.TestCase):
 
     def test_unknown_historical_failures_cannot_be_reinstall_passes(self):
         runner = gate.Gate.__new__(gate.Gate)
-        runner.rows = []
+        runner.rows, runner.results = [], []
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        runner.log = Path(directory.name) / "run.log"
         with self.assertRaises(RuntimeError):
-            runner.unsupported("M2/TASK-0027", "b" * 40, "network unavailable")
-        with self.assertRaises(RuntimeError):
-            runner.unsupported("M1/TASK-0011", next(iter(gate.REINSTALL_REQUIRED)), "disk full")
-        self.assertEqual(runner.rows, [])
+            runner.unsupported("v1.0.0-beta.1", "b" * 40, "network unavailable")
+        with patch.dict(gate.REINSTALL_REQUIRED, {"a" * 40: "reviewed diagnostic"}):
+            with self.assertRaises(RuntimeError):
+                runner.unsupported("v1.0.0-beta.1", "a" * 40, "disk full")
+            runner.unsupported("v1.0.0-beta.1", "a" * 40, "exited 1: reviewed diagnostic")
+        self.assertEqual([row[2] for row in runner.rows], ["reinstall required"])
 
     def test_scenario_results_are_machine_readable_events(self):
         with tempfile.TemporaryDirectory() as directory:
             runner = gate.Gate.__new__(gate.Gate)
             runner.log = Path(directory) / "run.log"
             runner.results = []
-            runner.record("Historical/M1-TASK-0013", "pass")
+            runner.record("Published/v1.0.0-beta.1", "pass")
             event = json.loads(runner.log.read_text())
             self.assertEqual(runner.results, [(event["Package"], event["Test"], event["Action"])])
 

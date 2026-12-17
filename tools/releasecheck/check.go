@@ -44,8 +44,8 @@ func validVersion(version string) bool {
 
 var titles = []string{
 	"Parity and done tasks", "Threat walk-through and residuals", "S-rule completeness",
-	"Dedicated performance gate and M3 note", "Ran-and-passed AC coverage and Jonas approvals",
-	"Fresh-VM installation budgets", "Upgrade and rollback evidence", "Operator guide",
+	"Absolute performance smoke", "Ran-and-passed AC coverage and manual ACs",
+	"Fresh install without repair, times recorded", "Upgrade from published versions and rollback", "Operator guide",
 	"No open release blockers and release prerequisites", "External review or explicit waiver",
 	"Parity sections D and E", "License audit", "Vulnerability policy", "SBOM and reproducibility",
 	"Accessibility", "Internationalization", "Priority-h threats passed in CI",
@@ -104,8 +104,8 @@ func evaluate(c config, run runner) []criterion {
 	}
 	// Every Jonas sign-off row of the checklist gates its criterion: the
 	// rows are derived from the checklist sections, with a fixed floor, so a
-	// new residual or decision row cannot be forgotten (TASK-0318). RC rows
-	// bind only a stable release.
+	// new decision row cannot be forgotten (TASK-0318). The RC result binds
+	// only a stable release.
 	stable := !strings.Contains(c.version, "-")
 	for _, s := range checklistSignoffs(checklist) {
 		if s.stableOnly && !stable {
@@ -113,8 +113,11 @@ func evaluate(c config, run runner) []criterion {
 		}
 		rows[s.criterion-1].require(approve(s.id))
 	}
-	// Include any newly discovered residual marked by a walk-through, even
-	// when it has not yet been copied to the single sign-off document.
+	// The residuals and the RC checks are batched under one signature each
+	// (V1-RESIDUALS, RC-RESULT; ADR-0049). Every residual a walk-through
+	// newly marks "needs Jonas" must be one of the listed residual items,
+	// even when it has not yet been copied to the single sign-off document.
+	var newResiduals []string
 	files, _ := filepath.Glob(filepath.Join(c.root, "docs/security/walkthrough/*.md"))
 	for _, path := range files {
 		text, e := readFile("", path)
@@ -124,15 +127,20 @@ func evaluate(c config, run runner) []criterion {
 		}
 		for _, row := range tableRows(text) {
 			if len(row) > 1 && strings.Contains(strings.ToLower(strings.Join(row[1:], " ")), "needs jonas") && (strings.HasPrefix(row[0], "T-") || strings.HasPrefix(row[0], "PRIV-")) {
-				rows[1].require(approve(row[0]))
+				newResiduals = append(newResiduals, row[0])
 			}
+		}
+	}
+	if checklistErr == nil {
+		for id, problems := range batchProblems(checklist, map[string][]string{"V1-RESIDUALS": newResiduals}, stable) {
+			rows[id-1].require(problemsError(problems))
 		}
 	}
 	rows[2].require(staticAttackErr)
 	perf, err := read("docs/release/perf.md")
 	rows[3].require(err)
-	if !strings.Contains(perf, "**Release gate: PASS (dedicated-machine run).**") || !sameReportTree(metadata(perf, "Measured commit"), head, run) || !strings.Contains(perf, "D32: evaluated=true, passed=true;") {
-		rows[3].require(errors.New("docs/release/perf.md has no passing dedicated-machine D32 gate for HEAD; smoke is insufficient"))
+	if err == nil {
+		rows[3].require(checkPerf(perf, head, run))
 	}
 	ciErr := checkCI(c.root, c.results, head)
 	// Check CI proofs before release:repro writes its new evidence files:
@@ -159,8 +167,12 @@ func evaluate(c config, run runner) []criterion {
 			}
 		}
 	}
-	rows[5].require(checkFreshVM(c.root, c.freshVM, head))
-	rows[6].require(checkUpgrade(c.root, head, run))
+	freshNotes, freshErr := checkFreshVM(c.root, c.freshVM, head)
+	rows[5].require(freshErr)
+	rows[5].notes = append(rows[5].notes, freshNotes...)
+	upgradeNotes, upgradeErr := checkUpgrade(c.root, head, stable, run)
+	rows[6].require(upgradeErr)
+	rows[6].notes = append(rows[6].notes, upgradeNotes...)
 	command(8, "task", "docs:check")
 	// Criterion 9 also covers what publishing needs (TASK-0516): release
 	// notes for this version, and no published channel index that has
@@ -216,6 +228,41 @@ func rootPath(root, path string) string {
 		return path
 	}
 	return filepath.Join(root, path)
+}
+
+// The v1 release bar for performance (report D C4, ADR-0049, amending
+// ADR-0033): one absolute smoke run of halvod-default with 40 bots on the
+// release test host, D70 load validity, memory limits equal to L, zero OOM
+// kills and MSPT p99 within one tick (50 ms). The Wings head-to-head is
+// v1.x work and no longer a release gate. The checker re-derives the
+// verdict from the recorded values instead of trusting the PASS line.
+const perfMaxP99 = 50.0
+
+func checkPerf(perf, head string, run runner) error {
+	var problems []string
+	if !strings.Contains(perf, "**Release gate: PASS (absolute smoke).**") {
+		problems = append(problems, "docs/release/perf.md has no passing absolute smoke for the candidate")
+	}
+	// Values are read from the generated results section only, never from
+	// the prose above it.
+	_, results, ok := strings.Cut(perf, "<!-- gate-results -->")
+	if !ok {
+		return errors.New("docs/release/perf.md has no generated results section")
+	}
+	if !sameReportTree(metadata(results, "Measured commit"), head, run) {
+		problems = append(problems, "perf report does not name the candidate commit")
+	}
+	for key, want := range map[string]string{"Variant": "halvod-default", "Bots": "40", "D70 load valid": "true", "Memory limit matches L": "true", "OOM kills": "0"} {
+		if got := metadata(results, key); got != want {
+			problems = append(problems, fmt.Sprintf("perf %s: got %q, want %q", key, got, want))
+		}
+	}
+	p99, unit, _ := strings.Cut(metadata(results, "MSPT p99"), " ")
+	value, err := strconv.ParseFloat(p99, 64)
+	if err != nil || unit != "ms" || value <= 0 || value > perfMaxP99 {
+		problems = append(problems, fmt.Sprintf("perf MSPT p99 %q: want a measured value of at most %g ms", metadata(results, "MSPT p99"), perfMaxP99))
+	}
+	return problemsError(problems)
 }
 
 func checkACReport(text string) error {
@@ -446,9 +493,10 @@ func checkCI(root, dir, head string) error {
 	return nil
 }
 
-// The generated six-column accheck table retains its stable format. The
-// companion decision table adds the explicitly requested yes/no field;
-// Jonas signs Name/Date only once in the generated row.
+// The generated six-column accheck table retains its stable format: Jonas
+// signs Name/Date once per manual AC there, with its evidence. The separate
+// yes/no companion table was removed with the batched sign-off (report D
+// P8, ADR-0049); accheck itself reports an unsigned row as awaiting Jonas.
 func manualDecisions(text string) error {
 	const begin = "<!-- accheck:manual:begin -->"
 	const end = "<!-- accheck:manual:end -->"
@@ -459,12 +507,6 @@ func manualDecisions(text string) error {
 	section, _, ok = strings.Cut(section, end)
 	if !ok {
 		return errors.New("manual-AC checklist section incomplete")
-	}
-	decisions := map[string][]string{}
-	for _, row := range tableRows(text) {
-		if len(row) == 4 && strings.HasPrefix(row[0], "MANUAL ") {
-			decisions[strings.TrimPrefix(row[0], "MANUAL ")] = append(decisions[strings.TrimPrefix(row[0], "MANUAL ")], row[3])
-		}
 	}
 	var problems []string
 	for _, row := range tableRows(section) {
@@ -479,57 +521,110 @@ func manualDecisions(text string) error {
 		if row[4] != "Jonas" || dateErr != nil || row[3] == "" {
 			problems = append(problems, row[0]+": awaiting Jonas name/date/evidence")
 		}
-		if d := decisions[row[0]]; len(d) != 1 || d[0] != "yes" {
-			problems = append(problems, row[0]+": awaiting Jonas yes/no decision")
-		}
 	}
 	return problemsError(problems)
 }
 
-func checkFreshVM(root, path, head string) error {
+// Install budgets (report D C6, ADR-0049): 120 s to a usable panel and
+// 300 s to a reachable Paper server are published targets. The gate is a
+// clean install from the UI command, with the times and the measurement
+// conditions recorded; only a gross regression, more than twice a target
+// (240 s / 600 s), blocks. A time above its target prints a note.
+var installTargets = []struct {
+	name          string
+	target, block time.Duration
+}{{"panel usable", 2 * time.Minute, 4 * time.Minute}, {"Paper reachable", 5 * time.Minute, 10 * time.Minute}}
+
+func checkFreshVM(root, path, head string) ([]string, error) {
 	if path == "" {
-		return errors.New("TASK-0119 fresh-VM evidence missing: supply FRESH_VM=.../report.md with sibling commit.txt; TASK-0201 must prove 2 min / 5 min")
+		return nil, errors.New("fresh install evidence missing: supply FRESH_VM=.../report.md with sibling commit.txt (TASK-0201 milestones and measurement conditions)")
 	}
 	if err := checkCI(root, filepath.Dir(path), head); err != nil {
-		return err
+		return nil, err
 	}
 	text, err := readFile(root, path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !strings.Contains(text, "**Result: passed**") {
-		return errors.New("fresh-VM run did not pass")
+		return nil, errors.New("fresh install run did not pass")
 	}
-	// TASK-0119's existing report marks panel installed, which does not prove
-	// panel usable. TASK-0201 must supply the stronger milestone.
-	panel := regexp.MustCompile(`(?m)\| ↳ panel usable \| ([^|]+) \|`).FindStringSubmatch(text)
-	paper := regexp.MustCompile(`(?m)\| ↳ Paper reachable \| ([^|]+) \|`).FindStringSubmatch(text)
-	if len(panel) != 2 || len(paper) != 2 {
-		return errors.New("fresh-VM evidence lacks panel usable / Paper reachable timestamps (TASK-0201; old running/10-minute report is insufficient)")
+	conditions := regexp.MustCompile(`(?m)\| ↳ Measurement conditions: ([^|]*[^|\s][^|]*)\|`).FindStringSubmatch(text)
+	if len(conditions) != 2 {
+		return nil, errors.New("fresh install evidence lacks its measurement conditions (hardware, link speed, mirror); times without conditions are not comparable")
 	}
-	for i, item := range [][]string{panel, paper} {
-		d, err := time.ParseDuration(strings.TrimSpace(item[1]))
-		budget := []time.Duration{2 * time.Minute, 5 * time.Minute}[i]
-		if err != nil || d <= 0 || d > budget {
-			return fmt.Errorf("fresh-VM milestone %d exceeds %s or has invalid duration", i+1, budget)
+	var notes, problems []string
+	for _, t := range installTargets {
+		// TASK-0119's report marks panel installed, which does not prove
+		// panel usable. TASK-0201 supplies the stronger milestones.
+		m := regexp.MustCompile(`(?m)\| ↳ ` + regexp.QuoteMeta(t.name) + ` \| ([^|]+) \|`).FindStringSubmatch(text)
+		if len(m) != 2 {
+			problems = append(problems, "fresh install evidence lacks the "+t.name+" milestone (TASK-0201; an installed/running row is insufficient)")
+			continue
+		}
+		d, err := time.ParseDuration(strings.TrimSpace(m[1]))
+		switch {
+		case err != nil || d <= 0:
+			problems = append(problems, t.name+": invalid duration "+strings.TrimSpace(m[1]))
+		case d > t.block:
+			problems = append(problems, fmt.Sprintf("%s took %s: gross regression, more than twice the %s target", t.name, d, t.target))
+		case d > t.target:
+			notes = append(notes, fmt.Sprintf("note: %s took %s, above the %s target (not blocking below %s)", t.name, d, t.target, t.block))
 		}
 	}
-	return nil
+	return notes, problemsError(problems)
 }
 
-func checkUpgrade(root, head string, run runner) error {
+// startPoint is one published release the candidate must upgrade from.
+type startPoint struct{ version, commit string }
+
+// startPointLine is "vVERSION SHA": only published versions are start
+// points (report D C7, ADR-0049); the dev-build integration merges of the
+// private history are not.
+func readStartPoints(text string) ([]startPoint, error) {
+	var points []startPoint
+	seen := map[string]bool{}
+	for _, line := range strings.Split(text, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		if len(fields) != 2 || !strings.HasPrefix(fields[0], "v") || !validVersion(strings.TrimPrefix(fields[0], "v")) || !commitPattern.MatchString(fields[1]) {
+			return nil, fmt.Errorf("invalid upgrade start point %q: want a published version vX.Y.Z[-pre] and its full commit SHA", line)
+		}
+		if seen[fields[0]] || seen[fields[1]] {
+			return nil, fmt.Errorf("duplicate upgrade start point %q", line)
+		}
+		seen[fields[0]], seen[fields[1]] = true, true
+		points = append(points, startPoint{fields[0], fields[1]})
+	}
+	return points, nil
+}
+
+func checkUpgrade(root, head string, stable bool, run runner) ([]string, error) {
 	starts, err := readFile(root, "test/upgrade/start-points.txt")
 	if err != nil {
-		return err
+		return nil, err
+	}
+	points, err := readStartPoints(starts)
+	if err != nil {
+		return nil, err
+	}
+	// A stable release follows the published rc.1 → rc.2 path, so it needs
+	// at least one published start point. Before the first published
+	// version the gate runs between two locally built candidates and its
+	// evidence says that no published start point exists yet.
+	if len(points) == 0 && stable {
+		return nil, errors.New("a stable release needs a published start point (the RC versions) in test/upgrade/start-points.txt")
 	}
 	files, err := filepath.Glob(filepath.Join(root, private(root, "docs/release/evidence/upgrade"), "*.md"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, path := range files {
 		text, err := readFile("", path)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		meta, _, _ := strings.Cut(text, "\n## ")
 		commit := metadata(meta, "Commit")
@@ -542,24 +637,21 @@ func checkUpgrade(root, head string, run runner) error {
 		}
 		results := parseTSV(data)
 		ok := results["TestOldDaemonRefusedUntilUpgraded"] && results["CandidateSelfUpdateAndRollback"]
-		count := 0
-		for _, line := range strings.Split(starts, "\n") {
-			fields := strings.Fields(line)
-			if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
-				continue
-			}
-			if len(fields) != 2 || !commitPattern.MatchString(fields[1]) {
-				return errors.New("invalid upgrade start point")
-			}
-			count++
-			name := strings.ReplaceAll(fields[0], "/", "-")
-			ok = ok && results["ExpandOnly/"+name] && (results["Historical/"+name] || results["ReinstallRequired/"+name])
+		for _, p := range points {
+			ok = ok && results["ExpandOnly/"+p.version] && (results["Published/"+p.version] || results["ReinstallRequired/"+p.version])
 		}
-		if count > 0 && ok {
-			return nil
+		if len(points) == 0 {
+			ok = ok && results["NoPublishedStartPoint"]
 		}
+		if !ok {
+			continue
+		}
+		if len(points) == 0 {
+			return []string{"note: no published start point exists yet; upgrade evidence covers the candidate → candidate+1 self-update and both rollbacks between locally built candidates"}, nil
+		}
+		return nil, nil
 	}
-	return errors.New("no successful upgrade evidence for this candidate with every start point, old-daemon refusal, self-update and rollback")
+	return nil, errors.New("no successful upgrade evidence for this candidate with every published start point, old-daemon refusal, self-update and rollback")
 }
 
 func sameEvidenceTree(commit, head string, run runner) bool {
