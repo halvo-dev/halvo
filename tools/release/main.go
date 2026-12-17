@@ -72,6 +72,8 @@ func main() {
 		err = runAdvisories(args, os.Stdout)
 	case "publish-channel":
 		err = runPublishChannel(ctx, args, os.Stdout)
+	case "notes":
+		err = runNotes(args, os.Stdout)
 	default:
 		usage()
 	}
@@ -84,7 +86,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: release build|assemble|image|index|rebuild|sign|verify|digest|testkeys|check|protection|latest|advisories|publish-channel [flags]")
+	fmt.Fprintln(os.Stderr, "usage: release build|assemble|image|index|rebuild|sign|verify|digest|testkeys|check|protection|latest|advisories|publish-channel|notes [flags]")
 	os.Exit(2)
 }
 

@@ -801,7 +801,45 @@ func checkWorkflow(data []byte) []string {
 		add("no publish job")
 	}
 	checkDownloadHostSteps(wf, add)
+	checkReleaseNotesStep(wf, add)
 	return problems
+}
+
+// The release-notes gate of the build job and the notes argument of
+// publish-channel (TASK-0516 AC-04): the build refuses unwritten notes, and
+// the published body is that file, never the draft text.
+const (
+	releaseNotesStepName = "Require the release notes"
+	releaseNotesStepRun  = `go -C tools/release run . notes -version "$VERSION" -root ../..`
+	releaseNotesPublish  = `-notes "../../docs/release/notes/$VERSION.md"`
+)
+
+// checkReleaseNotesStep requires the build job to run the notes gate before
+// it builds anything, and publish-channel to publish the same file.
+func checkReleaseNotesStep(wf workflowDoc, add func(string, ...any)) {
+	found := false
+	for i, s := range wf.Jobs["build"].Steps {
+		if s.Name == releaseNotesStepName {
+			found = true
+			if strings.TrimSpace(s.Run) != releaseNotesStepRun {
+				add("job build step %d (%s): must run exactly %s", i+1, s.Name, releaseNotesStepRun)
+			}
+			continue
+		}
+		for _, c := range buildCommands {
+			if strings.Contains(s.Run, c) && !found {
+				add("job build step %d (%s) runs %s before the %q step", i+1, s.Name, c, releaseNotesStepName)
+			}
+		}
+	}
+	if !found {
+		add("job build has no %q step: a release needs docs/release/notes/<version>.md", releaseNotesStepName)
+	}
+	for i, s := range wf.Jobs["publish"].Steps {
+		if channelPublisher.MatchString(s.Run) && !strings.Contains(s.Run, releaseNotesPublish) {
+			add("job publish step %d (%s): publish-channel must pass %s so the release body is the version's notes, not the draft text", i+1, s.Name, releaseNotesPublish)
+		}
+	}
 }
 
 // checkDownloadHostSteps keeps the steps behind get.halvo.dev from moving

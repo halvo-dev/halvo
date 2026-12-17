@@ -1,0 +1,8 @@
+written.md	ok
+autolink.md	ok
+empty-security.md	needs a non-empty "## Security" section
+security-heading-only.md	needs a non-empty "## Security" section
+other-version.md	the first line must be "# Halvo 1.0.0-rc.1"
+heading-not-first.md	the first line must be "# Halvo 1.0.0-rc.1"
+marker.md	still the template
+placeholder-left.md	still contains template placeholders: <issue, or "None known.">

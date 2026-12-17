@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -161,6 +162,17 @@ func evaluate(c config, run runner) []criterion {
 	rows[5].require(checkFreshVM(c.root, c.freshVM, head))
 	rows[6].require(checkUpgrade(c.root, head, run))
 	command(8, "task", "docs:check")
+	// Criterion 9 also covers what publishing needs (TASK-0516): release
+	// notes for this version, and no published channel index that has
+	// expired (a warning within ten days of expiry).
+	rows[8].require(checkReleaseNotes(c.root, c.version))
+	if c.fetch == nil || c.now == nil {
+		rows[8].require(errors.New("published channel index: no fetcher or clock configured"))
+	} else {
+		info, err := checkChannelExpiry(context.Background(), c.fetch, c.keys, c.now())
+		rows[8].require(err)
+		rows[8].notes = append(rows[8].notes, info...)
+	}
 	// Attempt unsigned artifacts even when other criteria fail. No release
 	// sign/verify/publish/upload command is reachable from this program.
 	command(9, "task", "release:build", "VERSION="+c.version)

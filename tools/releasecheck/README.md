@@ -12,6 +12,22 @@ is attempted after a failed criterion. The process prints exactly one final
 verdict and exits 1 for any failing criterion, 2 for invalid CLI usage.
 There is no approval/publish mode. Only Jonas can supply approvals.
 
+Criterion 9 also requires `docs/release/notes/<version>.md`, written from
+`docs/release/notes/TEMPLATE.md`. No template comment or `<…>` placeholder
+of the template may be left, the file must not equal the template, and it
+may be at most 100 KiB (GitHub's release body limit). `tools/release notes`
+applies the same validator and limit in `release.yml`, and
+`publish-channel -notes` publishes the file as the release body. It also reads the published
+channel indexes `https://get.halvo.dev/channels/{stable,beta}.json` with
+their `.sigs` (TASK-0516). This is the checker's only network access. The
+fetch goes through `internal/shared/safehttp`, and the signature is checked
+with the built-in release keys; freshness is not, because an expired index
+must be reported, not refused. An expired index fails the criterion
+(`install.sh` refuses it, so new installs fail). One that expires within
+10 days prints a `warning:` line, and nothing published yet prints a
+`note:` line. Neither of those two fails the criterion. A network or
+signature error fails it. Tests inject the fetcher and a fixed clock.
+
 See [the criteria](../../docs/release/v1-criteria.md) for evidence formats,
 candidate binding, prerequisites and all seventeen pass conditions. The
 checker reads the current tools' output; static accheck success with allowed

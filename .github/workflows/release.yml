@@ -72,6 +72,13 @@ jobs:
             exit 1
           fi
           go mod verify
+      # TASK-0516: every release publishes its notes (external-review status
+      # or waiver, vulnerability exceptions). The notes must be written from
+      # docs/release/notes/TEMPLATE.md (no template comment or placeholder
+      # left); publish-channel later publishes the same file as the release
+      # body, and task release:check applies the same rule.
+      - name: Require the release notes
+        run: go -C tools/release run . notes -version "$VERSION" -root ../..
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           version: ${{ env.TASK_VERSION }}
@@ -296,7 +303,7 @@ jobs:
           case "$v" in *-*) flags="--prerelease --latest=false" ;; esac
           # shellcheck disable=SC2086 # flags is a fixed word list
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag $flags \
-            --title "Halvo $v" --notes "Draft: Jonas signs manifest, index, advisory list and install scripts offline before publishing (docs/release.md)."
+            --title "Halvo $v" --notes "Draft: Jonas signs manifest, index, advisory list and install scripts offline before publishing (docs/release.md). Publishing replaces this text with docs/release/notes/$v.md."
           find release -maxdepth 1 -type f -print0 | xargs -0 gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
 
   publish:
@@ -411,8 +418,11 @@ jobs:
           (cd recheck && find . -maxdepth 1 -type f | sort | xargs sha256sum) > draft.txt
           diff verified.txt draft.txt
           # The global job lock covers preflight, Latest, both uploads and readback.
+          # The body of the published release is the versioned notes file,
+          # never the draft's signing instructions (TASK-0516).
           go -C tools/release run . publish-channel -version "$VERSION" \
-            -repo "$GITHUB_REPOSITORY" -dir ../../dist -target "$GITHUB_SHA"
+            -repo "$GITHUB_REPOSITORY" -dir ../../dist -target "$GITHUB_SHA" \
+            -notes "../../docs/release/notes/$VERSION.md"
       - name: Retain signed pairs for publication repair
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
