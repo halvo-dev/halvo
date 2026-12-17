@@ -6,15 +6,18 @@
 // through the panel's safehttp public client (T-B12) when its cached index is
 // older than an hour: the index (at most 1 MiB) and its detached signature
 // document "<url>.sigs" (the D1 format). The index is parsed only after the
-// signature check: an index that verifies with the built-in release keys
-// (release.Verifier.VerifySigned) is signed, any other is unsigned (shown,
+// signature check: an index that verifies with the built-in catalog keys
+// (CatalogChecker, TASK-0619) is signed, any other is unsigned (shown,
 // never trusted silently); a source whose last accepted index was signed
 // never falls back to an unsigned one. The parsed index must be schema 1 with
 // at most 1 000 entries, an issued_at not before the last accepted one and at
-// most 24 h in the future, an expires_at in the future (as D2, D48), and
-// every egg_url an absolute https URL. A failing fetch keeps the last
+// most 24 h in the future, an expires_at in the future and at most 30 days
+// after issued_at (as D2, D48), and every egg_url an absolute https URL.
+// Every source with the default URL (IsDefaultURL) needs a catalog
+// signature, whatever its ID. A failing fetch keeps the last
 // accepted index and reports the failure in the source's state; entries of an
-// index past its expires_at are neither listed nor imported.
+// index past its expires_at are neither listed nor imported, nor are those of
+// an unsigned index cached for the default source.
 //
 // Installing an entry is the SPEC-0002 import preview with the fetched bytes
 // (SHA-256 checked against the entry); nothing installs before the preview is
@@ -98,24 +101,16 @@ const (
 	StateUnreachable  = "unreachable"
 )
 
-// Checker verifies the detached signature document sigs over data with the
-// built-in release keys; nil means signed. Production uses VerifySigned of
-// release.NewBuiltinVerifier (slot 1 holds a production key since
-// TASK-0334); without built-in keys every index is unsigned.
+// Checker verifies the detached signature document sigs over data; nil
+// means signed. Production uses CatalogChecker: the egg catalog key slots
+// (release.CatalogKeys), never the release keys (SPEC-0012 D24 as amended
+// on 2026-12-16, TASK-0619).
 type Checker func(data, sigs []byte) error
 
-// BuiltinChecker returns the production checker, or nil while the built-in
-// key slots are empty (release_keys_missing: every source is unsigned).
-func BuiltinChecker() Checker {
-	v, err := release.NewBuiltinVerifier()
-	if err != nil {
-		return nil
-	}
-	return func(data, sigs []byte) error {
-		_, err := v.VerifySigned(data, sigs, MaxIndexBytes)
-		return err
-	}
-}
+// BuiltinChecker returns the production checker, CatalogChecker. It is never
+// nil: while the catalog key slots are empty every signature fails, so the
+// default source stays refused and every other source is unsigned.
+func BuiltinChecker() Checker { return CatalogChecker() }
 
 // Fetcher sends the index and egg requests (a safehttp public client).
 type Fetcher interface {
@@ -169,8 +164,8 @@ type Source struct {
 	entries   []Entry
 }
 
-// Default reports whether s is Halvo's index.
-func (s Source) Default() bool { return s.URL == DefaultURL }
+// Default reports whether s is Halvo's index (IsDefaultURL).
+func (s Source) Default() bool { return IsDefaultURL(s.URL) }
 
 // Entry is one egg of an index.
 type Entry struct {
@@ -261,14 +256,17 @@ func (s *Service) List(ctx context.Context, subj authz.Subject) ([]Source, error
 	return s.sources(ctx, s.Pool)
 }
 
-// ValidSourceURL checks a source URL: absolute https, a host, no user info,
-// at most 2048 bytes, printable.
+// ValidSourceURL checks a source URL as it is added: absolute https, a
+// host, no user info, at most 2048 bytes, printable, and a canonical host
+// and port (canonicalAuthority: lowercase IDNA ASCII host without a
+// trailing dot, a port without leading zeros). A stored source is fetched
+// through CanonicalSourceURL.
 func ValidSourceURL(raw string) bool {
 	if len(raw) > MaxURLBytes || !utf8.ValidString(raw) || strings.ContainsFunc(raw, func(r rune) bool { return r < 0x21 || r == 0x7f }) {
 		return false
 	}
 	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && u.Fragment == "" && u.Opaque == ""
+	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && u.Fragment == "" && u.Opaque == "" && canonicalAuthority(u)
 }
 
 // ValidSourceName checks a source name: 1–64 characters without control
@@ -341,9 +339,25 @@ func (s *Service) record(ctx context.Context, tx pgx.Tx, subj authz.Subject, nam
 		genactivity.Subject{Type: "egg_index_source", ID: sourceID}))
 }
 
-// fresh reports whether the cached index of src may be listed and imported.
+// fresh reports whether the cached index of src may be listed and imported:
+// it has not expired and it meets the current trust rule. The cache of the
+// default source (by ID or default URL) is served only when it was signed,
+// that is verified with the catalog keys; an unsigned cache an earlier
+// version accepted for it is never served, also not while a refresh fails
+// (fail-closed, TASK-0619 review). A signed cache stays the fallback while
+// a refresh fails.
 func (s *Service) fresh(src Source) bool {
-	return src.entries != nil && src.ExpiresAt != nil && s.Clock.Now().Before(*src.ExpiresAt)
+	if src.entries == nil || src.ExpiresAt == nil || !s.Clock.Now().Before(*src.ExpiresAt) {
+		return false
+	}
+	return src.Signed || !src.needsCatalogSignature()
+}
+
+// needsCatalogSignature reports whether src is Halvo's index: the seeded
+// default source, or any source whose URL is the default URL in canonical
+// form.
+func (src Source) needsCatalogSignature() bool {
+	return src.ID == DefaultSourceID || src.Default()
 }
 
 // Cursor is the opaque position after one entry.
@@ -527,24 +541,28 @@ func (s *Service) refresh(ctx context.Context, id string, timeout time.Duration)
 }
 
 func (s *Service) fetchIndex(ctx context.Context, src Source) (*Index, bool, error) {
-	if !ValidSourceURL(src.URL) {
+	// A source stored before ValidSourceURL required a canonical authority
+	// is fetched and classified in its canonical form (CanonicalSourceURL).
+	fetchURL, ok := CanonicalSourceURL(src.URL)
+	if !ok {
 		return nil, false, failed(StateInvalid, "url_invalid")
 	}
-	data, err := s.get(ctx, src.URL, MaxIndexBytes)
+	data, err := s.get(ctx, fetchURL, MaxIndexBytes)
 	if err != nil {
 		return nil, false, err
 	}
 	signed := false
 	if s.Checker != nil {
-		if sigs, err := s.get(ctx, sigsURL(src.URL), MaxSigsBytes); err == nil && s.Checker(data, sigs) == nil {
+		if sigs, err := s.get(ctx, sigsURL(fetchURL), MaxSigsBytes); err == nil && s.Checker(data, sigs) == nil {
 			signed = true
 		}
 	}
 	// A source whose accepted index was signed never falls back to an
 	// unsigned one (stripped signatures, D24).
-	// The default source is Halvo's signed index (D24): once the binary
-	// has release keys, it is never accepted unsigned (F7).
-	if !signed && src.ID == DefaultSourceID && s.Checker != nil {
+	// The default source is Halvo's signed index (D24): the seeded source
+	// and every source with the default URL, whatever its ID, is never
+	// accepted unsigned (F7, TASK-0619 review B2).
+	if !signed && (src.ID == DefaultSourceID || IsDefaultURL(fetchURL)) {
 		return nil, false, failed(StateInvalid, "signature_invalid")
 	}
 	if src.Signed && !signed {
@@ -554,12 +572,8 @@ func (s *Service) fetchIndex(ctx context.Context, src Source) (*Index, bool, err
 	if err != nil {
 		return nil, false, err
 	}
-	now := s.Clock.Now()
-	if !now.Before(idx.ExpiresAt) {
-		return nil, false, failed(StateExpired, "index_expired")
-	}
-	if idx.IssuedAt.After(now.Add(MaxFutureSkew)) {
-		return nil, false, failed(StateInvalid, "index_from_future")
+	if err := checkValidity(idx, s.Clock.Now()); err != nil {
+		return nil, false, err
 	}
 	if src.IssuedAt != nil && idx.IssuedAt.Before(*src.IssuedAt) {
 		return nil, false, failed(StateInvalid, "index_rollback")

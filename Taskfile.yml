@@ -39,6 +39,10 @@ includes:
     taskfile: ./taskfiles/release-check.yml
     flatten: true
     optional: true
+  egg-catalog:
+    taskfile: ./taskfiles/egg-catalog.yml
+    flatten: true
+    optional: true
 
 vars:
   VERSION:

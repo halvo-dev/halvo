@@ -1,0 +1,35 @@
+# Halvo's egg catalog at https://eggs.halvo.dev (TASK-0619; SPEC-0012 D24 as
+# amended on 2026-12-16). `task eggcatalog:build OUT=<dir>` turns this list
+# into index.json and eggs/<id>/<sha256>.json; docs/release/egg-catalog.md
+# describes build, signing and upload.
+#
+# Every entry goes through the SPEC-0002 importer and must import without
+# errors; the catalog serves the result as halvo.egg/v1.
+#
+# An entry has an id (^[a-z0-9][a-z0-9._-]{0,127}$), exactly one source, the
+# SPDX identifier of the egg's license and optionally tags that replace the
+# egg's own tags in the index:
+#
+#   bundled: paper.json      a default egg of internal/panel/eggs/defaults
+#   file: curated/foo.json   a curated egg next to this file
+#   upstream:                a community egg pinned to a commit
+#     url: https://raw.githubusercontent.com/<owner>/<repo>/<40-hex commit>/<path>
+#     sha256: <64 hex>
+schema: 1
+base_url: https://eggs.halvo.dev
+
+# Default eggs that no entry below names join with this license and their
+# own tags, so a new bundled egg needs no change here.
+include_all_bundled: true
+bundled_license: AGPL-3.0-only
+
+eggs:
+  - id: paper
+    bundled: paper.json
+    license: AGPL-3.0-only
+  - id: velocity
+    bundled: velocity.json
+    license: AGPL-3.0-only
+  - id: vanilla
+    bundled: vanilla.json
+    license: AGPL-3.0-only
