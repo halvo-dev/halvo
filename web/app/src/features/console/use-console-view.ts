@@ -3,11 +3,18 @@
 // recent lines (raw and as plain text), writes only the lines of the level
 // filter, holds new lines while the person paused "Follow" (and counts them),
 // finds text in the terminal buffer and selects the current match.
+// TASK-0586: a carriage return overwrites its line before anything is kept or
+// written (AC-04); web addresses are links (AC-03); the shown output can be
+// read back as plain text for "Copy all" and "Download" (AC-01); a password
+// prompt as the newest line marks the command field secret.
 import type { Terminal } from "@xterm/xterm";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { isPasswordPrompt } from "@/features/console/console-history";
+import { webLinkProvider } from "@/features/console/console-links";
 import {
   type CellText,
   type ConsoleFilter,
+  collapseCarriageReturns,
   type FindMatch,
   findInLine,
   lastErrorLine,
@@ -15,6 +22,7 @@ import {
   matchesFilter,
   plainText,
 } from "@/features/console/console-log";
+import { bufferPlainText, rowCells } from "@/features/console/terminal-buffer";
 import type { TerminalSink } from "@/features/console/terminal-view";
 
 /** Lines kept for the filter and the crash summary (the daemon's backlog is ≤ 500). */
@@ -53,6 +61,10 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   const [viewportY, setViewportY] = useState(0);
   // Bumped when xterm resizes (a notice above it appears): the mark is placed again.
   const [layout, setLayout] = useState(0);
+  // Whether any output was kept since the last reset ("Copy all", "Download").
+  const [hasOutput, setHasOutput] = useState(false);
+  // The newest output line is a password prompt (console-history.ts).
+  const [passwordPrompt, setPasswordPrompt] = useState(false);
 
   const terminalRef = useRef<Terminal | undefined>(undefined);
   const viewSinkRef = useRef<TerminalSink | undefined>(undefined);
@@ -167,12 +179,19 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       writeLines(lines) {
         const kept = linesRef.current;
         const visible: string[] = [];
-        for (const raw of lines) {
+        let newest: string | undefined;
+        for (const line of lines) {
+          const raw = collapseCarriageReturns(line);
           const plain = plainText(raw);
           kept.push({ raw, plain });
+          newest = plain;
           if (matchesFilter(plain, filterRef.current)) visible.push(raw);
         }
         if (kept.length > MAX_KEPT_LINES) kept.splice(0, kept.length - MAX_KEPT_LINES);
+        if (newest !== undefined) {
+          setHasOutput(true);
+          setPasswordPrompt(isPasswordPrompt(newest));
+        }
         if (visible.length === 0) return;
         if (pausedRef.current) {
           // Bounded like the kept lines (review should-fix 3): past the
@@ -194,6 +213,8 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
         heldOverflowRef.current = false;
         viewSinkRef.current?.reset();
         setNewLines(0);
+        setHasOutput(false);
+        setPasswordPrompt(false);
         queueRefind();
       },
     }),
@@ -228,6 +249,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
         update();
       });
       const selection = terminal.onSelectionChange(() => setSelectionText(terminal.getSelection()));
+      const links = terminal.registerLinkProvider(webLinkProvider(terminal));
       // A wheel or drag on the viewport moves it without a buffer scroll event.
       const element = terminal.element;
       const onViewport = () => requestAnimationFrame(update);
@@ -239,6 +261,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
         scroll.dispose();
         resize.dispose();
         selection.dispose();
+        links.dispose();
         setSelectionText("");
         element?.removeEventListener("wheel", onViewport);
         element?.removeEventListener("pointerup", onViewport);
@@ -348,8 +371,25 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
     [redraw, setFollow, select],
   );
 
+  /**
+   * The output as shown, as plain text (AC-01): the terminal's lines (only
+   * those of the level filter, without held ones), escape sequences removed.
+   */
+  const shownText = useCallback((): string => {
+    const terminal = terminalRef.current;
+    if (terminal !== undefined) return bufferPlainText(terminal);
+    // The unit tests' stand-in terminal has no buffer: the kept lines of the filter.
+    const lines = linesRef.current
+      .filter((line) => matchesFilter(line.plain, filterRef.current))
+      .map((line) => line.plain);
+    return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
+  }, []);
+
   return {
     onTerminal,
+    hasOutput,
+    shownText,
+    passwordPrompt,
     filter,
     setFilter,
     following: !paused && !scrolledUp,
@@ -377,13 +417,8 @@ export type ConsoleView = ReturnType<typeof useConsoleView>;
 
 /**
  * Every match of `query` in the terminal buffer, one logical line (a row and
- * the rows wrapped onto it) at a time, mapped to cells. Rows whose text has
- * one code unit per cell take the fast path; others (wide characters,
- * surrogate pairs, combining marks) are read cell by cell.
+ * the rows wrapped onto it) at a time, mapped to cells (terminal-buffer.ts).
  */
-/** Characters that take exactly one cell and one code unit (ASCII and Latin). */
-const ONE_CELL_TEXT = /^[\u0020-\u007e\u00a0-\u02ff]*$/;
-
 function bufferMatches(terminal: Terminal, query: string): FindMatch[] {
   const buffer = terminal.buffer.active;
   const cols = terminal.cols;
@@ -402,17 +437,7 @@ function bufferMatches(terminal: Terminal, query: string): FindMatch[] {
       start = row;
       rows = [];
     }
-    const text = line.translateToString(false);
-    if (text.length === cols && ONE_CELL_TEXT.test(text)) {
-      rows.push(text.split("").map((chars) => ({ chars, width: 1 })));
-      continue;
-    }
-    const cells: CellText[] = [];
-    for (let col = 0; col < line.length; col += 1) {
-      const current = line.getCell(col, cell);
-      cells.push({ chars: current?.getChars() ?? "", width: current?.getWidth() ?? 1 });
-    }
-    rows.push(cells);
+    rows.push(rowCells(line, cols, cell));
   }
   flush();
   return matches;

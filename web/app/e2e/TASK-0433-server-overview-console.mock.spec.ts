@@ -213,7 +213,8 @@ test.describe("1440x900", () => {
     await page.keyboard.press("ArrowRight");
     await expect(toolbar.getByRole("button", { name: "Warnings" })).toBeFocused();
     await page.keyboard.press("End");
-    await expect(toolbar.getByRole("button", { name: "Follow" })).toBeFocused();
+    // TASK-0586: "Copy all" and "Download" follow "Follow" while there is output.
+    await expect(toolbar.getByRole("button", { name: "Download" })).toBeFocused();
     // "Copy selection" appears only while output is selected.
     await expect(toolbar.getByRole("button", { name: "Copy selection" })).toHaveCount(0);
     expect(unexpectedCspViolations(await violations())).toEqual([]);

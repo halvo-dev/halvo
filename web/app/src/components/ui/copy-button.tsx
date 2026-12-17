@@ -20,7 +20,11 @@ export function CopyButton({
   onFailed,
   className,
 }: {
-  value: string;
+  /**
+   * The text to copy; a function is called only on click (TASK-0586: the
+   * console's whole output is read when copied, not on every render).
+   */
+  value: string | (() => string);
   /** The accessible name when the visible text does not name the value (per row, icon only). */
   label?: string;
   /** The visible text; default "Copy". */
@@ -45,7 +49,8 @@ export function CopyButton({
   const icon =
     state === "copied" ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />;
   async function run() {
-    if ((await copy(value)) === "failed") onFailed?.();
+    const text = typeof value === "function" ? value() : value;
+    if ((await copy(text)) === "failed") onFailed?.();
   }
   const status = (
     <span role="status" className="text-xs text-muted-foreground" data-copy-status="">
@@ -82,4 +87,34 @@ export function CopyButton({
       {status}
     </span>
   );
+}
+
+/**
+ * Copying from a menu item (TASK-0586: the console's actions menu in a narrow
+ * console). The menu closes on the click, so the caller puts `status` next to
+ * the menu trigger, where the outcome stays visible and is announced; the
+ * messages and timing are the ones of {@link CopyButton}. A function value is
+ * read only when `copy` runs.
+ */
+export function useMenuCopy(): {
+  copy: (value: string | (() => string)) => void;
+  status: ReactNode;
+} {
+  const { t } = useLingui();
+  const { message, copy: copyText } = useCopyFeedback({
+    copied: t`Copied`,
+    failed: t`Copying failed. Select the text instead.`,
+  });
+  return {
+    copy: (value) => void copyText(typeof value === "function" ? value() : value),
+    status: (
+      <span
+        role="status"
+        className="text-xs text-muted-foreground not-empty:pr-2"
+        data-copy-status=""
+      >
+        {message}
+      </span>
+    ),
+  };
 }

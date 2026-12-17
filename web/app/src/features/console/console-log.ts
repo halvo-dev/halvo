@@ -20,6 +20,29 @@ export function plainText(line: string): string {
   return line.replace(ANSI, "");
 }
 
+// Colour and text attributes (SGR): the only sequences an overwritten part passes on.
+const SGR = new RegExp(`${ESC}\\[[0-9;:]*m`, "g");
+
+/**
+ * TASK-0586 (AC-04): a carriage return inside a line takes the cursor back to
+ * its start, so what follows overwrites the line, as in a terminal. Progress
+ * output ("10%\r20%\r30%") therefore shows only its newest state instead of
+ * stacking (a long line wraps, and xterm's own `\r` returns only to the start
+ * of the last row). The newest part replaces the whole line, so a shorter
+ * one leaves no remains of the longer one before it ("Done", not
+ * "Doneloading 100%"). Colours set in the overwritten parts still apply. A
+ * trailing `\r` only moves the cursor and overwrites nothing. The daemon
+ * splits lines at `\n` and strips a final `\r\n` (internal/daemon/console).
+ */
+export function collapseCarriageReturns(line: string): string {
+  if (!line.includes("\r")) return line;
+  const parts = line.split("\r");
+  while (parts.length > 1 && parts.at(-1) === "") parts.pop();
+  const newest = parts.pop() ?? "";
+  const carried = parts.map((part) => (part.match(SGR) ?? []).join("")).join("");
+  return carried + newest;
+}
+
 // Game servers log the level as an upper-case word ("[12:00:01 WARN]:",
 // "[Server thread/ERROR]", "SEVERE", "FATAL"); a Java stack trace names an
 // exception or starts its frames with "at ".

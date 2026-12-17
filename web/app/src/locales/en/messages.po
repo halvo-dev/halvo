@@ -5228,6 +5228,10 @@ msgstr "Copies the proxy's forwarding secret, turns \"Behind a Velocity proxy\" 
 msgid "Copy"
 msgstr "Copy"
 
+#: src/features/console/console-panel.tsx
+msgid "Copy all"
+msgstr "Copy all"
+
 #: src/features/auth/factor-ui.tsx
 msgid "Copy codes"
 msgstr "Copy codes"
@@ -6640,6 +6644,7 @@ msgid "Down"
 msgstr "Down"
 
 #: src/features/backups/server-backups-page.tsx
+#: src/features/console/console-panel.tsx
 #: src/features/files/editor-page.tsx
 #: src/features/files/file-browser.tsx
 msgid "Download"
@@ -6676,6 +6681,10 @@ msgstr "Download limit ({rate})"
 #: src/features/files/editor-page.tsx
 msgid "Download my version"
 msgstr "Download my version"
+
+#: src/features/console/console-panel.tsx
+msgid "Download the console output as a log file"
+msgstr "Download the console output as a log file"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Download the day"
@@ -10810,6 +10819,10 @@ msgstr "More activity could not be loaded. Try again."
 msgid "More backups of one server within the window are refused."
 msgstr "More backups of one server within the window are refused."
 
+#: src/features/console/console-panel.tsx
+msgid "More console actions"
+msgstr "More console actions"
+
 #: src/features/webhooks/delivery-log.tsx
 msgid "More deliveries could not be loaded. Try again."
 msgstr "More deliveries could not be loaded. Try again."
@@ -13231,6 +13244,7 @@ msgstr "password"
 #: src/features/admin-users/user-page.tsx
 #: src/features/auth/login-form.tsx
 #: src/features/auth/sudo.tsx
+#: src/features/console/console-panel.tsx
 #: src/features/databases/database-list.tsx
 msgid "Password"
 msgstr "Password"
@@ -19961,6 +19975,10 @@ msgstr "The server already has the maximum of 50 subusers."
 #: src/lib/problem-messages.ts
 msgid "The server already uses more disk space than the new limit."
 msgstr "The server already uses more disk space than the new limit."
+
+#: src/features/console/console-panel.tsx
+msgid "The server asks for a password. Your entry is hidden and is not kept in the command history."
+msgstr "The server asks for a password. Your entry is hidden and is not kept in the command history."
 
 #. placeholder {0}: owner.label
 #: src/features/servers/create-server-page.tsx

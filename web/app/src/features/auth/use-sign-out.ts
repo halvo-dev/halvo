@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { clearConsoleHistory } from "@/features/console/console-history";
 import { api, isApiError, unwrap } from "@/lib/api";
 
 /**
@@ -8,6 +9,7 @@ import { api, isApiError, unwrap } from "@/lib/api";
  * session is already gone) count as signed out. On a network error or any
  * other answer the HttpOnly session may still be valid, so the user stays on
  * the page and sees an error with a retry instead of a misleading login page.
+ * Signing out removes the console command history from this browser.
  */
 export function useSignOut() {
   const queryClient = useQueryClient();
@@ -29,6 +31,8 @@ export function useSignOut() {
       }
     }
     setPending(false);
+    // TASK-0586 (AC-02): signed out, so the stored console history goes too.
+    clearConsoleHistory();
     // Leave the signed-in pages first: their mounted queries would refetch a cleared cache.
     await navigate({ to: "/login", replace: true });
     queryClient.clear();

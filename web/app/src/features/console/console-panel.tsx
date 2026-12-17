@@ -7,6 +7,9 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   CircleAlertIcon,
+  CopyIcon,
+  DownloadIcon,
+  KeyRoundIcon,
   PauseIcon,
   RotateCwIcon,
   ScrollTextIcon,
@@ -30,13 +33,17 @@ import { NodeTrustHint } from "@/components/node-trust-hint";
 import { FirstLightSweep, useFirstLight } from "@/components/state-transition";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
-import { CopyButton } from "@/components/ui/copy-button";
+import { CopyButton, useMenuCopy } from "@/components/ui/copy-button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { FilterChip, FilterChipGroup } from "@/components/ui/filter-chips";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RowMenu } from "@/components/ui/row-menu";
 import { type MapState, StateMark } from "@/components/ui/state-mark";
 import { useGraphPeriodMinutes } from "@/features/account/applied-preferences";
+import { consoleLogFileName } from "@/features/console/console-export";
 import { ConsoleResizeHandle, useConsoleHeight } from "@/features/console/console-height";
+import { useCommandHistory } from "@/features/console/console-history";
 import type { ConsoleFilter } from "@/features/console/console-log";
 import { CpuProfile } from "@/features/console/cpu-profile";
 import { consumeDeliberateStop, dropStart, peekStart } from "@/features/console/power-intent";
@@ -48,11 +55,11 @@ import { useExitReasonLabel } from "@/features/resources/resource-ui";
 import { ErrorCodeDisclosure, RestartAfterCrashAction } from "@/features/servers/power-controls";
 import { serverKeys } from "@/features/servers/server-queries";
 import { isApiError, type Server } from "@/lib/api";
+import { saveTextFile } from "@/lib/download";
 import { problemMessage } from "@/lib/problem-messages";
+import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import type { CommandProblem, ConnectionState } from "@/lib/ws";
-
-const MAX_HISTORY = 100;
 
 /**
  * The live console connection of the open server page (one socket per page).
@@ -80,6 +87,8 @@ export type LiveConsole = ReturnType<typeof useConsole>;
  * crash summary in place of the notice when a running server stops by itself.
  * TASK-0485: `onCrashSummary` tells the page whether that summary is shown,
  * so the page does not repeat the last exit above the console meanwhile.
+ * TASK-0586: "Copy all" and "Download" in the toolbar, a command history
+ * that survives a reload (console-history.ts), links in the output.
  */
 export function ConsolePanel({
   server,
@@ -109,6 +118,8 @@ export function ConsolePanel({
   const size = useConsoleHeight(boxRef, sectionRef);
   const view = useConsoleView(live.attachTerminal);
   const crash = useUnexpectedStop(server, live.state, view.lastError);
+  const history = useCommandHistory(useCurrentUser()?.id, server?.id);
+  const logFileName = () => consoleLogFileName(server?.name, server?.id ?? "server", new Date());
   // TASK-0442 "Erstes Licht": this viewer's start (power-intent.ts) brought
   // the server up while the console watched; the head marks it once.
   const serverId = server?.id;
@@ -236,6 +247,7 @@ export function ConsolePanel({
           findRef={findRef}
           findOpen={findOpen}
           onFindOpenChange={setFindOpen}
+          fileName={logFileName}
         />
         <TerminalView label={t`Console output`} onReady={view.onTerminal}>
           <MatchHighlight view={view} markKey={view.markKey} />
@@ -269,6 +281,9 @@ export function ConsolePanel({
                     : undefined
           }
           onSend={live.sendCommand}
+          history={history}
+          secret={view.passwordPrompt}
+          actions={view.hasOutput && <ConsoleActionsMenu view={view} fileName={logFileName} />}
         />
       </div>
       <ConsoleResizeHandle
@@ -292,12 +307,15 @@ function ConsoleToolbar({
   findRef,
   findOpen,
   onFindOpenChange,
+  fileName,
 }: {
   view: ConsoleView;
   findRef: RefObject<HTMLInputElement | null>;
   /** Below 448 px of console width the find field shows only when opened. */
   findOpen: boolean;
   onFindOpenChange: (open: boolean) => void;
+  /** The name of a downloaded log, made when it is saved (it holds the time). */
+  fileName: () => string;
 }) {
   const { t } = useLingui();
   const id = useId();
@@ -515,6 +533,34 @@ function ConsoleToolbar({
                 <Trans>Copy selection</Trans>
               </span>
             </CopyButton>
+          )}
+          {/* TASK-0586 (AC-01): only with output, like "Copy selection" only with a selection. */}
+          {view.hasOutput && (
+            <>
+              {/* The text is read on click only: the output can hold thousands of lines. */}
+              {/* Below @md both sit in the command row's menu (ConsoleActionsMenu): the
+                  chips would wrap and take console height on a phone (TASK-0433 AC-06). */}
+              <CopyButton variant="ghost" value={view.shownText} className="@max-md:hidden">
+                <span className="@max-2xl:sr-only">
+                  <Trans>Copy all</Trans>
+                </span>
+              </CopyButton>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 @max-md:hidden"
+                title={t`Download the console output as a log file`}
+                onClick={() =>
+                  saveTextFile(fileName(), view.shownText(), "text/plain;charset=utf-8")
+                }
+                data-console-download=""
+              >
+                <DownloadIcon aria-hidden="true" />
+                <span className="@max-2xl:sr-only">
+                  <Trans>Download</Trans>
+                </span>
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -958,19 +1004,59 @@ function ConsoleEvents({ events }: { events: readonly ConsoleEvent[] }) {
   );
 }
 
+/**
+ * TASK-0586 (AC-01) in a console below @md: "Copy all" and "Download" in one
+ * menu at the end of the command row, because the toolbar row has no room
+ * left on a phone (TASK-0433 AC-06). From @md on they are toolbar buttons.
+ */
+function ConsoleActionsMenu({ view, fileName }: { view: ConsoleView; fileName: () => string }) {
+  const { t } = useLingui();
+  const { copy, status } = useMenuCopy();
+  return (
+    <div className="flex shrink-0 items-center @md:hidden" data-console-actions="">
+      {status}
+      <RowMenu label={t`More console actions`}>
+        <DropdownMenuItem onClick={() => copy(view.shownText)}>
+          <CopyIcon aria-hidden="true" />
+          <Trans>Copy all</Trans>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => saveTextFile(fileName(), view.shownText(), "text/plain;charset=utf-8")}
+          data-console-download=""
+        >
+          <DownloadIcon aria-hidden="true" />
+          <Trans>Download</Trans>
+        </DropdownMenuItem>
+      </RowMenu>
+    </div>
+  );
+}
+
+/**
+ * The command field. TASK-0586: the history is the server's stored one
+ * (console-history.ts); while the newest output line asks for a password
+ * (`secret`) the field is masked and the entry is never stored.
+ */
 function CommandInput({
   enabled,
   disabledReason,
   onSend,
+  history: commandHistory,
+  secret,
+  actions,
 }: {
   enabled: boolean;
   disabledReason: string | undefined;
   onSend: (line: string) => CommandProblem | undefined;
+  history: ReturnType<typeof useCommandHistory>;
+  secret: boolean;
+  /** Shown after "Send" (the actions menu of a narrow console). */
+  actions?: ReactNode;
 }) {
   const { t } = useLingui();
   const id = useId();
   const [value, setValue] = useState("");
-  const [history, setHistory] = useState<string[]>([]);
+  const history = commandHistory.entries;
   // Position in `history` while browsing with ↑/↓; undefined = editing a new line.
   const [cursor, setCursor] = useState<number | undefined>(undefined);
   const [draft, setDraft] = useState("");
@@ -994,9 +1080,7 @@ function CommandInput({
     const result = onSend(value);
     setProblem(result);
     if (result !== undefined) return;
-    setHistory((previous) =>
-      previous.at(-1) === value ? previous : [...previous, value].slice(-MAX_HISTORY),
-    );
+    commandHistory.remember(value, { secret });
     setValue("");
     setDraft("");
     setCursor(undefined);
@@ -1027,8 +1111,11 @@ function CommandInput({
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const historyId = `${id}-history`;
+  const secretId = `${id}-secret`;
+  const masked = secret && enabled;
   const describedBy = [
     disabledReason !== undefined ? hintId : historyId,
+    masked ? secretId : undefined,
     problem !== undefined ? errorId : undefined,
   ]
     .filter((part) => part !== undefined)
@@ -1046,6 +1133,7 @@ function CommandInput({
         <Input
           id={`${id}-command`}
           name="command"
+          type={masked ? "password" : "text"}
           // TASK-0443: Ctrl/⌘ K stays with the console (no palette from here).
           data-shortcuts="local"
           value={value}
@@ -1061,7 +1149,9 @@ function CommandInput({
           spellCheck={false}
           // TASK-0433: the history hint moved from a line under the console
           // into the empty field, so the console keeps the height.
-          placeholder={enabled ? t`Command (↑ ↓ for earlier ones)` : undefined}
+          placeholder={
+            masked ? t`Password` : enabled ? t`Command (↑ ↓ for earlier ones)` : undefined
+          }
           className="h-10 min-w-0 flex-1 font-mono placeholder:font-sans"
           aria-invalid={problem !== undefined}
           aria-describedby={describedBy === "" ? undefined : describedBy}
@@ -1070,6 +1160,7 @@ function CommandInput({
           <SendHorizontalIcon aria-hidden="true" />
           <Trans>Send</Trans>
         </Button>
+        {actions}
       </div>
       {disabledReason === undefined && (
         <p id={historyId} className="sr-only">
@@ -1079,6 +1170,19 @@ function CommandInput({
       {disabledReason !== undefined && (
         <p id={hintId} className="px-1 text-sm text-muted-foreground">
           {disabledReason}
+        </p>
+      )}
+      {masked && (
+        <p
+          id={secretId}
+          className="flex items-start gap-1.5 px-1 text-sm text-muted-foreground"
+          data-console-secret=""
+        >
+          <KeyRoundIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <Trans>
+            The server asks for a password. Your entry is hidden and is not kept in the command
+            history.
+          </Trans>
         </p>
       )}
       {problem !== undefined && (
