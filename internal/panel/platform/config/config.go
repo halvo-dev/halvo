@@ -29,9 +29,11 @@ const (
 	EnvPublicURL     = "HALVO_PUBLIC_URL"
 	// EnvInitialPublicURL is the installer's one-time DB seed, not a lock.
 	EnvInitialPublicURL = "HALVO_INITIAL_PUBLIC_URL"
-	EnvListen           = "HALVO_LISTEN"
-	EnvTLSCertFile      = "HALVO_TLS_CERT_FILE"
-	EnvTLSKeyFile       = "HALVO_TLS_KEY_FILE"
+	// EnvInitialUpdateChannel seeds the update channel during initial setup without locking it.
+	EnvInitialUpdateChannel = "HALVO_INITIAL_UPDATE_CHANNEL"
+	EnvListen               = "HALVO_LISTEN"
+	EnvTLSCertFile          = "HALVO_TLS_CERT_FILE"
+	EnvTLSKeyFile           = "HALVO_TLS_KEY_FILE"
 	// EnvTLSAuto turns on serve's automatic TLS (SPEC-0012 D21).
 	EnvTLSAuto = "HALVO_TLS_AUTO"
 )

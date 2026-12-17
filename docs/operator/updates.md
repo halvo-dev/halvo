@@ -10,6 +10,15 @@ If the index has expired, the page says **The update information is outdated, so
 
 Self-update is off when `HALVO_SELF_UPDATE=disabled` is in `halvo.env` (the notice stays) and in the Compose image (`HALVO_DEPLOYMENT=compose`). A node has its own switch: pass `--self-update disabled` to `node.sh` on install or re-run ([Nodes](nodes.md#adding-a-node)). It writes `HALVOD_SELF_UPDATE=disabled` into `/etc/halvo/halvod.env`, stops pre-staging and makes the daemon refuse node updates from the panel with `feature_unavailable`; update its packages by hand then. The equivalent daemon flag is `halvod run --self-update disabled`. The panel's switch does not reach the nodes, so set both where you want no self-update at all.
 
+### Moving from beta or RC to stable
+
+The first stable release is published to `stable`. On a prerelease panel,
+change **Update channel** to **Stable** in Settings, then select **Check for
+updates now**. Start the update once the stable version appears on the
+**Updates** page, then update the nodes. For a fresh prerelease installation
+or a same-version repair, see [Install a prerelease](install.md#install-a-prerelease)
+and [Re-running the script](install.md#re-running-the-script).
+
 ## Pre-staging
 
 Halvo downloads a new release before anyone starts an update, so the update itself only installs it. Nothing is installed ahead of time, and every package is verified again right before it is used.

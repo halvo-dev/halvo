@@ -8,11 +8,10 @@
  * on the terminal, so it stays out of the process list (audit J-11).
  */
 
-/**
- * Where node.sh is downloaded from: the same placeholder release host as
- * node.sh's DEFAULT_RELEASE_URL until ADR-0016 names the download host.
- */
-export const NODE_SCRIPT_URL = "https://get.halvo.dev/node.sh";
+import type { UpdateOverview } from "@/lib/api";
+
+const releaseHost = "https://get.halvo.dev";
+const releaseVersion = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$/;
 
 const enrollCommand = /^halvod enroll --panel (\S+)(?: --fingerprint (\S+))? --token \S+$/;
 
@@ -49,13 +48,15 @@ export function publicHost(publicUrl: string): string | null {
  * it), or null when the panel URL cannot be read from the enroll command (the
  * contract's exact `halvod enroll --panel URL [--fingerprint FP] --token
  * TOKEN` form), the pin is malformed or differs from the command's, or the
- * node's public URL has no host. `local` appends `--local` for the panel's
+ * node's public URL has no host, or the panel version cannot be installed.
+ * `local` appends `--local` for the panel's
  * own server, so node.sh skips the reachability check over the public
  * address (D22; the setup wizard's node step, D20(8)).
  */
 export function installCommand(
   enroll: { command: string; panel_fingerprint?: string | undefined },
   publicUrl: string,
+  release: Pick<UpdateOverview, "current">,
   { local = false }: { local?: boolean } = {},
 ): string | null {
   const match = enrollCommand.exec(enroll.command);
@@ -69,8 +70,15 @@ export function installCommand(
   if (fingerprint !== undefined && !fingerprintPattern.test(fingerprint)) {
     return null;
   }
+  const { version } = release.current;
+  if (version === "0.0.0-dev" || !releaseVersion.test(version)) return null;
+  // Match tools/release channelOf: the version belongs to its publishing channel.
+  const channel = version.includes("-") ? "beta" : "stable";
+
   return [
-    `curl -fsSL ${shellQuote(NODE_SCRIPT_URL)} | sudo bash -s --`,
+    `curl -fsSL ${shellQuote(`${releaseHost}/releases/${version}/node.sh`)} | sudo bash -s --`,
+    `--channel ${channel}`,
+    `--version ${shellQuote(version)}`,
     `--panel ${shellQuote(panel)}`,
     ...(fingerprint === undefined ? [] : [`--fingerprint ${shellQuote(fingerprint)}`]),
     `--public-host ${shellQuote(host)}`,

@@ -450,12 +450,13 @@ func (f *flow) recordPhases(out string) {
 // nodeInstallCommand executes the actual UI command formatter (audit T1).
 // Only the fixture download host, sudo (the guest is already root), and
 // token input are adapted; no fingerprint is supplied by this flow.
-func (f *flow) nodeInstallCommand(ctx context.Context, enroll openapi.Enrollment, publicURL string) (string, error) {
+func (f *flow) nodeInstallCommand(ctx context.Context, enroll openapi.Enrollment, publicURL string, current openapi.InstalledVersion) (string, error) {
 	input, err := json.Marshal(struct {
-		Enrollment openapi.Enrollment `json:"enrollment"`
-		PublicURL  string             `json:"publicURL"`
-		Module     string             `json:"module"`
-	}{enroll, publicURL, f.nodeUIModule})
+		Enrollment openapi.Enrollment       `json:"enrollment"`
+		PublicURL  string                   `json:"publicURL"`
+		Module     string                   `json:"module"`
+		Current    openapi.InstalledVersion `json:"current"`
+	}{enroll, publicURL, f.nodeUIModule, current})
 	if err != nil {
 		return "", err
 	}
@@ -466,7 +467,7 @@ import {pathToFileURL} from "node:url";
 import {readFileSync} from "node:fs";
 const input = JSON.parse(readFileSync(0, "utf8"));
 const {installCommand} = await import(pathToFileURL(input.module));
-const command = installCommand(input.enrollment, input.publicURL);
+const command = installCommand(input.enrollment, input.publicURL, input);
 if (command === null) process.exit(1);
 process.stdout.write(command);
 `)
@@ -476,7 +477,7 @@ process.stdout.write(command);
 	if err != nil {
 		return "", fmt.Errorf("UI install command unavailable: %w", err)
 	}
-	const prefix = "curl -fsSL https://get.halvo.dev/node.sh | sudo bash -s --"
+	prefix := "curl -fsSL https://get.halvo.dev/releases/" + current.Version + "/node.sh | sudo bash -s --"
 	command := string(out)
 	if !strings.HasPrefix(command, prefix+" ") {
 		return "", errors.New("unexpected UI install command prefix")
@@ -653,9 +654,13 @@ func (f *flow) node(ctx context.Context) error {
 		return err
 	}
 	f.nodeID = nc.Node.Id
+	overview, err := f.overview(ctx)
+	if err != nil {
+		return err
+	}
 	// The one-time token reaches the guest only inside the script on ssh's
 	// stdin and lands in a 0600 file (D22); it is never formatted or logged.
-	command, err := f.nodeInstallCommand(ctx, nc.Enrollment, nc.Node.PublicUrl)
+	command, err := f.nodeInstallCommand(ctx, nc.Enrollment, nc.Node.PublicUrl, overview.Current)
 	if err != nil {
 		return err
 	}
@@ -1078,6 +1083,9 @@ func (f *flow) panelUpdate(ctx context.Context) error {
 	if err := f.phase("update"); err != nil {
 		return err
 	}
+	if err := f.refuseInstallerUpgrade(ctx); err != nil {
+		return err
+	}
 	if err := f.check(ctx, f.versions[1]); err != nil {
 		return err
 	}
@@ -1105,6 +1113,33 @@ func (f *flow) panelUpdate(ctx context.Context) error {
 		return fmt.Errorf("panel reports %s after the update to %s", v, f.versions[1])
 	}
 	return f.paperUntouched(ctx, "after the panel update")
+}
+
+// TASK-0515 AC-03: the installer refuses the signed newer release before
+// applying it. The panel and PostgreSQL keep the same systemd invocations.
+func (f *flow) refuseInstallerUpgrade(ctx context.Context) error {
+	const snapshot = `set -eu
+dpkg-query -W -f='${Version}\n' halvo postgresql-18
+systemctl show --property=InvocationID halvo.service postgresql@18-main.service`
+	before, err := f.vm.must(ctx, "installer rerun: state before", snapshot, time.Minute)
+	if err != nil {
+		return err
+	}
+	res, err := f.vm.run(ctx, "installer rerun against newer release", f.installCmd(f.origin+"/rel"), 10*time.Minute)
+	if err != nil {
+		return err
+	}
+	if res.Code == 0 || !strings.Contains(res.Out, "differs from requested "+f.versions[1]) || !strings.Contains(res.Out, "halvo update apply") {
+		return fmt.Errorf("installer upgrade to %s: exit %d:\n%s", f.versions[1], res.Code, tail(f.vm.clean(res.Out), 20))
+	}
+	after, err := f.vm.must(ctx, "installer rerun: state after", snapshot, time.Minute)
+	if err != nil {
+		return err
+	}
+	if before != after {
+		return errors.New("the refused installer rerun changed a package version or restarted a service")
+	}
+	return nil
 }
 
 func (f *flow) nodeUpdate(ctx context.Context) error {
@@ -1143,7 +1178,7 @@ func (f *flow) downgrades(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if res.Code == 0 || !strings.Contains(res.Out, "downgrades go through the update rollback") {
+	if res.Code == 0 || !strings.Contains(res.Out, "sudo halvo update rollback") {
 		return fmt.Errorf("installer downgrade to %s: exit %d:\n%s", old, res.Code, tail(f.vm.clean(res.Out), 20))
 	}
 	f.report.notef("installer downgrade to %s: exit %d, refused", old, res.Code)

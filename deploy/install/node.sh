@@ -719,10 +719,10 @@ fetch() {
 	fi
 }
 
-# fetch_signed URL NAME MAX fetches URL and URL.sigs into the work directory
+# fetch_signed URL NAME MAX [HINT] fetches URL and URL.sigs into the work directory
 # and verifies the signature.
 fetch_signed() {
-	fetch "$1" "$WORK/$2" "$3" || die "cannot download $1"
+	fetch "$1" "$WORK/$2" "$3" || die "cannot download $1${4:+. $4}"
 	fetch "$1.sigs" "$WORK/$2.sigs" "$MAX_SIGS_BYTES" || die "cannot download $1.sigs"
 	minisign_verify "$WORK/$2" "$WORK/$2.sigs" ||
 		die "the signature of $1 does not verify with Halvo's release keys; no Halvo, PostgreSQL or Docker package was installed"
@@ -799,8 +799,11 @@ sigstore_verify() {
 # index's latest. Sets REL_VERSION, REL_MANIFEST and REL_DEB.
 release_resolve() {
 	local base=${1%/} channel=$2 want=$3 package=$4 flat="$WORK/index.flat" mflat="$WORK/manifest.flat"
-	local now issued expires n i v msha="" art="" name kind os arch distro url size sha fallback=""
-	fetch_signed "$base/channels/$channel.json" index.json "$MAX_INDEX_BYTES"
+	local now issued expires n i v msha="" art="" name kind os arch distro url size sha fallback="" hint=""
+	if [[ "$channel" == stable ]]; then
+		hint="If no stable release has been published, use the versioned installer with --channel beta --version VERSION"
+	fi
+	fetch_signed "$base/channels/$channel.json" index.json "$MAX_INDEX_BYTES" "$hint"
 	json_flat "$WORK/index.json" >"$flat" 2>>"$LOG_FILE" || die "the channel index is malformed"
 	[[ "$(json_get "$flat" schema)" == 1 && "$(json_get "$flat" channel)" == "$channel" ]] ||
 		die "the channel index is not the $channel index"

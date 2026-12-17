@@ -53,7 +53,7 @@ func SecretKeys() []string {
 func EnvFileKeys(extra ...string) map[string]bool {
 	keys := map[string]bool{}
 	for _, k := range []string{EnvMasterKeyFile, EnvPublicURL, EnvInitialPublicURL, EnvListen, EnvTLSCertFile, EnvTLSKeyFile, EnvLogDir, EnvLogLevel,
-		EnvResticPath, EnvBackupGatewayDirectory, EnvBackupGatewayStateDirectory} {
+		EnvInitialUpdateChannel, EnvResticPath, EnvBackupGatewayDirectory, EnvBackupGatewayStateDirectory} {
 		keys[k] = true
 	}
 	for _, k := range gensettings.All() {
