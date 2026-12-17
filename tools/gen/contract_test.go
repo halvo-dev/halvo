@@ -491,10 +491,10 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 		"ServerResources.network_tx_bytes":      "a counter read from the container's netns (SPEC-0014 D57), not a network setting",
 		// TASK-0240 (audit J-10): a report of the daemon's read-only
 		// firewall check, shown to the admin; the panel never sends it.
-		"NodeCheck.firewall_blocked_ports":            "a report of halvod's own inbound ports an active ufw or firewalld does not allow (TASK-0240), read only, never an instruction",
-		"NodeRuntimeReport.unsupported_node_settings": "read-only daemon report of up to eight allowlisted field names (TASK-0508)",
-		"NodeSettings.sftp_max_connections_per_user":  "numeric SFTP connection cap per panel user, not an OS user selector (TASK-0509)",
-		"NodeSettings.dns_servers":                    "up to three literal container resolvers, no loopback or link-local targets and no firewall changes (TASK-0508 F2-ER-10)",
+		"NodeCheck.firewall_blocked_ports":               "a report of halvod's own inbound ports an active ufw or firewalld does not allow (TASK-0240), read only, never an instruction",
+		"NodeRuntimeReport.unsupported_node_settings":    "read-only daemon report of up to eight allowlisted field names (TASK-0508)",
+		"NodeSettings.sftp_max_sessions_per_user_server": "numeric SFTP session cap per panel user/server pair, not an OS user selector (TASK-0509)",
+		"NodeSettings.dns_servers":                       "up to three literal container resolvers, no loopback or link-local targets and no firewall changes (TASK-0508 F2-ER-10)",
 	}
 	forbidden := []string{"mount", "volume", "bind", "network", "port", "privileged", "capabilit", "cap_add", "device", "host", "path", "security_opt", "seccomp", "apparmor", "user", "sysctl", "ulimit", "dns"}
 	used := map[string]bool{}

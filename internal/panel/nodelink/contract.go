@@ -21,24 +21,36 @@ var SupportedContractVersions = []string{ContractVersion, PreviousContractVersio
 // SupportedContract reports whether Hello and Connect accept v.
 func SupportedContract(v string) bool { return slices.Contains(SupportedContractVersions, v) }
 
-// newerFields lists the v1.11 fields in messages already present in v1.10.
+// newerFields lists fields in existing messages that v1.10 cannot receive.
 // A v1.10 node supports all of the earlier fields and enum values.
 var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ServerLimits":      {7},
 	"halvo.daemon.v1.ServerSpec":        {30, 31, 32},
-	"halvo.daemon.v1.NodeSettings":      {17, 18, 19, 20, 21, 22, 23, 24},
+	"halvo.daemon.v1.NodeSettings":      {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28},
 	"halvo.daemon.v1.NodeRuntimeReport": {9},
 }
 
 // ForContract returns msg as a node on contract may receive it. A v1.10
 // node gets a copy with v1.11 defaults resolved to the legacy wire format.
+// Fields reserved for v1.12 are stripped for both negotiated versions.
 // Strip node overrides from every snapshot. Only unsupported server
 // overrides or an unknown contract version refuse the message.
 func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 	var zero M
 	switch contract {
 	case ContractVersion:
-		return msg, true
+		settings := nodeSettingsIn(msg)
+		if settings == nil || settings.UploadLimitMib == nil && settings.SftpMaxSessionsPerUserServer == nil &&
+			settings.SftpMaxAuthenticatingConnectionsPerIp == nil && settings.SftpKeyOnly == nil {
+			return msg, true
+		}
+		out := proto.CloneOf(msg)
+		settings = nodeSettingsIn(out)
+		settings.UploadLimitMib = nil
+		settings.SftpMaxSessionsPerUserServer = nil
+		settings.SftpMaxAuthenticatingConnectionsPerIp = nil
+		settings.SftpKeyOnly = nil
+		return out, true
 	case PreviousContractVersion:
 	default:
 		return zero, false
@@ -51,6 +63,26 @@ func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 		return zero, false
 	}
 	return out, true
+}
+
+// NodeSettings can travel directly or in a snapshot or command.
+func nodeSettingsIn(msg proto.Message) *daemonv1.NodeSettings {
+	switch msg := msg.(type) {
+	case *daemonv1.NodeSettings:
+		return msg
+	case interface{ GetNodeSettings() *daemonv1.NodeSettings }:
+		return msg.GetNodeSettings()
+	case *daemonv1.ConnectResponse:
+		return nodeSettingsIn(msg.GetCommand())
+	case *daemonv1.Command:
+		switch payload := msg.GetAction().(type) {
+		case *daemonv1.Command_ApplyNodeSettings:
+			return payload.ApplyNodeSettings.GetNodeSettings()
+		case *daemonv1.Command_UpdateResources:
+			return payload.UpdateResources.GetNodeSettings()
+		}
+	}
+	return nil
 }
 
 func adaptPrevious(m protoreflect.Message) bool {

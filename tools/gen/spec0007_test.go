@@ -62,7 +62,11 @@ func TestSPEC0007OperationsAndCatalogs(t *testing.T) {
 	for _, o := range spec0007Manifest {
 		rules := permissions.OperationRules(o.ID)
 		codes, ok := apierrors.OperationErrors(o.ID)
-		if len(rules) != 1 || !rules[0].Authenticated || rules[0].Method != o.Method || rules[0].Path != o.Path || rules[0].Permission != withSpec0010Permission(o.ID, o.Permission) || rules[0].None != (o.Permission == "") || !ok || !slices.Equal(codes, withSpec0009Errors(o.ID, o.Errors)) {
+		wantCodes := withSpec0009Errors(o.ID, o.Errors)
+		if o.ID == "createSchedule" || o.ID == "updateSchedule" {
+			wantCodes = sortedCodes(append(slices.Clone(wantCodes), apierrors.ScheduleTaskLimitReached)...)
+		}
+		if len(rules) != 1 || !rules[0].Authenticated || rules[0].Method != o.Method || rules[0].Path != o.Path || rules[0].Permission != withSpec0010Permission(o.ID, o.Permission) || rules[0].None != (o.Permission == "") || !ok || !slices.Equal(codes, wantCodes) {
 			t.Errorf("%s: rules=%+v errors=%v", o.ID, rules, codes)
 		}
 		op := operationNode(t, paths, o.ID)

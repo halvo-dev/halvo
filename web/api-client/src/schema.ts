@@ -136,7 +136,7 @@ export interface paths {
         head?: never;
         /**
          * Update node settings
-         * @description Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply.
+         * @description Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12.
          */
         patch: operations["updateNodeSettings"];
         trace?: never;
@@ -4927,7 +4927,7 @@ export interface paths {
         put?: never;
         /**
          * Queue a power action for servers on a node
-         * @description Uses the native server power actions. Requires the matching server power grant for every eligible target in addition to admin.nodes.power. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power.
+         * @description Uses the native server power actions. Application routes are exempt from the client-only node maintenance gate (SPEC-0014 D70). Requires the matching server power grant for every eligible target in addition to admin.nodes.power. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power.
          */
         post: operations["sendNodePowerAction"];
         delete?: never;
@@ -4945,7 +4945,7 @@ export interface paths {
         };
         /**
          * List databases on a database host
-         * @description Lists panel-managed databases, including orphaned databases, on a host visible to the caller. Applies node scope to each server-linked row. Credentials are excluded.
+         * @description Lists panel-managed databases, including orphaned databases, on a host visible to the caller. Returns a server-linked row only if the caller holds admin.servers.read on that server's node. Out-of-scope rows are filtered before pagination. Orphan rows without a server are visible only to callers without a node restriction. Credentials are excluded.
          */
         get: operations["listDatabaseHostDatabases"];
         put?: never;
@@ -6050,20 +6050,20 @@ export interface components {
         };
         UnappliedNodeSetting: {
             /** @enum {string} */
-            field: "tmpfs_size_mib" | "tmpfs_exec" | "pids" | "dns_servers" | "bridge_mtu" | "chown_on_start" | "console_lines_per_second" | "console_backlog_lines";
+            field: "tmpfs_size_mib" | "tmpfs_exec" | "pids" | "dns_servers" | "bridge_mtu" | "chown_on_start" | "console_lines_per_second" | "console_backlog_lines" | "upload_limit_mib" | "sftp_max_sessions_per_user_server" | "sftp_max_authenticating_connections_per_ip" | "sftp_key_only";
             /** @enum {string} */
             reason: "feature_unavailable" | "node_outdated";
         };
         NodeSettings: {
             /** @description HTTP upload limit per file in MiB, before reservation and streaming. Zero (default) adds no per-node cap. */
             upload_limit_mib?: number;
-            /** @description Concurrent authenticated SFTP connections per user. Defaults to 4. */
-            sftp_max_connections_per_user?: number;
+            /** @description Concurrent authenticated SFTP sessions per user and server. Defaults to 4. Wings counts per user across servers, so its value of 32 is only comparable per user. */
+            sftp_max_sessions_per_user_server?: number;
             /** @description Concurrent unauthenticated SFTP connections per IPv4 address or IPv6 /64. Defaults to 8. */
             sftp_max_authenticating_connections_per_ip?: number;
             /** @description Refuses SFTP password authentication when true. Defaults to false. */
             sftp_key_only?: boolean;
-            /** @description Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision. */
+            /** @description Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision. The field-specific minimum is v1.11 for fields 17–24 and v1.12 for 25–28. */
             readonly unapplied_fields?: components["schemas"]["UnappliedNodeSetting"][];
             /** @description True when the node last reported a contract older than NodeLink v1.11. The v1.11 settings are unapplied on that node. A v1.10 node can still connect and receive updates. Omitted until the first Hello. */
             readonly node_outdated?: boolean;
@@ -6105,8 +6105,8 @@ export interface components {
         NodeSettingsUpdate: {
             /** @description HTTP upload limit per file in MiB, before reservation and streaming. Zero (default) adds no per-node cap. Absent or null preserves the configured value. */
             upload_limit_mib?: number | null;
-            /** @description Concurrent authenticated SFTP connections per user. Defaults to 4. Absent or null preserves the configured value. */
-            sftp_max_connections_per_user?: number | null;
+            /** @description Concurrent authenticated SFTP sessions per user and server. Defaults to 4. Wings counts per user across servers, so its value of 32 is only comparable per user. Absent or null preserves the configured value. */
+            sftp_max_sessions_per_user_server?: number | null;
             /** @description Concurrent unauthenticated SFTP connections per IPv4 address or IPv6 /64. Defaults to 8. Absent or null preserves the configured value. */
             sftp_max_authenticating_connections_per_ip?: number | null;
             /** @description Refuses SFTP password authentication when true. Defaults to false. Absent or null preserves the configured value. */

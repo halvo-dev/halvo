@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -40,13 +41,13 @@ var task0509Operations = []spec0011Operation{
 	{ID: "listDatabaseHostDatabases", Method: "GET", Path: "/api/application/database-hosts/{host_id}/databases", Authenticated: true, Permission: "admin.database_hosts.read"},
 	{ID: "listDeployableNodes", Method: "GET", Path: "/api/application/nodes/deployable", Authenticated: true, Permission: "admin.nodes.read"},
 	{ID: "sendAdminUserPasswordReset", Method: "POST", Path: "/api/application/users/{user_id}/password-reset", Authenticated: true, Permission: "admin.users.password_reset"},
-	{ID: "sendNodePowerAction", Method: "POST", Path: "/api/application/nodes/{node_id}/power", Authenticated: true, Permission: "admin.nodes.power"},
-	{ID: "setAdminUserServersSuspension", Method: "PUT", Path: "/api/application/users/{user_id}/servers/suspension", Authenticated: true, Permission: "admin.users.servers_suspension"},
+	{ID: "sendNodePowerAction", Method: "POST", Path: "/api/application/nodes/{node_id}/power", Authenticated: true, Permission: "admin.nodes.power", Transfer: transferConflict},
+	{ID: "setAdminUserServersSuspension", Method: "PUT", Path: "/api/application/users/{user_id}/servers/suspension", Authenticated: true, Permission: "admin.users.servers_suspension", Transfer: transferConflict},
 	{ID: "unlinkAdminUserIdentity", Method: "DELETE", Path: "/api/application/users/{user_id}/identities/{idp_id}", Authenticated: true, Permission: "admin.users.identity_unlink"},
 	{ID: "updateAdminUserPreferences", Method: "PATCH", Path: "/api/application/users/{user_id}/preferences", Authenticated: true, Permission: "admin.users.preferences"},
 }
 
-const task0509NodeSettingsFieldNames = " upload_limit_mib sftp_max_connections_per_user sftp_max_authenticating_connections_per_ip sftp_key_only"
+const task0509NodeSettingsFieldNames = " upload_limit_mib sftp_max_sessions_per_user_server sftp_max_authenticating_connections_per_ip sftp_key_only"
 const task0509NodeSettingsFieldCount = 4
 const task0509SettingCount = 10
 
@@ -115,7 +116,7 @@ func TestTASK0509PanelShapes(t *testing.T) {
 		schemas, field, key, value string
 	}{
 		{"AdminUser AdminUserCreate AdminUserUpdate", "external_id", "maxLength", "64"},
-		{"AdminUser AdminUserCreate AdminUserUpdate", "external_id", "pattern", "^[A-Za-z0-9._:-]{1,64}$"},
+		{"AdminUser AdminUserCreate AdminUserUpdate", "external_id", "pattern", "^[.]*[A-Za-z0-9_:-][A-Za-z0-9._:-]*$"},
 		{"AdminUser AdminUserCreate AdminUserUpdate Account", "first_name", "maxLength", "64"},
 		{"AdminUser AdminUserCreate AdminUserUpdate Account", "last_name", "maxLength", "64"},
 		{"AdminUser AdminUserCreate AdminUserUpdate Account", "is_managed_externally", "type", "boolean"},
@@ -133,8 +134,8 @@ func TestTASK0509PanelShapes(t *testing.T) {
 		{"NodePowerAccepted", "queued", "maximum", "1000"},
 		{"NodeSettings NodeSettingsUpdate FilesToken", "upload_limit_mib", "minimum", "0"},
 		{"NodeSettings NodeSettingsUpdate FilesToken", "upload_limit_mib", "maximum", "1048576"},
-		{"NodeSettings NodeSettingsUpdate", "sftp_max_connections_per_user", "minimum", "1"},
-		{"NodeSettings NodeSettingsUpdate", "sftp_max_connections_per_user", "maximum", "128"},
+		{"NodeSettings NodeSettingsUpdate", "sftp_max_sessions_per_user_server", "minimum", "1"},
+		{"NodeSettings NodeSettingsUpdate", "sftp_max_sessions_per_user_server", "maximum", "128"},
 		{"NodeSettings NodeSettingsUpdate", "sftp_max_authenticating_connections_per_ip", "minimum", "1"},
 		{"NodeSettings NodeSettingsUpdate", "sftp_max_authenticating_connections_per_ip", "maximum", "256"},
 		{"TaskDeleteFilesPayload", "delete_files", "minItems", "1"},
@@ -260,7 +261,7 @@ func TestAttackTASK0509AdditiveUnionBranches(t *testing.T) {
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			var problems []string
-			compareSchema(schemas(row.keyword, power, command), schemas(row.keyword, row.branches...), nil, "TaskPayload", func(problem string) {
+			compareSchema(schemas(row.keyword, power, command), schemas(row.keyword, row.branches...), schemaComparison{}, "TaskPayload", func(problem string) {
 				problems = append(problems, problem)
 			})
 			if row.want == "" {
@@ -273,11 +274,142 @@ func TestAttackTASK0509AdditiveUnionBranches(t *testing.T) {
 		})
 	}
 
-	old := componentSchemas(t, spec0007OpenAPIFile)
-	current := lookup(loadPanel(t, "contracts/openapi/panel.yaml"), "components")
+	outer := func(first, second string) string {
+		return "  Outer: {oneOf: [" + first + ", " + second + "]}\n"
+	}
+	inner := func(branches string) string { return "{oneOf: [" + branches + "]}" }
+	withProperty := func(value string) string {
+		return "{type: object, required: [x], properties: {x: " + value + "}}"
+	}
+	const ref = "{$ref: '#/components/schemas/Alias'}"
+	const alias = "  Alias: {$ref: '#/components/schemas/Inner'}\n"
+	openPower := strings.Replace(power, "additionalProperties: false, ", "", 1)
+	for _, row := range []struct{ name, base, current, want string }{
+		{"nested inline", outer(inner(power), command), outer(inner(power+", "+command), command), "inside an enclosing union"},
+		{"nested in property", outer(withProperty(inner(power)), withProperty(command)), outer(withProperty(inner(power+", "+command)), withProperty(command)), "inside an enclosing union"},
+		{"nested through transitive refs", outer(ref, command) + alias + "  Inner: " + inner(power), outer(ref, command) + alias + "  Inner: " + inner(power+", "+command), "inside an enclosing union"},
+		{"close legacy branch", "  Inner: " + inner(openPower), "  Inner: " + inner(power+", "+remove), "not provably disjoint"},
+		{"close referenced legacy branch", "  Inner: " + inner(ref) + "\n  Alias: " + openPower, "  Inner: " + inner(ref+", "+remove) + "\n  Alias: " + power, "not provably disjoint"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			load := func(schemas string) *contractState {
+				t.Helper()
+				var doc yaml.Node
+				if err := yaml.Unmarshal([]byte("components:\n schemas:\n"+schemas+"\n"), &doc); err != nil {
+					t.Fatal(err)
+				}
+				return &contractState{document: doc.Content[0]}
+			}
+			if err := checkAdditive(load(row.base), load(row.current)); err == nil || !strings.Contains(err.Error(), row.want) {
+				t.Fatalf("additivity error = %v, want %q", err, row.want)
+			}
+		})
+	}
+
+	base := lookup(loadPanel(t, spec0007OpenAPIFile), "components")
+	doc := loadPanel(t, "contracts/openapi/panel.yaml")
+	current := lookup(doc, "components")
+	comparison := schemaComparison{base, current, nestedUnionSchemas(doc)}
 	for _, name := range []string{"TaskPayload", "TaskCreate", "Task"} {
-		compareSchema(lookup(old, name), lookup(lookup(current, "schemas"), name), current, name, func(problem string) {
+		compareSchema(lookup(lookup(base, "schemas"), name), lookup(lookup(current, "schemas"), name), comparison, name, func(problem string) {
 			t.Error(problem)
 		})
+	}
+}
+
+func TestTASK0509ReviewContractPins(t *testing.T) {
+	panel := loadPanel(t, "contracts/openapi/panel.yaml")
+	paths := lookup(panel, "paths")
+	schemas := lookup(lookup(panel, "components"), "schemas")
+	prop := func(name, field string) *yaml.Node {
+		return lookup(lookup(lookup(schemas, name), "properties"), field)
+	}
+	for id, wants := range map[string][]string{
+		"updateNodeSettings":        {"NodeLink v1.12", "503 feature_unavailable with reason node_outdated", "No part of a refused update is saved"},
+		"listDatabaseHostDatabases": {"admin.servers.read on that server's node", "Out-of-scope rows are filtered before pagination", "only to callers without a node restriction"},
+	} {
+		description := lookup(operationNode(t, paths, id), "description").Value
+		for _, want := range wants {
+			if !strings.Contains(description, want) {
+				t.Errorf("%s must document %q", id, want)
+			}
+		}
+	}
+	for _, schema := range []string{"NodeSettings", "NodeSettingsUpdate"} {
+		d := lookup(prop(schema, "sftp_max_sessions_per_user_server"), "description").Value
+		if !strings.Contains(d, "per user and server") || !strings.Contains(d, "Defaults to 4.") ||
+			!strings.Contains(d, "32 is only comparable per user") {
+			t.Errorf("%s must state the user/server scope, legacy default and Wings comparison", schema)
+		}
+	}
+	power, _ := apierrors.OperationErrors("powerServer")
+	nodePower, _ := apierrors.OperationErrors("sendNodePowerAction")
+	for _, code := range power {
+		if code != apierrors.NodeMaintenance && !slices.Contains(nodePower, code) {
+			t.Errorf("sendNodePowerAction lacks %s", code)
+		}
+	}
+	for id, wants := range map[string][]apierrors.Code{
+		"setAdminUserServersSuspension": {apierrors.ServerBusy, apierrors.ServerDeleting, apierrors.ServerTransferring},
+		"createSchedule":                {apierrors.ScheduleTaskLimitReached},
+		"updateSchedule":                {apierrors.ScheduleTaskLimitReached},
+	} {
+		got, _ := apierrors.OperationErrors(id)
+		for _, want := range wants {
+			if !slices.Contains(got, want) {
+				t.Errorf("%s lacks %s", id, want)
+			}
+		}
+	}
+}
+
+func TestAttackTASK0509InputPatterns(t *testing.T) {
+	panel := loadPanel(t, "contracts/openapi/panel.yaml")
+	paths := lookup(panel, "paths")
+	schemas := lookup(lookup(panel, "components"), "schemas")
+	prop := func(name, field string) *yaml.Node {
+		return lookup(lookup(lookup(schemas, name), "properties"), field)
+	}
+	pattern := func(n *yaml.Node) *regexp.Regexp {
+		t.Helper()
+		value := lookup(n, "pattern")
+		if value == nil {
+			t.Fatal("missing input pattern")
+		}
+		return regexp.MustCompile(value.Value)
+	}
+	external := []*yaml.Node{lookup(schemas, "NullableExternalID")}
+	for _, schema := range []string{"AdminUser", "AdminUserCreate", "AdminUserUpdate"} {
+		external = append(external, prop(schema, "external_id"))
+	}
+	for _, op := range []string{"getAdminUserByExternalID", "getAdminServerByExternalID"} {
+		external = append(external, lookup(lookup(operationNode(t, paths, op), "parameters").Content[0], "schema"))
+	}
+	for _, n := range external {
+		re := pattern(n)
+		requireTask0509Value(t, n, "maxLength", "64")
+		for _, bad := range []string{".", "..", "...", strings.Repeat(".", 64), "/", "a/b"} {
+			if re.MatchString(bad) {
+				t.Errorf("external ID pattern accepts %q", bad)
+			}
+		}
+		if !re.MatchString("a..b") || !re.MatchString(".billing-42") {
+			t.Error("valid dotted external IDs were refused")
+		}
+	}
+	inputs := []*yaml.Node{lookup(prop("TaskDeleteFilesPayload", "delete_files"), "items")}
+	for _, schema := range []string{"AdminUser", "AdminUserCreate", "AdminUserUpdate", "Account"} {
+		inputs = append(inputs, prop(schema, "first_name"), prop(schema, "last_name"))
+	}
+	for _, schema := range []string{"Node", "NodeCreateRequest", "NodeSettingsUpdate"} {
+		inputs = append(inputs, prop(schema, "description"), prop(schema, "sftp_alias"))
+	}
+	for _, n := range inputs {
+		re := pattern(n)
+		for _, bad := range []string{"a\x00b", "a\nb", "a\x7fb", "a\u0085b"} {
+			if re.MatchString(bad) {
+				t.Errorf("input pattern admits control characters: %q", bad)
+			}
+		}
 	}
 }

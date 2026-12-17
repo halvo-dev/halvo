@@ -360,10 +360,9 @@ func TestSPEC0014NodeLinkNumbers(t *testing.T) {
 			t.Errorf("proto comment lacks %q", requirement)
 		}
 	}
-	for _, later := range []string{"v1.12", "v1.13"} {
-		if strings.Contains(text, later) {
-			t.Errorf("proto names %s (D55: SPEC-0014 is v1.10)", later)
-		}
+	// TASK-0509 reserves v1.12 for the next settings fields.
+	if strings.Contains(text, "v1.13") {
+		t.Error("proto names an unassigned NodeLink v1.13")
 	}
 	// D59: the panel's locked-field enum is exactly the operator-tunable
 	// NodeSettings fields.

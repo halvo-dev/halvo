@@ -7525,8 +7525,9 @@ type NodeRuntimeReport struct {
 	AdvisoriesIssuedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=advisories_issued_at,json=advisoriesIssuedAt,proto3" json:"advisories_issued_at,omitempty"`
 	// TASK-0508 (v1.11): every report lists the NodeSettings overrides this
 	// build cannot apply (feature_unavailable), independent of desired values
-	// and locked_fields. At most 8 distinct names from fields 17–24. The
-	// panel intersects this stream's report with non-default desired values.
+	// and locked_fields. At most 8 distinct names from fields 17–24 on v1.11,
+	// or 12 distinct names from fields 17–28 on v1.12 (TASK-0509). The panel
+	// intersects this stream's report with non-default desired values.
 	UnsupportedNodeSettings []string `protobuf:"bytes,9,rep,name=unsupported_node_settings,json=unsupportedNodeSettings,proto3" json:"unsupported_node_settings,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
@@ -9005,10 +9006,13 @@ type NodeSettings struct {
 	ChownOnStart          bool     `protobuf:"varint,22,opt,name=chown_on_start,json=chownOnStart,proto3" json:"chown_on_start,omitempty"`                              // Default false; confined to the server's own root.
 	ConsoleLinesPerSecond uint32   `protobuf:"varint,23,opt,name=console_lines_per_second,json=consoleLinesPerSecond,proto3" json:"console_lines_per_second,omitempty"` // 1–20000, default 2000, burst twice the rate.
 	ConsoleBacklogLines   uint32   `protobuf:"varint,24,opt,name=console_backlog_lines,json=consoleBacklogLines,proto3" json:"console_backlog_lines,omitempty"`         // 1–5000, default 500, always capped at 1 MiB.
-	// TASK-0509: unset preserves the legacy behaviour. Only capable peers
-	// receive the fields, through Hello and ApplyNodeSettings by revision.
+	// TASK-0509 (v1.12): unset preserves the legacy behaviour. These fields
+	// never travel to a node below v1.12. Before saving, the panel refuses any
+	// non-default value on a node below v1.12 (feature_unavailable with reason
+	// node_outdated) or one whose runtime report names the field as unsupported.
+	// Capable peers receive revisions through Hello and ApplyNodeSettings.
 	UploadLimitMib                        *uint32 `protobuf:"varint,25,opt,name=upload_limit_mib,json=uploadLimitMib,proto3,oneof" json:"upload_limit_mib,omitempty"`                                                                            // 0–1048576 MiB; 0 adds no cap.
-	SftpMaxConnectionsPerUser             *uint32 `protobuf:"varint,26,opt,name=sftp_max_connections_per_user,json=sftpMaxConnectionsPerUser,proto3,oneof" json:"sftp_max_connections_per_user,omitempty"`                                       // 1–128; default 4.
+	SftpMaxSessionsPerUserServer          *uint32 `protobuf:"varint,26,opt,name=sftp_max_sessions_per_user_server,json=sftpMaxSessionsPerUserServer,proto3,oneof" json:"sftp_max_sessions_per_user_server,omitempty"`                            // 1–128; default 4 per user/server pair.
 	SftpMaxAuthenticatingConnectionsPerIp *uint32 `protobuf:"varint,27,opt,name=sftp_max_authenticating_connections_per_ip,json=sftpMaxAuthenticatingConnectionsPerIp,proto3,oneof" json:"sftp_max_authenticating_connections_per_ip,omitempty"` // 1–256; default 8.
 	SftpKeyOnly                           *bool   `protobuf:"varint,28,opt,name=sftp_key_only,json=sftpKeyOnly,proto3,oneof" json:"sftp_key_only,omitempty"`                                                                                     // Default false.
 	unknownFields                         protoimpl.UnknownFields
@@ -9206,9 +9210,9 @@ func (x *NodeSettings) GetUploadLimitMib() uint32 {
 	return 0
 }
 
-func (x *NodeSettings) GetSftpMaxConnectionsPerUser() uint32 {
-	if x != nil && x.SftpMaxConnectionsPerUser != nil {
-		return *x.SftpMaxConnectionsPerUser
+func (x *NodeSettings) GetSftpMaxSessionsPerUserServer() uint32 {
+	if x != nil && x.SftpMaxSessionsPerUserServer != nil {
+		return *x.SftpMaxSessionsPerUserServer
 	}
 	return 0
 }
@@ -14795,7 +14799,7 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\aservers\x18\x04 \x03(\v2 .halvo.daemon.v1.ServerResourcesR\aservers\x12@\n" +
 	"\n" +
 	"migrations\x18\x05 \x03(\v2 .halvo.daemon.v1.MigrationStatusR\n" +
-	"migrations\"\xb8\v\n" +
+	"migrations\"\xc3\v\n" +
 	"\fNodeSettings\x12>\n" +
 	"\x1bdisk_overallocation_percent\x18\x01 \x01(\rR\x19diskOverallocationPercent\x12B\n" +
 	"\x1dmemory_overallocation_percent\x18\x02 \x01(\rR\x1bmemoryOverallocationPercent\x122\n" +
@@ -14823,12 +14827,12 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x0echown_on_start\x18\x16 \x01(\bR\fchownOnStart\x127\n" +
 	"\x18console_lines_per_second\x18\x17 \x01(\rR\x15consoleLinesPerSecond\x122\n" +
 	"\x15console_backlog_lines\x18\x18 \x01(\rR\x13consoleBacklogLines\x12-\n" +
-	"\x10upload_limit_mib\x18\x19 \x01(\rH\x00R\x0euploadLimitMib\x88\x01\x01\x12E\n" +
-	"\x1dsftp_max_connections_per_user\x18\x1a \x01(\rH\x01R\x19sftpMaxConnectionsPerUser\x88\x01\x01\x12^\n" +
+	"\x10upload_limit_mib\x18\x19 \x01(\rH\x00R\x0euploadLimitMib\x88\x01\x01\x12L\n" +
+	"!sftp_max_sessions_per_user_server\x18\x1a \x01(\rH\x01R\x1csftpMaxSessionsPerUserServer\x88\x01\x01\x12^\n" +
 	"*sftp_max_authenticating_connections_per_ip\x18\x1b \x01(\rH\x02R%sftpMaxAuthenticatingConnectionsPerIp\x88\x01\x01\x12'\n" +
 	"\rsftp_key_only\x18\x1c \x01(\bH\x03R\vsftpKeyOnly\x88\x01\x01B\x13\n" +
-	"\x11_upload_limit_mibB \n" +
-	"\x1e_sftp_max_connections_per_userB-\n" +
+	"\x11_upload_limit_mibB$\n" +
+	"\"_sftp_max_sessions_per_user_serverB-\n" +
 	"+_sftp_max_authenticating_connections_per_ipB\x10\n" +
 	"\x0e_sftp_key_onlyJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
 	"\"W\n" +

@@ -245,10 +245,9 @@ func TestSPEC0013NodeLinkNumbers(t *testing.T) {
 	}
 	// SPEC-0011 D39: no task of M6 after TASK-0103 names another version;
 	// SPEC-0014 D55 ships v1.10 and TASK-0508 ships v1.11.
-	for _, later := range []string{"v1.12", "v1.13"} {
-		if strings.Contains(text, later) {
-			t.Errorf("proto names %s", later)
-		}
+	// TASK-0509 reserves v1.12 for the next settings fields.
+	if strings.Contains(text, "v1.13") {
+		t.Error("proto names an unassigned NodeLink v1.13")
 	}
 }
 

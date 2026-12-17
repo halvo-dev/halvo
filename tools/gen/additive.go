@@ -224,6 +224,8 @@ func checkAdditive(base, current *contractState) error {
 		}
 	}
 
+	baseComponents, nowComponents := lookup(base.document, "components"), lookup(current.document, "components")
+	comparison := schemaComparison{baseComponents, nowComponents, nestedUnionSchemas(current.document)}
 	basePaths, nowPaths := lookup(base.document, "paths"), lookup(current.document, "paths")
 	for _, path := range keysOf(basePaths) {
 		item, nowItem := lookup(basePaths, path), lookup(nowPaths, path)
@@ -237,12 +239,11 @@ func checkAdditive(base, current *contractState) error {
 			}
 			if nowOperation := lookup(nowItem, method); nowOperation != nil {
 				compareOperation(operationContext{item, lookup(item, method), lookup(base.document, "components")},
-					operationContext{nowItem, nowOperation, lookup(current.document, "components")}, strings.ToUpper(method)+" "+path, add)
+					operationContext{nowItem, nowOperation, nowComponents}, comparison, strings.ToUpper(method)+" "+path, add)
 			}
 		}
 	}
 
-	baseComponents, nowComponents := lookup(base.document, "components"), lookup(current.document, "components")
 	baseRequestOnly, nowRequestOnly := requestOnlySchemas(base.document), requestOnlySchemas(current.document)
 	for _, section := range keysOf(baseComponents) {
 		baseSection, nowSection := lookup(baseComponents, section), lookup(nowComponents, section)
@@ -266,15 +267,15 @@ func checkAdditive(base, current *contractState) error {
 						}
 					}
 				}
-				compareSchema(lookup(baseSection, name), nowEntry, nowComponents, where, report)
+				compareSchema(lookup(baseSection, name), nowEntry, comparison, where, report)
 			case "parameters":
-				compareParameter(lookup(baseSection, name), nowEntry, nowComponents, where, add)
+				compareParameter(lookup(baseSection, name), nowEntry, comparison, where, add)
 			case "responses":
-				compareResponse(lookup(baseSection, name), nowEntry, nowComponents, where, add)
+				compareResponse(lookup(baseSection, name), nowEntry, comparison, where, add)
 			case "requestBodies":
-				compareContent(lookup(baseSection, name), nowEntry, nowComponents, where, add)
+				compareContent(lookup(baseSection, name), nowEntry, comparison, where, add)
 			case "headers":
-				compareParameter(lookup(baseSection, name), nowEntry, nowComponents, where, add)
+				compareParameter(lookup(baseSection, name), nowEntry, comparison, where, add)
 			}
 		}
 	}
@@ -344,7 +345,7 @@ func effectiveParameters(c operationContext) map[string][2]*yaml.Node {
 // body and every response with their media types and schemas. Schemas are
 // compared with compareSchema, which also rejects a changed $ref, so a
 // referenced component cannot be swapped for another one.
-func compareOperation(base, now operationContext, where string, add func(string)) {
+func compareOperation(base, now operationContext, comparison schemaComparison, where string, add func(string)) {
 	baseParameters, nowParameters := effectiveParameters(base), effectiveParameters(now)
 	for _, key := range slices.Sorted(maps.Keys(baseParameters)) {
 		baseParameter := baseParameters[key]
@@ -358,7 +359,7 @@ func compareOperation(base, now operationContext, where string, add func(string)
 				add(fmt.Sprintf("%s: parameter %s no longer refers to %s", where, key, ref))
 			}
 		}
-		compareParameter(baseParameter[1], nowParameter[1], now.components, where+" parameter "+parameterLabel(baseParameter), add)
+		compareParameter(baseParameter[1], nowParameter[1], comparison, where+" parameter "+parameterLabel(baseParameter), add)
 	}
 	for _, key := range slices.Sorted(maps.Keys(nowParameters)) {
 		if _, existed := baseParameters[key]; !existed && required(nowParameters[key][1]) {
@@ -376,7 +377,7 @@ func compareOperation(base, now operationContext, where string, add func(string)
 		if !required(baseBody) && required(nowBody) {
 			add(fmt.Sprintf("%s: the request body became required", where))
 		}
-		compareContent(baseBody, nowBody, now.components, where+" request body", add)
+		compareContent(baseBody, nowBody, comparison, where+" request body", add)
 	}
 	baseResponses, nowResponses := lookup(base.operation, "responses"), lookup(now.operation, "responses")
 	for _, status := range keysOf(baseResponses) {
@@ -385,7 +386,7 @@ func compareOperation(base, now operationContext, where string, add func(string)
 			add(fmt.Sprintf("%s: response %s was removed", where, status))
 			continue
 		}
-		compareResponse(lookup(baseResponses, status), nowResponse, now.components, where+" response "+status, add)
+		compareResponse(lookup(baseResponses, status), nowResponse, comparison, where+" response "+status, add)
 	}
 }
 
@@ -396,7 +397,7 @@ func parameterLabel(parameter [2]*yaml.Node) string {
 
 // compareResponse compares one response: a reference must stay the same
 // reference; otherwise its headers and content are compared.
-func compareResponse(base, now, components *yaml.Node, where string, add func(string)) {
+func compareResponse(base, now *yaml.Node, comparison schemaComparison, where string, add func(string)) {
 	if ref, ok := stringValue(lookup(base, "$ref")); ok {
 		if nowRef, _ := stringValue(lookup(now, "$ref")); nowRef != ref {
 			add(fmt.Sprintf("%s: reference %s was changed", where, ref))
@@ -417,15 +418,15 @@ func compareResponse(base, now, components *yaml.Node, where string, add func(st
 			}
 			continue
 		}
-		compareSchema(lookup(baseHeader, "schema"), lookup(nowHeader, "schema"), components, where+" header "+name, add)
+		compareSchema(lookup(baseHeader, "schema"), lookup(nowHeader, "schema"), comparison, where+" header "+name, add)
 	}
-	compareContent(base, now, components, where, add)
+	compareContent(base, now, comparison, where, add)
 }
 
 // compareContent compares the media types of a request body or response:
 // none may be removed, a body without content may not gain one, and each
 // schema is compared with compareSchema.
-func compareContent(base, now, components *yaml.Node, where string, add func(string)) {
+func compareContent(base, now *yaml.Node, comparison schemaComparison, where string, add func(string)) {
 	if ref, ok := stringValue(lookup(base, "$ref")); ok {
 		if nowRef, _ := stringValue(lookup(now, "$ref")); nowRef != ref {
 			add(fmt.Sprintf("%s: reference %s was changed", where, ref))
@@ -446,11 +447,11 @@ func compareContent(base, now, components *yaml.Node, where string, add func(str
 		if baseSchema == nil {
 			continue
 		}
-		compareSchema(baseSchema, lookup(nowMedia, "schema"), components, where+" "+mediaType+" schema", add)
+		compareSchema(baseSchema, lookup(nowMedia, "schema"), comparison, where+" "+mediaType+" schema", add)
 	}
 }
 
-func compareParameter(base, now, components *yaml.Node, where string, add func(string)) {
+func compareParameter(base, now *yaml.Node, comparison schemaComparison, where string, add func(string)) {
 	if parameterKey(base) != parameterKey(now) {
 		add(fmt.Sprintf("%s was renamed", where))
 	}
@@ -459,7 +460,7 @@ func compareParameter(base, now, components *yaml.Node, where string, add func(s
 	}
 	if baseSchema := lookup(base, "schema"); baseSchema != nil {
 		if nowSchema := lookup(now, "schema"); nowSchema != nil {
-			compareSchema(baseSchema, nowSchema, components, where+".schema", add)
+			compareSchema(baseSchema, nowSchema, comparison, where+".schema", add)
 		} else {
 			add(fmt.Sprintf("%s lost its schema", where))
 		}
@@ -480,8 +481,50 @@ func scalarList(n *yaml.Node) []string {
 	return values
 }
 
+type schemaComparison struct {
+	base, current *yaml.Node
+	nested        map[*yaml.Node]bool
+}
+
+// nestedUnionSchemas marks every schema reachable inside a oneOf or anyOf
+// branch. Entering a branch stays sticky across properties, lists and refs.
+// An append in such a schema could create overlap in an enclosing union.
+func nestedUnionSchemas(document *yaml.Node) map[*yaml.Node]bool {
+	schemas := lookup(lookup(document, "components"), "schemas")
+	nested := map[*yaml.Node]bool{}
+	var walk func(*yaml.Node, bool)
+	walk = func(node *yaml.Node, inBranch bool) {
+		if node == nil {
+			return
+		}
+		if inBranch {
+			if nested[node] {
+				return
+			}
+			nested[node] = true
+			if ref, ok := stringValue(lookup(node, "$ref")); ok {
+				if name, ok := strings.CutPrefix(ref, componentPrefix); ok {
+					walk(lookup(schemas, name), true)
+				}
+			}
+		}
+		if node.Kind == yaml.MappingNode {
+			for i := 0; i < len(node.Content); i += 2 {
+				key := node.Content[i].Value
+				walk(node.Content[i+1], inBranch || key == "oneOf" || key == "anyOf")
+			}
+		} else {
+			for _, child := range node.Content {
+				walk(child, inBranch)
+			}
+		}
+	}
+	walk(document, false)
+	return nested
+}
+
 // compareSchema walks a baseline schema and the current one together.
-func compareSchema(base, now, components *yaml.Node, where string, add func(string)) {
+func compareSchema(base, now *yaml.Node, comparison schemaComparison, where string, add func(string)) {
 	if base == nil || base.Kind != yaml.MappingNode {
 		return
 	}
@@ -516,10 +559,10 @@ func compareSchema(base, now, components *yaml.Node, where string, add func(stri
 	}
 	baseProperties, nowProperties := lookup(base, "properties"), lookup(now, "properties")
 	for _, name := range keysOf(baseProperties) {
-		compareSchema(lookup(baseProperties, name), lookup(nowProperties, name), components, where+".properties."+name, add)
+		compareSchema(lookup(baseProperties, name), lookup(nowProperties, name), comparison, where+".properties."+name, add)
 	}
 	if items := lookup(base, "items"); items != nil {
-		compareSchema(items, lookup(now, "items"), components, where+".items", add)
+		compareSchema(items, lookup(now, "items"), comparison, where+".items", add)
 	}
 	for _, keyword := range []string{"oneOf", "anyOf", "allOf"} {
 		baseList, nowList := lookup(base, keyword), lookup(now, keyword)
@@ -532,11 +575,20 @@ func compareSchema(base, now, components *yaml.Node, where string, add func(stri
 			continue
 		}
 		for i := range baseList.Content {
-			compareSchema(baseList.Content[i], nowList.Content[i], components, fmt.Sprintf("%s.%s[%d]", where, keyword, i), add)
+			compareSchema(baseList.Content[i], nowList.Content[i], comparison, fmt.Sprintf("%s.%s[%d]", where, keyword, i), add)
+		}
+		if len(nowList.Content) > len(baseList.Content) && comparison.nested[now] {
+			add(fmt.Sprintf("%s: %s cannot gain branches inside an enclosing union", where, keyword))
+			continue
 		}
 		for i := len(baseList.Content); i < len(nowList.Content); i++ {
 			for j, previous := range nowList.Content[:i] {
-				if !disjointObjectBranches(now, nowList.Content[i], previous, components, 0) {
+				candidate := nowList.Content[i]
+				disjoint := disjointObjectBranches(now, candidate, previous, comparison.current, comparison.current, 0)
+				if j < len(baseList.Content) {
+					disjoint = disjoint && disjointObjectBranches(now, candidate, baseList.Content[j], comparison.current, comparison.base, 0)
+				}
+				if !disjoint {
 					add(fmt.Sprintf("%s: %s[%d] is not provably disjoint from branch %d", where, keyword, i, j))
 				}
 			}
@@ -549,12 +601,12 @@ func compareSchema(base, now, components *yaml.Node, where string, add func(stri
 // property, which covers tagged envelopes that share a payload field.
 // Unresolved references, recursive graphs and open objects without a
 // disjoint nested property cannot provide a proof.
-func disjointObjectBranches(parent, candidate, previous, components *yaml.Node, depth int) bool {
+func disjointObjectBranches(parent, candidate, previous, candidateComponents, previousComponents *yaml.Node, depth int) bool {
 	if depth >= 32 {
 		return false
 	}
-	candidate, candidateErr := resolveSchema(candidate, components)
-	previous, previousErr := resolveSchema(previous, components)
+	candidate, candidateErr := resolveSchema(candidate, candidateComponents)
+	previous, previousErr := resolveSchema(previous, previousComponents)
 	if candidateErr != nil || previousErr != nil || (!objectSchema(candidate) && !objectSchema(parent)) {
 		return false
 	}
@@ -577,7 +629,7 @@ func disjointObjectBranches(parent, candidate, previous, components *yaml.Node, 
 			}
 			candidateProperty := lookup(candidateProperties, key.Value)
 			if candidateProperty != nil && previousProperty != nil &&
-				disjointObjectBranches(nil, candidateProperty, previousProperty, components, depth+1) {
+				disjointObjectBranches(nil, candidateProperty, previousProperty, candidateComponents, previousComponents, depth+1) {
 				return true
 			}
 		}

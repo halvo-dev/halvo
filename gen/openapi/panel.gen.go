@@ -5095,14 +5095,18 @@ func (e TransferState) Valid() bool {
 
 // Defines values for UnappliedNodeSettingField.
 const (
-	UnappliedBridgeMtu      UnappliedNodeSettingField = "bridge_mtu"
-	UnappliedChownOnStart   UnappliedNodeSettingField = "chown_on_start"
-	UnappliedConsoleBacklog UnappliedNodeSettingField = "console_backlog_lines"
-	UnappliedConsoleRate    UnappliedNodeSettingField = "console_lines_per_second"
-	UnappliedDnsServers     UnappliedNodeSettingField = "dns_servers"
-	UnappliedPids           UnappliedNodeSettingField = "pids"
-	UnappliedTmpfsExec      UnappliedNodeSettingField = "tmpfs_exec"
-	UnappliedTmpfsSize      UnappliedNodeSettingField = "tmpfs_size_mib"
+	UnappliedBridgeMtu              UnappliedNodeSettingField = "bridge_mtu"
+	UnappliedChownOnStart           UnappliedNodeSettingField = "chown_on_start"
+	UnappliedConsoleBacklog         UnappliedNodeSettingField = "console_backlog_lines"
+	UnappliedConsoleRate            UnappliedNodeSettingField = "console_lines_per_second"
+	UnappliedDnsServers             UnappliedNodeSettingField = "dns_servers"
+	UnappliedPids                   UnappliedNodeSettingField = "pids"
+	UnappliedSftpKeyOnly            UnappliedNodeSettingField = "sftp_key_only"
+	UnappliedSftpPreAuthConnections UnappliedNodeSettingField = "sftp_max_authenticating_connections_per_ip"
+	UnappliedSftpUserServerSessions UnappliedNodeSettingField = "sftp_max_sessions_per_user_server"
+	UnappliedTmpfsExec              UnappliedNodeSettingField = "tmpfs_exec"
+	UnappliedTmpfsSize              UnappliedNodeSettingField = "tmpfs_size_mib"
+	UnappliedUploadLimit            UnappliedNodeSettingField = "upload_limit_mib"
 )
 
 // Valid indicates whether the value is a known member of the UnappliedNodeSettingField enum.
@@ -5120,9 +5124,17 @@ func (e UnappliedNodeSettingField) Valid() bool {
 		return true
 	case UnappliedPids:
 		return true
+	case UnappliedSftpKeyOnly:
+		return true
+	case UnappliedSftpPreAuthConnections:
+		return true
+	case UnappliedSftpUserServerSessions:
+		return true
 	case UnappliedTmpfsExec:
 		return true
 	case UnappliedTmpfsSize:
+		return true
+	case UnappliedUploadLimit:
 		return true
 	default:
 		return false
@@ -9101,8 +9113,8 @@ type NodeSettings struct {
 	// SftpMaxAuthenticatingConnectionsPerIp Concurrent unauthenticated SFTP connections per IPv4 address or IPv6 /64. Defaults to 8.
 	SftpMaxAuthenticatingConnectionsPerIp *int `json:"sftp_max_authenticating_connections_per_ip,omitempty"`
 
-	// SftpMaxConnectionsPerUser Concurrent authenticated SFTP connections per user. Defaults to 4.
-	SftpMaxConnectionsPerUser *int `json:"sftp_max_connections_per_user,omitempty"`
+	// SftpMaxSessionsPerUserServer Concurrent authenticated SFTP sessions per user and server. Defaults to 4. Wings counts per user across servers, so its value of 32 is only comparable per user.
+	SftpMaxSessionsPerUserServer *int `json:"sftp_max_sessions_per_user_server,omitempty"`
 
 	// SftpReadOnly SPEC-0010 D46, D29 (TASK-0093 panel, TASK-0094 daemon): NodeLink NodeSettings.sftp_read_only = 11; true makes the daemon refuse every SFTP write on this node, open sessions and write handles included.
 	SftpReadOnly *bool `json:"sftp_read_only,omitempty"`
@@ -9113,7 +9125,7 @@ type NodeSettings struct {
 	// TmpfsSizeMib TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100.
 	TmpfsSizeMib *int `json:"tmpfs_size_mib,omitempty"`
 
-	// UnappliedFields Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision.
+	// UnappliedFields Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision. The field-specific minimum is v1.11 for fields 17–24 and v1.12 for 25–28.
 	UnappliedFields *[]UnappliedNodeSetting `json:"unapplied_fields,omitempty"`
 
 	// UploadLimitMib HTTP upload limit per file in MiB, before reservation and streaming. Zero (default) adds no per-node cap.
@@ -9196,8 +9208,8 @@ type NodeSettingsUpdate struct {
 	// SftpMaxAuthenticatingConnectionsPerIp Concurrent unauthenticated SFTP connections per IPv4 address or IPv6 /64. Defaults to 8. Absent or null preserves the configured value.
 	SftpMaxAuthenticatingConnectionsPerIp *int `json:"sftp_max_authenticating_connections_per_ip,omitempty"`
 
-	// SftpMaxConnectionsPerUser Concurrent authenticated SFTP connections per user. Defaults to 4. Absent or null preserves the configured value.
-	SftpMaxConnectionsPerUser *int `json:"sftp_max_connections_per_user,omitempty"`
+	// SftpMaxSessionsPerUserServer Concurrent authenticated SFTP sessions per user and server. Defaults to 4. Wings counts per user across servers, so its value of 32 is only comparable per user. Absent or null preserves the configured value.
+	SftpMaxSessionsPerUserServer *int `json:"sftp_max_sessions_per_user_server,omitempty"`
 
 	// SftpReadOnly SPEC-0010 D46 (TASK-0093): absent or null preserves it; a change bumps settings_revision and pushes ApplyNodeSettings (SPEC-0007 D67).
 	SftpReadOnly *bool `json:"sftp_read_only,omitempty"`

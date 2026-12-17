@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/infra"
 )
 
 var (
@@ -341,4 +342,61 @@ func TestTASK0508UnsupportedSettingsFollowConnection(t *testing.T) {
 	check(1, 2, []string{})
 	r.Detach(current)
 	check(1, 2, nil)
+}
+
+func TestTASK0509NodeSettingsVersionCutoff(t *testing.T) {
+	settings := &daemonv1.NodeSettings{
+		SettingsRevision:                      7,
+		SftpReadOnly:                          true,
+		ConsoleBacklogLines:                   500,
+		UploadLimitMib:                        proto.Uint32(64),
+		SftpMaxSessionsPerUserServer:          proto.Uint32(32),
+		SftpMaxAuthenticatingConnectionsPerIp: proto.Uint32(16),
+		SftpKeyOnly:                           proto.Bool(true),
+	}
+	callback := &daemonv1.Command{Action: &daemonv1.Command_ApplyNodeSettings{
+		ApplyNodeSettings: &daemonv1.ApplyNodeSettings{NodeSettings: settings},
+	}}
+	original := proto.CloneOf(callback)
+	for _, version := range []string{"v1.10", "v1.11"} {
+		t.Run(version, func(t *testing.T) {
+			got, ok := ForContract(callback, version)
+			if !ok {
+				t.Fatal("legacy settings command was refused")
+			}
+			wire := got.GetApplyNodeSettings().GetNodeSettings()
+			if wire.UploadLimitMib != nil || wire.SftpMaxSessionsPerUserServer != nil ||
+				wire.SftpMaxAuthenticatingConnectionsPerIp != nil || wire.SftpKeyOnly != nil {
+				t.Fatal("v1.12 settings reached an older node")
+			}
+			if !wire.GetSftpReadOnly() || wire.GetSettingsRevision() != 7 ||
+				(version == "v1.11" && wire.GetConsoleBacklogLines() != 500) {
+				t.Fatal("settings supported by the node were dropped")
+			}
+		})
+	}
+	if !proto.Equal(callback, original) {
+		t.Fatal("ForContract changed the input")
+	}
+	if SupportedContract("v1.12") {
+		t.Fatal("v1.12 is reserved for the settings owner lane")
+	}
+}
+
+func TestTASK0509UnsupportedNodeSettingsReport(t *testing.T) {
+	all := []string{
+		"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_servers", "bridge_mtu", "chown_on_start",
+		"console_lines_per_second", "console_backlog_lines", "upload_limit_mib",
+		"sftp_max_sessions_per_user_server", "sftp_max_authenticating_connections_per_ip", "sftp_key_only",
+	}
+	for _, names := range [][]string{{"sftp_key_only"}, all} {
+		if err := infra.ValidateNodeRuntime(&daemonv1.NodeRuntimeReport{UnsupportedNodeSettings: names}); err != nil {
+			t.Errorf("valid fields %v were refused: %v", names, err)
+		}
+	}
+	for _, names := range [][]string{append(slices.Clone(all), "sftp_key_only"), {"unknown_setting"}, {"sftp_key_only", "sftp_key_only"}} {
+		if err := infra.ValidateNodeRuntime(&daemonv1.NodeRuntimeReport{UnsupportedNodeSettings: names}); err == nil {
+			t.Errorf("invalid fields %v were accepted", names)
+		}
+	}
 }
