@@ -64,6 +64,61 @@ test("AC-01: copy all and download give the console output as plain text with a 
   expect(await readFile(path, "utf8")).toBe(copied);
 });
 
+test.describe("390x844 phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  // AC-01 on a phone: the toolbar row has no room left (TASK-0433 AC-06), so
+  // "Copy all" and "Download" sit in one menu at the end of the command row.
+  test("AC-01: copy all and download from the command row's menu", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const output = await openConsole(page);
+    await send(page, "colors");
+    await expect(output).toContainText("inverse text");
+
+    const toolbar = page.getByRole("toolbar", { name: "Console view" });
+    await expect(toolbar.getByRole("button", { name: "Copy all" })).toBeHidden();
+    await expect(toolbar.getByRole("button", { name: "Download" })).toBeHidden();
+
+    const more = page.getByRole("button", { name: "More console actions" });
+    // Scanned closed: Base UI's open menu adds focus guards that axe flags in every menu.
+    await expectNoAxeViolations(page);
+    await more.click();
+    await expect(page.getByRole("menuitem", { name: "Download" })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Copy all" }).click();
+    await expect(page.getByText("Copied", { exact: true })).toBeVisible();
+    await expect(more).toBeFocused();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toBe(
+      [
+        "Halvo test server ready",
+        "red text",
+        "truecolor red",
+        "palette blue",
+        "bold text italic text underlined text",
+        "inverse text",
+        "",
+      ].join("\n"),
+    );
+
+    // Keyboard: Enter opens, the arrows move, Escape closes and returns the focus.
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem", { name: "Copy all" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: "Download" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(more).toBeFocused();
+
+    await more.click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("menuitem", { name: "Download" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/-console-\d{4}-\d{2}-\d{2}-\d{6}\.log$/);
+    expect(await readFile(await download.path(), "utf8")).toBe(copied);
+  });
+});
+
 test("AC-02: the command history survives a reload", async ({ page }) => {
   await openConsole(page);
   await send(page, "say first");

@@ -102,6 +102,43 @@ describe("console extras (Task: TASK-0586)", () => {
     expect(blobs[0]?.type).toBe("text/plain;charset=utf-8");
   });
 
+  it("AC-01 in a narrow console: the command row's menu copies and downloads the same text", async () => {
+    const { ws, user } = await openConsole();
+    expect(screen.queryByRole("button", { name: "More console actions" })).toBeNull();
+    act(() =>
+      ws.receive({
+        type: "output",
+        lines: [`${ESC}[32m[12:00:00 INFO]: Done (3.2s)!${ESC}[0m`, "Loading 10%\rLoading 100%"],
+      }),
+    );
+    const more = await screen.findByRole("button", { name: "More console actions" });
+    await user.click(more);
+    await user.click(await screen.findByRole("menuitem", { name: "Copy all" }));
+    expect(await navigator.clipboard.readText()).toBe(
+      "[12:00:00 INFO]: Done (3.2s)!\nLoading 100%\n",
+    );
+    // The menu is closed, so the status line sits beside its button.
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    const blobs: Blob[] = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      blobs.push(blob as Blob);
+      return "blob:console-log";
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const downloads: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloads.push(this.download);
+    });
+    await user.click(more);
+    await user.click(await screen.findByRole("menuitem", { name: "Download" }));
+    expect(downloads[0]).toMatch(/^survival-welt-console-\d{4}-\d{2}-\d{2}-\d{6}\.log$/);
+    expect(await blobs[0]?.text()).toBe("[12:00:00 INFO]: Done (3.2s)!\nLoading 100%\n");
+  });
+
   it("AC-02: the command history survives a reload of the page", async () => {
     const first = await openConsole();
     await first.user.type(screen.getByRole("textbox", { name: "Console command" }), "list{Enter}");

@@ -10819,6 +10819,10 @@ msgstr "Weitere Aktivität konnte nicht geladen werden. Versuchen Sie es erneut.
 msgid "More backups of one server within the window are refused."
 msgstr "Weitere Backups eines Servers innerhalb des Zeitfensters werden abgelehnt."
 
+#: src/features/console/console-panel.tsx
+msgid "More console actions"
+msgstr "Weitere Konsolenaktionen"
+
 #: src/features/webhooks/delivery-log.tsx
 msgid "More deliveries could not be loaded. Try again."
 msgstr "Weitere Zustellungen konnten nicht geladen werden. Versuchen Sie es erneut."

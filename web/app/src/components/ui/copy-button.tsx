@@ -88,3 +88,33 @@ export function CopyButton({
     </span>
   );
 }
+
+/**
+ * Copying from a menu item (TASK-0586: the console's actions menu in a narrow
+ * console). The menu closes on the click, so the caller puts `status` next to
+ * the menu trigger, where the outcome stays visible and is announced; the
+ * messages and timing are the ones of {@link CopyButton}. A function value is
+ * read only when `copy` runs.
+ */
+export function useMenuCopy(): {
+  copy: (value: string | (() => string)) => void;
+  status: ReactNode;
+} {
+  const { t } = useLingui();
+  const { message, copy: copyText } = useCopyFeedback({
+    copied: t`Copied`,
+    failed: t`Copying failed. Select the text instead.`,
+  });
+  return {
+    copy: (value) => void copyText(typeof value === "function" ? value() : value),
+    status: (
+      <span
+        role="status"
+        className="text-xs text-muted-foreground not-empty:pr-2"
+        data-copy-status=""
+      >
+        {message}
+      </span>
+    ),
+  };
+}

@@ -7,6 +7,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   CircleAlertIcon,
+  CopyIcon,
   DownloadIcon,
   KeyRoundIcon,
   PauseIcon,
@@ -32,10 +33,12 @@ import { NodeTrustHint } from "@/components/node-trust-hint";
 import { FirstLightSweep, useFirstLight } from "@/components/state-transition";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
-import { CopyButton } from "@/components/ui/copy-button";
+import { CopyButton, useMenuCopy } from "@/components/ui/copy-button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { FilterChip, FilterChipGroup } from "@/components/ui/filter-chips";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RowMenu } from "@/components/ui/row-menu";
 import { type MapState, StateMark } from "@/components/ui/state-mark";
 import { useGraphPeriodMinutes } from "@/features/account/applied-preferences";
 import { consoleLogFileName } from "@/features/console/console-export";
@@ -116,6 +119,7 @@ export function ConsolePanel({
   const view = useConsoleView(live.attachTerminal);
   const crash = useUnexpectedStop(server, live.state, view.lastError);
   const history = useCommandHistory(useCurrentUser()?.id, server?.id);
+  const logFileName = () => consoleLogFileName(server?.name, server?.id ?? "server", new Date());
   // TASK-0442 "Erstes Licht": this viewer's start (power-intent.ts) brought
   // the server up while the console watched; the head marks it once.
   const serverId = server?.id;
@@ -243,7 +247,7 @@ export function ConsolePanel({
           findRef={findRef}
           findOpen={findOpen}
           onFindOpenChange={setFindOpen}
-          fileName={() => consoleLogFileName(server?.name, server?.id ?? "server", new Date())}
+          fileName={logFileName}
         />
         <TerminalView label={t`Console output`} onReady={view.onTerminal}>
           <MatchHighlight view={view} markKey={view.markKey} />
@@ -279,6 +283,7 @@ export function ConsolePanel({
           onSend={live.sendCommand}
           history={history}
           secret={view.passwordPrompt}
+          actions={view.hasOutput && <ConsoleActionsMenu view={view} fileName={logFileName} />}
         />
       </div>
       <ConsoleResizeHandle
@@ -533,7 +538,9 @@ function ConsoleToolbar({
           {view.hasOutput && (
             <>
               {/* The text is read on click only: the output can hold thousands of lines. */}
-              <CopyButton variant="ghost" value={view.shownText}>
+              {/* Below @md both sit in the command row's menu (ConsoleActionsMenu): the
+                  chips would wrap and take console height on a phone (TASK-0433 AC-06). */}
+              <CopyButton variant="ghost" value={view.shownText} className="@max-md:hidden">
                 <span className="@max-2xl:sr-only">
                   <Trans>Copy all</Trans>
                 </span>
@@ -541,7 +548,7 @@ function ConsoleToolbar({
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8"
+                className="h-8 @max-md:hidden"
                 title={t`Download the console output as a log file`}
                 onClick={() =>
                   saveTextFile(fileName(), view.shownText(), "text/plain;charset=utf-8")
@@ -998,6 +1005,34 @@ function ConsoleEvents({ events }: { events: readonly ConsoleEvent[] }) {
 }
 
 /**
+ * TASK-0586 (AC-01) in a console below @md: "Copy all" and "Download" in one
+ * menu at the end of the command row, because the toolbar row has no room
+ * left on a phone (TASK-0433 AC-06). From @md on they are toolbar buttons.
+ */
+function ConsoleActionsMenu({ view, fileName }: { view: ConsoleView; fileName: () => string }) {
+  const { t } = useLingui();
+  const { copy, status } = useMenuCopy();
+  return (
+    <div className="flex shrink-0 items-center @md:hidden" data-console-actions="">
+      {status}
+      <RowMenu label={t`More console actions`}>
+        <DropdownMenuItem onClick={() => copy(view.shownText)}>
+          <CopyIcon aria-hidden="true" />
+          <Trans>Copy all</Trans>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => saveTextFile(fileName(), view.shownText(), "text/plain;charset=utf-8")}
+          data-console-download=""
+        >
+          <DownloadIcon aria-hidden="true" />
+          <Trans>Download</Trans>
+        </DropdownMenuItem>
+      </RowMenu>
+    </div>
+  );
+}
+
+/**
  * The command field. TASK-0586: the history is the server's stored one
  * (console-history.ts); while the newest output line asks for a password
  * (`secret`) the field is masked and the entry is never stored.
@@ -1008,12 +1043,15 @@ function CommandInput({
   onSend,
   history: commandHistory,
   secret,
+  actions,
 }: {
   enabled: boolean;
   disabledReason: string | undefined;
   onSend: (line: string) => CommandProblem | undefined;
   history: ReturnType<typeof useCommandHistory>;
   secret: boolean;
+  /** Shown after "Send" (the actions menu of a narrow console). */
+  actions?: ReactNode;
 }) {
   const { t } = useLingui();
   const id = useId();
@@ -1122,6 +1160,7 @@ function CommandInput({
           <SendHorizontalIcon aria-hidden="true" />
           <Trans>Send</Trans>
         </Button>
+        {actions}
       </div>
       {disabledReason === undefined && (
         <p id={historyId} className="sr-only">
