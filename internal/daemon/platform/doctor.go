@@ -34,12 +34,12 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	}
 	f := doctor.Facts{Probed: c.Probe}
 	dockerRoot, remapped := "", false
+	var mappingErr error
 	var components componentVersions
 	if rt, err := openDoctorRuntime(ctx, c); err == nil {
 		f.DockerReachable, dockerRoot, components = true, rt.Root(), rt
-		if mapping, err := idmap.Detect(ctx, rt, "/etc/subuid", "/etc/subgid", c.UsernsRemapUser); err == nil {
-			remapped = mapping.Remapped
-		}
+		mapping, err := idmap.Detect(ctx, rt, "/etc/subuid", "/etc/subgid", c.UsernsRemapUser)
+		remapped, mappingErr = mapping.Remapped, err
 		defer func() { _ = rt.Close() }()
 	}
 	h := gatherHost(dockerRoot, c.ServersDir)
@@ -52,6 +52,20 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	}
 	f.Migrations = legacyImages(c.VolumeDir)
 	checks := doctor.Checks(f)
+	if f.DockerReachable && !remapped {
+		if _, err := os.Stat(filepath.Join(c.StateDir, dockerConfiguredMarker)); err == nil {
+			check := doctor.Check{
+				ID: "docker_userns_remap", Status: doctor.Failed,
+				Detail: "userns-remap is disabled on Docker configured by Halvo",
+				Fix:    `set "userns-remap": "default" in /etc/docker/daemon.json and restart Docker`,
+			}
+			if mappingErr != nil {
+				check.Detail = "cannot verify Docker userns-remap: " + mappingErr.Error()
+				check.Fix = "check Docker security options and the remap user's ranges in /etc/subuid and /etc/subgid"
+			}
+			checks = append(checks, check)
+		}
+	}
 	checks = append(checks, quotaDirectoryCheck(c))
 	if status, err := os.ReadFile(filepath.Join(c.StateDir, "container-access.status")); err == nil && (string(status) == "container_access_protected" || string(status) == "network_unavailable") {
 		checks = append(checks, doctor.Check{ID: "container_access", Status: doctor.Warning, Detail: string(status), Fix: "correct database host access settings and resend the node settings"})

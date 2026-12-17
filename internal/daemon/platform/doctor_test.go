@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -85,6 +87,40 @@ func TestDoctorReportsDockerReachable(t *testing.T) {
 	if ch := doctorChecks(t, "--quick")["docker"]; ch.Status != doctor.Failed {
 		t.Fatalf("quick doctor without Docker: %+v", ch)
 	}
+}
+
+func TestDoctorRequiresUsernsForHalvoConfiguredDocker(t *testing.T) {
+	saved := openDoctorRuntime
+	t.Cleanup(func() { openDoctorRuntime = saved })
+	openDoctorRuntime = func(context.Context, config.Config) (doctorRuntime, error) { return &fakeDoctorRuntime{}, nil }
+	c, err := config.Parse([]string{"doctor", "--json", "--state-dir", t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	Doctor(t.Context(), c, &out)
+	if strings.Contains(out.String(), `"docker_userns_remap"`) {
+		t.Fatalf("unexpected managed Docker check: %s", &out)
+	}
+	if err := os.WriteFile(filepath.Join(c.StateDir, ".docker-configured-by-halvo"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if rc := Doctor(t.Context(), c, &out); rc != 2 {
+		t.Errorf("exit %d, want 2: %s", rc, &out)
+	}
+	var parsed struct {
+		Checks []doctor.Check `json:"checks"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	for _, ch := range parsed.Checks {
+		if ch.ID == "docker_userns_remap" && ch.Status == doctor.Failed && strings.Contains(ch.Fix, "userns-remap") && strings.Contains(ch.Fix, "restart Docker") {
+			return
+		}
+	}
+	t.Fatalf("missing userns-remap failure and fix: %s", &out)
 }
 
 // T-C02 (D47): Docker before 29.4.3 lacks the default seccomp and AppArmor

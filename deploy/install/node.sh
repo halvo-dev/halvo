@@ -1505,17 +1505,28 @@ EOF
 	return 0
 }
 
-# setup_fresh_docker writes Halvo's Docker settings (userland proxy off,
-# userns-remap on) into a Docker this script installed, then restarts it
-# (SPEC-0004 § Behavior 14.1). An existing Docker is never touched.
+# setup_fresh_docker checks the settings of a Docker this script installed
+# and restores missing defaults (SPEC-0004 § Behavior 14.1).
 setup_fresh_docker() {
-	if [[ ! -e "$DAEMON_STATE_DIR/.docker-installed-by-halvo" || -e "$DAEMON_STATE_DIR/.docker-configured-by-halvo" ]]; then
+	local configured="$DAEMON_STATE_DIR/.docker-configured-by-halvo" before="" after
+	if [[ ! -e "$DAEMON_STATE_DIR/.docker-installed-by-halvo" && ! -e "$configured" ]]; then
 		return 0
 	fi
-	say "Configuring the freshly installed Docker ($DOCKER_DAEMON_JSON)"
-	run_logged "$HALVOD_BIN" setup-docker --fresh-install || die "halvod setup-docker failed"
-	run_logged systemctl restart docker.service || die "cannot restart Docker"
-	: >"$DAEMON_STATE_DIR/.docker-configured-by-halvo"
+	if [[ -f "$configured" && ! -s "$configured" ]]; then
+		before=$(stat -c '%d:%i' -- "$DOCKER_DAEMON_JSON" 2>/dev/null) || before=""
+	fi
+	# Preserve provenance and require a restart on retry if interrupted between
+	# the atomic config replacement and a successful Docker restart.
+	if [[ -e "$configured" ]]; then
+		printf 'pending\n' >"$configured" || die "cannot record pending Docker configuration"
+	fi
+	run_logged "$HALVOD_BIN" setup-docker --fresh-install --config="$DOCKER_DAEMON_JSON" || die "halvod setup-docker failed"
+	after=$(stat -c '%d:%i' -- "$DOCKER_DAEMON_JSON") || die "cannot inspect Docker configuration"
+	if [[ "$before" != "$after" ]]; then
+		say "Applying Halvo's Docker settings ($DOCKER_DAEMON_JSON)"
+		run_logged systemctl restart docker.service || die "cannot restart Docker"
+	fi
+	: >"$configured" || die "cannot record Docker configuration"
 }
 
 # panel_host_port prints host and port of --panel.
