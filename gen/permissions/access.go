@@ -427,6 +427,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassClient, true
 	case "createBackupTarget":
 		return ClassApplication, true
+	case "createConsoleLogToken":
+		return ClassClient, true
 	case "createConsoleToken":
 		return ClassClient, true
 	case "createDatabase":
@@ -479,6 +481,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassAccountMutation, true
 	case "deleteAccountApiKey":
 		return ClassAccountMutation, true
+	case "deleteAccountConsoleFont":
+		return ClassAccountSettings, true
 	case "deleteAccountSession":
 		return ClassAccountMutation, true
 	case "deleteAdminBackup":
@@ -563,6 +567,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassAccountRead, true
 	case "getAccountAdminGrants":
 		return ClassAccountRead, true
+	case "getAccountConsoleFont":
+		return ClassAccountRead, true
 	case "getActivitySummary":
 		return ClassClient, true
 	case "getAdminBanners":
@@ -600,6 +606,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 	case "getCaptchaChallenge":
 		return ClassPrimaryLogin, true
 	case "getClientDashboard":
+		return ClassClient, true
+	case "getDatabase":
 		return ClassClient, true
 	case "getDatabaseHost":
 		return ClassApplication, true
@@ -643,6 +651,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassClient, true
 	case "getServerResourceHistory":
 		return ClassClient, true
+	case "getServerResources":
+		return ClassClient, true
 	case "getServerStartup":
 		return ClassClient, true
 	case "getServerTransfer":
@@ -656,6 +666,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 	case "getSetupState":
 		return ClassSetupSession, true
 	case "getSftpDetails":
+		return ClassClient, true
+	case "getSubuser":
 		return ClassClient, true
 	case "getTransferBatch":
 		return ClassApplication, true
@@ -684,6 +696,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 	case "listAdminServers":
 		return ClassApplication, true
 	case "listAdminWebhookDeliveries":
+		return ClassApplication, true
+	case "listAdminWebhookEvents":
 		return ClassApplication, true
 	case "listAdminWebhooks":
 		return ClassApplication, true
@@ -727,6 +741,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "listPasskeys":
 		return ClassAccountRead, true
+	case "listPermissions":
+		return ClassClient, true
 	case "listRoles":
 		return ClassApplication, true
 	case "listScheduleRuns":
@@ -740,6 +756,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 	case "listServerMounts":
 		return ClassClient, true
 	case "listServerWebhookDeliveries":
+		return ClassClient, true
+	case "listServerWebhookEvents":
 		return ClassClient, true
 	case "listServerWebhooks":
 		return ClassClient, true
@@ -831,6 +849,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassAuthTrust, true
 	case "rotateServerWebhookSecret":
 		return ClassClient, true
+	case "sendServerCommand":
+		return ClassClient, true
 	case "setAdminUserRoot":
 		return ClassAuthTrust, true
 	case "setNodeBackupTarget":
@@ -913,6 +933,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassClient, true
 	case "updateServerAllocations":
 		return ClassApplication, true
+	case "updateServerDescription":
+		return ClassClient, true
 	case "updateServerDetails":
 		return ClassApplication, true
 	case "updateServerFeatureLimits":
@@ -931,6 +953,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassSetupSession, true
 	case "updateSubuser":
 		return ClassClient, true
+	case "uploadAccountConsoleFont":
+		return ClassAccountSettings, true
 	case "uploadBrandingAsset":
 		return ClassApplication, true
 	case "verifyMfaEmailCode":

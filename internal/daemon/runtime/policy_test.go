@@ -12,13 +12,46 @@ func validSpec() *daemonv1.ServerSpec {
 	return &daemonv1.ServerSpec{ServerId: ids.New(ids.Server), Generation: 1, Runtime: daemonv1.EggRuntime_EGG_RUNTIME_NONE, Cpu: &daemonv1.CpuPlacement{Mode: daemonv1.CpuMode_CPU_MODE_SHARED}, Image: "halvo/test-server:m1", StartupArgv: []string{"/halvo-test-server"}, Environment: map[string]string{"HALVO_TEST_GREETING": "Halvo test server"}, Limits: &daemonv1.ServerLimits{MemoryBytes: 128 << 20, CpuPercent: 100, DiskBytes: 256 << 20, Pids: 512}, Stop: &daemonv1.StopMethod{Method: &daemonv1.StopMethod_StdinCommand{StdinCommand: "stop"}}, StopTimeoutSeconds: 30, StartupTimeoutSeconds: 30, Started: &daemonv1.StartedDetection{Substrings: []string{"Halvo test server ready"}}, ContainerPort: 25565}
 }
 
+func TestTASK0508ServerKnobsRefused(t *testing.T) {
+	policy := testPolicy("halvo/test-server:m1")
+	for _, tc := range []struct {
+		name string
+		set  func(*daemonv1.ServerSpec)
+		want string
+	}{
+		{"omitted defaults", func(*daemonv1.ServerSpec) {}, ""},
+		{"explicit defaults", func(s *daemonv1.ServerSpec) {
+			s.TmpfsSizeMib, s.TmpfsExec = proto.Uint32(100), proto.Bool(false)
+		}, ""},
+		{"unlimited swap", func(s *daemonv1.ServerSpec) { s.Limits.SwapMib = -1 }, "feature_unavailable"},
+		{"positive swap", func(s *daemonv1.ServerSpec) { s.Limits.SwapMib = 1024 }, "feature_unavailable"},
+		{"inherited pids", func(s *daemonv1.ServerSpec) { s.Limits.Pids = 0 }, ""},
+		{"pids override", func(s *daemonv1.ServerSpec) { s.Limits.Pids = 256 }, "feature_unavailable"},
+		{"labels", func(s *daemonv1.ServerSpec) { s.DockerLabels = map[string]string{"app": "game"} }, "feature_unavailable"},
+		{"tmpfs size", func(s *daemonv1.ServerSpec) { s.TmpfsSizeMib = proto.Uint32(200) }, "feature_unavailable"},
+		{"tmpfs exec", func(s *daemonv1.ServerSpec) { s.TmpfsExec = proto.Bool(true) }, "feature_unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := validSpec()
+			tc.set(spec)
+			code := ""
+			if err := policy.Validate(spec); err != nil {
+				code = Code(err)
+			}
+			if code != tc.want {
+				t.Fatalf("policy error = %q, want %q", code, tc.want)
+			}
+		})
+	}
+}
+
 func TestAttackHostileSpecs(t *testing.T) {
 	policy := testPolicy("halvo/test-server:m1")
 	base := validSpec()
 	if err := policy.Validate(base); err != nil {
 		t.Fatal(err)
 	}
-	cases := map[string]func(*daemonv1.ServerSpec){"image": func(s *daemonv1.ServerSpec) { s.Image = "attacker/image" }, "path ID": func(s *daemonv1.ServerSpec) { s.ServerId = "../../docker.sock" }, "zero generation": func(s *daemonv1.ServerSpec) { s.Generation = 0 }, "shell": func(s *daemonv1.ServerSpec) { s.StartupArgv = []string{"sh", "-c", "evil"} }, "unknown environment": func(s *daemonv1.ServerSpec) { s.Environment["LD_PRELOAD"] = "evil" }, "nul environment": func(s *daemonv1.ServerSpec) { s.Environment["HALVO_TEST_GREETING"] = "a\x00b" }, "memory lower": func(s *daemonv1.ServerSpec) { s.Limits.MemoryBytes = (128 << 20) - 1 }, "memory upper": func(s *daemonv1.ServerSpec) { s.Limits.MemoryBytes = (65536 << 20) + 1 }, "cpu lower": func(s *daemonv1.ServerSpec) { s.Limits.CpuPercent = 9 }, "cpu upper": func(s *daemonv1.ServerSpec) { s.Limits.CpuPercent = 6401 }, "disk lower": func(s *daemonv1.ServerSpec) { s.Limits.DiskBytes = 0 }, "pids": func(s *daemonv1.ServerSpec) { s.Limits.Pids = 0 }, "no stop": func(s *daemonv1.ServerSpec) { s.Stop = nil }, "unspecified stop": func(s *daemonv1.ServerSpec) {
+	cases := map[string]func(*daemonv1.ServerSpec){"image": func(s *daemonv1.ServerSpec) { s.Image = "attacker/image" }, "path ID": func(s *daemonv1.ServerSpec) { s.ServerId = "../../docker.sock" }, "zero generation": func(s *daemonv1.ServerSpec) { s.Generation = 0 }, "shell": func(s *daemonv1.ServerSpec) { s.StartupArgv = []string{"sh", "-c", "evil"} }, "unknown environment": func(s *daemonv1.ServerSpec) { s.Environment["LD_PRELOAD"] = "evil" }, "nul environment": func(s *daemonv1.ServerSpec) { s.Environment["HALVO_TEST_GREETING"] = "a\x00b" }, "memory lower": func(s *daemonv1.ServerSpec) { s.Limits.MemoryBytes = (128 << 20) - 1 }, "memory upper": func(s *daemonv1.ServerSpec) { s.Limits.MemoryBytes = (65536 << 20) + 1 }, "cpu lower": func(s *daemonv1.ServerSpec) { s.Limits.CpuPercent = 9 }, "cpu upper": func(s *daemonv1.ServerSpec) { s.Limits.CpuPercent = 6401 }, "disk lower": func(s *daemonv1.ServerSpec) { s.Limits.DiskBytes = 0 }, "pids": func(s *daemonv1.ServerSpec) { s.Limits.Pids = 32769 }, "no stop": func(s *daemonv1.ServerSpec) { s.Stop = nil }, "unspecified stop": func(s *daemonv1.ServerSpec) {
 		s.Stop = &daemonv1.StopMethod{Method: &daemonv1.StopMethod_Signal{Signal: 0}}
 	}, "unknown stop": func(s *daemonv1.ServerSpec) {
 		s.Stop = &daemonv1.StopMethod{Method: &daemonv1.StopMethod_Signal{Signal: 99}}

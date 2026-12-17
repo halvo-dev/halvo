@@ -124,7 +124,7 @@ func TestAdditivityRejects(t *testing.T) {
 			"error code message_too_large was removed"},
 		{"changed error status", openAPI, replaceOnce(t, errorsText, "    title: Message too large\n    status: 413\n", "    title: Message too large\n    status: 400\n"), permissionsText,
 			"error code message_too_large changed"},
-		{"removed permission", openAPI, errorsText, strings.Replace(permissionsText, consoleCommand, "", 1),
+		{"removed permission", cut(t, openAPI, "  /api/client/servers/{server_id}/command:\n", "  /api/client/servers/{server_id}/console-log-token:\n"), errorsText, strings.Replace(permissionsText, consoleCommand, "", 1),
 			"permission server.console.command was removed"},
 		{"changed permission", openAPI, errorsText, replaceOnce(t, permissionsText, "description_en: Send console commands.", "description_en: Run commands."),
 			"permission server.console.command changed"},

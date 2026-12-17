@@ -310,7 +310,7 @@ func (s *Service) IssueFilesToken(ctx context.Context, subj authz.Subject, serve
 		}
 		// SPEC-0014 D36, D66 (TASK-0136): the denylist bypass, decided on
 		// the locked rows.
-		if req.DenylistBypass, err = s.denylistBypass(ctx, c, subj, row.NodeID, node.Current()); err != nil {
+		if req.DenylistBypass, err = s.denylistBypass(ctx, c, subj, row.NodeID, node.Supported()); err != nil {
 			return tokens.DataPathRequest{}, err
 		}
 		return req, nil

@@ -191,7 +191,7 @@ func (c *Client) GetSpec(ctx context.Context, id string) (*daemonv1.ServerSpec, 
 		return nil, runtime.Failure("validation_failed")
 	}
 	if c.Settings != nil {
-		c.Settings(ctx, res.GetNodeSettings())
+		c.Settings(ctx, runtime.SupportedNodeSettings(res.GetNodeSettings()))
 	}
 	return res.GetServer(), nil
 }

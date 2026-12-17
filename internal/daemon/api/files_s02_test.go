@@ -31,6 +31,8 @@ func endpointRequest(t testing.TB, h *filesHarness, ep datapath.Endpoint, token 
 		query = "?path=."
 	case "readContent":
 		query = "?path=a.txt"
+	case "getConsoleLog":
+		query = "?tail=100"
 	case "writeContent":
 		query = "?path=new.txt&mode=create"
 		body, contentType = strings.NewReader("hello"), "application/octet-stream"
@@ -115,6 +117,33 @@ func headerSafe(v string) bool {
 	return true
 }
 
+func TestTASK0508ConsoleTailBounds(t *testing.T) {
+	fx, err := tokens.NegativeCases(tokens.ScopeConsoleRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint, ok := datapath.Lookup("getConsoleLog")
+	if !ok {
+		t.Fatal("missing console log endpoint")
+	}
+	h := newFilesHarness(t, withFixture(fx))
+	for _, query := range []string{"tail=0", "tail=-1", "tail=101", "tail=1000000", "tail=abc", "tail=", "tail=%zz", "tail=1&tail=2"} {
+		req := endpointRequest(t, h, endpoint, fx.Valid.Reveal())
+		req.URL.RawQuery = query
+		status, body := sendReq(t, h, req)
+		if status != http.StatusUnprocessableEntity || !strings.Contains(body, `"validation_failed"`) || !strings.Contains(body, `"/tail"`) {
+			t.Errorf("%s: got %d %s, want 422 validation_failed at /tail", query, status, body)
+		}
+	}
+	for _, query := range []string{"", "tail=1", "tail=100"} {
+		req := endpointRequest(t, h, endpoint, fx.Valid.Reveal())
+		req.URL.RawQuery = query
+		if status, body := sendReq(t, h, req); status != http.StatusNotImplemented || !strings.Contains(body, `"not_implemented"`) {
+			t.Errorf("%q: got %d %s, want 501", query, status, body)
+		}
+	}
+}
+
 func withFixture(f tokens.NegativeFixture) harnessOption {
 	return func(h *filesHarness) {
 		h.fixture = &f
@@ -175,6 +204,12 @@ func TestS02NegativeTableFromGeneratedEndpoints(t *testing.T) {
 			}
 			// The control token is accepted: the fixture is wired correctly.
 			status, body := sendReq(t, h, endpointRequest(t, h, ep, fixture.Valid.Reveal()))
+			if ep.OperationID == "getConsoleLog" {
+				if status != http.StatusNotImplemented || !strings.Contains(body, `"not_implemented"`) || h.roots.acquisitions.Load() != 0 {
+					t.Fatalf("console tail stub: %d %s, root acquisitions %d", status, body, h.roots.acquisitions.Load())
+				}
+				return
+			}
 			if singleUse(ep.OperationID) {
 				// SPEC-0003 D52: the single-use form routes take only fresh
 				// tokens (≤ DownloadTokenLifetime); the fixture's control

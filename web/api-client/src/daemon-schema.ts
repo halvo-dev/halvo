@@ -363,6 +363,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/servers/{server_id}/console/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the tail of the server console log
+         * @description TASK-0508 F2-API-02 (Pelican Wings router/router_server.go). Accepts only the console.read token from createConsoleLogToken (S-02). Returns up to tail retained lines in chronological order, with a total output ceiling of 1 MiB, or an empty array when nothing is retained. Older lines can be absent after throttling or eviction. The 100-line maximum matches Wings getServerLogs. Until implemented, a verified request returns 501.
+         */
+        get: operations["getConsoleLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/servers/{server_id}/install/log": {
         parameters: {
             query?: never;
@@ -1256,6 +1276,33 @@ export interface operations {
                 };
                 content: {
                     "application/gzip": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getConsoleLog: {
+        parameters: {
+            query?: {
+                tail?: number;
+            };
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The retained lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        lines: string[];
+                    };
                 };
             };
             default: components["responses"]["Problem"];

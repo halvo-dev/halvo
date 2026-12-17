@@ -274,7 +274,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		return nil, invalidArgument("too many commands")
 	}
 	// SPEC-0012 D41: the current and the previous contract minor; a
-	// previous-minor Hello is processed without the v1.9 fields it cannot
+	// previous-minor Hello is processed without the v1.11 fields it cannot
 	// have sent (review F9).
 	if !SupportedContract(req.GetContractVersion()) {
 		return nil, linkError(connect.CodeFailedPrecondition, apierrors.Conflict, contractRequired+"; update the daemon")
@@ -461,9 +461,9 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 			return nil, h.internal(ctx, "hello node settings", err)
 		}
 	}
-	// SPEC-0012 D41: a previous-minor node gets only the fields it knows.
-	if wireSettings, ok = ForContract(wireSettings, req.GetContractVersion()); !ok {
-		return nil, h.internal(ctx, "hello node settings contract", errors.New("unsupported contract"))
+	wireSettings, ok = ForContract(wireSettings, req.GetContractVersion())
+	if !ok {
+		return nil, containerSettingsUnavailable()
 	}
 	origin, err := h.Infra.EnrolledPanelOrigin(ctx, nodeID, epoch)
 	if err != nil {
@@ -655,24 +655,27 @@ func (h *Handler) GetServer(ctx context.Context, req *daemonv1.GetServerRequest)
 		}
 	}
 	resp := &daemonv1.GetServerResponse{Server: spec, NodeSettings: wireSettings}
-	// SPEC-0012 D41: a previous-minor node gets the spec without the v1.9
-	// fields (mounts, network, features, macvlan).
+	// TASK-0508: a previous-minor node receives its legacy wire defaults.
 	node, err := h.Infra.GetNode(ctx, nil, id.NodeID)
 	if err != nil || node.ContractVersion == nil {
 		return nil, h.internal(ctx, "get server contract", errors.Join(err, errors.New("no contract version")))
 	}
-	out, ok := ForContract(resp, *node.ContractVersion)
-	if !ok {
+	if !SupportedContract(*node.ContractVersion) {
 		return nil, linkError(connect.CodeFailedPrecondition, apierrors.Conflict, contractRequired+"; send Hello first")
 	}
-	// SPEC-0013 D1, D28 (TASK-0123 review F2): a contract that strips
-	// ServerSpec.network would start a macvlan server as a port-less bridge
-	// container; refuse its spec with macvlan_unavailable instead (both
-	// supported minors since SPEC-0014 D55 know the field).
+	out, ok := ForContract(resp, *node.ContractVersion)
+	if !ok {
+		return nil, containerSettingsUnavailable()
+	}
+	// An older contract must never turn a macvlan server into a bridge server.
 	if spec.GetNetwork().GetMode() == daemonv1.NetworkMode_NETWORK_MODE_MACVLAN && out.GetServer().GetNetwork() == nil {
 		return nil, linkError(connect.CodeFailedPrecondition, apierrors.MacvlanUnavailable, "macvlan needs NodeLink v1.9 or later")
 	}
 	return out, nil
+}
+
+func containerSettingsUnavailable() error {
+	return linkError(connect.CodeFailedPrecondition, apierrors.FeatureUnavailable, "Non-default container settings need NodeLink "+ContractVersion+" or later.")
 }
 
 // Connect implements NodeLink.Connect (§ Behavior 3.6, § Events).
@@ -729,7 +732,7 @@ func (h *Handler) Connect(ctx context.Context, stream daemonv1connect.NodeLinkCo
 		}
 	}()
 	recvErr := make(chan error, 1)
-	go func() { recvErr <- h.receiveLoop(ctx, stream, conn, contract, acks) }()
+	go func() { recvErr <- h.receiveLoop(ctx, stream, conn, contract, node.HelloSession, acks) }()
 
 	select {
 	case err := <-recvErr:
@@ -760,8 +763,8 @@ func errText(err error) string {
 
 // sendLoop writes the queued commands, acks and heartbeats. contract is the
 // node's contract version at Connect: a previous-minor node receives each
-// command as ForContract makes it, and a command its contract cannot express
-// (UpdateDaemon, the transfer commands) is never written (SPEC-0012 D41); the
+// command as ForContract makes it. A command with server overrides its contract
+// cannot express is never written (SPEC-0012 D41, TASK-0508). The
 // command stays undelivered for its owner (expiry), as for a dropped stream.
 func (h *Handler) sendLoop(ctx context.Context, stream daemonv1connect.NodeLinkConnectServerStream, conn *Conn, contract string, acks <-chan *daemonv1.ConnectResponse) error {
 	ticker := time.NewTicker(h.Heartbeat)
@@ -792,17 +795,14 @@ func (h *Handler) sendLoop(ctx context.Context, stream daemonv1connect.NodeLinkC
 	}
 }
 
-func (h *Handler) receiveLoop(ctx context.Context, stream daemonv1connect.NodeLinkConnectServerStream, conn *Conn, contract string, acks chan<- *daemonv1.ConnectResponse) error {
+func (h *Handler) receiveLoop(ctx context.Context, stream daemonv1connect.NodeLinkConnectServerStream, conn *Conn, contract string, session int64, acks chan<- *daemonv1.ConnectResponse) error {
 	for {
 		msg, err := stream.Receive()
 		if err != nil {
 			return err
 		}
-		// SPEC-0012 D41: a previous-minor node cannot have sent a v1.9-only
-		// message (update_status, transfer_progress); such a message is
-		// dropped like a report about another node's work (S-04).
-		// Nested v1.9 fields of a v1.8 node's message (an update_daemon or a
-		// transfer result) are stripped before processing (review F9).
+		// SPEC-0012 D41: apply the same version gate before processing
+		// reports from a previous-minor node.
 		stripped, ok := ForContract(msg, contract)
 		if !ok {
 			if !h.Registry.TakeBudget(conn.NodeID, h.Clock.Now()) {
@@ -854,7 +854,9 @@ func (h *Handler) receiveLoop(ctx context.Context, stream daemonv1connect.NodeLi
 			}
 			continue
 		}
-		ack, err := h.Process(ctx, conn.NodeID, conn.Epoch, msg)
+		ack, err := h.process(ctx, conn.NodeID, conn.Epoch, msg, func(fields []string) {
+			h.Registry.SetUnsupportedNodeSettings(conn, session, fields)
+		})
 		if err != nil {
 			return err
 		}
@@ -972,6 +974,10 @@ func (h *Handler) logUnknownStreamCommand(ctx context.Context, nodeID, kind, unk
 // Process handles one ConnectRequest of the stream of nodeID in epoch and
 // returns the cumulative ack to send, if any. An error closes the stream.
 func (h *Handler) Process(ctx context.Context, nodeID string, epoch int64, msg *daemonv1.ConnectRequest) (*daemonv1.EventAck, error) {
+	return h.process(ctx, nodeID, epoch, msg, nil)
+}
+
+func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *daemonv1.ConnectRequest, onRuntime func([]string)) (*daemonv1.EventAck, error) {
 	if err := ValidateConnectRequest(msg); err != nil {
 		if msg.GetResourceReport() != nil || msg.GetServerRuntime() != nil || msg.GetNodeRuntime() != nil {
 			// A report is a droppable sample (SPEC-0004 D15): an invalid one
@@ -1124,9 +1130,13 @@ func (h *Handler) Process(ctx context.Context, nodeID string, epoch int64, msg *
 		})
 	case *daemonv1.ConnectRequest_NodeRuntime:
 		// SPEC-0014 D2, D37, D59: the asserted node's own state.
-		return nil, h.inEpoch(ctx, nodeID, epoch, func(tx pgx.Tx) error {
+		err := h.inEpoch(ctx, nodeID, epoch, func(tx pgx.Tx) error {
 			return h.Infra.SetNodeRuntimeTx(ctx, tx, nodeID, m.NodeRuntime)
 		})
+		if err == nil && onRuntime != nil {
+			onRuntime(m.NodeRuntime.GetUnsupportedNodeSettings())
+		}
+		return nil, err
 	default:
 		return nil, invalidArgument("message not set")
 	}

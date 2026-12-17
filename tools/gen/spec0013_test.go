@@ -117,7 +117,7 @@ func TestSPEC0013OperationsAndCatalogs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// SPEC-0014 D66 and TASK-0491 add their permissions after this baseline.
-	if want := len(frozen) + len(spec0014PermissionKeys) + len(task0491PermissionKeys); len(permissions.All()) != want {
+	if want := len(frozen) + len(spec0014PermissionKeys) + len(task0491PermissionKeys) + len(task0508PermissionKeys); len(permissions.All()) != want {
 		t.Errorf("%d permissions, want %d", len(permissions.All()), want)
 	}
 }
@@ -244,8 +244,8 @@ func TestSPEC0013NodeLinkNumbers(t *testing.T) {
 		}
 	}
 	// SPEC-0011 D39: no task of M6 after TASK-0103 names another version;
-	// SPEC-0014 D55 ships v1.10 (TestSPEC0014NodeLinkNumbers), nothing later.
-	for _, later := range []string{"v1.11", "v1.12", "v1.13"} {
+	// SPEC-0014 D55 ships v1.10 and TASK-0508 ships v1.11.
+	for _, later := range []string{"v1.12", "v1.13"} {
 		if strings.Contains(text, later) {
 			t.Errorf("proto names %s", later)
 		}

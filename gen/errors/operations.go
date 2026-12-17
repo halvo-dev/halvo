@@ -66,6 +66,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BackupNotReady, BackupRepositoryBusy, BackupTargetUnavailable, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NodeMaintenance, NodeOffline, NotFound, NotImplemented, RateLimited, ServerRestoring, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "createBackupTarget":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Conflict, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
+	case "createConsoleLogToken":
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, FeatureUnavailable, Internal, Maintenance, MfaRequired, NodeMaintenance, NodeOffline, NotFound, NotImplemented, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "createConsoleToken":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Internal, Maintenance, MfaRequired, NodeMaintenance, NodeOffline, NotFound, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "createDatabase":
@@ -99,7 +101,7 @@ func OperationErrors(operationID string) ([]Code, bool) {
 	case "createScheduleTask":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Conflict, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ScheduleTaskLimitReached, ServerRestoring, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "createServer":
-		return []Code{AccountSuspended, AllocationInUse, AllocationUnavailable, ApiKeyIpDenied, ApiKeyNotAllowed, AutoAllocationUnavailable, BackupNotReady, BackupRepositoryBusy, BackupTargetUnavailable, BackupWrongNode, BadRequest, Conflict, CpuCoresUnavailable, CrossOriginRejected, DiskAllocationExceeded, Forbidden, IdempotencyKeyReused, Internal, Maintenance, MfaRequired, NoDeployableNode, NodeCapacityExceeded, NodeFull, NotFound, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
+		return []Code{AccountSuspended, AllocationInUse, AllocationUnavailable, ApiKeyIpDenied, ApiKeyNotAllowed, AutoAllocationUnavailable, BackupNotReady, BackupRepositoryBusy, BackupTargetUnavailable, BackupWrongNode, BadRequest, Conflict, CpuCoresUnavailable, CrossOriginRejected, DiskAllocationExceeded, FeatureUnavailable, Forbidden, IdempotencyKeyReused, Internal, Maintenance, MfaRequired, NoDeployableNode, NodeCapacityExceeded, NodeFull, NotFound, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "createServerAllocation":
 		return []Code{AccountSuspended, AllocationInUse, AllocationLimitReached, AllocationUnavailable, ApiKeyIpDenied, ApiKeyNotAllowed, AutoAllocationUnavailable, BadRequest, CrossOriginRejected, Forbidden, IdempotencyKeyReused, Internal, Maintenance, MfaRequired, NodeCapacityExceeded, NotFound, NotImplemented, RateLimited, ServerBusy, ServerRestoring, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "createServerWebhook":
@@ -118,6 +120,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountOwnsServers, AccountSuspended, ApiKeyNotAllowed, BadRequest, ChallengeInvalid, CrossOriginRejected, Internal, InvalidCredentials, LastRootAdmin, Maintenance, MfaRequired, PasskeySuspect, RateLimited, SudoRequired, Unauthorized, ValidationFailed}, true
 	case "deleteAccountApiKey":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, CrossOriginRejected, Internal, Maintenance, MfaRequired, NotFound, RateLimited, SudoRequired, Unauthorized, ValidationFailed}, true
+	case "deleteAccountConsoleFont":
+		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, Unauthorized, ValidationFailed}, true
 	case "deleteAccountSession":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, Conflict, CrossOriginRejected, Internal, Maintenance, MfaRequired, NotFound, RateLimited, SudoRequired, Unauthorized, ValidationFailed}, true
 	case "deleteAdminBackup":
@@ -202,6 +206,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, ApiKeyNotAllowed, Internal, Maintenance, MfaRequired, RateLimited, Unauthorized}, true
 	case "getAccountAdminGrants":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, Internal, Maintenance, MfaRequired, RateLimited, Unauthorized}, true
+	case "getAccountConsoleFont":
+		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, Unauthorized, ValidationFailed}, true
 	case "getActivitySummary":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Internal, Maintenance, MfaRequired, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "getAdminBanners":
@@ -240,6 +246,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{ApiKeyNotAllowed, Internal, Maintenance, RateLimited, ValidationFailed}, true
 	case "getClientDashboard":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Internal, Maintenance, MfaRequired, RateLimited, TokenInvalid, Unauthorized}, true
+	case "getDatabase":
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "getDatabaseHost":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "getDatabaseOperation":
@@ -282,6 +290,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Internal, Maintenance, MfaRequired, NotFound, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "getServerResourceHistory":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
+	case "getServerResources":
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "getServerStartup":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "getServerTransfer":
@@ -295,6 +305,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 	case "getSetupState":
 		return []Code{ApiKeyNotAllowed, Forbidden, Internal, Maintenance, RateLimited, SetupCompleted}, true
 	case "getSftpDetails":
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
+	case "getSubuser":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "getTransferBatch":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
@@ -324,6 +336,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "listAdminWebhookDeliveries":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
+	case "listAdminWebhookEvents":
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "listAdminWebhooks":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "listApplicationApiKeys":
@@ -366,6 +380,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, RateLimited, TokenInvalid, Unauthorized}, true
 	case "listPasskeys":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, Internal, Maintenance, MfaRequired, RateLimited, Unauthorized}, true
+	case "listPermissions":
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "listRoles":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "listScheduleRuns":
@@ -380,6 +396,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "listServerWebhookDeliveries":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
+	case "listServerWebhookEvents":
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "listServerWebhooks":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "listServers":
@@ -470,6 +488,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, ApiKeyNotAllowed, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, RateLimited, RootSessionRequired, SudoRequired, Unauthorized}, true
 	case "rotateServerWebhookSecret":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, ServerRestoring, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
+	case "sendServerCommand":
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, ConsoleWriteUncertain, CrossOriginRejected, Forbidden, IdempotencyKeyReused, Internal, Maintenance, MfaRequired, NodeMaintenance, NodeOffline, NotFound, NotImplemented, RateLimited, ServerNotRunning, ServerRestoring, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "setAdminUserRoot":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, LastRootAdmin, Maintenance, MfaRequired, NotFound, RateLimited, RootSessionRequired, SudoRequired, TargetNotDominated, Unauthorized, ValidationFailed}, true
 	case "setNodeBackupTarget":
@@ -539,7 +559,7 @@ func OperationErrors(operationID string) ([]Code, bool) {
 	case "updateNodeAllocation":
 		return []Code{AccountSuspended, AllocationInUse, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateNodeSettings":
-		return []Code{AccountSuspended, AllocationConflict, AllocationInUse, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CpuCoresUnavailable, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, RemoteSettingsDisabled, TokenInvalid, Unauthorized, ValidationFailed}, true
+		return []Code{AccountSuspended, AllocationConflict, AllocationInUse, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CpuCoresUnavailable, CrossOriginRejected, FeatureUnavailable, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, RemoteSettingsDisabled, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateNotificationSettings":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, ServerRestoring, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateRole":
@@ -552,12 +572,14 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerRestoring, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateServerAllocations":
 		return []Code{AccountSuspended, AllocationInUse, AllocationUnavailable, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Conflict, CrossOriginRejected, Forbidden, ForceOutgoingIpMacvlan, Internal, Maintenance, MfaRequired, NodeCapacityExceeded, NotFound, NotImplemented, RateLimited, ServerBusy, ServerDeleting, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
+	case "updateServerDescription":
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerRestoring, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateServerDetails":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Conflict, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerDeleting, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateServerFeatureLimits":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateServerResources":
-		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Conflict, CpuCoresUnavailable, CrossOriginRejected, DiskAllocationExceeded, Forbidden, Internal, Maintenance, MfaRequired, NodeCapacityExceeded, NodeOffline, NotFound, NotImplemented, RateLimited, ServerBusy, ServerDeleting, ServerNotReady, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Conflict, CpuCoresUnavailable, CrossOriginRejected, DiskAllocationExceeded, FeatureUnavailable, Forbidden, Internal, Maintenance, MfaRequired, NodeCapacityExceeded, NodeOffline, NotFound, NotImplemented, RateLimited, ServerBusy, ServerDeleting, ServerNotReady, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateServerSettings":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerRestoring, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateServerStartup":
@@ -570,6 +592,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{ApiKeyNotAllowed, BadRequest, Conflict, CrossOriginRejected, Forbidden, Internal, Maintenance, RateLimited, SetupCompleted, SetupStepDone, TokenInvalid, ValidationFailed}, true
 	case "updateSubuser":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerRestoring, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
+	case "uploadAccountConsoleFont":
+		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, Unauthorized, ValidationFailed}, true
 	case "uploadBrandingAsset":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, BrandingInvalid, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "verifyMfaEmailCode":

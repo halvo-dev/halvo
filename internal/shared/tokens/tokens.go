@@ -86,11 +86,13 @@ const (
 	// ScopeInstallRead reads the full install log and the install output
 	// stream (SPEC-0014 D19, D60); it carries no permissions.
 	ScopeInstallRead Scope = "install.read"
+	// ScopeConsoleRead is restricted to the HTTP console tail and carries no permissions.
+	ScopeConsoleRead Scope = "console.read"
 )
 
 // Scopes returns every scope of the enum.
 func Scopes() []Scope {
-	return []Scope{ScopeConsole, ScopeFilesRead, ScopeFilesWrite, ScopeBackupDownload, ScopeTransfer, ScopeInstallRead}
+	return []Scope{ScopeConsole, ScopeFilesRead, ScopeFilesWrite, ScopeBackupDownload, ScopeTransfer, ScopeInstallRead, ScopeConsoleRead}
 }
 
 // Valid reports whether s is in the scope enum.
@@ -122,7 +124,7 @@ func Perms() []string {
 // D25): console → console.command; files.read → files.read_content;
 // files.write → files.create, files.update, files.delete, files.archive,
 // files.read_content; every other scope (backup.download, transfer,
-// install.read) → none. Signer and verifier reject a
+// install.read, console.read) → none. Signer and verifier reject a
 // perm outside this list. The result is a fresh slice.
 func AllowedPerms(scope Scope) []string {
 	switch scope {

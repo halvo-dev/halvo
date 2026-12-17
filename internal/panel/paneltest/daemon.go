@@ -22,8 +22,8 @@ import (
 )
 
 // ContractVersion is the NodeLink contract version of the fake daemon
-// (SPEC-0014 D55: v1.10).
-const ContractVersion = "v1.10"
+// (TASK-0508: v1.11).
+const ContractVersion = "v1.11"
 
 // System is the SystemInfo the fake daemon reports by default: 256 GiB RAM
 // (room for 100 servers of the SPEC-0001 tests under the memory admission),

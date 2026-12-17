@@ -4,11 +4,13 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"slices"
 	"testing"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/store"
+	"google.golang.org/protobuf/proto"
 )
 
 func settingsAddress(t *testing.T) string {
@@ -65,5 +67,50 @@ func TestNodeSettingsPersistOnlyValidatedEntries(t *testing.T) {
 	}
 	if len(stored.GetContainerAccess()) != 1 || !errors.Is(g.AccessStatus(), network.ErrAccessProtected) {
 		t.Fatal("unvalidated settings persisted or warning lost", stored, g.AccessStatus())
+	}
+}
+
+func TestTASK0508NodeKnobsRefused(t *testing.T) {
+	want := []string{"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_servers", "bridge_mtu", "chown_on_start", "console_lines_per_second", "console_backlog_lines"}
+	for _, locked := range []bool{false, true} {
+		if got := nodeRuntimeReport(locked).GetUnsupportedNodeSettings(); !slices.Equal(got, want) {
+			t.Fatalf("unsupported_node_settings (locked %t) = %v", locked, got)
+		}
+	}
+	c, _, db := settingsHarness(t)
+	ctx := t.Context()
+	base := &daemonv1.NodeSettings{
+		SettingsRevision: 1, ReservedSharedCores: 1, MemoryReserveMib: 512,
+		ProtectedTuples: []*daemonv1.ProtectedTuple{{Port: 15432}},
+		ContainerAccess: []*daemonv1.ContainerAccess{{Address: settingsAddress(t), Port: 3306}},
+	}
+	if revision, err := c.Apply(ctx, base); err != nil || revision != 1 {
+		t.Fatalf("apply defaults = %d, %v", revision, err)
+	}
+	for _, tc := range []struct {
+		name string
+		set  func(*daemonv1.NodeSettings)
+	}{
+		{"tmpfs size", func(s *daemonv1.NodeSettings) { s.TmpfsSizeMib = 200 }},
+		{"tmpfs exec", func(s *daemonv1.NodeSettings) { s.TmpfsExec = true }},
+		{"pids", func(s *daemonv1.NodeSettings) { s.Pids = 1024 }},
+		{"DNS", func(s *daemonv1.NodeSettings) { s.DnsServers = []string{"192.0.2.53"} }},
+		{"MTU", func(s *daemonv1.NodeSettings) { s.BridgeMtu = 1400 }},
+		{"chown", func(s *daemonv1.NodeSettings) { s.ChownOnStart = true }},
+		{"throttle", func(s *daemonv1.NodeSettings) { s.ConsoleLinesPerSecond = 1000 }},
+		{"backlog", func(s *daemonv1.NodeSettings) { s.ConsoleBacklogLines = 1000 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base.SettingsRevision++
+			base.PullDisabled = !base.PullDisabled
+			settings := proto.CloneOf(base)
+			tc.set(settings)
+			if revision, err := c.Apply(ctx, settings); revision != base.SettingsRevision || err != nil {
+				t.Fatalf("apply = %d, %v", revision, err)
+			}
+			if stored, err := db.NodeSettings(ctx); err != nil || !proto.Equal(stored, base) || c.applied != base.SettingsRevision || c.guard.Require() != nil {
+				t.Fatalf("applied = %d, stored = %v, want %v, err = %v", c.applied, stored, base, err)
+			}
+		})
 	}
 }

@@ -390,13 +390,13 @@ func TestProfileSkipsOutdatedDaemonsWithoutFailing(t *testing.T) {
 		}
 		return
 	}
-	// A transfer in flight when the node comes back on the previous minor
+	// A transfer in flight when the node comes back on v1.9
 	// is dropped without a failure.
 	writeProfiles(t, w)
 	if sender.cmd == nil {
 		t.Fatal("current node got no command")
 	}
-	contract(infra.PreviousContractVersion)
+	contract("v1.9")
 	sender.cmd = nil
 	for range 3 {
 		writeProfiles(t, w)
@@ -408,8 +408,8 @@ func TestProfileSkipsOutdatedDaemonsWithoutFailing(t *testing.T) {
 	if outdated, failures, next, pending := state(); !outdated || failures != 0 || next != nil || pending != nil {
 		t.Fatalf("outdated state %v %d %v %v", outdated, failures, next, pending)
 	}
-	// The node reconnects on the current contract: written on the next pass.
-	contract(infra.ContractVersion)
+	// The node reconnects on a supported contract: written on the next pass.
+	contract(infra.PreviousContractVersion)
 	writeProfiles(t, w)
 	if sender.cmd.GetWriteProfileChunk() == nil {
 		t.Fatalf("no profile after the upgrade: %v", sender.cmd)
@@ -419,12 +419,11 @@ func TestProfileSkipsOutdatedDaemonsWithoutFailing(t *testing.T) {
 	}
 }
 
-// D123: every current NodeLink contract can carry the profile commands; a
-// contract bump must add its version to ProfileContracts.
+// Both supported NodeLink contracts can carry the profile commands.
 // AC: SPEC-0006 AC-69
 // Task: TASK-0415 AC-05
 func TestProfileContractsIncludeTheCurrentContract(t *testing.T) {
-	if !slices.Contains(backups.ProfileContracts, infra.ContractVersion) || slices.Contains(backups.ProfileContracts, infra.PreviousContractVersion) {
+	if !slices.Equal(backups.ProfileContracts, []string{infra.ContractVersion, infra.PreviousContractVersion}) {
 		t.Fatalf("ProfileContracts %v, current %s, previous %s", backups.ProfileContracts, infra.ContractVersion, infra.PreviousContractVersion)
 	}
 }

@@ -3,6 +3,7 @@ package nodelink
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -42,6 +43,9 @@ type Registry interface {
 	Attach(nodeID string, epoch int64) *Conn
 	// Detach removes conn if it is still the node's active stream.
 	Detach(conn *Conn)
+	// Reports belong only to the current connection and its Hello session.
+	SetUnsupportedNodeSettings(conn *Conn, session int64, fields []string)
+	UnsupportedNodeSettings(nodeID string, epoch, session int64) ([]string, bool)
 	// TakeBudget takes one inbound message from the node's budget
 	// (InboundRate per second, burst InboundBurst) at now and reports
 	// whether there was one. The budget is per node and survives stream
@@ -53,6 +57,10 @@ type Registry interface {
 type Conn struct {
 	NodeID string
 	Epoch  int64
+
+	// Protected by the registry lock. Nil until the first valid report.
+	helloSession int64
+	unsupported  []string
 
 	out  chan *daemonv1.Command
 	done chan struct{}
@@ -152,6 +160,27 @@ func (r *MemRegistry) Attach(nodeID string, epoch int64) *Conn {
 		old.close(errReplaced)
 	}
 	return c
+}
+
+// SetUnsupportedNodeSettings discards a late report from a replaced stream.
+func (r *MemRegistry) SetUnsupportedNodeSettings(c *Conn, session int64, fields []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.conns[c.NodeID] == c {
+		c.helloSession = session
+		c.unsupported = append([]string{}, fields...)
+	}
+}
+
+// UnsupportedNodeSettings distinguishes unknown support from an empty list.
+func (r *MemRegistry) UnsupportedNodeSettings(nodeID string, epoch, session int64) ([]string, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := r.conns[nodeID]
+	if c == nil || c.Epoch != epoch || c.helloSession != session || c.unsupported == nil {
+		return nil, false
+	}
+	return slices.Clone(c.unsupported), true
 }
 
 // Detach implements Registry.

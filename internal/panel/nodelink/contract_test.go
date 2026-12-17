@@ -92,15 +92,30 @@ func repoRoot(t *testing.T) string {
 	return filepath.Join(filepath.Dir(file), "..", "..", "..")
 }
 
-// SPEC-0012 D41, SPEC-0014 D56: the v1.10-only field table equals the
-// difference between the current descriptors and the frozen v1.9 baseline
-// (the SPEC-0013 freeze), for every message that exists in both.
-func TestNewerFieldsMatchTheV19Baseline(t *testing.T) {
+// The v1.9 freeze plus this inventory reconstructs the fields of the v1.10
+// messages that existed in v1.9. Only TASK-0508 additions may be stripped
+// when the current panel sends those messages to a v1.10 node.
+var v110Fields = map[protoreflect.FullName][]protoreflect.FieldNumber{
+	"halvo.daemon.v1.BackupOutcome":   {9, 10},
+	"halvo.daemon.v1.Command":         {45, 46, 47},
+	"halvo.daemon.v1.CommandResult":   {19},
+	"halvo.daemon.v1.ConnectRequest":  {25, 26},
+	"halvo.daemon.v1.HelloRequest":    {15},
+	"halvo.daemon.v1.NodeCheck":       {3, 4},
+	"halvo.daemon.v1.NodeResources":   {8, 9},
+	"halvo.daemon.v1.NodeSettings":    {15, 16},
+	"halvo.daemon.v1.ServerResources": {17, 18},
+	"halvo.daemon.v1.ServerSpec":      {27, 28, 29},
+}
+
+func TestNewerFieldsMatchTheV110Baseline(t *testing.T) {
 	base := protoFields(t, filepath.Join(repoRoot(t), "tools", "gen", "breaking-spec0013", "halvo", "daemon", "v1", "node_link.proto"))
 	if len(base) < 50 {
 		t.Fatalf("baseline parse found only %d messages", len(base))
 	}
 	cur := protoFields(t, filepath.Join(repoRoot(t), "contracts", "proto", "halvo", "daemon", "v1", "node_link.proto"))
+	// NodeRuntimeReport itself first appeared in v1.10.
+	base["halvo.daemon.v1.NodeRuntimeReport"] = []protoreflect.FieldNumber{1, 2, 3, 4, 5, 6, 7, 8}
 	want := map[protoreflect.FullName][]protoreflect.FieldNumber{}
 	for msg, fields := range base {
 		desc, err := protoregistry.GlobalFiles.FindDescriptorByName(msg)
@@ -116,7 +131,7 @@ func TestNewerFieldsMatchTheV19Baseline(t *testing.T) {
 		}
 		for i := 0; i < md.Fields().Len(); i++ {
 			n := md.Fields().Get(i).Number()
-			if !slices.Contains(fields, n) {
+			if !slices.Contains(fields, n) && !slices.Contains(v110Fields[msg], n) {
 				want[msg] = append(want[msg], n)
 			}
 		}
@@ -130,94 +145,7 @@ func TestNewerFieldsMatchTheV19Baseline(t *testing.T) {
 	}
 	sort.Strings(diff)
 	if len(diff) > 0 {
-		t.Fatalf("newerFields differs from the v1.9 baseline:\n%s", strings.Join(diff, "\n"))
-	}
-}
-
-var protoEnumValue = regexp.MustCompile(`^\s*[A-Z][A-Z0-9_]*\s*=\s*(\d+)\s*[;\[]`)
-
-// protoEnums returns the value numbers per top-level enum full name of a
-// proto file (the same line parser as protoFields).
-func protoEnums(t *testing.T, path string) map[protoreflect.FullName][]protoreflect.EnumNumber {
-	t.Helper()
-	data, err := os.ReadFile(path) //nolint:gosec // test fixture path
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := map[protoreflect.FullName][]protoreflect.EnumNumber{}
-	pkg, enum, depth := "", "", 0
-	for _, line := range strings.Split(string(data), "\n") {
-		if i := strings.Index(line, "//"); i >= 0 {
-			line = line[:i]
-		}
-		trim := strings.TrimSpace(line)
-		if strings.HasPrefix(trim, "package ") {
-			pkg = strings.TrimSuffix(strings.TrimPrefix(trim, "package "), ";")
-		}
-		if m := protoOpen.FindStringSubmatch(line); m != nil {
-			if depth == 0 && m[1] == "enum" {
-				enum = m[2]
-			}
-			depth++
-			if strings.Contains(line, "}") {
-				depth--
-			}
-			continue
-		}
-		if strings.HasPrefix(trim, "}") {
-			depth--
-			if depth == 0 {
-				enum = ""
-			}
-			continue
-		}
-		if enum != "" && depth == 1 {
-			if m := protoEnumValue.FindStringSubmatch(line); m != nil {
-				var n int
-				_, _ = fmt.Sscan(m[1], &n)
-				name := protoreflect.FullName(pkg + "." + enum)
-				out[name] = append(out[name], protoreflect.EnumNumber(n)) //nolint:gosec // proto enum numbers fit int32
-			}
-		}
-	}
-	return out
-}
-
-// SPEC-0014 D56, D58: the v1.10-only enum value table equals the
-// difference between the current descriptors and the v1.9 baseline, for
-// every top-level enum that exists in both.
-func TestNewerEnumValuesMatchTheV19Baseline(t *testing.T) {
-	base := protoEnums(t, filepath.Join(repoRoot(t), "tools", "gen", "breaking-spec0013", "halvo", "daemon", "v1", "node_link.proto"))
-	if len(base) < 10 {
-		t.Fatalf("baseline parse found only %d enums", len(base))
-	}
-	want := map[protoreflect.FullName][]protoreflect.EnumNumber{}
-	for enum, values := range base {
-		desc, err := protoregistry.GlobalFiles.FindDescriptorByName(enum)
-		if err != nil {
-			t.Fatalf("baseline enum %s is gone: %v", enum, err)
-		}
-		ed, ok := desc.(protoreflect.EnumDescriptor)
-		if !ok {
-			t.Fatalf("%s is not an enum", enum)
-		}
-		for i := 0; i < ed.Values().Len(); i++ {
-			if n := ed.Values().Get(i).Number(); !slices.Contains(values, n) {
-				want[enum] = append(want[enum], n)
-			}
-		}
-	}
-	keys := map[protoreflect.FullName]bool{}
-	for k := range want {
-		keys[k] = true
-	}
-	for k := range newerEnumValues {
-		keys[k] = true
-	}
-	for enum := range keys {
-		if w, g := slices.Sorted(slices.Values(want[enum])), slices.Sorted(slices.Values(newerEnumValues[enum])); !slices.Equal(w, g) {
-			t.Errorf("%s: %v (table %v)", enum, w, g)
-		}
+		t.Fatalf("newerFields differs from the v1.10 baseline:\n%s", strings.Join(diff, "\n"))
 	}
 }
 
@@ -232,27 +160,82 @@ func mergeKeys[V any](a, b map[protoreflect.FullName]V) map[protoreflect.FullNam
 	return out
 }
 
-// SPEC-0012 D41, SPEC-0014 D56: a previous-minor (v1.9) node gets every
-// message without the v1.10 fields and without ini/xml/toml config files,
-// keeps every v1.9 field and command (transfers, UpdateDaemon); the
-// current minor gets the message unchanged and every other contract
-// nothing.
+func TestTASK0508V110ContainerSettings(t *testing.T) {
+	const old = "v1.10"
+	legacySpec := &daemonv1.GetServerResponse{
+		Server: &daemonv1.ServerSpec{
+			ServerId:    "srv_x",
+			Limits:      &daemonv1.ServerLimits{Pids: 512, MemoryBytes: 512 << 20},
+			CrashPolicy: &daemonv1.CrashPolicy{Enabled: true},
+		},
+		NodeSettings: &daemonv1.NodeSettings{PullDisabled: true},
+	}
+	defaults := proto.CloneOf(legacySpec)
+	defaults.Server.Limits.Pids = 0
+	defaults.Server.TmpfsSizeMib = proto.Uint32(100)
+	defaults.Server.TmpfsExec = proto.Bool(false)
+	defaults.NodeSettings.TmpfsSizeMib = 100
+	defaults.NodeSettings.Pids = 512
+	defaults.NodeSettings.ConsoleLinesPerSecond = 2000
+	defaults.NodeSettings.ConsoleBacklogLines = 500
+	if got, ok := ForContract(defaults, old); !ok || !proto.Equal(got, legacySpec) {
+		t.Fatalf("v1.10 wire defaults = %v, accepted = %v, want %v", got, ok, legacySpec)
+	}
+	if defaults.GetServer().GetLimits().GetPids() != 0 || defaults.GetServer().TmpfsExec == nil {
+		t.Fatal("wire conversion modified the caller's spec")
+	}
+	for _, tc := range []struct {
+		name string
+		set  func(*daemonv1.GetServerResponse)
+	}{
+		{"swap", func(r *daemonv1.GetServerResponse) { r.Server.Limits.SwapMib = -1 }},
+		{"server pids", func(r *daemonv1.GetServerResponse) { r.Server.Limits.Pids = 256 }},
+		{"labels", func(r *daemonv1.GetServerResponse) { r.Server.DockerLabels = map[string]string{"app": "game"} }},
+		{"server tmpfs size", func(r *daemonv1.GetServerResponse) { r.Server.TmpfsSizeMib = proto.Uint32(200) }},
+		{"server tmpfs exec", func(r *daemonv1.GetServerResponse) { r.Server.TmpfsExec = proto.Bool(true) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configured := proto.CloneOf(defaults)
+			tc.set(configured)
+			if got, ok := ForContract(configured, old); ok || got != nil {
+				t.Fatalf("v1.10 accepted non-default settings: %v", got)
+			}
+			if got, ok := ForContract(configured, "v1.11"); !ok || got != configured {
+				t.Fatalf("v1.11 lost the settings: %v", got)
+			}
+		})
+	}
+
+	update := &daemonv1.Command{Action: &daemonv1.Command_UpdateResources{UpdateResources: &daemonv1.UpdateResources{
+		Limits: &daemonv1.ServerLimits{MemoryBytes: 512 << 20},
+	}}}
+	got, ok := commandFor(update, old)
+	if !ok || got.GetUpdateResources().GetLimits().GetPids() != 512 {
+		t.Fatalf("legacy resource update = %v, accepted = %v", got, ok)
+	}
+	update.GetUpdateResources().Limits.Pids = 1024
+	if got, ok := commandFor(update, old); ok || got != nil {
+		t.Fatalf("v1.10 accepted non-default PID limit in update: %v", got)
+	}
+}
+
+// A v1.10 node retains its commands, settings and supported config parsers.
 func TestForContract(t *testing.T) {
 	update := &daemonv1.Command{CommandId: "c1", Action: &daemonv1.Command_UpdateDaemon{UpdateDaemon: &daemonv1.UpdateDaemon{RunId: "upd_x", Version: "1.2.0"}}}
 	if got, ok := commandFor(update, PreviousContractVersion); !ok || !proto.Equal(got, update) {
-		t.Fatal("UpdateDaemon to a v1.9 node refused or changed")
+		t.Fatal("UpdateDaemon to a v1.10 node refused or changed")
 	}
 	if got, ok := commandFor(update, ContractVersion); !ok || got != update {
-		t.Fatal("UpdateDaemon to a v1.10 node changed")
+		t.Fatal("UpdateDaemon to a v1.11 node changed")
 	}
-	for _, cv := range []string{"v1.8", "v1.7", "v1.11", ""} {
+	for _, cv := range []string{"v1.9", "v1.8", "v1.12", ""} {
 		if _, ok := commandFor(update, cv); ok {
 			t.Fatalf("command for %q", cv)
 		}
 	}
 	transfer := &daemonv1.Command{Action: &daemonv1.Command_PrepareTransferIn{PrepareTransferIn: &daemonv1.PrepareTransferIn{TransferId: "t"}}}
 	if _, ok := commandFor(transfer, PreviousContractVersion); !ok {
-		t.Fatal("a transfer command did not reach a v1.9 node")
+		t.Fatal("a transfer command did not reach a v1.10 node")
 	}
 	ini := &daemonv1.ConfigFile{Path: "server.ini", Parser: daemonv1.ConfigParser_CONFIG_PARSER_INI}
 	props := &daemonv1.ConfigFile{Path: "server.properties", Parser: daemonv1.ConfigParser_CONFIG_PARSER_PROPERTIES}
@@ -268,21 +251,14 @@ func TestForContract(t *testing.T) {
 	}
 	create := &daemonv1.Command{CommandId: "c2", Action: &daemonv1.Command_CreateServer{CreateServer: &daemonv1.CreateServer{ServerId: "srv_x"}}}
 	if got, ok := commandFor(create, PreviousContractVersion); !ok || !proto.Equal(got, create) {
-		t.Fatal("CreateServer refused or changed for a v1.9 node")
+		t.Fatal("CreateServer refused or changed for a v1.10 node")
 	}
 	got, ok := ForContract(&daemonv1.GetServerResponse{Server: spec}, PreviousContractVersion)
 	if !ok {
-		t.Fatal("GetServerResponse refused for a v1.9 node")
+		t.Fatal("GetServerResponse refused for a v1.10 node")
 	}
-	gs := got.GetServer()
-	if gs.GetServerId() != "srv_x" || len(gs.GetMounts()) != 1 || gs.GetNetwork() == nil {
-		t.Fatalf("v1.9 fields lost for a v1.9 node: %v", gs)
-	}
-	if gs.GetCrashPolicy() != nil || gs.GetIoWeight() != 0 || len(gs.GetFileDenylist()) != 0 {
-		t.Fatalf("v1.10 fields reached a v1.9 node: %v", gs)
-	}
-	if len(gs.GetConfigFiles()) != 1 || gs.GetConfigFiles()[0].GetPath() != "server.properties" {
-		t.Fatalf("ini/xml/toml config files reached a v1.9 node: %v", gs.GetConfigFiles())
+	if !proto.Equal(got.GetServer(), spec) {
+		t.Fatalf("known fields were changed for a v1.10 node: %v", got.GetServer())
 	}
 	if len(spec.GetConfigFiles()) != 3 || spec.GetCrashPolicy() == nil || len(spec.GetFileDenylist()) != 1 {
 		t.Fatal("ForContract changed the caller's message")
@@ -292,33 +268,77 @@ func TestForContract(t *testing.T) {
 	}
 	settings := &daemonv1.NodeSettings{Macvlan: &daemonv1.MacvlanPool{Subnet: "10.0.0.0/24"}, PullDisabled: true}
 	gotSettings, ok := ForContract(settings, PreviousContractVersion)
-	if !ok || gotSettings.GetPullDisabled() || gotSettings.GetMacvlan() == nil {
-		t.Fatalf("pull_disabled reached or macvlan missed a v1.9 node: %v %v", ok, gotSettings)
-	}
-	if !settings.GetPullDisabled() {
-		t.Fatal("ForContract changed the caller's settings")
+	if !ok || !proto.Equal(gotSettings, settings) {
+		t.Fatalf("known node settings were changed for a v1.10 node: %v %v", ok, gotSettings)
 	}
 }
 
-// Review F9: a v1.9 node's message keeps none of the nested v1.10 fields
-// (node samples 8–9, server network counters 17–18), and a v1.10-only
-// ConnectRequest member is refused.
-func TestForContractStripsNestedFieldsOnReceive(t *testing.T) {
-	msg := &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_ResourceReport{ResourceReport: &daemonv1.ResourceReport{
+func TestForContractKeepsV110Reports(t *testing.T) {
+	sample := &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_ResourceReport{ResourceReport: &daemonv1.ResourceReport{
 		Node:    &daemonv1.NodeResources{CpuUsagePermille: 10, MemoryTotalBytes: 1 << 30, MemoryAvailableBytes: 5},
 		Servers: []*daemonv1.ServerResources{{ServerId: "srv_x", NetworkRxBytes: 3, NetworkTxBytes: 4}}}}}
-	got, ok := ForContract(msg, PreviousContractVersion)
-	if !ok {
-		t.Fatal("refused")
+	runtime := &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_ServerRuntime{ServerRuntime: &daemonv1.ServerRuntimeReport{ServerId: "srv_x"}}}
+	for _, msg := range []*daemonv1.ConnectRequest{sample, runtime} {
+		if got, ok := ForContract(msg, PreviousContractVersion); !ok || !proto.Equal(got, msg) {
+			t.Fatalf("v1.10 report changed or refused: %v", got)
+		}
 	}
-	n := got.GetResourceReport().GetNode()
-	if n.GetCpuUsagePermille() != 0 || n.GetMemoryTotalBytes() != 0 || n.GetMemoryAvailableBytes() != 5 {
-		t.Fatalf("node: %v", n)
+}
+
+func TestReviewR4V110NodeSettings(t *testing.T) {
+	const old = "v1.10"
+	want := &daemonv1.NodeSettings{
+		SettingsRevision: 7, PullDisabled: true, SftpReadOnly: true,
+		ProtectedTuples: []*daemonv1.ProtectedTuple{{Port: 15432}},
+		ContainerAccess: []*daemonv1.ContainerAccess{{Address: "192.0.2.1", Port: 3306}},
 	}
-	if s := got.GetResourceReport().GetServers()[0]; s.GetNetworkRxBytes() != 0 || s.GetNetworkTxBytes() != 0 || s.GetServerId() != "srv_x" {
-		t.Fatalf("server: %v", s)
+	settings := proto.CloneOf(want)
+	settings.DnsServers = []string{"192.0.2.53"}
+	settings.TmpfsSizeMib, settings.TmpfsExec, settings.Pids = 200, true, 1024
+	settings.BridgeMtu, settings.ChownOnStart = 1400, true
+	settings.ConsoleLinesPerSecond, settings.ConsoleBacklogLines = 1000, 1000
+	original := proto.CloneOf(settings)
+	spec := &daemonv1.ServerSpec{ServerId: "srv_x", Limits: &daemonv1.ServerLimits{MemoryBytes: 512 << 20}}
+	resp, ok := ForContract(&daemonv1.GetServerResponse{Server: spec, NodeSettings: settings}, old)
+	if !ok || !proto.Equal(resp.GetNodeSettings(), want) || resp.GetServer().GetLimits().GetPids() != 512 {
+		t.Errorf("GetServer = %v, accepted = %v", resp, ok)
 	}
-	if _, ok := ForContract(&daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_ServerRuntime{ServerRuntime: &daemonv1.ServerRuntimeReport{ServerId: "srv_x"}}}, PreviousContractVersion); ok {
-		t.Fatal("a v1.10 runtime report accepted from a v1.9 node")
+	apply, ok := commandFor(&daemonv1.Command{Action: &daemonv1.Command_ApplyNodeSettings{
+		ApplyNodeSettings: &daemonv1.ApplyNodeSettings{NodeSettings: settings}}}, old)
+	if !ok || !proto.Equal(apply.GetApplyNodeSettings().GetNodeSettings(), want) {
+		t.Errorf("ApplyNodeSettings = %v, accepted = %v", apply, ok)
 	}
+	update, ok := commandFor(&daemonv1.Command{Action: &daemonv1.Command_UpdateResources{
+		UpdateResources: &daemonv1.UpdateResources{NodeSettings: settings, Limits: spec.Limits}}}, old)
+	if !ok || !proto.Equal(update.GetUpdateResources().GetNodeSettings(), want) || update.GetUpdateResources().GetLimits().GetPids() != 512 {
+		t.Errorf("UpdateResources = %v, accepted = %v", update, ok)
+	}
+	if !proto.Equal(settings, original) || spec.Limits.Pids != 0 {
+		t.Fatal("wire conversion modified the desired settings")
+	}
+}
+
+func TestTASK0508UnsupportedSettingsFollowConnection(t *testing.T) {
+	r := NewMemRegistry()
+	const node = "node"
+	old := r.Attach(node, 1)
+	r.SetUnsupportedNodeSettings(old, 2, []string{"pids"})
+	check := func(epoch, session int64, want []string) {
+		t.Helper()
+		got, known := r.UnsupportedNodeSettings(node, epoch, session)
+		if known != (want != nil) || !slices.Equal(got, want) {
+			t.Fatalf("epoch %d session %d: got %v, known %t, want %#v", epoch, session, got, known, want)
+		}
+	}
+	check(1, 2, []string{"pids"})
+	check(1, 3, nil)
+	check(2, 2, nil)
+	current := r.Attach(node, 1)
+	check(1, 2, nil)
+	r.SetUnsupportedNodeSettings(current, 2, nil)
+	r.SetUnsupportedNodeSettings(old, 2, []string{"pids"})
+	r.Detach(old)
+	check(1, 2, []string{})
+	r.Detach(current)
+	check(1, 2, nil)
 }

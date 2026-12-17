@@ -83,7 +83,7 @@ func TestSPEC0014OperationsAndCatalogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := len(frozen) + len(spec0014PermissionKeys) + len(task0491PermissionKeys); len(permissions.All()) != want {
+	if want := len(frozen) + len(spec0014PermissionKeys) + len(task0491PermissionKeys) + len(task0508PermissionKeys); len(permissions.All()) != want {
 		t.Errorf("%d permissions, want %d", len(permissions.All()), want)
 	}
 	for _, key := range spec0014PermissionKeys {
@@ -99,14 +99,14 @@ func TestSPEC0014OperationsAndCatalogs(t *testing.T) {
 	if d, _ := permissions.Describe(permissions.AdminServersFiles); !strings.Contains(d.DescriptionEN, "not over SFTP") || !strings.Contains(d.DescriptionDE, "nicht über SFTP") {
 		t.Error("admin.servers.files must say that SFTP is never bypassed (D15, D36)")
 	}
-	// Review M2: a v1.9 node gets no install.read token, and node_outdated
-	// names the SPEC-0014 daemon routes.
+	// Review M2: a node older than v1.10 gets no install.read token.
 	if codes, _ := apierrors.OperationErrors("createInstallLogToken"); !slices.Contains(codes, "feature_unavailable") ||
 		!strings.Contains(lookup(operationNode(t, paths, "createInstallLogToken"), "description").Value, "answers 503 feature_unavailable") {
 		t.Error("createInstallLogToken must refuse a v1.9 node with feature_unavailable")
 	}
 	outdated := lookup(lookup(lookup(lookup(lookup(loadPanel(t, "contracts/openapi/panel.yaml"), "components"), "schemas"), "Server"), "properties"), "node_outdated")
-	if d := lookup(outdated, "description").Value; !strings.Contains(d, "copy, search, pull, download sessions, archive download, install log and install stream") || !strings.Contains(d, "downloadFile") {
+	if d := lookup(outdated, "description").Value; !strings.Contains(d, "copy, search, pull, download sessions, archive download, install log and install stream") ||
+		!strings.Contains(d, "v1.10 keeps these features") || !strings.Contains(d, "require v1.11") {
 		t.Errorf("node_outdated = %q", d)
 	}
 	// Review m4: where crash_locked surfaces on schedules.
@@ -303,7 +303,7 @@ func TestSPEC0014NodeLinkNumbers(t *testing.T) {
 		"CrashPolicy":         {"enabled", "clean_exit_is_crash"},
 		"ServerRuntimeReport": {"server_id", "crash_locked", "last_crash_at", "last_exit_code", "last_oom", "restart_decision", "console_detached", "io_weight_state"},
 		"OrphanContainer":     {"container_id", "name", "server_id"},
-		"NodeRuntimeReport":   append([]string{"orphans", "remote_settings_disabled", "io_weight_supported", "locked_fields"}, spec0012D54RuntimeReportFields...),
+		"NodeRuntimeReport":   append(append([]string{"orphans", "remote_settings_disabled", "io_weight_supported", "locked_fields"}, spec0012D54RuntimeReportFields...), "unsupported_node_settings"),
 	} {
 		if got := fieldNames(message(name)); !slices.Equal(got, want) {
 			t.Errorf("%s fields %v, want %v", name, got, want)
@@ -360,7 +360,7 @@ func TestSPEC0014NodeLinkNumbers(t *testing.T) {
 			t.Errorf("proto comment lacks %q", requirement)
 		}
 	}
-	for _, later := range []string{"v1.11", "v1.12", "v1.13"} {
+	for _, later := range []string{"v1.12", "v1.13"} {
 		if strings.Contains(text, later) {
 			t.Errorf("proto names %s (D55: SPEC-0014 is v1.10)", later)
 		}
@@ -589,6 +589,7 @@ func TestSPEC0014ActivityDelta(t *testing.T) {
 	// D64: not_recorded gains exactly the token issuance and the exchange.
 	wantNotRecorded := append(slices.Clone(baseline.NotRecorded), spec0014NotRecorded...)
 	wantNotRecorded = append(wantNotRecorded, task0450NotRecorded...) // SPEC-0015 D40 (TASK-0450)
+	wantNotRecorded = append(wantNotRecorded, task0508NotRecorded...)
 	slices.Sort(wantNotRecorded)
 	if !slices.Equal(current.NotRecorded, wantNotRecorded) {
 		t.Errorf("not_recorded %v, want the frozen list plus %v", current.NotRecorded, spec0014NotRecorded)

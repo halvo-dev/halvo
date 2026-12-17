@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/profile"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -41,9 +42,9 @@ const (
 
 // ProfileContracts are the NodeLink contract versions whose daemons know
 // WriteProfileChunk and RemoveProfileFile (D122, D123). A node on any other
-// contract (the previous minor, or none yet) is skipped without a failure.
-// A contract bump adds its version here; a test pins it to the current one.
-var ProfileContracts = []string{"v1.10"}
+// contract is skipped without a failure. Both supported minors implement
+// the profile commands.
+var ProfileContracts = []string{infra.ContractVersion, infra.PreviousContractVersion}
 
 // D120's closed set of failure codes (never text, never plaintext).
 const (

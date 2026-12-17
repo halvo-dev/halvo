@@ -164,6 +164,9 @@ func TestOpenAPISPEC0003Operations(t *testing.T) {
 		delete(frozen, op.ID)
 	}
 	delete(frozen, task0491Operation.ID)
+	for _, op := range task0508Operations {
+		delete(frozen, op.ID)
+	}
 	if len(frozen) != 24 { // M1 (13) + SPEC-0002 (11) operation IDs
 		t.Errorf("operations besides SPEC-0003: %d", len(frozen))
 	}
@@ -578,6 +581,8 @@ func TestDatapathEndpointsGolden(t *testing.T) {
 		}
 	}
 	golden := goldenEndpoints(t)
+	golden = append(golden, "getConsoleLog GET /api/servers/{server_id}/console/log console.read [] rest -")
+	slices.Sort(golden)
 	if !slices.Equal(validated, golden) {
 		t.Errorf("validated contract:\n%s\nwant:\n%s", strings.Join(validated, "\n"), strings.Join(golden, "\n"))
 	}
@@ -618,6 +623,9 @@ func TestDatapathEndpointsGolden(t *testing.T) {
 		if e.OperationID == "downloadBackup" {
 			want = sortedCodes("authorization_unavailable", "bad_request", "cross_origin_rejected", "forbidden", "internal", "not_found", "not_implemented", "rate_limited", "server_not_ready", "session_revoked", "token_expired", "token_invalid", "validation_failed")
 		}
+		if e.OperationID == "getConsoleLog" {
+			want = sortedCodes("authorization_unavailable", "bad_request", "cross_origin_rejected", "internal", "not_found", "not_implemented", "rate_limited", "server_deleting", "server_not_ready", "session_revoked", "token_expired", "token_invalid", "validation_failed")
+		}
 		if !slices.Equal(e.Errors, want) {
 			t.Errorf("%s errors = %v, want %v", e.OperationID, e.Errors, want)
 		}
@@ -625,7 +633,7 @@ func TestDatapathEndpointsGolden(t *testing.T) {
 			t.Errorf("Lookup(%s) = %v", e.OperationID, ok)
 		}
 	}
-	if len(extra) != 13 || len(datapath.Endpoints()) != 14+len(spec0014DaemonOperations) {
+	if len(extra) != 13 || len(datapath.Endpoints()) != 15+len(spec0014DaemonOperations) {
 		t.Fatalf("SPEC-0003 lists 13 File API operations, generated %d", len(datapath.Endpoints()))
 	}
 	mutated := datapath.Endpoints()
@@ -638,7 +646,7 @@ func TestDatapathEndpointsGolden(t *testing.T) {
 // TASK-0021 AC-3 (D2, D25): the generated scope enum and per-scope table.
 // AC: SPEC-0003 AC-02
 func TestDatapathScopes(t *testing.T) {
-	if got := datapath.Scopes(); !slices.Equal(got, []datapath.Scope{"console", "files.read", "files.write", "backup.download", "transfer", "install.read"}) {
+	if got := datapath.Scopes(); !slices.Equal(got, []datapath.Scope{"console", "files.read", "files.write", "backup.download", "transfer", "install.read", "console.read"}) {
 		t.Fatalf("scopes = %v", got)
 	}
 	want := map[datapath.Scope][]datapath.Perm{
@@ -648,6 +656,7 @@ func TestDatapathScopes(t *testing.T) {
 		"backup.download": {},
 		"transfer":        {},
 		"install.read":    {}, // SPEC-0014 D60
+		"console.read":    {}, // TASK-0508 F2-API-02
 	}
 	for scope, perms := range want {
 		got, ok := datapath.AllowedPerms(scope)

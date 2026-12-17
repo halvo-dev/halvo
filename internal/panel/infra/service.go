@@ -92,8 +92,9 @@ type Node struct {
 	DecommissionedAt *time.Time
 }
 
-// ContractVersion is the NodeLink contract version a usable node speaks
-// (SPEC-0014 D55: v1.10, the one SPEC-0014 version with crash policy, IO
+// ContractVersion is the current NodeLink version (TASK-0508: v1.11
+// adds container settings and HTTP console tail). SPEC-0014 D55's v1.10
+// introduced crash policy, IO
 // weight, the file denylist, the runtime reports and the ini/xml/toml
 // config parsers; SPEC-0011 D39's v1.9 was the one M6 version with
 // transfers, mounts and the data-path TLS pin of D40; SPEC-0009 D74's v1.8 was the first with SFTP
@@ -103,19 +104,17 @@ type Node struct {
 // pushes; SPEC-0006 D44's v1.5 was the first with backups, SPEC-0005 D34's v1.4 was
 // the first with port bindings, SPEC-0004 D27's v1.3
 // was the first with resource facts, SPEC-0003's v1.2 the first with
-// revocations). There is no rolling
+// revocations. There is no rolling
 // compatibility in the pre-release (SPEC-0002 Q9) before M6; since
 // SPEC-0012 D41 Hello also accepts PreviousContractVersion and refuses every
 // other version, and a node whose last accepted version is older (a v1.1
 // daemon from before the upgrade) is offline and cannot open its stream.
-const ContractVersion = "v1.10"
+const ContractVersion = "v1.11"
 
 // PreviousContractVersion is the previous contract minor (SPEC-0012 D41):
-// panel first, nodes after. Its nodes are online and usable and know every
-// v1.9 command (transfers, UpdateDaemon, macvlan), but receive only what
-// v1.9 knows (nodelink.ForContract): no crash policy, IO weight, file
-// denylist or ini/xml/toml config file (SPEC-0014 D56; Current).
-const PreviousContractVersion = "v1.9"
+// panel first, nodes after. Its nodes receive v1.10 fields and the resolved
+// legacy defaults (nodelink.ForContract, TASK-0508).
+const PreviousContractVersion = "v1.10"
 
 // SupportedContract reports whether v is the current or the previous
 // contract minor (SPEC-0012 D41).
@@ -130,8 +129,7 @@ func (n Node) Online(now time.Time) bool {
 }
 
 // Current reports whether the node's last Hello spoke ContractVersion, so it
-// knows every v1.10 field (SPEC-0012 D41, SPEC-0014 D56); a node on
-// PreviousContractVersion is node_outdated.
+// knows every v1.11 field (TASK-0508).
 func (n Node) Current() bool {
 	return n.ContractVersion != nil && *n.ContractVersion == ContractVersion
 }

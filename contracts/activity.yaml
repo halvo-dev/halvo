@@ -2749,7 +2749,8 @@
           "max_len": 16,
           "values": [
             "websocket",
-            "schedule"
+            "schedule",
+            "api"
           ]
         },
         "command_id": {
@@ -3901,12 +3902,14 @@
     "cancelOperation",
     "checkForUpdates",
     "createBackupComparison",
+    "createConsoleLogToken",
     "createConsoleToken",
     "createDownloadSession",
     "createEnrollmentToken",
     "createFilesToken",
     "createInstallLogToken",
     "createSetupSession",
+    "deleteAccountConsoleFont",
     "dismissBanner",
     "downloadBackup",
     "handoverSetupSession",
@@ -3925,6 +3928,7 @@
     "testMail",
     "testServerWebhook",
     "updateNotificationSettings",
-    "updateSetupStep"
+    "updateSetupStep",
+    "uploadAccountConsoleFont"
   ]
 }

@@ -34,7 +34,7 @@ func TestHelloReportsV15Fields(t *testing.T) {
 		done := make(chan error, 1)
 		go func() { done <- h.client.session(ctx) }()
 		req := <-seen
-		if req.GetContractVersion() != "v1.10" || !req.GetSystem().GetBridgeIpv6() || req.GetSystem().GetApiPort() != 8443 {
+		if req.GetContractVersion() != "v1.11" || !req.GetSystem().GetBridgeIpv6() || req.GetSystem().GetApiPort() != 8443 {
 			t.Fatal("Hello", req.GetContractVersion(), req.GetSystem())
 		}
 		cancel()

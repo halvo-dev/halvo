@@ -235,11 +235,11 @@ func TestAttackSPEC0008ValidateEvent(t *testing.T) {
 		})
 	}
 	// D9: the node reports console commands only from the websocket; the panel
-	// records scheduled ones itself.
+	// records scheduled and HTTP commands itself.
 	for _, c := range []struct {
 		source string
 		node   bool
-	}{{"websocket", true}, {"schedule", false}, {"websocket", false}} {
+	}{{"websocket", true}, {"schedule", false}, {"api", false}, {"websocket", false}} {
 		ev := validRecordedEvent(t)
 		ev.Name, ev.ReportedByNode, ev.Properties = activity.ServerConsoleCommand, c.node, map[string]any{"length": int64(4), "source": c.source}
 		if err := activity.ValidateEvent(ev); err != nil {
@@ -247,6 +247,11 @@ func TestAttackSPEC0008ValidateEvent(t *testing.T) {
 		}
 	}
 	ev := validRecordedEvent(t)
+	ev.Name, ev.ReportedByNode, ev.Properties = activity.ServerConsoleCommand, true, map[string]any{"length": int64(4), "source": "api"}
+	if err := activity.ValidateEvent(ev); err == nil {
+		t.Fatal("a node must not report a panel HTTP console command")
+	}
+	ev = validRecordedEvent(t)
 	ev.UserAgent, ev.BatchID = "Mozilla/5.0\t(X11) "+strings.Repeat("\u00e4", 100), strings.Repeat("b", activity.MaxBatchIDBytes)
 	if err := activity.ValidateEvent(ev); err != nil {
 		t.Fatalf("bounded user agent and batch ID refused: %v", err)

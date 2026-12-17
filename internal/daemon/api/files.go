@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -233,6 +234,7 @@ func (f *Files) Register(mux *http.ServeMux) {
 		mux.Handle(ep.Method+" "+ep.Path, routed)
 	}
 	mux.Handle("OPTIONS /api/servers/{server_id}/fs/", http.HandlerFunc(f.preflight))
+	mux.Handle("OPTIONS /api/servers/{server_id}/console/log", http.HandlerFunc(f.preflight))
 	// SPEC-0011 D21 (TASK-0103): the node-to-node transfer stream.
 	f.registerPeer(mux)
 	// SPEC-0014 D29, D61 (TASK-0128): the download-session reads.
@@ -261,9 +263,27 @@ func (f *Files) handlers() map[string]opHandler {
 		"createDownloadSession": f.createDownloadSession,
 		"downloadArchive":       f.downloadArchive,
 		"getInstallLog":         f.getInstallLog,
+		"getConsoleLog":         f.getConsoleLog,
 		"createPull":            f.createPull,
 	}
 	return handlers
+}
+
+// getConsoleLog is the TASK-0508 contract stub, reached after console.read verification.
+func (f *Files) getConsoleLog(req *request) {
+	query, err := url.ParseQuery(req.r.URL.RawQuery)
+	if err != nil {
+		f.validation(req.w, req.r, "/tail")
+		return
+	}
+	if tail, present := query["tail"]; present {
+		count, err := strconv.Atoi(query.Get("tail"))
+		if len(tail) != 1 || err != nil || count < 1 || count > 100 {
+			f.validation(req.w, req.r, "/tail")
+			return
+		}
+	}
+	f.problem(req.w, req.r, apierrors.NotImplemented, nil, false)
 }
 
 func baseHeaders(w http.ResponseWriter) {

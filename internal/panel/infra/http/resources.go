@@ -22,6 +22,7 @@ import (
 // 18): allocation and core holders are server data.
 type NodeResources interface {
 	NodeView(ctx context.Context, nodeID string) (servers.NodeView, error)
+	UnappliedNodeSettings(ctx context.Context, node infra.Node) ([]string, error)
 	UpdateNodeSettings(ctx context.Context, subj authz.Subject, nodeID string, upd servers.SettingsUpdate) (servers.NodeView, error)
 	// SPEC-0005 node allocations (§ Behavior 1).
 	ListNodeAllocations(ctx context.Context, subj authz.Subject, nodeID string, f infra.AllocationFilter) ([]servers.NodeAllocationView, error)
@@ -131,6 +132,25 @@ func (h *Handlers) node(ctx context.Context, n infra.Node) (openapi.Node, error)
 		return openapi.Node{}, err
 	}
 	withView(&out, v)
+	if n.ContractVersion != nil {
+		outdated := !n.Current()
+		out.Settings.NodeOutdated = &outdated
+		fields, err := h.resources.UnappliedNodeSettings(ctx, n)
+		if err != nil {
+			return openapi.Node{}, err
+		}
+		if fields != nil {
+			reason := openapi.UnappliedFeatureUnavailable
+			if outdated {
+				reason = openapi.UnappliedNodeOutdated
+			}
+			unapplied := make([]openapi.UnappliedNodeSetting, 0, len(fields))
+			for _, name := range fields {
+				unapplied = append(unapplied, openapi.UnappliedNodeSetting{Field: openapi.UnappliedNodeSettingField(name), Reason: reason})
+			}
+			out.Settings.UnappliedFields = &unapplied
+		}
+	}
 	return out, nil
 }
 

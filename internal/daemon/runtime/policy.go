@@ -16,6 +16,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // Limits of SPEC-0002 § Limits enforced by the daemon policy.
@@ -39,8 +40,8 @@ var environmentKey = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
 type Policy struct{ Images *image.Set }
 
 // Validate rejects unsafe or unsupported specs before any runtime effect.
-// Templates fail with template_invalid, untrusted images with
-// image_not_allowed, everything else with validation_failed.
+// Templates fail with template_invalid, untrusted images with image_not_allowed
+// and unimplemented container knobs with feature_unavailable.
 func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 	if s == nil || !ids.Valid(ids.Server, s.GetServerId()) || s.GetGeneration() == 0 || proto.Size(s) > MaxSpecBytes {
 		return Failure("validation_failed")
@@ -65,8 +66,14 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 		return Failure(template.Code)
 	}
 	l := s.GetLimits()
-	if l == nil || l.GetMemoryBytes() < 128<<20 || l.GetMemoryBytes() > 65536<<20 || l.GetCpuPercent() < resources.MinCPUPercent || l.GetCpuPercent() > resources.MaxCPUPercent || l.GetDiskBytes() < 256<<20 || l.GetDiskBytes() > 1048576<<20 || l.GetPids() != 512 {
+	if l == nil || l.GetMemoryBytes() < 128<<20 || l.GetMemoryBytes() > 65536<<20 || l.GetCpuPercent() < resources.MinCPUPercent || l.GetCpuPercent() > resources.MaxCPUPercent || l.GetDiskBytes() < 256<<20 || l.GetDiskBytes() > 1048576<<20 {
 		return Failure("validation_failed")
+	}
+	// TASK-0508: require the implemented values until the container runtime
+	// can apply these v1.11 fields.
+	if l.GetSwapMib() != 0 || !unsetOrDefault(l.GetPids(), 512) || len(s.GetDockerLabels()) != 0 ||
+		(s.TmpfsSizeMib != nil && s.GetTmpfsSizeMib() != 100) || s.GetTmpfsExec() {
+		return Failure("feature_unavailable")
 	}
 	// SPEC-0004: runtime, JVM settings, CPU placement and unlimited flags
 	// (D14, D20, D23, D40, D53, D59; T-P04).
@@ -118,6 +125,38 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 		return err
 	}
 	return p.validateInstall(s)
+}
+
+// UnsupportedNodeSettings lists the overrides this build cannot apply.
+// The same list drives filtering and every NodeRuntimeReport (TASK-0508).
+func UnsupportedNodeSettings() []string {
+	return []string{"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_servers", "bridge_mtu",
+		"chown_on_start", "console_lines_per_second", "console_backlog_lines"}
+}
+
+// SupportedNodeSettings leaves the caller's snapshot intact. Zero values
+// select today's defaults. Keep the revision and all supported settings,
+// including protection and access changes, even when overrides are refused.
+func SupportedNodeSettings(s *daemonv1.NodeSettings) *daemonv1.NodeSettings {
+	if s == nil {
+		return nil
+	}
+	out := s
+	fields := s.ProtoReflect().Descriptor().Fields()
+	for _, name := range UnsupportedNodeSettings() {
+		field := fields.ByName(protoreflect.Name(name))
+		if s.ProtoReflect().Has(field) {
+			if out == s {
+				out = proto.CloneOf(s)
+			}
+			out.ProtoReflect().Clear(field)
+		}
+	}
+	return out
+}
+
+func unsetOrDefault(value, fallback uint32) bool {
+	return value == 0 || value == fallback
 }
 
 // validateEnvironment: egg variable names follow the variable pattern, are

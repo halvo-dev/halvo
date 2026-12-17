@@ -226,9 +226,31 @@ func printable(s string) bool {
 	return utf8.ValidString(s) && !hasControl(s)
 }
 
+// Container overrides introduced in NodeLink v1.11 (TASK-0508).
+var containerSettings = []string{"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_servers",
+	"bridge_mtu", "chown_on_start", "console_lines_per_second", "console_backlog_lines"}
+
+// UnsupportedNodeSettings returns the fields the node cannot apply. Only
+// older contracts have a known answer without an active runtime report.
+func (s *Service) UnsupportedNodeSettings(n Node) ([]string, bool) {
+	if n.ContractVersion == nil {
+		return nil, false
+	}
+	if !n.Current() {
+		return slices.Clone(containerSettings), true
+	}
+	registry, ok := s.closer.(interface {
+		UnsupportedNodeSettings(string, int64, int64) ([]string, bool)
+	})
+	if !ok || !n.Online(s.Now()) {
+		return nil, false
+	}
+	return registry.UnsupportedNodeSettings(n.ID, n.Epoch, n.HelloSession)
+}
+
 // ValidateNodeRuntime checks a NodeRuntimeReport's bounds (S-07): at most
 // 100 orphans with bounded, printable fields and at most 16 locked fields,
-// each one of LockedFields.
+// each one of LockedFields, and at most eight distinct container settings.
 func ValidateNodeRuntime(r *daemonv1.NodeRuntimeReport) error {
 	if len(r.GetOrphans()) > MaxOrphanContainers || len(r.GetLockedFields()) > maxLockedFields {
 		return ErrInvalidRuntimeReport
@@ -241,6 +263,15 @@ func ValidateNodeRuntime(r *daemonv1.NodeRuntimeReport) error {
 	}
 	for _, f := range r.GetLockedFields() {
 		if !slices.Contains(LockedFields, f) {
+			return ErrInvalidRuntimeReport
+		}
+	}
+	fields := r.GetUnsupportedNodeSettings()
+	if len(fields) > len(containerSettings) {
+		return ErrInvalidRuntimeReport
+	}
+	for i, f := range fields {
+		if !slices.Contains(containerSettings, f) || slices.Contains(fields[:i], f) {
 			return ErrInvalidRuntimeReport
 		}
 	}

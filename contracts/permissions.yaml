@@ -256,6 +256,13 @@ permissions:
     description_en: Reinstall the server.
     description_de: Server neu installieren.
     grantable_to: [subuser, admin_role, api_key]
+  - key: server.settings.description
+    group: settings
+    action: description
+    scope: server
+    description_en: Change the server description.
+    description_de: Ändern Sie die Serverbeschreibung.
+    grantable_to: [subuser, admin_role, api_key]
   - key: admin.servers.details
     group: servers
     action: details

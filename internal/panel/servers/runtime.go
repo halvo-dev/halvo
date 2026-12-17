@@ -2,6 +2,7 @@ package servers
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -171,11 +172,11 @@ func runtimeOf(ctx context.Context, dbtx interface {
 	return p, w, rt, nil
 }
 
-// NodeOutdated reports whether node runs the previous contract minor
-// (v1.9), so the file denylist, crash policy and IO weight are not applied
-// there (SPEC-0014 D56, Server.node_outdated).
+// NodeOutdated is the SPEC-0014 D56 indicator for clients that gate file
+// actions, install logs and runtime settings on v1.10 support. Both
+// supported minors provide those features after TASK-0508.
 func NodeOutdated(node infra.Node) bool {
-	return node.ContractVersion != nil && *node.ContractVersion == infra.PreviousContractVersion
+	return node.ContractVersion != nil && *node.ContractVersion == "v1.9"
 }
 
 // addRuntimeSpec sets the server's crash policy and IO weight in spec
@@ -190,4 +191,40 @@ func addRuntimeSpec(ctx context.Context, dbtx interface {
 	spec.CrashPolicy = &daemonv1.CrashPolicy{Enabled: p.Enabled, CleanExitIsCrash: p.CleanExitIsCrash}
 	spec.IoWeight = uint32(w) //nolint:gosec // 10..1000 (check constraint)
 	return nil
+}
+
+// UnappliedNodeSettings intersects the node's capabilities with the desired
+// snapshot for this enrollment. Nil means the connection has not reported.
+func (s *Service) UnappliedNodeSettings(ctx context.Context, node infra.Node) ([]string, error) {
+	unsupported, known := s.Infra.UnsupportedNodeSettings(node)
+	if !known || s.NodeSettingsSnapshot == nil {
+		return nil, nil
+	}
+	if len(unsupported) == 0 {
+		return []string{}, nil
+	}
+	desired, err := s.NodeSettingsSnapshot(ctx, node.ID, node.Epoch)
+	if err != nil {
+		return nil, err
+	}
+	// Zero selects the built-in default. An explicit default needs no override.
+	fields := []string{}
+	for _, setting := range []struct {
+		name    string
+		changed bool
+	}{
+		{"tmpfs_size_mib", desired.GetTmpfsSizeMib() != 0 && desired.GetTmpfsSizeMib() != 100},
+		{"tmpfs_exec", desired.GetTmpfsExec()},
+		{"pids", desired.GetPids() != 0 && desired.GetPids() != 512},
+		{"dns_servers", len(desired.GetDnsServers()) != 0},
+		{"bridge_mtu", desired.GetBridgeMtu() != 0},
+		{"chown_on_start", desired.GetChownOnStart()},
+		{"console_lines_per_second", desired.GetConsoleLinesPerSecond() != 0 && desired.GetConsoleLinesPerSecond() != 2000},
+		{"console_backlog_lines", desired.GetConsoleBacklogLines() != 0 && desired.GetConsoleBacklogLines() != 500},
+	} {
+		if setting.changed && slices.Contains(unsupported, setting.name) {
+			fields = append(fields, setting.name)
+		}
+	}
+	return fields, nil
 }

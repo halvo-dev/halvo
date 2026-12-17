@@ -215,6 +215,29 @@ func (u *updateHarness) running(t *testing.T) {
 	}
 }
 
+func TestTASK0508ResourceUpdatesRefuseUnsupportedKnobs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := newUpdateHarness(t)
+		defer u.close()
+		u.running(t)
+		serverID := u.spec.GetServerId()
+		withSwap := updateCommand(serverID, u.limits(func(l *daemonv1.ServerLimits) { l.SwapMib = -1 }), nil)
+		if got := u.update(t, withSwap).GetErrorCode(); got != "feature_unavailable" {
+			t.Fatalf("swap update = %s, want feature_unavailable", got)
+		}
+		withDNS := updateCommand(serverID, u.limits(func(l *daemonv1.ServerLimits) { l.Pids, l.CpuPercent = 0, 200 }), nil)
+		withDNS.GetUpdateResources().NodeSettings = &daemonv1.NodeSettings{
+			ReservedSharedCores: 1, MemoryReserveMib: 512, PullDisabled: true, DnsServers: []string{"192.0.2.53"},
+		}
+		if r := u.update(t, withDNS); r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || u.cg.get("cpu.weight") != "200" {
+			t.Fatalf("CPU update with unsupported DNS setting = %v", r)
+		}
+		if stored, err := u.o.Store.NodeSettings(t.Context()); err != nil || !stored.GetPullDisabled() || len(stored.GetDnsServers()) != 0 {
+			t.Fatalf("stored = %v, err = %v", stored, err)
+		}
+	})
+}
+
 // AC-49, § 17: per effects-table row on a running server, with the live
 // values in the cgroup and the applied_live/on_restart lists.
 // AC: SPEC-0004 AC-49

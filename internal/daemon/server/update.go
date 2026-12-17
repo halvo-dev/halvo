@@ -134,7 +134,7 @@ func (a *actor) acceptUpdate(c *store.Command, u *daemonv1.UpdateResources) erro
 	if a.spec == nil {
 		return a.finish(c, "not_found")
 	}
-	settings := u.GetNodeSettings()
+	settings := runtime.SupportedNodeSettings(u.GetNodeSettings())
 	valid := resources.ValidNodeSettings
 	if v := a.manager.options.ValidNodeSettings; v != nil {
 		valid = v

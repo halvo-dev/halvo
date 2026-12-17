@@ -34,8 +34,11 @@ func TestScopesAndPermsMatchTheContract(t *testing.T) {
 		}
 	}
 	// SPEC-0014 D60 (TASK-0128): install.read is a scope without perms.
-	if !ScopeInstallRead.Valid() || ScopeInstallRead != "install.read" || len(AllowedPerms(ScopeInstallRead)) != 0 || Scopes()[len(Scopes())-1] != ScopeInstallRead {
+	if !ScopeInstallRead.Valid() || ScopeInstallRead != "install.read" || len(AllowedPerms(ScopeInstallRead)) != 0 {
 		t.Errorf("install.read = %v %v", ScopeInstallRead.Valid(), AllowedPerms(ScopeInstallRead))
+	}
+	if !ScopeConsoleRead.Valid() || ScopeConsoleRead != "console.read" || len(AllowedPerms(ScopeConsoleRead)) != 0 {
+		t.Errorf("console.read = %v %v", ScopeConsoleRead.Valid(), AllowedPerms(ScopeConsoleRead))
 	}
 	for _, removed := range []Scope{"file.upload", "file.download"} {
 		if removed.Valid() {

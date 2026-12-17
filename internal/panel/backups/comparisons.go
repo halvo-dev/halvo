@@ -105,8 +105,8 @@ func (s *Service) CreateComparison(ctx context.Context, sub authz.Subject, serve
 		if seen == nil || !seen.After(s.Clock.Now().Add(-infra.OnlineWindow)) {
 			return problem.New(apierrors.NodeOffline, "The node is offline.")
 		}
-		// ForContract cannot express CompareBackup to a previous-minor node.
-		if contract == nil || *contract != infra.ContractVersion {
+		// CompareBackup is available on both supported contract versions.
+		if contract == nil || !infra.SupportedContract(*contract) {
 			return comparisonUnavailable()
 		}
 		if version != nil && !supportsComparison(*version) {

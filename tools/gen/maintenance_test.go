@@ -14,7 +14,8 @@ import (
 func TestSPEC0014NodeMaintenanceOperations(t *testing.T) {
 	got := permissions.NodeMaintenanceOperations()
 	want := slices.Clone(spec0014NodeMaintenanceOperations)
-	want = append(want, task0450NodeMaintenance...) // SPEC-0015 D38, D39 (TASK-0450)
+	want = append(want, task0450NodeMaintenance...)                   // SPEC-0015 D38, D39 (TASK-0450)
+	want = append(want, "createConsoleLogToken", "sendServerCommand") // TASK-0508
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Fatalf("NodeMaintenanceOperations = %v, want %v", got, want)

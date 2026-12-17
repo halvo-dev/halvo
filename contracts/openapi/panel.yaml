@@ -238,11 +238,11 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Update node settings
-      description: "Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact."
+      description: "Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply."
       x-halvo-permission: admin.nodes.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
-      x-halvo-errors: [account_suspended, allocation_conflict, allocation_in_use, api_key_ip_denied, api_key_not_allowed, bad_request, cpu_cores_unavailable, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, remote_settings_disabled, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, allocation_conflict, allocation_in_use, api_key_ip_denied, api_key_not_allowed, bad_request, cpu_cores_unavailable, cross_origin_rejected, feature_unavailable, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, remote_settings_disabled, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/NodeID'
       requestBody:
@@ -388,13 +388,14 @@ paths:
         nodes in the caller's scope that carry every tag (never a node outside
         it, P-PERM-04). Recorded by admin:server.create like an explicit
         node.
+        Non-default TASK-0508 settings require NodeLink v1.11 or later. An older node answers 503 feature_unavailable.
       x-halvo-permission: admin.servers.create
       x-halvo-permission-by-field:
         field: from_backup_id
         present: admin.backups.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
-      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_not_ready, backup_repository_busy, backup_target_unavailable, backup_wrong_node, bad_request, conflict, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, idempotency_key_reused, internal, mfa_required, no_deployable_node, node_capacity_exceeded, node_full, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_not_ready, backup_repository_busy, backup_target_unavailable, backup_wrong_node, bad_request, conflict, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, feature_unavailable, forbidden, idempotency_key_reused, internal, mfa_required, no_deployable_node, node_capacity_exceeded, node_full, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -507,6 +508,31 @@ paths:
                 $ref: '#/components/schemas/CommandQueued'
         default:
           $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/resources:
+    get:
+      operationId: getServerResources
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Read the latest server resources
+      description: >-
+        TASK-0508 F2-API-03 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Return the latest observed sample with its timestamp, even if the node is offline. No sample returns 404. Until implemented, returns 501.
+      x-halvo-permission: server.console.read
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerResources'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/client/servers/{server_id}/resources/history:
     get:
       operationId: getServerResourceHistory
@@ -584,10 +610,11 @@ paths:
         applies at the next start and sets restart_required with the field
         io_weight (Server.io_weight_state pending). Recorded by
         admin:server.resources with changed [io_weight].
+        Non-default TASK-0508 settings require NodeLink v1.11 or later. An older node answers 503 feature_unavailable.
       x-halvo-permission: admin.servers.resources
       x-halvo-access: application
       x-halvo-transfer: conflict
-      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, conflict, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, internal, mfa_required, node_capacity_exceeded, node_offline, not_found, not_implemented, rate_limited, server_busy, server_deleting, server_not_ready, server_transferring, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, conflict, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, feature_unavailable, forbidden, internal, mfa_required, node_capacity_exceeded, node_offline, not_found, not_implemented, rate_limited, server_busy, server_deleting, server_not_ready, server_transferring, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/ServerID'
       requestBody:
@@ -867,6 +894,29 @@ paths:
                 $ref: '#/components/schemas/EggRecord'
         default:
           $ref: '#/components/responses/Problem'
+  /api/client/permissions:
+    get:
+      operationId: listPermissions
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: List the permission catalog
+      description: >-
+        TASK-0508 F2-API-07 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Returns the generated permission catalog with descriptions, grant targets and scope. No individual grants are included. Until implemented, returns 501.
+      x-halvo-permission: none
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionCatalog'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/client/servers:
     get:
       operationId: listServers
@@ -874,8 +924,10 @@ paths:
       security:
         - session: []
         - apiKeyBearer: []
-      summary: List the servers the caller owns
-      description: Each item requires server.details.read on that server.
+      summary: List accessible servers
+      description: >-
+        TASK-0508 F2-UI-05 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Each item requires
+        server.details.read on that server. A filter cannot grant additional access.
       x-halvo-permission: server.details.read
       x-halvo-access: client
       x-halvo-transfer: allowed
@@ -883,6 +935,20 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
+        - name: ownership
+          in: query
+          description: Owner selects the caller’s servers, others selects non-owned servers shared with the caller, and all keeps the unfiltered list including any additional admin visibility.
+          schema:
+            type: string
+            enum: [owner, others, all]
+            default: all
+        - name: search
+          in: query
+          description: Search visible names. Only for owned rows, also match the server ID and allocation address.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
       responses:
         '200':
           description: One page of servers.
@@ -953,6 +1019,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PowerAccepted'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/command:
+    post:
+      operationId: sendServerCommand
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Send a console command
+      description: >-
+        TASK-0508 F2-API-01 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php).
+        Queue one line for the running server via SendConsoleCommand and
+        return 204 after a confirmed write. An Idempotency-Key scopes retries
+        to the same caller and server. A write with an uncertain outcome
+        returns console_write_uncertain and is never replayed automatically.
+        Record server:console.command with source api and the line length when
+        queued. Command text stays out of activity and logs. Until implemented,
+        returns 501.
+      x-halvo-permission: server.console.command
+      x-halvo-access: client
+      x-halvo-transfer: conflict
+      x-halvo-node-maintenance: refused
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, console_write_uncertain, cross_origin_rejected, forbidden, idempotency_key_reused, internal, mfa_required, node_maintenance, node_offline, not_found, not_implemented, rate_limited, server_not_running, server_restoring, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerCommandRequest'
+      responses:
+        '204':
+          description: The command was written to the running server.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/console-log-token:
+    post:
+      operationId: createConsoleLogToken
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Issue a token to read the server console log
+      description: >-
+        TASK-0508 F2-API-02. Issues a short-lived console.read data-path token with no permissions, bound to this server and node. Requires NodeLink v1.11 or later. Send it as Authorization Bearer to log_url. Like the WebSocket token issuer, return 404 for a server the caller cannot see or read. Until implemented, returns 501.
+      x-halvo-permission: server.console.read
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-node-maintenance: refused
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, feature_unavailable, internal, mfa_required, node_maintenance, node_offline, not_found, not_implemented, rate_limited, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleLogToken'
         default:
           $ref: '#/components/responses/Problem'
   /api/client/servers/{server_id}/console-token:
@@ -1040,8 +1168,8 @@ paths:
         the browser sends it as Authorization: Bearer to log_url
         (getInstallLog) or in the auth message of the WebSocket socket_url
         (install output stream), never in a URL (SPEC-0009 D80). Owners keep
-        the shortened install log of SPEC-0002. A server whose node runs the
-        previous contract minor v1.9 (Server.node_outdated) answers 503
+        the shortened install log of SPEC-0002. A server whose node runs a
+        contract older than v1.10 answers 503
         feature_unavailable: that node knows neither the scope nor the routes
         (D56, D60). Not recorded (D64, like createFilesToken).
       x-halvo-permission: admin.servers.install_log
@@ -1696,6 +1824,31 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
   /api/client/servers/{server_id}/subusers/{subuser_id}:
+    get:
+      operationId: getSubuser
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Read a server subuser membership
+      description: >-
+        TASK-0508 F2-API-07 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Returns the membership scoped to this server, with the same fields as the list. Until implemented, returns 501.
+      x-halvo-permission: server.subusers.read
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/SubuserID'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subuser'
+        default:
+          $ref: '#/components/responses/Problem'
     patch:
       operationId: updateSubuser
       tags: [client]
@@ -1816,6 +1969,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ClientStartupUpdateResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/settings/description:
+    patch:
+      operationId: updateServerDescription
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Update the server description
+      description: >-
+        TASK-0508 F2-AA-03 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php).
+        Changes the description under server.settings.description. A change
+        records server:settings.description, like updateServerSettings. The
+        legacy settings operation still authorizes by server.settings.rename.
+        Until implemented, returns 501.
+      x-halvo-permission: server.settings.description
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-node-maintenance: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, server_restoring, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerDescriptionUpdate'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerSettingsResult'
         default:
           $ref: '#/components/responses/Problem'
   /api/client/servers/{server_id}/settings:
@@ -3302,6 +3491,35 @@ paths:
         default:
           "$ref": "#/components/responses/Problem"
   "/api/client/servers/{server_id}/databases/{database_id}":
+    get:
+      operationId: getDatabase
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Read a server database
+      description: >-
+        TASK-0508 F2-API-08 (https://github.com/pterodactyl/panel/blob/1.0-develop/routes/api-client.php). Returns the database on this server with the list item shape and without credentials. Until implemented, returns 501.
+      x-halvo-permission: server.databases.read
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - name: database_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/DatabaseID'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Database'
+        default:
+          $ref: '#/components/responses/Problem'
     delete:
       operationId: "deleteDatabase"
       tags: ["client"]
@@ -3883,7 +4101,7 @@ paths:
       operationId: "listAccountActivity"
       tags: ["client"]
       summary: "List account activity"
-      description: "TASK-0068 implements this SPEC-0008 operation. "
+      description: "TASK-0068 implements this SPEC-0008 operation. TASK-0508 F2-API-09 adds exact event and IP filters corresponding to Pterodactyl's account activity query. Filters combine with AND and are limited to activity visible to the authenticated user."
       security:
         -
           session: []
@@ -3907,6 +4125,18 @@ paths:
             format: "int64"
             minimum: 1
             maximum: 100
+        - name: event
+          in: query
+          description: TASK-0508 F2-API-09. Exact account activity event name.
+          schema:
+            $ref: '#/components/schemas/ActivityName'
+        - name: ip
+          in: query
+          description: Exact IPv4 or IPv6 address, parsed and compared canonically. Requires admin.activity.ips or returns 403 forbidden before applying the filter.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 45
       responses:
         "200":
           description: "Success."
@@ -4273,6 +4503,29 @@ paths:
                 $ref: "#/components/schemas/NotificationSettings"
         default:
           $ref: "#/components/responses/Problem"
+  /api/application/webhooks/events:
+    get:
+      operationId: listAdminWebhookEvents
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: List subscribable webhook events
+      description: >-
+        TASK-0508 F2-API-07 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Lists events the caller can subscribe to in this scope. The synthetic test event is excluded. Until implemented, returns 501.
+      x-halvo-permission: admin.webhooks.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEventCatalog'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/application/webhooks:
     get:
       operationId: "listAdminWebhooks"
@@ -4582,6 +4835,31 @@ paths:
                 $ref: "#/components/schemas/WebhookDeliveryList"
         default:
           $ref: "#/components/responses/Problem"
+  /api/client/servers/{server_id}/webhooks/events:
+    get:
+      operationId: listServerWebhookEvents
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: List subscribable webhook events
+      description: >-
+        TASK-0508 F2-API-07 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Lists events the caller can subscribe to in this scope. The synthetic test event is excluded. Until implemented, returns 501.
+      x-halvo-permission: server.webhooks.read
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEventCatalog'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/client/servers/{server_id}/webhooks:
     get:
       operationId: "listServerWebhooks"
@@ -5672,6 +5950,75 @@ paths:
       responses:
         '204':
           description: Done.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/account/console-font:
+    get:
+      operationId: getAccountConsoleFont
+      tags: [client]
+      security:
+        - session: []
+      summary: Read the current account console font
+      description: >-
+        TASK-0508 F2-UI-04. Serve only the authenticated account’s own validated font, with its detected font MIME type, no-store and nosniff. No uploaded font returns 404. Until implemented, returns 501.
+      x-halvo-permission: none
+      x-halvo-access: account_read
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      responses:
+        '200':
+          description: Success.
+          content:
+            font/woff2:
+              schema:
+                type: string
+                format: binary
+            font/ttf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      operationId: uploadAccountConsoleFont
+      tags: [client]
+      security:
+        - session: []
+      summary: Upload a custom console font
+      description: >-
+        TASK-0508 F2-UI-04 (https://github.com/pelican-dev/panel). A single local TTF or WOFF2 up to 1 MiB, identified and validated by bytes before storage, with bounded decoding and a two-second deadline. It replaces the existing font without selecting it. Invalid or oversized files return 422 validation_failed. Until implemented, returns 501.
+      x-halvo-permission: none
+      x-halvo-access: account_settings
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+              maxLength: 1048576
+      responses:
+        '204':
+          description: Success.
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteAccountConsoleFont
+      tags: [client]
+      security:
+        - session: []
+      summary: Delete the custom console font
+      description: >-
+        TASK-0508 F2-UI-04. Idempotently remove the uploaded font and unset use_custom_console_font. The selected bundled fallback stays available. Until implemented, returns 501.
+      x-halvo-permission: none
+      x-halvo-access: account_settings
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      responses:
+        '204':
+          description: Success.
         default:
           $ref: '#/components/responses/Problem'
   /api/client/account/dashboard-seen:
@@ -9242,12 +9589,146 @@ components:
             $ref: '#/components/schemas/Node'
         next_cursor:
           $ref: '#/components/schemas/NullableString'
+    ServerContainerSettings:
+      description: TASK-0508. Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation.
+      type: object
+      additionalProperties: false
+      properties:
+        docker_labels:
+          description: TASK-0508 F2-ER-03 (Pelican app/Models/Server.php docker_labels). An empty list sets no custom labels. Reject duplicate keys and the case-sensitive prefixes halvo., com.docker., io.containerd. and org.opencontainers. (including the trailing dot).
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, value]
+            properties:
+              key:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$'
+                not:
+                  pattern: '^(halvo\.|com\.docker\.|io\.containerd\.|org\.opencontainers\.)'
+              value:
+                type: string
+                maxLength: 256
+        tmpfs_size_mib:
+          type: integer
+          minimum: 1
+          maximum: 4096
+          description: TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Overrides the node’s size, which defaults to 100 MiB.
+        tmpfs_exec:
+          type: boolean
+          description: TASK-0508 F2-ER-08. Optional admin-only /tmp execution, inheriting the node setting. The default is noexec. nosuid and nodev always apply.
+    ConsoleLogToken:
+      type: object
+      additionalProperties: false
+      required: [token, log_url, expires_at]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        log_url:
+          type: string
+          format: uri
+          maxLength: 2048
+        expires_at:
+          type: string
+          format: date-time
+    ServerCommandRequest:
+      description: One valid UTF-8 line, at most 1024 bytes with no Unicode control characters, as required by NodeLink SendConsoleCommand.
+      type: object
+      additionalProperties: false
+      required: [line]
+      properties:
+        line:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          pattern: '^[^\x00-\x1F\x7F]+$'
+    ServerDescriptionUpdate:
+      type: object
+      additionalProperties: false
+      required: [description]
+      properties:
+        description:
+          $ref: '#/components/schemas/ServerDescription'
+    PermissionCatalog:
+      type: object
+      additionalProperties: false
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          maxItems: 256
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, group, action, scope, description_en, description_de, grantable_to, implies, node_scoped]
+            properties:
+              key:
+                type: string
+                maxLength: 96
+              group:
+                type: string
+                maxLength: 64
+              action:
+                type: string
+                maxLength: 64
+              scope:
+                type: string
+                enum: [admin, server]
+              grantable_to:
+                type: array
+                uniqueItems: true
+                maxItems: 3
+                items:
+                  type: string
+                  enum: [subuser, admin_role, api_key]
+              implies:
+                type: array
+                uniqueItems: true
+                maxItems: 8
+                items:
+                  type: string
+                  maxLength: 96
+              node_scoped:
+                type: boolean
+              description_en:
+                type: string
+                maxLength: 256
+              description_de:
+                type: string
+                maxLength: 256
+    WebhookEventCatalog:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          uniqueItems: true
+          maxItems: 512
+          items:
+            $ref: '#/components/schemas/WebhookEventName'
     ServerLimits:
       description: Numeric limits stay positive; explicit unlimited flags default to false.
       type: object
       additionalProperties: false
       required: [memory_mib, cpu_percent, disk_mib]
       properties:
+        swap_mib:
+          type: integer
+          minimum: -1
+          maximum: 65536
+          description: TASK-0508 F2-ER-01 (Pelican app/Models/Server.php, ADR-0037). -1 permits unlimited swap, 0 disables swap, and a positive value is extra swap in MiB above RAM. Absent on create is 0 and absent on update preserves the existing setting.
+        pids:
+          type: integer
+          minimum: 1
+          maximum: 32768
+          description: TASK-0508 F2-ER-09 (Wings docker.container_pid_limit). Use this per-server limit instead of the node default. Omit on create to inherit and on update to keep the current override. Halvo retains a finite PID cap.
         memory_mib:
           description: Container RAM (memory.max), ADR-0037; the heap is derived from it.
           type: integer
@@ -9280,6 +9761,11 @@ components:
       additionalProperties: false
       required: [name, egg, limits]
       properties:
+        start_on_completion:
+          type: boolean
+          description: TASK-0508 F2-API-11 (Pelican ServerCreationService). Queue one start after successful provisioning, including provisioning with the install script skipped. Authorize this provisioning option with admin.servers.create on the selected node. The option permits only the initial start of the newly created server. An unsuccessful create or install queues no start. An absent value preserves manual start.
+        container_settings:
+          $ref: '#/components/schemas/ServerContainerSettings'
         deploy:
           $ref: '#/components/schemas/ServerDeploy'
         database_limit:
@@ -9570,7 +10056,7 @@ components:
           description: SPEC-0014 D2, D37; the daemon lost the console attach stream after its reattach backoff while the container runs.
           type: boolean
         node_outdated:
-          description: "SPEC-0014 D56: the server's node runs the previous contract minor v1.9, so the file denylist, crash policy and IO weight are not applied, and the SPEC-0014 daemon routes (copy, search, pull, download sessions, archive download, install log and install stream) do not exist there; clients use downloadFile instead, and createInstallLogToken answers 503 feature_unavailable."
+          description: "SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11."
           type: boolean
         node_maintenance:
           description: "SPEC-0014 D70, D73 (TASK-0183): the server's node is in maintenance mode (Node.maintenance_mode), so the client operations that are x-halvo-node-maintenance: refused answer 409 node_maintenance for every caller, root included. It never names the node or carries other node state."
@@ -10359,6 +10845,8 @@ components:
       additionalProperties: false
       required: [server, variables, install]
       properties:
+        container_settings:
+          $ref: '#/components/schemas/ServerContainerSettings'
         server:
           $ref: '#/components/schemas/Server'
         variables:
@@ -10465,11 +10953,14 @@ components:
             minLength: 2
             pattern: '^-(X|D)[^\s]+$'
     ServerResourcesUpdate:
-      description: "At least one of limits, cpu, jvm or io_weight must be non-null (422 otherwise); each non-null part completely replaces that part. Changes to unlimited flags additionally require admin.servers.unlimited before reading those fields (S-01). Body limit 64 KiB."
+      description: "At least one of limits, cpu, jvm, io_weight or container_settings must be non-null (422 otherwise); a supplied non-null part replaces that part, except that absent limits.swap_mib and limits.pids preserve their current values. Changes to unlimited flags additionally require admin.servers.unlimited before reading those fields (S-01). Body limit 64 KiB."
       type: "object"
       additionalProperties: false
       required: ["expected_generation", "limits", "cpu", "jvm", "confirm_unlimited_cpu_contention"]
       properties:
+        container_settings:
+          description: TASK-0508. Absent preserves overrides. A supplied object replaces the overrides, with omitted members inheriting node defaults.
+          $ref: '#/components/schemas/ServerContainerSettings'
         io_weight:
           description: "SPEC-0014 D23, D49 (TASK-0136): 10–1000; absent or null keeps it."
           type: ["integer", "null"]
@@ -10499,11 +10990,76 @@ components:
       properties:
         command_id:
           $ref: "#/components/schemas/CommandID"
+    UnappliedNodeSetting:
+      type: object
+      additionalProperties: false
+      required: [field, reason]
+      properties:
+        field:
+          type: string
+          enum: [tmpfs_size_mib, tmpfs_exec, pids, dns_servers, bridge_mtu, chown_on_start, console_lines_per_second, console_backlog_lines]
+          x-enum-varnames: [UnappliedTmpfsSize, UnappliedTmpfsExec, UnappliedPids, UnappliedDnsServers, UnappliedBridgeMtu, UnappliedChownOnStart, UnappliedConsoleRate, UnappliedConsoleBacklog]
+        reason:
+          type: string
+          enum: [feature_unavailable, node_outdated]
+          x-enum-varnames: [UnappliedFeatureUnavailable, UnappliedNodeOutdated]
     NodeSettings:
       type: "object"
       additionalProperties: false
       required: ["disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib"]
       properties:
+        unapplied_fields:
+          type: array
+          readOnly: true
+          maxItems: 8
+          uniqueItems: true
+          description: Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision.
+          items:
+            $ref: "#/components/schemas/UnappliedNodeSetting"
+        node_outdated:
+          type: boolean
+          readOnly: true
+          description: True when the node last reported a contract older than NodeLink v1.11. The v1.11 settings are unapplied on that node. A v1.10 node can still connect and receive updates. Omitted until the first Hello.
+        tmpfs_size_mib:
+          type: integer
+          minimum: 1
+          maximum: 4096
+          description: TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100.
+        tmpfs_exec:
+          type: boolean
+          description: TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only. nosuid and nodev always apply.
+        pids:
+          type: integer
+          minimum: 1
+          maximum: 32768
+          description: TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap.
+        bridge_mtu:
+          type: integer
+          minimum: 1280
+          maximum: 65535
+          description: TASK-0508 F2-ER-10 (Wings Docker network configuration). Empty uses Docker’s bridge default. Applies to the Halvo bridge only.
+        chown_on_start:
+          type: boolean
+          description: TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root.
+        console_lines_per_second:
+          type: integer
+          minimum: 1
+          maximum: 20000
+          description: TASK-0508 F2-ER-14 (Pelican Wings throttles.lines and line_reset_interval). Effective default 2000, with burst twice this rate. Throttling stays enabled.
+        console_backlog_lines:
+          type: integer
+          minimum: 1
+          maximum: 5000
+          description: TASK-0508 F2-ER-14 (Wings system.websocket_log_count). Effective default 500, with the existing 1 MiB cap per server.
+        dns_servers:
+          description: TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Refuse loopback, link-local, unspecified and multicast addresses, 0.0.0.0/8, 255.255.255.255, and IPv4-compatible (::/96) and IPv4-mapped IPv6 addresses. Apply the protected-destination rules of SPEC-0007 D41 and leave S-15 firewall restrictions in force. Empty uses Docker’s default resolver configuration.
+          type: array
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 2
+            maxLength: 45
         backup_upload_limit_kib:
           type: "integer"
           minimum: 0
@@ -10556,6 +11112,46 @@ components:
       additionalProperties: false
       required: ["disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib"]
       properties:
+        tmpfs_size_mib:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 4096
+          description: TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. Absent or null preserves the configured value.
+        tmpfs_exec:
+          type: [boolean, 'null']
+          description: TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only. nosuid and nodev always apply. Absent or null preserves the configured value.
+        pids:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 32768
+          description: TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap. Absent or null preserves the configured value.
+        bridge_mtu:
+          type: [integer, 'null']
+          minimum: 1280
+          maximum: 65535
+          description: TASK-0508 F2-ER-10 (Wings Docker network configuration). Empty uses Docker’s bridge default. Applies to the Halvo bridge only. Absent or null preserves the configured value.
+        chown_on_start:
+          type: [boolean, 'null']
+          description: TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root. Absent or null preserves the configured value.
+        console_lines_per_second:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 20000
+          description: TASK-0508 F2-ER-14 (Pelican Wings throttles.lines and line_reset_interval). Effective default 2000, with burst twice this rate. Throttling stays enabled. Absent or null preserves the configured value.
+        console_backlog_lines:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 5000
+          description: TASK-0508 F2-ER-14 (Wings system.websocket_log_count). Effective default 500, with the existing 1 MiB cap per server. Absent or null preserves the configured value.
+        dns_servers:
+          description: TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Refuse loopback, link-local, unspecified and multicast addresses, 0.0.0.0/8, 255.255.255.255, and IPv4-compatible (::/96) and IPv4-mapped IPv6 addresses. Apply the protected-destination rules of SPEC-0007 D41 and leave S-15 firewall restrictions in force. Empty uses Docker’s default resolver configuration. Absent or null preserves the configured value.
+          type: [array, 'null']
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 2
+            maxLength: 45
         backup_upload_limit_kib:
           type: ["integer", "null"]
           minimum: 0
@@ -16081,14 +16677,41 @@ components:
           maxLength: 1024
           writeOnly: true
     AccountPreferences:
-      description: Typed preferences (D25); the fonts are bundled with the SPA (ADR-0002).
+      description: Typed preferences (D25). The default fonts are bundled with the SPA (ADR-0002). An uploaded font can override the selected bundled family.
       type: object
       additionalProperties: false
       required: [navigation, console_font_family, console_font_size, console_scrollback, graph_period_minutes, units]
       properties:
+        has_custom_console_font:
+          description: TASK-0508 F2-UI-04. Indicates whether the account has uploaded a font.
+          type: boolean
+          readOnly: true
+        use_custom_console_font:
+          type: boolean
+          description: TASK-0508 F2-UI-04. Use the uploaded font if present. Absent or false uses console_font_family.
+        content_width:
+          type: string
+          enum: [default, narrow, wide, full]
+          description: TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
+        dashboard_layout:
+          type: string
+          enum: [grid, table]
+          description: TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+        button_style:
+          type: string
+          enum: [icon, icon_button]
+          description: TASK-0508 F2-UI-03 (Pelican app/Filament/Pages/Auth/EditProfile.php). Choose an icon with its label or a compact icon button. Absence preserves existing controls.
+        redirect_to_admin:
+          type: boolean
+          description: TASK-0508 F2-UI-03 (Pelican redirect_to_admin). Default false. Has effect only for an authorized admin without an explicit return destination.
+        servers_per_page:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: TASK-0508 F2-UI-03 (Pelican server pagination). Absent keeps the existing page size. Uses Halvo’s existing list page ceiling.
         navigation:
           type: string
-          enum: [sidebar, top]
+          enum: [sidebar, top, mixed]
         console_font_family:
           type: string
           enum: [system, jetbrains_mono, fira_code, source_code_pro, ibm_plex_mono]
@@ -16124,9 +16747,32 @@ components:
       type: object
       additionalProperties: false
       properties:
+        use_custom_console_font:
+          type: boolean
+          description: TASK-0508 F2-UI-04. Enabling this requires an uploaded font. Omission keeps the current preference.
+        content_width:
+          type: string
+          enum: [default, narrow, wide, full]
+          description: TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
+        dashboard_layout:
+          type: string
+          enum: [grid, table]
+          description: TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+        button_style:
+          type: string
+          enum: [icon, icon_button]
+          description: TASK-0508 F2-UI-03 (Pelican app/Filament/Pages/Auth/EditProfile.php). Choose an icon with its label or a compact icon button. Absence preserves existing controls.
+        redirect_to_admin:
+          type: boolean
+          description: TASK-0508 F2-UI-03 (Pelican redirect_to_admin). Default false. Has effect only for an authorized admin without an explicit return destination.
+        servers_per_page:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: TASK-0508 F2-UI-03 (Pelican server pagination). Absent keeps the existing page size. Uses Halvo’s existing list page ceiling.
         navigation:
           type: string
-          enum: [sidebar, top]
+          enum: [sidebar, top, mixed]
         console_font_family:
           type: string
           enum: [system, jetbrains_mono, fira_code, source_code_pro, ibm_plex_mono]
