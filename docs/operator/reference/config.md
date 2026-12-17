@@ -65,6 +65,9 @@ Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or 
 | `HALVO_BACKUPS_THROTTLE_PERIOD` | `backups.throttle_period` | int | `600` | range 0–86400 |
 | `HALVO_DAEMON_CONNECT_TIMEOUT` | `daemon.connect_timeout` | int | `5` | range 1–60 |
 | `HALVO_DAEMON_REQUEST_TIMEOUT` | `daemon.request_timeout` | int | `30` | range 1–600 |
+| `HALVO_DATABASES_CLIENT_CREATION_ENABLED` | `databases.client_creation_enabled` | bool | `true` |  |
+| `HALVO_DATABASES_PREFER_LOCAL_HOSTS` | `databases.prefer_local_hosts` | bool | `false` |  |
+| `HALVO_FILES_EDITOR_MAX_BYTES` | `files.editor_max_bytes` | int | `4194304` | range 1–16777216 |
 | `HALVO_FILES_PULL_ENABLED` | `files.pull_enabled` | bool | `true` |  |
 | `HALVO_LOGS_RETENTION_DAYS` | `logs.retention_days` | int | `14` | range 1–90 |
 | `HALVO_MAIL_ALLOW_PRIVATE_NETWORK` | `mail.allow_private_network` | bool | `false` | root-only in the UI |
@@ -72,6 +75,10 @@ Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or 
 | `HALVO_MAIL_FROM_ADDRESS` | `mail.from_address` | string | – | at most 254 characters; root-only in the UI |
 | `HALVO_MAIL_FROM_NAME` | `mail.from_name` | string | `Halvo` | at most 191 characters |
 | `HALVO_MAIL_HOST` | `mail.host` | string | – | at most 253 characters; root-only in the UI |
+| `HALVO_MAIL_MAILGUN_API_KEY` | `mail.mailgun_api_key` | string | – | at most 512 characters; secret: set `HALVO_MAIL_MAILGUN_API_KEY_FILE` instead; root-only in the UI |
+| `HALVO_MAIL_MAILGUN_DOMAIN` | `mail.mailgun_domain` | string | – | at most 253 characters; root-only in the UI |
+| `HALVO_MAIL_MAILGUN_REGION` | `mail.mailgun_region` | enum | `us` | one of `us`, `eu`; root-only in the UI |
+| `HALVO_MAIL_MANDRILL_API_KEY` | `mail.mandrill_api_key` | string | – | at most 512 characters; secret: set `HALVO_MAIL_MANDRILL_API_KEY_FILE` instead; root-only in the UI |
 | `HALVO_MAIL_NOTIFY_BACKUP_FINISHED` | `mail.notify.backup_finished` | bool | `true` |  |
 | `HALVO_MAIL_NOTIFY_INSTALL_FINISHED` | `mail.notify.install_finished` | bool | `true` |  |
 | `HALVO_MAIL_NOTIFY_PASSWORD_CHANGED` | `mail.notify.password_changed` | bool | `true` |  |
@@ -82,7 +89,10 @@ Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or 
 | `HALVO_MAIL_NOTIFY_TRANSFER_FINISHED` | `mail.notify.transfer_finished` | bool | `true` |  |
 | `HALVO_MAIL_PASSWORD` | `mail.password` | string | – | at most 512 characters; secret: set `HALVO_MAIL_PASSWORD_FILE` instead; root-only in the UI |
 | `HALVO_MAIL_PORT` | `mail.port` | int | `587` | range 1–65535; root-only in the UI |
+| `HALVO_MAIL_POSTMARK_TOKEN` | `mail.postmark_token` | string | – | at most 512 characters; secret: set `HALVO_MAIL_POSTMARK_TOKEN_FILE` instead; root-only in the UI |
+| `HALVO_MAIL_TRANSPORT` | `mail.transport` | enum | `smtp` | one of `smtp`, `mailgun`, `postmark`, `mandrill`, `sendmail`, `log`; root-only in the UI |
 | `HALVO_MAIL_USERNAME` | `mail.username` | string | – | at most 254 characters; root-only in the UI |
+| `HALVO_SCHEDULES_TASK_LIMIT` | `schedules.task_limit` | int | `10` | range 1–10 |
 | `HALVO_SECURITY_EDGE` | `security.edge` | enum | `none` | one of `none`, `cloudflare`; root-only in the UI |
 | `HALVO_SECURITY_TRUSTED_PROXIES` | `security.trusted_proxies` | string | – | at most 4096 characters; format `cidr_list` (at most 64 items); root-only in the UI |
 | `HALVO_SERVERS_DESCRIPTION_EDITABLE` | `servers.description_editable` | bool | `true` |  |
