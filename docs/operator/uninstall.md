@@ -86,7 +86,7 @@ The mounts it unmounts are the ones Halvo makes: each server's quota bind mount 
 
 `halvod uninstall` without `--purge` leaves the quota bind mounts in place along with the data; they disappear at the next reboot and a re-installed daemon sets them up again.
 
-After a purge, `node.sh` treats any Docker still installed on the host as operator-managed. To apply Halvo's Docker defaults on a fresh install, let `node.sh` install Docker CE after you remove it.
+After a purge, `node.sh` treats any Docker still installed on the host as operator-managed. To apply Halvo's Docker defaults on a fresh install, let `node.sh` install Docker CE after you remove it. A purge done with an older `halvod` left the markers `/var/lib/halvod/.docker-installed-by-halvo` and `/var/lib/halvod/.docker-configured-by-halvo` behind; while they exist, `node.sh` treats Docker as Halvo-managed and merges Halvo's settings into `/etc/docker/daemon.json`. If you manage Docker yourself after such a purge, delete both files first.
 
 **What stays after `halvod uninstall --purge`:**
 
