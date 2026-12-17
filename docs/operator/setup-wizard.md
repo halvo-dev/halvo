@@ -35,7 +35,7 @@ The step names below are the wizard's labels, with the German label in parenthes
 
 On the last page, **Finish** (**Abschluss**), **Finish the setup** (**Einrichtung abschließen**) ends the setup: the code, every setup session and every handover token are revoked, and every setup endpoint answers 404 `setup_completed` from then on.
 
-Run the commands of steps 6, 7 and 9 as root on the panel host. Steps 6 and 7 need the credentials directory (see [Configuration](configuration.md#running-halvo-commands-from-a-shell)):
+Run the commands of steps 6, 7 and 9 as root on the panel host. As root, `halvo` finds the database URL and the master key in `/etc/halvo/credentials` by itself ([Running halvo commands from a shell](configuration.md#running-halvo-commands-from-a-shell)):
 
 ```sh
 sudo halvo recovery init
