@@ -71,7 +71,7 @@ func TestWiringTaskfile(t *testing.T) {
 		}
 	}
 	sort.Strings(names)
-	if want := "attack-long demo docs perf release release-check upgrade"; strings.Join(names, " ") != want {
+	if want := "attack-long demo docs egg-catalog perf release release-check upgrade"; strings.Join(names, " ") != want {
 		t.Errorf("includes %q, want %q", names, want)
 	}
 	if _, ok := tf.Tasks["vuln"]; ok {
