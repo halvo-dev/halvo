@@ -343,19 +343,19 @@ func TestSPEC0005Schemas(t *testing.T) {
 	schemas := lookup(lookup(document, "components"), "schemas")
 	all := "id node_id ip port alias server_id server_name held_by_server_id notes primary"
 	for _, c := range []struct{ name, properties, required string }{
-		{"Allocation", all, all},
+		{"Allocation", all + " show_port is_locked", all},
 		{"AllocationList", "data next_cursor", "data next_cursor"},
 		{"AllocationCreateRequest", "ip ports alias", "ip ports alias"},
 		{"AllocationCreateResult", "created skipped", "created skipped"},
-		{"AllocationUpdateRequest", "alias", "alias"},
+		{"AllocationUpdateRequest", "alias show_port is_locked", "alias"},
 		{"AllocationBulkDeleteRequest", "ids ip", "ids ip"},
 		{"AllocationBulkDeleteResult", "deleted", "deleted"},
 		{"AutoAllocationSettings", "enabled port_start port_end", "enabled port_start port_end"},
 		{"ServerAllocationExplicit", "primary_id additional_ids", "primary_id additional_ids"},
 		{"ServerAllocationAuto", "auto", "auto"},
 		{"AutoAllocationRequest", "ip port_start port_end dedicated_ip count", "ip port_start port_end dedicated_ip"},
-		{"AllocationRef", "id ip port alias", "id ip port alias"},
-		{"ServerAllocation", "id ip port alias notes primary running", "id ip port alias notes primary running"},
+		{"AllocationRef", "id ip port alias show_port is_locked", "id ip port alias"},
+		{"ServerAllocation", "id ip port alias notes primary running show_port is_locked", "id ip port alias notes primary running"},
 		{"ServerAllocationList", "data", "data"},
 		{"ServerAllocationUpdate", "notes", "notes"},
 		{"ServerAllocationsUpdate", "expected_generation add_ids remove_ids primary_id allocation_limit force_outgoing_ip", "expected_generation add_ids remove_ids"},

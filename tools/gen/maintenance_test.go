@@ -16,6 +16,7 @@ func TestSPEC0014NodeMaintenanceOperations(t *testing.T) {
 	want := slices.Clone(spec0014NodeMaintenanceOperations)
 	want = append(want, task0450NodeMaintenance...)                   // SPEC-0015 D38, D39 (TASK-0450)
 	want = append(want, "createConsoleLogToken", "sendServerCommand") // TASK-0508
+	want = append(want, "deleteAllServerBackups")                     // TASK-0509
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Fatalf("NodeMaintenanceOperations = %v, want %v", got, want)

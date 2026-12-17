@@ -533,6 +533,60 @@ func (e AdminServerListItemRuntimeState) Valid() bool {
 	}
 }
 
+// Defines values for AdminUserLanguage.
+const (
+	AdminUserLanguageDe AdminUserLanguage = "de"
+	AdminUserLanguageEn AdminUserLanguage = "en"
+)
+
+// Valid indicates whether the value is a known member of the AdminUserLanguage enum.
+func (e AdminUserLanguage) Valid() bool {
+	switch e {
+	case AdminUserLanguageDe:
+		return true
+	case AdminUserLanguageEn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminUserApiKeyKind.
+const (
+	AdminUserApiKeyKindAccount     AdminUserApiKeyKind = "account"
+	AdminUserApiKeyKindApplication AdminUserApiKeyKind = "application"
+)
+
+// Valid indicates whether the value is a known member of the AdminUserApiKeyKind enum.
+func (e AdminUserApiKeyKind) Valid() bool {
+	switch e {
+	case AdminUserApiKeyKindAccount:
+		return true
+	case AdminUserApiKeyKindApplication:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminUserPreferencesUpdateLanguage.
+const (
+	AdminUserPreferencesUpdateLanguageDe AdminUserPreferencesUpdateLanguage = "de"
+	AdminUserPreferencesUpdateLanguageEn AdminUserPreferencesUpdateLanguage = "en"
+)
+
+// Valid indicates whether the value is a known member of the AdminUserPreferencesUpdateLanguage enum.
+func (e AdminUserPreferencesUpdateLanguage) Valid() bool {
+	switch e {
+	case AdminUserPreferencesUpdateLanguageDe:
+		return true
+	case AdminUserPreferencesUpdateLanguageEn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdvisoryListState.
 const (
 	AdvisoryListKeysMissing AdvisoryListState = "keys_missing"
@@ -3295,52 +3349,59 @@ func (e ProblemType) Valid() bool {
 
 // Defines values for PublicSettingKey.
 const (
-	ActivityRetentionDays       PublicSettingKey = "activity.retention_days"
-	ActivityShowAdminOnServers  PublicSettingKey = "activity.show_admin_on_servers"
-	ApiRateLimitApplication     PublicSettingKey = "api.rate_limit.application"
-	ApiRateLimitClient          PublicSettingKey = "api.rate_limit.client"
-	ApiRateLimitSession         PublicSettingKey = "api.rate_limit.session"
-	AppDebug                    PublicSettingKey = "app.debug"
-	AppDefaultConsoleFont       PublicSettingKey = "app.default_console_font"
-	AppDefaultLocale            PublicSettingKey = "app.default_locale"
-	AppDefaultNavigation        PublicSettingKey = "app.default_navigation"
-	AppName                     PublicSettingKey = "app.name"
-	AppPublicUrl                PublicSettingKey = "app.public_url"
-	AppUnits                    PublicSettingKey = "app.units"
-	AuthCaptcha                 PublicSettingKey = "auth.captcha"
-	AuthCaptchaPowDifficulty    PublicSettingKey = "auth.captcha.pow_difficulty"
-	AuthMfaRequired             PublicSettingKey = "auth.mfa_required"
-	AuthPasswordLogin           PublicSettingKey = "auth.password_login"
-	AuthTurnstileSiteKey        PublicSettingKey = "auth.turnstile.site_key"
-	BackupsThrottleLimit        PublicSettingKey = "backups.throttle_limit"
-	BackupsThrottlePeriod       PublicSettingKey = "backups.throttle_period"
-	DaemonConnectTimeout        PublicSettingKey = "daemon.connect_timeout"
-	DaemonRequestTimeout        PublicSettingKey = "daemon.request_timeout"
-	FilesPullEnabled            PublicSettingKey = "files.pull_enabled"
-	LogsRetentionDays           PublicSettingKey = "logs.retention_days"
-	MailAllowPrivateNetwork     PublicSettingKey = "mail.allow_private_network"
-	MailEncryption              PublicSettingKey = "mail.encryption"
-	MailFromAddress             PublicSettingKey = "mail.from_address"
-	MailFromName                PublicSettingKey = "mail.from_name"
-	MailHost                    PublicSettingKey = "mail.host"
-	MailNotifyBackupFinished    PublicSettingKey = "mail.notify.backup_finished"
-	MailNotifyInstallFinished   PublicSettingKey = "mail.notify.install_finished"
-	MailNotifyPasswordChanged   PublicSettingKey = "mail.notify.password_changed"
-	MailNotifyReinstallFinished PublicSettingKey = "mail.notify.reinstall_finished"
-	MailNotifyRestoreFinished   PublicSettingKey = "mail.notify.restore_finished"
-	MailNotifySubuserAdded      PublicSettingKey = "mail.notify.subuser_added"
-	MailNotifySubuserRemoved    PublicSettingKey = "mail.notify.subuser_removed"
-	MailNotifyTransferFinished  PublicSettingKey = "mail.notify.transfer_finished"
-	MailPort                    PublicSettingKey = "mail.port"
-	MailUsername                PublicSettingKey = "mail.username"
-	SecurityEdge                PublicSettingKey = "security.edge"
-	SecurityTrustedProxies      PublicSettingKey = "security.trusted_proxies"
-	ServersDescriptionEditable  PublicSettingKey = "servers.description_editable"
-	TransfersConcurrency        PublicSettingKey = "transfers.concurrency"
-	UpdateBaseUrl               PublicSettingKey = "update.base_url"
-	UpdateChannel               PublicSettingKey = "update.channel"
-	WebhooksAllowPrivateNetwork PublicSettingKey = "webhooks.allow_private_network"
-	WebhooksRetentionDays       PublicSettingKey = "webhooks.retention_days"
+	ActivityRetentionDays          PublicSettingKey = "activity.retention_days"
+	ActivityShowAdminOnServers     PublicSettingKey = "activity.show_admin_on_servers"
+	ApiRateLimitApplication        PublicSettingKey = "api.rate_limit.application"
+	ApiRateLimitClient             PublicSettingKey = "api.rate_limit.client"
+	ApiRateLimitSession            PublicSettingKey = "api.rate_limit.session"
+	AppDebug                       PublicSettingKey = "app.debug"
+	AppDefaultConsoleFont          PublicSettingKey = "app.default_console_font"
+	AppDefaultLocale               PublicSettingKey = "app.default_locale"
+	AppDefaultNavigation           PublicSettingKey = "app.default_navigation"
+	AppName                        PublicSettingKey = "app.name"
+	AppPublicUrl                   PublicSettingKey = "app.public_url"
+	AppUnits                       PublicSettingKey = "app.units"
+	AuthCaptcha                    PublicSettingKey = "auth.captcha"
+	AuthCaptchaPowDifficulty       PublicSettingKey = "auth.captcha.pow_difficulty"
+	AuthMfaRequired                PublicSettingKey = "auth.mfa_required"
+	AuthPasswordLogin              PublicSettingKey = "auth.password_login"
+	AuthTurnstileSiteKey           PublicSettingKey = "auth.turnstile.site_key"
+	BackupsThrottleLimit           PublicSettingKey = "backups.throttle_limit"
+	BackupsThrottlePeriod          PublicSettingKey = "backups.throttle_period"
+	DaemonConnectTimeout           PublicSettingKey = "daemon.connect_timeout"
+	DaemonRequestTimeout           PublicSettingKey = "daemon.request_timeout"
+	DatabasesClientCreationEnabled PublicSettingKey = "databases.client_creation_enabled"
+	DatabasesPreferLocalHosts      PublicSettingKey = "databases.prefer_local_hosts"
+	FilesEditorMaxBytes            PublicSettingKey = "files.editor_max_bytes"
+	FilesPullEnabled               PublicSettingKey = "files.pull_enabled"
+	LogsRetentionDays              PublicSettingKey = "logs.retention_days"
+	MailAllowPrivateNetwork        PublicSettingKey = "mail.allow_private_network"
+	MailEncryption                 PublicSettingKey = "mail.encryption"
+	MailFromAddress                PublicSettingKey = "mail.from_address"
+	MailFromName                   PublicSettingKey = "mail.from_name"
+	MailHost                       PublicSettingKey = "mail.host"
+	MailMailgunDomain              PublicSettingKey = "mail.mailgun_domain"
+	MailMailgunRegion              PublicSettingKey = "mail.mailgun_region"
+	MailNotifyBackupFinished       PublicSettingKey = "mail.notify.backup_finished"
+	MailNotifyInstallFinished      PublicSettingKey = "mail.notify.install_finished"
+	MailNotifyPasswordChanged      PublicSettingKey = "mail.notify.password_changed"
+	MailNotifyReinstallFinished    PublicSettingKey = "mail.notify.reinstall_finished"
+	MailNotifyRestoreFinished      PublicSettingKey = "mail.notify.restore_finished"
+	MailNotifySubuserAdded         PublicSettingKey = "mail.notify.subuser_added"
+	MailNotifySubuserRemoved       PublicSettingKey = "mail.notify.subuser_removed"
+	MailNotifyTransferFinished     PublicSettingKey = "mail.notify.transfer_finished"
+	MailPort                       PublicSettingKey = "mail.port"
+	MailTransport                  PublicSettingKey = "mail.transport"
+	MailUsername                   PublicSettingKey = "mail.username"
+	SchedulesTaskLimit             PublicSettingKey = "schedules.task_limit"
+	SecurityEdge                   PublicSettingKey = "security.edge"
+	SecurityTrustedProxies         PublicSettingKey = "security.trusted_proxies"
+	ServersDescriptionEditable     PublicSettingKey = "servers.description_editable"
+	TransfersConcurrency           PublicSettingKey = "transfers.concurrency"
+	UpdateBaseUrl                  PublicSettingKey = "update.base_url"
+	UpdateChannel                  PublicSettingKey = "update.channel"
+	WebhooksAllowPrivateNetwork    PublicSettingKey = "webhooks.allow_private_network"
+	WebhooksRetentionDays          PublicSettingKey = "webhooks.retention_days"
 )
 
 // Valid indicates whether the value is a known member of the PublicSettingKey enum.
@@ -3388,6 +3449,12 @@ func (e PublicSettingKey) Valid() bool {
 		return true
 	case DaemonRequestTimeout:
 		return true
+	case DatabasesClientCreationEnabled:
+		return true
+	case DatabasesPreferLocalHosts:
+		return true
+	case FilesEditorMaxBytes:
+		return true
 	case FilesPullEnabled:
 		return true
 	case LogsRetentionDays:
@@ -3401,6 +3468,10 @@ func (e PublicSettingKey) Valid() bool {
 	case MailFromName:
 		return true
 	case MailHost:
+		return true
+	case MailMailgunDomain:
+		return true
+	case MailMailgunRegion:
 		return true
 	case MailNotifyBackupFinished:
 		return true
@@ -3420,7 +3491,11 @@ func (e PublicSettingKey) Valid() bool {
 		return true
 	case MailPort:
 		return true
+	case MailTransport:
+		return true
 	case MailUsername:
+		return true
+	case SchedulesTaskLimit:
 		return true
 	case SecurityEdge:
 		return true
@@ -3701,6 +3776,21 @@ func (e RuntimeComponent) Valid() bool {
 	}
 }
 
+// Defines values for ScheduleDocumentFormat.
+const (
+	ScheduleDocumentFormatV1 ScheduleDocumentFormat = "halvo.schedule.v1"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleDocumentFormat enum.
+func (e ScheduleDocumentFormat) Valid() bool {
+	switch e {
+	case ScheduleDocumentFormatV1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SchedulePausedReason.
 const (
 	ScheduleAuthorityLost SchedulePausedReason = "schedule_authority_lost"
@@ -3815,7 +3905,10 @@ func (e ScheduleRunStepState) Valid() bool {
 // Defines values for SecretSettingKey.
 const (
 	AuthTurnstileSecretKey SecretSettingKey = "auth.turnstile.secret_key"
+	MailMailgunApiKey      SecretSettingKey = "mail.mailgun_api_key"
+	MailMandrillApiKey     SecretSettingKey = "mail.mandrill_api_key"
 	MailPassword           SecretSettingKey = "mail.password"
+	MailPostmarkToken      SecretSettingKey = "mail.postmark_token"
 )
 
 // Valid indicates whether the value is a known member of the SecretSettingKey enum.
@@ -3823,7 +3916,13 @@ func (e SecretSettingKey) Valid() bool {
 	switch e {
 	case AuthTurnstileSecretKey:
 		return true
+	case MailMailgunApiKey:
+		return true
+	case MailMandrillApiKey:
+		return true
 	case MailPassword:
+		return true
+	case MailPostmarkToken:
 		return true
 	default:
 		return false
@@ -4325,6 +4424,54 @@ func (e SettingsUpdateValuesMailEncryption) Valid() bool {
 	}
 }
 
+// Defines values for SettingsUpdateValuesMailMailgunRegion.
+const (
+	Eu SettingsUpdateValuesMailMailgunRegion = "eu"
+	Us SettingsUpdateValuesMailMailgunRegion = "us"
+)
+
+// Valid indicates whether the value is a known member of the SettingsUpdateValuesMailMailgunRegion enum.
+func (e SettingsUpdateValuesMailMailgunRegion) Valid() bool {
+	switch e {
+	case Eu:
+		return true
+	case Us:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsUpdateValuesMailTransport.
+const (
+	Log      SettingsUpdateValuesMailTransport = "log"
+	Mailgun  SettingsUpdateValuesMailTransport = "mailgun"
+	Mandrill SettingsUpdateValuesMailTransport = "mandrill"
+	Postmark SettingsUpdateValuesMailTransport = "postmark"
+	Sendmail SettingsUpdateValuesMailTransport = "sendmail"
+	Smtp     SettingsUpdateValuesMailTransport = "smtp"
+)
+
+// Valid indicates whether the value is a known member of the SettingsUpdateValuesMailTransport enum.
+func (e SettingsUpdateValuesMailTransport) Valid() bool {
+	switch e {
+	case Log:
+		return true
+	case Mailgun:
+		return true
+	case Mandrill:
+		return true
+	case Postmark:
+		return true
+	case Sendmail:
+		return true
+	case Smtp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SettingsUpdateValuesSecurityEdge.
 const (
 	SettingsUpdateValuesSecurityEdgeCloudflare SettingsUpdateValuesSecurityEdge = "cloudflare"
@@ -4618,9 +4765,10 @@ func (e SystemBannerKind) Valid() bool {
 
 // Defines values for TaskAction.
 const (
-	TaskActionBackup  TaskAction = "backup"
-	TaskActionCommand TaskAction = "command"
-	TaskActionPower   TaskAction = "power"
+	TaskActionBackup      TaskAction = "backup"
+	TaskActionCommand     TaskAction = "command"
+	TaskActionDeleteFiles TaskAction = "delete_files"
+	TaskActionPower       TaskAction = "power"
 )
 
 // Valid indicates whether the value is a known member of the TaskAction enum.
@@ -4629,6 +4777,8 @@ func (e TaskAction) Valid() bool {
 	case TaskActionBackup:
 		return true
 	case TaskActionCommand:
+		return true
+	case TaskActionDeleteFiles:
 		return true
 	case TaskActionPower:
 		return true
@@ -4682,11 +4832,27 @@ func (e Task2Action) Valid() bool {
 	}
 }
 
+// Defines values for Task3Action.
+const (
+	Task3ActionDeleteFiles Task3Action = "delete_files"
+)
+
+// Valid indicates whether the value is a known member of the Task3Action enum.
+func (e Task3Action) Valid() bool {
+	switch e {
+	case Task3ActionDeleteFiles:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TaskCreateAction.
 const (
-	TaskCreateActionBackup  TaskCreateAction = "backup"
-	TaskCreateActionCommand TaskCreateAction = "command"
-	TaskCreateActionPower   TaskCreateAction = "power"
+	TaskCreateActionBackup      TaskCreateAction = "backup"
+	TaskCreateActionCommand     TaskCreateAction = "command"
+	TaskCreateActionDeleteFiles TaskCreateAction = "delete_files"
+	TaskCreateActionPower       TaskCreateAction = "power"
 )
 
 // Valid indicates whether the value is a known member of the TaskCreateAction enum.
@@ -4695,6 +4861,8 @@ func (e TaskCreateAction) Valid() bool {
 	case TaskCreateActionBackup:
 		return true
 	case TaskCreateActionCommand:
+		return true
+	case TaskCreateActionDeleteFiles:
 		return true
 	case TaskCreateActionPower:
 		return true
@@ -4748,6 +4916,21 @@ func (e TaskCreate2Action) Valid() bool {
 	}
 }
 
+// Defines values for TaskCreate3Action.
+const (
+	TaskCreate3ActionDeleteFiles TaskCreate3Action = "delete_files"
+)
+
+// Valid indicates whether the value is a known member of the TaskCreate3Action enum.
+func (e TaskCreate3Action) Valid() bool {
+	switch e {
+	case TaskCreate3ActionDeleteFiles:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TaskPowerPayloadPower.
 const (
 	TaskPowerPayloadPowerKill    TaskPowerPayloadPower = "kill"
@@ -4774,9 +4957,10 @@ func (e TaskPowerPayloadPower) Valid() bool {
 
 // Defines values for TaskUpdateAction.
 const (
-	TaskUpdateActionBackup  TaskUpdateAction = "backup"
-	TaskUpdateActionCommand TaskUpdateAction = "command"
-	TaskUpdateActionPower   TaskUpdateAction = "power"
+	TaskUpdateActionBackup      TaskUpdateAction = "backup"
+	TaskUpdateActionCommand     TaskUpdateAction = "command"
+	TaskUpdateActionDeleteFiles TaskUpdateAction = "delete_files"
+	TaskUpdateActionPower       TaskUpdateAction = "power"
 )
 
 // Valid indicates whether the value is a known member of the TaskUpdateAction enum.
@@ -4785,6 +4969,8 @@ func (e TaskUpdateAction) Valid() bool {
 	case TaskUpdateActionBackup:
 		return true
 	case TaskUpdateActionCommand:
+		return true
+	case TaskUpdateActionDeleteFiles:
 		return true
 	case TaskUpdateActionPower:
 		return true
@@ -5782,11 +5968,14 @@ type Account struct {
 	DashboardSeenAt *time.Time `json:"dashboard_seen_at,omitempty"`
 	Email           string     `json:"email"`
 	EmailVerified   bool       `json:"email_verified"`
+	FirstName       *string    `json:"first_name,omitempty"`
 
 	// HasPassword False for an IdP-only account created by create_users (D14, D64).
-	HasPassword bool            `json:"has_password"`
-	Id          UserID          `json:"id"`
-	Language    AccountLanguage `json:"language"`
+	HasPassword         bool            `json:"has_password"`
+	Id                  UserID          `json:"id"`
+	IsManagedExternally *bool           `json:"is_managed_externally,omitempty"`
+	Language            AccountLanguage `json:"language"`
+	LastName            *string         `json:"last_name,omitempty"`
 
 	// LastVisitAt SPEC-0015 D37 (Seit Ihrem letzten Besuch, implementation task W4 of D41): the end of the caller's previous dashboard visit, the reference time of the since-last-visit line; null before the second visit. Moved only by markDashboardSeen. Absent before W4.
 	LastVisitAt *time.Time `json:"last_visit_at,omitempty"`
@@ -6176,6 +6365,7 @@ type ActivityProperties struct {
 	StartOnCompletion         *bool     `json:"start_on_completion,omitempty"`
 	State                     *string   `json:"state,omitempty"`
 	Succeeded                 *bool     `json:"succeeded,omitempty"`
+	Suspended                 *bool     `json:"suspended,omitempty"`
 	TakeNodeLocalRepository   *bool     `json:"take_node_local_repository,omitempty"`
 	Target                    *string   `json:"target,omitempty"`
 	TargetNodeId              *string   `json:"target_node_id,omitempty"`
@@ -6472,8 +6662,17 @@ type AdminUser struct {
 	CreatedAt     time.Time `json:"created_at"`
 	Email         string    `json:"email"`
 	EmailVerified bool      `json:"email_verified"`
-	HasPassword   bool      `json:"has_password"`
-	Id            UserID    `json:"id"`
+
+	// ExternalId Unique across users, compared exactly. Null clears it.
+	ExternalId  *string `json:"external_id,omitempty"`
+	FirstName   *string `json:"first_name,omitempty"`
+	HasPassword bool    `json:"has_password"`
+	Id          UserID  `json:"id"`
+
+	// IsManagedExternally Defaults to false. When true, the user cannot edit their username, email or names from the account profile.
+	IsManagedExternally *bool              `json:"is_managed_externally,omitempty"`
+	Language            *AdminUserLanguage `json:"language,omitempty"`
+	LastName            *string            `json:"last_name,omitempty"`
 
 	// MfaEnabled The user has at least one second factor.
 	MfaEnabled bool      `json:"mfa_enabled"`
@@ -6484,12 +6683,47 @@ type AdminUser struct {
 	SetupPending bool              `json:"setup_pending"`
 	Suspended    bool              `json:"suspended"`
 	SuspendedAt  *NullableDateTime `json:"suspended_at"`
-	Username     string            `json:"username"`
+
+	// Timezone Valid IANA zone, validated with time.LoadLocation; defaults to UTC.
+	Timezone *ScheduleTimezone `json:"timezone,omitempty"`
+	Username string            `json:"username"`
+}
+
+// AdminUserLanguage defines model for AdminUser.Language.
+type AdminUserLanguage string
+
+// AdminUserApiKey Metadata only. Access to an API key value, its hash and IP policy is excluded.
+type AdminUserApiKey struct {
+	CreatedAt   time.Time         `json:"created_at"`
+	Description string            `json:"description"`
+	ExpiresAt   *NullableDateTime `json:"expires_at"`
+
+	// Id An API key's ID (D85); the 8-character prefix is a separate field.
+	Id         ApiKeyID            `json:"id"`
+	Kind       AdminUserApiKeyKind `json:"kind"`
+	LastUsedAt *NullableDateTime   `json:"last_used_at"`
+}
+
+// AdminUserApiKeyKind defines model for AdminUserApiKey.Kind.
+type AdminUserApiKeyKind string
+
+// AdminUserApiKeyList defines model for AdminUserApiKeyList.
+type AdminUserApiKeyList struct {
+	Data       []AdminUserApiKey `json:"data"`
+	NextCursor *NullableString   `json:"next_cursor"`
 }
 
 // AdminUserCreate Without password the user gets the SPEC-0008 account-setup mail (setup_pending; 409 mail_not_configured without SMTP). A root admin is created with setAdminUserRoot afterwards (D25).
 type AdminUserCreate struct {
 	Email openapi_types.Email `json:"email"`
+
+	// ExternalId Unique across users, compared exactly. Null clears it.
+	ExternalId *string `json:"external_id,omitempty"`
+	FirstName  *string `json:"first_name,omitempty"`
+
+	// IsManagedExternally Defaults to false. When true, the user cannot edit their username, email or names from the account profile.
+	IsManagedExternally *bool   `json:"is_managed_externally,omitempty"`
+	LastName            *string `json:"last_name,omitempty"`
 
 	// Password SPEC-0001 password rules (15–256 code points, at most 1024 bytes), checked by the panel.
 	Password *string   `json:"password,omitempty"`
@@ -6497,9 +6731,25 @@ type AdminUserCreate struct {
 	Username string    `json:"username"`
 }
 
+// AdminUserPreferencesUpdate At least one field. An omitted field retains its value.
+type AdminUserPreferencesUpdate struct {
+	Language *AdminUserPreferencesUpdateLanguage `json:"language,omitempty"`
+
+	// Timezone Valid IANA zone, validated with time.LoadLocation; defaults to UTC.
+	Timezone *ScheduleTimezone `json:"timezone,omitempty"`
+}
+
+// AdminUserPreferencesUpdateLanguage defines model for AdminUserPreferencesUpdate.Language.
+type AdminUserPreferencesUpdateLanguage string
+
 // AdminUserRootUpdate defines model for AdminUserRootUpdate.
 type AdminUserRootUpdate struct {
 	RootAdmin bool `json:"root_admin"`
+}
+
+// AdminUserServerSuspension defines model for AdminUserServerSuspension.
+type AdminUserServerSuspension struct {
+	Suspended bool `json:"suspended"`
 }
 
 // AdminUserUpdate Absent fields stay unchanged; at least one field. The root flag changes only through setAdminUserRoot.
@@ -6508,6 +6758,14 @@ type AdminUserUpdate struct {
 
 	// EmailVerified true marks the email verified (a human root session in sudo mode only); false is refused.
 	EmailVerified *bool `json:"email_verified,omitempty"`
+
+	// ExternalId Unique across users, compared exactly. Null clears it.
+	ExternalId *string `json:"external_id,omitempty"`
+	FirstName  *string `json:"first_name,omitempty"`
+
+	// IsManagedExternally Defaults to false. When true, the user cannot edit their username, email or names from the account profile.
+	IsManagedExternally *bool   `json:"is_managed_externally,omitempty"`
+	LastName            *string `json:"last_name,omitempty"`
 
 	// Password Sets the password and ends every session of the user (SPEC-0001 rules).
 	Password *string `json:"password,omitempty"`
@@ -6536,6 +6794,9 @@ type Allocation struct {
 	// Ip A literal IPv4 or IPv6 address in canonical netip text form (no zone, no brackets); 0.0.0.0 and :: are the wildcards (D2).
 	Ip IPAddress `json:"ip"`
 
+	// IsLocked Only an admin can unassign a locked allocation. Defaults to false.
+	IsLocked *bool `json:"is_locked,omitempty"`
+
 	// Kind SPEC-0013 D3, D25(19); port when absent.
 	Kind   *AllocationKind `json:"kind,omitempty"`
 	NodeId NodeID          `json:"node_id"`
@@ -6550,6 +6811,9 @@ type Allocation struct {
 	// ServerId The desired holder (the server it is assigned to), or null.
 	ServerId   *ServerID `json:"server_id"`
 	ServerName *string   `json:"server_name"`
+
+	// ShowPort Display the port in the address shown to users. Defaults to true.
+	ShowPort *bool `json:"show_port,omitempty"`
 }
 
 // AllocationBulkDeleteRequest Exactly one of ids and ip is non-null (checked by the panel, 422 /).
@@ -6563,6 +6827,20 @@ type AllocationBulkDeleteRequest struct {
 // AllocationBulkDeleteResult defines model for AllocationBulkDeleteResult.
 type AllocationBulkDeleteResult struct {
 	Deleted int `json:"deleted"`
+}
+
+// AllocationBulkIPUpdate defines model for AllocationBulkIPUpdate.
+type AllocationBulkIPUpdate struct {
+	// NewIp A literal IPv4 or IPv6 address in canonical netip text form (no zone, no brackets); 0.0.0.0 and :: are the wildcards (D2).
+	NewIp IPAddress `json:"new_ip"`
+
+	// OldIp A literal IPv4 or IPv6 address in canonical netip text form (no zone, no brackets); 0.0.0.0 and :: are the wildcards (D2).
+	OldIp IPAddress `json:"old_ip"`
+}
+
+// AllocationBulkIPUpdateResult defines model for AllocationBulkIPUpdateResult.
+type AllocationBulkIPUpdateResult struct {
+	Updated int `json:"updated"`
 }
 
 // AllocationCreateRequest defines model for AllocationCreateRequest.
@@ -6606,14 +6884,26 @@ type AllocationRef struct {
 	// Ip A literal IPv4 or IPv6 address in canonical netip text form (no zone, no brackets); 0.0.0.0 and :: are the wildcards (D2).
 	Ip IPAddress `json:"ip"`
 
+	// IsLocked Only an admin can unassign a locked allocation. Defaults to false.
+	IsLocked *bool `json:"is_locked,omitempty"`
+
 	// Port A host port; 1024 is allowed (D3).
 	Port Port `json:"port"`
+
+	// ShowPort Display the port in the address shown to users. Defaults to true.
+	ShowPort *bool `json:"show_port,omitempty"`
 }
 
-// AllocationUpdateRequest defines model for AllocationUpdateRequest.
+// AllocationUpdateRequest Send the alias with the optional allocation flags. Null alias clears it.
 type AllocationUpdateRequest struct {
 	// Alias Hostname or free text without control characters; at most 255 characters.
 	Alias *NullableAlias `json:"alias"`
+
+	// IsLocked Only an admin can unassign a locked allocation. Defaults to false.
+	IsLocked *bool `json:"is_locked,omitempty"`
+
+	// ShowPort Display the port in the address shown to users. Defaults to true.
+	ShowPort *bool `json:"show_port,omitempty"`
 }
 
 // ApiKey Never contains the key or its hash (S-13, D16).
@@ -7983,6 +8273,9 @@ type FilesToken struct {
 	// Perms The held file permissions allowed for the token's scope; read only files.read_content.
 	Perms []FilePermission `json:"perms"`
 	Token string           `json:"token"`
+
+	// UploadLimitMib Effective per-file HTTP upload cap for browser preflight. Zero adds no per-node cap. The daemon enforces the current limit.
+	UploadLimitMib *int `json:"upload_limit_mib,omitempty"`
 }
 
 // FilesTokenRequest defines model for FilesTokenRequest.
@@ -8062,6 +8355,21 @@ type HealthTokenCreated struct {
 
 	// Token 32 random bytes, base64url without padding; shown once, stored only as SHA-256.
 	Token *string `json:"token,omitempty"`
+}
+
+// HostedDatabase defines model for HostedDatabase.
+type HostedDatabase struct {
+	// Database No password. Create answers creating with current_operation_id; password GET only when ready.
+	Database Database `json:"database"`
+
+	// ServerId Null when the owning server has been removed.
+	ServerId *ServerID `json:"server_id"`
+}
+
+// HostedDatabaseList defines model for HostedDatabaseList.
+type HostedDatabaseList struct {
+	Data       []HostedDatabase `json:"data"`
+	NextCursor *NullableString  `json:"next_cursor"`
 }
 
 // IPAddress A literal IPv4 or IPv6 address in canonical netip text form (no zone, no brackets); 0.0.0.0 and :: are the wildcards (D2).
@@ -8534,11 +8842,20 @@ type Node struct {
 	BackupsDir        *BackupsDirUsage        `json:"backups_dir,omitempty"`
 	Checks            *[]NodeCheck            `json:"checks,omitempty"`
 	CpuBurstSupported *bool                   `json:"cpu_burst_supported,omitempty"`
-	CpuCores          *[]NodeCpuCore          `json:"cpu_cores,omitempty"`
-	DaemonVersion     *NullableString         `json:"daemon_version"`
+
+	// CpuCapacityPercent 100 equals one logical core. Zero (default) uses the reported usable CPU capacity.
+	CpuCapacityPercent *int           `json:"cpu_capacity_percent,omitempty"`
+	CpuCores           *[]NodeCpuCore `json:"cpu_cores,omitempty"`
+
+	// CpuOverallocationPercent Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores.
+	CpuOverallocationPercent *int            `json:"cpu_overallocation_percent,omitempty"`
+	DaemonVersion            *NullableString `json:"daemon_version"`
 
 	// DecommissionedAt SPEC-0006 D114 (TASK-0218): when the node was decommissioned (fenced, its servers purged); null otherwise and after a re-enrollment.
-	DecommissionedAt       *time.Time        `json:"decommissioned_at,omitempty"`
+	DecommissionedAt *time.Time `json:"decommissioned_at,omitempty"`
+
+	// Description Operator description. Null clears it.
+	Description            *string           `json:"description,omitempty"`
 	DiskQuotaMode          *DiskQuotaMode    `json:"disk_quota_mode,omitempty"`
 	DockerDataRootSeparate *bool             `json:"docker_data_root_separate,omitempty"`
 	EnrolledAt             *NullableDateTime `json:"enrolled_at"`
@@ -8562,7 +8879,10 @@ type Node struct {
 
 	// OrphanContainers SPEC-0014 D2, D37 (TASK-0136) from NodeRuntimeReport; null until the node reported it (never a v1.9 node).
 	OrphanContainers *[]OrphanContainer `json:"orphan_containers,omitempty"`
-	PublicUrl        string             `json:"public_url"`
+
+	// Public Eligible for automatic placement, subject to availability and capacity. Defaults to true.
+	Public    *bool  `json:"public,omitempty"`
+	PublicUrl string `json:"public_url"`
 
 	// RemoteSettingsDisabled SPEC-0014 D7, D37, D59; null until the node reported it.
 	RemoteSettingsDisabled *bool `json:"remote_settings_disabled,omitempty"`
@@ -8577,6 +8897,9 @@ type Node struct {
 	RuntimeVersions    *RuntimeVersions `json:"runtime_versions,omitempty"`
 	ServersDirSeparate *bool            `json:"servers_dir_separate,omitempty"`
 	Settings           *NodeSettings    `json:"settings,omitempty"`
+
+	// SftpAlias Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged.
+	SftpAlias *string `json:"sftp_alias,omitempty"`
 
 	// SftpHostKeyFingerprint SHA-256 fingerprint of the node's Ed25519 SFTP host key, SHA256:<base64 without padding>; null when SFTP is disabled.
 	SftpHostKeyFingerprint *string `json:"sftp_host_key_fingerprint,omitempty"`
@@ -8662,10 +8985,24 @@ type NodeCpuCore struct {
 
 // NodeCreateRequest defines model for NodeCreateRequest.
 type NodeCreateRequest struct {
-	Name string `json:"name"`
+	// CpuCapacityPercent 100 equals one logical core. Zero (default) uses the reported usable CPU capacity.
+	CpuCapacityPercent *int `json:"cpu_capacity_percent,omitempty"`
+
+	// CpuOverallocationPercent Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores.
+	CpuOverallocationPercent *int `json:"cpu_overallocation_percent,omitempty"`
+
+	// Description Operator description. Null clears it.
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+
+	// Public Eligible for automatic placement, subject to availability and capacity. Defaults to true.
+	Public *bool `json:"public,omitempty"`
 
 	// PublicUrl The node's data-path base URL; https (http only in dev mode on loopback).
 	PublicUrl string `json:"public_url"`
+
+	// SftpAlias Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged.
+	SftpAlias *string `json:"sftp_alias,omitempty"`
 }
 
 // NodeCreated defines model for NodeCreated.
@@ -8711,6 +9048,11 @@ type NodeList struct {
 	NextCursor *NullableString `json:"next_cursor"`
 }
 
+// NodePowerAccepted defines model for NodePowerAccepted.
+type NodePowerAccepted struct {
+	Queued int `json:"queued"`
+}
+
 // NodeSettings defines model for NodeSettings.
 type NodeSettings struct {
 	BackupDownloadLimitKib *int64                            `json:"backup_download_limit_kib,omitempty"`
@@ -8753,6 +9095,15 @@ type NodeSettings struct {
 	// ReservedSharedCores Panel-only; daemon independently keeps its shared pool non-empty (D60). Upper bound is physical cores; unknown topology permits only 1.
 	ReservedSharedCores int `json:"reserved_shared_cores"`
 
+	// SftpKeyOnly Refuses SFTP password authentication when true. Defaults to false.
+	SftpKeyOnly *bool `json:"sftp_key_only,omitempty"`
+
+	// SftpMaxAuthenticatingConnectionsPerIp Concurrent unauthenticated SFTP connections per IPv4 address or IPv6 /64. Defaults to 8.
+	SftpMaxAuthenticatingConnectionsPerIp *int `json:"sftp_max_authenticating_connections_per_ip,omitempty"`
+
+	// SftpMaxConnectionsPerUser Concurrent authenticated SFTP connections per user. Defaults to 4.
+	SftpMaxConnectionsPerUser *int `json:"sftp_max_connections_per_user,omitempty"`
+
 	// SftpReadOnly SPEC-0010 D46, D29 (TASK-0093 panel, TASK-0094 daemon): NodeLink NodeSettings.sftp_read_only = 11; true makes the daemon refuse every SFTP write on this node, open sessions and write handles included.
 	SftpReadOnly *bool `json:"sftp_read_only,omitempty"`
 
@@ -8764,6 +9115,9 @@ type NodeSettings struct {
 
 	// UnappliedFields Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision.
 	UnappliedFields *[]UnappliedNodeSetting `json:"unapplied_fields,omitempty"`
+
+	// UploadLimitMib HTTP upload limit per file in MiB, before reservation and streaming. Zero (default) adds no per-node cap.
+	UploadLimitMib *int `json:"upload_limit_mib,omitempty"`
 }
 
 // NodeSettingsBackupLocalMaxBytes0 defines model for NodeSettings.BackupLocalMaxBytes.0.
@@ -8777,7 +9131,7 @@ type NodeSettings_BackupLocalMaxBytes struct {
 	union json.RawMessage
 }
 
-// NodeSettingsUpdate At least one field must be non-null; null preserves its value. Body limit 64 KiB. Lowering capacity below current allocation is allowed and refuses only new admissions (D42).
+// NodeSettingsUpdate Submit at least one setting. Null preserves a setting unless its field description specifies clearing. Body limit 64 KiB. Lowering capacity below current allocation is allowed and refuses only new admissions (D42).
 type NodeSettingsUpdate struct {
 	// AutoAllocation SPEC-0005 D8: the client auto-allocation range; absent or null preserves it.
 	AutoAllocation         *AutoAllocationSettings                 `json:"auto_allocation,omitempty"`
@@ -8796,6 +9150,15 @@ type NodeSettingsUpdate struct {
 
 	// ConsoleLinesPerSecond TASK-0508 F2-ER-14 (Pelican Wings throttles.lines and line_reset_interval). Effective default 2000, with burst twice this rate. Throttling stays enabled. Absent or null preserves the configured value.
 	ConsoleLinesPerSecond *int `json:"console_lines_per_second,omitempty"`
+
+	// CpuCapacityPercent 100 equals one logical core. Zero (default) uses the reported usable CPU capacity.
+	CpuCapacityPercent *int `json:"cpu_capacity_percent,omitempty"`
+
+	// CpuOverallocationPercent Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores.
+	CpuOverallocationPercent *int `json:"cpu_overallocation_percent,omitempty"`
+
+	// Description Operator description. Null clears it.
+	Description *string `json:"description,omitempty"`
 
 	// DiskOverallocationPercent Enforced by the daemon for disk admission and by the panel pre-check (D60).
 	DiskOverallocationPercent *int `json:"disk_overallocation_percent"`
@@ -8818,8 +9181,23 @@ type NodeSettingsUpdate struct {
 	// Pids TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap. Absent or null preserves the configured value.
 	Pids *int `json:"pids,omitempty"`
 
+	// Public Eligible for automatic placement, subject to availability and capacity. Defaults to true.
+	Public *bool `json:"public,omitempty"`
+
 	// ReservedSharedCores Panel-only; daemon independently keeps its shared pool non-empty (D60). Upper bound is physical cores; unknown topology permits only 1.
 	ReservedSharedCores *int `json:"reserved_shared_cores"`
+
+	// SftpAlias Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged.
+	SftpAlias *string `json:"sftp_alias,omitempty"`
+
+	// SftpKeyOnly Refuses SFTP password authentication when true. Defaults to false. Absent or null preserves the configured value.
+	SftpKeyOnly *bool `json:"sftp_key_only,omitempty"`
+
+	// SftpMaxAuthenticatingConnectionsPerIp Concurrent unauthenticated SFTP connections per IPv4 address or IPv6 /64. Defaults to 8. Absent or null preserves the configured value.
+	SftpMaxAuthenticatingConnectionsPerIp *int `json:"sftp_max_authenticating_connections_per_ip,omitempty"`
+
+	// SftpMaxConnectionsPerUser Concurrent authenticated SFTP connections per user. Defaults to 4. Absent or null preserves the configured value.
+	SftpMaxConnectionsPerUser *int `json:"sftp_max_connections_per_user,omitempty"`
 
 	// SftpReadOnly SPEC-0010 D46 (TASK-0093): absent or null preserves it; a change bumps settings_revision and pushes ApplyNodeSettings (SPEC-0007 D67).
 	SftpReadOnly *bool `json:"sftp_read_only,omitempty"`
@@ -8832,6 +9210,9 @@ type NodeSettingsUpdate struct {
 
 	// TmpfsSizeMib TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. Absent or null preserves the configured value.
 	TmpfsSizeMib *int `json:"tmpfs_size_mib,omitempty"`
+
+	// UploadLimitMib HTTP upload limit per file in MiB, before reservation and streaming. Zero (default) adds no per-node cap. Absent or null preserves the configured value.
+	UploadLimitMib *int `json:"upload_limit_mib,omitempty"`
 }
 
 // NodeSettingsUpdateBackupLocalMaxBytes0 defines model for NodeSettingsUpdate.BackupLocalMaxBytes.0.
@@ -9519,6 +9900,17 @@ type ScheduleCreate struct {
 // ScheduleCron Five fields: minute 0–59, hour 0–23, day 1–31, month 1–12 or jan–dec, weekday 0–7 or sun–sat (0/7 Sunday). Each field <=128 UTF-8 bytes and <=32 comma-separated items: *, value, a-b, */n or a-b/n. Only @hourly, @daily, @weekly, @monthly and @yearly macros. Restricted day-of-month and weekday combine with OR. Next/Prev search <=8 years + 1 day and <=10 ms per call (cron_invalid with /cron); DST gaps skipped, folds run once at first occurrence. The total expression is at most 640 bytes including separators (D54), independently of the per-field 128-byte bound.
 type ScheduleCron = string
 
+// ScheduleDocument Portable schedule configuration including ordered tasks. Omits user, server and schedule IDs and run data.
+type ScheduleDocument struct {
+	Format ScheduleDocumentFormat `json:"format"`
+
+	// Schedule <=20 schedules per server; creates <=2 per minute per server. Defaults UTC, active true, only_when_online false, tasks empty. Check every task action permission before storing. Saving user becomes authority. Duplicate sequences within this request return 422 validation_failed with /tasks/<i>/sequence (D61).
+	Schedule ScheduleCreate `json:"schedule"`
+}
+
+// ScheduleDocumentFormat defines model for ScheduleDocument.Format.
+type ScheduleDocumentFormat string
+
 // ScheduleID defines model for ScheduleID.
 type ScheduleID = string
 
@@ -9774,6 +10166,9 @@ type ServerAllocation struct {
 	// Ip A literal IPv4 or IPv6 address in canonical netip text form (no zone, no brackets); 0.0.0.0 and :: are the wildcards (D2).
 	Ip IPAddress `json:"ip"`
 
+	// IsLocked Only an admin can unassign a locked allocation. Defaults to false.
+	IsLocked *bool `json:"is_locked,omitempty"`
+
 	// Kind SPEC-0013 D3, D25(19); port when absent.
 	Kind *AllocationKind `json:"kind,omitempty"`
 
@@ -9786,6 +10181,9 @@ type ServerAllocation struct {
 
 	// Running The server's running container binds it (D44).
 	Running bool `json:"running"`
+
+	// ShowPort Display the port in the address shown to users. Defaults to true.
+	ShowPort *bool `json:"show_port,omitempty"`
 }
 
 // ServerAllocationAuto defines model for ServerAllocationAuto.
@@ -10293,44 +10691,54 @@ type SettingsUpdate struct {
 		AppName                    *string                                    `json:"app.name,omitempty"`
 
 		// AppPublicUrl SPEC-0012 D56: HTTPS origin used by node commands, mail links, WebAuthn and setup handover. No credentials, path, query or fragment; cannot be cleared. HALVO_PUBLIC_URL overrides and locks it. Root-only in sudo mode; committed changes apply without a panel restart.
-		AppPublicUrl                *string                                `json:"app.public_url,omitempty"`
-		AppUnits                    *SettingsUpdateValuesAppUnits          `json:"app.units,omitempty"`
-		AuthCaptcha                 *SettingsUpdateValuesAuthCaptcha       `json:"auth.captcha,omitempty"`
-		AuthCaptchaPowDifficulty    *int                                   `json:"auth.captcha.pow_difficulty,omitempty"`
-		AuthMfaRequired             *SettingsUpdateValuesAuthMfaRequired   `json:"auth.mfa_required,omitempty"`
-		AuthPasswordLogin           *SettingsUpdateValuesAuthPasswordLogin `json:"auth.password_login,omitempty"`
-		AuthTurnstileSecretKey      *string                                `json:"auth.turnstile.secret_key,omitempty"`
-		AuthTurnstileSiteKey        *string                                `json:"auth.turnstile.site_key,omitempty"`
-		BackupsThrottleLimit        *int                                   `json:"backups.throttle_limit,omitempty"`
-		BackupsThrottlePeriod       *int                                   `json:"backups.throttle_period,omitempty"`
-		DaemonConnectTimeout        *int                                   `json:"daemon.connect_timeout,omitempty"`
-		DaemonRequestTimeout        *int                                   `json:"daemon.request_timeout,omitempty"`
-		FilesPullEnabled            *bool                                  `json:"files.pull_enabled,omitempty"`
-		LogsRetentionDays           *int                                   `json:"logs.retention_days,omitempty"`
-		MailAllowPrivateNetwork     *bool                                  `json:"mail.allow_private_network,omitempty"`
-		MailEncryption              *SettingsUpdateValuesMailEncryption    `json:"mail.encryption,omitempty"`
-		MailFromAddress             *string                                `json:"mail.from_address,omitempty"`
-		MailFromName                *string                                `json:"mail.from_name,omitempty"`
-		MailHost                    *string                                `json:"mail.host,omitempty"`
-		MailNotifyBackupFinished    *bool                                  `json:"mail.notify.backup_finished,omitempty"`
-		MailNotifyInstallFinished   *bool                                  `json:"mail.notify.install_finished,omitempty"`
-		MailNotifyPasswordChanged   *bool                                  `json:"mail.notify.password_changed,omitempty"`
-		MailNotifyReinstallFinished *bool                                  `json:"mail.notify.reinstall_finished,omitempty"`
-		MailNotifyRestoreFinished   *bool                                  `json:"mail.notify.restore_finished,omitempty"`
-		MailNotifySubuserAdded      *bool                                  `json:"mail.notify.subuser_added,omitempty"`
-		MailNotifySubuserRemoved    *bool                                  `json:"mail.notify.subuser_removed,omitempty"`
-		MailNotifyTransferFinished  *bool                                  `json:"mail.notify.transfer_finished,omitempty"`
-		MailPassword                *string                                `json:"mail.password,omitempty"`
-		MailPort                    *int                                   `json:"mail.port,omitempty"`
-		MailUsername                *string                                `json:"mail.username,omitempty"`
-		SecurityEdge                *SettingsUpdateValuesSecurityEdge      `json:"security.edge,omitempty"`
-		SecurityTrustedProxies      *string                                `json:"security.trusted_proxies,omitempty"`
-		ServersDescriptionEditable  *bool                                  `json:"servers.description_editable,omitempty"`
-		TransfersConcurrency        *int                                   `json:"transfers.concurrency,omitempty"`
-		UpdateBaseUrl               *string                                `json:"update.base_url,omitempty"`
-		UpdateChannel               *SettingsUpdateValuesUpdateChannel     `json:"update.channel,omitempty"`
-		WebhooksAllowPrivateNetwork *bool                                  `json:"webhooks.allow_private_network,omitempty"`
-		WebhooksRetentionDays       *int                                   `json:"webhooks.retention_days,omitempty"`
+		AppPublicUrl                   *string                                `json:"app.public_url,omitempty"`
+		AppUnits                       *SettingsUpdateValuesAppUnits          `json:"app.units,omitempty"`
+		AuthCaptcha                    *SettingsUpdateValuesAuthCaptcha       `json:"auth.captcha,omitempty"`
+		AuthCaptchaPowDifficulty       *int                                   `json:"auth.captcha.pow_difficulty,omitempty"`
+		AuthMfaRequired                *SettingsUpdateValuesAuthMfaRequired   `json:"auth.mfa_required,omitempty"`
+		AuthPasswordLogin              *SettingsUpdateValuesAuthPasswordLogin `json:"auth.password_login,omitempty"`
+		AuthTurnstileSecretKey         *string                                `json:"auth.turnstile.secret_key,omitempty"`
+		AuthTurnstileSiteKey           *string                                `json:"auth.turnstile.site_key,omitempty"`
+		BackupsThrottleLimit           *int                                   `json:"backups.throttle_limit,omitempty"`
+		BackupsThrottlePeriod          *int                                   `json:"backups.throttle_period,omitempty"`
+		DaemonConnectTimeout           *int                                   `json:"daemon.connect_timeout,omitempty"`
+		DaemonRequestTimeout           *int                                   `json:"daemon.request_timeout,omitempty"`
+		DatabasesClientCreationEnabled *bool                                  `json:"databases.client_creation_enabled,omitempty"`
+		DatabasesPreferLocalHosts      *bool                                  `json:"databases.prefer_local_hosts,omitempty"`
+		FilesEditorMaxBytes            *int                                   `json:"files.editor_max_bytes,omitempty"`
+		FilesPullEnabled               *bool                                  `json:"files.pull_enabled,omitempty"`
+		LogsRetentionDays              *int                                   `json:"logs.retention_days,omitempty"`
+		MailAllowPrivateNetwork        *bool                                  `json:"mail.allow_private_network,omitempty"`
+		MailEncryption                 *SettingsUpdateValuesMailEncryption    `json:"mail.encryption,omitempty"`
+		MailFromAddress                *string                                `json:"mail.from_address,omitempty"`
+		MailFromName                   *string                                `json:"mail.from_name,omitempty"`
+		MailHost                       *string                                `json:"mail.host,omitempty"`
+		MailMailgunApiKey              *string                                `json:"mail.mailgun_api_key,omitempty"`
+		MailMailgunDomain              *string                                `json:"mail.mailgun_domain,omitempty"`
+		MailMailgunRegion              *SettingsUpdateValuesMailMailgunRegion `json:"mail.mailgun_region,omitempty"`
+		MailMandrillApiKey             *string                                `json:"mail.mandrill_api_key,omitempty"`
+		MailNotifyBackupFinished       *bool                                  `json:"mail.notify.backup_finished,omitempty"`
+		MailNotifyInstallFinished      *bool                                  `json:"mail.notify.install_finished,omitempty"`
+		MailNotifyPasswordChanged      *bool                                  `json:"mail.notify.password_changed,omitempty"`
+		MailNotifyReinstallFinished    *bool                                  `json:"mail.notify.reinstall_finished,omitempty"`
+		MailNotifyRestoreFinished      *bool                                  `json:"mail.notify.restore_finished,omitempty"`
+		MailNotifySubuserAdded         *bool                                  `json:"mail.notify.subuser_added,omitempty"`
+		MailNotifySubuserRemoved       *bool                                  `json:"mail.notify.subuser_removed,omitempty"`
+		MailNotifyTransferFinished     *bool                                  `json:"mail.notify.transfer_finished,omitempty"`
+		MailPassword                   *string                                `json:"mail.password,omitempty"`
+		MailPort                       *int                                   `json:"mail.port,omitempty"`
+		MailPostmarkToken              *string                                `json:"mail.postmark_token,omitempty"`
+		MailTransport                  *SettingsUpdateValuesMailTransport     `json:"mail.transport,omitempty"`
+		MailUsername                   *string                                `json:"mail.username,omitempty"`
+		SchedulesTaskLimit             *int                                   `json:"schedules.task_limit,omitempty"`
+		SecurityEdge                   *SettingsUpdateValuesSecurityEdge      `json:"security.edge,omitempty"`
+		SecurityTrustedProxies         *string                                `json:"security.trusted_proxies,omitempty"`
+		ServersDescriptionEditable     *bool                                  `json:"servers.description_editable,omitempty"`
+		TransfersConcurrency           *int                                   `json:"transfers.concurrency,omitempty"`
+		UpdateBaseUrl                  *string                                `json:"update.base_url,omitempty"`
+		UpdateChannel                  *SettingsUpdateValuesUpdateChannel     `json:"update.channel,omitempty"`
+		WebhooksAllowPrivateNetwork    *bool                                  `json:"webhooks.allow_private_network,omitempty"`
+		WebhooksRetentionDays          *int                                   `json:"webhooks.retention_days,omitempty"`
 	} `json:"values"`
 }
 
@@ -10357,6 +10765,12 @@ type SettingsUpdateValuesAuthPasswordLogin string
 
 // SettingsUpdateValuesMailEncryption defines model for SettingsUpdate.Values.MailEncryption.
 type SettingsUpdateValuesMailEncryption string
+
+// SettingsUpdateValuesMailMailgunRegion defines model for SettingsUpdate.Values.MailMailgunRegion.
+type SettingsUpdateValuesMailMailgunRegion string
+
+// SettingsUpdateValuesMailTransport Select a single delivery transport. SMTP is the default. Provider APIs require opt-in and their own credentials. Sendmail uses the system executable with fixed arguments. Log mode records delivery metadata only.
+type SettingsUpdateValuesMailTransport string
 
 // SettingsUpdateValuesSecurityEdge defines model for SettingsUpdate.Values.SecurityEdge.
 type SettingsUpdateValuesSecurityEdge string
@@ -10446,7 +10860,7 @@ type SetupStepUpdateLanguage string
 type SftpDetails struct {
 	Enabled bool `json:"enabled"`
 
-	// Host The host of the node's public_url (an IPv6 literal without brackets); null when disabled.
+	// Host The node's SFTP alias when configured, otherwise the host of public_url (an IPv6 literal without brackets). Null when disabled.
 	Host *string `json:"host"`
 
 	// HostKeyFingerprint SHA256:<base64 without padding> of the Ed25519 host key; null when disabled.
@@ -10646,7 +11060,7 @@ type Task struct {
 	Id                TaskID     `json:"id"`
 	OffsetSeconds     int64      `json:"offset_seconds"`
 
-	// Payload Exactly one payload matching action; power requires server.power.start/stop/restart (kill requires server.power.stop), command server.console.command, backup server.backups.create.
+	// Payload Exactly one payload matching action; power requires server.power.start/stop/restart (kill requires server.power.stop), command server.console.command, backup server.backups.create, delete_files server.files.delete.
 	Payload  TaskPayload `json:"payload"`
 	Sequence int64       `json:"sequence"`
 	union    json.RawMessage
@@ -10682,6 +11096,15 @@ type Task2 struct {
 // Task2Action defines model for Task.2.Action.
 type Task2Action string
 
+// Task3 defines model for Task.3.
+type Task3 struct {
+	Action  *Task3Action            `json:"action,omitempty"`
+	Payload *TaskDeleteFilesPayload `json:"payload,omitempty"`
+}
+
+// Task3Action defines model for Task.3.Action.
+type Task3Action string
+
 // TaskBackupOptions defines model for TaskBackupOptions.
 type TaskBackupOptions struct {
 	Ignored *[]string `json:"ignored,omitempty"`
@@ -10704,7 +11127,7 @@ type TaskCreate struct {
 	ContinueOnFailure *bool            `json:"continue_on_failure,omitempty"`
 	OffsetSeconds     *int64           `json:"offset_seconds,omitempty"`
 
-	// Payload Exactly one payload matching action; power requires server.power.start/stop/restart (kill requires server.power.stop), command server.console.command, backup server.backups.create.
+	// Payload Exactly one payload matching action; power requires server.power.start/stop/restart (kill requires server.power.stop), command server.console.command, backup server.backups.create, delete_files server.files.delete.
 	Payload  TaskPayload `json:"payload"`
 	Sequence int64       `json:"sequence"`
 	union    json.RawMessage
@@ -10740,10 +11163,25 @@ type TaskCreate2 struct {
 // TaskCreate2Action defines model for TaskCreate.2.Action.
 type TaskCreate2Action string
 
+// TaskCreate3 defines model for TaskCreate.3.
+type TaskCreate3 struct {
+	Action  *TaskCreate3Action      `json:"action,omitempty"`
+	Payload *TaskDeleteFilesPayload `json:"payload,omitempty"`
+}
+
+// TaskCreate3Action defines model for TaskCreate.3.Action.
+type TaskCreate3Action string
+
+// TaskDeleteFilesPayload defines model for TaskDeleteFilesPayload.
+type TaskDeleteFilesPayload struct {
+	// DeleteFiles Literal server-root-relative paths, validated like a file deletion. Globbing is unsupported.
+	DeleteFiles []string `json:"delete_files"`
+}
+
 // TaskID defines model for TaskID.
 type TaskID = string
 
-// TaskPayload Exactly one payload matching action; power requires server.power.start/stop/restart (kill requires server.power.stop), command server.console.command, backup server.backups.create.
+// TaskPayload Exactly one payload matching action; power requires server.power.start/stop/restart (kill requires server.power.stop), command server.console.command, backup server.backups.create, delete_files server.files.delete.
 type TaskPayload struct {
 	union json.RawMessage
 }
@@ -10762,7 +11200,7 @@ type TaskUpdate struct {
 	ContinueOnFailure *bool             `json:"continue_on_failure,omitempty"`
 	OffsetSeconds     *int64            `json:"offset_seconds,omitempty"`
 
-	// Payload Exactly one payload matching action; power requires server.power.start/stop/restart (kill requires server.power.stop), command server.console.command, backup server.backups.create.
+	// Payload Exactly one payload matching action; power requires server.power.start/stop/restart (kill requires server.power.stop), command server.console.command, backup server.backups.create, delete_files server.files.delete.
 	Payload  *TaskPayload `json:"payload,omitempty"`
 	Sequence *int64       `json:"sequence,omitempty"`
 }
@@ -11601,6 +12039,13 @@ type ListDatabaseHostsParams struct {
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListDatabaseHostDatabasesParams defines parameters for ListDatabaseHostDatabases.
+type ListDatabaseHostDatabasesParams struct {
+	// Cursor Opaque cursor from next_cursor of the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListOrphanedDatabasesParams defines parameters for ListOrphanedDatabases.
 type ListOrphanedDatabasesParams struct {
 	HostId *DatabaseHostID `form:"host_id,omitempty" json:"host_id,omitempty"`
@@ -11658,6 +12103,19 @@ type ListNodesParams struct {
 
 	// Tags SPEC-0014 D20; 1 to 16 comma-separated node tags, all of which a listed node carries (AND).
 	Tags *NodeTagFilter `form:"tags,omitempty" json:"tags,omitempty"`
+}
+
+// ListDeployableNodesParams defines parameters for ListDeployableNodes.
+type ListDeployableNodesParams struct {
+	// Cursor Opaque cursor from next_cursor of the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Tags SPEC-0014 D20; 1 to 16 comma-separated node tags, all of which a listed node carries (AND).
+	Tags       *NodeTagFilter `form:"tags,omitempty" json:"tags,omitempty"`
+	MemoryMib  *int           `form:"memory_mib,omitempty" json:"memory_mib,omitempty"`
+	DiskMib    *int           `form:"disk_mib,omitempty" json:"disk_mib,omitempty"`
+	CpuPercent *int           `form:"cpu_percent,omitempty" json:"cpu_percent,omitempty"`
 }
 
 // ListNodeAllocationsParams defines parameters for ListNodeAllocations.
@@ -11796,6 +12254,13 @@ type ListUsersParams struct {
 
 	// RoleId SPEC-0010 D8 (TASK-0092); only users holding this role.
 	RoleId *UserRoleFilter `form:"role_id,omitempty" json:"role_id,omitempty"`
+}
+
+// ListAdminUserApiKeysParams defines parameters for ListAdminUserApiKeys.
+type ListAdminUserApiKeysParams struct {
+	// Cursor Opaque cursor from next_cursor of the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListAdminWebhooksParams defines parameters for ListAdminWebhooks.
@@ -12023,6 +12488,9 @@ type CreateNodeAllocationsJSONRequestBody = AllocationCreateRequest
 // BulkDeleteNodeAllocationsJSONRequestBody defines body for BulkDeleteNodeAllocations for application/json ContentType.
 type BulkDeleteNodeAllocationsJSONRequestBody = AllocationBulkDeleteRequest
 
+// BulkUpdateNodeAllocationIPJSONRequestBody defines body for BulkUpdateNodeAllocationIP for application/json ContentType.
+type BulkUpdateNodeAllocationIPJSONRequestBody = AllocationBulkIPUpdate
+
 // UpdateNodeAllocationJSONRequestBody defines body for UpdateNodeAllocation for application/json ContentType.
 type UpdateNodeAllocationJSONRequestBody = AllocationUpdateRequest
 
@@ -12031,6 +12499,9 @@ type SetNodeBackupTargetJSONRequestBody = NodeBackupTargetRequest
 
 // DecommissionNodeJSONRequestBody defines body for DecommissionNode for application/json ContentType.
 type DecommissionNodeJSONRequestBody = NodeDecommissionRequest
+
+// SendNodePowerActionJSONRequestBody defines body for SendNodePowerAction for application/json ContentType.
+type SendNodePowerActionJSONRequestBody = PowerRequest
 
 // CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
 type CreateRoleJSONRequestBody = RoleCreate
@@ -12095,8 +12566,14 @@ type CreateAdminUserJSONRequestBody = AdminUserCreate
 // UpdateAdminUserJSONRequestBody defines body for UpdateAdminUser for application/json ContentType.
 type UpdateAdminUserJSONRequestBody = AdminUserUpdate
 
+// UpdateAdminUserPreferencesJSONRequestBody defines body for UpdateAdminUserPreferences for application/json ContentType.
+type UpdateAdminUserPreferencesJSONRequestBody = AdminUserPreferencesUpdate
+
 // SetAdminUserRootJSONRequestBody defines body for SetAdminUserRoot for application/json ContentType.
 type SetAdminUserRootJSONRequestBody = AdminUserRootUpdate
+
+// SetAdminUserServersSuspensionJSONRequestBody defines body for SetAdminUserServersSuspension for application/json ContentType.
+type SetAdminUserServersSuspensionJSONRequestBody = AdminUserServerSuspension
 
 // CreateAdminWebhookJSONRequestBody defines body for CreateAdminWebhook for application/json ContentType.
 type CreateAdminWebhookJSONRequestBody = WebhookCreate
@@ -12226,6 +12703,9 @@ type PowerServerJSONRequestBody = PowerRequest
 
 // CreateScheduleJSONRequestBody defines body for CreateSchedule for application/json ContentType.
 type CreateScheduleJSONRequestBody = ScheduleCreate
+
+// ImportScheduleJSONRequestBody defines body for ImportSchedule for application/json ContentType.
+type ImportScheduleJSONRequestBody = ScheduleDocument
 
 // UpdateScheduleJSONRequestBody defines body for UpdateSchedule for application/json ContentType.
 type UpdateScheduleJSONRequestBody = ScheduleUpdate
@@ -12592,6 +13072,32 @@ func (t *Task) MergeTask2(v Task2) error {
 	return err
 }
 
+// AsTask3 returns the union data inside the Task as a Task3
+func (t Task) AsTask3() (Task3, error) {
+	var body Task3
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTask3 overwrites any union data inside the Task as the provided Task3
+func (t *Task) FromTask3(v Task3) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTask3 performs a merge with any union data inside the Task, using the provided Task3
+func (t *Task) MergeTask3(v Task3) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t Task) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	if err != nil {
@@ -12763,6 +13269,32 @@ func (t *TaskCreate) FromTaskCreate2(v TaskCreate2) error {
 
 // MergeTaskCreate2 performs a merge with any union data inside the TaskCreate, using the provided TaskCreate2
 func (t *TaskCreate) MergeTaskCreate2(v TaskCreate2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTaskCreate3 returns the union data inside the TaskCreate as a TaskCreate3
+func (t TaskCreate) AsTaskCreate3() (TaskCreate3, error) {
+	var body TaskCreate3
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTaskCreate3 overwrites any union data inside the TaskCreate as the provided TaskCreate3
+func (t *TaskCreate) FromTaskCreate3(v TaskCreate3) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTaskCreate3 performs a merge with any union data inside the TaskCreate, using the provided TaskCreate3
+func (t *TaskCreate) MergeTaskCreate3(v TaskCreate3) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -12946,6 +13478,32 @@ func (t *TaskPayload) MergeTaskBackupPayload(v TaskBackupPayload) error {
 	return err
 }
 
+// AsTaskDeleteFilesPayload returns the union data inside the TaskPayload as a TaskDeleteFilesPayload
+func (t TaskPayload) AsTaskDeleteFilesPayload() (TaskDeleteFilesPayload, error) {
+	var body TaskDeleteFilesPayload
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTaskDeleteFilesPayload overwrites any union data inside the TaskPayload as the provided TaskDeleteFilesPayload
+func (t *TaskPayload) FromTaskDeleteFilesPayload(v TaskDeleteFilesPayload) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTaskDeleteFilesPayload performs a merge with any union data inside the TaskPayload, using the provided TaskDeleteFilesPayload
+func (t *TaskPayload) MergeTaskDeleteFilesPayload(v TaskDeleteFilesPayload) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t TaskPayload) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -13098,6 +13656,9 @@ type ServerInterface interface {
 	// UpdateDatabaseHost Update database host
 	// (PATCH /api/application/database-hosts/{host_id})
 	UpdateDatabaseHost(w http.ResponseWriter, r *http.Request, hostId DatabaseHostID)
+	// ListDatabaseHostDatabases List databases on a database host
+	// (GET /api/application/database-hosts/{host_id}/databases)
+	ListDatabaseHostDatabases(w http.ResponseWriter, r *http.Request, hostId DatabaseHostID, params ListDatabaseHostDatabasesParams)
 	// TestDatabaseHost Test database host
 	// (POST /api/application/database-hosts/{host_id}/test)
 	TestDatabaseHost(w http.ResponseWriter, r *http.Request, hostId DatabaseHostID)
@@ -13209,6 +13770,9 @@ type ServerInterface interface {
 	// CreateNode Create a node and its first enrollment token
 	// (POST /api/application/nodes)
 	CreateNode(w http.ResponseWriter, r *http.Request)
+	// ListDeployableNodes List deployable nodes
+	// (GET /api/application/nodes/deployable)
+	ListDeployableNodes(w http.ResponseWriter, r *http.Request, params ListDeployableNodesParams)
 	// DeleteNode Delete a node without servers
 	// (DELETE /api/application/nodes/{node_id})
 	DeleteNode(w http.ResponseWriter, r *http.Request, nodeId NodeID)
@@ -13227,10 +13791,13 @@ type ServerInterface interface {
 	// BulkDeleteNodeAllocations Delete allocations by ID or by address, all or nothing
 	// (POST /api/application/nodes/{node_id}/allocations/delete)
 	BulkDeleteNodeAllocations(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// BulkUpdateNodeAllocationIP Replace an allocation IP on a node
+	// (PATCH /api/application/nodes/{node_id}/allocations/ip)
+	BulkUpdateNodeAllocationIP(w http.ResponseWriter, r *http.Request, nodeId NodeID)
 	// DeleteNodeAllocation Delete a free allocation
 	// (DELETE /api/application/nodes/{node_id}/allocations/{allocation_id})
 	DeleteNodeAllocation(w http.ResponseWriter, r *http.Request, nodeId NodeID, allocationId AllocationID)
-	// UpdateNodeAllocation Change an allocation's alias
+	// UpdateNodeAllocation Update an allocation
 	// (PATCH /api/application/nodes/{node_id}/allocations/{allocation_id})
 	UpdateNodeAllocation(w http.ResponseWriter, r *http.Request, nodeId NodeID, allocationId AllocationID)
 	// SetNodeBackupTarget Set node backup target
@@ -13242,6 +13809,9 @@ type ServerInterface interface {
 	// CreateEnrollmentToken Invalidate unused enrollment tokens and issue a new one
 	// (POST /api/application/nodes/{node_id}/enrollment-token)
 	CreateEnrollmentToken(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// SendNodePowerAction Queue a power action for servers on a node
+	// (POST /api/application/nodes/{node_id}/power)
+	SendNodePowerAction(w http.ResponseWriter, r *http.Request, nodeId NodeID)
 	// ListNodeServerTombstones List forced-deletion tombstones of a node
 	// (GET /api/application/nodes/{node_id}/server-tombstones)
 	ListNodeServerTombstones(w http.ResponseWriter, r *http.Request, nodeId NodeID, params ListNodeServerTombstonesParams)
@@ -13272,6 +13842,9 @@ type ServerInterface interface {
 	// CreateServer Create a server
 	// (POST /api/application/servers)
 	CreateServer(w http.ResponseWriter, r *http.Request, params CreateServerParams)
+	// GetAdminServerByExternalID Find a server by external ID
+	// (GET /api/application/servers/by-external-id/{external_id}/lookup)
+	GetAdminServerByExternalID(w http.ResponseWriter, r *http.Request, externalId string)
 	// DeleteServer Delete a server
 	// (DELETE /api/application/servers/{server_id})
 	DeleteServer(w http.ResponseWriter, r *http.Request, serverId ServerID, params DeleteServerParams)
@@ -13395,6 +13968,9 @@ type ServerInterface interface {
 	// CreateAdminUser Create a user
 	// (POST /api/application/users)
 	CreateAdminUser(w http.ResponseWriter, r *http.Request)
+	// GetAdminUserByExternalID Find a user by external ID
+	// (GET /api/application/users/by-external-id/{external_id}/lookup)
+	GetAdminUserByExternalID(w http.ResponseWriter, r *http.Request, externalId string)
 	// DeleteAdminUser Delete a user
 	// (DELETE /api/application/users/{user_id})
 	DeleteAdminUser(w http.ResponseWriter, r *http.Request, userId AdminUserID)
@@ -13407,15 +13983,39 @@ type ServerInterface interface {
 	// ResendAdminAccountSetup Resend admin account setup
 	// (POST /api/application/users/{user_id}/account-setup/resend)
 	ResendAdminAccountSetup(w http.ResponseWriter, r *http.Request, userId UserID)
+	// ListAdminUserApiKeys List a user’s API keys
+	// (GET /api/application/users/{user_id}/api-keys)
+	ListAdminUserApiKeys(w http.ResponseWriter, r *http.Request, userId AdminUserID, params ListAdminUserApiKeysParams)
+	// DeleteAdminUserApiKey Revoke a user’s API key
+	// (DELETE /api/application/users/{user_id}/api-keys/{key_id})
+	DeleteAdminUserApiKey(w http.ResponseWriter, r *http.Request, userId AdminUserID, keyId ApiKeyID)
 	// ExportAdminUser Export a user's account data
 	// (GET /api/application/users/{user_id}/export)
 	ExportAdminUser(w http.ResponseWriter, r *http.Request, userId AdminUserID)
+	// UnlinkAdminUserIdentity Unlink a user’s external identity
+	// (DELETE /api/application/users/{user_id}/identities/{idp_id})
+	UnlinkAdminUserIdentity(w http.ResponseWriter, r *http.Request, userId AdminUserID, idpId IdentityProviderID)
 	// ResetAdminUserMfa Reset a user's second factors
 	// (POST /api/application/users/{user_id}/mfa/reset)
 	ResetAdminUserMfa(w http.ResponseWriter, r *http.Request, userId AdminUserID)
+	// SendAdminUserPasswordReset Send a user a password reset email
+	// (POST /api/application/users/{user_id}/password-reset)
+	SendAdminUserPasswordReset(w http.ResponseWriter, r *http.Request, userId AdminUserID)
+	// UpdateAdminUserPreferences Update a user’s timezone and language
+	// (PATCH /api/application/users/{user_id}/preferences)
+	UpdateAdminUserPreferences(w http.ResponseWriter, r *http.Request, userId AdminUserID)
 	// SetAdminUserRoot Grant or revoke root admin
 	// (PUT /api/application/users/{user_id}/root)
 	SetAdminUserRoot(w http.ResponseWriter, r *http.Request, userId AdminUserID)
+	// SetAdminUserServersSuspension Suspend or unsuspend all servers owned by a user
+	// (PUT /api/application/users/{user_id}/servers/suspension)
+	SetAdminUserServersSuspension(w http.ResponseWriter, r *http.Request, userId AdminUserID)
+	// ListAdminUserSshKeys List a user’s SSH keys
+	// (GET /api/application/users/{user_id}/ssh-keys)
+	ListAdminUserSshKeys(w http.ResponseWriter, r *http.Request, userId AdminUserID)
+	// DeleteAdminUserSshKey Delete a user’s SSH key
+	// (DELETE /api/application/users/{user_id}/ssh-keys/{ssh_key_id})
+	DeleteAdminUserSshKey(w http.ResponseWriter, r *http.Request, userId AdminUserID, sshKeyId SshKeyID)
 	// ListAdminWebhooks List admin webhooks
 	// (GET /api/application/webhooks)
 	ListAdminWebhooks(w http.ResponseWriter, r *http.Request, params ListAdminWebhooksParams)
@@ -13710,6 +14310,9 @@ type ServerInterface interface {
 	// SetPrimaryServerAllocation Make an allocation the server's primary
 	// (POST /api/client/servers/{server_id}/allocations/{allocation_id}/primary)
 	SetPrimaryServerAllocation(w http.ResponseWriter, r *http.Request, serverId ServerID, allocationId AllocationID)
+	// DeleteAllServerBackups Delete all backups of a live server
+	// (DELETE /api/client/servers/{server_id}/backups)
+	DeleteAllServerBackups(w http.ResponseWriter, r *http.Request, serverId ServerID)
 	// ListBackups List backups
 	// (GET /api/client/servers/{server_id}/backups)
 	ListBackups(w http.ResponseWriter, r *http.Request, serverId ServerID)
@@ -13809,6 +14412,9 @@ type ServerInterface interface {
 	// CreateSchedule Create schedule
 	// (POST /api/client/servers/{server_id}/schedules)
 	CreateSchedule(w http.ResponseWriter, r *http.Request, serverId ServerID)
+	// ImportSchedule Import a schedule JSON document
+	// (POST /api/client/servers/{server_id}/schedules/import)
+	ImportSchedule(w http.ResponseWriter, r *http.Request, serverId ServerID)
 	// DeleteSchedule Delete schedule
 	// (DELETE /api/client/servers/{server_id}/schedules/{schedule_id})
 	DeleteSchedule(w http.ResponseWriter, r *http.Request, serverId ServerID, scheduleId ScheduleID)
@@ -13821,6 +14427,9 @@ type ServerInterface interface {
 	// ExecuteSchedule Execute schedule
 	// (POST /api/client/servers/{server_id}/schedules/{schedule_id}/execute)
 	ExecuteSchedule(w http.ResponseWriter, r *http.Request, serverId ServerID, scheduleId ScheduleID)
+	// ExportSchedule Export a schedule as JSON
+	// (GET /api/client/servers/{server_id}/schedules/{schedule_id}/export)
+	ExportSchedule(w http.ResponseWriter, r *http.Request, serverId ServerID, scheduleId ScheduleID)
 	// ListScheduleRuns List schedule runs
 	// (GET /api/client/servers/{server_id}/schedules/{schedule_id}/runs)
 	ListScheduleRuns(w http.ResponseWriter, r *http.Request, serverId ServerID, scheduleId ScheduleID)
@@ -14846,6 +15455,61 @@ func (siw *ServerInterfaceWrapper) UpdateDatabaseHost(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateDatabaseHost(w, r, hostId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDatabaseHostDatabases operation middleware
+func (siw *ServerInterfaceWrapper) ListDatabaseHostDatabases(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "host_id" -------------
+	var hostId DatabaseHostID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "host_id", r.PathValue("host_id"), &hostId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "host_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDatabaseHostDatabasesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDatabaseHostDatabases(w, r, hostId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15886,6 +16550,104 @@ func (siw *ServerInterfaceWrapper) CreateNode(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ListDeployableNodes operation middleware
+func (siw *ServerInterfaceWrapper) ListDeployableNodes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDeployableNodesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tags" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tags", r.URL.Query(), &params.Tags, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tags"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tags", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "memory_mib" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "memory_mib", r.URL.Query(), &params.MemoryMib, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "memory_mib"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "memory_mib", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "disk_mib" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "disk_mib", r.URL.Query(), &params.DiskMib, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "disk_mib"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "disk_mib", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cpu_percent" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cpu_percent", r.URL.Query(), &params.CpuPercent, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cpu_percent"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cpu_percent", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDeployableNodes(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteNode operation middleware
 func (siw *ServerInterfaceWrapper) DeleteNode(w http.ResponseWriter, r *http.Request) {
 
@@ -16134,6 +16896,32 @@ func (siw *ServerInterfaceWrapper) BulkDeleteNodeAllocations(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// BulkUpdateNodeAllocationIP operation middleware
+func (siw *ServerInterfaceWrapper) BulkUpdateNodeAllocationIP(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BulkUpdateNodeAllocationIP(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteNodeAllocation operation middleware
 func (siw *ServerInterfaceWrapper) DeleteNodeAllocation(w http.ResponseWriter, r *http.Request) {
 
@@ -16273,6 +17061,32 @@ func (siw *ServerInterfaceWrapper) CreateEnrollmentToken(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateEnrollmentToken(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendNodePowerAction operation middleware
+func (siw *ServerInterfaceWrapper) SendNodePowerAction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendNodePowerAction(w, r, nodeId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16690,6 +17504,32 @@ func (siw *ServerInterfaceWrapper) CreateServer(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateServer(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminServerByExternalID operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminServerByExternalID(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "external_id" -------------
+	var externalId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "external_id", r.PathValue("external_id"), &externalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "external_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminServerByExternalID(w, r, externalId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17918,6 +18758,32 @@ func (siw *ServerInterfaceWrapper) CreateAdminUser(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetAdminUserByExternalID operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminUserByExternalID(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "external_id" -------------
+	var externalId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "external_id", r.PathValue("external_id"), &externalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "external_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminUserByExternalID(w, r, externalId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteAdminUser operation middleware
 func (siw *ServerInterfaceWrapper) DeleteAdminUser(w http.ResponseWriter, r *http.Request) {
 
@@ -18022,6 +18888,96 @@ func (siw *ServerInterfaceWrapper) ResendAdminAccountSetup(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// ListAdminUserApiKeys operation middleware
+func (siw *ServerInterfaceWrapper) ListAdminUserApiKeys(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId AdminUserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAdminUserApiKeysParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdminUserApiKeys(w, r, userId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminUserApiKey operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminUserApiKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId AdminUserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "key_id" -------------
+	var keyId ApiKeyID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key_id", r.PathValue("key_id"), &keyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminUserApiKey(w, r, userId, keyId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportAdminUser operation middleware
 func (siw *ServerInterfaceWrapper) ExportAdminUser(w http.ResponseWriter, r *http.Request) {
 
@@ -18039,6 +18995,41 @@ func (siw *ServerInterfaceWrapper) ExportAdminUser(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportAdminUser(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlinkAdminUserIdentity operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkAdminUserIdentity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId AdminUserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "idp_id" -------------
+	var idpId IdentityProviderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "idp_id", r.PathValue("idp_id"), &idpId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "idp_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkAdminUserIdentity(w, r, userId, idpId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18074,6 +19065,58 @@ func (siw *ServerInterfaceWrapper) ResetAdminUserMfa(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// SendAdminUserPasswordReset operation middleware
+func (siw *ServerInterfaceWrapper) SendAdminUserPasswordReset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId AdminUserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendAdminUserPasswordReset(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateAdminUserPreferences operation middleware
+func (siw *ServerInterfaceWrapper) UpdateAdminUserPreferences(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId AdminUserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateAdminUserPreferences(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetAdminUserRoot operation middleware
 func (siw *ServerInterfaceWrapper) SetAdminUserRoot(w http.ResponseWriter, r *http.Request) {
 
@@ -18091,6 +19134,93 @@ func (siw *ServerInterfaceWrapper) SetAdminUserRoot(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetAdminUserRoot(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetAdminUserServersSuspension operation middleware
+func (siw *ServerInterfaceWrapper) SetAdminUserServersSuspension(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId AdminUserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetAdminUserServersSuspension(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAdminUserSshKeys operation middleware
+func (siw *ServerInterfaceWrapper) ListAdminUserSshKeys(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId AdminUserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdminUserSshKeys(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminUserSshKey operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminUserSshKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId AdminUserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ssh_key_id" -------------
+	var sshKeyId SshKeyID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ssh_key_id", r.PathValue("ssh_key_id"), &sshKeyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ssh_key_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminUserSshKey(w, r, userId, sshKeyId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20420,6 +21550,32 @@ func (siw *ServerInterfaceWrapper) SetPrimaryServerAllocation(w http.ResponseWri
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteAllServerBackups operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAllServerBackups(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAllServerBackups(w, r, serverId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListBackups operation middleware
 func (siw *ServerInterfaceWrapper) ListBackups(w http.ResponseWriter, r *http.Request) {
 
@@ -21471,6 +22627,32 @@ func (siw *ServerInterfaceWrapper) CreateSchedule(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ImportSchedule operation middleware
+func (siw *ServerInterfaceWrapper) ImportSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportSchedule(w, r, serverId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteSchedule operation middleware
 func (siw *ServerInterfaceWrapper) DeleteSchedule(w http.ResponseWriter, r *http.Request) {
 
@@ -21602,6 +22784,41 @@ func (siw *ServerInterfaceWrapper) ExecuteSchedule(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExecuteSchedule(w, r, serverId, scheduleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportSchedule operation middleware
+func (siw *ServerInterfaceWrapper) ExportSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "schedule_id" -------------
+	var scheduleId ScheduleID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "schedule_id", r.PathValue("schedule_id"), &scheduleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "schedule_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportSchedule(w, r, serverId, scheduleId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -22847,6 +24064,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/client/servers/{server_id}/settings/description", wrapper.UpdateServerDescription)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/client/servers/{server_id}/settings", wrapper.UpdateServerSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/reinstall", wrapper.ReinstallClientServer)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/client/servers/{server_id}/backups", wrapper.DeleteAllServerBackups)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/backups", wrapper.ListBackups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/backups", wrapper.CreateBackup)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/client/servers/{server_id}/backups/{backup_id}", wrapper.DeleteBackup)
@@ -23079,6 +24297,22 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/banners/{banner_id}/dismiss", wrapper.DismissBanner)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/settings/banners", wrapper.GetAdminBanners)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/application/settings/banners", wrapper.UpdateAdminBanners)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/users/by-external-id/{external_id}/lookup", wrapper.GetAdminUserByExternalID)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/servers/by-external-id/{external_id}/lookup", wrapper.GetAdminServerByExternalID)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/nodes/deployable", wrapper.ListDeployableNodes)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/application/nodes/{node_id}/allocations/ip", wrapper.BulkUpdateNodeAllocationIP)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/nodes/{node_id}/power", wrapper.SendNodePowerAction)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/database-hosts/{host_id}/databases", wrapper.ListDatabaseHostDatabases)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/application/users/{user_id}/preferences", wrapper.UpdateAdminUserPreferences)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/users/{user_id}/api-keys", wrapper.ListAdminUserApiKeys)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/users/{user_id}/api-keys/{key_id}", wrapper.DeleteAdminUserApiKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/users/{user_id}/ssh-keys", wrapper.ListAdminUserSshKeys)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/users/{user_id}/ssh-keys/{ssh_key_id}", wrapper.DeleteAdminUserSshKey)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/users/{user_id}/identities/{idp_id}", wrapper.UnlinkAdminUserIdentity)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/users/{user_id}/password-reset", wrapper.SendAdminUserPasswordReset)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/application/users/{user_id}/servers/suspension", wrapper.SetAdminUserServersSuspension)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/schedules/{schedule_id}/export", wrapper.ExportSchedule)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/schedules/import", wrapper.ImportSchedule)
 
 	return m
 }
@@ -24164,6 +25398,50 @@ type UpdateDatabaseHostdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateDatabaseHostdefaultApplicationProblemPlusJSONResponse) VisitUpdateDatabaseHostResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDatabaseHostDatabasesRequestObject struct {
+	HostId DatabaseHostID `json:"host_id"`
+	Params ListDatabaseHostDatabasesParams
+}
+
+type ListDatabaseHostDatabasesResponseObject interface {
+	VisitListDatabaseHostDatabasesResponse(w http.ResponseWriter) error
+}
+
+type ListDatabaseHostDatabases200JSONResponse HostedDatabaseList
+
+func (response ListDatabaseHostDatabases200JSONResponse) VisitListDatabaseHostDatabasesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDatabaseHostDatabasesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ListDatabaseHostDatabasesdefaultApplicationProblemPlusJSONResponse) VisitListDatabaseHostDatabasesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -25785,6 +27063,49 @@ func (response CreateNodedefaultApplicationProblemPlusJSONResponse) VisitCreateN
 	return err
 }
 
+type ListDeployableNodesRequestObject struct {
+	Params ListDeployableNodesParams
+}
+
+type ListDeployableNodesResponseObject interface {
+	VisitListDeployableNodesResponse(w http.ResponseWriter) error
+}
+
+type ListDeployableNodes200JSONResponse NodeList
+
+func (response ListDeployableNodes200JSONResponse) VisitListDeployableNodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDeployableNodesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ListDeployableNodesdefaultApplicationProblemPlusJSONResponse) VisitListDeployableNodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteNodeRequestObject struct {
 	NodeId NodeID `json:"node_id"`
 }
@@ -26042,6 +27363,50 @@ func (response BulkDeleteNodeAllocationsdefaultApplicationProblemPlusJSONRespons
 	return err
 }
 
+type BulkUpdateNodeAllocationIPRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+	Body   *BulkUpdateNodeAllocationIPJSONRequestBody
+}
+
+type BulkUpdateNodeAllocationIPResponseObject interface {
+	VisitBulkUpdateNodeAllocationIPResponse(w http.ResponseWriter) error
+}
+
+type BulkUpdateNodeAllocationIP200JSONResponse AllocationBulkIPUpdateResult
+
+func (response BulkUpdateNodeAllocationIP200JSONResponse) VisitBulkUpdateNodeAllocationIPResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BulkUpdateNodeAllocationIPdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response BulkUpdateNodeAllocationIPdefaultApplicationProblemPlusJSONResponse) VisitBulkUpdateNodeAllocationIPResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteNodeAllocationRequestObject struct {
 	NodeId       NodeID       `json:"node_id"`
 	AllocationId AllocationID `json:"allocation_id"`
@@ -26242,6 +27607,50 @@ type CreateEnrollmentTokendefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateEnrollmentTokendefaultApplicationProblemPlusJSONResponse) VisitCreateEnrollmentTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendNodePowerActionRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+	Body   *SendNodePowerActionJSONRequestBody
+}
+
+type SendNodePowerActionResponseObject interface {
+	VisitSendNodePowerActionResponse(w http.ResponseWriter) error
+}
+
+type SendNodePowerAction202JSONResponse NodePowerAccepted
+
+func (response SendNodePowerAction202JSONResponse) VisitSendNodePowerActionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendNodePowerActiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response SendNodePowerActiondefaultApplicationProblemPlusJSONResponse) VisitSendNodePowerActionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -26669,6 +28078,49 @@ type CreateServerdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateServerdefaultApplicationProblemPlusJSONResponse) VisitCreateServerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminServerByExternalIDRequestObject struct {
+	ExternalId string `json:"external_id"`
+}
+
+type GetAdminServerByExternalIDResponseObject interface {
+	VisitGetAdminServerByExternalIDResponse(w http.ResponseWriter) error
+}
+
+type GetAdminServerByExternalID200JSONResponse AdminServer
+
+func (response GetAdminServerByExternalID200JSONResponse) VisitGetAdminServerByExternalIDResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminServerByExternalIDdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetAdminServerByExternalIDdefaultApplicationProblemPlusJSONResponse) VisitGetAdminServerByExternalIDResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -28448,6 +29900,49 @@ func (response CreateAdminUserdefaultApplicationProblemPlusJSONResponse) VisitCr
 	return err
 }
 
+type GetAdminUserByExternalIDRequestObject struct {
+	ExternalId string `json:"external_id"`
+}
+
+type GetAdminUserByExternalIDResponseObject interface {
+	VisitGetAdminUserByExternalIDResponse(w http.ResponseWriter) error
+}
+
+type GetAdminUserByExternalID200JSONResponse AdminUser
+
+func (response GetAdminUserByExternalID200JSONResponse) VisitGetAdminUserByExternalIDResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminUserByExternalIDdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetAdminUserByExternalIDdefaultApplicationProblemPlusJSONResponse) VisitGetAdminUserByExternalIDResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteAdminUserRequestObject struct {
 	UserId AdminUserID `json:"user_id"`
 }
@@ -28615,6 +30110,88 @@ func (response ResendAdminAccountSetupdefaultApplicationProblemPlusJSONResponse)
 	return err
 }
 
+type ListAdminUserApiKeysRequestObject struct {
+	UserId AdminUserID `json:"user_id"`
+	Params ListAdminUserApiKeysParams
+}
+
+type ListAdminUserApiKeysResponseObject interface {
+	VisitListAdminUserApiKeysResponse(w http.ResponseWriter) error
+}
+
+type ListAdminUserApiKeys200JSONResponse AdminUserApiKeyList
+
+func (response ListAdminUserApiKeys200JSONResponse) VisitListAdminUserApiKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminUserApiKeysdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ListAdminUserApiKeysdefaultApplicationProblemPlusJSONResponse) VisitListAdminUserApiKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminUserApiKeyRequestObject struct {
+	UserId AdminUserID `json:"user_id"`
+	KeyId  ApiKeyID    `json:"key_id"`
+}
+
+type DeleteAdminUserApiKeyResponseObject interface {
+	VisitDeleteAdminUserApiKeyResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminUserApiKey204Response struct {
+}
+
+func (response DeleteAdminUserApiKey204Response) VisitDeleteAdminUserApiKeyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminUserApiKeydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response DeleteAdminUserApiKeydefaultApplicationProblemPlusJSONResponse) VisitDeleteAdminUserApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportAdminUserRequestObject struct {
 	UserId AdminUserID `json:"user_id"`
 }
@@ -28672,6 +30249,44 @@ func (response ExportAdminUserdefaultApplicationProblemPlusJSONResponse) VisitEx
 	return err
 }
 
+type UnlinkAdminUserIdentityRequestObject struct {
+	UserId AdminUserID        `json:"user_id"`
+	IdpId  IdentityProviderID `json:"idp_id"`
+}
+
+type UnlinkAdminUserIdentityResponseObject interface {
+	VisitUnlinkAdminUserIdentityResponse(w http.ResponseWriter) error
+}
+
+type UnlinkAdminUserIdentity204Response struct {
+}
+
+func (response UnlinkAdminUserIdentity204Response) VisitUnlinkAdminUserIdentityResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnlinkAdminUserIdentitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response UnlinkAdminUserIdentitydefaultApplicationProblemPlusJSONResponse) VisitUnlinkAdminUserIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResetAdminUserMfaRequestObject struct {
 	UserId AdminUserID `json:"user_id"`
 }
@@ -28695,6 +30310,87 @@ type ResetAdminUserMfadefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ResetAdminUserMfadefaultApplicationProblemPlusJSONResponse) VisitResetAdminUserMfaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendAdminUserPasswordResetRequestObject struct {
+	UserId AdminUserID `json:"user_id"`
+}
+
+type SendAdminUserPasswordResetResponseObject interface {
+	VisitSendAdminUserPasswordResetResponse(w http.ResponseWriter) error
+}
+
+type SendAdminUserPasswordReset202Response struct {
+}
+
+func (response SendAdminUserPasswordReset202Response) VisitSendAdminUserPasswordResetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type SendAdminUserPasswordResetdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response SendAdminUserPasswordResetdefaultApplicationProblemPlusJSONResponse) VisitSendAdminUserPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAdminUserPreferencesRequestObject struct {
+	UserId AdminUserID `json:"user_id"`
+	Body   *UpdateAdminUserPreferencesJSONRequestBody
+}
+
+type UpdateAdminUserPreferencesResponseObject interface {
+	VisitUpdateAdminUserPreferencesResponse(w http.ResponseWriter) error
+}
+
+type UpdateAdminUserPreferences200JSONResponse AdminUser
+
+func (response UpdateAdminUserPreferences200JSONResponse) VisitUpdateAdminUserPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAdminUserPreferencesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response UpdateAdminUserPreferencesdefaultApplicationProblemPlusJSONResponse) VisitUpdateAdminUserPreferencesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -28739,6 +30435,125 @@ type SetAdminUserRootdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response SetAdminUserRootdefaultApplicationProblemPlusJSONResponse) VisitSetAdminUserRootResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAdminUserServersSuspensionRequestObject struct {
+	UserId AdminUserID `json:"user_id"`
+	Body   *SetAdminUserServersSuspensionJSONRequestBody
+}
+
+type SetAdminUserServersSuspensionResponseObject interface {
+	VisitSetAdminUserServersSuspensionResponse(w http.ResponseWriter) error
+}
+
+type SetAdminUserServersSuspension204Response struct {
+}
+
+func (response SetAdminUserServersSuspension204Response) VisitSetAdminUserServersSuspensionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetAdminUserServersSuspensiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response SetAdminUserServersSuspensiondefaultApplicationProblemPlusJSONResponse) VisitSetAdminUserServersSuspensionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminUserSshKeysRequestObject struct {
+	UserId AdminUserID `json:"user_id"`
+}
+
+type ListAdminUserSshKeysResponseObject interface {
+	VisitListAdminUserSshKeysResponse(w http.ResponseWriter) error
+}
+
+type ListAdminUserSshKeys200JSONResponse SshKeyList
+
+func (response ListAdminUserSshKeys200JSONResponse) VisitListAdminUserSshKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminUserSshKeysdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ListAdminUserSshKeysdefaultApplicationProblemPlusJSONResponse) VisitListAdminUserSshKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminUserSshKeyRequestObject struct {
+	UserId   AdminUserID `json:"user_id"`
+	SshKeyId SshKeyID    `json:"ssh_key_id"`
+}
+
+type DeleteAdminUserSshKeyResponseObject interface {
+	VisitDeleteAdminUserSshKeyResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminUserSshKey204Response struct {
+}
+
+func (response DeleteAdminUserSshKey204Response) VisitDeleteAdminUserSshKeyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminUserSshKeydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response DeleteAdminUserSshKeydefaultApplicationProblemPlusJSONResponse) VisitDeleteAdminUserSshKeyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -32842,6 +34657,43 @@ func (response SetPrimaryServerAllocationdefaultApplicationProblemPlusJSONRespon
 	return err
 }
 
+type DeleteAllServerBackupsRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+}
+
+type DeleteAllServerBackupsResponseObject interface {
+	VisitDeleteAllServerBackupsResponse(w http.ResponseWriter) error
+}
+
+type DeleteAllServerBackups202Response struct {
+}
+
+func (response DeleteAllServerBackups202Response) VisitDeleteAllServerBackupsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type DeleteAllServerBackupsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response DeleteAllServerBackupsdefaultApplicationProblemPlusJSONResponse) VisitDeleteAllServerBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListBackupsRequestObject struct {
 	ServerId ServerID `json:"server_id"`
 }
@@ -34279,6 +36131,50 @@ func (response CreateScheduledefaultApplicationProblemPlusJSONResponse) VisitCre
 	return err
 }
 
+type ImportScheduleRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+	Body     *ImportScheduleJSONRequestBody
+}
+
+type ImportScheduleResponseObject interface {
+	VisitImportScheduleResponse(w http.ResponseWriter) error
+}
+
+type ImportSchedule201JSONResponse Schedule
+
+func (response ImportSchedule201JSONResponse) VisitImportScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportScheduledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ImportScheduledefaultApplicationProblemPlusJSONResponse) VisitImportScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteScheduleRequestObject struct {
 	ServerId   ServerID   `json:"server_id"`
 	ScheduleId ScheduleID `json:"schedule_id"`
@@ -34436,6 +36332,50 @@ type ExecuteScheduledefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ExecuteScheduledefaultApplicationProblemPlusJSONResponse) VisitExecuteScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportScheduleRequestObject struct {
+	ServerId   ServerID   `json:"server_id"`
+	ScheduleId ScheduleID `json:"schedule_id"`
+}
+
+type ExportScheduleResponseObject interface {
+	VisitExportScheduleResponse(w http.ResponseWriter) error
+}
+
+type ExportSchedule200JSONResponse ScheduleDocument
+
+func (response ExportSchedule200JSONResponse) VisitExportScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportScheduledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ExportScheduledefaultApplicationProblemPlusJSONResponse) VisitExportScheduleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -36009,6 +37949,9 @@ type StrictServerInterface interface {
 	// UpdateDatabaseHost Update database host
 	// (PATCH /api/application/database-hosts/{host_id})
 	UpdateDatabaseHost(ctx context.Context, request UpdateDatabaseHostRequestObject) (UpdateDatabaseHostResponseObject, error)
+	// ListDatabaseHostDatabases List databases on a database host
+	// (GET /api/application/database-hosts/{host_id}/databases)
+	ListDatabaseHostDatabases(ctx context.Context, request ListDatabaseHostDatabasesRequestObject) (ListDatabaseHostDatabasesResponseObject, error)
 	// TestDatabaseHost Test database host
 	// (POST /api/application/database-hosts/{host_id}/test)
 	TestDatabaseHost(ctx context.Context, request TestDatabaseHostRequestObject) (TestDatabaseHostResponseObject, error)
@@ -36120,6 +38063,9 @@ type StrictServerInterface interface {
 	// CreateNode Create a node and its first enrollment token
 	// (POST /api/application/nodes)
 	CreateNode(ctx context.Context, request CreateNodeRequestObject) (CreateNodeResponseObject, error)
+	// ListDeployableNodes List deployable nodes
+	// (GET /api/application/nodes/deployable)
+	ListDeployableNodes(ctx context.Context, request ListDeployableNodesRequestObject) (ListDeployableNodesResponseObject, error)
 	// DeleteNode Delete a node without servers
 	// (DELETE /api/application/nodes/{node_id})
 	DeleteNode(ctx context.Context, request DeleteNodeRequestObject) (DeleteNodeResponseObject, error)
@@ -36138,10 +38084,13 @@ type StrictServerInterface interface {
 	// BulkDeleteNodeAllocations Delete allocations by ID or by address, all or nothing
 	// (POST /api/application/nodes/{node_id}/allocations/delete)
 	BulkDeleteNodeAllocations(ctx context.Context, request BulkDeleteNodeAllocationsRequestObject) (BulkDeleteNodeAllocationsResponseObject, error)
+	// BulkUpdateNodeAllocationIP Replace an allocation IP on a node
+	// (PATCH /api/application/nodes/{node_id}/allocations/ip)
+	BulkUpdateNodeAllocationIP(ctx context.Context, request BulkUpdateNodeAllocationIPRequestObject) (BulkUpdateNodeAllocationIPResponseObject, error)
 	// DeleteNodeAllocation Delete a free allocation
 	// (DELETE /api/application/nodes/{node_id}/allocations/{allocation_id})
 	DeleteNodeAllocation(ctx context.Context, request DeleteNodeAllocationRequestObject) (DeleteNodeAllocationResponseObject, error)
-	// UpdateNodeAllocation Change an allocation's alias
+	// UpdateNodeAllocation Update an allocation
 	// (PATCH /api/application/nodes/{node_id}/allocations/{allocation_id})
 	UpdateNodeAllocation(ctx context.Context, request UpdateNodeAllocationRequestObject) (UpdateNodeAllocationResponseObject, error)
 	// SetNodeBackupTarget Set node backup target
@@ -36153,6 +38102,9 @@ type StrictServerInterface interface {
 	// CreateEnrollmentToken Invalidate unused enrollment tokens and issue a new one
 	// (POST /api/application/nodes/{node_id}/enrollment-token)
 	CreateEnrollmentToken(ctx context.Context, request CreateEnrollmentTokenRequestObject) (CreateEnrollmentTokenResponseObject, error)
+	// SendNodePowerAction Queue a power action for servers on a node
+	// (POST /api/application/nodes/{node_id}/power)
+	SendNodePowerAction(ctx context.Context, request SendNodePowerActionRequestObject) (SendNodePowerActionResponseObject, error)
 	// ListNodeServerTombstones List forced-deletion tombstones of a node
 	// (GET /api/application/nodes/{node_id}/server-tombstones)
 	ListNodeServerTombstones(ctx context.Context, request ListNodeServerTombstonesRequestObject) (ListNodeServerTombstonesResponseObject, error)
@@ -36183,6 +38135,9 @@ type StrictServerInterface interface {
 	// CreateServer Create a server
 	// (POST /api/application/servers)
 	CreateServer(ctx context.Context, request CreateServerRequestObject) (CreateServerResponseObject, error)
+	// GetAdminServerByExternalID Find a server by external ID
+	// (GET /api/application/servers/by-external-id/{external_id}/lookup)
+	GetAdminServerByExternalID(ctx context.Context, request GetAdminServerByExternalIDRequestObject) (GetAdminServerByExternalIDResponseObject, error)
 	// DeleteServer Delete a server
 	// (DELETE /api/application/servers/{server_id})
 	DeleteServer(ctx context.Context, request DeleteServerRequestObject) (DeleteServerResponseObject, error)
@@ -36306,6 +38261,9 @@ type StrictServerInterface interface {
 	// CreateAdminUser Create a user
 	// (POST /api/application/users)
 	CreateAdminUser(ctx context.Context, request CreateAdminUserRequestObject) (CreateAdminUserResponseObject, error)
+	// GetAdminUserByExternalID Find a user by external ID
+	// (GET /api/application/users/by-external-id/{external_id}/lookup)
+	GetAdminUserByExternalID(ctx context.Context, request GetAdminUserByExternalIDRequestObject) (GetAdminUserByExternalIDResponseObject, error)
 	// DeleteAdminUser Delete a user
 	// (DELETE /api/application/users/{user_id})
 	DeleteAdminUser(ctx context.Context, request DeleteAdminUserRequestObject) (DeleteAdminUserResponseObject, error)
@@ -36318,15 +38276,39 @@ type StrictServerInterface interface {
 	// ResendAdminAccountSetup Resend admin account setup
 	// (POST /api/application/users/{user_id}/account-setup/resend)
 	ResendAdminAccountSetup(ctx context.Context, request ResendAdminAccountSetupRequestObject) (ResendAdminAccountSetupResponseObject, error)
+	// ListAdminUserApiKeys List a user’s API keys
+	// (GET /api/application/users/{user_id}/api-keys)
+	ListAdminUserApiKeys(ctx context.Context, request ListAdminUserApiKeysRequestObject) (ListAdminUserApiKeysResponseObject, error)
+	// DeleteAdminUserApiKey Revoke a user’s API key
+	// (DELETE /api/application/users/{user_id}/api-keys/{key_id})
+	DeleteAdminUserApiKey(ctx context.Context, request DeleteAdminUserApiKeyRequestObject) (DeleteAdminUserApiKeyResponseObject, error)
 	// ExportAdminUser Export a user's account data
 	// (GET /api/application/users/{user_id}/export)
 	ExportAdminUser(ctx context.Context, request ExportAdminUserRequestObject) (ExportAdminUserResponseObject, error)
+	// UnlinkAdminUserIdentity Unlink a user’s external identity
+	// (DELETE /api/application/users/{user_id}/identities/{idp_id})
+	UnlinkAdminUserIdentity(ctx context.Context, request UnlinkAdminUserIdentityRequestObject) (UnlinkAdminUserIdentityResponseObject, error)
 	// ResetAdminUserMfa Reset a user's second factors
 	// (POST /api/application/users/{user_id}/mfa/reset)
 	ResetAdminUserMfa(ctx context.Context, request ResetAdminUserMfaRequestObject) (ResetAdminUserMfaResponseObject, error)
+	// SendAdminUserPasswordReset Send a user a password reset email
+	// (POST /api/application/users/{user_id}/password-reset)
+	SendAdminUserPasswordReset(ctx context.Context, request SendAdminUserPasswordResetRequestObject) (SendAdminUserPasswordResetResponseObject, error)
+	// UpdateAdminUserPreferences Update a user’s timezone and language
+	// (PATCH /api/application/users/{user_id}/preferences)
+	UpdateAdminUserPreferences(ctx context.Context, request UpdateAdminUserPreferencesRequestObject) (UpdateAdminUserPreferencesResponseObject, error)
 	// SetAdminUserRoot Grant or revoke root admin
 	// (PUT /api/application/users/{user_id}/root)
 	SetAdminUserRoot(ctx context.Context, request SetAdminUserRootRequestObject) (SetAdminUserRootResponseObject, error)
+	// SetAdminUserServersSuspension Suspend or unsuspend all servers owned by a user
+	// (PUT /api/application/users/{user_id}/servers/suspension)
+	SetAdminUserServersSuspension(ctx context.Context, request SetAdminUserServersSuspensionRequestObject) (SetAdminUserServersSuspensionResponseObject, error)
+	// ListAdminUserSshKeys List a user’s SSH keys
+	// (GET /api/application/users/{user_id}/ssh-keys)
+	ListAdminUserSshKeys(ctx context.Context, request ListAdminUserSshKeysRequestObject) (ListAdminUserSshKeysResponseObject, error)
+	// DeleteAdminUserSshKey Delete a user’s SSH key
+	// (DELETE /api/application/users/{user_id}/ssh-keys/{ssh_key_id})
+	DeleteAdminUserSshKey(ctx context.Context, request DeleteAdminUserSshKeyRequestObject) (DeleteAdminUserSshKeyResponseObject, error)
 	// ListAdminWebhooks List admin webhooks
 	// (GET /api/application/webhooks)
 	ListAdminWebhooks(ctx context.Context, request ListAdminWebhooksRequestObject) (ListAdminWebhooksResponseObject, error)
@@ -36621,6 +38603,9 @@ type StrictServerInterface interface {
 	// SetPrimaryServerAllocation Make an allocation the server's primary
 	// (POST /api/client/servers/{server_id}/allocations/{allocation_id}/primary)
 	SetPrimaryServerAllocation(ctx context.Context, request SetPrimaryServerAllocationRequestObject) (SetPrimaryServerAllocationResponseObject, error)
+	// DeleteAllServerBackups Delete all backups of a live server
+	// (DELETE /api/client/servers/{server_id}/backups)
+	DeleteAllServerBackups(ctx context.Context, request DeleteAllServerBackupsRequestObject) (DeleteAllServerBackupsResponseObject, error)
 	// ListBackups List backups
 	// (GET /api/client/servers/{server_id}/backups)
 	ListBackups(ctx context.Context, request ListBackupsRequestObject) (ListBackupsResponseObject, error)
@@ -36720,6 +38705,9 @@ type StrictServerInterface interface {
 	// CreateSchedule Create schedule
 	// (POST /api/client/servers/{server_id}/schedules)
 	CreateSchedule(ctx context.Context, request CreateScheduleRequestObject) (CreateScheduleResponseObject, error)
+	// ImportSchedule Import a schedule JSON document
+	// (POST /api/client/servers/{server_id}/schedules/import)
+	ImportSchedule(ctx context.Context, request ImportScheduleRequestObject) (ImportScheduleResponseObject, error)
 	// DeleteSchedule Delete schedule
 	// (DELETE /api/client/servers/{server_id}/schedules/{schedule_id})
 	DeleteSchedule(ctx context.Context, request DeleteScheduleRequestObject) (DeleteScheduleResponseObject, error)
@@ -36732,6 +38720,9 @@ type StrictServerInterface interface {
 	// ExecuteSchedule Execute schedule
 	// (POST /api/client/servers/{server_id}/schedules/{schedule_id}/execute)
 	ExecuteSchedule(ctx context.Context, request ExecuteScheduleRequestObject) (ExecuteScheduleResponseObject, error)
+	// ExportSchedule Export a schedule as JSON
+	// (GET /api/client/servers/{server_id}/schedules/{schedule_id}/export)
+	ExportSchedule(ctx context.Context, request ExportScheduleRequestObject) (ExportScheduleResponseObject, error)
 	// ListScheduleRuns List schedule runs
 	// (GET /api/client/servers/{server_id}/schedules/{schedule_id}/runs)
 	ListScheduleRuns(ctx context.Context, request ListScheduleRunsRequestObject) (ListScheduleRunsResponseObject, error)
@@ -37594,6 +39585,33 @@ func (sh *strictHandler) UpdateDatabaseHost(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateDatabaseHostResponseObject); ok {
 		if err := validResponse.VisitUpdateDatabaseHostResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDatabaseHostDatabases operation middleware
+func (sh *strictHandler) ListDatabaseHostDatabases(w http.ResponseWriter, r *http.Request, hostId DatabaseHostID, params ListDatabaseHostDatabasesParams) {
+	var request ListDatabaseHostDatabasesRequestObject
+
+	request.HostId = hostId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListDatabaseHostDatabases(ctx, request.(ListDatabaseHostDatabasesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDatabaseHostDatabases")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDatabaseHostDatabasesResponseObject); ok {
+		if err := validResponse.VisitListDatabaseHostDatabasesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -38619,6 +40637,32 @@ func (sh *strictHandler) CreateNode(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListDeployableNodes operation middleware
+func (sh *strictHandler) ListDeployableNodes(w http.ResponseWriter, r *http.Request, params ListDeployableNodesParams) {
+	var request ListDeployableNodesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListDeployableNodes(ctx, request.(ListDeployableNodesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDeployableNodes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDeployableNodesResponseObject); ok {
+		if err := validResponse.VisitListDeployableNodesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteNode operation middleware
 func (sh *strictHandler) DeleteNode(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
 	var request DeleteNodeRequestObject
@@ -38798,6 +40842,39 @@ func (sh *strictHandler) BulkDeleteNodeAllocations(w http.ResponseWriter, r *htt
 	}
 }
 
+// BulkUpdateNodeAllocationIP operation middleware
+func (sh *strictHandler) BulkUpdateNodeAllocationIP(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request BulkUpdateNodeAllocationIPRequestObject
+
+	request.NodeId = nodeId
+
+	var body BulkUpdateNodeAllocationIPJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.BulkUpdateNodeAllocationIP(ctx, request.(BulkUpdateNodeAllocationIPRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "BulkUpdateNodeAllocationIP")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(BulkUpdateNodeAllocationIPResponseObject); ok {
+		if err := validResponse.VisitBulkUpdateNodeAllocationIPResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteNodeAllocation operation middleware
 func (sh *strictHandler) DeleteNodeAllocation(w http.ResponseWriter, r *http.Request, nodeId NodeID, allocationId AllocationID) {
 	var request DeleteNodeAllocationRequestObject
@@ -38944,6 +41021,39 @@ func (sh *strictHandler) CreateEnrollmentToken(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateEnrollmentTokenResponseObject); ok {
 		if err := validResponse.VisitCreateEnrollmentTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SendNodePowerAction operation middleware
+func (sh *strictHandler) SendNodePowerAction(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request SendNodePowerActionRequestObject
+
+	request.NodeId = nodeId
+
+	var body SendNodePowerActionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SendNodePowerAction(ctx, request.(SendNodePowerActionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendNodePowerAction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendNodePowerActionResponseObject); ok {
+		if err := validResponse.VisitSendNodePowerActionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -39224,6 +41334,32 @@ func (sh *strictHandler) CreateServer(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateServerResponseObject); ok {
 		if err := validResponse.VisitCreateServerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminServerByExternalID operation middleware
+func (sh *strictHandler) GetAdminServerByExternalID(w http.ResponseWriter, r *http.Request, externalId string) {
+	var request GetAdminServerByExternalIDRequestObject
+
+	request.ExternalId = externalId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminServerByExternalID(ctx, request.(GetAdminServerByExternalIDRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminServerByExternalID")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminServerByExternalIDResponseObject); ok {
+		if err := validResponse.VisitGetAdminServerByExternalIDResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -40403,6 +42539,32 @@ func (sh *strictHandler) CreateAdminUser(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// GetAdminUserByExternalID operation middleware
+func (sh *strictHandler) GetAdminUserByExternalID(w http.ResponseWriter, r *http.Request, externalId string) {
+	var request GetAdminUserByExternalIDRequestObject
+
+	request.ExternalId = externalId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminUserByExternalID(ctx, request.(GetAdminUserByExternalIDRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminUserByExternalID")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminUserByExternalIDResponseObject); ok {
+		if err := validResponse.VisitGetAdminUserByExternalIDResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteAdminUser operation middleware
 func (sh *strictHandler) DeleteAdminUser(w http.ResponseWriter, r *http.Request, userId AdminUserID) {
 	var request DeleteAdminUserRequestObject
@@ -40514,6 +42676,60 @@ func (sh *strictHandler) ResendAdminAccountSetup(w http.ResponseWriter, r *http.
 	}
 }
 
+// ListAdminUserApiKeys operation middleware
+func (sh *strictHandler) ListAdminUserApiKeys(w http.ResponseWriter, r *http.Request, userId AdminUserID, params ListAdminUserApiKeysParams) {
+	var request ListAdminUserApiKeysRequestObject
+
+	request.UserId = userId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAdminUserApiKeys(ctx, request.(ListAdminUserApiKeysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdminUserApiKeys")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminUserApiKeysResponseObject); ok {
+		if err := validResponse.VisitListAdminUserApiKeysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminUserApiKey operation middleware
+func (sh *strictHandler) DeleteAdminUserApiKey(w http.ResponseWriter, r *http.Request, userId AdminUserID, keyId ApiKeyID) {
+	var request DeleteAdminUserApiKeyRequestObject
+
+	request.UserId = userId
+	request.KeyId = keyId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminUserApiKey(ctx, request.(DeleteAdminUserApiKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminUserApiKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminUserApiKeyResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminUserApiKeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ExportAdminUser operation middleware
 func (sh *strictHandler) ExportAdminUser(w http.ResponseWriter, r *http.Request, userId AdminUserID) {
 	var request ExportAdminUserRequestObject
@@ -40533,6 +42749,33 @@ func (sh *strictHandler) ExportAdminUser(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportAdminUserResponseObject); ok {
 		if err := validResponse.VisitExportAdminUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlinkAdminUserIdentity operation middleware
+func (sh *strictHandler) UnlinkAdminUserIdentity(w http.ResponseWriter, r *http.Request, userId AdminUserID, idpId IdentityProviderID) {
+	var request UnlinkAdminUserIdentityRequestObject
+
+	request.UserId = userId
+	request.IdpId = idpId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UnlinkAdminUserIdentity(ctx, request.(UnlinkAdminUserIdentityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkAdminUserIdentity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkAdminUserIdentityResponseObject); ok {
+		if err := validResponse.VisitUnlinkAdminUserIdentityResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -40566,6 +42809,65 @@ func (sh *strictHandler) ResetAdminUserMfa(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// SendAdminUserPasswordReset operation middleware
+func (sh *strictHandler) SendAdminUserPasswordReset(w http.ResponseWriter, r *http.Request, userId AdminUserID) {
+	var request SendAdminUserPasswordResetRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SendAdminUserPasswordReset(ctx, request.(SendAdminUserPasswordResetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendAdminUserPasswordReset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendAdminUserPasswordResetResponseObject); ok {
+		if err := validResponse.VisitSendAdminUserPasswordResetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateAdminUserPreferences operation middleware
+func (sh *strictHandler) UpdateAdminUserPreferences(w http.ResponseWriter, r *http.Request, userId AdminUserID) {
+	var request UpdateAdminUserPreferencesRequestObject
+
+	request.UserId = userId
+
+	var body UpdateAdminUserPreferencesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateAdminUserPreferences(ctx, request.(UpdateAdminUserPreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateAdminUserPreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateAdminUserPreferencesResponseObject); ok {
+		if err := validResponse.VisitUpdateAdminUserPreferencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SetAdminUserRoot operation middleware
 func (sh *strictHandler) SetAdminUserRoot(w http.ResponseWriter, r *http.Request, userId AdminUserID) {
 	var request SetAdminUserRootRequestObject
@@ -40592,6 +42894,92 @@ func (sh *strictHandler) SetAdminUserRoot(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetAdminUserRootResponseObject); ok {
 		if err := validResponse.VisitSetAdminUserRootResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetAdminUserServersSuspension operation middleware
+func (sh *strictHandler) SetAdminUserServersSuspension(w http.ResponseWriter, r *http.Request, userId AdminUserID) {
+	var request SetAdminUserServersSuspensionRequestObject
+
+	request.UserId = userId
+
+	var body SetAdminUserServersSuspensionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetAdminUserServersSuspension(ctx, request.(SetAdminUserServersSuspensionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetAdminUserServersSuspension")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetAdminUserServersSuspensionResponseObject); ok {
+		if err := validResponse.VisitSetAdminUserServersSuspensionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAdminUserSshKeys operation middleware
+func (sh *strictHandler) ListAdminUserSshKeys(w http.ResponseWriter, r *http.Request, userId AdminUserID) {
+	var request ListAdminUserSshKeysRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAdminUserSshKeys(ctx, request.(ListAdminUserSshKeysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdminUserSshKeys")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminUserSshKeysResponseObject); ok {
+		if err := validResponse.VisitListAdminUserSshKeysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminUserSshKey operation middleware
+func (sh *strictHandler) DeleteAdminUserSshKey(w http.ResponseWriter, r *http.Request, userId AdminUserID, sshKeyId SshKeyID) {
+	var request DeleteAdminUserSshKeyRequestObject
+
+	request.UserId = userId
+	request.SshKeyId = sshKeyId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminUserSshKey(ctx, request.(DeleteAdminUserSshKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminUserSshKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminUserSshKeyResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminUserSshKeyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -43252,6 +45640,32 @@ func (sh *strictHandler) SetPrimaryServerAllocation(w http.ResponseWriter, r *ht
 	}
 }
 
+// DeleteAllServerBackups operation middleware
+func (sh *strictHandler) DeleteAllServerBackups(w http.ResponseWriter, r *http.Request, serverId ServerID) {
+	var request DeleteAllServerBackupsRequestObject
+
+	request.ServerId = serverId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAllServerBackups(ctx, request.(DeleteAllServerBackupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAllServerBackups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAllServerBackupsResponseObject); ok {
+		if err := validResponse.VisitDeleteAllServerBackupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListBackups operation middleware
 func (sh *strictHandler) ListBackups(w http.ResponseWriter, r *http.Request, serverId ServerID) {
 	var request ListBackupsRequestObject
@@ -44206,6 +46620,39 @@ func (sh *strictHandler) CreateSchedule(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ImportSchedule operation middleware
+func (sh *strictHandler) ImportSchedule(w http.ResponseWriter, r *http.Request, serverId ServerID) {
+	var request ImportScheduleRequestObject
+
+	request.ServerId = serverId
+
+	var body ImportScheduleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ImportSchedule(ctx, request.(ImportScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportScheduleResponseObject); ok {
+		if err := validResponse.VisitImportScheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteSchedule operation middleware
 func (sh *strictHandler) DeleteSchedule(w http.ResponseWriter, r *http.Request, serverId ServerID, scheduleId ScheduleID) {
 	var request DeleteScheduleRequestObject
@@ -44314,6 +46761,33 @@ func (sh *strictHandler) ExecuteSchedule(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExecuteScheduleResponseObject); ok {
 		if err := validResponse.VisitExecuteScheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportSchedule operation middleware
+func (sh *strictHandler) ExportSchedule(w http.ResponseWriter, r *http.Request, serverId ServerID, scheduleId ScheduleID) {
+	var request ExportScheduleRequestObject
+
+	request.ServerId = serverId
+	request.ScheduleId = scheduleId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ExportSchedule(ctx, request.(ExportScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportScheduleResponseObject); ok {
+		if err := validResponse.VisitExportScheduleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

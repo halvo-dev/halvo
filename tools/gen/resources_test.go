@@ -195,7 +195,7 @@ func TestSPEC0004NodeLink(t *testing.T) {
 		// SPEC-0010 D46 adds field 11 (sftp_read_only, TestSPEC0010NodeLinkAmendment),
 		// SPEC-0013 D28 field 14 (macvlan, TestSPEC0013NodeLinkNumbers).
 		// SPEC-0014 D13 field 15 (pull_disabled, TestSPEC0014NodeLinkNumbers).
-		"NodeSettings": "disk_overallocation_percent memory_overallocation_percent reserved_shared_cores memory_reserve_mib backup_upload_limit_kib backup_download_limit_kib backup_local_max_bytes container_access sftp_read_only protected_tuples settings_revision macvlan pull_disabled" + spec0012D58SettingsFieldNames + task0508NodeSettingsFieldNames,
+		"NodeSettings": "disk_overallocation_percent memory_overallocation_percent reserved_shared_cores memory_reserve_mib backup_upload_limit_kib backup_download_limit_kib backup_local_max_bytes container_access sftp_read_only protected_tuples settings_revision macvlan pull_disabled" + spec0012D58SettingsFieldNames + task0508NodeSettingsFieldNames + task0509NodeSettingsFieldNames,
 		"CpuPlacement": "mode dedicated_cpus", "JvmSettings": "mode profile extra_flags java_major",
 		"UpdateResources":       "server_id base_generation new_generation limits cpu jvm node_settings",
 		"ResourceUpdateOutcome": "applied_live on_restart applied",

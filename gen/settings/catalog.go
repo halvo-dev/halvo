@@ -4,54 +4,64 @@ package settings
 type Key string
 
 const (
-	ActivityRetentionDays       Key = "activity.retention_days"
-	ActivityShowAdminOnServers  Key = "activity.show_admin_on_servers"
-	ApiRateLimitApplication     Key = "api.rate_limit.application"
-	ApiRateLimitClient          Key = "api.rate_limit.client"
-	ApiRateLimitSession         Key = "api.rate_limit.session"
-	AppDebug                    Key = "app.debug"
-	AppDefaultConsoleFont       Key = "app.default_console_font"
-	AppDefaultLocale            Key = "app.default_locale"
-	AppDefaultNavigation        Key = "app.default_navigation"
-	AppName                     Key = "app.name"
-	AppPublicUrl                Key = "app.public_url"
-	AppUnits                    Key = "app.units"
-	AuthCaptcha                 Key = "auth.captcha"
-	AuthCaptchaPowDifficulty    Key = "auth.captcha.pow_difficulty"
-	AuthMfaRequired             Key = "auth.mfa_required"
-	AuthPasswordLogin           Key = "auth.password_login"
-	AuthTurnstileSecretKey      Key = "auth.turnstile.secret_key"
-	AuthTurnstileSiteKey        Key = "auth.turnstile.site_key"
-	BackupsThrottleLimit        Key = "backups.throttle_limit"
-	BackupsThrottlePeriod       Key = "backups.throttle_period"
-	DaemonConnectTimeout        Key = "daemon.connect_timeout"
-	DaemonRequestTimeout        Key = "daemon.request_timeout"
-	FilesPullEnabled            Key = "files.pull_enabled"
-	LogsRetentionDays           Key = "logs.retention_days"
-	MailAllowPrivateNetwork     Key = "mail.allow_private_network"
-	MailEncryption              Key = "mail.encryption"
-	MailFromAddress             Key = "mail.from_address"
-	MailFromName                Key = "mail.from_name"
-	MailHost                    Key = "mail.host"
-	MailNotifyBackupFinished    Key = "mail.notify.backup_finished"
-	MailNotifyInstallFinished   Key = "mail.notify.install_finished"
-	MailNotifyPasswordChanged   Key = "mail.notify.password_changed"
-	MailNotifyReinstallFinished Key = "mail.notify.reinstall_finished"
-	MailNotifyRestoreFinished   Key = "mail.notify.restore_finished"
-	MailNotifySubuserAdded      Key = "mail.notify.subuser_added"
-	MailNotifySubuserRemoved    Key = "mail.notify.subuser_removed"
-	MailNotifyTransferFinished  Key = "mail.notify.transfer_finished"
-	MailPassword                Key = "mail.password"
-	MailPort                    Key = "mail.port"
-	MailUsername                Key = "mail.username"
-	SecurityEdge                Key = "security.edge"
-	SecurityTrustedProxies      Key = "security.trusted_proxies"
-	ServersDescriptionEditable  Key = "servers.description_editable"
-	TransfersConcurrency        Key = "transfers.concurrency"
-	UpdateBaseUrl               Key = "update.base_url"
-	UpdateChannel               Key = "update.channel"
-	WebhooksAllowPrivateNetwork Key = "webhooks.allow_private_network"
-	WebhooksRetentionDays       Key = "webhooks.retention_days"
+	ActivityRetentionDays          Key = "activity.retention_days"
+	ActivityShowAdminOnServers     Key = "activity.show_admin_on_servers"
+	ApiRateLimitApplication        Key = "api.rate_limit.application"
+	ApiRateLimitClient             Key = "api.rate_limit.client"
+	ApiRateLimitSession            Key = "api.rate_limit.session"
+	AppDebug                       Key = "app.debug"
+	AppDefaultConsoleFont          Key = "app.default_console_font"
+	AppDefaultLocale               Key = "app.default_locale"
+	AppDefaultNavigation           Key = "app.default_navigation"
+	AppName                        Key = "app.name"
+	AppPublicUrl                   Key = "app.public_url"
+	AppUnits                       Key = "app.units"
+	AuthCaptcha                    Key = "auth.captcha"
+	AuthCaptchaPowDifficulty       Key = "auth.captcha.pow_difficulty"
+	AuthMfaRequired                Key = "auth.mfa_required"
+	AuthPasswordLogin              Key = "auth.password_login"
+	AuthTurnstileSecretKey         Key = "auth.turnstile.secret_key"
+	AuthTurnstileSiteKey           Key = "auth.turnstile.site_key"
+	BackupsThrottleLimit           Key = "backups.throttle_limit"
+	BackupsThrottlePeriod          Key = "backups.throttle_period"
+	DaemonConnectTimeout           Key = "daemon.connect_timeout"
+	DaemonRequestTimeout           Key = "daemon.request_timeout"
+	DatabasesClientCreationEnabled Key = "databases.client_creation_enabled"
+	DatabasesPreferLocalHosts      Key = "databases.prefer_local_hosts"
+	FilesEditorMaxBytes            Key = "files.editor_max_bytes"
+	FilesPullEnabled               Key = "files.pull_enabled"
+	LogsRetentionDays              Key = "logs.retention_days"
+	MailAllowPrivateNetwork        Key = "mail.allow_private_network"
+	MailEncryption                 Key = "mail.encryption"
+	MailFromAddress                Key = "mail.from_address"
+	MailFromName                   Key = "mail.from_name"
+	MailHost                       Key = "mail.host"
+	MailMailgunApiKey              Key = "mail.mailgun_api_key"
+	MailMailgunDomain              Key = "mail.mailgun_domain"
+	MailMailgunRegion              Key = "mail.mailgun_region"
+	MailMandrillApiKey             Key = "mail.mandrill_api_key"
+	MailNotifyBackupFinished       Key = "mail.notify.backup_finished"
+	MailNotifyInstallFinished      Key = "mail.notify.install_finished"
+	MailNotifyPasswordChanged      Key = "mail.notify.password_changed"
+	MailNotifyReinstallFinished    Key = "mail.notify.reinstall_finished"
+	MailNotifyRestoreFinished      Key = "mail.notify.restore_finished"
+	MailNotifySubuserAdded         Key = "mail.notify.subuser_added"
+	MailNotifySubuserRemoved       Key = "mail.notify.subuser_removed"
+	MailNotifyTransferFinished     Key = "mail.notify.transfer_finished"
+	MailPassword                   Key = "mail.password"
+	MailPort                       Key = "mail.port"
+	MailPostmarkToken              Key = "mail.postmark_token"
+	MailTransport                  Key = "mail.transport"
+	MailUsername                   Key = "mail.username"
+	SchedulesTaskLimit             Key = "schedules.task_limit"
+	SecurityEdge                   Key = "security.edge"
+	SecurityTrustedProxies         Key = "security.trusted_proxies"
+	ServersDescriptionEditable     Key = "servers.description_editable"
+	TransfersConcurrency           Key = "transfers.concurrency"
+	UpdateBaseUrl                  Key = "update.base_url"
+	UpdateChannel                  Key = "update.channel"
+	WebhooksAllowPrivateNetwork    Key = "webhooks.allow_private_network"
+	WebhooksRetentionDays          Key = "webhooks.retention_days"
 )
 
 // RootOnly settings change only in a human root session in sudo mode (SPEC-0009 D49, D84).
@@ -95,6 +105,9 @@ func All() []Key {
 		BackupsThrottlePeriod,
 		DaemonConnectTimeout,
 		DaemonRequestTimeout,
+		DatabasesClientCreationEnabled,
+		DatabasesPreferLocalHosts,
+		FilesEditorMaxBytes,
 		FilesPullEnabled,
 		LogsRetentionDays,
 		MailAllowPrivateNetwork,
@@ -102,6 +115,10 @@ func All() []Key {
 		MailFromAddress,
 		MailFromName,
 		MailHost,
+		MailMailgunApiKey,
+		MailMailgunDomain,
+		MailMailgunRegion,
+		MailMandrillApiKey,
 		MailNotifyBackupFinished,
 		MailNotifyInstallFinished,
 		MailNotifyPasswordChanged,
@@ -112,7 +129,10 @@ func All() []Key {
 		MailNotifyTransferFinished,
 		MailPassword,
 		MailPort,
+		MailPostmarkToken,
+		MailTransport,
 		MailUsername,
+		SchedulesTaskLimit,
 		SecurityEdge,
 		SecurityTrustedProxies,
 		ServersDescriptionEditable,
@@ -169,6 +189,12 @@ func Describe(key Key) (Definition, bool) {
 		return Definition{Key: key, Type: "int", Default: 5, Min: 1, Max: 60, MaxLen: 0, Secret: false, Env: "HALVO_DAEMON_CONNECT_TIMEOUT", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case DaemonRequestTimeout:
 		return Definition{Key: key, Type: "int", Default: 30, Min: 1, Max: 600, MaxLen: 0, Secret: false, Env: "HALVO_DAEMON_REQUEST_TIMEOUT", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
+	case DatabasesClientCreationEnabled:
+		return Definition{Key: key, Type: "bool", Default: true, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_DATABASES_CLIENT_CREATION_ENABLED", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
+	case DatabasesPreferLocalHosts:
+		return Definition{Key: key, Type: "bool", Default: false, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_DATABASES_PREFER_LOCAL_HOSTS", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
+	case FilesEditorMaxBytes:
+		return Definition{Key: key, Type: "int", Default: 4194304, Min: 1, Max: 16777216, MaxLen: 0, Secret: false, Env: "HALVO_FILES_EDITOR_MAX_BYTES", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case FilesPullEnabled:
 		return Definition{Key: key, Type: "bool", Default: true, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_FILES_PULL_ENABLED", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case LogsRetentionDays:
@@ -183,6 +209,14 @@ func Describe(key Key) (Definition, bool) {
 		return Definition{Key: key, Type: "string", Default: "Halvo", Min: 0, Max: 0, MaxLen: 191, Secret: false, Env: "HALVO_MAIL_FROM_NAME", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case MailHost:
 		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 253, Secret: false, Env: "HALVO_MAIL_HOST", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case MailMailgunApiKey:
+		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 512, Secret: true, Env: "HALVO_MAIL_MAILGUN_API_KEY", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case MailMailgunDomain:
+		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 253, Secret: false, Env: "HALVO_MAIL_MAILGUN_DOMAIN", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case MailMailgunRegion:
+		return Definition{Key: key, Type: "enum", Default: "us", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_MAIL_MAILGUN_REGION", Values: []string{"us", "eu"}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case MailMandrillApiKey:
+		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 512, Secret: true, Env: "HALVO_MAIL_MANDRILL_API_KEY", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case MailNotifyBackupFinished:
 		return Definition{Key: key, Type: "bool", Default: true, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_MAIL_NOTIFY_BACKUP_FINISHED", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case MailNotifyInstallFinished:
@@ -203,8 +237,14 @@ func Describe(key Key) (Definition, bool) {
 		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 512, Secret: true, Env: "HALVO_MAIL_PASSWORD", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case MailPort:
 		return Definition{Key: key, Type: "int", Default: 587, Min: 1, Max: 65535, MaxLen: 0, Secret: false, Env: "HALVO_MAIL_PORT", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case MailPostmarkToken:
+		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 512, Secret: true, Env: "HALVO_MAIL_POSTMARK_TOKEN", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case MailTransport:
+		return Definition{Key: key, Type: "enum", Default: "smtp", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_MAIL_TRANSPORT", Values: []string{"smtp", "mailgun", "postmark", "mandrill", "sendmail", "log"}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case MailUsername:
 		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 254, Secret: false, Env: "HALVO_MAIL_USERNAME", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case SchedulesTaskLimit:
+		return Definition{Key: key, Type: "int", Default: 10, Min: 1, Max: 10, MaxLen: 0, Secret: false, Env: "HALVO_SCHEDULES_TASK_LIMIT", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case SecurityEdge:
 		return Definition{Key: key, Type: "enum", Default: "none", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_SECURITY_EDGE", Values: []string{"none", "cloudflare"}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case SecurityTrustedProxies:

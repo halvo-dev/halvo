@@ -75,7 +75,7 @@ func TestGeneratedPermissionsM1(t *testing.T) {
 		"server.power.stop":      {Key: "server.power.stop", Group: "power", Action: "stop", Scope: "server", DescriptionEN: "Stop the server.", DescriptionDE: "Server stoppen.", GrantableTo: []permissions.GrantTarget{"admin_role", "api_key", "subuser"}},
 		"admin.nodes.manage":     {Key: "admin.nodes.manage", Group: "nodes", Action: "manage", Scope: "admin", DescriptionEN: "Manage daemon nodes.", DescriptionDE: "Daemon-Knoten verwalten.", GrantableTo: []permissions.GrantTarget{"admin_role", "api_key"}},
 	}
-	if len(permissions.All()) != len(want)+len(spec0002Permissions)+len(spec0003Permissions)+2+len(spec0005Permissions)+len(spec0006PermissionKeys)+len(spec0007PermissionKeys)+len(spec0008PermissionKeys)+len(spec0009PermissionKeys)+len(spec0010PermissionKeys)+len(spec0011PermissionKeys)+len(spec0012PermissionKeys)+len(spec0014PermissionKeys)+len(task0491PermissionKeys)+len(task0508PermissionKeys) {
+	if len(permissions.All()) != len(want)+len(spec0002Permissions)+len(spec0003Permissions)+2+len(spec0005Permissions)+len(spec0006PermissionKeys)+len(spec0007PermissionKeys)+len(spec0008PermissionKeys)+len(spec0009PermissionKeys)+len(spec0010PermissionKeys)+len(spec0011PermissionKeys)+len(spec0012PermissionKeys)+len(spec0014PermissionKeys)+len(task0491PermissionKeys)+len(task0508PermissionKeys)+len(task0509PermissionKeys) {
 		t.Fatalf("permissions = %v", permissions.All())
 	}
 	for key, description := range want {
@@ -183,7 +183,7 @@ func TestGeneratedOperationTable(t *testing.T) {
 	}
 	op := task0491Operation
 	want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, false})
-	for _, op := range task0508Operations {
+	for _, op := range append(slices.Clone(task0508Operations), task0509Operations...) {
 		want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, op.Permission == ""})
 	}
 	// SPEC-0010 D2, D3: the sanctioned manage → read re-annotations.
@@ -493,6 +493,7 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 		// firewall check, shown to the admin; the panel never sends it.
 		"NodeCheck.firewall_blocked_ports":            "a report of halvod's own inbound ports an active ufw or firewalld does not allow (TASK-0240), read only, never an instruction",
 		"NodeRuntimeReport.unsupported_node_settings": "read-only daemon report of up to eight allowlisted field names (TASK-0508)",
+		"NodeSettings.sftp_max_connections_per_user":  "numeric SFTP connection cap per panel user, not an OS user selector (TASK-0509)",
 		"NodeSettings.dns_servers":                    "up to three literal container resolvers, no loopback or link-local targets and no firewall changes (TASK-0508 F2-ER-10)",
 	}
 	forbidden := []string{"mount", "volume", "bind", "network", "port", "privileged", "capabilit", "cap_add", "device", "host", "path", "security_opt", "seccomp", "apparmor", "user", "sysctl", "ulimit", "dns"}

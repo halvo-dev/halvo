@@ -40,6 +40,7 @@ const (
 	AccountUsernameChange             Name = "account:username.change"
 	AdminAllocationCreate             Name = "admin:allocation.create"
 	AdminAllocationDelete             Name = "admin:allocation.delete"
+	AdminAllocationIpChange           Name = "admin:allocation.ip-change"
 	AdminAllocationUpdate             Name = "admin:allocation.update"
 	AdminApiKeyCreate                 Name = "admin:api-key.create"
 	AdminApiKeyDelete                 Name = "admin:api-key.delete"
@@ -80,6 +81,7 @@ const (
 	AdminNodeDecommission             Name = "admin:node.decommission"
 	AdminNodeDelete                   Name = "admin:node.delete"
 	AdminNodeEnroll                   Name = "admin:node.enroll"
+	AdminNodePower                    Name = "admin:node.power"
 	AdminNodeUpdate                   Name = "admin:node.update"
 	AdminPublicUrlChange              Name = "admin:public-url.change"
 	AdminRecoveryInit                 Name = "admin:recovery.init"
@@ -107,17 +109,25 @@ const (
 	AdminSetupComplete                Name = "admin:setup.complete"
 	AdminUpdateNodeStart              Name = "admin:update.node-start"
 	AdminUpdateStart                  Name = "admin:update.start"
+	AdminUserApiKeyDelete             Name = "admin:user.api-key-delete"
+	AdminUserApiKeysRead              Name = "admin:user.api-keys-read"
 	AdminUserCreate                   Name = "admin:user.create"
 	AdminUserDataExport               Name = "admin:user.data-export"
 	AdminUserDelete                   Name = "admin:user.delete"
+	AdminUserIdentityUnlink           Name = "admin:user.identity-unlink"
 	AdminUserMfaDisabled              Name = "admin:user.mfa-disabled"
 	AdminUserMfaReset                 Name = "admin:user.mfa-reset"
+	AdminUserPasswordResetSend        Name = "admin:user.password-reset-send"
+	AdminUserPreferencesUpdate        Name = "admin:user.preferences-update"
 	AdminUserRecovered                Name = "admin:user.recovered"
 	AdminUserRoleAssign               Name = "admin:user.role-assign"
 	AdminUserRoleRemove               Name = "admin:user.role-remove"
 	AdminUserRootGrant                Name = "admin:user.root-grant"
 	AdminUserRootRevoke               Name = "admin:user.root-revoke"
+	AdminUserServersSuspension        Name = "admin:user.servers-suspension"
 	AdminUserSetupResend              Name = "admin:user.setup-resend"
+	AdminUserSshKeyDelete             Name = "admin:user.ssh-key-delete"
+	AdminUserSshKeysRead              Name = "admin:user.ssh-keys-read"
 	AdminUserSuspend                  Name = "admin:user.suspend"
 	AdminUserUnsuspend                Name = "admin:user.unsuspend"
 	AdminUserUpdate                   Name = "admin:user.update"
@@ -263,6 +273,7 @@ func All() []Name {
 		AccountUsernameChange,
 		AdminAllocationCreate,
 		AdminAllocationDelete,
+		AdminAllocationIpChange,
 		AdminAllocationUpdate,
 		AdminApiKeyCreate,
 		AdminApiKeyDelete,
@@ -303,6 +314,7 @@ func All() []Name {
 		AdminNodeDecommission,
 		AdminNodeDelete,
 		AdminNodeEnroll,
+		AdminNodePower,
 		AdminNodeUpdate,
 		AdminPublicUrlChange,
 		AdminRecoveryInit,
@@ -330,17 +342,25 @@ func All() []Name {
 		AdminSetupComplete,
 		AdminUpdateNodeStart,
 		AdminUpdateStart,
+		AdminUserApiKeyDelete,
+		AdminUserApiKeysRead,
 		AdminUserCreate,
 		AdminUserDataExport,
 		AdminUserDelete,
+		AdminUserIdentityUnlink,
 		AdminUserMfaDisabled,
 		AdminUserMfaReset,
+		AdminUserPasswordResetSend,
+		AdminUserPreferencesUpdate,
 		AdminUserRecovered,
 		AdminUserRoleAssign,
 		AdminUserRoleRemove,
 		AdminUserRootGrant,
 		AdminUserRootRevoke,
+		AdminUserServersSuspension,
 		AdminUserSetupResend,
+		AdminUserSshKeyDelete,
+		AdminUserSshKeysRead,
 		AdminUserSuspend,
 		AdminUserUnsuspend,
 		AdminUserUpdate,
@@ -520,6 +540,10 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"count": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation delete.", DescriptionDE: "Zuweisung: Löschen."}, true
+	case AdminAllocationIpChange:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
+			"count": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Allocation IP changed in bulk.", DescriptionDE: "IP-Adresse mehrerer Zuweisungen geändert."}, true
 	case AdminAllocationUpdate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node", "allocation"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
@@ -665,6 +689,11 @@ func Describe(name Name) (Definition, bool) {
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Node delete.", DescriptionDE: "Knoten: Löschen."}, true
 	case AdminNodeEnroll:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Node enroll.", DescriptionDE: "Knoten: Registrieren."}, true
+	case AdminNodePower:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
+			"action": {Type: "string", MaxLen: 7, MaxItems: 0, Prefix: "", Values: []string{"start", "stop", "restart", "kill"}, Optional: false},
+			"count":  {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Power action queued for a node.", DescriptionDE: "Energieaktion für einen Node eingereiht."}, true
 	case AdminNodeUpdate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
@@ -785,6 +814,10 @@ func Describe(name Name) (Definition, bool) {
 			"from_version": {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"to_version":   {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/platform", DescriptionEN: "Panel update start.", DescriptionDE: "Panel-Update: Starten."}, true
+	case AdminUserApiKeyDelete:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user", "api_key"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User API key revoked.", DescriptionDE: "API-Schlüssel eines Benutzers widerrufen."}, true
+	case AdminUserApiKeysRead:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User API key metadata listed.", DescriptionDE: "Metadaten der API-Schlüssel eines Benutzers angezeigt."}, true
 	case AdminUserCreate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{
 			"setup_pending": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -796,10 +829,18 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{
 			"username": {Type: "string", MaxLen: 32, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User delete.", DescriptionDE: "Benutzer: Löschen."}, true
+	case AdminUserIdentityUnlink:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user", "identity_provider"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User identity unlinked.", DescriptionDE: "Externe Identität eines Benutzers getrennt."}, true
 	case AdminUserMfaDisabled:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Second factors removed by the CLI.", DescriptionDE: "Zweite Faktoren: Über die Kommandozeile entfernt."}, true
 	case AdminUserMfaReset:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Second factors of a user reset.", DescriptionDE: "Benutzer: Zweite Faktoren zurückgesetzt."}, true
+	case AdminUserPasswordResetSend:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User password reset email queued.", DescriptionDE: "E-Mail zum Zurücksetzen des Benutzerpassworts eingereiht."}, true
+	case AdminUserPreferencesUpdate:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{
+			"changed": {Type: "string_list", MaxLen: 8, MaxItems: 2, Prefix: "", Values: []string{}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User preferences updated.", DescriptionDE: "Benutzereinstellungen geändert."}, true
 	case AdminUserRecovered:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{
 			"os_user": {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -812,8 +853,17 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Root admin granted.", DescriptionDE: "Benutzer: Root-Admin erteilt."}, true
 	case AdminUserRootRevoke:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Root admin revoked.", DescriptionDE: "Benutzer: Root-Admin entzogen."}, true
+	case AdminUserServersSuspension:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{
+			"count":     {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+			"suspended": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Suspension updated for servers owned by a user.", DescriptionDE: "Sperrstatus der Server eines Benutzers geändert."}, true
 	case AdminUserSetupResend:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Resend account setup mail.", DescriptionDE: "Mail zur Kontoeinrichtung erneut senden."}, true
+	case AdminUserSshKeyDelete:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user", "ssh_key"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User SSH key deleted.", DescriptionDE: "SSH-Schlüssel eines Benutzers gelöscht."}, true
+	case AdminUserSshKeysRead:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User SSH keys listed.", DescriptionDE: "SSH-Schlüssel eines Benutzers angezeigt."}, true
 	case AdminUserSuspend:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User suspend.", DescriptionDE: "Benutzer: Sperren."}, true
 	case AdminUserUnsuspend:
@@ -1312,6 +1362,8 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.ip", "properties.port_count"}, true
 	case AdminAllocationDelete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.count"}, true
+	case AdminAllocationIpChange:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.count"}, true
 	case AdminAllocationUpdate:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.changed"}, true
 	case AdminApiKeyCreate:
@@ -1392,6 +1444,8 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.name"}, true
 	case AdminNodeEnroll:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AdminNodePower:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.action", "properties.count"}, true
 	case AdminNodeUpdate:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.changed"}, true
 	case AdminPublicUrlChange:
@@ -1446,16 +1500,26 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.to_version"}, true
 	case AdminUpdateStart:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.from_version", "properties.to_version"}, true
+	case AdminUserApiKeyDelete:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AdminUserApiKeysRead:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserCreate:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.setup_pending", "properties.source"}, true
 	case AdminUserDataExport:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserDelete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.username"}, true
+	case AdminUserIdentityUnlink:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserMfaDisabled:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserMfaReset:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AdminUserPasswordResetSend:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AdminUserPreferencesUpdate:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.changed"}, true
 	case AdminUserRecovered:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.os_user"}, true
 	case AdminUserRoleAssign:
@@ -1466,7 +1530,13 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserRootRevoke:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AdminUserServersSuspension:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.count", "properties.suspended"}, true
 	case AdminUserSetupResend:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AdminUserSshKeyDelete:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AdminUserSshKeysRead:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserSuspend:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
@@ -2237,6 +2307,24 @@ func (p AdminAllocationDeleteProperties) Build() (map[string]any, error) {
 	return values, ValidateProperties(AdminAllocationDelete, values)
 }
 
+type AdminAllocationIpChangeProperties struct {
+	Count int64 `json:"count"`
+}
+
+func (p AdminAllocationIpChangeProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminAllocationIpChange, values)
+}
+
 type AdminAllocationUpdateProperties struct {
 	Changed []string `json:"changed"`
 }
@@ -2954,6 +3042,25 @@ func (p AdminNodeEnrollProperties) Build() (map[string]any, error) {
 	return values, ValidateProperties(AdminNodeEnroll, values)
 }
 
+type AdminNodePowerProperties struct {
+	Action string `json:"action"`
+	Count  int64  `json:"count"`
+}
+
+func (p AdminNodePowerProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminNodePower, values)
+}
+
 type AdminNodeUpdateProperties struct {
 	Changed []string `json:"changed"`
 }
@@ -3456,6 +3563,40 @@ func (p AdminUpdateStartProperties) Build() (map[string]any, error) {
 	return values, ValidateProperties(AdminUpdateStart, values)
 }
 
+type AdminUserApiKeyDeleteProperties struct {
+}
+
+func (p AdminUserApiKeyDeleteProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminUserApiKeyDelete, values)
+}
+
+type AdminUserApiKeysReadProperties struct {
+}
+
+func (p AdminUserApiKeysReadProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminUserApiKeysRead, values)
+}
+
 type AdminUserCreateProperties struct {
 	SetupPending bool   `json:"setup_pending"`
 	Source       string `json:"source"`
@@ -3510,6 +3651,23 @@ func (p AdminUserDeleteProperties) Build() (map[string]any, error) {
 	return values, ValidateProperties(AdminUserDelete, values)
 }
 
+type AdminUserIdentityUnlinkProperties struct {
+}
+
+func (p AdminUserIdentityUnlinkProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminUserIdentityUnlink, values)
+}
+
 type AdminUserMfaDisabledProperties struct {
 }
 
@@ -3542,6 +3700,41 @@ func (p AdminUserMfaResetProperties) Build() (map[string]any, error) {
 		return nil, err
 	}
 	return values, ValidateProperties(AdminUserMfaReset, values)
+}
+
+type AdminUserPasswordResetSendProperties struct {
+}
+
+func (p AdminUserPasswordResetSendProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminUserPasswordResetSend, values)
+}
+
+type AdminUserPreferencesUpdateProperties struct {
+	Changed []string `json:"changed"`
+}
+
+func (p AdminUserPreferencesUpdateProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminUserPreferencesUpdate, values)
 }
 
 type AdminUserRecoveredProperties struct {
@@ -3630,6 +3823,25 @@ func (p AdminUserRootRevokeProperties) Build() (map[string]any, error) {
 	return values, ValidateProperties(AdminUserRootRevoke, values)
 }
 
+type AdminUserServersSuspensionProperties struct {
+	Count     int64 `json:"count"`
+	Suspended bool  `json:"suspended"`
+}
+
+func (p AdminUserServersSuspensionProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminUserServersSuspension, values)
+}
+
 type AdminUserSetupResendProperties struct {
 }
 
@@ -3645,6 +3857,40 @@ func (p AdminUserSetupResendProperties) Build() (map[string]any, error) {
 		return nil, err
 	}
 	return values, ValidateProperties(AdminUserSetupResend, values)
+}
+
+type AdminUserSshKeyDeleteProperties struct {
+}
+
+func (p AdminUserSshKeyDeleteProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminUserSshKeyDelete, values)
+}
+
+type AdminUserSshKeysReadProperties struct {
+}
+
+func (p AdminUserSshKeysReadProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminUserSshKeysRead, values)
 }
 
 type AdminUserSuspendProperties struct {

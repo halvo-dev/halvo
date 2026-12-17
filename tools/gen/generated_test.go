@@ -85,6 +85,7 @@ func TestGeneratedPermissions(t *testing.T) {
 	what = append(what, spec0014PermissionKeys...)
 	what = append(what, task0491PermissionKeys...)
 	what = append(what, task0508PermissionKeys...)
+	what = append(what, task0509PermissionKeys...)
 	slices.Sort(what)
 	want = what
 	if !slices.Equal(permissions.All(), want) {

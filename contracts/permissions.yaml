@@ -714,3 +714,77 @@ permissions:
     grantable_to: [admin_role, api_key]
     implies: [admin.servers.read]
     node_scoped: true
+  # TASK-0509 wave 2 administration grants.
+  - key: admin.nodes.power
+    group: nodes
+    action: power
+    scope: admin
+    description_en: Queue a power action for the servers on a node.
+    description_de: Lösen Sie eine Energieaktion für die Server eines Nodes aus.
+    grantable_to: [admin_role, api_key]
+    node_scoped: true
+    implies: [admin.nodes.read]
+  - key: admin.users.preferences
+    group: users
+    action: preferences
+    scope: admin
+    description_en: Edit the timezone and language of a user.
+    description_de: Bearbeiten Sie Zeitzone und Sprache eines Benutzers.
+    grantable_to: [admin_role, api_key]
+    implies: [admin.users.read]
+  - key: admin.users.api_keys_read
+    group: users
+    action: api_keys_read
+    scope: admin
+    description_en: List the API keys of a user.
+    description_de: Zeigen Sie die API-Schlüssel eines Benutzers an.
+    grantable_to: [admin_role]
+    implies: [admin.users.read]
+  - key: admin.users.api_keys_delete
+    group: users
+    action: api_keys_delete
+    scope: admin
+    description_en: Revoke the API keys of a user.
+    description_de: Widerrufen Sie API-Schlüssel eines Benutzers.
+    grantable_to: [admin_role]
+    implies: [admin.users.read]
+  - key: admin.users.ssh_keys_read
+    group: users
+    action: ssh_keys_read
+    scope: admin
+    description_en: List the SSH keys of a user.
+    description_de: Zeigen Sie die SSH-Schlüssel eines Benutzers an.
+    grantable_to: [admin_role]
+    implies: [admin.users.read]
+  - key: admin.users.ssh_keys_delete
+    group: users
+    action: ssh_keys_delete
+    scope: admin
+    description_en: Delete the SSH keys of a user.
+    description_de: Löschen Sie SSH-Schlüssel eines Benutzers.
+    grantable_to: [admin_role]
+    implies: [admin.users.read]
+  - key: admin.users.identity_unlink
+    group: users
+    action: identity_unlink
+    scope: admin
+    description_en: Unlink the external identity of a user.
+    description_de: Trennen Sie die externe Identität eines Benutzers.
+    grantable_to: [admin_role]
+    implies: [admin.users.read]
+  - key: admin.users.password_reset
+    group: users
+    action: password_reset
+    scope: admin
+    description_en: Send a password reset email to a user.
+    description_de: Senden Sie einem Benutzer eine E-Mail zum Zurücksetzen des Passworts.
+    grantable_to: [admin_role]
+    implies: [admin.users.read]
+  - key: admin.users.servers_suspension
+    group: users
+    action: servers_suspension
+    scope: admin
+    description_en: Suspend or unsuspend all servers owned by a user.
+    description_de: Sperren oder entsperren Sie alle Server eines Benutzers.
+    grantable_to: [admin_role]
+    implies: [admin.users.read]

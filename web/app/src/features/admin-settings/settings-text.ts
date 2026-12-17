@@ -17,6 +17,7 @@ export function useSettingText() {
   const { t, i18n } = useLingui();
   const n = (value: number | undefined) =>
     value === undefined ? "" : new Intl.NumberFormat(i18n.locale).format(value);
+  const localized = (en: string, de: string) => (i18n.locale === "de" ? de : en);
   const texts: Record<SettingKey, SettingText> = {
     "activity.retention_days": {
       label: t`Keep activity for (days)`,
@@ -106,6 +107,9 @@ export function useSettingText() {
       label: t`Daemon request timeout (seconds)`,
       hint: t`How long the panel waits for a node to answer a request.`,
     },
+    "files.editor_max_bytes": {
+      label: localized("Maximum file editor size (bytes)", "Maximale Dateigröße im Editor (Byte)"),
+    },
     "files.pull_enabled": {
       label: t`Allow pulling files from a URL`,
       hint: t`When off, nobody can download a file from a URL into a server; nodes can also turn it off for themselves.`,
@@ -114,6 +118,12 @@ export function useSettingText() {
       label: t`Keep panel logs for (days)`,
       hint: t`Older daily log files are deleted.`,
     },
+    "mail.mandrill_api_key": { label: localized("Mandrill API key", "Mandrill-API-Schlüssel") },
+    "mail.postmark_token": { label: localized("Postmark server token", "Postmark-Server-Token") },
+    "mail.mailgun_api_key": { label: localized("Mailgun API key", "Mailgun-API-Schlüssel") },
+    "mail.mailgun_region": { label: localized("Mailgun region", "Mailgun-Region") },
+    "mail.mailgun_domain": { label: localized("Mailgun sending domain", "Mailgun-Versanddomain") },
+    "mail.transport": { label: localized("Mail transport", "E-Mail-Transport") },
     "mail.allow_private_network": {
       label: t`Allow a mail server on a private network`,
       hint: t`Needed for a relay on this machine or in the local network. Leave it off for a public mail provider.`,
@@ -150,6 +160,21 @@ export function useSettingText() {
     "mail.username": {
       label: t`SMTP user name`,
       hint: t`Leave it empty if the mail server needs no login.`,
+    },
+    "databases.prefer_local_hosts": {
+      label: localized(
+        "Prefer database hosts assigned to the node",
+        "Datenbankhosts des Nodes bevorzugen",
+      ),
+    },
+    "databases.client_creation_enabled": {
+      label: localized(
+        "Allow users to create databases",
+        "Datenbankerstellung durch Benutzer zulassen",
+      ),
+    },
+    "schedules.task_limit": {
+      label: localized("Maximum tasks per schedule", "Maximale Aufgaben pro Zeitplan"),
     },
     "security.edge": {
       label: t`Edge proxy`,

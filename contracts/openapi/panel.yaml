@@ -233,6 +233,7 @@ paths:
           $ref: '#/components/responses/Problem'
     patch:
       operationId: updateNodeSettings
+      # TASK-0509: admin.nodes.manage guards each new field. Push the upload and SFTP controls only to capable nodes.
       tags: [application]
       security:
         - session: []
@@ -1284,11 +1285,12 @@ paths:
   /api/application/nodes/{node_id}/allocations/{allocation_id}:
     patch:
       operationId: updateNodeAllocation
+      # TASK-0509: admin.nodes.manage guards alias, show_port and is_locked.
       tags: [application]
       security:
         - session: []
         - apiKeyBearer: []
-      summary: Change an allocation's alias
+      summary: Update an allocation
       description: >-
         Body limit 64 KiB.
         SPEC-0013 D31(1) (TASK-0123): a macvlan allocation (kind macvlan) is
@@ -1603,6 +1605,7 @@ paths:
         - apiKeyBearer: []
       summary: Create a user
       description: "TASK-0092 implements this SPEC-0010 operation through the auth.Admin services (D8, D33). With password the account is ready; without it the user gets the SPEC-0008 account-setup mail and is setup_pending (409 mail_not_configured without SMTP). Usernames and emails are unique (409 conflict). role_ids (at most 20, 409 role_limit_reached) need every permission of each role (403 role_permission_not_held, D5, D25). The new user is never a root admin: the root flag changes only through setAdminUserRoot (D25). Records admin:user.create with source api and admin:user.role-assign per role."
+      # TASK-0509: Check admin.users.manage for each new identity field. Duplicate external IDs return 409 conflict at /external_id.
       x-halvo-permission: admin.users.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
@@ -1719,8 +1722,9 @@ paths:
         - apiKeyBearer: []
       summary: Remove a non-primary allocation from the server
       description: >-
-        The primary answers 409 conflict (set another primary first); the notes
-        are cleared.
+        The primary answers 409 conflict (set another primary first). A locked
+        allocation also answers 409 conflict and requires an administrator.
+        Unassignment clears the notes and restores the default display and lock flags.
       x-halvo-permission: server.allocations.delete
       x-halvo-access: client
       x-halvo-transfer: conflict
@@ -2120,6 +2124,26 @@ paths:
                 $ref: "#/components/schemas/Backup"
         default:
           $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteAllServerBackups
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: "Delete all backups of a live server"
+      description: "Uses single-backup deletion checks on the live server and every backup. If any backup is locked, busy or blocked by a repository lease, refuse the batch before queuing any deletion. Records server:backup.delete for each accepted backup."
+      x-halvo-permission: server.backups.delete
+      x-halvo-access: client
+      x-halvo-transfer: conflict
+      x-halvo-node-maintenance: refused
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, backup_busy, backup_locked, backup_repository_busy, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, node_maintenance, not_found, not_implemented, rate_limited, server_restoring, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '202':
+          description: Accepted.
+        default:
+          $ref: '#/components/responses/Problem'
   /api/client/servers/{server_id}/backups/{backup_id}:
     get:
       operationId: getBackup
@@ -2956,6 +2980,7 @@ paths:
         -
           apiKeyBearer: []
       summary: "Create schedule"
+      # TASK-0509: Enforce schedules.task_limit in the transaction before creating any tasks.
       x-halvo-permission: "server.schedules.create"
       x-halvo-access: "client"
       x-halvo-transfer: "allowed"
@@ -3030,6 +3055,7 @@ paths:
         -
           apiKeyBearer: []
       summary: "Update schedule"
+      # TASK-0509: Enforce schedules.task_limit in the transaction before replacing tasks.
       x-halvo-permission: "server.schedules.update"
       x-halvo-access: "client"
       x-halvo-transfer: "allowed"
@@ -3107,6 +3133,7 @@ paths:
         -
           apiKeyBearer: []
       summary: "Create schedule task"
+      # TASK-0509: Enforce schedules.task_limit under the same lock as insertion.
       x-halvo-permission: "server.schedules.update"
       x-halvo-access: "client"
       x-halvo-transfer: "allowed"
@@ -3345,6 +3372,7 @@ paths:
         -
           apiKeyBearer: []
       summary: "Create database"
+      # TASK-0509: When databases.client_creation_enabled is false, refuse with 403 forbidden. When databases.prefer_local_hosts is true, choose eligible node-bound hosts before global candidates. Preserve all transactional quota checks.
       x-halvo-permission: "server.databases.create"
       x-halvo-access: "client"
       x-halvo-transfer: "conflict"
@@ -7031,6 +7059,7 @@ paths:
         - apiKeyBearer: []
       summary: Update a user
       description: "TASK-0092 implements this SPEC-0010 operation through the auth.Admin services (D33; no direct auth.* writes) and authz for role_ids. Absent fields stay unchanged. Dominance (D25, D52, x-halvo-dominance): every change compares the target's full effective grants with the actor's (for an application key: its scopes ∩ the creator's current grants, never the creator's root flag). The target's grants are its admin grants per permission and node scope (implications and root included) plus its server-scope access: owning a server or holding subuser grants on it counts as requiring admin.servers.read and the admin server key of the mutated class on that server's node (D52). A target holding any (permission, node) the actor lacks, or a root target without a human root actor, is 403 target_not_dominated. Role assignment (role_ids replaces the set, at most 20, 409 role_limit_reached) also needs every permission of each added or removed role (403 role_permission_not_held, D5); nobody assigns roles to themselves (for an application key, self is its creator). email_verified true needs a human root session in sudo mode (403 root_session_required or sudo_required). suspended true is refused for the last active root admin (409 last_root_admin, auth.RootGuard, D26) and deletes the user's sessions; every change of email, password, suspension or roles bumps auth_version (D6, D9, S-03). Self-edit (for an application key: an edit of its creator) through this route follows the personal rules of SPEC-0009: own email only through the email-change confirmation, own password and factors only through the account routes, own roles and suspension never (403 forbidden). The root flag changes only through setAdminUserRoot. Records admin:user.update (changed field names, never values), admin:user.suspend, admin:user.unsuspend, admin:user.role-assign and admin:user.role-remove."
+      # TASK-0509: Check admin.users.manage for each new identity field. Duplicate external IDs return 409 conflict at /external_id.
       x-halvo-permission: admin.users.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
@@ -8507,6 +8536,429 @@ paths:
                 $ref: '#/components/schemas/AdminBannerList'
         default:
           $ref: '#/components/responses/Problem'
+  /api/application/users/by-external-id/{external_id}/lookup:
+    get:
+      operationId: getAdminUserByExternalID
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: "Find a user by external ID"
+      description: "Matches the exact external ID; unknown or inaccessible IDs return the same not_found response. Uses the same projection and scope checks as the ID lookup."
+      x-halvo-permission: admin.users.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - name: external_id
+          in: path
+          required: true
+          schema: {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._:-]{1,64}$"}
+      responses:
+        '200':
+          description: The requested result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUser'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/servers/by-external-id/{external_id}/lookup:
+    get:
+      operationId: getAdminServerByExternalID
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: "Find a server by external ID"
+      description: "Matches the exact external ID; unknown or inaccessible IDs return the same not_found response. Uses the same projection and scope checks as the ID lookup."
+      x-halvo-permission: admin.servers.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - name: external_id
+          in: path
+          required: true
+          schema: {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._:-]{1,64}$"}
+      responses:
+        '200':
+          description: The requested result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminServer'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/deployable:
+    get:
+      operationId: listDeployableNodes
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: "List deployable nodes"
+      description: "Filters to visible, public, online nodes outside maintenance with capacity for the requested memory, disk and CPU. Results are advisory. Placement rechecks capacity under lock before admitting the server."
+      x-halvo-permission: admin.nodes.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/NodeTagFilter'
+        - name: memory_mib
+          in: query
+          required: false
+          schema: {"type": "integer", "minimum": 1, "maximum": 1048576}
+        - name: disk_mib
+          in: query
+          required: false
+          schema: {"type": "integer", "minimum": 1, "maximum": 104857600}
+        - name: cpu_percent
+          in: query
+          required: false
+          schema: {"type": "integer", "minimum": 0, "maximum": 25600}
+      responses:
+        '200':
+          description: The requested result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/allocations/ip:
+    patch:
+      operationId: bulkUpdateNodeAllocationIP
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: "Replace an allocation IP on a node"
+      description: "Replaces old_ip with new_ip for free port allocations with the exact source address. At most 10000 rows. If any matching allocation is assigned or held, or any target conflicts with another allocation, wildcard binding or macvlan range, the entire operation fails. Run the checks and write in the same transaction. Records admin:allocation.ip-change."
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, allocation_conflict, allocation_in_use, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AllocationBulkIPUpdate'
+      responses:
+        '200':
+          description: The requested result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationBulkIPUpdateResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/power:
+    post:
+      operationId: sendNodePowerAction
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: "Queue a power action for servers on a node"
+      description: "Uses the native server power actions. Requires the matching server power grant for every eligible target in addition to admin.nodes.power. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power."
+      x-halvo-permission: admin.nodes.power
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, conflict, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, server_restoring, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PowerRequest'
+      responses:
+        '202':
+          description: Accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodePowerAccepted'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/database-hosts/{host_id}/databases:
+    get:
+      operationId: listDatabaseHostDatabases
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: "List databases on a database host"
+      description: "Lists panel-managed databases, including orphaned databases, on a host visible to the caller. Applies node scope to each server-linked row. Credentials are excluded."
+      x-halvo-permission: admin.database_hosts.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/DatabaseHostID'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The requested result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HostedDatabaseList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/users/{user_id}/preferences:
+    patch:
+      operationId: updateAdminUserPreferences
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: "Update a user\u2019s timezone and language"
+      description: "Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Check permission for every changed field. Audit the changed field names only. Records admin:user.preferences-update."
+      x-halvo-permission: admin.users.preferences
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-dominance: true
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, target_not_dominated, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminUserID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUserPreferencesUpdate'
+      responses:
+        '200':
+          description: The requested result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUser'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/users/{user_id}/api-keys:
+    get:
+      operationId: listAdminUserApiKeys
+      tags: [application]
+      security:
+        - session: []
+      summary: "List a user\u2019s API keys"
+      description: "Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Returns account keys owned by the user and application keys created by the user. Excludes values, hashes and IP details. Records admin:user.api-keys-read."
+      x-halvo-permission: admin.users.api_keys_read
+      x-halvo-access: account_read
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, target_not_dominated, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminUserID'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The requested result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserApiKeyList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/users/{user_id}/api-keys/{key_id}:
+    delete:
+      operationId: deleteAdminUserApiKey
+      tags: [application]
+      security:
+        - session: []
+      summary: "Revoke a user\u2019s API key"
+      description: "Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Only a key owned or created by the target user may be revoked. Revocation invalidates it immediately. Self-service revocation uses the account routes. Records admin:user.api-key-delete."
+      x-halvo-permission: admin.users.api_keys_delete
+      x-halvo-access: account_mutation
+      x-halvo-transfer: allowed
+      x-halvo-dominance: true
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, sudo_required, target_not_dominated, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminUserID'
+        - $ref: '#/components/parameters/ApiKeyID'
+      responses:
+        '204':
+          description: Completed.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/users/{user_id}/ssh-keys:
+    get:
+      operationId: listAdminUserSshKeys
+      tags: [application]
+      security:
+        - session: []
+      summary: "List a user\u2019s SSH keys"
+      description: "Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Returns public keys only. Records admin:user.ssh-keys-read."
+      x-halvo-permission: admin.users.ssh_keys_read
+      x-halvo-access: account_read
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, target_not_dominated, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminUserID'
+      responses:
+        '200':
+          description: The requested result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SshKeyList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/users/{user_id}/ssh-keys/{ssh_key_id}:
+    delete:
+      operationId: deleteAdminUserSshKey
+      tags: [application]
+      security:
+        - session: []
+      summary: "Delete a user\u2019s SSH key"
+      description: "Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Only a key owned by the target user may be removed. Revokes active SFTP sessions authenticated with that key. Records admin:user.ssh-key-delete."
+      x-halvo-permission: admin.users.ssh_keys_delete
+      x-halvo-access: account_mutation
+      x-halvo-transfer: allowed
+      x-halvo-dominance: true
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, sudo_required, target_not_dominated, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminUserID'
+        - $ref: '#/components/parameters/SshKeyID'
+      responses:
+        '204':
+          description: Completed.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/users/{user_id}/identities/{idp_id}:
+    delete:
+      operationId: unlinkAdminUserIdentity
+      tags: [application]
+      security:
+        - session: []
+      summary: "Unlink a user\u2019s external identity"
+      description: "Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Only the target user’s link to that provider may be removed. Refuse removing the last usable sign-in method. Revokes the user’s sessions. Records admin:user.identity-unlink."
+      x-halvo-permission: admin.users.identity_unlink
+      x-halvo-access: account_mutation
+      x-halvo-transfer: allowed
+      x-halvo-dominance: true
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, identity_last_login_method, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, sudo_required, target_not_dominated, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminUserID'
+        - $ref: '#/components/parameters/IdentityProviderID'
+      responses:
+        '204':
+          description: Completed.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/users/{user_id}/password-reset:
+    post:
+      operationId: sendAdminUserPasswordReset
+      tags: [application]
+      security:
+        - session: []
+      summary: "Send a user a password reset email"
+      description: "Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Queues the regular single-use password reset mail under the same per-user limits. The reset token is never returned or recorded in activity. Records admin:user.password-reset-send."
+      x-halvo-permission: admin.users.password_reset
+      x-halvo-access: account_mutation
+      x-halvo-transfer: allowed
+      x-halvo-dominance: true
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mail_not_configured, mfa_required, not_found, not_implemented, rate_limited, sudo_required, target_not_dominated, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminUserID'
+      responses:
+        '202':
+          description: Accepted.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/users/{user_id}/servers/suspension:
+    put:
+      operationId: setAdminUserServersSuspension
+      tags: [application]
+      security:
+        - session: []
+      summary: "Suspend or unsuspend all servers owned by a user"
+      description: "Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Requires admin.servers.suspend on every affected node. All checks precede any write. Suspension revokes live data-path sessions and uses the existing per-server suspension rules. Records admin:user.servers-suspension."
+      x-halvo-permission: admin.users.servers_suspension
+      x-halvo-access: account_mutation
+      x-halvo-transfer: allowed
+      x-halvo-dominance: true
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, conflict, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, sudo_required, target_not_dominated, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminUserID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUserServerSuspension'
+      responses:
+        '204':
+          description: Completed.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/schedules/{schedule_id}/export:
+    get:
+      operationId: exportSchedule
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: "Export a schedule as JSON"
+      description: "Returns a versioned schedule document. Includes task payloads and schedule configuration."
+      x-halvo-permission: server.schedules.read
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/ScheduleID'
+      responses:
+        '200':
+          description: The requested result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleDocument'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/schedules/import:
+    post:
+      operationId: importSchedule
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: "Import a schedule JSON document"
+      description: "Applies the createSchedule body, rate and quota limits. Check permissions for every task action before creating the schedule and tasks in one transaction. The caller becomes the authority. Records server:schedule.create."
+      x-halvo-permission: server.schedules.create
+      x-halvo-access: client
+      x-halvo-transfer: conflict
+      x-halvo-node-maintenance: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, conflict, cron_invalid, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, schedule_limit_reached, schedule_task_limit_reached, server_busy, server_restoring, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleDocument'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        default:
+          $ref: '#/components/responses/Problem'
+
 components:
   securitySchemes:
     session:
@@ -8546,6 +8998,18 @@ components:
         type: integer
         minimum: 0
   parameters:
+    ScheduleID:
+      name: schedule_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ScheduleID'
+    DatabaseHostID:
+      name: host_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/DatabaseHostID'
     BannerID:
       name: banner_id
       in: path
@@ -8947,6 +9411,133 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    TaskDeleteFilesPayload:
+      type: object
+      additionalProperties: false
+      required: [delete_files]
+      properties:
+        delete_files:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 512
+          description: Literal server-root-relative paths, validated like a file deletion. Globbing is unsupported.
+    ScheduleDocument:
+      description: "Portable schedule configuration including ordered tasks. Omits user, server and schedule IDs and run data."
+      type: object
+      additionalProperties: false
+      required: [format, schedule]
+      properties:
+        format:
+          type: "string"
+          enum: ["halvo.schedule.v1"]
+          x-enum-varnames: ["ScheduleDocumentFormatV1"]
+        schedule:
+          $ref: "#/components/schemas/ScheduleCreate"
+    AdminUserPreferencesUpdate:
+      description: "At least one field. An omitted field retains its value."
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        timezone:
+          $ref: "#/components/schemas/ScheduleTimezone"
+        language:
+          type: "string"
+          enum: ["en", "de"]
+    AdminUserServerSuspension:
+      type: object
+      additionalProperties: false
+      required: [suspended]
+      properties:
+        suspended:
+          type: "boolean"
+    AllocationBulkIPUpdate:
+      type: object
+      additionalProperties: false
+      required: [old_ip, new_ip]
+      properties:
+        old_ip:
+          $ref: "#/components/schemas/IPAddress"
+        new_ip:
+          $ref: "#/components/schemas/IPAddress"
+    AllocationBulkIPUpdateResult:
+      type: object
+      additionalProperties: false
+      required: [updated]
+      properties:
+        updated:
+          type: "integer"
+          minimum: 0
+          maximum: 10000
+    NodePowerAccepted:
+      type: object
+      additionalProperties: false
+      required: [queued]
+      properties:
+        queued:
+          type: "integer"
+          minimum: 0
+          maximum: 1000
+    AdminUserApiKeyList:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/AdminUserApiKey'
+        next_cursor:
+          $ref: '#/components/schemas/NullableString'
+    AdminUserApiKey:
+      description: "Metadata only. Access to an API key value, its hash and IP policy is excluded."
+      type: object
+      additionalProperties: false
+      required: [id, kind, description, expires_at, last_used_at, created_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/ApiKeyID"
+        kind:
+          type: "string"
+          enum: ["account", "application"]
+        description:
+          type: "string"
+          maxLength: 191
+        expires_at:
+          $ref: "#/components/schemas/NullableDateTime"
+        last_used_at:
+          $ref: "#/components/schemas/NullableDateTime"
+        created_at:
+          type: "string"
+          format: "date-time"
+    HostedDatabase:
+      type: object
+      additionalProperties: false
+      required: [database, server_id]
+      properties:
+        database:
+          $ref: "#/components/schemas/Database"
+        server_id:
+          oneOf: [{"$ref": "#/components/schemas/ServerID"}, {"type": "null"}]
+          description: "Null when the owning server has been removed."
+    HostedDatabaseList:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/HostedDatabase'
+        next_cursor:
+          $ref: '#/components/schemas/NullableString'
     Health:
       type: object
       additionalProperties: false
@@ -9344,6 +9935,28 @@ components:
       additionalProperties: false
       required: [id, name, public_url, status, enrolled_at, last_seen_at, daemon_version]
       properties:
+        description:
+          type: ["string", "null"]
+          maxLength: 500
+          description: "Operator description. Null clears it."
+        public:
+          type: "boolean"
+          description: "Eligible for automatic placement, subject to availability and capacity. Defaults to true."
+        sftp_alias:
+          type: ["string", "null"]
+          minLength: 1
+          maxLength: 253
+          description: "Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged."
+        cpu_capacity_percent:
+          type: "integer"
+          minimum: 0
+          maximum: 25600
+          description: "100 equals one logical core. Zero (default) uses the reported usable CPU capacity."
+        cpu_overallocation_percent:
+          type: "integer"
+          minimum: 0
+          maximum: 1000
+          description: "Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores."
         backups_dir:
           oneOf:
             - $ref: "#/components/schemas/BackupsDirUsage"
@@ -9541,6 +10154,28 @@ components:
       additionalProperties: false
       required: [name, public_url]
       properties:
+        description:
+          type: ["string", "null"]
+          maxLength: 500
+          description: "Operator description. Null clears it."
+        public:
+          type: "boolean"
+          description: "Eligible for automatic placement, subject to availability and capacity. Defaults to true."
+        sftp_alias:
+          type: ["string", "null"]
+          minLength: 1
+          maxLength: 253
+          description: "Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged."
+        cpu_capacity_percent:
+          type: "integer"
+          minimum: 0
+          maximum: 25600
+          description: "100 equals one logical core. Zero (default) uses the reported usable CPU capacity."
+        cpu_overallocation_percent:
+          type: "integer"
+          minimum: 0
+          maximum: 1000
+          description: "Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores."
         name:
           type: string
           minLength: 1
@@ -10125,6 +10760,11 @@ components:
       additionalProperties: false
       required: [token, expires_at, access, perms, base_url]
       properties:
+        upload_limit_mib:
+          type: integer
+          minimum: 0
+          maximum: 1048576
+          description: Effective per-file HTTP upload cap for browser preflight. Zero adds no per-node cap. The daemon enforces the current limit.
         token:
           type: string
           maxLength: 4096
@@ -10153,7 +10793,7 @@ components:
         enabled:
           type: boolean
         host:
-          description: The host of the node's public_url (an IPv6 literal without brackets); null when disabled.
+          description: The node's SFTP alias when configured, otherwise the host of public_url (an IPv6 literal without brackets). Null when disabled.
           type: [string, 'null']
           maxLength: 255
         port:
@@ -11008,6 +11648,24 @@ components:
       additionalProperties: false
       required: ["disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib"]
       properties:
+        upload_limit_mib:
+          type: "integer"
+          minimum: 0
+          maximum: 1048576
+          description: "HTTP upload limit per file in MiB, before reservation and streaming. Zero (default) adds no per-node cap."
+        sftp_max_connections_per_user:
+          type: "integer"
+          minimum: 1
+          maximum: 128
+          description: "Concurrent authenticated SFTP connections per user. Defaults to 4."
+        sftp_max_authenticating_connections_per_ip:
+          type: "integer"
+          minimum: 1
+          maximum: 256
+          description: "Concurrent unauthenticated SFTP connections per IPv4 address or IPv6 /64. Defaults to 8."
+        sftp_key_only:
+          type: "boolean"
+          description: "Refuses SFTP password authentication when true. Defaults to false."
         unapplied_fields:
           type: array
           readOnly: true
@@ -11107,11 +11765,51 @@ components:
             - $ref: '#/components/schemas/MacvlanPool'
             - type: 'null'
     NodeSettingsUpdate:
-      description: "At least one field must be non-null; null preserves its value. Body limit 64 KiB. Lowering capacity below current allocation is allowed and refuses only new admissions (D42)."
+      description: "Submit at least one setting. Null preserves a setting unless its field description specifies clearing. Body limit 64 KiB. Lowering capacity below current allocation is allowed and refuses only new admissions (D42)."
       type: "object"
       additionalProperties: false
       required: ["disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib"]
       properties:
+        upload_limit_mib:
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 1048576
+          description: "HTTP upload limit per file in MiB, before reservation and streaming. Zero (default) adds no per-node cap. Absent or null preserves the configured value."
+        sftp_max_connections_per_user:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 128
+          description: "Concurrent authenticated SFTP connections per user. Defaults to 4. Absent or null preserves the configured value."
+        sftp_max_authenticating_connections_per_ip:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 256
+          description: "Concurrent unauthenticated SFTP connections per IPv4 address or IPv6 /64. Defaults to 8. Absent or null preserves the configured value."
+        sftp_key_only:
+          type: ["boolean", "null"]
+          description: "Refuses SFTP password authentication when true. Defaults to false. Absent or null preserves the configured value."
+        description:
+          type: ["string", "null"]
+          maxLength: 500
+          description: "Operator description. Null clears it."
+        public:
+          type: "boolean"
+          description: "Eligible for automatic placement, subject to availability and capacity. Defaults to true."
+        sftp_alias:
+          type: ["string", "null"]
+          minLength: 1
+          maxLength: 253
+          description: "Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged."
+        cpu_capacity_percent:
+          type: "integer"
+          minimum: 0
+          maximum: 25600
+          description: "100 equals one logical core. Zero (default) uses the reported usable CPU capacity."
+        cpu_overallocation_percent:
+          type: "integer"
+          minimum: 0
+          maximum: 1000
+          description: "Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores."
         tmpfs_size_mib:
           type: [integer, 'null']
           minimum: 1
@@ -11766,6 +12464,12 @@ components:
         kind:
           description: SPEC-0013 D3, D25(19); port when absent.
           $ref: '#/components/schemas/AllocationKind'
+        show_port:
+          type: "boolean"
+          description: "Display the port in the address shown to users. Defaults to true."
+        is_locked:
+          type: "boolean"
+          description: "Only an admin can unassign a locked allocation. Defaults to false."
     AllocationList:
       type: object
       additionalProperties: false
@@ -11817,12 +12521,19 @@ components:
           minimum: 0
           maximum: 10000
     AllocationUpdateRequest:
+      description: Send the alias with the optional allocation flags. Null alias clears it.
       type: object
       additionalProperties: false
       required: [alias]
       properties:
         alias:
           $ref: '#/components/schemas/NullableAlias'
+        show_port:
+          type: "boolean"
+          description: "Display the port in the address shown to users. Defaults to true."
+        is_locked:
+          type: "boolean"
+          description: "Only an admin can unassign a locked allocation. Defaults to false."
     AllocationBulkDeleteRequest:
       description: Exactly one of ids and ip is non-null (checked by the panel, 422 /).
       type: object
@@ -11933,6 +12644,12 @@ components:
           $ref: '#/components/schemas/Port'
         alias:
           $ref: '#/components/schemas/NullableAlias'
+        show_port:
+          type: "boolean"
+          description: "Display the port in the address shown to users. Defaults to true."
+        is_locked:
+          type: "boolean"
+          description: "Only an admin can unassign a locked allocation. Defaults to false."
     ServerAllocation:
       type: object
       additionalProperties: false
@@ -11956,6 +12673,12 @@ components:
         kind:
           description: SPEC-0013 D3, D25(19); port when absent.
           $ref: '#/components/schemas/AllocationKind'
+        show_port:
+          type: "boolean"
+          description: "Display the port in the address shown to users. Defaults to true."
+        is_locked:
+          type: "boolean"
+          description: "Only an admin can unassign a locked allocation. Defaults to false."
     ServerAllocationList:
       type: object
       additionalProperties: false
@@ -13770,7 +14493,9 @@ components:
           "$ref": "#/components/schemas/TaskCommandPayload"
         -
           "$ref": "#/components/schemas/TaskBackupPayload"
-      description: "Exactly one payload matching action; power requires server.power.start/stop/restart (kill requires server.power.stop), command server.console.command, backup server.backups.create."
+        -
+          "$ref": "#/components/schemas/TaskDeleteFilesPayload"
+      description: "Exactly one payload matching action; power requires server.power.start/stop/restart (kill requires server.power.stop), command server.console.command, backup server.backups.create, delete_files server.files.delete."
     TaskCreate:
       type: "object"
       additionalProperties: false
@@ -13783,7 +14508,7 @@ components:
           format: "int64"
         action:
           type: "string"
-          enum: ["power", "command", "backup"]
+          enum: ["power", "command", "backup", "delete_files"]
         payload:
           "$ref": "#/components/schemas/TaskPayload"
         offset_seconds:
@@ -13815,6 +14540,13 @@ components:
               enum: ["backup"]
             payload:
               "$ref": "#/components/schemas/TaskBackupPayload"
+        -
+          properties:
+            action:
+              type: string
+              enum: ["delete_files"]
+            payload:
+              "$ref": "#/components/schemas/TaskDeleteFilesPayload"
       description: "Sequence 1–10 unique per schedule. Offset defaults to 0 seconds after previous step (or run start); continue_on_failure defaults false. Check every task action permission before any write."
     Task:
       type: "object"
@@ -13830,7 +14562,7 @@ components:
           format: "int64"
         action:
           type: "string"
-          enum: ["power", "command", "backup"]
+          enum: ["power", "command", "backup", "delete_files"]
         payload:
           "$ref": "#/components/schemas/TaskPayload"
         offset_seconds:
@@ -13862,6 +14594,13 @@ components:
               enum: ["backup"]
             payload:
               "$ref": "#/components/schemas/TaskBackupPayload"
+        -
+          properties:
+            action:
+              type: string
+              enum: ["delete_files"]
+            payload:
+              "$ref": "#/components/schemas/TaskDeleteFilesPayload"
     TaskUpdate:
       type: "object"
       additionalProperties: false
@@ -13874,7 +14613,7 @@ components:
           format: "int64"
         action:
           type: "string"
-          enum: ["power", "command", "backup"]
+          enum: ["power", "command", "backup", "delete_files"]
         payload:
           "$ref": "#/components/schemas/TaskPayload"
         offset_seconds:
@@ -14845,8 +15584,51 @@ components:
         values:
           type: "object"
           additionalProperties: false
-          maxProperties: 48
+          maxProperties: 58
           properties:
+            databases.client_creation_enabled:
+              oneOf:
+                - {"type": "boolean"}
+                - type: "null"
+            databases.prefer_local_hosts:
+              oneOf:
+                - {"type": "boolean"}
+                - type: "null"
+            files.editor_max_bytes:
+              oneOf:
+                - {"type": "integer", "minimum": 1, "maximum": 16777216}
+                - type: "null"
+            mail.mailgun_api_key:
+              writeOnly: true
+              oneOf:
+                - {"type": "string", "maxLength": 512, "writeOnly": true, "pattern": "^[^\\x00]*$"}
+                - type: "null"
+            mail.mailgun_domain:
+              oneOf:
+                - {"type": "string", "maxLength": 253, "pattern": "^[^\\x00]*$"}
+                - type: "null"
+            mail.mailgun_region:
+              oneOf:
+                - {"type": "string", "enum": ["us", "eu"]}
+                - type: "null"
+            mail.mandrill_api_key:
+              writeOnly: true
+              oneOf:
+                - {"type": "string", "maxLength": 512, "writeOnly": true, "pattern": "^[^\\x00]*$"}
+                - type: "null"
+            mail.postmark_token:
+              writeOnly: true
+              oneOf:
+                - {"type": "string", "maxLength": 512, "writeOnly": true, "pattern": "^[^\\x00]*$"}
+                - type: "null"
+            mail.transport:
+              oneOf:
+                - {"type": "string", "enum": ["smtp", "mailgun", "postmark", "mandrill", "sendmail", "log"], "description": "Select a single delivery transport. SMTP is the default. Provider APIs require opt-in and their own credentials. Sendmail uses the system executable with fixed arguments. Log mode records delivery metadata only."}
+                - type: "null"
+            schedules.task_limit:
+              oneOf:
+                - {"type": "integer", "minimum": 1, "maximum": 10}
+                - type: "null"
             activity.retention_days:
               oneOf:
                 -
@@ -15854,7 +16636,7 @@ components:
         key:
           type: "string"
           maxLength: 96
-          enum: ["activity.retention_days", "activity.show_admin_on_servers", "api.rate_limit.application", "api.rate_limit.client", "api.rate_limit.session", "app.debug", "app.default_console_font", "app.default_locale", "app.default_navigation", "app.name", "app.public_url", "app.units", "auth.captcha", "auth.captcha.pow_difficulty", "auth.mfa_required", "auth.password_login", "auth.turnstile.site_key", "backups.throttle_limit", "backups.throttle_period", "daemon.connect_timeout", "daemon.request_timeout", "files.pull_enabled", "logs.retention_days", "mail.allow_private_network", "mail.encryption", "mail.from_address", "mail.from_name", "mail.host", "mail.notify.backup_finished", "mail.notify.install_finished", "mail.notify.password_changed", "mail.notify.reinstall_finished", "mail.notify.restore_finished", "mail.notify.subuser_added", "mail.notify.subuser_removed", "mail.notify.transfer_finished", "mail.port", "mail.username", "security.edge", "security.trusted_proxies", "servers.description_editable", "transfers.concurrency", "update.base_url", "update.channel", "webhooks.allow_private_network", "webhooks.retention_days"]
+          enum: ["activity.retention_days", "activity.show_admin_on_servers", "api.rate_limit.application", "api.rate_limit.client", "api.rate_limit.session", "app.debug", "app.default_console_font", "app.default_locale", "app.default_navigation", "app.name", "app.public_url", "app.units", "auth.captcha", "auth.captcha.pow_difficulty", "auth.mfa_required", "auth.password_login", "auth.turnstile.site_key", "backups.throttle_limit", "backups.throttle_period", "daemon.connect_timeout", "daemon.request_timeout", "files.pull_enabled", "logs.retention_days", "mail.allow_private_network", "mail.encryption", "mail.from_address", "mail.from_name", "mail.host", "mail.notify.backup_finished", "mail.notify.install_finished", "mail.notify.password_changed", "mail.notify.reinstall_finished", "mail.notify.restore_finished", "mail.notify.subuser_added", "mail.notify.subuser_removed", "mail.notify.transfer_finished", "mail.port", "mail.username", "security.edge", "security.trusted_proxies", "servers.description_editable", "transfers.concurrency", "update.base_url", "update.channel", "webhooks.allow_private_network", "webhooks.retention_days", "databases.client_creation_enabled", "databases.prefer_local_hosts", "files.editor_max_bytes", "schedules.task_limit", "mail.transport", "mail.mailgun_domain", "mail.mailgun_region"]
         value:
           oneOf:
             -
@@ -15891,7 +16673,7 @@ components:
         key:
           type: "string"
           maxLength: 96
-          enum: ["auth.turnstile.secret_key", "mail.password"]
+          enum: ["auth.turnstile.secret_key", "mail.password", "mail.mailgun_api_key", "mail.postmark_token", "mail.mandrill_api_key"]
         value:
           type: "null"
         has_value:
@@ -15916,6 +16698,8 @@ components:
         Catalog vocabulary only; exact required keys depend on event in contracts/activity.yaml.
         Compact encoding/json with HTML escaping off <=12288 bytes; entire event <=16384 bytes as gen/activity CanonicalEnvelope (D53). String values never contain U+0000 (D59).
       properties:
+        suspended:
+          type: boolean
         old_origin:
           type: string
           maxLength: 255
@@ -16813,6 +17597,15 @@ components:
       additionalProperties: false
       required: [id, username, email, email_verified, root_admin, has_password, timezone, language, preferences, security_notices, sftp, created_at]
       properties:
+        first_name:
+          type: "string"
+          maxLength: 64
+        last_name:
+          type: "string"
+          maxLength: 64
+        is_managed_externally:
+          type: "boolean"
+          readOnly: true
         id:
           $ref: '#/components/schemas/UserID'
         username:
@@ -17814,6 +18607,26 @@ components:
       additionalProperties: false
       required: [id, username, email, email_verified, root_admin, suspended, suspended_at, setup_pending, has_password, mfa_enabled, roles, created_at]
       properties:
+        timezone:
+          $ref: "#/components/schemas/ScheduleTimezone"
+        language:
+          type: "string"
+          enum: ["en", "de"]
+        external_id:
+          type: ["string", "null"]
+          minLength: 1
+          maxLength: 64
+          pattern: "^[A-Za-z0-9._:-]{1,64}$"
+          description: "Unique across users, compared exactly. Null clears it."
+        is_managed_externally:
+          type: "boolean"
+          description: "Defaults to false. When true, the user cannot edit their username, email or names from the account profile."
+        first_name:
+          type: "string"
+          maxLength: 64
+        last_name:
+          type: "string"
+          maxLength: 64
         id:
           $ref: '#/components/schemas/UserID'
         username:
@@ -17855,6 +18668,21 @@ components:
       additionalProperties: false
       required: [username, email]
       properties:
+        external_id:
+          type: ["string", "null"]
+          minLength: 1
+          maxLength: 64
+          pattern: "^[A-Za-z0-9._:-]{1,64}$"
+          description: "Unique across users, compared exactly. Null clears it."
+        is_managed_externally:
+          type: "boolean"
+          description: "Defaults to false. When true, the user cannot edit their username, email or names from the account profile."
+        first_name:
+          type: "string"
+          maxLength: 64
+        last_name:
+          type: "string"
+          maxLength: 64
         username:
           type: string
           pattern: '^[a-z0-9][a-z0-9_.-]{2,31}$'
@@ -17881,6 +18709,21 @@ components:
       additionalProperties: false
       minProperties: 1
       properties:
+        external_id:
+          type: ["string", "null"]
+          minLength: 1
+          maxLength: 64
+          pattern: "^[A-Za-z0-9._:-]{1,64}$"
+          description: "Unique across users, compared exactly. Null clears it."
+        is_managed_externally:
+          type: "boolean"
+          description: "Defaults to false. When true, the user cannot edit their username, email or names from the account profile."
+        first_name:
+          type: "string"
+          maxLength: 64
+        last_name:
+          type: "string"
+          maxLength: 64
         username:
           type: string
           pattern: '^[a-z0-9][a-z0-9_.-]{2,31}$'

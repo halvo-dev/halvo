@@ -266,15 +266,15 @@ func checkAdditive(base, current *contractState) error {
 						}
 					}
 				}
-				compareSchema(lookup(baseSection, name), nowEntry, where, report)
+				compareSchema(lookup(baseSection, name), nowEntry, nowComponents, where, report)
 			case "parameters":
-				compareParameter(lookup(baseSection, name), nowEntry, where, add)
+				compareParameter(lookup(baseSection, name), nowEntry, nowComponents, where, add)
 			case "responses":
-				compareResponse(lookup(baseSection, name), nowEntry, where, add)
+				compareResponse(lookup(baseSection, name), nowEntry, nowComponents, where, add)
 			case "requestBodies":
-				compareContent(lookup(baseSection, name), nowEntry, where, add)
+				compareContent(lookup(baseSection, name), nowEntry, nowComponents, where, add)
 			case "headers":
-				compareParameter(lookup(baseSection, name), nowEntry, where, add)
+				compareParameter(lookup(baseSection, name), nowEntry, nowComponents, where, add)
 			}
 		}
 	}
@@ -358,7 +358,7 @@ func compareOperation(base, now operationContext, where string, add func(string)
 				add(fmt.Sprintf("%s: parameter %s no longer refers to %s", where, key, ref))
 			}
 		}
-		compareParameter(baseParameter[1], nowParameter[1], where+" parameter "+parameterLabel(baseParameter), add)
+		compareParameter(baseParameter[1], nowParameter[1], now.components, where+" parameter "+parameterLabel(baseParameter), add)
 	}
 	for _, key := range slices.Sorted(maps.Keys(nowParameters)) {
 		if _, existed := baseParameters[key]; !existed && required(nowParameters[key][1]) {
@@ -376,7 +376,7 @@ func compareOperation(base, now operationContext, where string, add func(string)
 		if !required(baseBody) && required(nowBody) {
 			add(fmt.Sprintf("%s: the request body became required", where))
 		}
-		compareContent(baseBody, nowBody, where+" request body", add)
+		compareContent(baseBody, nowBody, now.components, where+" request body", add)
 	}
 	baseResponses, nowResponses := lookup(base.operation, "responses"), lookup(now.operation, "responses")
 	for _, status := range keysOf(baseResponses) {
@@ -385,7 +385,7 @@ func compareOperation(base, now operationContext, where string, add func(string)
 			add(fmt.Sprintf("%s: response %s was removed", where, status))
 			continue
 		}
-		compareResponse(lookup(baseResponses, status), nowResponse, where+" response "+status, add)
+		compareResponse(lookup(baseResponses, status), nowResponse, now.components, where+" response "+status, add)
 	}
 }
 
@@ -396,7 +396,7 @@ func parameterLabel(parameter [2]*yaml.Node) string {
 
 // compareResponse compares one response: a reference must stay the same
 // reference; otherwise its headers and content are compared.
-func compareResponse(base, now *yaml.Node, where string, add func(string)) {
+func compareResponse(base, now, components *yaml.Node, where string, add func(string)) {
 	if ref, ok := stringValue(lookup(base, "$ref")); ok {
 		if nowRef, _ := stringValue(lookup(now, "$ref")); nowRef != ref {
 			add(fmt.Sprintf("%s: reference %s was changed", where, ref))
@@ -417,15 +417,15 @@ func compareResponse(base, now *yaml.Node, where string, add func(string)) {
 			}
 			continue
 		}
-		compareSchema(lookup(baseHeader, "schema"), lookup(nowHeader, "schema"), where+" header "+name, add)
+		compareSchema(lookup(baseHeader, "schema"), lookup(nowHeader, "schema"), components, where+" header "+name, add)
 	}
-	compareContent(base, now, where, add)
+	compareContent(base, now, components, where, add)
 }
 
 // compareContent compares the media types of a request body or response:
 // none may be removed, a body without content may not gain one, and each
 // schema is compared with compareSchema.
-func compareContent(base, now *yaml.Node, where string, add func(string)) {
+func compareContent(base, now, components *yaml.Node, where string, add func(string)) {
 	if ref, ok := stringValue(lookup(base, "$ref")); ok {
 		if nowRef, _ := stringValue(lookup(now, "$ref")); nowRef != ref {
 			add(fmt.Sprintf("%s: reference %s was changed", where, ref))
@@ -446,11 +446,11 @@ func compareContent(base, now *yaml.Node, where string, add func(string)) {
 		if baseSchema == nil {
 			continue
 		}
-		compareSchema(baseSchema, lookup(nowMedia, "schema"), where+" "+mediaType+" schema", add)
+		compareSchema(baseSchema, lookup(nowMedia, "schema"), components, where+" "+mediaType+" schema", add)
 	}
 }
 
-func compareParameter(base, now *yaml.Node, where string, add func(string)) {
+func compareParameter(base, now, components *yaml.Node, where string, add func(string)) {
 	if parameterKey(base) != parameterKey(now) {
 		add(fmt.Sprintf("%s was renamed", where))
 	}
@@ -459,7 +459,7 @@ func compareParameter(base, now *yaml.Node, where string, add func(string)) {
 	}
 	if baseSchema := lookup(base, "schema"); baseSchema != nil {
 		if nowSchema := lookup(now, "schema"); nowSchema != nil {
-			compareSchema(baseSchema, nowSchema, where+".schema", add)
+			compareSchema(baseSchema, nowSchema, components, where+".schema", add)
 		} else {
 			add(fmt.Sprintf("%s lost its schema", where))
 		}
@@ -481,7 +481,7 @@ func scalarList(n *yaml.Node) []string {
 }
 
 // compareSchema walks a baseline schema and the current one together.
-func compareSchema(base, now *yaml.Node, where string, add func(string)) {
+func compareSchema(base, now, components *yaml.Node, where string, add func(string)) {
 	if base == nil || base.Kind != yaml.MappingNode {
 		return
 	}
@@ -516,24 +516,78 @@ func compareSchema(base, now *yaml.Node, where string, add func(string)) {
 	}
 	baseProperties, nowProperties := lookup(base, "properties"), lookup(now, "properties")
 	for _, name := range keysOf(baseProperties) {
-		compareSchema(lookup(baseProperties, name), lookup(nowProperties, name), where+".properties."+name, add)
+		compareSchema(lookup(baseProperties, name), lookup(nowProperties, name), components, where+".properties."+name, add)
 	}
 	if items := lookup(base, "items"); items != nil {
-		compareSchema(items, lookup(now, "items"), where+".items", add)
+		compareSchema(items, lookup(now, "items"), components, where+".items", add)
 	}
 	for _, keyword := range []string{"oneOf", "anyOf", "allOf"} {
 		baseList, nowList := lookup(base, keyword), lookup(now, keyword)
 		if baseList == nil {
 			continue
 		}
-		if nowList == nil || len(nowList.Content) != len(baseList.Content) {
+		if nowList == nil || len(nowList.Content) < len(baseList.Content) ||
+			(keyword == "allOf" && len(nowList.Content) != len(baseList.Content)) {
 			add(fmt.Sprintf("%s: %s was changed", where, keyword))
 			continue
 		}
 		for i := range baseList.Content {
-			compareSchema(baseList.Content[i], nowList.Content[i], fmt.Sprintf("%s.%s[%d]", where, keyword, i), add)
+			compareSchema(baseList.Content[i], nowList.Content[i], components, fmt.Sprintf("%s.%s[%d]", where, keyword, i), add)
+		}
+		for i := len(baseList.Content); i < len(nowList.Content); i++ {
+			for j, previous := range nowList.Content[:i] {
+				if !disjointObjectBranches(now, nowList.Content[i], previous, components, 0) {
+					add(fmt.Sprintf("%s: %s[%d] is not provably disjoint from branch %d", where, keyword, i, j))
+				}
+			}
 		}
 	}
+}
+
+// disjointObjectBranches proves that a required key of candidate is
+// forbidden by previous. It can also prove this inside a required object
+// property, which covers tagged envelopes that share a payload field.
+// Unresolved references, recursive graphs and open objects without a
+// disjoint nested property cannot provide a proof.
+func disjointObjectBranches(parent, candidate, previous, components *yaml.Node, depth int) bool {
+	if depth >= 32 {
+		return false
+	}
+	candidate, candidateErr := resolveSchema(candidate, components)
+	previous, previousErr := resolveSchema(previous, components)
+	if candidateErr != nil || previousErr != nil || (!objectSchema(candidate) && !objectSchema(parent)) {
+		return false
+	}
+	closed := lookup(previous, "additionalProperties")
+	closedToUnknown := closed != nil && closed.Tag == "!!bool" && closed.Value == "false" &&
+		lookup(previous, "patternProperties") == nil
+	candidateProperties, previousProperties := lookup(candidate, "properties"), lookup(previous, "properties")
+	for _, schema := range []*yaml.Node{candidate, parent} {
+		requiredKeys := lookup(schema, "required")
+		if requiredKeys == nil || requiredKeys.Kind != yaml.SequenceNode {
+			continue
+		}
+		for _, key := range requiredKeys.Content {
+			if key.Tag != "!!str" {
+				continue
+			}
+			previousProperty := lookup(previousProperties, key.Value)
+			if previousProperty == nil && closedToUnknown {
+				return true
+			}
+			candidateProperty := lookup(candidateProperties, key.Value)
+			if candidateProperty != nil && previousProperty != nil &&
+				disjointObjectBranches(nil, candidateProperty, previousProperty, components, depth+1) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func objectSchema(schema *yaml.Node) bool {
+	typ, ok := stringValue(lookup(schema, "type"))
+	return ok && typ == "object"
 }
 
 // An additional presence permission is additive only for a newly added,

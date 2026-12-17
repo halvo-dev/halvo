@@ -190,15 +190,15 @@ func TestSPEC0007SchemasAndBounds(t *testing.T) {
 	}
 	// Closed, disjoint payload branches reject extra/mixed action fields.
 	branches := lookup(lookup(s, "TaskPayload"), "oneOf")
-	if branches == nil || len(branches.Content) != 3 {
-		t.Fatal("TaskPayload must be oneOf three actions")
+	if branches == nil || len(branches.Content) != 4 {
+		t.Fatal("TaskPayload must be oneOf four actions")
 	}
-	for i, field := range []string{"power", "command", "backup"} {
+	for i, field := range []string{"power", "command", "backup", "delete_files"} {
 		name := strings.TrimPrefix(lookup(branches.Content[i], "$ref").Value, componentPrefix)
 		closedObject(t, s, name, field, field)
 	}
 	for _, name := range []string{"Task", "TaskCreate"} {
-		if v := lookup(lookup(s, name), "oneOf"); v == nil || len(v.Content) != 3 {
+		if v := lookup(lookup(s, name), "oneOf"); v == nil || len(v.Content) != 4 {
 			t.Errorf("%s action/payload correlation missing", name)
 		}
 	}

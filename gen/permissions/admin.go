@@ -7,7 +7,7 @@ package permissions
 // actor's and refuses with target_not_dominated (SPEC-0010 D25, D40).
 func RequiresDominance(operationID string) bool {
 	switch operationID {
-	case "deleteAdminUser", "resendAdminAccountSetup", "resetAdminUserMfa", "setAdminUserRoot", "updateAdminUser":
+	case "deleteAdminUser", "deleteAdminUserApiKey", "deleteAdminUserSshKey", "resendAdminAccountSetup", "resetAdminUserMfa", "sendAdminUserPasswordReset", "setAdminUserRoot", "setAdminUserServersSuspension", "unlinkAdminUserIdentity", "updateAdminUser", "updateAdminUserPreferences":
 		return true
 	}
 	return false

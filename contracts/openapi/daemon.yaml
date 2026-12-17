@@ -118,7 +118,9 @@ paths:
         file_exists) and needs files.create; mode=replace needs files.update
         and, with If-Match, answers 412 file_changed without writing when the
         file changed (D35). A short body answers 400 bad_request; the old
-        destination stays unchanged on every failure.
+        destination stays unchanged on every failure. TASK-0509 (FS-05):
+        a Content-Length above the effective node upload_limit_mib answers
+        413 file_too_large before reserving space or reading the body.
       x-halvo-scope: files.write
       x-halvo-data-perms-by-param:
         param: mode
@@ -126,7 +128,7 @@ paths:
           create: [files.create]
           replace: [files.update]
       x-halvo-route-class: transfer
-      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, disk_reserve_exceeded, disk_usage_unknown, file_changed, file_exists, file_operation_timeout, file_type_unsupported, forbidden, internal, not_found, quota_exceeded, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, disk_reserve_exceeded, disk_usage_unknown, file_changed, file_exists, file_operation_timeout, file_too_large, file_type_unsupported, forbidden, internal, not_found, quota_exceeded, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
       parameters:
         - $ref: '#/components/parameters/ServerID'
         - $ref: '#/components/parameters/Path'

@@ -15,6 +15,16 @@ import genactivity "github.com/halvo/halvo/gen/activity"
 // still 501 stubs; the matrix lists them as no-ops until their owner
 // removes the stub.
 var OperationEvents = map[string][]genactivity.Name{
+	"bulkUpdateNodeAllocationIP":     {genactivity.AdminAllocationIpChange},
+	"deleteAdminUserApiKey":          {genactivity.AdminUserApiKeyDelete},
+	"deleteAdminUserSshKey":          {genactivity.AdminUserSshKeyDelete},
+	"deleteAllServerBackups":         {genactivity.ServerBackupDelete},
+	"importSchedule":                 {genactivity.ServerScheduleCreate},
+	"sendAdminUserPasswordReset":     {genactivity.AdminUserPasswordResetSend},
+	"sendNodePowerAction":            {genactivity.AdminNodePower},
+	"setAdminUserServersSuspension":  {genactivity.AdminUserServersSuspension},
+	"unlinkAdminUserIdentity":        {genactivity.AdminUserIdentityUnlink},
+	"updateAdminUserPreferences":     {genactivity.AdminUserPreferencesUpdate},
 	"bulkDeleteNodeAllocations":      {genactivity.AdminAllocationDelete},
 	"changePassword":                 {genactivity.AccountPasswordChange},
 	"cleanupOrphanedDatabase":        {genactivity.AdminDatabaseCleanup},
@@ -221,5 +231,7 @@ var DaemonOperationEvents = map[string][]genactivity.Name{
 // checks that each entry is a GET operation of panel.yaml, and the
 // permission matrix accepts these events only for these operations.
 var ReadOperationEvents = map[string][]genactivity.Name{
-	"exportAccount": {genactivity.AccountDataExport},
+	"listAdminUserApiKeys": {genactivity.AdminUserApiKeysRead},
+	"listAdminUserSshKeys": {genactivity.AdminUserSshKeysRead},
+	"exportAccount":        {genactivity.AccountDataExport},
 }

@@ -14,7 +14,7 @@ import type {
 } from "@/features/schedules/schedule-model";
 
 export function useTaskLabels() {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   return {
     action: (action: TaskAction): string => {
       switch (action) {
@@ -24,6 +24,8 @@ export function useTaskLabels() {
           return t`Console command`;
         case "backup":
           return t`Backup`;
+        case "delete_files":
+          return i18n.locale === "de" ? "Dateilöschaufgabe" : "File deletion task";
       }
     },
     power: (power: PowerAction): string => {
@@ -168,7 +170,7 @@ export function TaskSummary({ tasks }: { tasks: readonly ScheduleTask[] }) {
           return (
             <li key={task.id} className="min-w-0 break-words" data-task={task.action}>
               <span className="font-medium">{labels.action(task.action)}</span>
-              {": "}
+              {task.action !== "delete_files" && ": "}
               {"power" in task.payload && labels.power(task.payload.power)}
               {"command" in task.payload && (
                 <code translate="no" className="font-mono text-xs break-all">

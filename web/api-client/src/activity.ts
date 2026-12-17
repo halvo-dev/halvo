@@ -509,6 +509,24 @@ export const activityCatalog = [
     "description_de": "Zuweisung: Löschen."
   },
   {
+    "name": "admin:allocation.ip-change",
+    "scope": "admin",
+    "subjects": [
+      "node"
+    ],
+    "properties": {
+      "count": {
+        "type": "int"
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/infra",
+    "description_en": "Allocation IP changed in bulk.",
+    "description_de": "IP-Adresse mehrerer Zuweisungen geändert."
+  },
+  {
     "name": "admin:allocation.update",
     "scope": "admin",
     "subjects": [
@@ -1256,6 +1274,34 @@ export const activityCatalog = [
     "description_de": "Knoten: Registrieren."
   },
   {
+    "name": "admin:node.power",
+    "scope": "admin",
+    "subjects": [
+      "node"
+    ],
+    "properties": {
+      "action": {
+        "type": "string",
+        "max_len": 7,
+        "values": [
+          "start",
+          "stop",
+          "restart",
+          "kill"
+        ]
+      },
+      "count": {
+        "type": "int"
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/servers",
+    "description_en": "Power action queued for a node.",
+    "description_de": "Energieaktion für einen Node eingereiht."
+  },
+  {
     "name": "admin:node.update",
     "scope": "admin",
     "subjects": [
@@ -1832,6 +1878,35 @@ export const activityCatalog = [
     "description_de": "Panel-Update: Starten."
   },
   {
+    "name": "admin:user.api-key-delete",
+    "scope": "admin",
+    "subjects": [
+      "user",
+      "api_key"
+    ],
+    "properties": {},
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/auth",
+    "description_en": "User API key revoked.",
+    "description_de": "API-Schlüssel eines Benutzers widerrufen."
+  },
+  {
+    "name": "admin:user.api-keys-read",
+    "scope": "admin",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/auth",
+    "description_en": "User API key metadata listed.",
+    "description_de": "Metadaten der API-Schlüssel eines Benutzers angezeigt."
+  },
+  {
     "name": "admin:user.create",
     "scope": "admin",
     "subjects": [
@@ -1891,6 +1966,21 @@ export const activityCatalog = [
     "description_de": "Benutzer: Löschen."
   },
   {
+    "name": "admin:user.identity-unlink",
+    "scope": "admin",
+    "subjects": [
+      "user",
+      "identity_provider"
+    ],
+    "properties": {},
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/auth",
+    "description_en": "User identity unlinked.",
+    "description_de": "Externe Identität eines Benutzers getrennt."
+  },
+  {
     "name": "admin:user.mfa-disabled",
     "scope": "admin",
     "subjects": [
@@ -1917,6 +2007,40 @@ export const activityCatalog = [
     "emitted_by": "panel/auth",
     "description_en": "Second factors of a user reset.",
     "description_de": "Benutzer: Zweite Faktoren zurückgesetzt."
+  },
+  {
+    "name": "admin:user.password-reset-send",
+    "scope": "admin",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/auth",
+    "description_en": "User password reset email queued.",
+    "description_de": "E-Mail zum Zurücksetzen des Benutzerpassworts eingereiht."
+  },
+  {
+    "name": "admin:user.preferences-update",
+    "scope": "admin",
+    "subjects": [
+      "user"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_len": 8,
+        "max_items": 2
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/auth",
+    "description_en": "User preferences updated.",
+    "description_de": "Benutzereinstellungen geändert."
   },
   {
     "name": "admin:user.recovered",
@@ -1996,6 +2120,27 @@ export const activityCatalog = [
     "description_de": "Benutzer: Root-Admin entzogen."
   },
   {
+    "name": "admin:user.servers-suspension",
+    "scope": "admin",
+    "subjects": [
+      "user"
+    ],
+    "properties": {
+      "count": {
+        "type": "int"
+      },
+      "suspended": {
+        "type": "bool"
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/servers",
+    "description_en": "Suspension updated for servers owned by a user.",
+    "description_de": "Sperrstatus der Server eines Benutzers geändert."
+  },
+  {
     "name": "admin:user.setup-resend",
     "scope": "admin",
     "subjects": [
@@ -2008,6 +2153,35 @@ export const activityCatalog = [
     "emitted_by": "panel/auth",
     "description_en": "Resend account setup mail.",
     "description_de": "Mail zur Kontoeinrichtung erneut senden."
+  },
+  {
+    "name": "admin:user.ssh-key-delete",
+    "scope": "admin",
+    "subjects": [
+      "user",
+      "ssh_key"
+    ],
+    "properties": {},
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/auth",
+    "description_en": "User SSH key deleted.",
+    "description_de": "SSH-Schlüssel eines Benutzers gelöscht."
+  },
+  {
+    "name": "admin:user.ssh-keys-read",
+    "scope": "admin",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/auth",
+    "description_en": "User SSH keys listed.",
+    "description_de": "SSH-Schlüssel eines Benutzers angezeigt."
   },
   {
     "name": "admin:user.suspend",
@@ -4131,6 +4305,15 @@ export const activityTemplatePlaceholders = {
     "server.name",
     "properties.count"
   ],
+  "admin:allocation.ip-change": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.count"
+  ],
   "admin:allocation.update": [
     "event",
     "occurred_at",
@@ -4488,6 +4671,16 @@ export const activityTemplatePlaceholders = {
     "server.id",
     "server.name"
   ],
+  "admin:node.power": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.action",
+    "properties.count"
+  ],
   "admin:node.update": [
     "event",
     "occurred_at",
@@ -4747,6 +4940,22 @@ export const activityTemplatePlaceholders = {
     "properties.from_version",
     "properties.to_version"
   ],
+  "admin:user.api-key-delete": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
+  ],
+  "admin:user.api-keys-read": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
+  ],
   "admin:user.create": [
     "event",
     "occurred_at",
@@ -4774,6 +4983,14 @@ export const activityTemplatePlaceholders = {
     "server.name",
     "properties.username"
   ],
+  "admin:user.identity-unlink": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
+  ],
   "admin:user.mfa-disabled": [
     "event",
     "occurred_at",
@@ -4789,6 +5006,23 @@ export const activityTemplatePlaceholders = {
     "actor.id",
     "server.id",
     "server.name"
+  ],
+  "admin:user.password-reset-send": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
+  ],
+  "admin:user.preferences-update": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.changed"
   ],
   "admin:user.recovered": [
     "event",
@@ -4831,7 +5065,33 @@ export const activityTemplatePlaceholders = {
     "server.id",
     "server.name"
   ],
+  "admin:user.servers-suspension": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.count",
+    "properties.suspended"
+  ],
   "admin:user.setup-resend": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
+  ],
+  "admin:user.ssh-key-delete": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
+  ],
+  "admin:user.ssh-keys-read": [
     "event",
     "occurred_at",
     "actor.kind",

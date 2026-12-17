@@ -217,6 +217,29 @@ export const settingsCatalog = [
     "env": "HALVO_DAEMON_REQUEST_TIMEOUT"
   },
   {
+    "key": "databases.client_creation_enabled",
+    "type": "bool",
+    "default": true,
+    "secret": false,
+    "env": "HALVO_DATABASES_CLIENT_CREATION_ENABLED"
+  },
+  {
+    "key": "databases.prefer_local_hosts",
+    "type": "bool",
+    "default": false,
+    "secret": false,
+    "env": "HALVO_DATABASES_PREFER_LOCAL_HOSTS"
+  },
+  {
+    "key": "files.editor_max_bytes",
+    "type": "int",
+    "default": 4194304,
+    "min": 1,
+    "max": 16777216,
+    "secret": false,
+    "env": "HALVO_FILES_EDITOR_MAX_BYTES"
+  },
+  {
     "key": "files.pull_enabled",
     "type": "bool",
     "default": true,
@@ -277,6 +300,45 @@ export const settingsCatalog = [
     "max_len": 253,
     "secret": false,
     "env": "HALVO_MAIL_HOST",
+    "root_only": true
+  },
+  {
+    "key": "mail.mailgun_api_key",
+    "type": "string",
+    "default": "",
+    "max_len": 512,
+    "secret": true,
+    "env": "HALVO_MAIL_MAILGUN_API_KEY",
+    "root_only": true
+  },
+  {
+    "key": "mail.mailgun_domain",
+    "type": "string",
+    "default": "",
+    "max_len": 253,
+    "secret": false,
+    "env": "HALVO_MAIL_MAILGUN_DOMAIN",
+    "root_only": true
+  },
+  {
+    "key": "mail.mailgun_region",
+    "type": "enum",
+    "default": "us",
+    "secret": false,
+    "env": "HALVO_MAIL_MAILGUN_REGION",
+    "values": [
+      "us",
+      "eu"
+    ],
+    "root_only": true
+  },
+  {
+    "key": "mail.mandrill_api_key",
+    "type": "string",
+    "default": "",
+    "max_len": 512,
+    "secret": true,
+    "env": "HALVO_MAIL_MANDRILL_API_KEY",
     "root_only": true
   },
   {
@@ -355,6 +417,31 @@ export const settingsCatalog = [
     "root_only": true
   },
   {
+    "key": "mail.postmark_token",
+    "type": "string",
+    "default": "",
+    "max_len": 512,
+    "secret": true,
+    "env": "HALVO_MAIL_POSTMARK_TOKEN",
+    "root_only": true
+  },
+  {
+    "key": "mail.transport",
+    "type": "enum",
+    "default": "smtp",
+    "secret": false,
+    "env": "HALVO_MAIL_TRANSPORT",
+    "values": [
+      "smtp",
+      "mailgun",
+      "postmark",
+      "mandrill",
+      "sendmail",
+      "log"
+    ],
+    "root_only": true
+  },
+  {
     "key": "mail.username",
     "type": "string",
     "default": "",
@@ -362,6 +449,15 @@ export const settingsCatalog = [
     "secret": false,
     "env": "HALVO_MAIL_USERNAME",
     "root_only": true
+  },
+  {
+    "key": "schedules.task_limit",
+    "type": "int",
+    "default": 10,
+    "min": 1,
+    "max": 10,
+    "secret": false,
+    "env": "HALVO_SCHEDULES_TASK_LIMIT"
   },
   {
     "key": "security.edge",

@@ -168,7 +168,7 @@ func Endpoints() []Endpoint {
 				{Value: "create", Perms: []Perm{PermFilesCreate}},
 				{Value: "replace", Perms: []Perm{PermFilesUpdate}},
 			},
-			RouteClass: RouteTransfer, CredentialFormField: "", Errors: []apierrors.Code{apierrors.AuthorizationUnavailable, apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.DiskReserveExceeded, apierrors.DiskUsageUnknown, apierrors.FileChanged, apierrors.FileExists, apierrors.FileOperationTimeout, apierrors.FileTypeUnsupported, apierrors.Forbidden, apierrors.Internal, apierrors.NotFound, apierrors.QuotaExceeded, apierrors.RateLimited, apierrors.ServerBusy, apierrors.ServerDeleting, apierrors.ServerNotReady, apierrors.ServerRestoring, apierrors.SessionRevoked, apierrors.StorageFailed, apierrors.StorageMigrationRequired, apierrors.TokenExpired, apierrors.TokenInvalid, apierrors.ValidationFailed}},
+			RouteClass: RouteTransfer, CredentialFormField: "", Errors: []apierrors.Code{apierrors.AuthorizationUnavailable, apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.DiskReserveExceeded, apierrors.DiskUsageUnknown, apierrors.FileChanged, apierrors.FileExists, apierrors.FileOperationTimeout, apierrors.FileTooLarge, apierrors.FileTypeUnsupported, apierrors.Forbidden, apierrors.Internal, apierrors.NotFound, apierrors.QuotaExceeded, apierrors.RateLimited, apierrors.ServerBusy, apierrors.ServerDeleting, apierrors.ServerNotReady, apierrors.ServerRestoring, apierrors.SessionRevoked, apierrors.StorageFailed, apierrors.StorageMigrationRequired, apierrors.TokenExpired, apierrors.TokenInvalid, apierrors.ValidationFailed}},
 	}
 }
 

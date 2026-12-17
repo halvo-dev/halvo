@@ -76,7 +76,7 @@ func TestNodeMaintenanceMatrix(t *testing.T) {
 				setMaintenance(true)
 				before := maintenanceEffects(t, p)
 				res := p.Do(req)
-				if slices.Contains(maintenancePending, op) {
+				if slices.Contains(maintenancePending, op) || task0509StubbedOperations[op] {
 					if res.Status != http.StatusNotImplemented || res.Code() != string(apierrors.NotImplemented) {
 						t.Errorf("%s (%s) is no longer a stub: %d %s; it must answer node_maintenance in maintenance mode and leave maintenancePending",
 							ruleKey(r), caller.name, res.Status, res.Body)
