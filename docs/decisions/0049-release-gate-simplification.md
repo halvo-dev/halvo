@@ -1,6 +1,6 @@
 # ADR-0049: Simplified v1 release gates (2026-12-16)
 
-- **Status:** Proposed
+- **Status:** accepted (Jonas, 2026-12-17)
 - **Date:** 2026-12-16
 - **Decided by:** Jonas accepted report D's SIMPLIFY/DEFER/DROP set as recommended on 2026-12-16 (v1 audit, decision 12); this record was drafted by TASK-0518 and awaits his acceptance.
 - **Amends:** ADR-0033 (the Wings benchmark is no longer a release gate), SPEC-0015 D16/D29(2) (upgrade start points), D17 (M3 note), D23 (sign-off model) and the RC plan of 2026-11-28. **Keeps:** every security gate, ADR-0024 (signing), ADR-0027 (isolation), ADR-0045 (residual decisions).
