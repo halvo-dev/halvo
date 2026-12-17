@@ -486,9 +486,9 @@ type schemaComparison struct {
 	nested        map[*yaml.Node]bool
 }
 
-// nestedUnionSchemas marks every schema reachable inside a oneOf or anyOf
-// branch. Entering a branch stays sticky across properties, lists and refs.
-// An append in such a schema could create overlap in an enclosing union.
+// nestedUnionSchemas marks schemas reachable through oneOf, anyOf, not, if
+// or contains. The restriction persists across properties, lists and refs.
+// An append in such a schema could narrow the enclosing schema.
 func nestedUnionSchemas(document *yaml.Node) map[*yaml.Node]bool {
 	schemas := lookup(lookup(document, "components"), "schemas")
 	nested := map[*yaml.Node]bool{}
@@ -511,7 +511,7 @@ func nestedUnionSchemas(document *yaml.Node) map[*yaml.Node]bool {
 		if node.Kind == yaml.MappingNode {
 			for i := 0; i < len(node.Content); i += 2 {
 				key := node.Content[i].Value
-				walk(node.Content[i+1], inBranch || key == "oneOf" || key == "anyOf")
+				walk(node.Content[i+1], inBranch || key == "oneOf" || key == "anyOf" || key == "not" || key == "if" || key == "contains")
 			}
 		} else {
 			for _, child := range node.Content {
@@ -578,7 +578,7 @@ func compareSchema(base, now *yaml.Node, comparison schemaComparison, where stri
 			compareSchema(baseList.Content[i], nowList.Content[i], comparison, fmt.Sprintf("%s.%s[%d]", where, keyword, i), add)
 		}
 		if len(nowList.Content) > len(baseList.Content) && comparison.nested[now] {
-			add(fmt.Sprintf("%s: %s cannot gain branches inside an enclosing union", where, keyword))
+			add(fmt.Sprintf("%s: %s cannot gain branches inside oneOf, anyOf, not, if or contains", where, keyword))
 			continue
 		}
 		for i := len(baseList.Content); i < len(nowList.Content); i++ {

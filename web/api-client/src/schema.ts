@@ -4865,7 +4865,7 @@ export interface paths {
         };
         /**
          * Find a server by external ID
-         * @description Matches the exact external ID; unknown or inaccessible IDs return the same not_found response. Uses the same projection and scope checks as the ID lookup.
+         * @description Matches the exact external ID; unknown or inaccessible IDs return the same not_found response. Uses the same projection and scope checks as the ID lookup. All-dot server external IDs are unavailable through this path.
          */
         get: operations["getAdminServerByExternalID"];
         put?: never;

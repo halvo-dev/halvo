@@ -284,10 +284,16 @@ func TestAttackTASK0509AdditiveUnionBranches(t *testing.T) {
 	const ref = "{$ref: '#/components/schemas/Alias'}"
 	const alias = "  Alias: {$ref: '#/components/schemas/Inner'}\n"
 	openPower := strings.Replace(power, "additionalProperties: false, ", "", 1)
+	const notRef = "  Outer: {type: object, not: {$ref: '#/components/schemas/Inner'}}\n"
+	const ifRef = "  Outer: {type: object, if: {$ref: '#/components/schemas/Inner'}, then: {required: [extra]}}\n"
+	const containsRef = "  Outer: {type: array, contains: {$ref: '#/components/schemas/Inner'}, maxContains: 1}\n"
 	for _, row := range []struct{ name, base, current, want string }{
-		{"nested inline", outer(inner(power), command), outer(inner(power+", "+command), command), "inside an enclosing union"},
-		{"nested in property", outer(withProperty(inner(power)), withProperty(command)), outer(withProperty(inner(power+", "+command)), withProperty(command)), "inside an enclosing union"},
-		{"nested through transitive refs", outer(ref, command) + alias + "  Inner: " + inner(power), outer(ref, command) + alias + "  Inner: " + inner(power+", "+command), "inside an enclosing union"},
+		{"nested inline", outer(inner(power), command), outer(inner(power+", "+command), command), "cannot gain branches inside"},
+		{"nested in property", outer(withProperty(inner(power)), withProperty(command)), outer(withProperty(inner(power+", "+command)), withProperty(command)), "cannot gain branches inside"},
+		{"nested through transitive refs", outer(ref, command) + alias + "  Inner: " + inner(power), outer(ref, command) + alias + "  Inner: " + inner(power+", "+command), "cannot gain branches inside"},
+		{"nested through not reference", notRef + "  Inner: " + inner(power), notRef + "  Inner: " + inner(power+", "+command), "cannot gain branches inside"},
+		{"nested through if reference", ifRef + "  Inner: " + inner(power), ifRef + "  Inner: " + inner(power+", "+command), "cannot gain branches inside"},
+		{"nested through contains reference", containsRef + "  Inner: " + inner(power), containsRef + "  Inner: " + inner(power+", "+command), "cannot gain branches inside"},
 		{"close legacy branch", "  Inner: " + inner(openPower), "  Inner: " + inner(power+", "+remove), "not provably disjoint"},
 		{"close referenced legacy branch", "  Inner: " + inner(ref) + "\n  Alias: " + openPower, "  Inner: " + inner(ref+", "+remove) + "\n  Alias: " + power, "not provably disjoint"},
 	} {
@@ -325,8 +331,9 @@ func TestTASK0509ReviewContractPins(t *testing.T) {
 		return lookup(lookup(lookup(schemas, name), "properties"), field)
 	}
 	for id, wants := range map[string][]string{
-		"updateNodeSettings":        {"NodeLink v1.12", "503 feature_unavailable with reason node_outdated", "No part of a refused update is saved"},
-		"listDatabaseHostDatabases": {"admin.servers.read on that server's node", "Out-of-scope rows are filtered before pagination", "only to callers without a node restriction"},
+		"updateNodeSettings":         {"NodeLink v1.12", "503 feature_unavailable with reason node_outdated", "No part of a refused update is saved"},
+		"getAdminServerByExternalID": {"All-dot server external IDs are unavailable through this path"},
+		"listDatabaseHostDatabases":  {"admin.servers.read on that server's node", "Out-of-scope rows are filtered before pagination", "only to callers without a node restriction"},
 	} {
 		description := lookup(operationNode(t, paths, id), "description").Value
 		for _, want := range wants {
@@ -378,7 +385,9 @@ func TestAttackTASK0509InputPatterns(t *testing.T) {
 		}
 		return regexp.MustCompile(value.Value)
 	}
-	external := []*yaml.Node{lookup(schemas, "NullableExternalID")}
+	legacy := lookup(schemas, "NullableExternalID")
+	requireTask0509Value(t, legacy, "pattern", "^[A-Za-z0-9._:-]{1,64}$")
+	var external []*yaml.Node
 	for _, schema := range []string{"AdminUser", "AdminUserCreate", "AdminUserUpdate"} {
 		external = append(external, prop(schema, "external_id"))
 	}

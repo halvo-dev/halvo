@@ -8570,7 +8570,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: "Find a server by external ID"
-      description: "Matches the exact external ID; unknown or inaccessible IDs return the same not_found response. Uses the same projection and scope checks as the ID lookup."
+      description: "Matches the exact external ID; unknown or inaccessible IDs return the same not_found response. Uses the same projection and scope checks as the ID lookup. All-dot server external IDs are unavailable through this path."
       x-halvo-permission: admin.servers.read
       x-halvo-access: application
       x-halvo-transfer: allowed
@@ -12433,7 +12433,7 @@ components:
       type: [string, 'null']
       minLength: 1
       maxLength: 64
-      pattern: '^[.]*[A-Za-z0-9_:-][A-Za-z0-9._:-]*$'
+      pattern: '^[A-Za-z0-9._:-]{1,64}$'
     Allocation:
       description: One (node, ip, port) allocation of a node (§ Behavior 1).
       type: object
