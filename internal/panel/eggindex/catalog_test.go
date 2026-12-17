@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/halvo/halvo/internal/panel/eggindex"
+	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/shared/release"
 	"github.com/halvo/halvo/internal/shared/release/releasetest"
 )
@@ -198,6 +199,8 @@ func TestDefaultURLNormalization(t *testing.T) {
 		{"https://example.invalid:/index.json", false, true},
 		{"https://example\u3002invalid/index.json", false, true},
 		{"https://example\uff0einvalid/index.json", false, true},
+		{"https://example.invalid\u3002/index.json", false, true},
+		{"https://EXAMPLE\uff0einvalid\uff61:0443/index.json", false, true},
 		{"https://user@example.invalid/index.json", false, true},
 		{"https://example.invalid:8443/index.json", true, false},
 		{"https://example.invalid:08443/index.json", false, false},
@@ -226,19 +229,22 @@ func TestDefaultURLNormalization(t *testing.T) {
 // AC: SPEC-0012 AC-10
 func TestCanonicalSourceURL(t *testing.T) {
 	for raw, want := range map[string]string{
-		"https://example.com/index.json":          "https://example.com/index.json",
-		"https://EXAMPLE.com:0443/index.json":     "https://example.com:443/index.json",
-		"https://Example.COM./a/b.json?x=1":       "https://example.com/a/b.json?x=1",
-		"https://example.com:/index.json":         "https://example.com/index.json",
-		"https://example\u3002com/index.json":     "https://example.com/index.json",
-		"https://ex\u00e4mple.com/index.json":     "https://xn--exmple-cua.com/index.json",
-		"https://[2001:0db8::1]:08443/index.json": "https://[2001:db8::1]:8443/index.json",
-		"https://example.com:0/index.json":        "",
-		"https://example.com:65536/index.json":    "",
-		"https://[fe80::1%25eth0]/index.json":     "",
-		"https://user@example.com/index.json":     "",
-		"http://example.com/index.json":           "",
-		"https://example.com/index.json#fragment": "",
+		"https://example.com/index.json":            "https://example.com/index.json",
+		"https://EXAMPLE.com:0443/index.json":       "https://example.com:443/index.json",
+		"https://Example.COM./a/b.json?x=1":         "https://example.com/a/b.json?x=1",
+		"https://example.com:/index.json":           "https://example.com/index.json",
+		"https://example\u3002com/index.json":       "https://example.com/index.json",
+		"https://example.com\u3002/index.json":      "https://example.com/index.json",
+		"https://Example.com\uff0e:0443/index.json": "https://example.com:443/index.json",
+		"https://example.com.\u3002/index.json":     "",
+		"https://ex\u00e4mple.com/index.json":       "https://xn--exmple-cua.com/index.json",
+		"https://[2001:0db8::1]:08443/index.json":   "https://[2001:db8::1]:8443/index.json",
+		"https://example.com:0/index.json":          "",
+		"https://example.com:65536/index.json":      "",
+		"https://[fe80::1%25eth0]/index.json":       "",
+		"https://user@example.com/index.json":       "",
+		"http://example.com/index.json":             "",
+		"https://example.com/index.json#fragment":   "",
 	} {
 		got, ok := eggindex.CanonicalSourceURL(raw)
 		if got != want || ok != (want != "") {
@@ -261,6 +267,7 @@ func TestIsDefaultURL(t *testing.T) {
 		"https://EGGS.halvo.invalid/index.json":         true,
 		"https://eggs.halvo.invalid./index.json":        true,
 		"https://eggs.halvo.invalid:443/index.json":     true,
+		"https://eggs.halvo.invalid\u3002/index.json":   true,
 		"HTTPS://eggs.halvo.invalid/index.json":         true,
 		"https://eggs.halvo.invalid//index.json":        true,
 		"https://eggs.halvo.invalid/./x/../index.json":  true,
@@ -279,6 +286,42 @@ func TestIsDefaultURL(t *testing.T) {
 		}
 		if got := (eggindex.Source{URL: raw}).Default(); got != want {
 			t.Errorf("Source{URL: %q}.Default() = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+// TestCachedDefaultIndexNeedsSignature (final review): the cached index of
+// the default source, by its seeded ID or by its URL in any spelling, is
+// listed and imported only when it was signed with the catalog keys; an
+// unsigned cache an earlier version accepted is not served even before it
+// expires. Other sources serve an unsigned cache, and no cache is served
+// past its expires_at.
+// Task: TASK-0619 AC-03
+// AC: SPEC-0012 AC-10
+func TestCachedDefaultIndexNeedsSignature(t *testing.T) {
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	issued, expires := now.Add(-time.Hour), now.Add(time.Hour)
+	s := &eggindex.Service{Deps: eggindex.Deps{Clock: clock.NewManual(now), Checker: eggindex.CatalogChecker()}}
+	paper := eggindex.Entry{ID: "paper"}
+	const other = "https://example.com/index.json"
+	for _, tc := range []struct {
+		name, id, url string
+		signed        bool
+		expires       time.Time
+		want          bool
+	}{
+		{"default URL, unsigned", "eis_readded", eggindex.DefaultURL, false, expires, false},
+		{"default URL spelled otherwise, unsigned", "eis_readded", "https://EGGS.halvo.invalid\u3002:0443/index.json", false, expires, false},
+		{"seeded ID on another URL, unsigned", eggindex.DefaultSourceID, other, false, expires, false},
+		{"default URL, signed", "eis_readded", eggindex.DefaultURL, true, expires, true},
+		{"seeded ID, signed", eggindex.DefaultSourceID, eggindex.DefaultURL, true, expires, true},
+		{"default URL, signed, expired", "eis_readded", eggindex.DefaultURL, true, now, false},
+		{"other source, unsigned", "eis_mirror", other, false, expires, true},
+		{"other source, unsigned, expired", "eis_mirror", other, false, now, false},
+	} {
+		src := eggindex.CachedSourceForTest(tc.id, tc.url, tc.signed, issued, tc.expires, paper)
+		if got := s.FreshForTest(src); got != tc.want {
+			t.Errorf("%s: served = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

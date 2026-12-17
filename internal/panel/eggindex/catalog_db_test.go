@@ -219,6 +219,91 @@ func TestCatalogStoredNonCanonicalURL(t *testing.T) {
 	wantRefused(t, e.refresh(broken), "url_invalid")
 }
 
+// eggs lists the index eggs of source id through the API.
+func (e *catalogEnv) eggs(id string) []string {
+	e.t.Helper()
+	res := e.do(http.MethodGet, "/api/application/egg-index/eggs?source_id="+id, nil)
+	if res.Status != http.StatusOK {
+		e.t.Fatalf("list eggs: %d %s", res.Status, res.Body)
+	}
+	var out struct {
+		Data []struct {
+			ID     string `json:"id"`
+			Signed bool   `json:"signed"`
+		}
+	}
+	res.JSON(e.t, &out)
+	var ids []string
+	for _, egg := range out.Data {
+		if !egg.Signed {
+			e.t.Fatalf("source %s lists the unsigned egg %s", id, egg.ID)
+		}
+		ids = append(ids, egg.ID)
+	}
+	return ids
+}
+
+// TestCatalogLegacyUnsignedDefaultCache (final review): a re-added default
+// source whose unsigned index an earlier version accepted keeps that cache
+// in the table, but it is neither listed nor imported, not before the next
+// refresh and not after a refresh that fails with signature_invalid. Once
+// the catalog signature verifies the source is served, and a later failing
+// refresh falls back to that verified cache.
+// Task: TASK-0619 AC-03
+// AC: SPEC-0012 AC-10
+func TestCatalogLegacyUnsignedDefaultCache(t *testing.T) {
+	e := newCatalogEnv(t)
+	now := e.p.Clock.Now()
+	doc := index(t, now, now.Add(48*time.Hour))
+	e.serve("/legacy/index.json", doc)
+	e.serve("/catalog/index.json", doc)
+	e.deleteSeed()
+
+	// An earlier version accepted the re-added default URL unsigned (it
+	// required the signature only for the seeded ID): stand in for it by
+	// caching the unsigned index under another URL and moving the source.
+	id := e.add("Halvo again", "https://example.com/legacy/index.json")
+	if s := e.refresh(id); s.State != eggindex.StateUnsigned || s.EggCount != 1 {
+		t.Fatalf("legacy unsigned cache: %+v", s)
+	}
+	if _, err := e.p.Pool.Exec(context.Background(), `UPDATE egg_index.sources SET url = $2 WHERE id = $1`, id, catalogDefaultURL); err != nil {
+		t.Fatal(err)
+	}
+	importPath := "/api/application/egg-index/eggs/paper/import"
+	refused := func(stage string) {
+		t.Helper()
+		if got := e.eggs(id); len(got) != 0 {
+			t.Fatalf("%s: unsigned default cache listed: %v", stage, got)
+		}
+		if res := e.do(http.MethodPost, importPath, map[string]any{"source_id": id}); res.Status != http.StatusNotFound {
+			t.Fatalf("%s: import from the unsigned default cache: %d %s, want 404", stage, res.Status, res.Body)
+		}
+	}
+	refused("before a refresh")
+
+	s := e.refresh(id)
+	if s.State != eggindex.StateInvalid || s.ErrorCode == nil || *s.ErrorCode != "signature_invalid" || s.EggCount != 1 {
+		t.Fatalf("refresh of the unsigned default index: %+v, want signature_invalid with the old cache kept", s)
+	}
+	refused("after signature_invalid")
+
+	e.serve("/catalog/index.json.sigs", e.key.Sign(doc))
+	if s := e.refresh(id); s.State != eggindex.StateSigned || s.EggCount != 1 {
+		t.Fatalf("signed default index: %+v", s)
+	}
+	if got := e.eggs(id); len(got) != 1 || got[0] != "paper" {
+		t.Fatalf("signed default index lists %v, want [paper]", got)
+	}
+
+	e.serve("/catalog/index.json.sigs", []byte("not a signature document"))
+	if s := e.refresh(id); s.State != eggindex.StateInvalid || s.ErrorCode == nil || *s.ErrorCode != "signature_invalid" {
+		t.Fatalf("refresh with a broken signature: %+v", s)
+	}
+	if got := e.eggs(id); len(got) != 1 || got[0] != "paper" {
+		t.Fatalf("verified cache after a failing refresh lists %v, want [paper]", got)
+	}
+}
+
 func index(t *testing.T, issued, expires time.Time) []byte {
 	t.Helper()
 	b, err := json.Marshal(map[string]any{"schema": 1, "issued_at": issued.UTC().Format(time.RFC3339), "expires_at": expires.UTC().Format(time.RFC3339),

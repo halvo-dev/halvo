@@ -16,7 +16,8 @@
 // Every source with the default URL (IsDefaultURL) needs a catalog
 // signature, whatever its ID. A failing fetch keeps the last
 // accepted index and reports the failure in the source's state; entries of an
-// index past its expires_at are neither listed nor imported.
+// index past its expires_at are neither listed nor imported, nor are those of
+// an unsigned index cached for the default source.
 //
 // Installing an entry is the SPEC-0002 import preview with the fetched bytes
 // (SHA-256 checked against the entry); nothing installs before the preview is
@@ -338,9 +339,25 @@ func (s *Service) record(ctx context.Context, tx pgx.Tx, subj authz.Subject, nam
 		genactivity.Subject{Type: "egg_index_source", ID: sourceID}))
 }
 
-// fresh reports whether the cached index of src may be listed and imported.
+// fresh reports whether the cached index of src may be listed and imported:
+// it has not expired and it meets the current trust rule. The cache of the
+// default source (by ID or default URL) is served only when it was signed,
+// that is verified with the catalog keys; an unsigned cache an earlier
+// version accepted for it is never served, also not while a refresh fails
+// (fail-closed, TASK-0619 review). A signed cache stays the fallback while
+// a refresh fails.
 func (s *Service) fresh(src Source) bool {
-	return src.entries != nil && src.ExpiresAt != nil && s.Clock.Now().Before(*src.ExpiresAt)
+	if src.entries == nil || src.ExpiresAt == nil || !s.Clock.Now().Before(*src.ExpiresAt) {
+		return false
+	}
+	return src.Signed || !src.needsCatalogSignature()
+}
+
+// needsCatalogSignature reports whether src is Halvo's index: the seeded
+// default source, or any source whose URL is the default URL in canonical
+// form.
+func (src Source) needsCatalogSignature() bool {
+	return src.ID == DefaultSourceID || src.Default()
 }
 
 // Cursor is the opaque position after one entry.

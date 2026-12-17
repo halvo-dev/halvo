@@ -53,7 +53,7 @@ func IsDefaultURL(raw string) bool {
 // trailing dot and its port as a number, 443 when absent, as the HTTP
 // client and safehttp's dialer use them.
 func authority(u *url.URL) (string, uint64, bool) {
-	host, ok := canonicalHost(strings.TrimSuffix(u.Hostname(), "."))
+	host, ok := dnsHost(u.Hostname())
 	if !ok {
 		return "", 0, false
 	}
@@ -82,6 +82,18 @@ func canonicalHost(host string) (string, bool) {
 	return strings.ToLower(ascii), true
 }
 
+// dnsHost is canonicalHost without one trailing dot. The dot is dropped
+// after the IDNA mapping, which turns a terminal full stop such as U+3002
+// into "." (TASK-0619 review).
+func dnsHost(host string) (string, bool) {
+	c, ok := canonicalHost(host)
+	if !ok {
+		return "", false
+	}
+	c = strings.TrimSuffix(c, ".")
+	return c, c != ""
+}
+
 // CanonicalSourceURL returns raw with its authority in the canonical form
 // ValidSourceURL requires: the host through canonicalHost without a
 // trailing dot, the port as a decimal number without leading zeros. The
@@ -96,7 +108,7 @@ func CanonicalSourceURL(raw string) (string, bool) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
 		return "", false
 	}
-	host, ok := canonicalHost(strings.TrimSuffix(u.Hostname(), "."))
+	host, ok := dnsHost(u.Hostname())
 	if !ok {
 		return "", false
 	}
