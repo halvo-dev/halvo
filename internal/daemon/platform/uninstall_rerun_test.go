@@ -259,9 +259,8 @@ func (r *raceSystem) Run(ctx context.Context, name string, args ...string) ([]by
 func TestUninstallPurgeRemovesNetworksAndLeftovers(t *testing.T) {
 	c, base := purgeHost(t)
 	pem := filepath.Join(c.StateDir, "panel.pem")
-	marker := filepath.Join(c.StateDir, ".docker-installed-by-halvo")
 	log := filepath.Join(base, "halvo-node-install.log")
-	for _, f := range []string{pem, marker, log} {
+	for _, f := range []string{pem, log} {
 		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -295,9 +294,6 @@ func TestUninstallPurgeRemovesNetworksAndLeftovers(t *testing.T) {
 			t.Fatalf("%s not deleted: %q", p, sys.calls)
 		}
 	}
-	if sys.has("rm -rf --one-file-system -- " + marker) {
-		t.Fatalf("the Docker marker was deleted: %q", sys.calls)
-	}
 	if !strings.Contains(out.String(), "the Docker networks halvo, halvo-macvlan (with the bridge halvo0), the nftables table inet halvo and halvod's own images (label halvo.netns_holder.sha256)") {
 		t.Fatalf("output %s", out.String())
 	}
@@ -309,6 +305,39 @@ func TestUninstallPurgeRemovesNetworksAndLeftovers(t *testing.T) {
 	(&fakeMounts{}).attach(&o)
 	if code := Uninstall(t.Context(), o); code != 1 || !strings.Contains(out.String(), "aborted") || sys.has("docker network rm") {
 		t.Fatalf("exit %d: %s", code, out.String())
+	}
+}
+
+func TestUninstallDockerMarkers(t *testing.T) {
+	for _, mode := range []string{"uninstall", "purge"} {
+		t.Run(mode, func(t *testing.T) {
+			c, base := purgeHost(t)
+			var paths []string
+			for _, name := range []string{".docker-installed-by-halvo", ".docker-configured-by-halvo"} {
+				path := filepath.Join(c.StateDir, name)
+				if err := os.WriteFile(path, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				paths = append(paths, path)
+			}
+			sys := &scriptSystem{}
+			var out bytes.Buffer
+			o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys,
+				Containers: &noContainers{}, PanelInstalled: noPanel, DpkgLock: freeLock,
+				EnvFile: filepath.Join(base, "halvod.env"), TLSDir: filepath.Join(base, "tls"), InstallLog: filepath.Join(base, "install.log")}
+			(&fakeMounts{}).attach(&o)
+			if mode == "uninstall" {
+				o.Config.Purge = false
+			}
+			if rc := Uninstall(t.Context(), o); rc != 0 {
+				t.Fatalf("exit %d: %s", rc, out.String())
+			}
+			for _, path := range paths {
+				if got := sys.has("rm -rf --one-file-system -- " + path); got != o.Config.Purge {
+					t.Errorf("remove %q = %t, calls: %q", path, got, sys.calls)
+				}
+			}
+		})
 	}
 }
 

@@ -90,6 +90,7 @@ point_paths() {
 	PGDG_KEY_FILE="$T/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc"
 	PANEL_LOG_DIR="$T/var/log/halvo"
 	DOCKER_KEY_FILE="$T/etc/apt/keyrings/docker.asc"
+	DOCKER_DAEMON_JSON="$T/etc/docker/daemon.json"
 	PANEL_TRUST_DIR="$T/etc/halvo/panel-trust"
 	SNAP_DOCKER="$T/snap/bin/docker"
 	UFW_CONF_FILE="$T/etc/ufw/ufw.conf"
@@ -214,7 +215,12 @@ is-active)
 	# A successful restart transitions the fake service to active.
 	[[ -f "$T/halvod-started" || "$SYSTEMCTL_ACTIVE" == 0 ]] || exit 3 ;;
 show) echo 1234 ;;
-restart) [[ "${2:-}" != halvod.service ]] || touch "$T/halvod-started" ;;
+restart)
+	case "${2:-}" in
+	halvod.service) touch "$T/halvod-started" ;;
+	docker.service) exit "${DOCKER_RESTART_RC:-0}" ;;
+	esac
+	;;
 *) exit 0 ;;
 esac
 STUB
@@ -298,6 +304,16 @@ esac
 STUB
 	write_stub halvod <<'STUB'
 case "$1" in
+setup-docker)
+	[[ "$2" == --fresh-install ]] || exit 2
+	config=${3:-"--config=$T/etc/docker/daemon.json"}
+	config=${config#--config=}
+	settings='{"userns-remap":"default","userland-proxy":false}'
+	if [[ -f "$config" && "$(cat "$config")" == "$settings" ]]; then exit 0; fi
+	mkdir -p "$(dirname "$config")"
+	printf '%s\n' "$settings" >"$config.new"
+	mv "$config.new" "$config"
+	;;
 enroll)
 	for a in "$@"; do
 		case "$a" in --token-file=*) cp "${a#--token-file=}" "$T/enroll.token" ;; esac

@@ -34,6 +34,9 @@ const DaemonTLSDir = "/etc/halvo/halvod-tls"
 // NodeInstallLog is node.sh's log (TASK-0263: --purge deletes it).
 const NodeInstallLog = "/var/log/halvo-node-install.log"
 
+// dockerConfiguredMarker records that node.sh configured Docker.
+const dockerConfiguredMarker = ".docker-configured-by-halvo"
+
 // daemonNetworks are the Docker networks the daemon creates (the bridge
 // network with its link halvo0, and the macvlan network), daemonNFTTable the
 // nftables table of its network guard (TASK-0263).
@@ -58,10 +61,8 @@ var daemonStateEntries = []string{
 	"migration", "install-scripts", "config-staging",
 	// D9 accounts, the status files and the D52 ACME cache.
 	"etc", "machine-id", orphansStatus, remoteSettingsStatus, limitsState, "acme",
-	// The enrolment's pinned panel certificate (enroll.PanelCertFile,
-	// TASK-0263). The Docker provenance markers of node.sh stay: they
-	// describe Docker, which a purge keeps.
-	"panel.pem",
+	// The enrolment's pinned panel certificate and node.sh's Docker markers.
+	"panel.pem", ".docker-installed-by-halvo", dockerConfiguredMarker,
 }
 
 // updateDirEntries are the self-update entries (SPEC-0012 D16, D38(8)),

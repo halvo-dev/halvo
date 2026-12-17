@@ -72,7 +72,7 @@ sudo halvod uninstall --purge
 Stops the daemon, then stops and removes every Halvo container and unmounts the mounts below the paths it deletes and below the mount staging directory (`/run/halvo/mounts`). Then it removes the Docker networks `halvo` (with its bridge `halvo0`) and `halvo-macvlan`, the nftables table `inet halvo` and the images `halvod` built itself for macvlan servers (`halvo/netns-holder:<version>`, label `halvo.netns_holder.sha256`; only images with that label), purges the package and deletes the daemon's own paths:
 
 - the servers, backups, install-log, volume and update directories;
-- the daemon's entries in the state directory, including `panel.pem` (the pinned panel certificate);
+- the daemon's entries in the state directory, including `panel.pem` (the pinned panel certificate) and the `.docker-installed-by-halvo` and `.docker-configured-by-halvo` markers;
 - `/etc/halvo/halvod.env`, `/etc/halvo/halvod-tls/` and `/var/log/halvo-node-install.log`;
 - the state directory and `/etc/halvo`, each only once nothing else is left in it.
 
@@ -86,13 +86,14 @@ The mounts it unmounts are the ones Halvo makes: each server's quota bind mount 
 
 `halvod uninstall` without `--purge` leaves the quota bind mounts in place along with the data; they disappear at the next reboot and a re-installed daemon sets them up again.
 
+After a purge, `node.sh` treats any Docker still installed on the host as operator-managed. To apply Halvo's Docker defaults on a fresh install, let `node.sh` install Docker CE after you remove it. A purge done with an older `halvod` left the markers `/var/lib/halvod/.docker-installed-by-halvo` and `/var/lib/halvod/.docker-configured-by-halvo` behind; while they exist, `node.sh` treats Docker as Halvo-managed and merges Halvo's settings into `/etc/docker/daemon.json`. If you manage Docker yourself after such a purge, delete both files first.
+
 **What stays after `halvod uninstall --purge`:**
 
 | What | Why | Remove it with |
 |---|---|---|
 | Docker CE and `/etc/docker/daemon.json` (unchanged) | Other software may use Docker | `sudo apt purge docker-ce docker-ce-cli containerd.io && sudo apt autoremove` |
 | The egg images the servers ran on, for example `ghcr.io/pelican-eggs/yolks:java_21` and `ghcr.io/pelican-eggs/installers:alpine` | They are the egg authors' images, carry no Halvo label and may be used by other containers or Docker users on the host | List them with `sudo docker image ls`, then remove the ones nothing else uses: `sudo docker image rm IMAGE...` (Docker refuses an image a container still uses). With nothing but Halvo on the host, `sudo docker image prune -a` removes every image no container uses |
-| `/var/lib/halvod/.docker-installed-by-halvo` and `.docker-configured-by-halvo`, so `/var/lib/halvod` stays with them | They record that `node.sh` installed and configured this Docker; a reinstall uses them while Docker is still there | `sudo rm -r /var/lib/halvod` after you remove Docker |
 | The Docker apt source `/etc/apt/sources.list.d/docker.sources` and its key `/etc/apt/keyrings/docker.asc` | They belong to Docker | `sudo rm /etc/apt/sources.list.d/docker.sources /etc/apt/keyrings/docker.asc && sudo apt update` |
 | Anything else in the state directory that is not the daemon's, and the contents of a mount *at* a configured directory's mount point | They are not Halvo's | Check them and delete by hand |
 | `/etc/halvo/credentials/registry-auth`, if you created it, and so `/etc/halvo/credentials/` and `/etc/halvo` | You created it, not the installer | `sudo rm -r /etc/halvo/credentials && sudo rmdir /etc/halvo` (after the panel purge) |

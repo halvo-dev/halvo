@@ -273,6 +273,7 @@ STUB
 }
 
 # AC: SPEC-0012 AC-07
+# Task: TASK-0620 AC-03
 @test "an existing Docker and its daemon.json are never changed" {
 	existing_docker
 	local before
@@ -288,21 +289,58 @@ STUB
 	[ "$status" -eq 1 ]
 }
 
+# Task: TASK-0620 AC-02
+@test "stale Docker markers cannot skip missing Halvo settings" {
+	run_main --panel "$PANEL" --token "$TOKEN"
+	[ "$status" -eq 0 ] || fail "$output"
+	local config
+	for config in absent '{}' '{"userns-remap":"default"}' '{"userland-proxy":false}'; do
+		if [[ "$config" == absent ]]; then
+			rm "$DOCKER_DAEMON_JSON"
+		else
+			printf '%s\n' "$config" >"$DOCKER_DAEMON_JSON"
+		fi
+		: >"$STUBLOG"
+		run_main --panel "$PANEL"
+		[ "$status" -eq 0 ] || fail "$output"
+		grep -q 'halvod setup-docker --fresh-install' "$STUBLOG"
+		grep -q 'systemctl restart docker.service' "$STUBLOG"
+		grep -q '"userns-remap":"default"' "$DOCKER_DAEMON_JSON"
+		grep -q '"userland-proxy":false' "$DOCKER_DAEMON_JSON"
+	done
+}
+
+# Task: TASK-0620 AC-02
+@test "repair retries restart Docker when the first restart fails after writing its settings" {
+	run_main --panel "$PANEL" --token "$TOKEN"
+	[ "$status" -eq 0 ] || fail "$output"
+	rm "$DOCKER_DAEMON_JSON"
+	set_knob DOCKER_RESTART_RC=1
+	run_main --panel "$PANEL"
+	[ "$status" -eq 1 ]
+	assert_contains "$output" 'cannot restart Docker'
+	[ -f "$DOCKER_DAEMON_JSON" ]
+	set_knob DOCKER_RESTART_RC=0
+	: >"$STUBLOG"
+	run_main --panel "$PANEL"
+	[ "$status" -eq 0 ] || fail "$output"
+	grep -q 'systemctl restart docker.service' "$STUBLOG"
+}
+
 # AC: SPEC-0012 AC-07
 @test "a re-run keeps the enrollment, halvod.env and Docker" {
 	run_main --panel "$PANEL" --token "$TOKEN"
 	[ "$status" -eq 0 ]
-	existing_docker
 	printf 'HALVOD_LOG_LEVEL=debug\n' >>"$ETC_DIR/halvod.env"
 	local before
-	before=$(sha256sum "$ETC_DIR/halvod.env" "$T/var/lib/halvod/node.json")
+	before=$(sha256sum "$ETC_DIR/halvod.env" "$T/var/lib/halvod/node.json" "$DOCKER_DAEMON_JSON")
 	: >"$STUBLOG"
 	SYSTEMCTL_ACTIVE=0 run_main --panel "$PANEL"
 	[ "$status" -eq 0 ]
-	[ "$before" = "$(sha256sum "$ETC_DIR/halvod.env" "$T/var/lib/halvod/node.json")" ]
+	[ "$before" = "$(sha256sum "$ETC_DIR/halvod.env" "$T/var/lib/halvod/node.json" "$DOCKER_DAEMON_JSON")" ]
 	assert_contains "$output" "This node is enrolled already"
 	assert_contains "$output" "halvod 1.2.3 is installed already"
-	run grep -E 'enroll|apt-get install|setup-docker|systemctl restart' "$STUBLOG"
+	run grep -E 'enroll|apt-get install|systemctl restart' "$STUBLOG"
 	[ "$status" -eq 1 ]
 }
 
