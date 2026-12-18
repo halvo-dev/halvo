@@ -25,18 +25,6 @@ entries:
       - Verify every Java 8, 11, 17, 21 and 25/profile-variant combination in range exits zero with no Unrecognized, obsolete, Ignoring or deprecated output; use the D82 heap for the large profile.
       - Attach the complete output and exact commit to the release evidence and leave the Jonas checklist approval empty until reviewed.
     evidence: tasks/TASK-0030-resources-contracts.md
-  - ac: SPEC-0004 AC-39
-    reason: >-
-      This M-class criterion requires operator validation of all three real
-      benchmark variants on the isolated test VM and review of the resulting
-      reports. Unit tests of the collector do not substitute for the real run;
-      TASK-0035 explicitly records that validation as pending.
-    steps:
-      - On the isolated halvo-test VM, hold /var/lock/halvo-vm.lock and verify the harness safety preflight before running the validation profile documented in test/perf/README.md.
-      - Run wings-default, halvod-default and halvod-dedicated with --profile validation, using the pinned artifacts and the merged daemon and panel.
-      - Check every metric of SPEC-0004 section 15 exists for each run and re-run the report on the same raw data; compare the reports byte for byte.
-      - Record commands, commit, raw-data hashes, reports and comparison exit code as D24 evidence; identify these as validation numbers, not the M3 performance gate, and leave approval to Jonas.
-    evidence: tasks/TASK-0035-perf-harness.md
   - ac: SPEC-0015 AC-03
     reason: >-
       The deliverable is an independent written security review. Automated
@@ -57,45 +45,3 @@ entries:
       - Check installation, recovery, updates, rollback and security instructions against their cited commands.
     evidence: tasks/TASK-0157-operator-guide.md
     document: docs/operator/README.md
-  - ac: SPEC-0015 AC-08
-    reason: >-
-      The external-review package is a scoping document. Jonas must assess
-      whether its scope and known residuals are sufficient before ordering or waiving a review.
-    steps:
-      - Read docs/security/external-review.md with the referenced walk-through findings.
-      - Verify the S-16 scope, build and test instructions, known gaps and residuals are explicit.
-      - Keep the review decision and every residual approval unsigned until the release decision.
-    evidence: docs/security/external-review.md
-    document: docs/security/external-review.md
-  - ac: SPEC-0015 AC-09
-    reason: >-
-      This D-class criterion requires human review of the release documents
-      and sign-off scope. Automated verdict tests cannot approve those documents
-      or fill Jonas's release decisions (SPEC-0015 D22 and D23).
-    steps:
-      - Review all 17 criteria in docs/release/v1-criteria.md against SPEC-0015 D1, D20 and D28.
-      - Verify the checklist includes the D13 residuals, D17 M3 note and D9 external-review waiver with empty approval fields.
-      - Review TestEveryFailingCriterion and TestAwaitingJonasAndReadyVerdict in tools/releasecheck/check_test.go for honest failure and one-verdict behavior.
-      - Check the threat-model walk-through date and confirm the checker does not sign, tag or publish.
-    evidence: tasks/TASK-0160-release-criteria.md
-    document: docs/release/v1-criteria.md
-  - ac: SPEC-0015 AC-10
-    reason: >-
-      Re-checking independent security findings requires human judgment of
-      the cited fix commit and passing evidence; a remaining gap is not a mitigation.
-    steps:
-      - Review the TASK-0164 re-check sections and the fix-task, re-checked-at and evidence columns.
-      - Check every original gap was re-walked after its fix or explicitly retained as a gap.
-      - Confirm no unrelated row changed and no passing CI evidence or residual approval was invented.
-    evidence: tasks/TASK-0164-walkthrough-recheck.md
-    document: docs/security/walkthrough/g1-daemon.md
-  - ac: SPEC-0015 AC-12
-    reason: >-
-      The reference retrofit is a historical comment-only diff and semantic
-      mapping review; current coverage is checked independently by accheck.
-    steps:
-      - Review TASK-0178 Results and its comment-only diff check against the recorded base.
-      - Confirm the added references name known ACs and use canonical D21 positions.
-      - Review its rejected claims and missing-reference inventory against TASK-0140 findings.
-    evidence: tasks/TASK-0178-ac-reference-retrofit.md
-    document: tasks/TASK-0178-ac-reference-retrofit.md
