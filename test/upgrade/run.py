@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""SPEC-0015 D16/D24/D29 upgrade gate. Run as root under the VM flock."""
+"""SPEC-0015 D16/D24/D29 upgrade gate (ADR-0049). Run as root under the VM flock.
+
+Start points are published versions only (test/upgrade/start-points.txt).
+Before the first one exists the gate records that and runs the upgrade path
+between two locally built candidates: the test-key candidate → candidate+1
+self-update and both rollbacks of the SPEC-0012 scenario.
+"""
 
 import argparse
 import datetime
@@ -43,27 +49,34 @@ PACKAGE = "github.com/halvo/halvo/test/upgrade"
 POSTGRES = "postgres:18.6-alpine"
 SERVER = "srv_00000000000000000000000001"
 NODE = "node_00000000000000000000000001"
-# Confirmed by executing this exact immutable merge's own binary. Unknown
+# A published version whose own binary cannot be upgraded in place, keyed
+# by its commit, with the expected diagnostic. Every entry is a reviewed
+# release decision (the release notes name it); none exists. Unknown
 # failures (including network, disk and runner failures) must fail the gate
 # until their cause has been inspected, never silently become unsupported.
-REINSTALL_REQUIRED = {
-    "96256de2835b593e4b3474a4e46f70183c886ced": "not implemented yet (milestone M0 skeleton)",
-}
+REINSTALL_REQUIRED = {}
+
+# A published version: v + SemVer 2.0.0 without build metadata.
+VERSION = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?")
 
 
 def start_points(path):
+    """Published versions as (tag, commit); an empty list is valid.
+
+    Only published releases are start points (report D C7, ADR-0049): the
+    dev-build integration merges of the private history are not, and the
+    operator guide tells pre-1.0 test-build users to reinstall.
+    """
     points = []
     for line in path.read_text().splitlines():
         if not line.strip() or line.startswith("#"):
             continue
         fields = line.split()
-        if len(fields) != 2 or not re.fullmatch(r"M\d+/TASK-\d{4}", fields[0]) or not re.fullmatch(r"[0-9a-f]{40}", fields[1]):
-            raise ValueError(f"invalid start point: {line}")
+        if len(fields) != 2 or not VERSION.fullmatch(fields[0]) or not re.fullmatch(r"[0-9a-f]{40}", fields[1]):
+            raise ValueError(f"invalid start point (want a published vX.Y.Z[-pre] and its full commit): {line}")
         if fields[0] in [p[0] for p in points] or fields[1] in [p[1] for p in points]:
             raise ValueError(f"duplicate start point: {line}")
         points.append(tuple(fields))
-    if not points:
-        raise ValueError("empty start-point list")
     return points
 
 
@@ -134,12 +147,14 @@ class Gate:
         # this is an archive of an immutable merge commit, not a checkout.
         self.run(["git", "init", "-q", dest])
 
-    def historical(self, label, commit, candidate_fixture):
-        name = label.replace("/", "-")
+    def published(self, label, commit, candidate_fixture):
+        name = label
         print(f"start: {label} {commit}", flush=True)
-        parents = self.run(["git", "rev-list", "--parents", "-n", "1", commit]).stdout.split()
-        if len(parents) < 3:
-            raise RuntimeError(f"{label} is not a merge commit")
+        # A published version is a release tag (ADR-0024) on the candidate's
+        # history. The local clone must have the tag; never trust the list.
+        tagged = self.run(["git", "rev-parse", "--verify", "--quiet", f"refs/tags/{label}^{{commit}}"], check=False).stdout.strip()
+        if tagged != commit:
+            raise RuntimeError(f"{label}: release tag missing or not at {commit} (fetch the tags first)")
         self.run(["git", "merge-base", "--is-ancestor", commit, self.commit])
         self.run(["git", "diff", "--diff-filter=MD", f"{commit}..{self.commit}", "--",
                   "internal/panel/migrations", "internal/daemon/migrate"])
@@ -149,13 +164,13 @@ class Gate:
         sql_diff = self.run(["git", "diff", "--name-only", "--diff-filter=MD", f"{commit}..{self.commit}", "--",
                              "internal/panel/migrations/*.sql", "internal/daemon/migrate/*.sql"]).stdout
         if sql_diff:
-            raise RuntimeError(f"{label}: historical SQL migration changed: {sql_diff}")
+            raise RuntimeError(f"{label}: published SQL migration changed: {sql_diff}")
         old_migration = self.run(["git", "show", f"{commit}:internal/daemon/migrate/migrate.go"], check=False)
         if old_migration.returncode == 0:
             old_phases = migration_phases(old_migration.stdout)
             current_phases = migration_phases((ROOT / "internal/daemon/migrate/migrate.go").read_text())
             if not old_phases or any(current_phases.get(k) != v for k, v in old_phases.items()):
-                raise RuntimeError(f"{label}: historical daemon journal step removed or changed")
+                raise RuntimeError(f"{label}: published daemon journal step removed or changed")
         self.record(f"ExpandOnly/{name}", "pass")
         source = self.work / name
         self.archive(commit, source)
@@ -163,11 +178,11 @@ class Gate:
         # permission to patch old source, replace its lockfile or skip checks.
         reason = ""
         for cmd in (["pnpm", "install", "--frozen-lockfile"],
-                    ["task", "build", "VERSION=v0.80.0", f"COMMIT={commit}"]):
+                    ["task", "build", f"VERSION={label}", f"COMMIT={commit}"]):
             res = self.run(cmd, cwd=source, check=False)
             if res.returncode:
                 diagnostic = " ".join(res.stdout.splitlines()[-12:])[-1500:]
-                reason = f"historical {shlex.join(cmd)} exited {res.returncode}: {diagnostic}"
+                reason = f"published {shlex.join(cmd)} exited {res.returncode}: {diagnostic}"
                 break
         if reason:
             self.unsupported(label, commit, reason)
@@ -199,7 +214,7 @@ class Gate:
             res = self.run([old, "migrate", "--dev"], env=env, check=False)
             if res.returncode:
                 diagnostic = " ".join(res.stdout.splitlines()[-8:])[-1500:]
-                self.unsupported(label, commit, f"historical halvo migrate --dev exited {res.returncode}: {diagnostic}")
+                self.unsupported(label, commit, f"published halvo migrate --dev exited {res.returncode}: {diagnostic}")
                 return
             self.run([old, "user", "create", "--username", "upgrade-user", "--email", "upgrade@example.test", "--root-admin", "--dev"],
                      env=env, data=secrets.token_hex(24) + "\n")
@@ -226,7 +241,7 @@ class Gate:
                     raise RuntimeError(f"{label}: backup is not restorable")
             self.rows.append((label, commit, "upgraded", "Users, node, server, signing public key, daemon store and files retained; "
                               + ("backup metadata and archive retained." if backups else "backup archive retained; backup schema did not exist yet.")))
-            self.record(f"Historical/{name}", "pass")
+            self.record(f"Published/{name}", "pass")
         finally:
             self.run(["docker", "rm", "--force", container], check=False)
 
@@ -241,10 +256,25 @@ class Gate:
 
     def unsupported(self, label, commit, reason):
         if commit not in REINSTALL_REQUIRED or REINSTALL_REQUIRED[commit] not in reason:
-            raise RuntimeError(f"{label}: unclassified historical failure: {reason}")
+            raise RuntimeError(f"{label}: unclassified published-version failure: {reason}")
         self.rows.append((label, commit, "reinstall required", reason + "; inspect the full log for the original diagnostic. "
                           "Reinstall discards panel users, node identities, server metadata and backup catalog; export server files and backup archives first."))
-        self.record("ReinstallRequired/" + label.replace("/", "-"), "pass")
+        self.record("ReinstallRequired/" + label, "pass")
+
+    def no_published_start(self):
+        # Before the first published version (v1.0.0-beta.1) there is no
+        # start point. The record says so; the candidate → candidate+1
+        # self-update and both rollbacks still run between local builds.
+        self.rows.append(("none", "-", "no published start point",
+                          "No published version exists yet (test/upgrade/start-points.txt lists none). "
+                          "The upgrade path ran between two locally built candidates: test-key 0.90.0 → 0.90.1 "
+                          "self-update, then the broken 0.90.2 panel and daemon rollback."))
+        self.record("NoPublishedStartPoint", "pass")
+
+    def summary(self):
+        if any(row[0] == "none" for row in self.rows):
+            return "no published start point exists yet; upgrade path between two locally built candidates"
+        return f"{len(self.rows)} published start points classified"
 
     def evidence(self, code):
         dest, private = evidence_dir(ROOT, "upgrade")
@@ -261,12 +291,12 @@ class Gate:
         elapsed = measurement.get("install_to_paper") or "not completed"
         report = (f"# Upgrade evidence\n\n- Commit: `{self.commit}`\n- Host: `{socket.gethostname()}` (linux; halvo-test)\n"
                   f"- Command: `task test:upgrade WORK={self.work}`\n- Start (UTC): {self.started}\n- End (UTC): {utc()}\n"
-                  f"- Exit code: {code}\n- Summary: {len(self.rows)} historical starts classified; candidate self-update and rollback {'passed' if code == 0 else 'not fully passed'}.\n"
+                  f"- Exit code: {code}\n- Summary: {self.summary()}; candidate self-update and rollback {'passed' if code == 0 else 'not fully passed'}.\n"
                   f"- Log SHA-256: `{hashlib.sha256(log).hexdigest()}`\n- Full log: `{self.log}` (retained on the runner)\n"
                   f"- Scope: SPEC-0015 AC-07 upgrade only; SPEC-0012 AC-09 is not claimed.\n"
                   f"- Setup prerequisite: install → usable panel {panel}; install → Paper TCP connected {elapsed}; the separate nested-VM gate retains its hard 120s panel limit and 900s Paper regression ceiling. The RC VPS records the separate nonblocking 300s Paper target (SPEC-0012 D60).\n"
                   f"- Prior setup spread: 7–11.5 minutes under VM load, reported by the coordinator (not measurements from this run).\n"
-                  f"- Results: [{results.name}]({results.name})\n\n## Start points\n\n| Start | Merge commit | Result | Evidence / data loss |\n|---|---|---|---|\n")
+                  f"- Results: [{results.name}]({results.name})\n\n## Start points\n\n| Published version | Commit | Result | Evidence / data loss |\n|---|---|---|---|\n")
         for row in self.rows:
             report += "| " + " | ".join(v.replace("|", "\\|").replace("\n", " ") for v in row) + " |\n"
         report += ("\n## Log tail (at most 2,000 lines)\n\n"
@@ -344,7 +374,9 @@ def main():
         fixture = work / "candidate-fixture"
         gate.run(["go", "build", "-o", fixture, "./test/upgrade/fixture"])
         for label, commit in points:
-            gate.historical(label, commit, fixture)
+            gate.published(label, commit, fixture)
+        if not points:
+            gate.no_published_start()
         gate.go_tests(["./test/upgrade"])
         gate.go_tests(["-tags", "halvo_root", "./internal/daemon/migrate"])
         # Reuse the shipped SPEC-0012 scenario: three test-key releases of
