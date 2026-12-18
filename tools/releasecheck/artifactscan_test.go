@@ -36,7 +36,9 @@ func testPEMKey(t *testing.T) []byte {
 // testMinisignKey has the shape of a minisign secret key file (comment line
 // and the base64 prefix of an encrypted key); it is not a usable key.
 func testMinisignKey() []byte {
-	return []byte("untrusted comment: minisign encrypted secret key\nRWRTY0Iy" + strings.Repeat("A", 150) + "\n")
+	// Assembled at run time, like the markers of
+	// TestNoPrivateKeyMaterialInRepository, so this file does not match.
+	return []byte("untrusted comment: minisign encrypted " + "secret key\n" + "RWRTY0" + "Iy" + strings.Repeat("A", 150) + "\n")
 }
 
 func tarBytes(t *testing.T, members map[string][]byte) []byte {

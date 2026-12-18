@@ -45,7 +45,9 @@ var (
 	pemBegin = regexp.MustCompile(`-----BEGIN ((?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?)-----`)
 	// A minisign secret key file: its comment line, then the base64 key
 	// starting with "EdSc"+"B2" (encrypted) or "Ed\0\0"+"B2" (unencrypted).
-	minisignSecret = regexp.MustCompile(`untrusted comment: [^\r\n]{0,200}\r?\n(?:RWRTY0Iy|RWQAAEIy)[A-Za-z0-9+/]{100,}`)
+	// The prefixes are assembled so this file does not hold the markers
+	// that TestNoPrivateKeyMaterialInRepository refuses.
+	minisignSecret = regexp.MustCompile(`untrusted comment: [^\r\n]{0,200}\r?\n(?:RWRTY0` + `Iy|RWQAAE` + `Iy)[A-Za-z0-9+/]{100,}`)
 	pemBody        = regexp.MustCompile(`^[A-Za-z0-9+/=\s:,\-]*$`)
 )
 
