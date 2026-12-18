@@ -137,7 +137,7 @@ func (s *artifactScanner) scanFile(path, name string) error {
 func (s *artifactScanner) scanDeb(path, name string) error {
 	tool, err := lookPath("dpkg-deb")
 	if err != nil {
-		return fmt.Errorf("artifact secret scan: %s: dpkg-deb not found (install dpkg): the .deb payload cannot be scanned: %v", name, err)
+		return fmt.Errorf("artifact secret scan: %s: dpkg-deb not found (install dpkg): the .deb payload cannot be scanned: %w", name, err)
 	}
 	for _, mode := range []string{"--ctrl-tarfile", "--fsys-tarfile"} {
 		if err := s.scanCommand(name+" ("+mode+")", tool, mode, path); err != nil {
@@ -171,7 +171,7 @@ func (s *artifactScanner) scanCommand(name, tool string, args ...string) error {
 		if len(msg) > 500 {
 			msg = msg[:500]
 		}
-		return fmt.Errorf("artifact secret scan: %s: dpkg-deb failed: %v %s", name, waitErr, msg)
+		return fmt.Errorf("artifact secret scan: %s: dpkg-deb failed: %w %s", name, waitErr, msg)
 	}
 	return nil
 }

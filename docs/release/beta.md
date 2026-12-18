@@ -153,9 +153,9 @@ index.
 ## Post-publish smoke install
 
 The fresh-VPS evidence of this task uses a locally served, test-signed
-candidate (`docs/release/evidence/1.0.0-beta.1/`). The install from the real
+candidate (release evidence in the internal notes). The install from the real
 `get.halvo.dev` beta channel can only run after publishing. On a freshly
-imaged test VPS (`staging.halvo.dev`), as root:
+imaged test VPS, as root:
 
 ```sh
 curl -fsSL https://get.halvo.dev/releases/1.0.0-beta.1/install.sh | sudo bash -s -- --channel beta --version 1.0.0-beta.1
@@ -164,4 +164,114 @@ curl -fsSL https://get.halvo.dev/releases/1.0.0-beta.1/install.sh | sudo bash -s
 Then the setup wizard, the node step (`node.sh --local` with the command the
 wizard shows, which carries `--channel beta --version 1.0.0-beta.1`) and one
 Paper server reachable on its port. Record the date, the commands and the
-result in `docs/release/evidence/1.0.0-beta.1/post-publish.md`.
+result with the beta.1 release evidence in the internal notes.
+
+## Fresh-VPS evidence
+
+Criterion 6 evidence for beta.1 comes from a fresh test VPS
+(Ubuntu 24.04 noble, reimaged for the run; it has no
+`/dev/kvm`, so it is the fresh machine itself) with
+`test/install/fresh-vm.sh` in remote mode, unchanged: the candidate commit
+is built with throwaway test keys, the signed release site is served from
+the build machine through an ssh reverse tunnel, and the run installs the
+panel, completes the setup wizard, enrolls the host with `node.sh --local`,
+starts one Paper server and checks that it is reachable, then updates and
+rolls back. The harness numbers its test releases `0.90.x` (or `0.91.N`)
+and publishes them on the `stable` channel of its local site, so this run
+does not use the literal `--channel beta --version 1.0.0-beta.1` form; that
+form is the post-publish smoke install above.
+
+The evidence (commit SHA, image and hardware, the commands, panel usable and
+Paper reachable times, measurement conditions, the redacted transcript and
+`report.md` with its sibling `commit.txt`) is recorded in
+the beta.1 release evidence of the internal notes, after the
+candidate commit is fixed on `main`. `release:check` reads it as `FRESH_VM`.
+
+## Jonas's steps for v1.0.0-beta.1
+
+From [Release quickstart § Every release](quickstart.md#every-release), with
+the values of this release. `V` = `1.0.0-beta.1`, tag `v1.0.0-beta.1`,
+channel `beta`, repository `halvo-dev/halvo`. `CANDIDATE_SHA` is the
+candidate commit on `main`; the coordinator fills it in with the evidence.
+Values in angle brackets are the ones only Jonas provides. Before step 1,
+`task release:check RELEASE_VERSION=1.0.0-beta.1` at `CANDIDATE_SHA` must
+fail only on rows awaiting Jonas, and Jonas signs those rows of his release
+checklist: `V1-RESIDUALS` (T-L02 is one of its items), `EXTERNAL-REVIEW`
+(the waiver must name this beta and the v1.x plan date), `GO-2026-7043`,
+`BLOCKERS` (naming `CANDIDATE_SHA`), `MAIN-PROTECTION`, `RELEASE-KEYS` and
+the three manual ACs. Replace the Security paragraph of
+[the release notes](notes/1.0.0-beta.1.md) with the waiver in his words if
+he wants it there, in a commit that changes only release records.
+
+1. Normal user: check that the candidate run of `release-candidate.yml` on
+   `CANDIDATE_SHA` is green.
+
+   ```sh
+   gh run list --repo halvo-dev/halvo --workflow release-candidate.yml --commit CANDIDATE_SHA
+   ```
+
+2. Normal user: push the signed tag on that commit; `release.yml` starts.
+
+   ```sh
+   git fetch origin main && git tag -s v1.0.0-beta.1 -m "Halvo 1.0.0-beta.1" CANDIDATE_SHA
+   git push origin v1.0.0-beta.1
+   ```
+
+3. Wait for the draft release `v1.0.0-beta.1`; leave the publish job
+   waiting for approval.
+4. On github.com: a fresh fine-grained token for `halvo-sign` (owner
+   `halvo-dev`, only `halvo-dev/halvo`, Contents read and write, Metadata
+   read, expiry 7 days). As `halvo-sign` (fast user switching): store it
+   with `/usr/local/bin/gh auth login --hostname github.com --git-protocol https`
+   and check `/usr/local/bin/gh auth status`.
+5. Normal user, never `halvo-sign`: rebuild.
+
+   ```sh
+   task release:rebuild RELEASE_VERSION=1.0.0-beta.1 REPO=halvo-dev/halvo \
+     PUBKEYS=<path to halvo-1.pub> \
+     REPORT=/Users/Shared/halvo-1.0.0-beta.1-rebuild.json
+   ```
+
+6. As `halvo-sign`: build the tool from the reviewed `main` commit, attach
+   the key image, sign, detach.
+
+   ```sh
+   cd ~/halvo && git fetch --tags origin && git checkout --detach CANDIDATE_SHA
+   cd tools/release && CGO_ENABLED=0 GOFLAGS=-mod=readonly \
+     GOTOOLCHAIN="go$(awk '/^go /{print $2}' go.mod)" \
+     go build -trimpath -o ~/halvo-release .
+   codesign --force -s - -o runtime ~/halvo-release
+
+   hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-OFFLINE.dmg
+   cd ~/halvo/tools/release
+   ~/halvo-release sign -version 1.0.0-beta.1 -repo halvo-dev/halvo \
+     -pubkeys ~/halvo-key/release-keys/halvo-1.pub \
+     -seckey ~/halvo-key/release-keys/halvo-1.key \
+     -report /Users/Shared/halvo-1.0.0-beta.1-rebuild.json -repo-dir ../.. -upload
+   hdiutil detach ~/halvo-key
+   ```
+
+   Read the summary, type `1.0.0-beta.1` when asked, and enter
+   `<key password>` only at minisign's prompt. `-upload` uploads the
+   signatures (step 7 of the quickstart). Switch back to the normal user.
+7. Normal user, in the browser: approve the `release` environment in the
+   waiting `release.yml` run of `v1.0.0-beta.1`.
+8. Normal user: the post-publish checks of
+   [get.halvo.dev beta paths](#gethalvodev-beta-paths) above (download the
+   beta index and its `.sigs`, `release:verify:published` through
+   `get.halvo.dev` and from GitHub, `release:check` without an expiry
+   warning), and note the [re-issue date](#beta-index-re-issue-date).
+
+   ```sh
+   curl -fsSL --proto '=https' --proto-redir '=https' --max-redirs 3 \
+     -o /tmp/beta.json https://get.halvo.dev/channels/beta.json
+   jq -r '.latest, .issued_at, .expires_at' /tmp/beta.json
+   task release:verify:published RELEASE_VERSION=1.0.0-beta.1
+   ```
+
+9. On github.com: revoke the `halvo-sign` token.
+10. After publishing (coordinator, by pull request): add the first upgrade
+    start point to `test/upgrade/start-points.txt`,
+    `v1.0.0-beta.1 CANDIDATE_SHA` (the commit the tag points to), and run
+    the [post-publish smoke install](#post-publish-smoke-install) on a
+    freshly imaged test VPS.
