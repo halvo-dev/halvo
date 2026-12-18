@@ -43,7 +43,7 @@ import {
 } from "../harness/online.ts";
 import { ONLINE_MEMORY_OVERALLOCATION, patchNodeSettings } from "../harness/resources.ts";
 import { readState } from "../harness/run-state.ts";
-import { consoleReady, featureUi, routes } from "../harness/ui.ts";
+import { consoleInput, consoleReady, featureUi, routes } from "../harness/ui.ts";
 
 const EGG_NAME = "Paper (SPEC-0013 egg features)";
 const SERVER_NAME = "e2e-online-paper-features";
@@ -198,7 +198,14 @@ test("AC-07 (D30(6)): Paper: Java-version switch, then the EULA, then running", 
       // The egg's started line, on Java 21 with the EULA accepted.
       const started = definition?.started.substrings[0];
       expect(started, "the Paper egg has a started line").toBeDefined();
-      await expect(owner.page.getByText(started as string).first()).toBeVisible({
+      // Paper's first-start banner pushes the started line out of the visible
+      // xterm rows, so search the retained output with the console's Find.
+      await consoleInput(owner.page).focus();
+      await owner.page.keyboard.press("Control+f");
+      const find = owner.page.getByRole("searchbox", { name: "Find in the console output" });
+      await expect(find).toBeFocused();
+      await find.fill(started as string);
+      await expect(owner.page.locator("[data-find-count]")).toHaveText(/ of /, {
         timeout: 60_000,
       });
     });
