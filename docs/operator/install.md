@@ -80,15 +80,21 @@ A build without production release keys refuses with `release_keys_missing` befo
 
 ### Install a prerelease
 
-For `1.0.0-rc.1`, use the versioned script and the `beta` channel:
+Betas and release candidates are published to the `beta` channel. For
+`1.0.0-beta.1`, the first public beta, use the versioned script and pass the
+channel and the version:
 
 ```sh
-curl -fsSL https://get.halvo.dev/releases/1.0.0-rc.1/install.sh | sudo bash -s -- --channel beta --version 1.0.0-rc.1
+curl -fsSL https://get.halvo.dev/releases/1.0.0-beta.1/install.sh | sudo bash -s -- --channel beta --version 1.0.0-beta.1
 ```
 
-Use the same form for a published beta, with its version in both places.
-The short `install.sh` URL tracks the latest stable release and is unavailable
-before the first stable release. A fresh package install sets the panel's
+Use the same form for every later beta or release candidate, with its
+version in both places (for example `1.0.0-rc.1`). The short `install.sh`
+URL tracks the latest stable release and is unavailable before the first
+stable release. A beta does not yet have every feature of Pelican and
+Pterodactyl; its release notes list the known gaps. You do not need to pass
+anything extra for the nodes: the node install command the panel shows
+already carries the panel's channel and version ([Node](#node)). A fresh package install sets the panel's
 initial update channel to the selected channel. You can change it later in
 Settings. For the first stable update, follow [Moving from beta or RC to stable](updates.md#moving-from-beta-or-rc-to-stable).
 
@@ -143,7 +149,9 @@ If the first install stopped after installing the package, use the
 
 The panel's install command downloads the script for the installed panel
 version and pins that version and its publishing channel (`beta` for a
-prerelease, `stable` otherwise). Reading the installed version
+prerelease, `stable` otherwise). On a `1.0.0-beta.1` panel it reads
+`https://get.halvo.dev/releases/1.0.0-beta.1/node.sh` and passes
+`--channel beta --version 1.0.0-beta.1`, so copy it as shown. Reading the installed version
 information requires `admin.updates.read`. The `halvod enroll` command
 remains available for a node that already has the daemon installed.
 

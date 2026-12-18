@@ -52,8 +52,8 @@ func command(args []string, out, stderr io.Writer) int {
 	if err := f.Parse(args); err != nil || f.NArg() != 0 || c.timeout <= 0 {
 		return 2
 	}
-	if !validVersion(c.version) {
-		_, _ = fmt.Fprintln(stderr, "releasecheck: version must be SemVer without a leading v or build metadata")
+	if _, ok := releaseProfile(c.version); !ok {
+		_, _ = fmt.Fprintln(stderr, "releasecheck: version must be X.Y.Z, X.Y.Z-rc.N or X.Y.Z-beta.N (N at least 1, no leading zero), without a leading v or build metadata")
 		return 2
 	}
 	if _, ok := notes.Resolve(c.root, checklistPath); !ok {

@@ -50,6 +50,30 @@ The criteria that ADR-0049 changed, and how the checker decides them:
   With no published version, a pre-release passes on evidence that records
   `NoPublishedStartPoint` (printed as a `note:`); a stable release fails.
 
+The version selects the profile (TASK-0613,
+[beta.md](../../docs/release/beta.md)): only `X.Y.Z`, `X.Y.Z-rc.N` and
+`X.Y.Z-beta.N` (N at least 1, no leading zero) are accepted, anything else
+exits 2. A stable version and an rc get the full criteria. Under the beta
+profile every security criterion binds unchanged; criterion 1 keeps its
+inventory checks (missing, duplicate or malformed coverage rows, a claim no
+task implements) and fails on a `security_critical` task in `review` or
+`in_progress`, while every other unfinished parity task, and an uncovered
+row, is printed as a `known gap:` note grouped by area. Criterion 9 also
+requires the beta's release notes to link `docs/parity/v1-parity-list.md`.
+
+Criterion 14 also scans the unsigned build for private keys (every
+profile): every file under `dist/releases/<version>`, gzip and bzip2
+streams, tar members (tarballs, OCI image archives and their layers) and
+the control and data archives of each `.deb`, which it unpacks with the
+system `dpkg-deb --ctrl-tarfile` / `--fsys-tarfile` (their payload is zstd,
+outside the standard library). A PEM private key or a minisign secret key
+fails the criterion, naming the file and the key kind, never its bytes.
+Unreadable content (zstd or xz outside a `.deb`, a nested ar archive, a link
+or special file, a missing or empty release directory) fails too, and so
+does a missing `dpkg-deb` when the release has a `.deb`. `dpkg-deb` is the
+only executable besides `go`, `git` and `task`; it gets a fixed mode and the
+artifact path.
+
 Jonas sign-off rows are derived from the checklist itself: every data row
 of a sign-off section (the batched v1 residual acceptance, external review,
 vulnerability exceptions, prerequisites, and for a stable release the RC

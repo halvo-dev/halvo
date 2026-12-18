@@ -70,6 +70,11 @@ func (f *fixture) run(name string, args ...string) (string, error) {
 	if strings.HasPrefix(call, "go run ./tools/accheck") {
 		return f.acReport, nil
 	}
+	// The fake unsigned build leaves one clean artifact for the secret scan
+	// of criterion 14.
+	if version, ok := strings.CutPrefix(call, "task release:build VERSION="); ok {
+		f.write("dist/releases/"+version+"/manifest.json", `{"version":"`+version+`"}`+"\n")
+	}
 	if strings.HasPrefix(call, "git ") {
 		return "", errors.New("unrelated evidence commit")
 	}
@@ -131,12 +136,16 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-// Task: TASK-0518 AC-02
-func TestEveryFailingCriterion(t *testing.T) {
-	cases := []struct {
-		id     int
-		mutate func(*fixture)
-	}{
+// failingCriterion seeds one failure of criterion id into a ready fixture.
+type failingCriterion struct {
+	id     int
+	mutate func(*fixture)
+}
+
+// failingCriteria are the seeded failures, one per criterion. TASK-0613
+// runs them under the beta profile as well.
+func failingCriteria() []failingCriterion {
+	return []failingCriterion{
 		{1, func(f *fixture) { f.replace("tasks/TASK-0001-fixture.md", "status: done", "status: review") }},
 		{2, func(f *fixture) { f.replace("docs/security/walkthrough/g1.md", "mitigated", "gap") }},
 		{3, func(f *fixture) { f.fail = "go run ./tools/attackcheck" }},
@@ -159,6 +168,11 @@ func TestEveryFailingCriterion(t *testing.T) {
 		{16, func(f *fixture) { f.fail = "task gen:check" }},
 		{17, func(f *fixture) { f.fail = "go run ./tools/attackcheck -release" }},
 	}
+}
+
+// Task: TASK-0518 AC-02
+func TestEveryFailingCriterion(t *testing.T) {
+	cases := failingCriteria()
 	for _, tc := range cases {
 		t.Run(fmt.Sprint(tc.id), func(t *testing.T) {
 			f := newFixture(t)
