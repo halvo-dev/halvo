@@ -305,12 +305,34 @@ func metadata(text, key string) string {
 	return ""
 }
 
-func frontmatter(text string) string {
-	if !strings.HasPrefix(text, "---\n") {
-		return ""
+// parseParityTask reads a task file's front matter with repocheck's
+// grammar (taskfrontmatter.go): inline comments and quotes never change a
+// value. id and status must be set and security_critical must be true or
+// false.
+func parseParityTask(text string) (parityTask, error) {
+	fm, err := parseFrontMatter(text)
+	if err != nil {
+		return parityTask{}, err
 	}
-	text, _, _ = strings.Cut(strings.TrimPrefix(text, "---\n"), "\n---")
-	return text
+	t := parityTask{
+		id: fm.str("id"), status: fm.str("status"), spec: fm.str("spec"),
+		parity: strings.Join(parityID.FindAllString(strings.Join(append(fm.list("parity"), fm.str("parity")), " "), -1), ","),
+		title:  fm.str("title"), area: fm.str("area"),
+	}
+	switch {
+	case t.id == "":
+		return t, errors.New("no id")
+	case t.status == "":
+		return t, fmt.Errorf("%s: no status", t.id)
+	}
+	switch fm.str("security_critical") {
+	case "true":
+		t.securityCritical = true
+	case "false":
+	default:
+		return t, fmt.Errorf("%s: security_critical must be true or false, got %q", t.id, fm.str("security_critical"))
+	}
+	return t, nil
 }
 
 func tableRows(text string) [][]string {
@@ -378,6 +400,8 @@ type parityGap struct {
 type parityResult struct {
 	problems []string
 	gaps     []parityGap
+	// tasks are all parsed task files, linked to a parity row or not.
+	tasks []parityTask
 }
 
 func parityInventory(root string) (parityResult, error) {
@@ -400,14 +424,16 @@ func parityInventory(root string) (parityResult, error) {
 		if err != nil {
 			return res, err
 		}
-		f := frontmatter(text)
-		statuses = append(statuses, parityTask{
-			id: metadata(f, "id"), status: metadata(f, "status"), spec: metadata(f, "spec"),
-			parity: strings.Join(parityID.FindAllString(f, -1), ","),
-			title:  strings.Trim(metadata(f, "title"), `"'`), area: metadata(f, "area"),
-			securityCritical: metadata(f, "security_critical") == "true",
-		})
+		t, err := parseParityTask(text)
+		if err != nil {
+			// A task whose metadata cannot be read could hide its status or
+			// its security_critical flag, so criterion 1 fails on it.
+			res.problems = append(res.problems, fmt.Sprintf("%s: task front matter cannot be parsed: %v", filepath.Base(path), err))
+			continue
+		}
+		statuses = append(statuses, t)
 	}
+	res.tasks = statuses
 	seen := map[string]bool{}
 	for _, row := range tableRows(coverage) {
 		if !parityID.MatchString(row[0]) {

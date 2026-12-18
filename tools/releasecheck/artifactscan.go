@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bufio"
 	"bytes"
 	"compress/bzip2"
@@ -15,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -33,6 +35,9 @@ const (
 	scanMaxEntries = 200000
 	scanMaxBytes   = 16 << 30 // all decompressed bytes of one release
 	scanChunk      = 1 << 20
+	// scanMaxZipBytes bounds a ZIP archive inside another archive, which is
+	// read into memory for archive/zip.
+	scanMaxZipBytes = 512 << 20
 	// scanCarry is kept from the previous chunk so a key that spans two
 	// reads is still seen whole; a PEM RSA-8192 key is about 6.5 KiB.
 	scanCarry = 32 << 10
@@ -123,14 +128,32 @@ func scanArtifacts(dir string, timeout time.Duration) error {
 }
 
 func (s *artifactScanner) scanFile(path, name string) error {
-	if strings.HasSuffix(name, ".deb") {
-		return s.scanDeb(path, name)
-	}
 	f, err := os.Open(path) //nolint:gosec // build output below dist/, never a credential path
 	if err != nil {
 		return fmt.Errorf("artifact secret scan: %s: %w", name, err)
 	}
 	defer func() { _ = f.Close() }()
+	head := make([]byte, 8)
+	n, _ := io.ReadFull(f, head)
+	head = head[:n]
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("artifact secret scan: %s: %w", name, err)
+	}
+	// The format is decided by the content, never by the file name.
+	switch {
+	case bytes.HasPrefix(head, arMagic):
+		return s.scanDeb(path, name)
+	case isZip(head):
+		info, err := f.Stat()
+		if err != nil {
+			return fmt.Errorf("artifact secret scan: %s: %w", name, err)
+		}
+		zr, err := zip.NewReader(f, info.Size())
+		if err != nil {
+			return fmt.Errorf("artifact secret scan: %s: cannot open the ZIP archive: %w", name, err)
+		}
+		return s.scanZip(zr, name, 0)
+	}
 	return s.scanStream(f, name, 0)
 }
 
@@ -178,37 +201,109 @@ func (s *artifactScanner) scanCommand(name, tool string, args ...string) error {
 	return nil
 }
 
+var (
+	arMagic = []byte("!<arch>\n")
+	// refusedFormats are archive and compression formats the scan cannot
+	// open with the standard library; any of them fails closed (TASK-0613
+	// review). Only .deb packages are unpacked, by dpkg-deb, at the root.
+	refusedFormats = []struct {
+		name  string
+		magic []byte
+	}{
+		{"zstd", []byte{0x28, 0xb5, 0x2f, 0xfd}},
+		{"xz", []byte{0xfd, '7', 'z', 'X', 'Z', 0x00}},
+		{"lzip", []byte("LZIP")},
+		{"lz4", []byte{0x04, 0x22, 0x4d, 0x18}},
+		{"7z", []byte{'7', 'z', 0xbc, 0xaf, 0x27, 0x1c}},
+		{"rar", []byte("Rar!\x1a\x07")},
+		{"Unix compress", []byte{0x1f, 0x9d}},
+		{"cpio", []byte("070701")},
+		{"cpio", []byte("070702")},
+		{"cpio", []byte("070707")},
+		{"cpio", []byte{0xc7, 0x71}},
+		{"squashfs", []byte("hsqs")},
+		{"ar (a nested .deb)", arMagic},
+	}
+)
+
+func isZip(head []byte) bool {
+	return bytes.HasPrefix(head, []byte("PK\x03\x04")) || bytes.HasPrefix(head, []byte("PK\x05\x06")) || bytes.HasPrefix(head, []byte("PK\x07\x08"))
+}
+
+func isBzip2(head []byte) bool {
+	return len(head) >= 10 && bytes.HasPrefix(head, []byte("BZh")) && head[3] >= '1' && head[3] <= '9' &&
+		(bytes.Equal(head[4:10], []byte{0x31, 0x41, 0x59, 0x26, 0x53, 0x59}) || bytes.Equal(head[4:10], []byte{0x17, 0x72, 0x45, 0x38, 0x50, 0x90}))
+}
+
+// isTar recognizes a tar header by its checksum, so ustar, GNU and legacy
+// V7 archives (no "ustar" magic) are all walked member by member.
 func isTar(head []byte) bool {
-	return len(head) >= 262 && bytes.Equal(head[257:262], []byte("ustar"))
+	if len(head) < 512 || head[0] == 0 {
+		return false
+	}
+	field := strings.Trim(string(head[148:156]), " \x00")
+	want, err := strconv.ParseInt(field, 8, 64)
+	if field == "" || err != nil {
+		return false
+	}
+	var unsigned, signed int64
+	for i, b := range head[:512] {
+		if i >= 148 && i < 156 {
+			b = ' '
+		}
+		unsigned += int64(b)
+		signed += int64(int8(b))
+	}
+	return want == unsigned || want == signed
 }
 
 // scanStream decompresses or unpacks r by its content and scans every
-// plain byte stream. It returns the first finding or read error.
+// plain byte stream. A compressed stream is read to its end, so its
+// trailer and checksum are verified; any read or format error fails.
 func (s *artifactScanner) scanStream(r io.Reader, name string, depth int) error {
 	if depth > scanMaxDepth {
 		return fmt.Errorf("artifact secret scan: %s: nested deeper than %d levels", name, scanMaxDepth)
 	}
 	br := bufio.NewReaderSize(r, 64<<10)
-	head, _ := br.Peek(512)
+	head, err := br.Peek(512)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, bufio.ErrBufferFull) {
+		return fmt.Errorf("artifact secret scan: %s: %w", name, err)
+	}
+	for _, f := range refusedFormats {
+		if bytes.HasPrefix(head, f.magic) {
+			return fmt.Errorf("artifact secret scan: %s: %s data cannot be scanned (only .deb packages at the release root are unpacked, with dpkg-deb)", name, f.name)
+		}
+	}
 	switch {
 	case bytes.HasPrefix(head, []byte{0x1f, 0x8b}):
 		gz, err := gzip.NewReader(br)
 		if err != nil {
 			return fmt.Errorf("artifact secret scan: %s: %w", name, err)
 		}
-		return s.scanStream(gz, name, depth+1)
-	case bytes.HasPrefix(head, []byte("BZh")) && len(head) >= 10 && bytes.Equal(head[4:10], []byte{0x31, 0x41, 0x59, 0x26, 0x53, 0x59}):
-		return s.scanStream(bzip2.NewReader(br), name, depth+1)
-	case bytes.HasPrefix(head, []byte{0x28, 0xb5, 0x2f, 0xfd}):
-		return fmt.Errorf("artifact secret scan: %s: zstd data cannot be scanned (only .deb payloads are unpacked, with dpkg-deb)", name)
-	case bytes.HasPrefix(head, []byte{0xfd, '7', 'z', 'X', 'Z', 0x00}):
-		return fmt.Errorf("artifact secret scan: %s: xz data cannot be scanned", name)
-	case bytes.HasPrefix(head, []byte("!<arch>\n")) && depth > 0:
-		return fmt.Errorf("artifact secret scan: %s: a nested ar archive cannot be scanned", name)
+		return s.scanCompressed(gz, name, depth)
+	case isBzip2(head):
+		return s.scanCompressed(io.NopCloser(bzip2.NewReader(br)), name, depth)
+	case isZip(head):
+		return s.scanNestedZip(br, name, depth)
 	case isTar(head):
 		return s.scanTar(br, name, depth)
 	}
 	return s.scanBytes(br, name)
+}
+
+// scanCompressed scans a decompressed stream, then reads it to the end:
+// only there do gzip and bzip2 check their trailer and checksum.
+func (s *artifactScanner) scanCompressed(rc io.ReadCloser, name string, depth int) error {
+	if err := s.scanStream(rc, name, depth+1); err != nil {
+		return err
+	}
+	if _, err := io.Copy(io.Discard, rc); err != nil {
+		return fmt.Errorf("artifact secret scan: %s: %w", name, err)
+	}
+	if err := rc.Close(); err != nil {
+		return fmt.Errorf("artifact secret scan: %s: %w", name, err)
+	}
+	return nil
 }
 
 func (s *artifactScanner) scanTar(r io.Reader, name string, depth int) error {
@@ -233,11 +328,67 @@ func (s *artifactScanner) scanTar(r io.Reader, name string, depth int) error {
 	}
 }
 
+// scanNestedZip reads a ZIP archive inside another archive into memory
+// (archive/zip needs random access), bounded by scanMaxZipBytes.
+func (s *artifactScanner) scanNestedZip(r io.Reader, name string, depth int) error {
+	data, err := io.ReadAll(io.LimitReader(r, scanMaxZipBytes+1))
+	if err != nil {
+		return fmt.Errorf("artifact secret scan: %s: %w", name, err)
+	}
+	if len(data) > scanMaxZipBytes {
+		return fmt.Errorf("artifact secret scan: %s: nested ZIP archive larger than %d bytes", name, scanMaxZipBytes)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return fmt.Errorf("artifact secret scan: %s: cannot open the ZIP archive: %w", name, err)
+	}
+	return s.scanZip(zr, name, depth)
+}
+
+// scanZip scans every member of a ZIP archive and reads each to its end,
+// so archive/zip verifies its CRC-32. Members with a compression method
+// other than store or deflate fail.
+func (s *artifactScanner) scanZip(zr *zip.Reader, name string, depth int) error {
+	for _, f := range zr.File {
+		if s.entries++; s.entries > scanMaxEntries {
+			return fmt.Errorf("artifact secret scan: more than %d archive entries", scanMaxEntries)
+		}
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		member := name + ":" + f.Name
+		rc, err := f.Open()
+		if err != nil {
+			return fmt.Errorf("artifact secret scan: %s: %w", member, err)
+		}
+		if err := s.scanCompressed(rc, member, depth); err != nil {
+			_ = rc.Close()
+			return err
+		}
+	}
+	return nil
+}
+
+// fill reads into b until it is full or the stream ends. Only a clean end
+// of the stream is io.EOF; every other error, including io.ErrUnexpectedEOF
+// from a truncated decompressor, is returned as it is.
+func fill(r io.Reader, b []byte) (int, error) {
+	n := 0
+	for n < len(b) {
+		m, err := r.Read(b[n:])
+		n += m
+		if err != nil {
+			return n, err
+		}
+	}
+	return n, nil
+}
+
 func (s *artifactScanner) scanBytes(r io.Reader, name string) error {
 	buf := make([]byte, scanCarry+scanChunk)
 	carry := 0
 	for {
-		n, err := io.ReadFull(r, buf[carry:])
+		n, err := fill(r, buf[carry:])
 		s.total += int64(n)
 		if s.total > scanMaxBytes {
 			return fmt.Errorf("artifact secret scan: more than %d decompressed bytes", int64(scanMaxBytes))
@@ -246,7 +397,7 @@ func (s *artifactScanner) scanBytes(r io.Reader, name string) error {
 		if kind := findSecret(window); kind != "" {
 			return fmt.Errorf("artifact secret scan: %s contains a %s", name, kind)
 		}
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		if errors.Is(err, io.EOF) {
 			return nil
 		}
 		if err != nil {

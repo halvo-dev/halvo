@@ -88,7 +88,7 @@ func newFixture(t *testing.T) *fixture {
 	f.write("docs/release/notes/TEMPLATE.md", releaseNotesTemplate(t))
 	f.write("specs/PARITY-COVERAGE.md", "| P-BASE-01 | Domain | claimed | SPEC-0001 |\n")
 	f.write("docs/parity/v1-parity-list.md", "P-BASE-01\n")
-	f.write("tasks/TASK-0001-fixture.md", "---\nid: TASK-0001\nspec: specs/SPEC-0001-fixture.md\nstatus: done\nparity: [P-BASE-01]\n---\n")
+	f.write("tasks/TASK-0001-fixture.md", "---\nid: TASK-0001\nspec: specs/SPEC-0001-fixture.md\nstatus: done\nsecurity_critical: false\nparity: [P-BASE-01]\n---\n")
 	for i := 1; i <= 7; i++ {
 		f.write(fmt.Sprintf("docs/security/walkthrough/g%d.md", i), fmt.Sprintf("| ID | Status |\n| T-B%02d | mitigated |\n", i))
 	}
@@ -536,7 +536,7 @@ func TestParityTaskStatuses(t *testing.T) {
 			f.write("docs/parity/v1-parity-list.md", "P-BASE-01\n")
 			for i, status := range tc.statuses {
 				id := fmt.Sprintf("TASK-%04d", i+1)
-				f.write("tasks/"+id+"-fixture.md", fmt.Sprintf("---\nid: %s\nspec: specs/SPEC-0001-fixture.md\nstatus: %s\nparity: []\n---\n", id, status))
+				f.write("tasks/"+id+"-fixture.md", fmt.Sprintf("---\nid: %s\nspec: specs/SPEC-0001-fixture.md\nstatus: %s\nsecurity_critical: false\nparity: []\n---\n", id, status))
 			}
 			var got string
 			if err := checkParity(f.c.root); err != nil {

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -258,6 +259,120 @@ func TestBetaNegativeCases(t *testing.T) {
 			code, out, rows := report(f)
 			if code != 1 || !strings.Contains(strings.Join(rows[tc.id-1].problems, "\n"), tc.want) {
 				t.Fatalf("criterion %d did not fail with %q:\n%s", tc.id, tc.want, out)
+			}
+		})
+	}
+}
+
+// Review finding 1 (TASK-0613 fix round 1): criterion 1 reads task front
+// matter with repocheck's grammar, so an inline comment or quotes cannot
+// hide security_critical or the status, and the blocker also binds an
+// active security-critical task that no claimed parity row links.
+//
+// Task: TASK-0613 AC-01
+func TestBetaSecurityCriticalFrontMatterForms(t *testing.T) {
+	for _, tc := range []struct{ name, from, to string }{
+		{"commented security flag", "security_critical: true", "security_critical: true # contracts/"},
+		{"quoted security flag", "security_critical: true", `security_critical: "true"`},
+		{"quoted status", "status: review", `status: "review"`},
+		{"commented status", "status: review", "status: review # waiting for CI"},
+		{"single-quoted status", "status: review", "status: 'review'"},
+		{"unlinked active task", "SPEC-0001-fixture.md", "SPEC-9999-fixture.md"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.useVersion(betaVersion)
+			f.addTask("TASK-0003", "review", true)
+			f.replace("tasks/TASK-0003-fixture.md", tc.from, tc.to)
+			notes, err := checkParityBeta(f.c.root)
+			if err == nil || !strings.Contains(err.Error(), "TASK-0003 is review: a security-critical task must be done") {
+				t.Fatalf("criterion 1 = %v; notes %q", err, notes)
+			}
+		})
+	}
+}
+
+// A task file whose front matter cannot be parsed, or that lacks id, status
+// or a true/false security_critical, fails criterion 1 in every profile.
+//
+// Task: TASK-0613 AC-01
+func TestUnparsableTaskFrontMatterFails(t *testing.T) {
+	for _, tc := range []struct{ name, text, want string }{
+		{"no front matter", "# TASK-0009\n", "does not start with a front matter block"},
+		{"unclosed", "---\nid: TASK-0009\nstatus: review\n", "is not closed"},
+		{"duplicate key", "---\nid: TASK-0009\nstatus: done\nstatus: review\nsecurity_critical: true\n---\n", "duplicate key"},
+		{"no status", "---\nid: TASK-0009\nsecurity_critical: true\n---\n", "no status"},
+		{"no id", "---\nstatus: review\nsecurity_critical: true\n---\n", "no id"},
+		{"flag missing", "---\nid: TASK-0009\nstatus: review\n---\n", "security_critical must be true or false"},
+		{"flag not boolean", "---\nid: TASK-0009\nstatus: review\nsecurity_critical: yes\n---\n", "security_critical must be true or false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, version := range []string{betaVersion, "1.0.0-rc.1"} {
+				f := newFixture(t)
+				f.useVersion(version)
+				f.write("tasks/TASK-0009-fixture.md", tc.text)
+				_, _, rows := report(f)
+				got := strings.Join(rows[0].problems, "\n")
+				if !strings.Contains(got, "TASK-0009-fixture.md: task front matter cannot be parsed") || !strings.Contains(got, tc.want) {
+					t.Fatalf("%s: criterion 1 = %q, want %q", version, got, tc.want)
+				}
+			}
+		})
+	}
+}
+
+// The copy of repocheck's front matter parser stays identical to the
+// original, so criterion 1 and repocheck read task files the same way.
+//
+// Task: TASK-0613 AC-01
+func TestTaskFrontMatterCopyMatchesRepocheck(t *testing.T) {
+	body := func(path string) string {
+		t.Helper()
+		b, err := os.ReadFile(path) //nolint:gosec // test: the two parser files of this repository
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(b)
+		i := strings.Index(text, "// frontMatter holds")
+		if i < 0 {
+			t.Fatalf("%s: parser not found", path)
+		}
+		return text[i:]
+	}
+	if body("taskfrontmatter.go") != body("../repocheck/frontmatter.go") {
+		t.Fatal("tools/releasecheck/taskfrontmatter.go differs from tools/repocheck/frontmatter.go; copy the parser again")
+	}
+}
+
+// Review finding 4: a mention, a link in an HTML comment or code, or an
+// external URL is no link to the parity list; relative and repo-absolute
+// Markdown links and reference links are.
+//
+// Task: TASK-0613 AC-02
+func TestBetaNotesParityLinkForms(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		ok   bool
+	}{
+		{"The parity list lives at docs/parity/v1-parity-list.md.", false},
+		{"<!-- [parity](../../parity/v1-parity-list.md) -->", false},
+		{"[parity](https://example.invalid/parity/v1-parity-list.md)", false},
+		{"[parity](//example.invalid/docs/parity/v1-parity-list.md)", false},
+		{"`[parity](../../parity/v1-parity-list.md)`", false},
+		{"```\n[parity](../../parity/v1-parity-list.md)\n```", false},
+		{"[parity](../parity/v1-parity-list.md)", false},
+		{"[parity](../../parity/v1-parity-list.md)", true},
+		{"[parity](../../parity/v1-parity-list.md#a-panel \"Parity\")", true},
+		{"[parity](/docs/parity/v1-parity-list.md)", true},
+		{"[parity][list]\n\n[list]: ../../parity/v1-parity-list.md", true},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			f := newFixture(t)
+			f.useVersion(betaVersion)
+			f.write("docs/release/notes/"+betaVersion+".md", "# Halvo "+betaVersion+"\n\n## Security\n\nSecurity fixture.\n\n## Known gaps\n\n"+tc.text+"\n")
+			err := checkBetaNotes(f.c.root, betaVersion)
+			if (err == nil) != tc.ok {
+				t.Fatalf("checkBetaNotes = %v, want ok=%t", err, tc.ok)
 			}
 		})
 	}

@@ -19,7 +19,7 @@ confirmed this table on 2026-12-18 (TASK-0613).
 | # | Criterion | rc and stable | beta | Differs |
 |---|---|---|---|---|
 | — | Version | SemVer without a leading `v` | Only `X.Y.Z`, `X.Y.Z-rc.N` and `X.Y.Z-beta.N` are accepted, with `N` ≥ 1 and no leading zero. `1.0.0-beta`, `1.0.0-beta.01`, `1.0.0-alpha.1` exit 2. | **yes**, stricter for every profile |
-| 1 | Parity and done tasks | Fails on any claimed parity row whose implementing task is not `done` (D26) or whose coverage status is not claimed. | Inventory integrity still fails: a baseline item without a coverage row, a duplicate or malformed row, a claimed row without any implementing task, an empty baseline. A `security_critical` task in `review` or `in_progress` fails: its code may be on `main`, or about to land, without the task being done. Every other unfinished task of a claimed row (a security-critical one only while `open`, `ready`, `draft` or not started), and an uncovered row, becomes a `known gap:` note grouped by area and does not fail. | **yes** |
+| 1 | Parity and done tasks | Fails on any claimed parity row whose implementing task is not `done` (D26) or whose coverage status is not claimed, and on a task file whose front matter cannot be parsed (repocheck's grammar). | Inventory integrity still fails: a baseline item without a coverage row, a duplicate or malformed row, a claimed row without any implementing task, an empty baseline. A `security_critical` task in `review` or `in_progress` fails, whether or not a parity row links it: its code may be on `main`, or about to land, without the task being done. Every other unfinished task of a claimed row (a security-critical one only while `open`, `ready`, `draft` or not started), and an uncovered row, becomes a `known gap:` note grouped by area and does not fail. | **yes** |
 | 2 | Threat walk-through and residuals | `attackcheck`, all eight walk-through files with no `gap`, `V1-RESIDUALS` signed with every residual item listed. | Same. | no |
 | 3 | S-rule completeness | `attackcheck` inventory. | Same. | no |
 | 4 | Absolute performance smoke | ADR-0049 absolute smoke for the candidate. | Same. | no |
@@ -27,12 +27,12 @@ confirmed this table on 2026-12-18 (TASK-0613).
 | 6 | Fresh install | Clean install with times and conditions; only more than twice a target fails. | Same. The RC install-budget item (`RC-INSTALL-BUDGET`) is RC-only, as for an rc. | no |
 | 7 | Upgrade | Every published start point; before the first published version a pre-release passes on `NoPublishedStartPoint` evidence. | Same. beta.1 passes on `NoPublishedStartPoint`; from beta.2 on, beta.1 is a start point. | no |
 | 8 | Operator guide | `task docs:check`. | Same. | no |
-| 9 | Blockers, keys, protection, build, notes, channels | `BLOCKERS`, `MAIN-PROTECTION`, `RELEASE-KEYS`, unsigned build, release notes, no expired channel index (`.sigs` verified with the release keys). `RC-RESULT` binds stable only. | Same, and the release notes must also link the parity list (`docs/parity/v1-parity-list.md`) as the known-gaps reference. `RC-RESULT` does not apply. | **yes**, added check |
+| 9 | Blockers, keys, protection, build, notes, channels | `BLOCKERS`, `MAIN-PROTECTION`, `RELEASE-KEYS`, unsigned build, release notes, no expired channel index (`.sigs` verified with the release keys). `RC-RESULT` binds stable only. | Same, and the release notes must also have a Markdown link to the parity list (`docs/parity/v1-parity-list.md`, relative or repository-absolute) as the known-gaps reference; a mention, an HTML comment or an external URL does not count. `RC-RESULT` does not apply. | **yes**, added check |
 | 10 | External review | `EXTERNAL-REVIEW` signed (review done or waiver with a dated v1.x plan). | Same. | no |
 | 11 | Parity sections D and E | All 71 D/E rows with spec, test and a CI proof. | Same. | no |
 | 12 | License audit | `task license:audit`. | Same. | no |
 | 13 | Vulnerability policy | `task vuln`, signed exceptions only. | Same. | no |
-| 14 | SBOM, reproducibility, no secret in artifacts | `task release:sbom`, `task release:repro`, and the artifact secret scan: every file of `dist/releases/<version>`, tarball members, OCI image layers and `.deb` payloads (via `dpkg-deb`) must hold no PEM private key and no minisign secret key; unreadable content and a missing `dpkg-deb` fail closed. | Same. | **new** for every profile |
+| 14 | SBOM, reproducibility, no secret in artifacts | `task release:sbom`, `task release:repro`, and the artifact secret scan: every file of `dist/releases/<version>`, gzip and bzip2 streams (read to the end, checksum verified), tar and ZIP members at any depth, OCI image layers and `.deb` contents (via `dpkg-deb`) must hold no PEM private key and no minisign secret key. Formats are detected by content; any archive or compression format the scan cannot open (zstd, xz, 7z, rar and others), a read error and a missing `dpkg-deb` fail closed. | Same. | **new** for every profile |
 | 15 | Accessibility | `task a11y`. | Same. | no |
 | 16 | Internationalization | `task i18n:check`, `task gen:check`. | Same. | no |
 | 17 | Priority-h threats in CI | `attackcheck -release`. | Same. | no |
@@ -71,7 +71,7 @@ two locally built candidates and records `NoPublishedStartPoint`
 publishing, beta.1 becomes the first start point:
 
 ```text
-v1.0.0-beta.1 <full SHA of the commit the tag v1.0.0-beta.1 points to>
+v1.0.0-beta.1 CANDIDATE_SHA
 ```
 
 From then on every beta, rc and stable release must upgrade from beta.1, so
@@ -131,7 +131,8 @@ task release:verify:published RELEASE_VERSION=1.0.0-beta.1
 task release:verify:published RELEASE_VERSION=1.0.0-beta.1 FROM=github:halvo-dev/halvo DIR=dist/published-github
 
 # release:check reads the published index (criterion 9): no expiry warning.
-task release:check RELEASE_VERSION=1.0.0-beta.1 RESULTS=… FRESH_VM=…
+# RESULTS and FRESH_VM as in the pre-tag check of Jonas's steps below.
+task release:check RELEASE_VERSION=1.0.0-beta.1 RESULTS="$RESULTS" FRESH_VM="$FRESH_VM"
 ```
 
 The short `https://get.halvo.dev/install.sh` keeps answering 404 at GitHub
@@ -190,53 +191,98 @@ candidate commit is fixed on `main`. `release:check` reads it as `FRESH_VM`.
 ## Jonas's steps for v1.0.0-beta.1
 
 From [Release quickstart § Every release](quickstart.md#every-release), with
-the values of this release. `V` = `1.0.0-beta.1`, tag `v1.0.0-beta.1`,
-channel `beta`, repository `halvo-dev/halvo`. `CANDIDATE_SHA` is the
-candidate commit on `main`; the coordinator fills it in with the evidence.
-Values in angle brackets are the ones only Jonas provides. Before step 1,
-`task release:check RELEASE_VERSION=1.0.0-beta.1` at `CANDIDATE_SHA` must
-fail only on rows awaiting Jonas, and Jonas signs those rows of his release
-checklist: `V1-RESIDUALS` (T-L02 is one of its items), `EXTERNAL-REVIEW`
-(the waiver must name this beta and the v1.x plan date), `GO-2026-7043`,
-`BLOCKERS` (naming `CANDIDATE_SHA`), `MAIN-PROTECTION`, `RELEASE-KEYS` and
-the three manual ACs. Replace the Security paragraph of
-[the release notes](notes/1.0.0-beta.1.md) with the waiver in his words if
-he wants it there, in a commit that changes only release records.
+the values of this release: version `1.0.0-beta.1`, tag `v1.0.0-beta.1`,
+channel `beta`, repository `halvo-dev/halvo`. Every command below reads its
+inputs from these shell variables. Set them once per shell; the two marked
+values make every command fail until they are filled in.
 
-1. Normal user: check that the candidate run of `release-candidate.yml` on
+```sh
+CANDIDATE_SHA='fill in: full SHA of the candidate commit on main'  # the coordinator, with the evidence
+HALVO_PUBKEY='fill in: absolute path to halvo-1.pub'               # Jonas (release-keys.md)
+RESULTS="$HOME/halvo-1.0.0-beta.1/ci"                              # CI artifacts of the candidate
+FRESH_VM='fill in: absolute path to report.md of the beta.1 fresh-VPS run'  # release evidence, internal notes
+```
+
+Prerequisites for the normal macOS user, besides those of the
+[release criteria](v1-criteria.md) (Go, Node, pnpm, Task, Docker, Syft):
+`dpkg-deb` on `PATH` (`brew install dpkg`), because criterion 14 unpacks the
+`.deb` packages with it and fails closed without it; or run the check in a
+Linux container that has `dpkg`. `jq` for the index check after publishing.
+
+### Before the tag
+
+1. Normal user: the candidate's CI artifacts into `RESULTS`. The `ci.yml`
+   run of the push to `main` at `CANDIDATE_SHA` must be green; its
+   `ac-results-*` artifacts are the CI evidence, and `commit.txt` names the
+   SHA they belong to.
+
+   ```sh
+   gh run list --repo halvo-dev/halvo --workflow ci.yml --commit "$CANDIDATE_SHA"      --json databaseId,event,conclusion
+   CI_RUN='fill in: databaseId of the green push run above'
+   mkdir -p "$RESULTS"
+   gh run download "$CI_RUN" --repo halvo-dev/halvo --pattern 'ac-results-*' --dir "$RESULTS"
+   printf '%s\n' "$CANDIDATE_SHA" > "$RESULTS/commit.txt"
+   ```
+
+   `FRESH_VM` is the `report.md` of the fresh-VPS run (see
+   [Fresh-VPS evidence](#fresh-vps-evidence)); its sibling `commit.txt` names
+   the same SHA.
+2. Normal user, in a clean checkout at `CANDIDATE_SHA` with the internal
+   notes: the release check. It must fail only on rows awaiting Jonas.
+
+   ```sh
+   git fetch origin main && git switch --detach "$CANDIDATE_SHA"
+   task release:check RELEASE_VERSION=1.0.0-beta.1 RESULTS="$RESULTS" FRESH_VM="$FRESH_VM"
+   ```
+
+3. Jonas signs those rows of his release checklist: `V1-RESIDUALS` (T-L02
+   is one of its items), `EXTERNAL-REVIEW` (the waiver must name this beta
+   and the v1.x plan date), `GO-2026-7043`, `BLOCKERS` (naming
+   `CANDIDATE_SHA`), `MAIN-PROTECTION`, `RELEASE-KEYS` and the three manual
+   ACs, then runs step 2 again: the verdict must be "ready for Jonas's
+   decision". If he wants the waiver in his words in
+   [the release notes](notes/1.0.0-beta.1.md), he replaces the Security
+   paragraph in a commit that changes only release records.
+
+### Tag, sign, publish
+
+4. Normal user: check that the candidate run of `release-candidate.yml` on
    `CANDIDATE_SHA` is green.
 
    ```sh
-   gh run list --repo halvo-dev/halvo --workflow release-candidate.yml --commit CANDIDATE_SHA
+   gh run list --repo halvo-dev/halvo --workflow release-candidate.yml --commit "$CANDIDATE_SHA"
    ```
 
-2. Normal user: push the signed tag on that commit; `release.yml` starts.
+5. Normal user: push the signed tag on that commit; `release.yml` starts.
 
    ```sh
-   git fetch origin main && git tag -s v1.0.0-beta.1 -m "Halvo 1.0.0-beta.1" CANDIDATE_SHA
+   git fetch origin main && git tag -s v1.0.0-beta.1 -m "Halvo 1.0.0-beta.1" "$CANDIDATE_SHA"
    git push origin v1.0.0-beta.1
    ```
 
-3. Wait for the draft release `v1.0.0-beta.1`; leave the publish job
+6. Wait for the draft release `v1.0.0-beta.1`; leave the publish job
    waiting for approval.
-4. On github.com: a fresh fine-grained token for `halvo-sign` (owner
+7. On github.com: a fresh fine-grained token for `halvo-sign` (owner
    `halvo-dev`, only `halvo-dev/halvo`, Contents read and write, Metadata
    read, expiry 7 days). As `halvo-sign` (fast user switching): store it
    with `/usr/local/bin/gh auth login --hostname github.com --git-protocol https`
    and check `/usr/local/bin/gh auth status`.
-5. Normal user, never `halvo-sign`: rebuild.
+8. Normal user, never `halvo-sign`: rebuild. `PUBKEYS` must be an absolute
+   path (the task runs in `tools/release`).
 
    ```sh
    task release:rebuild RELEASE_VERSION=1.0.0-beta.1 REPO=halvo-dev/halvo \
-     PUBKEYS=<path to halvo-1.pub> \
+     PUBKEYS="$HALVO_PUBKEY" \
      REPORT=/Users/Shared/halvo-1.0.0-beta.1-rebuild.json
    ```
 
-6. As `halvo-sign`: build the tool from the reviewed `main` commit, attach
-   the key image, sign, detach.
+9. As `halvo-sign`: build the tool from the reviewed `main` commit, attach
+   the key image, sign, detach. Set `CANDIDATE_SHA` again in this user's
+   shell.
 
    ```sh
-   cd ~/halvo && git fetch --tags origin && git checkout --detach CANDIDATE_SHA
+   CANDIDATE_SHA='fill in: full SHA of the candidate commit on main'
+   cd ~/halvo && git fetch --tags origin && git checkout --detach "$CANDIDATE_SHA"
    cd tools/release && CGO_ENABLED=0 GOFLAGS=-mod=readonly \
      GOTOOLCHAIN="go$(awk '/^go /{print $2}' go.mod)" \
      go build -trimpath -o ~/halvo-release .
@@ -251,27 +297,37 @@ he wants it there, in a commit that changes only release records.
    hdiutil detach ~/halvo-key
    ```
 
-   Read the summary, type `1.0.0-beta.1` when asked, and enter
-   `<key password>` only at minisign's prompt. `-upload` uploads the
-   signatures (step 7 of the quickstart). Switch back to the normal user.
-7. Normal user, in the browser: approve the `release` environment in the
-   waiting `release.yml` run of `v1.0.0-beta.1`.
-8. Normal user: the post-publish checks of
-   [get.halvo.dev beta paths](#gethalvodev-beta-paths) above (download the
-   beta index and its `.sigs`, `release:verify:published` through
-   `get.halvo.dev` and from GitHub, `release:check` without an expiry
-   warning), and note the [re-issue date](#beta-index-re-issue-date).
+   Read the summary, type `1.0.0-beta.1` when asked, and enter the key
+   password only at minisign's prompt. `-upload` uploads the signatures
+   (step 7 of the quickstart). Switch back to the normal user.
+10. Normal user, in the browser: approve the `release` environment in the
+    waiting `release.yml` run of `v1.0.0-beta.1`.
 
-   ```sh
-   curl -fsSL --proto '=https' --proto-redir '=https' --max-redirs 3 \
-     -o /tmp/beta.json https://get.halvo.dev/channels/beta.json
-   jq -r '.latest, .issued_at, .expires_at' /tmp/beta.json
-   task release:verify:published RELEASE_VERSION=1.0.0-beta.1
-   ```
+### After publishing
 
-9. On github.com: revoke the `halvo-sign` token.
-10. After publishing (coordinator, by pull request): add the first upgrade
-    start point to `test/upgrade/start-points.txt`,
-    `v1.0.0-beta.1 CANDIDATE_SHA` (the commit the tag points to), and run
-    the [post-publish smoke install](#post-publish-smoke-install) on a
-    freshly imaged test VPS.
+11. Normal user: the post-publish checks of
+    [get.halvo.dev beta paths](#gethalvodev-beta-paths) above (download the
+    beta index and its `.sigs`, `release:verify:published` through
+    `get.halvo.dev` and from GitHub, `release:check` without an expiry
+    warning), and note the [re-issue date](#beta-index-re-issue-date).
+
+    ```sh
+    curl -fsSL --proto '=https' --proto-redir '=https' --max-redirs 3 \
+      -o /tmp/beta.json https://get.halvo.dev/channels/beta.json
+    jq -r '.latest, .issued_at, .expires_at' /tmp/beta.json
+    task release:verify:published RELEASE_VERSION=1.0.0-beta.1
+    ```
+
+12. On github.com: revoke the `halvo-sign` token.
+13. Coordinator, by pull request: add the first upgrade start point to
+    `test/upgrade/start-points.txt`, the line `v1.0.0-beta.1` followed by
+    `CANDIDATE_SHA` (the commit the tag points to), and run the
+    [post-publish smoke install](#post-publish-smoke-install) on a freshly
+    imaged test VPS.
+
+Checked on 2026-12-18 without a candidate: `gh run list`, `gh run download`
+and `git tag` accept the flags above (`--help`), `task --dry` renders
+`release:check`, `release:rebuild` and `release:verify:published` with
+these variables, `tools/release sign -help` lists `-version`, `-repo`,
+`-pubkeys`, `-seckey`, `-report`, `-repo-dir` and `-upload`, and every block
+parses with `bash -n`.
