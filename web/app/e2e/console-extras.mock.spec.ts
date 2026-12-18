@@ -26,6 +26,14 @@ function cell(page: Page, text: string) {
   return page.locator(".halvo-terminal .xterm-rows span").filter({ hasText: text }).first();
 }
 
+// xterm redraws its rows after a click, so a resolved cell can be
+// momentarily hidden; wait for it to be drawn before pointing at it.
+async function drawnCell(page: Page, text: string) {
+  const at = cell(page, text);
+  await expect(at).toBeVisible();
+  return at;
+}
+
 // xterm's screen layer takes the pointer above its rows, as for a person: the
 // pointer goes to the cell's position (force skips the "receives events" check).
 const AT_CELL = { force: true } as const;
@@ -153,15 +161,15 @@ test("AC-03: an http(s) address opens in a new tab without opener and referrer; 
   // Negative case 1: hovering javascript: or data: text shows no link, and a click opens nothing.
   const opened: string[] = [];
   context.on("page", (other) => opened.push(other.url()));
-  const hostile = cell(page, "javascript:alert(document.domain)");
+  const hostile = await drawnCell(page, "javascript:alert(document.domain)");
   await hostile.hover(AT_CELL);
   await expect(page.locator(".halvo-terminal .xterm-screen")).not.toHaveClass(
     /xterm-cursor-pointer/,
   );
   await hostile.click(AT_CELL);
-  await cell(page, "data:text/html,hi").click(AT_CELL);
+  await (await drawnCell(page, "data:text/html,hi")).click(AT_CELL);
 
-  const link = cell(page, DOCS_URL);
+  const link = await drawnCell(page, DOCS_URL);
   await link.hover(AT_CELL);
   await expect(page.locator(".halvo-terminal .xterm-screen")).toHaveClass(/xterm-cursor-pointer/);
   const [docs] = await Promise.all([context.waitForEvent("page"), link.click(AT_CELL)]);
