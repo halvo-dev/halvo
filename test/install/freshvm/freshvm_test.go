@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -308,6 +309,30 @@ func TestAptTimelineIsFormatSafe(t *testing.T) {
 	for _, want := range []string{"/var/log/dpkg.log", "/var/log/apt/term.log", "unpack|configure|trigproc", "|| true"} {
 		if !strings.Contains(aptTimeline, want) {
 			t.Fatalf("aptTimeline lacks %q", want)
+		}
+	}
+}
+
+// release:check criterion 6 (tools/releasecheck, installTargets) parses
+// these rows; the pattern below is the one it uses.
+func TestReportCarriesTheReleaseCheckMilestones(t *testing.T) {
+	r := &report{}
+	r.mark(milestonePanelUsable, 95*time.Second)
+	r.mark(milestonePaperReachable, 4*time.Minute)
+	text := strings.Join(r.lines, "\n")
+	for name, want := range map[string]string{milestonePanelUsable: "1m35s", milestonePaperReachable: "4m0s"} {
+		m := regexp.MustCompile(`(?m)\| ↳ ` + regexp.QuoteMeta(name) + ` \| ([^|]+) \|`).FindStringSubmatch(text)
+		if len(m) != 2 || strings.TrimSpace(m[1]) != want {
+			t.Fatalf("%s row = %q, want duration %s in:\n%s", name, m, want, text)
+		}
+	}
+	src, err := os.ReadFile("flow.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range []string{"f.report.mark(milestonePanelUsable, f.report.panel)", "f.report.mark(milestonePaperReachable, took)"} {
+		if !strings.Contains(string(src), call) {
+			t.Errorf("flow.go no longer records %s", call)
 		}
 	}
 }

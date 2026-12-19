@@ -385,6 +385,9 @@ func (f *flow) firstServer(ctx context.Context) error {
 		return err
 	}
 	f.report.panel = time.Since(start)
+	// release:check criterion 6 reads the "panel usable" and "Paper
+	// reachable" milestones (tools/releasecheck installTargets).
+	f.report.mark(milestonePanelUsable, f.report.panel)
 	f.recordBudget("usable panel", f.report.panel, f.panelBudget)
 	if err := f.wizard(ctx); err != nil {
 		return err
@@ -395,6 +398,7 @@ func (f *flow) firstServer(ctx context.Context) error {
 	}
 	took := f.report.timed
 	f.report.mark("Paper TCP connected (command → reachable)", took)
+	f.report.mark(milestonePaperReachable, took)
 	f.report.timed = took
 	f.recordPaperTime(took)
 	_, err = f.vm.must(ctx, "install phase diagnostics", fmt.Sprintf(`set -eu
@@ -1326,6 +1330,12 @@ func (r *report) step(name string, d time.Duration, err error) {
 	}
 	r.lines = append(r.lines, fmt.Sprintf("| %s | %s | %s |", name, d.Round(time.Second), res))
 }
+
+// The milestone names release:check criterion 6 requires in a report.
+const (
+	milestonePanelUsable    = "panel usable"
+	milestonePaperReachable = "Paper reachable"
+)
 
 func (r *report) mark(what string, d time.Duration) {
 	r.lines = append(r.lines, fmt.Sprintf("| ↳ %s | %s | |", what, d.Round(time.Second)))
