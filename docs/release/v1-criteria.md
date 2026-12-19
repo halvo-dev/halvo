@@ -35,7 +35,7 @@ publishes. A failed build is criterion (9), not a reason to hide later gates.
 It runs `release:repro`, which writes its own D24 evidence; retain that output
 for the release candidate. Generation drift is reported, never committed by
 the checker. It may download pinned build tools and needs the normal release
-prerequisites (Go 1.27.4, Node 26, pnpm 12.21.0, Task v3, Docker, Syft).
+prerequisites (Go 1.27.4, Node 26, pnpm 12.21.0, Task v3, Docker, Syft, and `dpkg-deb` for criterion 14's scan of the `.deb` packages: `brew install dpkg` on macOS).
 
 | # | Criterion and pass condition | Evidence / command | Current status |
 |---|---|---|---|
@@ -52,7 +52,7 @@ prerequisites (Go 1.27.4, Node 26, pnpm 12.21.0, Task v3, Docker, Syft).
 | 11 | All 71 parity D/E bullets have their deciding spec and proving test, no gap, and a matching normalized CI test pass. | `docs/security/walkthrough/privacy-parity-bugs.md`; candidate `ac-results-JOB/*.tsv` proofs matched by Go package/test or JS file/declaration line. | Blocked: retained gaps and candidate test results missing. |
 | 12 | Allowed license for every Go/npm module and pinned binary, including the bot closure. | `task license:audit` (includes `audit:bots`); `docs/licenses.md`. | Must pass for candidate; scanner/tool errors fail. |
 | 13 | Vulnerability policy passes (reachable Go findings and high/critical production npm findings block; exceptions only under the gate's verified policy). | `task vuln`; `docs/release/vuln-policy.md`; checklist vulnerability section for Jonas. | No signed exceptions; must pass for candidate. |
-| 14 | Checked SPDX SBOMs and byte-reproducible production build pass. | `task release:sbom`; `task release:repro` (D24 evidence). | Older repro evidence exists; candidate run required. |
+| 14 | Checked SPDX SBOMs and byte-reproducible production build pass; no private key (PEM or minisign secret key) in any artifact of the unsigned build (TASK-0613). | `task release:sbom`; `task release:repro` (D24 evidence); the artifact secret scan of `dist/releases/<version>` (formats detected by content; gzip/bzip2 read to the end, tar and ZIP members at any depth, OCI image layers, `.deb` contents via `dpkg-deb`; fails closed on any format it cannot open, a read error or a missing `dpkg-deb`). | Older repro evidence exists; candidate run required. |
 | 15 | WCAG 2.2 AA Axe, keyboard/dialog/focus and 320 CSS px checks pass for changed surfaces; no agent waiver. | `task a11y`. | Candidate run required. |
 | 16 | EN/DE catalogs, formal German address and SPEC-0013 D18 generator checks pass with no drift. | `task i18n:check`; `task gen:check`. | Candidate run required. |
 | 17 | Every priority-h threat is mitigated by a test that passed in a wired **CI** job for this commit, or has status `accepted residual` and a threat-specific D28 waiver signed by Jonas. Ordinary manual approval, D24 runs and static inventories do not satisfy the CI proof requirement. The waiver is an item of the batched residual acceptance (`V1-RESIDUALS`, criterion 2), not a signature of its own. | `go run ./tools/attackcheck -release -results "$RESULTS"`; item `D28-T-L03` of `V1-RESIDUALS`. | Blocked: no candidate CI bundle and `V1-RESIDUALS` unsigned. |
@@ -73,6 +73,13 @@ deletion, and enforcement for administrators. The read-only
 practice, not a gate (Jonas, 2026-12-13), and the candidate's own full CI run
 is criterion 5, not a separate protection item. This task changes no
 repository settings or CI configuration.
+
+Release profiles: the version decides which criteria bind. Only `X.Y.Z`,
+`X.Y.Z-rc.N` and `X.Y.Z-beta.N` are accepted. An rc and a stable release
+get every criterion above. A beta (`X.Y.Z-beta.N`) gets the
+[beta profile](beta.md): every security criterion binds unchanged, and
+unfinished parity work is reported as known gaps instead of failing
+criterion 1, except a security-critical task in review or in progress.
 
 Release sequence: `v1.0.0-beta.1` is the first public pre-release (TASK-0613).
 Then `v1.0.0-rc.1`, published openly as a GitHub pre-release so real users

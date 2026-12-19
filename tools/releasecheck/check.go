@@ -88,7 +88,17 @@ func evaluate(c config, run runner) []criterion {
 		}
 	}
 	read := func(path string) (string, error) { return readFile(c.root, path) }
-	rows[0].require(checkParity(c.root))
+	// The beta profile (docs/release/beta.md) changes criterion 1 only and
+	// adds the parity-list link of criterion 9; every other row is the rc's.
+	profile, _ := releaseProfile(c.version)
+	beta := profile == profileBeta
+	if beta {
+		gapNotes, err := checkParityBeta(c.root)
+		rows[0].require(err)
+		rows[0].notes = append(rows[0].notes, gapNotes...)
+	} else {
+		rows[0].require(checkParity(c.root))
+	}
 	_, staticAttackErr := runCommand("go", "run", "./tools/attackcheck")
 	rows[1].require(staticAttackErr)
 	rows[1].require(checkWalkthrough(c.root, false))
@@ -178,6 +188,9 @@ func evaluate(c config, run runner) []criterion {
 	// notes for this version, and no published channel index that has
 	// expired (a warning within ten days of expiry).
 	rows[8].require(checkReleaseNotes(c.root, c.version))
+	if beta {
+		rows[8].require(checkBetaNotes(c.root, c.version))
+	}
 	if c.fetch == nil || c.now == nil {
 		rows[8].require(errors.New("published channel index: no fetcher or clock configured"))
 	} else {
@@ -197,6 +210,9 @@ func evaluate(c config, run runner) []criterion {
 	command(13, "task", "vuln")
 	command(14, "task", "release:sbom")
 	command(14, "task", "release:repro")
+	// No private key may ship in an artifact of the unsigned build (every
+	// profile; criterion 14).
+	rows[13].require(scanArtifacts(filepath.Join(c.root, "dist", "releases", c.version), c.timeout))
 	command(15, "task", "a11y")
 	command(16, "task", "i18n:check")
 	command(16, "task", "gen:check")
@@ -289,12 +305,34 @@ func metadata(text, key string) string {
 	return ""
 }
 
-func frontmatter(text string) string {
-	if !strings.HasPrefix(text, "---\n") {
-		return ""
+// parseParityTask reads a task file's front matter with repocheck's
+// grammar (taskfrontmatter.go): inline comments and quotes never change a
+// value. id and status must be set and security_critical must be true or
+// false.
+func parseParityTask(text string) (parityTask, error) {
+	fm, err := parseFrontMatter(text)
+	if err != nil {
+		return parityTask{}, err
 	}
-	text, _, _ = strings.Cut(strings.TrimPrefix(text, "---\n"), "\n---")
-	return text
+	t := parityTask{
+		id: fm.str("id"), status: fm.str("status"), spec: fm.str("spec"),
+		parity: strings.Join(parityID.FindAllString(strings.Join(append(fm.list("parity"), fm.str("parity")), " "), -1), ","),
+		title:  fm.str("title"), area: fm.str("area"),
+	}
+	switch {
+	case t.id == "":
+		return t, errors.New("no id")
+	case t.status == "":
+		return t, fmt.Errorf("%s: no status", t.id)
+	}
+	switch fm.str("security_critical") {
+	case "true":
+		t.securityCritical = true
+	case "false":
+	default:
+		return t, fmt.Errorf("%s: security_critical must be true or false, got %q", t.id, fm.str("security_critical"))
+	}
+	return t, nil
 }
 
 func tableRows(text string) [][]string {
@@ -329,53 +367,97 @@ func tableRows(text string) [][]string {
 	return rows
 }
 
+// checkParity is criterion 1 for an rc or a stable release: every
+// inventory problem and every known gap fails (D26).
 func checkParity(root string) error {
-	coverage, err := readFile(root, private(root, "specs/PARITY-COVERAGE.md"))
+	inv, err := parityInventory(root)
 	if err != nil {
 		return err
+	}
+	problems := inv.problems
+	for _, g := range inv.gaps {
+		problems = append(problems, g.problem)
+	}
+	return problemsError(problems)
+}
+
+// parityTask is one task file's front matter, as criterion 1 reads it.
+type parityTask struct {
+	id, status, spec, parity, title, area string
+	securityCritical                      bool
+}
+
+// parityGap is a parity item that is not finished: a claimed row whose
+// implementing task is not done (task set), or a row whose coverage status
+// is not claimed (task nil). problem is the rc/stable failure text.
+type parityGap struct {
+	row, status, problem string
+	task                 *parityTask
+}
+
+// parityResult separates inventory errors, which fail every profile, from
+// known gaps, which only the beta profile reports instead of failing.
+type parityResult struct {
+	problems []string
+	gaps     []parityGap
+	// tasks are all parsed task files, linked to a parity row or not.
+	tasks []parityTask
+}
+
+func parityInventory(root string) (parityResult, error) {
+	var res parityResult
+	coverage, err := readFile(root, private(root, "specs/PARITY-COVERAGE.md"))
+	if err != nil {
+		return res, err
 	}
 	baseline, err := readFile(root, "docs/parity/v1-parity-list.md")
 	if err != nil {
-		return err
+		return res, err
 	}
 	tasks, err := filepath.Glob(filepath.Join(root, private(root, "tasks"), "TASK-*.md"))
 	if err != nil || len(tasks) == 0 {
-		return errors.New("no task status evidence")
+		return res, errors.New("no task status evidence")
 	}
-	type task struct{ id, status, spec, parity string }
-	var statuses []task
+	var statuses []parityTask
 	for _, path := range tasks {
 		text, err := readFile("", path)
 		if err != nil {
-			return err
+			return res, err
 		}
-		f := frontmatter(text)
-		statuses = append(statuses, task{metadata(f, "id"), metadata(f, "status"), metadata(f, "spec"), strings.Join(parityID.FindAllString(f, -1), ",")})
+		t, err := parseParityTask(text)
+		if err != nil {
+			// A task whose metadata cannot be read could hide its status or
+			// its security_critical flag, so criterion 1 fails on it.
+			res.problems = append(res.problems, fmt.Sprintf("%s: task front matter cannot be parsed: %v", filepath.Base(path), err))
+			continue
+		}
+		statuses = append(statuses, t)
 	}
+	res.tasks = statuses
 	seen := map[string]bool{}
-	var problems []string
 	for _, row := range tableRows(coverage) {
 		if !parityID.MatchString(row[0]) {
 			continue
 		}
 		if seen[row[0]] {
-			problems = append(problems, row[0]+": duplicate coverage row")
+			res.problems = append(res.problems, row[0]+": duplicate coverage row")
 		}
 		seen[row[0]] = true
 		if len(row) < 4 {
-			problems = append(problems, row[0]+": malformed coverage row")
+			res.problems = append(res.problems, row[0]+": malformed coverage row")
 			continue
 		}
 		if row[2] == "not v1" {
 			continue
 		}
 		if !slices.Contains([]string{"claimed", "claimed (combined)", "claimed, narrowed"}, row[2]) {
-			problems = append(problems, row[0]+": "+row[2])
+			res.gaps = append(res.gaps, parityGap{row: row[0], status: row[2], problem: row[0] + ": " + row[2]})
 			continue
 		}
 		specs := specID.FindAllString(row[3], -1)
 		found := false
-		for _, t := range statuses {
+		for i := range statuses {
+			t := &statuses[i]
 			if t.status == "canceled" {
 				continue
 			}
@@ -384,27 +466,27 @@ func checkParity(root string) error {
 			}
 			found = true
 			if t.status != "done" {
-				problems = append(problems, t.id+" is "+t.status+", requires done for claimed parity (D26)")
+				res.gaps = append(res.gaps, parityGap{row: row[0], status: t.status, task: t, problem: t.id + " is " + t.status + ", requires done for claimed parity (D26)"})
 			}
 		}
 		if !found {
-			problems = append(problems, row[0]+": no implementing task found")
+			res.problems = append(res.problems, row[0]+": no implementing task found")
 		}
 	}
 	baseIDs := parityID.FindAllString(baseline, -1)
 	if len(baseIDs) == 0 {
-		return errors.New("empty parity baseline")
+		return res, errors.New("empty parity baseline")
 	}
 	for _, id := range baseIDs {
 		if !seen[id] {
-			problems = append(problems, id+": no coverage row")
+			res.problems = append(res.problems, id+": no coverage row")
 			seen[id] = true
 		}
 	}
 	if len(seen) == 0 {
-		return errors.New("empty parity coverage")
+		return res, errors.New("empty parity coverage")
 	}
-	return problemsError(problems)
+	return res, nil
 }
 
 func checkWalkthrough(root string, parity bool) error {

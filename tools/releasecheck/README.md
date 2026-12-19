@@ -50,6 +50,48 @@ The criteria that ADR-0049 changed, and how the checker decides them:
   With no published version, a pre-release passes on evidence that records
   `NoPublishedStartPoint` (printed as a `note:`); a stable release fails.
 
+The version selects the profile (TASK-0613,
+[beta.md](../../docs/release/beta.md)): only `X.Y.Z`, `X.Y.Z-rc.N` and
+`X.Y.Z-beta.N` (N at least 1, no leading zero) are accepted, anything else
+exits 2. A stable version and an rc get the full criteria. Under the beta
+profile every security criterion binds unchanged; criterion 1 keeps its
+inventory checks (missing, duplicate or malformed coverage rows, a claim no
+task implements) and fails on a `security_critical` task in `review` or
+`in_progress`, while every other unfinished parity task, and an uncovered
+row, is printed as a `known gap:` note grouped by area. Criterion 9 also
+requires the beta's release notes to link `docs/parity/v1-parity-list.md`.
+
+Criterion 14 also scans the unsigned build for private keys (every
+profile): every file under `dist/releases/<version>`. The format is decided
+by the content (magic bytes, a valid tar header checksum), never by the file
+name. gzip and bzip2 streams are decompressed and read to their end, so a
+missing trailer or a wrong checksum fails; tar archives (ustar, GNU and
+legacy V7, so also the OCI image archives and their layers) and ZIP archives
+(store and deflate, CRC-32 checked) are walked member by member, nested ones
+too; an ar archive at the release root is unpacked with the system
+`dpkg-deb --ctrl-tarfile` / `--fsys-tarfile` (the `.deb` payload is zstd,
+outside the standard library). A PEM private key or a minisign secret key
+fails the criterion, naming the file and the key kind, never its bytes.
+Every archive or compression format the scan cannot open fails closed:
+zstd, xz, lzip, lz4, 7z, rar, Unix compress, cpio, squashfs and an ar
+archive inside another archive, as do a read error, a link or special file
+at the root, a missing or empty release directory, and a missing `dpkg-deb`
+when the release has an ar archive. Content without a recognizable archive
+or compression format (binaries, text, images, fonts) is scanned as plain
+bytes. `dpkg-deb` is the only executable besides `go`, `git` and `task`; it
+gets a fixed mode and the artifact path. On macOS install it with
+`brew install dpkg`, or run the check in a Linux container with `dpkg`.
+
+Criterion 1 reads the task files with the front matter grammar of
+`tools/repocheck` (a verbatim copy, `taskfrontmatter.go`, pinned by a
+test): inline comments and quotes never change a value. A task file whose
+front matter cannot be parsed, or that lacks `id`, `status` or a
+`true`/`false` `security_critical`, fails criterion 1 in every profile.
+Under the beta profile the security-critical blocker binds every task file,
+linked to a parity row or not, and the release notes need a rendered
+Markdown link (relative or repository-absolute; not a mention, an HTML
+comment, code or an external URL) to `docs/parity/v1-parity-list.md`.
+
 Jonas sign-off rows are derived from the checklist itself: every data row
 of a sign-off section (the batched v1 residual acceptance, external review,
 vulnerability exceptions, prerequisites, and for a stable release the RC
