@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v4"
 
@@ -22,6 +23,16 @@ import (
 // each with the decision that defers it. The list is closed: an entry that
 // gains an assertion fails the check, so it cannot go stale.
 var noCodePath = map[genactivity.Name]string{
+	genactivity.AdminAllocationIpChange:    "TASK-0509 contract stub",
+	genactivity.AdminNodePower:             "TASK-0509 contract stub",
+	genactivity.AdminUserApiKeyDelete:      "TASK-0509 contract stub",
+	genactivity.AdminUserApiKeysRead:       "TASK-0509 contract stub",
+	genactivity.AdminUserIdentityUnlink:    "TASK-0509 contract stub",
+	genactivity.AdminUserPasswordResetSend: "TASK-0509 contract stub",
+	genactivity.AdminUserPreferencesUpdate: "TASK-0509 contract stub",
+	genactivity.AdminUserServersSuspension: "TASK-0509 contract stub",
+	genactivity.AdminUserSshKeyDelete:      "TASK-0509 contract stub",
+	genactivity.AdminUserSshKeysRead:       "TASK-0509 contract stub",
 	// SPEC-0012 (TASK-0111, D47(5)): TASK-0114 and TASK-0116 removed
 	// their update, egg index and setup events.
 	// SPEC-0014 (TASK-0128, D64): the daemon's copy and pull events
@@ -41,6 +52,53 @@ func TestTASK0508ActivityOperations(t *testing.T) {
 		if slices.Contains(genactivity.NotRecorded(), operation) {
 			t.Errorf("%s is listed as not recorded", operation)
 		}
+	}
+}
+
+// Task: TASK-0509 AC-02 AC-05
+func TestTASK0509PanelActivityFixtures(t *testing.T) {
+	// These events are panel-sourced. Node-ingest fixtures exercise a
+	// different envelope and cannot validly report these events.
+	for _, fixture := range []struct {
+		operation  string
+		event      genactivity.Name
+		subjects   []genactivity.Subject
+		properties map[string]any
+	}{
+		{"bulkUpdateNodeAllocationIP", genactivity.AdminAllocationIpChange, []genactivity.Subject{{Type: "node", ID: "node_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{"count": 3}},
+		{"sendNodePowerAction", genactivity.AdminNodePower, []genactivity.Subject{{Type: "node", ID: "node_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{"action": "stop", "count": 2}},
+		{"updateAdminUserPreferences", genactivity.AdminUserPreferencesUpdate, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{"changed": []string{"timezone", "language"}}},
+		{"listAdminUserApiKeys", genactivity.AdminUserApiKeysRead, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
+		{"deleteAdminUserApiKey", genactivity.AdminUserApiKeyDelete, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "api_key", ID: "key_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
+		{"listAdminUserSshKeys", genactivity.AdminUserSshKeysRead, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
+		{"deleteAdminUserSshKey", genactivity.AdminUserSshKeyDelete, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "ssh_key", ID: "sshk_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
+		{"unlinkAdminUserIdentity", genactivity.AdminUserIdentityUnlink, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "identity_provider", ID: "idp_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
+		{"sendAdminUserPasswordReset", genactivity.AdminUserPasswordResetSend, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
+		{"setAdminUserServersSuspension", genactivity.AdminUserServersSuspension, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{"suspended": true, "count": 7}},
+	} {
+		t.Run(fixture.operation, func(t *testing.T) {
+			events := activitytest.OperationEvents[fixture.operation]
+			if len(events) == 0 {
+				events = activitytest.ReadOperationEvents[fixture.operation]
+			}
+			if !slices.Equal(events, []genactivity.Name{fixture.event}) {
+				t.Fatalf("operation maps to %v, want %s", events, fixture.event)
+			}
+			e := genactivity.Event{
+				Name:       fixture.event,
+				Actor:      genactivity.Actor{Kind: genactivity.UserActor, ID: "usr_01jd6x1q3hf8r9e3t5x4mbz703", IsAdmin: true},
+				Subjects:   fixture.subjects,
+				Properties: fixture.properties,
+				OccurredAt: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC),
+			}
+			if err := genactivity.ValidateEvent(e); err != nil {
+				t.Fatalf("panel fixture was refused: %v", err)
+			}
+			e.ReportedByNode = true
+			if err := genactivity.ValidateEvent(e); err == nil {
+				t.Error("node may not emit a panel administration event")
+			}
+		})
 	}
 }
 

@@ -38,7 +38,7 @@ export interface paths {
         get: operations["readContent"];
         /**
          * Create or replace a file
-         * @description Content-Length is required (missing or chunked → 400 bad_request) and is the reservation passed to fs; Content-Type is application/octet-stream. mode=create never replaces (409 file_exists) and needs files.create; mode=replace needs files.update and, with If-Match, answers 412 file_changed without writing when the file changed (D35). A short body answers 400 bad_request; the old destination stays unchanged on every failure.
+         * @description Content-Length is required (missing or chunked → 400 bad_request) and is the reservation passed to fs; Content-Type is application/octet-stream. mode=create never replaces (409 file_exists) and needs files.create; mode=replace needs files.update and, with If-Match, answers 412 file_changed without writing when the file changed (D35). A short body answers 400 bad_request; the old destination stays unchanged on every failure. TASK-0509 (FS-05): a Content-Length above the effective node upload_limit_mib answers 413 file_too_large before reserving space or reading the body.
          */
         put: operations["writeContent"];
         post?: never;

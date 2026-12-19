@@ -52,9 +52,18 @@ var normativeImplications = map[string]implicationRow{
 // log and the denylist bypass are node-scoped and imply admin.servers.read.
 // normativeImplications stays SPEC-0010's table row by row.
 var laterImplications = map[string]implicationRow{
-	"admin.servers.install_log": {implies: []string{"admin.servers.read"}, nodeScoped: true},
-	"admin.servers.files":       {implies: []string{"admin.servers.read"}, nodeScoped: true},
-	"admin.users.export":        {}, // TASK-0491: users are node-independent, and export implies no other grants.
+	"admin.nodes.power":              {implies: []string{"admin.nodes.read"}, nodeScoped: true}, // SPEC-0014 D79.
+	"admin.users.preferences":        {implies: []string{"admin.users.read"}},                   // SPEC-0014 D79.
+	"admin.users.api_keys_read":      {implies: []string{"admin.users.read"}},                   // SPEC-0014 D79.
+	"admin.users.api_keys_delete":    {implies: []string{"admin.users.read"}},                   // SPEC-0014 D79.
+	"admin.users.ssh_keys_read":      {implies: []string{"admin.users.read"}},                   // SPEC-0014 D79.
+	"admin.users.ssh_keys_delete":    {implies: []string{"admin.users.read"}},                   // SPEC-0014 D79.
+	"admin.users.identity_unlink":    {implies: []string{"admin.users.read"}},                   // SPEC-0014 D79.
+	"admin.users.password_reset":     {implies: []string{"admin.users.read"}},                   // SPEC-0014 D79.
+	"admin.users.servers_suspension": {implies: []string{"admin.users.read"}},                   // SPEC-0014 D79.
+	"admin.servers.install_log":      {implies: []string{"admin.servers.read"}, nodeScoped: true},
+	"admin.servers.files":            {implies: []string{"admin.servers.read"}, nodeScoped: true},
+	"admin.users.export":             {}, // TASK-0491: users are node-independent, and export implies no other grants.
 }
 
 // implicationRowFor returns the row of key in SPEC-0010's table or in a

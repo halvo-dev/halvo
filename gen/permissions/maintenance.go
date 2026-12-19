@@ -9,7 +9,7 @@ package permissions
 // D70, D73). Every other client server mutation is x-halvo-node-maintenance: allowed.
 func NodeMaintenance(operationID string) bool {
 	switch operationID {
-	case "createBackup", "createBackupComparison", "createBackupDownload", "createConsoleLogToken", "createConsoleToken", "createFilesToken", "createInstallLogToken", "deleteBackup", "executeSchedule", "powerServer", "reinstallClientServer", "restoreBackup", "restoreBackupWithSafetyBackup", "sendServerCommand":
+	case "createBackup", "createBackupComparison", "createBackupDownload", "createConsoleLogToken", "createConsoleToken", "createFilesToken", "createInstallLogToken", "deleteAllServerBackups", "deleteBackup", "executeSchedule", "powerServer", "reinstallClientServer", "restoreBackup", "restoreBackupWithSafetyBackup", "sendServerCommand":
 		return true
 	}
 	return false
@@ -18,5 +18,5 @@ func NodeMaintenance(operationID string) bool {
 // NodeMaintenanceOperations returns a fresh list of the operations that
 // answer node_maintenance, sorted by operation ID.
 func NodeMaintenanceOperations() []string {
-	return []string{"createBackup", "createBackupComparison", "createBackupDownload", "createConsoleLogToken", "createConsoleToken", "createFilesToken", "createInstallLogToken", "deleteBackup", "executeSchedule", "powerServer", "reinstallClientServer", "restoreBackup", "restoreBackupWithSafetyBackup", "sendServerCommand"}
+	return []string{"createBackup", "createBackupComparison", "createBackupDownload", "createConsoleLogToken", "createConsoleToken", "createFilesToken", "createInstallLogToken", "deleteAllServerBackups", "deleteBackup", "executeSchedule", "powerServer", "reinstallClientServer", "restoreBackup", "restoreBackupWithSafetyBackup", "sendServerCommand"}
 }

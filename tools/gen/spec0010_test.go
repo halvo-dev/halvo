@@ -314,7 +314,7 @@ func TestSPEC0010DominanceAndWidgets(t *testing.T) {
 			dominance = append(dominance, rule.OperationID)
 		}
 	}
-	if want := []string{"deleteAdminUser", "resendAdminAccountSetup", "resetAdminUserMfa", "setAdminUserRoot", "updateAdminUser"}; !slices.Equal(dominance, want) {
+	if want := []string{"deleteAdminUser", "deleteAdminUserApiKey", "deleteAdminUserSshKey", "resendAdminAccountSetup", "resetAdminUserMfa", "sendAdminUserPasswordReset", "setAdminUserRoot", "setAdminUserServersSuspension", "unlinkAdminUserIdentity", "updateAdminUser", "updateAdminUserPreferences"}; !slices.Equal(dominance, want) {
 		t.Errorf("dominance set %v, want %v", dominance, want)
 	}
 	for _, id := range dominance {
@@ -478,7 +478,7 @@ func TestSPEC0010Settings(t *testing.T) {
 			t.Errorf("frozen SPEC-0009 key %s changed", e.Key)
 		}
 	}
-	if len(current) != len(frozen)+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount {
+	if len(current) != len(frozen)+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount {
 		t.Errorf("%d settings, want %d + %d + %d + %d + %d + %d", len(current), len(frozen), spec0010SettingCount, spec0011SettingCount, spec0012SettingCount, spec0014SettingCount, spec0012D56SettingCount)
 	}
 }
@@ -571,7 +571,7 @@ func TestSPEC0010NodeLinkAmendment(t *testing.T) {
 	}
 	// SPEC-0013 D28 adds field 14 (macvlan, TestSPEC0013NodeLinkNumbers),
 	// SPEC-0014 D13 field 15 (pull_disabled, TestSPEC0014NodeLinkNumbers).
-	if settingsMessage.Fields().Len() != 13+spec0012D58SettingsFieldCount+task0508NodeSettingsFieldCount {
+	if settingsMessage.Fields().Len() != 13+spec0012D58SettingsFieldCount+task0508NodeSettingsFieldCount+task0509NodeSettingsFieldCount {
 		t.Errorf("NodeSettings has %d fields", settingsMessage.Fields().Len())
 	}
 	text := contractText(t, "contracts/proto/halvo/daemon/v1/node_link.proto")

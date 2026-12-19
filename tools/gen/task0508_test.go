@@ -68,7 +68,7 @@ func TestTASK0508PanelShapes(t *testing.T) {
 		{"NodeSettings", "node_outdated", "readOnly", "true"},
 		{"NodeSettings", "node_outdated", "type", "boolean"},
 		{"NodeSettings", "unapplied_fields", "readOnly", "true"},
-		{"NodeSettings", "unapplied_fields", "maxItems", "8"},
+		{"NodeSettings", "unapplied_fields", "maxItems", "12"},
 		{"ServerCommandRequest", "line", "maxLength", "1024"},
 	} {
 		schema := lookup(schemas, field.schema)
@@ -80,7 +80,7 @@ func TestTASK0508PanelShapes(t *testing.T) {
 	}
 	unapplied := lookup(lookup(schemas, "UnappliedNodeSetting"), "properties")
 	for key, want := range map[string][]string{
-		"field":  strings.Fields(task0508NodeSettingsFieldNames),
+		"field":  strings.Fields(task0508NodeSettingsFieldNames + task0509NodeSettingsFieldNames),
 		"reason": {"feature_unavailable", "node_outdated"},
 	} {
 		if got := names(lookup(lookup(unapplied, key), "enum")); !slices.Equal(got, want) {

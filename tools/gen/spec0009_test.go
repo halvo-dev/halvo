@@ -619,6 +619,9 @@ func TestSPEC0009SettingsRootOnly(t *testing.T) {
 		settings.UpdateBaseUrl: true,
 		// SPEC-0012 D56: the public origin controls WebAuthn and auth links.
 		settings.AppPublicUrl: true,
+		// TASK-0509: transport and provider settings control the auth mail channel.
+		settings.MailTransport: true, settings.MailMailgunDomain: true, settings.MailMailgunRegion: true,
+		settings.MailMailgunApiKey: true, settings.MailMandrillApiKey: true, settings.MailPostmarkToken: true,
 	}
 	for _, key := range settings.All() {
 		d, _ := settings.Describe(key)
@@ -652,7 +655,7 @@ func TestSPEC0009SettingsRootOnly(t *testing.T) {
 			t.Errorf("frozen key %s changed beyond root_only: %s", e.Key, b)
 		}
 	}
-	if len(current) != len(frozen)+spec0009SettingCount+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount {
+	if len(current) != len(frozen)+spec0009SettingCount+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount {
 		t.Errorf("%d settings, want %d + %d", len(current), len(frozen), spec0009SettingCount)
 	}
 	for key, want := range map[settings.Key]struct {

@@ -230,6 +230,10 @@ func printable(s string) bool {
 var containerSettings = []string{"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_servers",
 	"bridge_mtu", "chown_on_start", "console_lines_per_second", "console_backlog_lines"}
 
+// Settings reserved for NodeLink v1.12 (TASK-0509).
+var waveTwoNodeSettings = []string{"upload_limit_mib", "sftp_max_sessions_per_user_server",
+	"sftp_max_authenticating_connections_per_ip", "sftp_key_only"}
+
 // UnsupportedNodeSettings returns the fields the node cannot apply. Only
 // older contracts have a known answer without an active runtime report.
 func (s *Service) UnsupportedNodeSettings(n Node) ([]string, bool) {
@@ -250,7 +254,7 @@ func (s *Service) UnsupportedNodeSettings(n Node) ([]string, bool) {
 
 // ValidateNodeRuntime checks a NodeRuntimeReport's bounds (S-07): at most
 // 100 orphans with bounded, printable fields and at most 16 locked fields,
-// each one of LockedFields, and at most eight distinct container settings.
+// each one of LockedFields, and at most twelve distinct unsupported settings.
 func ValidateNodeRuntime(r *daemonv1.NodeRuntimeReport) error {
 	if len(r.GetOrphans()) > MaxOrphanContainers || len(r.GetLockedFields()) > maxLockedFields {
 		return ErrInvalidRuntimeReport
@@ -267,11 +271,11 @@ func ValidateNodeRuntime(r *daemonv1.NodeRuntimeReport) error {
 		}
 	}
 	fields := r.GetUnsupportedNodeSettings()
-	if len(fields) > len(containerSettings) {
+	if len(fields) > len(containerSettings)+len(waveTwoNodeSettings) {
 		return ErrInvalidRuntimeReport
 	}
 	for i, f := range fields {
-		if !slices.Contains(containerSettings, f) || slices.Contains(fields[:i], f) {
+		if (!slices.Contains(containerSettings, f) && !slices.Contains(waveTwoNodeSettings, f)) || slices.Contains(fields[:i], f) {
 			return ErrInvalidRuntimeReport
 		}
 	}

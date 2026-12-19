@@ -130,7 +130,7 @@ func frozenErrorCodes(t *testing.T) map[string]bool {
 // each lists server_transferring, and no read is ever in conflict.
 func TestSPEC0011TransferAnnotations(t *testing.T) {
 	want := slices.Clone(spec0011ConflictOperations)
-	for _, op := range task0508Operations {
+	for _, op := range append(slices.Clone(task0508Operations), task0509Operations...) {
 		if op.Transfer == transferConflict {
 			want = append(want, op.ID)
 		}

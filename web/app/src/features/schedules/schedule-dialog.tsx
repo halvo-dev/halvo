@@ -62,7 +62,7 @@ import {
   taskPermission,
   utf8Length,
 } from "@/features/schedules/schedule-model";
-import { useTaskLabels } from "@/features/schedules/schedule-ui";
+import { TaskSummary, useTaskLabels } from "@/features/schedules/schedule-ui";
 import { ApiError, api, type Server, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
@@ -76,6 +76,7 @@ function toTaskCreate(draft: TaskDraft, sequence: number): TaskCreate {
   const payload = draftPayload(draft, parseIgnored(draft.ignored));
   if ("power" in payload) return { ...common, action: "power", payload };
   if ("command" in payload) return { ...common, action: "command", payload };
+  if ("delete_files" in payload) return { ...common, action: "delete_files", payload };
   return { ...common, action: "backup", payload };
 }
 
@@ -91,6 +92,8 @@ function actionAllowed(
       return holds("server.console.command");
     case "backup":
       return holds("server.backups.create");
+    case "delete_files":
+      return false;
   }
 }
 
@@ -146,6 +149,7 @@ export function ScheduleDialog({
   const holds = (permission: Parameters<typeof canPerform>[1]) =>
     canPerform(user, permission, server);
   const editing = schedule !== undefined;
+  const readOnlyTasks = schedule?.tasks.some((task) => task.action === "delete_files") === true;
   const scheduleName = schedule?.name ?? "";
 
   function reset() {
@@ -343,7 +347,9 @@ export function ScheduleDialog({
       timezone,
       active,
       only_when_online: onlyWhenOnline,
-      tasks: tasks.map((draft, index) => toTaskCreate(draft, index + 1)),
+      ...(readOnlyTasks
+        ? {}
+        : { tasks: tasks.map((draft, index) => toTaskCreate(draft, index + 1)) }),
     };
     setPending(true);
     try {
@@ -534,50 +540,57 @@ export function ScheduleDialog({
                 </Trans>
               </p>
               {errorText("tasks")}
-              {tasks.length === 0 ? (
-                <p className="text-sm text-muted-foreground" data-empty="tasks">
-                  <Trans>No tasks yet. A run without tasks does nothing.</Trans>
-                </p>
+              {readOnlyTasks ? (
+                <TaskSummary tasks={schedule.tasks} />
               ) : (
-                <ol className="flex flex-col gap-3">
-                  {tasks.map((draft, index) => (
-                    <TaskRow
-                      key={draft.key}
-                      formId={id}
-                      draft={draft}
-                      index={index}
-                      count={tasks.length}
-                      errors={errors}
-                      holds={holds}
-                      labels={labels}
-                      onChange={(change) => update(draft.key, change)}
-                      onMove={(delta) => move(draft.key, delta)}
-                      onRemove={() => remove(draft.key)}
-                    />
-                  ))}
-                </ol>
+                <>
+                  {tasks.length === 0 ? (
+                    <p className="text-sm text-muted-foreground" data-empty="tasks">
+                      <Trans>No tasks yet. A run without tasks does nothing.</Trans>
+                    </p>
+                  ) : (
+                    <ol className="flex flex-col gap-3">
+                      {tasks.map((draft, index) => (
+                        <TaskRow
+                          key={draft.key}
+                          formId={id}
+                          draft={draft}
+                          index={index}
+                          count={tasks.length}
+                          errors={errors}
+                          holds={holds}
+                          labels={labels}
+                          onChange={(change) => update(draft.key, change)}
+                          onMove={(delta) => move(draft.key, delta)}
+                          onRemove={() => remove(draft.key)}
+                        />
+                      ))}
+                    </ol>
+                  )}
+                  <div className="flex flex-col items-start gap-1">
+                    <Button
+                      ref={addRef}
+                      type="button"
+                      variant="outline"
+                      data-add-task=""
+                      disabled={
+                        tasks.length >= TASKS_MAX ||
+                        !TASK_ACTIONS.some((a) => actionAllowed(a, holds))
+                      }
+                      aria-describedby={tasks.length >= TASKS_MAX ? `${id}-tasks-full` : undefined}
+                      onClick={add}
+                    >
+                      <PlusIcon aria-hidden="true" />
+                      <Trans>Add task</Trans>
+                    </Button>
+                    {tasks.length >= TASKS_MAX && (
+                      <p id={`${id}-tasks-full`} className="text-sm text-muted-foreground">
+                        <Trans>The schedule has the maximum of 10 tasks.</Trans>
+                      </p>
+                    )}
+                  </div>
+                </>
               )}
-              <div className="flex flex-col items-start gap-1">
-                <Button
-                  ref={addRef}
-                  type="button"
-                  variant="outline"
-                  data-add-task=""
-                  disabled={
-                    tasks.length >= TASKS_MAX || !TASK_ACTIONS.some((a) => actionAllowed(a, holds))
-                  }
-                  aria-describedby={tasks.length >= TASKS_MAX ? `${id}-tasks-full` : undefined}
-                  onClick={add}
-                >
-                  <PlusIcon aria-hidden="true" />
-                  <Trans>Add task</Trans>
-                </Button>
-                {tasks.length >= TASKS_MAX && (
-                  <p id={`${id}-tasks-full`} className="text-sm text-muted-foreground">
-                    <Trans>The schedule has the maximum of 10 tasks.</Trans>
-                  </p>
-                )}
-              </div>
             </fieldset>
           </SideSheetBody>
           <SideSheetFooter>

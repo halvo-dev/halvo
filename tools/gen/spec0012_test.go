@@ -488,7 +488,7 @@ func TestSPEC0012Settings(t *testing.T) {
 			t.Errorf("frozen SPEC-0011 key %s changed", e.Key)
 		}
 	}
-	if len(current) != len(frozen)+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount {
+	if len(current) != len(frozen)+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount {
 		t.Errorf("%d settings, want %d + %d + %d + %d", len(current), len(frozen), spec0012SettingCount, spec0014SettingCount, spec0012D56SettingCount)
 	}
 	// The settings update body carries the three keys (SPEC-0008 D14).

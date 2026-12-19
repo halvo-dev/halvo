@@ -23,6 +23,7 @@ const (
 	AdminMountsManage           Permission = "admin.mounts.manage"
 	AdminMountsRead             Permission = "admin.mounts.read"
 	AdminNodesManage            Permission = "admin.nodes.manage"
+	AdminNodesPower             Permission = "admin.nodes.power"
 	AdminNodesRead              Permission = "admin.nodes.read"
 	AdminRolesManage            Permission = "admin.roles.manage"
 	AdminRolesRead              Permission = "admin.roles.read"
@@ -44,10 +45,18 @@ const (
 	AdminSettingsRead           Permission = "admin.settings.read"
 	AdminUpdatesManage          Permission = "admin.updates.manage"
 	AdminUpdatesRead            Permission = "admin.updates.read"
+	AdminUsersApiKeysDelete     Permission = "admin.users.api_keys_delete"
+	AdminUsersApiKeysRead       Permission = "admin.users.api_keys_read"
 	AdminUsersExport            Permission = "admin.users.export"
+	AdminUsersIdentityUnlink    Permission = "admin.users.identity_unlink"
 	AdminUsersManage            Permission = "admin.users.manage"
+	AdminUsersPasswordReset     Permission = "admin.users.password_reset"
+	AdminUsersPreferences       Permission = "admin.users.preferences"
 	AdminUsersRead              Permission = "admin.users.read"
+	AdminUsersServersSuspension Permission = "admin.users.servers_suspension"
 	AdminUsersSetup             Permission = "admin.users.setup"
+	AdminUsersSshKeysDelete     Permission = "admin.users.ssh_keys_delete"
+	AdminUsersSshKeysRead       Permission = "admin.users.ssh_keys_read"
 	AdminWebhooksManage         Permission = "admin.webhooks.manage"
 	AdminWebhooksRead           Permission = "admin.webhooks.read"
 	ServerActivityRead          Permission = "server.activity.read"
@@ -164,6 +173,8 @@ func Describe(key Permission) (Description, bool) {
 		return Description{Key: AdminMountsRead, Group: "mounts", Action: "read", Scope: "admin", DescriptionEN: "See mounts with their host paths and restrictions.", DescriptionDE: "Mounts mit ihren Host-Pfaden und Einschränkungen ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}}, true
 	case AdminNodesManage:
 		return Description{Key: AdminNodesManage, Group: "nodes", Action: "manage", Scope: "admin", DescriptionEN: "Manage daemon nodes.", DescriptionDE: "Daemon-Knoten verwalten.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminNodesRead}, NodeScoped: true}, true
+	case AdminNodesPower:
+		return Description{Key: AdminNodesPower, Group: "nodes", Action: "power", Scope: "admin", DescriptionEN: "Queue a power action for the servers on a node.", DescriptionDE: "Lösen Sie eine Energieaktion für die Server eines Nodes aus.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminNodesRead}, NodeScoped: true}, true
 	case AdminNodesRead:
 		return Description{Key: AdminNodesRead, Group: "nodes", Action: "read", Scope: "admin", DescriptionEN: "See daemon nodes and their allocations.", DescriptionDE: "Daemon-Knoten und ihre Zuweisungen ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, NodeScoped: true}, true
 	case AdminRolesManage:
@@ -206,14 +217,30 @@ func Describe(key Permission) (Description, bool) {
 		return Description{Key: AdminUpdatesManage, Group: "updates", Action: "manage", Scope: "admin", DescriptionEN: "Check for updates and start panel and node updates (in sudo mode).", DescriptionDE: "Nach Updates suchen und Panel- und Knoten-Updates starten (im Sudo-Modus).", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminUpdatesRead}}, true
 	case AdminUpdatesRead:
 		return Description{Key: AdminUpdatesRead, Group: "updates", Action: "read", Scope: "admin", DescriptionEN: "See the installed and available versions, the update preflight and the update runs of the panel and the nodes.", DescriptionDE: "Installierte und verfügbare Versionen, die Update-Vorprüfung und die Update-Läufe von Panel und Knoten ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}}, true
+	case AdminUsersApiKeysDelete:
+		return Description{Key: AdminUsersApiKeysDelete, Group: "users", Action: "api_keys_delete", Scope: "admin", DescriptionEN: "Revoke the API keys of a user.", DescriptionDE: "Widerrufen Sie API-Schlüssel eines Benutzers.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
+	case AdminUsersApiKeysRead:
+		return Description{Key: AdminUsersApiKeysRead, Group: "users", Action: "api_keys_read", Scope: "admin", DescriptionEN: "List the API keys of a user.", DescriptionDE: "Zeigen Sie die API-Schlüssel eines Benutzers an.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersExport:
 		return Description{Key: AdminUsersExport, Group: "users", Action: "export", Scope: "admin", DescriptionEN: "Export another user's account data.", DescriptionDE: "Kontodaten anderer Benutzer exportieren.", GrantableTo: []GrantTarget{"admin_role"}}, true
+	case AdminUsersIdentityUnlink:
+		return Description{Key: AdminUsersIdentityUnlink, Group: "users", Action: "identity_unlink", Scope: "admin", DescriptionEN: "Unlink the external identity of a user.", DescriptionDE: "Trennen Sie die externe Identität eines Benutzers.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersManage:
 		return Description{Key: AdminUsersManage, Group: "users", Action: "manage", Scope: "admin", DescriptionEN: "Create, edit, suspend and delete users and assign roles.", DescriptionDE: "Benutzer anlegen, bearbeiten, sperren und löschen sowie Rollen zuweisen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminUsersRead}}, true
+	case AdminUsersPasswordReset:
+		return Description{Key: AdminUsersPasswordReset, Group: "users", Action: "password_reset", Scope: "admin", DescriptionEN: "Send a password reset email to a user.", DescriptionDE: "Senden Sie einem Benutzer eine E-Mail zum Zurücksetzen des Passworts.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
+	case AdminUsersPreferences:
+		return Description{Key: AdminUsersPreferences, Group: "users", Action: "preferences", Scope: "admin", DescriptionEN: "Edit the timezone and language of a user.", DescriptionDE: "Bearbeiten Sie Zeitzone und Sprache eines Benutzers.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersRead:
 		return Description{Key: AdminUsersRead, Group: "users", Action: "read", Scope: "admin", DescriptionEN: "See the user directory.", DescriptionDE: "Benutzerverzeichnis ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}}, true
+	case AdminUsersServersSuspension:
+		return Description{Key: AdminUsersServersSuspension, Group: "users", Action: "servers_suspension", Scope: "admin", DescriptionEN: "Suspend or unsuspend all servers owned by a user.", DescriptionDE: "Sperren oder entsperren Sie alle Server eines Benutzers.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersSetup:
 		return Description{Key: AdminUsersSetup, Group: "users", Action: "setup", Scope: "admin", DescriptionEN: "Resend account setup mails.", DescriptionDE: "Mails zur Kontoeinrichtung erneut senden.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminUsersRead}}, true
+	case AdminUsersSshKeysDelete:
+		return Description{Key: AdminUsersSshKeysDelete, Group: "users", Action: "ssh_keys_delete", Scope: "admin", DescriptionEN: "Delete the SSH keys of a user.", DescriptionDE: "Löschen Sie SSH-Schlüssel eines Benutzers.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
+	case AdminUsersSshKeysRead:
+		return Description{Key: AdminUsersSshKeysRead, Group: "users", Action: "ssh_keys_read", Scope: "admin", DescriptionEN: "List the SSH keys of a user.", DescriptionDE: "Zeigen Sie die SSH-Schlüssel eines Benutzers an.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminWebhooksManage:
 		return Description{Key: AdminWebhooksManage, Group: "webhooks", Action: "manage", Scope: "admin", DescriptionEN: "Manage global webhooks.", DescriptionDE: "Globale Webhooks verwalten.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminWebhooksRead}}, true
 	case AdminWebhooksRead:
@@ -333,6 +360,7 @@ func All() []Permission {
 		AdminMountsManage,
 		AdminMountsRead,
 		AdminNodesManage,
+		AdminNodesPower,
 		AdminNodesRead,
 		AdminRolesManage,
 		AdminRolesRead,
@@ -354,10 +382,18 @@ func All() []Permission {
 		AdminSettingsRead,
 		AdminUpdatesManage,
 		AdminUpdatesRead,
+		AdminUsersApiKeysDelete,
+		AdminUsersApiKeysRead,
 		AdminUsersExport,
+		AdminUsersIdentityUnlink,
 		AdminUsersManage,
+		AdminUsersPasswordReset,
+		AdminUsersPreferences,
 		AdminUsersRead,
+		AdminUsersServersSuspension,
 		AdminUsersSetup,
+		AdminUsersSshKeysDelete,
+		AdminUsersSshKeysRead,
 		AdminWebhooksManage,
 		AdminWebhooksRead,
 		ServerActivityRead,

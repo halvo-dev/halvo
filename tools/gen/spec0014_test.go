@@ -83,7 +83,7 @@ func TestSPEC0014OperationsAndCatalogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := len(frozen) + len(spec0014PermissionKeys) + len(task0491PermissionKeys) + len(task0508PermissionKeys); len(permissions.All()) != want {
+	if want := len(frozen) + len(spec0014PermissionKeys) + len(task0491PermissionKeys) + len(task0508PermissionKeys) + len(task0509PermissionKeys); len(permissions.All()) != want {
 		t.Errorf("%d permissions, want %d", len(permissions.All()), want)
 	}
 	for _, key := range spec0014PermissionKeys {
@@ -360,10 +360,9 @@ func TestSPEC0014NodeLinkNumbers(t *testing.T) {
 			t.Errorf("proto comment lacks %q", requirement)
 		}
 	}
-	for _, later := range []string{"v1.12", "v1.13"} {
-		if strings.Contains(text, later) {
-			t.Errorf("proto names %s (D55: SPEC-0014 is v1.10)", later)
-		}
+	// TASK-0509 reserves v1.12 for the next settings fields.
+	if strings.Contains(text, "v1.13") {
+		t.Error("proto names an unassigned NodeLink v1.13")
 	}
 	// D59: the panel's locked-field enum is exactly the operator-tunable
 	// NodeSettings fields.
@@ -472,7 +471,7 @@ func TestSPEC0014Schemas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(settings.All()) != len(frozenSettings)+spec0014SettingCount+spec0012D56SettingCount {
+	if len(settings.All()) != len(frozenSettings)+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount {
 		t.Errorf("%d settings, want %d + %d + %d", len(settings.All()), len(frozenSettings), spec0014SettingCount, spec0012D56SettingCount)
 	}
 }

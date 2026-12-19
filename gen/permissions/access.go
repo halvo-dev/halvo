@@ -385,6 +385,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassAccountMutation, true
 	case "bulkDeleteNodeAllocations":
 		return ClassApplication, true
+	case "bulkUpdateNodeAllocationIP":
+		return ClassApplication, true
 	case "cancelServerTransfer":
 		return ClassApplication, true
 	case "cancelTransferBatch":
@@ -491,8 +493,14 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "deleteAdminUser":
 		return ClassApplication, true
+	case "deleteAdminUserApiKey":
+		return ClassAccountMutation, true
+	case "deleteAdminUserSshKey":
+		return ClassAccountMutation, true
 	case "deleteAdminWebhook":
 		return ClassApplication, true
+	case "deleteAllServerBackups":
+		return ClassClient, true
 	case "deleteApplicationApiKey":
 		return ClassAccountMutation, true
 	case "deleteBackup":
@@ -555,6 +563,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassAccountMutation, true
 	case "exportAdminUser":
 		return ClassAccountMutation, true
+	case "exportSchedule":
+		return ClassClient, true
 	case "finishPasskeyLogin":
 		return ClassPrimaryLogin, true
 	case "finishSetupPasskey":
@@ -581,9 +591,13 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "getAdminServer":
 		return ClassApplication, true
+	case "getAdminServerByExternalID":
+		return ClassApplication, true
 	case "getAdminServerResourceHistory":
 		return ClassApplication, true
 	case "getAdminUser":
+		return ClassApplication, true
+	case "getAdminUserByExternalID":
 		return ClassApplication, true
 	case "getAdminWebhook":
 		return ClassApplication, true
@@ -679,6 +693,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassSetupSession, true
 	case "importIndexEgg":
 		return ClassApplication, true
+	case "importSchedule":
+		return ClassClient, true
 	case "listAccountActivity":
 		return ClassAccountRead, true
 	case "listAccountApiKeys":
@@ -695,6 +711,10 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "listAdminServers":
 		return ClassApplication, true
+	case "listAdminUserApiKeys":
+		return ClassAccountRead, true
+	case "listAdminUserSshKeys":
+		return ClassAccountRead, true
 	case "listAdminWebhookDeliveries":
 		return ClassApplication, true
 	case "listAdminWebhookEvents":
@@ -709,10 +729,14 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassClient, true
 	case "listBanners":
 		return ClassAccountRead, true
+	case "listDatabaseHostDatabases":
+		return ClassApplication, true
 	case "listDatabaseHosts":
 		return ClassApplication, true
 	case "listDatabases":
 		return ClassClient, true
+	case "listDeployableNodes":
+		return ClassApplication, true
 	case "listEggIndexSources":
 		return ClassApplication, true
 	case "listEggs":
@@ -849,10 +873,16 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassAuthTrust, true
 	case "rotateServerWebhookSecret":
 		return ClassClient, true
+	case "sendAdminUserPasswordReset":
+		return ClassAccountMutation, true
+	case "sendNodePowerAction":
+		return ClassApplication, true
 	case "sendServerCommand":
 		return ClassClient, true
 	case "setAdminUserRoot":
 		return ClassAuthTrust, true
+	case "setAdminUserServersSuspension":
+		return ClassAccountMutation, true
 	case "setNodeBackupTarget":
 		return ClassApplication, true
 	case "setPrimaryServerAllocation":
@@ -889,6 +919,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "testServerWebhook":
 		return ClassClient, true
+	case "unlinkAdminUserIdentity":
+		return ClassAccountMutation, true
 	case "unlinkIdentity":
 		return ClassAccountMutation, true
 	case "updateAccount":
@@ -902,6 +934,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 	case "updateAdminServerStartup":
 		return ClassApplication, true
 	case "updateAdminUser":
+		return ClassApplication, true
+	case "updateAdminUserPreferences":
 		return ClassApplication, true
 	case "updateAdminWebhook":
 		return ClassApplication, true

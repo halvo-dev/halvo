@@ -961,8 +961,9 @@ message NodeRuntimeReport {
   google.protobuf.Timestamp advisories_issued_at = 8;
   // TASK-0508 (v1.11): every report lists the NodeSettings overrides this
   // build cannot apply (feature_unavailable), independent of desired values
-  // and locked_fields. At most 8 distinct names from fields 17–24. The
-  // panel intersects this stream's report with non-default desired values.
+  // and locked_fields. At most 8 distinct names from fields 17–24 on v1.11,
+  // or 12 distinct names from fields 17–28 on v1.12 (TASK-0509). The panel
+  // intersects this stream's report with non-default desired values.
   repeated string unsupported_node_settings = 9;
 }
 
@@ -1385,6 +1386,15 @@ message NodeSettings {
   bool chown_on_start = 22; // Default false; confined to the server's own root.
   uint32 console_lines_per_second = 23; // 1–20000, default 2000, burst twice the rate.
   uint32 console_backlog_lines = 24; // 1–5000, default 500, always capped at 1 MiB.
+  // TASK-0509 (v1.12): unset preserves the legacy behaviour. These fields
+  // never travel to a node below v1.12. Before saving, the panel refuses any
+  // non-default value on a node below v1.12 (feature_unavailable with reason
+  // node_outdated) or one whose runtime report names the field as unsupported.
+  // Capable peers receive revisions through Hello and ApplyNodeSettings.
+  optional uint32 upload_limit_mib = 25; // 0–1048576 MiB; 0 adds no cap.
+  optional uint32 sftp_max_sessions_per_user_server = 26; // 1–128; default 4 per user/server pair.
+  optional uint32 sftp_max_authenticating_connections_per_ip = 27; // 1–256; default 8.
+  optional bool sftp_key_only = 28; // Default false.
 }
 
 // SPEC-0007 D67: applies settings to the asserted node, never a server or

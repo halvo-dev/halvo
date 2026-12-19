@@ -136,7 +136,7 @@ export interface paths {
         head?: never;
         /**
          * Update node settings
-         * @description Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply.
+         * @description Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12.
          */
         patch: operations["updateNodeSettings"];
         trace?: never;
@@ -702,7 +702,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change an allocation's alias
+         * Update an allocation
          * @description Body limit 64 KiB. SPEC-0013 D31(1) (TASK-0123): a macvlan allocation (kind macvlan) is owned by its server's network mode and is refused with 409 allocation_in_use.
          */
         patch: operations["updateNodeAllocation"];
@@ -888,7 +888,7 @@ export interface paths {
         post?: never;
         /**
          * Remove a non-primary allocation from the server
-         * @description The primary answers 409 conflict (set another primary first); the notes are cleared.
+         * @description The primary answers 409 conflict (set another primary first). A locked allocation also answers 409 conflict and requires an administrator. Unassignment clears the notes and restores the default display and lock flags.
          */
         delete: operations["deleteServerAllocation"];
         options?: never;
@@ -1074,7 +1074,11 @@ export interface paths {
          * @description SPEC-0006: repository and server identities are checked against the owning node; no secrets appear in resource responses. Creating locked=true additionally requires server.backups.delete; checked per changed field (S-01).
          */
         post: operations["createBackup"];
-        delete?: never;
+        /**
+         * Delete all backups of a live server
+         * @description Uses single-backup deletion checks on the live server and every backup. If any backup is locked, busy or blocked by a repository lease, refuse the batch before queuing any deletion. Records server:backup.delete for each accepted backup.
+         */
+        delete: operations["deleteAllServerBackups"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4832,10 +4836,383 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/application/users/by-external-id/{external_id}/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find a user by external ID
+         * @description Matches the exact external ID; unknown or inaccessible IDs return the same not_found response. Uses the same projection and scope checks as the ID lookup.
+         */
+        get: operations["getAdminUserByExternalID"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/servers/by-external-id/{external_id}/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find a server by external ID
+         * @description Matches the exact external ID; unknown or inaccessible IDs return the same not_found response. Uses the same projection and scope checks as the ID lookup. All-dot server external IDs are unavailable through this path.
+         */
+        get: operations["getAdminServerByExternalID"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/nodes/deployable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List deployable nodes
+         * @description Filters to visible, public, online nodes outside maintenance with capacity for the requested memory, disk and CPU. Results are advisory. Placement rechecks capacity under lock before admitting the server.
+         */
+        get: operations["listDeployableNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/nodes/{node_id}/allocations/ip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Replace an allocation IP on a node
+         * @description Replaces old_ip with new_ip for free port allocations with the exact source address. At most 10000 rows. If any matching allocation is assigned or held, or any target conflicts with another allocation, wildcard binding or macvlan range, the entire operation fails. Run the checks and write in the same transaction. Records admin:allocation.ip-change.
+         */
+        patch: operations["bulkUpdateNodeAllocationIP"];
+        trace?: never;
+    };
+    "/api/application/nodes/{node_id}/power": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue a power action for servers on a node
+         * @description Uses the native server power actions. Application routes are exempt from the client-only node maintenance gate (SPEC-0014 D70). Requires the matching server power grant for every eligible target in addition to admin.nodes.power. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power.
+         */
+        post: operations["sendNodePowerAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/database-hosts/{host_id}/databases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List databases on a database host
+         * @description Lists panel-managed databases, including orphaned databases, on a host visible to the caller. Returns a server-linked row only if the caller holds admin.servers.read on that server's node. Out-of-scope rows are filtered before pagination. Orphan rows without a server are visible only to callers without a node restriction. Credentials are excluded.
+         */
+        get: operations["listDatabaseHostDatabases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/users/{user_id}/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a user’s timezone and language
+         * @description Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Check permission for every changed field. Audit the changed field names only. Records admin:user.preferences-update.
+         */
+        patch: operations["updateAdminUserPreferences"];
+        trace?: never;
+    };
+    "/api/application/users/{user_id}/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a user’s API keys
+         * @description Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Returns account keys owned by the user and application keys created by the user. Excludes values, hashes and IP details. Records admin:user.api-keys-read.
+         */
+        get: operations["listAdminUserApiKeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/users/{user_id}/api-keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a user’s API key
+         * @description Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Only a key owned or created by the target user may be revoked. Revocation invalidates it immediately. Self-service revocation uses the account routes. Records admin:user.api-key-delete.
+         */
+        delete: operations["deleteAdminUserApiKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/users/{user_id}/ssh-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a user’s SSH keys
+         * @description Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Returns public keys only. Records admin:user.ssh-keys-read.
+         */
+        get: operations["listAdminUserSshKeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/users/{user_id}/ssh-keys/{ssh_key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a user’s SSH key
+         * @description Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Only a key owned by the target user may be removed. Revokes active SFTP sessions authenticated with that key. Records admin:user.ssh-key-delete.
+         */
+        delete: operations["deleteAdminUserSshKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/users/{user_id}/identities/{idp_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink a user’s external identity
+         * @description Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Only the target user’s link to that provider may be removed. Refuse removing the last usable sign-in method. Revokes the user’s sessions. Records admin:user.identity-unlink.
+         */
+        delete: operations["unlinkAdminUserIdentity"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/users/{user_id}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a user a password reset email
+         * @description Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Queues the regular single-use password reset mail under the same per-user limits. The reset token is never returned or recorded in activity. Records admin:user.password-reset-send.
+         */
+        post: operations["sendAdminUserPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/users/{user_id}/servers/suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Suspend or unsuspend all servers owned by a user
+         * @description Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Requires admin.servers.suspend on every affected node. All checks precede any write. Suspension revokes live data-path sessions and uses the existing per-server suspension rules. Records admin:user.servers-suspension.
+         */
+        put: operations["setAdminUserServersSuspension"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/servers/{server_id}/schedules/{schedule_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a schedule as JSON
+         * @description Returns a versioned schedule document. Includes task payloads and schedule configuration.
+         */
+        get: operations["exportSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/servers/{server_id}/schedules/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a schedule JSON document
+         * @description Applies the createSchedule body, rate and quota limits. Check permissions for every task action before creating the schedule and tasks in one transaction. The caller becomes the authority. Records server:schedule.create.
+         */
+        post: operations["importSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        TaskDeleteFilesPayload: {
+            /** @description Literal server-root-relative paths, validated like a file deletion. Globbing is unsupported. */
+            delete_files: string[];
+        };
+        /** @description Portable schedule configuration including ordered tasks. Omits user, server and schedule IDs and run data. */
+        ScheduleDocument: {
+            /** @enum {string} */
+            format: "halvo.schedule.v1";
+            schedule: components["schemas"]["ScheduleCreate"];
+        };
+        /** @description At least one field. An omitted field retains its value. */
+        AdminUserPreferencesUpdate: {
+            timezone?: components["schemas"]["ScheduleTimezone"];
+            /** @enum {string} */
+            language?: "en" | "de";
+        };
+        AdminUserServerSuspension: {
+            suspended: boolean;
+        };
+        AllocationBulkIPUpdate: {
+            old_ip: components["schemas"]["IPAddress"];
+            new_ip: components["schemas"]["IPAddress"];
+        };
+        AllocationBulkIPUpdateResult: {
+            updated: number;
+        };
+        NodePowerAccepted: {
+            queued: number;
+        };
+        AdminUserApiKeyList: {
+            data: components["schemas"]["AdminUserApiKey"][];
+            next_cursor: components["schemas"]["NullableString"];
+        };
+        /** @description Metadata only. Access to an API key value, its hash and IP policy is excluded. */
+        AdminUserApiKey: {
+            id: components["schemas"]["ApiKeyID"];
+            /** @enum {string} */
+            kind: "account" | "application";
+            description: string;
+            expires_at: components["schemas"]["NullableDateTime"];
+            last_used_at: components["schemas"]["NullableDateTime"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        HostedDatabase: {
+            database: components["schemas"]["Database"];
+            /** @description Null when the owning server has been removed. */
+            server_id: components["schemas"]["ServerID"] | null;
+        };
+        HostedDatabaseList: {
+            data: components["schemas"]["HostedDatabase"][];
+            next_cursor: components["schemas"]["NullableString"];
+        };
         Health: {
             /** @enum {string} */
             status: "ok";
@@ -4936,6 +5313,16 @@ export interface components {
         };
         /** @description A daemon node. Never contains a token or key. */
         Node: {
+            /** @description Operator description. Null clears it. */
+            description?: string | null;
+            /** @description Eligible for automatic placement, subject to availability and capacity. Defaults to true. */
+            public?: boolean;
+            /** @description Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged. */
+            sftp_alias?: string | null;
+            /** @description 100 equals one logical core. Zero (default) uses the reported usable CPU capacity. */
+            cpu_capacity_percent?: number;
+            /** @description Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores. */
+            cpu_overallocation_percent?: number;
             backups_dir?: components["schemas"]["BackupsDirUsage"] | null;
             id: components["schemas"]["NodeID"];
             name: string;
@@ -5031,6 +5418,16 @@ export interface components {
             node_local_repositories_lost: number;
         };
         NodeCreateRequest: {
+            /** @description Operator description. Null clears it. */
+            description?: string | null;
+            /** @description Eligible for automatic placement, subject to availability and capacity. Defaults to true. */
+            public?: boolean;
+            /** @description Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged. */
+            sftp_alias?: string | null;
+            /** @description 100 equals one logical core. Zero (default) uses the reported usable CPU capacity. */
+            cpu_capacity_percent?: number;
+            /** @description Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores. */
+            cpu_overallocation_percent?: number;
             name: string;
             /**
              * Format: uri
@@ -5302,6 +5699,8 @@ export interface components {
          */
         FilePermission: "files.read_content" | "files.create" | "files.update" | "files.delete" | "files.archive";
         FilesToken: {
+            /** @description Effective per-file HTTP upload cap for browser preflight. Zero adds no per-node cap. The daemon enforces the current limit. */
+            upload_limit_mib?: number;
             token: string;
             /** Format: date-time */
             expires_at: string;
@@ -5316,7 +5715,7 @@ export interface components {
         };
         SftpDetails: {
             enabled: boolean;
-            /** @description The host of the node's public_url (an IPv6 literal without brackets); null when disabled. */
+            /** @description The node's SFTP alias when configured, otherwise the host of public_url (an IPv6 literal without brackets). Null when disabled. */
             host: string | null;
             port: number | null;
             /** @description <username>.<server_id> (SPEC-0003 D12). */
@@ -5651,12 +6050,20 @@ export interface components {
         };
         UnappliedNodeSetting: {
             /** @enum {string} */
-            field: "tmpfs_size_mib" | "tmpfs_exec" | "pids" | "dns_servers" | "bridge_mtu" | "chown_on_start" | "console_lines_per_second" | "console_backlog_lines";
+            field: "tmpfs_size_mib" | "tmpfs_exec" | "pids" | "dns_servers" | "bridge_mtu" | "chown_on_start" | "console_lines_per_second" | "console_backlog_lines" | "upload_limit_mib" | "sftp_max_sessions_per_user_server" | "sftp_max_authenticating_connections_per_ip" | "sftp_key_only";
             /** @enum {string} */
             reason: "feature_unavailable" | "node_outdated";
         };
         NodeSettings: {
-            /** @description Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision. */
+            /** @description HTTP upload limit per file in MiB, before reservation and streaming. Zero (default) adds no per-node cap. */
+            upload_limit_mib?: number;
+            /** @description Concurrent authenticated SFTP sessions per user and server. Defaults to 4. Wings counts per user across servers, so its value of 32 is only comparable per user. */
+            sftp_max_sessions_per_user_server?: number;
+            /** @description Concurrent unauthenticated SFTP connections per IPv4 address or IPv6 /64. Defaults to 8. */
+            sftp_max_authenticating_connections_per_ip?: number;
+            /** @description Refuses SFTP password authentication when true. Defaults to false. */
+            sftp_key_only?: boolean;
+            /** @description Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision. The field-specific minimum is v1.11 for fields 17–24 and v1.12 for 25–28. */
             readonly unapplied_fields?: components["schemas"]["UnappliedNodeSetting"][];
             /** @description True when the node last reported a contract older than NodeLink v1.11. The v1.11 settings are unapplied on that node. A v1.10 node can still connect and receive updates. Omitted until the first Hello. */
             readonly node_outdated?: boolean;
@@ -5694,8 +6101,26 @@ export interface components {
             /** @description SPEC-0013 D1, D28 (TASK-0123): the node's macvlan pool (NodeLink NodeSettings.macvlan = 14), null without one. A pool alone does not enable macvlan: the daemon also needs --macvlan-parent (D1). */
             macvlan?: components["schemas"]["MacvlanPool"] | null;
         };
-        /** @description At least one field must be non-null; null preserves its value. Body limit 64 KiB. Lowering capacity below current allocation is allowed and refuses only new admissions (D42). */
+        /** @description Submit at least one setting. Null preserves a setting unless its field description specifies clearing. Body limit 64 KiB. Lowering capacity below current allocation is allowed and refuses only new admissions (D42). */
         NodeSettingsUpdate: {
+            /** @description HTTP upload limit per file in MiB, before reservation and streaming. Zero (default) adds no per-node cap. Absent or null preserves the configured value. */
+            upload_limit_mib?: number | null;
+            /** @description Concurrent authenticated SFTP sessions per user and server. Defaults to 4. Wings counts per user across servers, so its value of 32 is only comparable per user. Absent or null preserves the configured value. */
+            sftp_max_sessions_per_user_server?: number | null;
+            /** @description Concurrent unauthenticated SFTP connections per IPv4 address or IPv6 /64. Defaults to 8. Absent or null preserves the configured value. */
+            sftp_max_authenticating_connections_per_ip?: number | null;
+            /** @description Refuses SFTP password authentication when true. Defaults to false. Absent or null preserves the configured value. */
+            sftp_key_only?: boolean | null;
+            /** @description Operator description. Null clears it. */
+            description?: string | null;
+            /** @description Eligible for automatic placement, subject to availability and capacity. Defaults to true. */
+            public?: boolean;
+            /** @description Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged. */
+            sftp_alias?: string | null;
+            /** @description 100 equals one logical core. Zero (default) uses the reported usable CPU capacity. */
+            cpu_capacity_percent?: number;
+            /** @description Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores. */
+            cpu_overallocation_percent?: number;
             /** @description TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. Absent or null preserves the configured value. */
             tmpfs_size_mib?: number | null;
             /** @description TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only. nosuid and nodev always apply. Absent or null preserves the configured value. */
@@ -5979,6 +6404,10 @@ export interface components {
             primary: boolean;
             /** @description SPEC-0013 D3, D25(19); port when absent. */
             kind?: components["schemas"]["AllocationKind"];
+            /** @description Display the port in the address shown to users. Defaults to true. */
+            show_port?: boolean;
+            /** @description Only an admin can unassign a locked allocation. Defaults to false. */
+            is_locked?: boolean;
         };
         AllocationList: {
             data: components["schemas"]["Allocation"][];
@@ -5996,8 +6425,13 @@ export interface components {
             /** @description Existing (ip, port) pairs of the request. */
             skipped: number;
         };
+        /** @description Send the alias with the optional allocation flags. Null alias clears it. */
         AllocationUpdateRequest: {
             alias: components["schemas"]["NullableAlias"];
+            /** @description Display the port in the address shown to users. Defaults to true. */
+            show_port?: boolean;
+            /** @description Only an admin can unassign a locked allocation. Defaults to false. */
+            is_locked?: boolean;
         };
         /** @description Exactly one of ids and ip is non-null (checked by the panel, 422 /). */
         AllocationBulkDeleteRequest: {
@@ -6040,6 +6474,10 @@ export interface components {
             ip: components["schemas"]["IPAddress"];
             port: components["schemas"]["Port"];
             alias: components["schemas"]["NullableAlias"];
+            /** @description Display the port in the address shown to users. Defaults to true. */
+            show_port?: boolean;
+            /** @description Only an admin can unassign a locked allocation. Defaults to false. */
+            is_locked?: boolean;
         };
         ServerAllocation: {
             id: components["schemas"]["AllocationID"];
@@ -6052,6 +6490,10 @@ export interface components {
             running: boolean;
             /** @description SPEC-0013 D3, D25(19); port when absent. */
             kind?: components["schemas"]["AllocationKind"];
+            /** @description Display the port in the address shown to users. Defaults to true. */
+            show_port?: boolean;
+            /** @description Only an admin can unassign a locked allocation. Defaults to false. */
+            is_locked?: boolean;
         };
         ServerAllocationList: {
             data: components["schemas"]["ServerAllocation"][];
@@ -6774,14 +7216,14 @@ export interface components {
         TaskBackupPayload: {
             backup: components["schemas"]["TaskBackupOptions"];
         };
-        /** @description Exactly one payload matching action; power requires server.power.start/stop/restart (kill requires server.power.stop), command server.console.command, backup server.backups.create. */
-        TaskPayload: components["schemas"]["TaskPowerPayload"] | components["schemas"]["TaskCommandPayload"] | components["schemas"]["TaskBackupPayload"];
+        /** @description Exactly one payload matching action; power requires server.power.start/stop/restart (kill requires server.power.stop), command server.console.command, backup server.backups.create, delete_files server.files.delete. */
+        TaskPayload: components["schemas"]["TaskPowerPayload"] | components["schemas"]["TaskCommandPayload"] | components["schemas"]["TaskBackupPayload"] | components["schemas"]["TaskDeleteFilesPayload"];
         /** @description Sequence 1–10 unique per schedule. Offset defaults to 0 seconds after previous step (or run start); continue_on_failure defaults false. Check every task action permission before any write. */
         TaskCreate: {
             /** Format: int64 */
             sequence: number;
             /** @enum {string} */
-            action: "power" | "command" | "backup";
+            action: "power" | "command" | "backup" | "delete_files";
             payload: components["schemas"]["TaskPayload"];
             /** Format: int64 */
             offset_seconds?: number;
@@ -6798,13 +7240,17 @@ export interface components {
             /** @enum {string} */
             action?: "backup";
             payload?: components["schemas"]["TaskBackupPayload"];
+        } | {
+            /** @enum {string} */
+            action?: "delete_files";
+            payload?: components["schemas"]["TaskDeleteFilesPayload"];
         });
         Task: {
             id: components["schemas"]["TaskID"];
             /** Format: int64 */
             sequence: number;
             /** @enum {string} */
-            action: "power" | "command" | "backup";
+            action: "power" | "command" | "backup" | "delete_files";
             payload: components["schemas"]["TaskPayload"];
             /** Format: int64 */
             offset_seconds: number;
@@ -6821,13 +7267,17 @@ export interface components {
             /** @enum {string} */
             action?: "backup";
             payload?: components["schemas"]["TaskBackupPayload"];
+        } | {
+            /** @enum {string} */
+            action?: "delete_files";
+            payload?: components["schemas"]["TaskDeleteFilesPayload"];
         });
         /** @description Partial update: validate effective merged action/payload and action permission, even if action is unchanged. Sequence unique; saving takes authority for later runs. */
         TaskUpdate: {
             /** Format: int64 */
             sequence?: number;
             /** @enum {string} */
-            action?: "power" | "command" | "backup";
+            action?: "power" | "command" | "backup" | "delete_files";
             payload?: components["schemas"]["TaskPayload"];
             /** Format: int64 */
             offset_seconds?: number;
@@ -7192,6 +7642,16 @@ export interface components {
         SettingsUpdate: {
             /** @description Absent keys stay unchanged; null clears the database override. Secret keys are write-only. Environment-locked keys return setting_locked. */
             values: {
+                "databases.client_creation_enabled"?: boolean | null;
+                "databases.prefer_local_hosts"?: boolean | null;
+                "files.editor_max_bytes"?: number | null;
+                "mail.mailgun_api_key"?: string | null;
+                "mail.mailgun_domain"?: string | null;
+                "mail.mailgun_region"?: ("us" | "eu") | null;
+                "mail.mandrill_api_key"?: string | null;
+                "mail.postmark_token"?: string | null;
+                "mail.transport"?: ("smtp" | "mailgun" | "postmark" | "mandrill" | "sendmail" | "log") | null;
+                "schedules.task_limit"?: number | null;
                 "activity.retention_days"?: number | null;
                 "activity.show_admin_on_servers"?: boolean | null;
                 "api.rate_limit.application"?: number | null;
@@ -7461,7 +7921,7 @@ export interface components {
         /** @description Secret keys always return value=null and only has_value; never return a secret value. Key types, defaults, environment locks and bounds: contracts/settings.yaml. */
         PublicSetting: {
             /** @enum {string} */
-            key: "activity.retention_days" | "activity.show_admin_on_servers" | "api.rate_limit.application" | "api.rate_limit.client" | "api.rate_limit.session" | "app.debug" | "app.default_console_font" | "app.default_locale" | "app.default_navigation" | "app.name" | "app.public_url" | "app.units" | "auth.captcha" | "auth.captcha.pow_difficulty" | "auth.mfa_required" | "auth.password_login" | "auth.turnstile.site_key" | "backups.throttle_limit" | "backups.throttle_period" | "daemon.connect_timeout" | "daemon.request_timeout" | "files.pull_enabled" | "logs.retention_days" | "mail.allow_private_network" | "mail.encryption" | "mail.from_address" | "mail.from_name" | "mail.host" | "mail.notify.backup_finished" | "mail.notify.install_finished" | "mail.notify.password_changed" | "mail.notify.reinstall_finished" | "mail.notify.restore_finished" | "mail.notify.subuser_added" | "mail.notify.subuser_removed" | "mail.notify.transfer_finished" | "mail.port" | "mail.username" | "security.edge" | "security.trusted_proxies" | "servers.description_editable" | "transfers.concurrency" | "update.base_url" | "update.channel" | "webhooks.allow_private_network" | "webhooks.retention_days";
+            key: "activity.retention_days" | "activity.show_admin_on_servers" | "api.rate_limit.application" | "api.rate_limit.client" | "api.rate_limit.session" | "app.debug" | "app.default_console_font" | "app.default_locale" | "app.default_navigation" | "app.name" | "app.public_url" | "app.units" | "auth.captcha" | "auth.captcha.pow_difficulty" | "auth.mfa_required" | "auth.password_login" | "auth.turnstile.site_key" | "backups.throttle_limit" | "backups.throttle_period" | "daemon.connect_timeout" | "daemon.request_timeout" | "files.pull_enabled" | "logs.retention_days" | "mail.allow_private_network" | "mail.encryption" | "mail.from_address" | "mail.from_name" | "mail.host" | "mail.notify.backup_finished" | "mail.notify.install_finished" | "mail.notify.password_changed" | "mail.notify.reinstall_finished" | "mail.notify.restore_finished" | "mail.notify.subuser_added" | "mail.notify.subuser_removed" | "mail.notify.transfer_finished" | "mail.port" | "mail.username" | "security.edge" | "security.trusted_proxies" | "servers.description_editable" | "transfers.concurrency" | "update.base_url" | "update.channel" | "webhooks.allow_private_network" | "webhooks.retention_days" | "databases.client_creation_enabled" | "databases.prefer_local_hosts" | "files.editor_max_bytes" | "schedules.task_limit" | "mail.transport" | "mail.mailgun_domain" | "mail.mailgun_region";
             value: (string | number | boolean) | null;
             has_value: boolean;
             /** @enum {string} */
@@ -7475,7 +7935,7 @@ export interface components {
         /** @description Secret keys always return value=null and only has_value; never return a secret value. Key types, defaults, environment locks and bounds: contracts/settings.yaml. */
         SecretSetting: {
             /** @enum {string} */
-            key: "auth.turnstile.secret_key" | "mail.password";
+            key: "auth.turnstile.secret_key" | "mail.password" | "mail.mailgun_api_key" | "mail.postmark_token" | "mail.mandrill_api_key";
             value: null;
             has_value: boolean;
             /** @enum {string} */
@@ -7488,6 +7948,7 @@ export interface components {
         };
         /** @description Catalog vocabulary only; exact required keys depend on event in contracts/activity.yaml. Compact encoding/json with HTML escaping off <=12288 bytes; entire event <=16384 bytes as gen/activity CanonicalEnvelope (D53). String values never contain U+0000 (D59). */
         ActivityProperties: {
+            suspended?: boolean;
             old_origin?: string;
             new_origin?: string;
             /** Format: int64 */
@@ -7956,6 +8417,9 @@ export interface components {
             password_login: boolean;
         };
         Account: {
+            first_name?: string;
+            last_name?: string;
+            readonly is_managed_externally?: boolean;
             id: components["schemas"]["UserID"];
             username: string;
             email: string;
@@ -8363,6 +8827,15 @@ export interface components {
         };
         /** @description A user as admins see it (SPEC-0010 D8); never a credential, factor secret or token. */
         AdminUser: {
+            timezone?: components["schemas"]["ScheduleTimezone"];
+            /** @enum {string} */
+            language?: "en" | "de";
+            /** @description Unique across users, compared exactly. Null clears it. */
+            external_id?: string | null;
+            /** @description Defaults to false. When true, the user cannot edit their username, email or names from the account profile. */
+            is_managed_externally?: boolean;
+            first_name?: string;
+            last_name?: string;
             id: components["schemas"]["UserID"];
             username: string;
             email: string;
@@ -8381,6 +8854,12 @@ export interface components {
         };
         /** @description Without password the user gets the SPEC-0008 account-setup mail (setup_pending; 409 mail_not_configured without SMTP). A root admin is created with setAdminUserRoot afterwards (D25). */
         AdminUserCreate: {
+            /** @description Unique across users, compared exactly. Null clears it. */
+            external_id?: string | null;
+            /** @description Defaults to false. When true, the user cannot edit their username, email or names from the account profile. */
+            is_managed_externally?: boolean;
+            first_name?: string;
+            last_name?: string;
             username: string;
             /** Format: email */
             email: string;
@@ -8390,6 +8869,12 @@ export interface components {
         };
         /** @description Absent fields stay unchanged; at least one field. The root flag changes only through setAdminUserRoot. */
         AdminUserUpdate: {
+            /** @description Unique across users, compared exactly. Null clears it. */
+            external_id?: string | null;
+            /** @description Defaults to false. When true, the user cannot edit their username, email or names from the account profile. */
+            is_managed_externally?: boolean;
+            first_name?: string;
+            last_name?: string;
             username?: string;
             /** Format: email */
             email?: string;
@@ -9259,6 +9744,8 @@ export interface components {
         };
     };
     parameters: {
+        ScheduleID: components["schemas"]["ScheduleID"];
+        DatabaseHostID: components["schemas"]["DatabaseHostID"];
         BannerID: components["schemas"]["BannerID"];
         UpdateRunID: components["schemas"]["UpdateRunID"];
         EggIndexSourceID: components["schemas"]["EggIndexSourceID"];
@@ -11134,6 +11621,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Backup"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteAllServerBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };
@@ -16640,6 +17148,403 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminBannerList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAdminUserByExternalID: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                external_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAdminServerByExternalID: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                external_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminServer"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDeployableNodes: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from next_cursor of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description SPEC-0014 D20; 1 to 16 comma-separated node tags, all of which a listed node carries (AND). */
+                tags?: components["parameters"]["NodeTagFilter"];
+                memory_mib?: number;
+                disk_mib?: number;
+                cpu_percent?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    bulkUpdateNodeAllocationIP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllocationBulkIPUpdate"];
+            };
+        };
+        responses: {
+            /** @description The requested result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationBulkIPUpdateResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    sendNodePowerAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PowerRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodePowerAccepted"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDatabaseHostDatabases: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from next_cursor of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                host_id: components["parameters"]["DatabaseHostID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedDatabaseList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateAdminUserPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: components["parameters"]["AdminUserID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserPreferencesUpdate"];
+            };
+        };
+        responses: {
+            /** @description The requested result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAdminUserApiKeys: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from next_cursor of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                user_id: components["parameters"]["AdminUserID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserApiKeyList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteAdminUserApiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: components["parameters"]["AdminUserID"];
+                key_id: components["parameters"]["ApiKeyID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAdminUserSshKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: components["parameters"]["AdminUserID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SshKeyList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteAdminUserSshKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: components["parameters"]["AdminUserID"];
+                ssh_key_id: components["parameters"]["SshKeyID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    unlinkAdminUserIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: components["parameters"]["AdminUserID"];
+                idp_id: components["parameters"]["IdentityProviderID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    sendAdminUserPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: components["parameters"]["AdminUserID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setAdminUserServersSuspension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: components["parameters"]["AdminUserID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserServerSuspension"];
+            };
+        };
+        responses: {
+            /** @description Completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+                schedule_id: components["parameters"]["ScheduleID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleDocument"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    importSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleDocument"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
                 };
             };
             default: components["responses"]["Problem"];

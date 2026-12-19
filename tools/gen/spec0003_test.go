@@ -164,7 +164,7 @@ func TestOpenAPISPEC0003Operations(t *testing.T) {
 		delete(frozen, op.ID)
 	}
 	delete(frozen, task0491Operation.ID)
-	for _, op := range task0508Operations {
+	for _, op := range append(slices.Clone(task0508Operations), task0509Operations...) {
 		delete(frozen, op.ID)
 	}
 	if len(frozen) != 24 { // M1 (13) + SPEC-0002 (11) operation IDs
@@ -625,6 +625,9 @@ func TestDatapathEndpointsGolden(t *testing.T) {
 		}
 		if e.OperationID == "getConsoleLog" {
 			want = sortedCodes("authorization_unavailable", "bad_request", "cross_origin_rejected", "internal", "not_found", "not_implemented", "rate_limited", "server_deleting", "server_not_ready", "session_revoked", "token_expired", "token_invalid", "validation_failed")
+		}
+		if e.OperationID == "writeContent" {
+			want = sortedCodes(append(want, "file_too_large")...) // TASK-0509 per-node upload cap
 		}
 		if !slices.Equal(e.Errors, want) {
 			t.Errorf("%s errors = %v, want %v", e.OperationID, e.Errors, want)

@@ -68,6 +68,8 @@ export function taskPermission(task: Pick<ScheduleTask, "action" | "payload">): 
       return "server.console.command";
     case "backup":
       return "server.backups.create";
+    case "delete_files":
+      return "server.files.delete";
   }
 }
 
@@ -119,6 +121,7 @@ export interface TaskDraft {
   power: PowerAction;
   command: string;
   ignored: string;
+  deleteFiles: string[];
   offset: string;
   continueOnFailure: boolean;
 }
@@ -136,6 +139,7 @@ export function emptyDraft(action: TaskAction = "command"): TaskDraft {
     power: "restart",
     command: "",
     ignored: "",
+    deleteFiles: [],
     offset: "0",
     continueOnFailure: false,
   };
@@ -146,6 +150,7 @@ export function draftFromTask(task: ScheduleTask): TaskDraft {
   if ("power" in task.payload) draft.power = task.payload.power;
   if ("command" in task.payload) draft.command = task.payload.command;
   if ("backup" in task.payload) draft.ignored = (task.payload.backup.ignored ?? []).join("\n");
+  if ("delete_files" in task.payload) draft.deleteFiles = task.payload.delete_files;
   draft.offset = String(task.offset_seconds);
   draft.continueOnFailure = task.continue_on_failure;
   return draft;
@@ -160,6 +165,8 @@ export function draftPayload(draft: TaskDraft, ignored: string[]): ScheduleTask[
       return { command: draft.command };
     case "backup":
       return { backup: ignored.length > 0 ? { ignored } : {} };
+    case "delete_files":
+      return { delete_files: draft.deleteFiles };
   }
 }
 
