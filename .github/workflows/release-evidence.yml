@@ -106,7 +106,12 @@ jobs:
             exec 9>/var/lock/halvo-vm.lock
             flock 9
             case "$1" in
-              upgrade) task test:upgrade WORK="$2/upgrade-work" ;;
+              upgrade)
+                # The harness runs as root and its key-file checks require
+                # every parent of WORK to be root-owned; RUNNER_TEMP is not.
+                install -d -m 0700 -o root -g root /var/lib/halvo-release-evidence
+                task test:upgrade WORK=/var/lib/halvo-release-evidence/upgrade-work
+                ;;
               fresh-vm)
                 task web:install
                 python3 test/install/evidence.py --work "$2/fresh-vm-work"
