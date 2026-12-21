@@ -9,6 +9,7 @@ import (
 	genactivity "github.com/halvo/halvo/gen/activity"
 	openapi "github.com/halvo/halvo/gen/openapi"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
+	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
 
@@ -44,6 +45,40 @@ func TestAdminUserIdentity(t *testing.T) {
 	}
 	do(rootCookie, http.MethodGet, external+".bill:42/lookup", nil, http.StatusNotFound)
 	do(rootCookie, http.MethodGet, external+"unknown/lookup", nil, http.StatusNotFound)
+
+	reader := p.CreateUser("identity-reader", false)
+	rootSubj := authz.Subject{UserID: root.ID, RootAdmin: true}
+	name, permissions := "User lookup", []string{"admin.users.read"}
+	role, err := p.App.Roles.Create(t.Context(), rootSubj, authz.RoleInput{Name: &name, Permissions: &permissions})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.App.Roles.AssignRoles(t.Context(), rootSubj, reader.ID, []string{role.ID}); err != nil {
+		t.Fatal(err)
+	}
+	ordinary := p.CreateUser("identity-ordinary", false)
+	for _, row := range []struct {
+		name, cookie string
+		read, write  int
+	}{
+		{"anonymous", "", http.StatusUnauthorized, http.StatusUnauthorized},
+		{"user", p.Login(ordinary), http.StatusForbidden, http.StatusForbidden},
+		{"read grant", p.Login(reader), http.StatusOK, http.StatusForbidden},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			lookup := p.Do(paneltest.Request{Method: http.MethodGet, Path: external + ".Bill:42/lookup", Cookie: row.cookie})
+			if lookup.Status != row.read {
+				t.Fatalf("lookup: %d %s, want %d", lookup.Status, lookup.Body, row.read)
+			}
+			update := p.Do(paneltest.Request{Method: http.MethodPatch, Path: path, Cookie: row.cookie,
+				Body: map[string]string{"external_id": "replacement"}})
+			if update.Status != row.write {
+				t.Fatalf("update: %d %s, want %d", update.Status, update.Body, row.write)
+			}
+		})
+	}
+	do(rootCookie, http.MethodGet, external+"replacement/lookup", nil, http.StatusNotFound)
+
 	for _, invalid := range []map[string]any{
 		{"first_name": strings.Repeat("綾", 65)}, {"last_name": "line\nbreak"}, {"last_name": "control\u0085"},
 		{"last_name": nil}, {"is_managed_externally": nil}, {"external_id": "..."}, {"external_id": "spaces here"},
