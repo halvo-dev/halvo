@@ -55,8 +55,8 @@ type Settings interface {
 	Secret(ctx context.Context, dbtx db.DBTX, k gensettings.Key) (secret.Secret, error)
 }
 
-// Config is the effective SMTP configuration (D11). Password is write-only
-// in the API and only revealed to the AUTH exchange (S-13).
+// Config is the effective mail configuration. Credentials are write-only
+// in the API and revealed only to the selected transport (S-13).
 type Config struct {
 	Host         string
 	Port         uint16
@@ -66,11 +66,31 @@ type Config struct {
 	FromAddress  string
 	FromName     string
 	AllowPrivate bool
+
+	transport     string
+	mailgunDomain string
+	mailgunRegion string
+	providerKey   secret.Secret
 }
 
-// Configured reports whether mail can be sent: an SMTP host and a sender
-// address are set (D46 (3), mail_not_configured).
-func (c Config) Configured() bool { return c.Host != "" && c.FromAddress != "" }
+// Configured reports whether the selected transport has its required settings.
+func (c Config) Configured() bool {
+	if c.FromAddress == "" {
+		return false
+	}
+	switch c.transport {
+	case "", transportSMTP:
+		return c.Host != ""
+	case transportMailgun:
+		return c.mailgunDomain != "" && !c.providerKey.IsZero()
+	case transportPostmark, transportMandrill:
+		return !c.providerKey.IsZero()
+	case transportSendmail, transportLog:
+		return true
+	default:
+		return false
+	}
+}
 
 // LoadConfig reads the mail.* keys (environment, database or default).
 func LoadConfig(ctx context.Context, s Settings, dbtx db.DBTX) (Config, error) {
@@ -81,13 +101,35 @@ func LoadConfig(ctx context.Context, s Settings, dbtx db.DBTX) (Config, error) {
 			*dst, err = s.String(ctx, dbtx, k)
 		}
 	}
-	str(gensettings.MailHost, &c.Host)
-	str(gensettings.MailEncryption, &c.Encryption)
-	str(gensettings.MailUsername, &c.Username)
+	readSecret := func(k gensettings.Key, dst *secret.Secret) {
+		if err == nil {
+			*dst, err = s.Secret(ctx, dbtx, k)
+		}
+	}
+	str(gensettings.MailTransport, &c.transport)
 	str(gensettings.MailFromAddress, &c.FromAddress)
 	str(gensettings.MailFromName, &c.FromName)
+	switch c.transport {
+	case "", transportSMTP:
+		c.transport = transportSMTP
+		str(gensettings.MailHost, &c.Host)
+		str(gensettings.MailEncryption, &c.Encryption)
+		str(gensettings.MailUsername, &c.Username)
+		readSecret(gensettings.MailPassword, &c.Password)
+	case transportMailgun:
+		str(gensettings.MailMailgunDomain, &c.mailgunDomain)
+		str(gensettings.MailMailgunRegion, &c.mailgunRegion)
+		readSecret(gensettings.MailMailgunApiKey, &c.providerKey)
+	case transportPostmark:
+		readSecret(gensettings.MailPostmarkToken, &c.providerKey)
+	case transportMandrill:
+		readSecret(gensettings.MailMandrillApiKey, &c.providerKey)
+	}
 	if err != nil {
 		return Config{}, fmt.Errorf("mail: settings: %w", err)
+	}
+	if c.transport != transportSMTP {
+		return c, nil
 	}
 	port, err := s.Int(ctx, dbtx, gensettings.MailPort)
 	if err != nil {
@@ -98,9 +140,6 @@ func LoadConfig(ctx context.Context, s Settings, dbtx db.DBTX) (Config, error) {
 	}
 	c.Port = uint16(port)
 	if c.AllowPrivate, err = s.Bool(ctx, dbtx, gensettings.MailAllowPrivateNetwork); err != nil {
-		return Config{}, fmt.Errorf("mail: settings: %w", err)
-	}
-	if c.Password, err = s.Secret(ctx, dbtx, gensettings.MailPassword); err != nil {
 		return Config{}, fmt.Errorf("mail: settings: %w", err)
 	}
 	return c, nil
@@ -263,8 +302,11 @@ func orDefault(d, def time.Duration) time.Duration {
 // session) runs within ConnectTimeout + MessageTimeout, so it always ends
 // inside its delivery lease.
 func (t *Transport) Send(ctx context.Context, c Config, to string, msg []byte) error {
-	if !c.Configured() {
+	if c.Host == "" || c.FromAddress == "" {
 		return failure(StageConnect, "Mail is not configured.")
+	}
+	if !ValidAddress(c.FromAddress) || !ValidAddress(to) || !validHeader(c.FromName) {
+		return invalidMessage()
 	}
 	switch c.Encryption {
 	case EncryptionNone, EncryptionStartTLS, EncryptionTLS:

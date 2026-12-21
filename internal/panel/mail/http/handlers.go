@@ -62,10 +62,9 @@ func (h *Handlers) fail(w http.ResponseWriter, r *http.Request, err error) bool 
 }
 
 // TestMail sends the test template synchronously through the configured
-// SMTP within 15 s (D19, admin.settings.manage). A failed send is 200 with
-// ok = false and the mail_send_failed problem type; detail is the SMTP
-// reply code and text or a fixed failure class, never credentials (S-13).
-// Without an SMTP host and sender it answers 409 mail_not_configured.
+// transport within 15 s (D19, admin.settings.manage). A failed send is 200
+// with ok = false and the mail_send_failed problem type. If required
+// settings are missing it answers 409 mail_not_configured.
 func (h *Handlers) TestMail(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	sub := authz.SubjectFrom(ctx)

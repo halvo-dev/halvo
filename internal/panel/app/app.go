@@ -873,13 +873,11 @@ func (m authMailer) EnqueueAuth(ctx context.Context, tx pgx.Tx, am auth.AuthMail
 }
 
 func (m authMailer) Configured(ctx context.Context) (bool, error) {
-	for _, k := range []gensettings.Key{gensettings.MailHost, gensettings.MailFromAddress} {
-		v, err := m.settings.String(ctx, nil, k)
-		if err != nil || v == "" {
-			return false, err
-		}
+	cfg, err := mail.LoadConfig(ctx, m.settings, nil)
+	if err != nil {
+		return false, err
 	}
-	return true, nil
+	return cfg.Configured(), nil
 }
 
 func (m authMailer) SendEmailCode(ctx context.Context, tx pgx.Tx, userID, address, purpose string, code secret.Secret) error {

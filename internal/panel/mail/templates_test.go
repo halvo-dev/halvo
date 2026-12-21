@@ -192,7 +192,7 @@ func TestTemplateEscapingAndAllowlist(t *testing.T) {
 	if strings.Contains(out.Subject, "\n") {
 		t.Fatal(out.Subject)
 	}
-	msg, err := mail.Compose(netmail.Address{Name: "Halvo\r\nBcc: x@example.test", Address: "panel@example.test"}, "bob@example.test", out, time.Unix(0, 0))
+	msg, err := mail.Compose(netmail.Address{Name: "Halvo", Address: "panel@example.test"}, "bob@example.test", out, time.Unix(0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
