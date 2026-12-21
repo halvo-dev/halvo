@@ -400,3 +400,89 @@ func TestTASK0509UnsupportedNodeSettingsReport(t *testing.T) {
 		}
 	}
 }
+
+// Task: TASK-0510 AC-01 AC-03 (SPEC-0002 D72)
+func TestTASK0510V113FieldsNeverReachOlderNodes(t *testing.T) {
+	base := func() *daemonv1.ServerSpec {
+		return &daemonv1.ServerSpec{
+			ServerId:    "srv_x",
+			StartupArgv: []string{"java", "-jar", "server.jar"},
+			Stop:        &daemonv1.StopMethod{Method: &daemonv1.StopMethod_Signal{Signal: daemonv1.StopSignal_STOP_SIGNAL_SIGTERM}},
+			Features:    []daemonv1.EggFeature{daemonv1.EggFeature_EGG_FEATURE_EULA},
+			Install:     &daemonv1.InstallSpec{Image: "ghcr.io/ptero-eggs/installers:debian", Script: "true"},
+			ConfigFiles: []*daemonv1.ConfigFile{{Path: "server.properties", Parser: daemonv1.ConfigParser_CONFIG_PARSER_PROPERTIES,
+				Edits: []*daemonv1.ConfigEdit{{Key: "server-port", Value: "{{server.primary_port}}"}}}},
+		}
+	}
+	refused := map[string]func(*daemonv1.ServerSpec){
+		"shell mode":   func(s *daemonv1.ServerSpec) { s.StartupMode = daemonv1.StartupMode_STARTUP_MODE_SHELL },
+		"unknown mode": func(s *daemonv1.ServerSpec) { s.StartupMode = daemonv1.StartupMode(7) },
+		"writable":     func(s *daemonv1.ServerSpec) { s.Install.Rootfs = daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE },
+		"native stop": func(s *daemonv1.ServerSpec) {
+			s.Stop.Method = &daemonv1.StopMethod_Native{Native: &daemonv1.NativeStop{}}
+		},
+		"SIGKILL": func(s *daemonv1.ServerSpec) {
+			s.Stop.Method = &daemonv1.StopMethod_Signal{Signal: daemonv1.StopSignal_STOP_SIGNAL_SIGKILL}
+		},
+		"SIGABRT": func(s *daemonv1.ServerSpec) {
+			s.Stop.Method = &daemonv1.StopMethod_Signal{Signal: daemonv1.StopSignal_STOP_SIGNAL_SIGABRT}
+		},
+		"hytale feature": func(s *daemonv1.ServerSpec) {
+			s.Features = append(s.Features, daemonv1.EggFeature_EGG_FEATURE_HYTALE_OAUTH)
+		},
+		"regex edit":    func(s *daemonv1.ServerSpec) { s.ConfigFiles[0].Edits[0].WhenCurrentMatches = proto.String("^25565$") },
+		"path template": func(s *daemonv1.ServerSpec) { s.ConfigFiles[0].PathTemplate = true },
+	}
+	for _, version := range SupportedContractVersions {
+		for name, change := range refused {
+			t.Run(version+"/"+name, func(t *testing.T) {
+				spec := base()
+				change(spec)
+				msg := &daemonv1.GetServerResponse{Server: spec}
+				original := proto.CloneOf(msg)
+				if got, ok := ForContract(msg, version); ok {
+					t.Fatalf("a v1.13 meaning reached a %s node: %v", version, got)
+				}
+				if !proto.Equal(msg, original) {
+					t.Fatal("ForContract changed the input")
+				}
+			})
+		}
+		t.Run(version+"/legacy values", func(t *testing.T) {
+			spec := base()
+			spec.StartupMode = daemonv1.StartupMode_STARTUP_MODE_ARGV
+			spec.Install.Rootfs = daemonv1.InstallRootfs_INSTALL_ROOTFS_READ_ONLY
+			msg := &daemonv1.GetServerResponse{Server: spec}
+			original := proto.CloneOf(msg)
+			got, ok := ForContract(msg, version)
+			if !ok {
+				t.Fatal("legacy-valued v1.13 fields were refused")
+			}
+			if got.GetServer().StartupMode != daemonv1.StartupMode_STARTUP_MODE_UNSPECIFIED || got.GetServer().GetInstall().Rootfs != daemonv1.InstallRootfs_INSTALL_ROOTFS_UNSPECIFIED {
+				t.Fatal("a v1.13 field reached an older node")
+			}
+			want := base()
+			if !proto.Equal(got.GetServer(), want) {
+				t.Fatalf("supported fields changed: %v", got.GetServer())
+			}
+			if !proto.Equal(msg, original) {
+				t.Fatal("ForContract changed the input")
+			}
+		})
+		t.Run(version+"/no v1.13 field", func(t *testing.T) {
+			msg := &daemonv1.GetServerResponse{Server: base()}
+			got, ok := ForContract(msg, version)
+			if !ok || !proto.Equal(got, msg) {
+				t.Fatalf("a spec without v1.13 fields changed: %v %v", ok, got)
+			}
+		})
+	}
+	hello := &daemonv1.HelloRequest{System: &daemonv1.SystemInfo{Os: "linux", InstallerScratch: &daemonv1.InstallerScratch{
+		Mode: daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_KERNEL, LimitBytes: 4 << 30}}}
+	if _, ok := ForContract(hello, ContractVersion); ok {
+		t.Error("an older contract accepted installer_scratch")
+	}
+	if SupportedContract("v1.13") {
+		t.Fatal("v1.13 is negotiated before its implementation")
+	}
+}

@@ -42,3 +42,30 @@ base_env: [SERVER_MEMORY, SERVER_IP, SERVER_PORT, TZ]
 reserved_env: [STARTUP, MODIFIED_STARTUP, SERVER_MEMORY, SERVER_IP, SERVER_PORT, SERVER_UUID, P_SERVER_UUID,
                P_SERVER_ALLOCATION_LIMIT, UUID, INTERNAL_IP, ENV, HOME, USER, HOSTNAME, TERM, LANG, PWD, TZ,
                TIMEZONE, PATH, SHELL, LD_PRELOAD, LD_LIBRARY_PATH]
+# SPEC-0002 D66 (TASK-0510): names that change how a shell starts or
+# expands. An egg whose startup_mode is shell or whose install.rootfs is
+# writable declares no variable with one of these names (panel validator and
+# daemon policy: validation_failed); the importer renames them to EGG_<NAME>
+# (variable_renamed). Argv-mode eggs with a read-only installer are not
+# checked, so no stored egg becomes invalid.
+shell_reserved_env: [BASH_ENV, ENV, SHELLOPTS, BASHOPTS, PS4, IFS, CDPATH, GLOBIGNORE, EXECIGNORE, PROMPT_COMMAND,
+                     BASH_XTRACEFD, BASH_LOADABLES_PATH, POSIXLY_CORRECT]
+# TASK-0510: template locations whose rendering differs from the default
+# substitution. Every substituted value must match value_pattern, else the
+# template fails (vector error value_invalid; template_invalid at start).
+#
+# startup_shell (SPEC-0002 D65): the one startup line of a shell-mode egg.
+# A declared {{var.X}} renders as the literal text {{X}}; the value is never
+# read, so STARTUP is byte-identical for every choice of variable values and
+# the image's entrypoint takes the value from the environment. Every other
+# key renders its value, which comes only from daemon or panel data.
+# {{JVM_OPTS}} is an unknown key here (D63: shell mode excludes runtime jvm).
+#
+# config_path (F1-06): an EggConfigFile path with path_template true. Every
+# value is substituted and must be one path segment that neither starts with
+# a dot nor contains a slash, a backslash or a placeholder delimiter; the
+# literal text must already be a valid relative path, and the daemon opens
+# the result only through internal/daemon/fs (S-12).
+locations:
+  startup_shell: {variables: reference, value_pattern: '^[A-Za-z0-9._:-]{0,255}$'}
+  config_path: {variables: value, value_pattern: '^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$'}

@@ -278,6 +278,7 @@ const (
 	ServerFeatureDetectedFeatureGslToken       ServerFeatureDetectedFeature = "gsl_token"
 	ServerFeatureDetectedFeaturePidLimit       ServerFeatureDetectedFeature = "pid_limit"
 	ServerFeatureDetectedFeatureSteamDiskSpace ServerFeatureDetectedFeature = "steam_disk_space"
+	ServerFeatureDetectedFeatureHytaleOauth    ServerFeatureDetectedFeature = "hytale_oauth"
 )
 
 // Valid reports whether v is a value of the schema enum.
@@ -293,9 +294,38 @@ func (v ServerFeatureDetectedFeature) Valid() bool {
 		return true
 	case ServerFeatureDetectedFeatureSteamDiskSpace:
 		return true
+	case ServerFeatureDetectedFeatureHytaleOauth:
+		return true
 	}
 	return false
 }
+
+// ServerFeatureCodeFeature is a value of ServerFeatureCode.feature.
+type ServerFeatureCodeFeature string
+
+const (
+	ServerFeatureCodeFeatureHytaleOauth ServerFeatureCodeFeature = "hytale_oauth"
+)
+
+// Valid reports whether v is a value of the schema enum.
+func (v ServerFeatureCodeFeature) Valid() bool {
+	switch v {
+	case ServerFeatureCodeFeatureHytaleOauth:
+		return true
+	}
+	return false
+}
+
+// UTF-8 byte bounds of ServerFeatureCode.user_code.
+const (
+	ServerFeatureCodeUserCodeMinBytes = 1
+	ServerFeatureCodeUserCodeMaxBytes = 32
+)
+
+// ServerFeatureCodeUserCodePattern is the anchored pattern of ServerFeatureCode.user_code.
+const ServerFeatureCodeUserCodePattern = "^[A-Za-z0-9-]{1,32}$"
+
+var patternServerFeatureCodeUserCode = regexp.MustCompile(ServerFeatureCodeUserCodePattern)
 
 // UTF-8 byte bounds of ServerStats.sampled_at.
 const (
@@ -1005,6 +1035,75 @@ func decodeServerFeatureDetected(fields map[string]json.RawMessage) (ServerFeatu
 	return m, m.Validate()
 }
 
+// ServerFeatureCode is the "feature_code" message. SPEC-0013 D35 (TASK-0510, NodeLink v1.13): the code a capture feature of contracts/egg/features.yaml took from the line that matched, sent right after that feature's feature_detected to the same clients. hytale_oauth carries the Hytale device sign-in user_code; the browser links only to the fixed verify URL of features.yaml with the code appended, never to console text (S-12). The code is console output the client has already received; the daemon never logs it, and an older daemon never sends this message.
+type ServerFeatureCode struct {
+	// Feature A capture EggFeature id.
+	Feature ServerFeatureCodeFeature `json:"feature"`
+	// UserCode The captured code: 1–32 ASCII letters, digits and hyphens (features.yaml capture user_code). 1–32 bytes
+	UserCode string `json:"user_code"`
+}
+
+// MessageType returns the type discriminator "feature_code".
+func (ServerFeatureCode) MessageType() string { return "feature_code" }
+
+func (ServerFeatureCode) isServerMessage() {}
+
+// Validate checks every schema constraint of m.
+func (m ServerFeatureCode) Validate() error {
+	if !m.Feature.Valid() {
+		return &ValidationError{Message: "feature_code", Field: "feature", Reason: "not an allowed value"}
+	}
+	if err := checkString("feature_code", "user_code", m.UserCode, ServerFeatureCodeUserCodeMinBytes, ServerFeatureCodeUserCodeMaxBytes, patternServerFeatureCodeUserCode); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON encodes m with its type discriminator; nil lists encode as [].
+func (m ServerFeatureCode) MarshalJSON() ([]byte, error) {
+	type fields ServerFeatureCode
+	f := fields(m)
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		fields
+	}{"feature_code", f})
+}
+
+// UnmarshalJSON decodes m as strictly as DecodeServerMessage.
+func (m *ServerFeatureCode) UnmarshalJSON(data []byte) error {
+	fields, kind, err := decodeEnvelope(data)
+	if err != nil {
+		return err
+	}
+	if kind != "feature_code" {
+		return malformed("unexpected message type")
+	}
+	decoded, err := decodeServerFeatureCode(fields)
+	if err != nil {
+		return err
+	}
+	*m = decoded
+	return nil
+}
+
+func decodeServerFeatureCode(fields map[string]json.RawMessage) (ServerFeatureCode, error) {
+	var m ServerFeatureCode
+	if err := exactFields(fields, "feature", "user_code"); err != nil {
+		return m, err
+	}
+	{
+		var value string
+		if err := decodeString(fields["feature"], &value); err != nil {
+			return m, err
+		}
+		*(&m.Feature) = ServerFeatureCodeFeature(value)
+	}
+	if err := decodeString(fields["user_code"], &m.UserCode); err != nil {
+		return m, err
+	}
+	return m, m.Validate()
+}
+
 // ServerStats is the "stats" message. SPEC-0014 D22, D57 (TASK-0132): the server's resource sample from the SPEC-0004 D15 sampler, sent every 10 s while a client is attached (the same sample as the NodeLink ResourceReport, not a new event source) to every console client. The browser keeps a ring buffer over the user's graph_period_minutes; there is no history.
 type ServerStats struct {
 	// SampledAt Sample time, RFC 3339 in UTC. 20–30 bytes
@@ -1543,6 +1642,12 @@ func DecodeServerMessage(data []byte) (ServerMessage, error) {
 		return m, nil
 	case "feature_detected":
 		m, err := decodeServerFeatureDetected(fields)
+		if err != nil {
+			return nil, err
+		}
+		return m, nil
+	case "feature_code":
+		m, err := decodeServerFeatureCode(fields)
 		if err != nil {
 			return nil, err
 		}

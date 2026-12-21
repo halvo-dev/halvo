@@ -30,7 +30,13 @@ export type ServerNoticeCode = "output_dropped" | "output_throttled";
 export const ServerNoticeCountMinimum = 1;
 export const ServerNoticeCountMaximum = 9007199254740991;
 
-export type ServerFeatureDetectedFeature = "eula" | "java_version" | "gsl_token" | "pid_limit" | "steam_disk_space";
+export type ServerFeatureDetectedFeature = "eula" | "java_version" | "gsl_token" | "pid_limit" | "steam_disk_space" | "hytale_oauth";
+
+export type ServerFeatureCodeFeature = "hytale_oauth";
+
+export const ServerFeatureCodeUserCodeMinBytes = 1;
+export const ServerFeatureCodeUserCodeMaxBytes = 32;
+export const ServerFeatureCodeUserCodePattern = "^[A-Za-z0-9-]{1,32}$";
 
 export const ServerStatsSampledAtMinBytes = 20;
 export const ServerStatsSampledAtMaxBytes = 30;
@@ -137,6 +143,15 @@ export interface ServerFeatureDetected {
   feature: ServerFeatureDetectedFeature;
 }
 
+/** SPEC-0013 D35 (TASK-0510, NodeLink v1.13): the code a capture feature of contracts/egg/features.yaml took from the line that matched, sent right after that feature's feature_detected to the same clients. hytale_oauth carries the Hytale device sign-in user_code; the browser links only to the fixed verify URL of features.yaml with the code appended, never to console text (S-12). The code is console output the client has already received; the daemon never logs it, and an older daemon never sends this message. */
+export interface ServerFeatureCode {
+  type: "feature_code";
+  /** A capture EggFeature id. */
+  feature: ServerFeatureCodeFeature;
+  /** The captured code: 1–32 ASCII letters, digits and hyphens (features.yaml capture user_code). 1–32 bytes */
+  user_code: string;
+}
+
 /** SPEC-0014 D22, D57 (TASK-0132): the server's resource sample from the SPEC-0004 D15 sampler, sent every 10 s while a client is attached (the same sample as the NodeLink ResourceReport, not a new event source) to every console client. The browser keeps a ring buffer over the user's graph_period_minutes; there is no history. */
 export interface ServerStats {
   type: "stats";
@@ -200,4 +215,4 @@ export interface ServerError {
 }
 
 export type ClientMessage = ClientAuth | ClientCommand;
-export type ServerMessage = ServerAuthOK | ServerStatus | ServerOutput | ServerNotice | ServerFeatureDetected | ServerStats | ServerConsoleState | ServerPullProgress | ServerInstallState | ServerInstallOutput | ServerError;
+export type ServerMessage = ServerAuthOK | ServerStatus | ServerOutput | ServerNotice | ServerFeatureDetected | ServerFeatureCode | ServerStats | ServerConsoleState | ServerPullProgress | ServerInstallState | ServerInstallOutput | ServerError;

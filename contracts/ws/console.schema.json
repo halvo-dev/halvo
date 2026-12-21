@@ -116,7 +116,29 @@
         "feature": {
           "description": "An EggFeature id of contracts/openapi/panel.yaml.",
           "type": "string",
-          "enum": ["eula", "java_version", "gsl_token", "pid_limit", "steam_disk_space"]
+          "enum": ["eula", "java_version", "gsl_token", "pid_limit", "steam_disk_space", "hytale_oauth"]
+        }
+      }
+    },
+    {
+      "title": "ServerFeatureCode",
+      "description": "SPEC-0013 D35 (TASK-0510, NodeLink v1.13): the code a capture feature of contracts/egg/features.yaml took from the line that matched, sent right after that feature's feature_detected to the same clients. hytale_oauth carries the Hytale device sign-in user_code; the browser links only to the fixed verify URL of features.yaml with the code appended, never to console text (S-12). The code is console output the client has already received; the daemon never logs it, and an older daemon never sends this message.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "feature", "user_code"],
+      "properties": {
+        "type": { "const": "feature_code" },
+        "feature": {
+          "description": "A capture EggFeature id.",
+          "type": "string",
+          "enum": ["hytale_oauth"]
+        },
+        "user_code": {
+          "description": "The captured code: 1–32 ASCII letters, digits and hyphens (features.yaml capture user_code).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9-]{1,32}$"
         }
       }
     },

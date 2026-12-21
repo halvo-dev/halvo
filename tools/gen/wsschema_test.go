@@ -119,7 +119,7 @@ func TestWSSchemaSupportedConstructs(t *testing.T) {
 			types = append(types, variant.Type)
 		}
 		// SPEC-0014 D2, D13, D57, D60 (TestSPEC0014WebSocket).
-		if strings.Join(types, ",") != "auth,command,auth_ok,status,output,notice,feature_detected,stats,console_state,pull_progress,install_state,install_output,error" {
+		if strings.Join(types, ",") != "auth,command,auth_ok,status,output,notice,feature_detected,feature_code,stats,console_state,pull_progress,install_state,install_output,error" {
 			t.Fatalf("console variants = %v", types)
 		}
 	})

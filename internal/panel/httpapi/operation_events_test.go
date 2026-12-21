@@ -95,9 +95,9 @@ func (o operationEvents) check(t *testing.T) {
 	for op := range activitytest.OperationEvents {
 		_, noOp := matrixNoOp[op]
 		switch {
-		case len(o[op]) == 0 && !noOp && !task0509StubbedOperations[op]:
+		case len(o[op]) == 0 && !noOp && !task0509StubbedOperations[op] && !task0510StubbedOperations[op]:
 			t.Errorf("%s recorded no event in the matrix", op)
-		case len(o[op]) > 0 && (noOp || task0509StubbedOperations[op]):
+		case len(o[op]) > 0 && (noOp || task0509StubbedOperations[op] || task0510StubbedOperations[op]):
 			t.Errorf("%s was marked as a no-op but recorded %v; remove its exemption", op, o[op])
 		}
 	}
