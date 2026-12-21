@@ -59,7 +59,8 @@ func (o OwnershipReport) Untouched() int64 {
 }
 
 // openOwned opens an entry for RepairOwnership. Tests replace this seam only
-// to replace an entry between its stat and its open.
+// to replace an entry between its stat and its open, or to cancel the pass
+// between the open and the change.
 var openOwned = openTreeFile
 
 // Ownership-walk bounds that equal the ScanBudget caps.
@@ -73,8 +74,10 @@ const (
 // the root directory and on every directory and singly linked regular file
 // below it whose owner or group differs: the daemon's chown on start
 // (F2-ER-12). It is a trusted, owner-bound operation: the caller never
-// chooses the IDs, and it is never tenant-accessible. Linux clears setuid and
-// setgid on every regular file whose owner it changes; no mode is set.
+// chooses the IDs, and it is never tenant-accessible. No mode is set; a
+// changed regular file follows the kernel's chown rule: Linux clears setuid,
+// and setgid only together with group execute (a setgid file without group
+// execute, such as mode 02600, keeps its mode).
 //
 // Never follow a link, never leave the root: directories are listed through
 // pinned descriptors, and an entry is changed only through its own
@@ -90,7 +93,8 @@ const (
 // with ErrNoSpace when the filesystem is at its free reserve (the metadata
 // admission of Chmod, taken once), with ErrFenced during a restore fence,
 // with ErrBusy when an exclusive repair keeps the RepairGate for 10 s and
-// with ErrClosed after Close.
+// with ErrClosed after Close. The context is checked again right before
+// every fchown, so no owner changes after cancellation or the deadline.
 // Every entry enters the RepairGate shared and the metadata gate, as every
 // write does; neither is held from one entry to the next. A rerun starts at
 // the root again and changes only what is still wrong.
@@ -132,7 +136,9 @@ func (r *Root) RepairOwnership(ctx context.Context, lim OwnershipLimits) (Owners
 			return err
 		}
 		w.rootStat = st
-		w.repair(r.dir, st)
+		if err = w.repair(r.dir, st); err != nil {
+			return err
+		}
 		dir, err = r.open(".", unix.O_RDONLY|unix.O_DIRECTORY)
 		return err
 	})
@@ -193,9 +199,9 @@ func (w *ownershipWalk) dir(dir *os.File, depth int) error {
 				return ErrLimitExceeded
 			}
 			var child *os.File
-			if err := w.step(func() error {
-				child = w.entry(dir, entry.Name(), depth)
-				return nil
+			if err := w.step(func() (err error) {
+				child, err = w.entry(dir, entry.Name(), depth)
+				return err
 			}); err != nil {
 				return err
 			}
@@ -220,87 +226,100 @@ func (w *ownershipWalk) dir(dir *os.File, depth int) error {
 }
 
 // entry repairs one directory entry and returns its pinned descriptor when
-// it is a directory to descend into.
-func (w *ownershipWalk) entry(parent *os.File, name string, depth int) *os.File {
+// it is a directory to descend into. Its error ends the pass: only a context
+// error, found right before a change.
+func (w *ownershipWalk) entry(parent *os.File, name string, depth int) (*os.File, error) {
 	var st unix.Stat_t
 	if err := unix.Fstatat(int(parent.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		if !errors.Is(err, unix.ENOENT) { // a vanished entry needs nothing
 			w.report.Failed++
 		}
-		return nil
+		return nil, nil
 	}
 	kind := st.Mode & unix.S_IFMT
 	switch {
 	case kind == unix.S_IFLNK:
 		w.report.Symlinks++
-		return nil
+		return nil, nil
 	case kind != unix.S_IFREG && kind != unix.S_IFDIR:
 		w.report.Special++
-		return nil
+		return nil, nil
 	case st.Dev != w.rootStat.Dev:
 		w.report.Mounts++
-		return nil
+		return nil, nil
 	case kind == unix.S_IFREG && st.Nlink != 1:
 		w.report.Hardlinks++
-		return nil
-	case kind == unix.S_IFREG && w.owned(st):
-		return nil // nothing to change, nothing to enter: no open
+		return nil, nil
 	}
+	// Every regular file and directory is classified through the checked
+	// open, an already correct owner included: only that open tells a
+	// same-filesystem bind mount from a plain entry.
 	f, err := openOwned(parent, name, st)
 	if err != nil {
-		switch {
-		case errors.Is(err, unix.ENOENT):
-		case errors.Is(err, unix.EXDEV):
-			// RESOLVE_NO_XDEV: a bind mount from the same filesystem
-			// passes the device check above, never this open.
-			w.report.Mounts++
-		case errors.Is(err, unix.ELOOP), errors.Is(err, ErrSymlinkRefused), errors.Is(err, unix.ENOTDIR), errors.Is(err, ErrNotRegular), errors.Is(err, ErrBusy):
-			w.report.Raced++
-		default:
-			w.report.Failed++
-		}
-		return nil
+		w.skip(err)
+		return nil, nil
 	}
 	var pinned unix.Stat_t
 	if err = unix.Fstat(int(f.Fd()), &pinned); err != nil {
 		_ = f.Close()
-		w.report.Failed++
-		return nil
+		w.skip(err)
+		return nil, nil
 	}
 	// The decision below is taken on the pinned inode itself.
 	if pinned.Dev != st.Dev || pinned.Ino != st.Ino || pinned.Mode&unix.S_IFMT != kind {
 		_ = f.Close()
 		w.report.Raced++
-		return nil
+		return nil, nil
 	}
 	if kind == unix.S_IFREG && pinned.Nlink != 1 {
 		_ = f.Close()
 		w.report.Hardlinks++
-		return nil
+		return nil, nil
 	}
-	w.repair(f, pinned)
-	if kind != unix.S_IFDIR {
+	if err = w.repair(f, pinned); err != nil || kind != unix.S_IFDIR {
 		_ = f.Close()
-		return nil
+		return nil, err
 	}
 	if depth+1 >= w.r.cfg.Limits.Depth {
 		_ = f.Close()
 		w.report.Deep++
-		return nil
+		return nil, nil
 	}
-	return f
+	return f, nil
 }
 
-// repair sets the owner through the pinned descriptor when it differs.
-func (w *ownershipWalk) repair(f *os.File, st unix.Stat_t) {
+// repair sets the owner through the pinned descriptor when it differs. The
+// context is checked right before the change, never after it: a canceled or
+// expired pass changes nothing more and returns the context error.
+func (w *ownershipWalk) repair(f *os.File, st unix.Stat_t) error {
 	if w.owned(st) {
-		return
+		return nil
+	}
+	if err := w.ctx.Err(); err != nil {
+		return err
 	}
 	if err := fchown(int(f.Fd()), w.owner); err != nil {
-		w.report.Failed++
-		return
+		w.skip(err)
+		return nil
 	}
 	w.report.Changed++
+	return nil
+}
+
+// skip counts an entry left as it is because its checked open, its fstat or
+// its change failed with err; the pass goes on with the next entry.
+func (w *ownershipWalk) skip(err error) {
+	switch {
+	case errors.Is(err, unix.ENOENT): // vanished: nothing to repair
+	case errors.Is(err, unix.EXDEV):
+		// RESOLVE_NO_XDEV: a bind mount from the same filesystem passes
+		// the device check of entry, never the checked open.
+		w.report.Mounts++
+	case errors.Is(err, unix.ELOOP), errors.Is(err, ErrSymlinkRefused), errors.Is(err, unix.ENOTDIR), errors.Is(err, ErrNotRegular), errors.Is(err, ErrBusy):
+		w.report.Raced++
+	default:
+		w.report.Failed++
+	}
 }
 
 func (w *ownershipWalk) owned(st unix.Stat_t) bool {

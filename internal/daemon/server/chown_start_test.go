@@ -98,3 +98,58 @@ func TestChownOnStartFollowsNodeSetting(t *testing.T) {
 		}
 	})
 }
+
+// Task: TASK-0621
+// S-13 negative test: the chown-on-start log names the server and counts
+// entries, never server file data. A root with marker strings in file and
+// directory names, in a symlink and its target, in a FIFO name and in file
+// content logs its warning (the symlink and the FIFO are always left
+// untouched) without any of the markers.
+func TestChownOnStartLogsNoServerFileData(t *testing.T) {
+	const nameMarker, contentMarker = "s13-name-marker-7f3a9c", "S13-CONTENT-MARKER-b81e44"
+	synctest.Test(t, func(t *testing.T) {
+		e := newEggHarness(t, true)
+		defer e.close()
+		var logs syncBuffer
+		e.o.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+		foreign := fs.Owner{UID: fsOwner().UID + 1, GID: fsOwner().GID + 1}
+		e.o.Egg.Roots = func(ctx context.Context, id string, quota int64) (*fs.Root, error) {
+			return fs.New(ctx, e.volumes.Mountpoint(id), fs.Config{QuotaBytes: quota, Options: fs.Options{Owner: foreign, MinFreeBytes: 1}})
+		}
+		e.spec.ConfigFiles = nil
+		e.restart(t)
+		e.installed(t)
+		dir := e.volumes.Mountpoint(e.spec.GetServerId())
+		for _, name := range []string{nameMarker + ".txt", nameMarker + "-dir/" + nameMarker + ".yml"} {
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(contentMarker), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Symlink(nameMarker+"-target/"+contentMarker, filepath.Join(dir, nameMarker+"-link")); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Mkfifo(filepath.Join(dir, nameMarker+"-fifo"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.s.SetNodeSettings(t.Context(), &daemonv1.NodeSettings{SettingsRevision: 1, ChownOnStart: true}); err != nil {
+			t.Fatal(err)
+		}
+		c := e.send(t, "start")
+		synctest.Wait()
+		if got := e.result(t, c); got.Phase != "done" || got.ErrorCode != "" {
+			t.Fatalf("start with chown: %+v", got)
+		}
+		out := logs.String()
+		if !strings.Contains(out, `"msg":"chown on start incomplete"`) || !strings.Contains(out, `"symlinks":1`) || !strings.Contains(out, `"special":1`) {
+			t.Fatalf("no chown on start warning with the skipped entries: %s", out)
+		}
+		for _, marker := range []string{nameMarker, contentMarker} {
+			if strings.Contains(strings.ToLower(out), strings.ToLower(marker)) {
+				t.Fatalf("the log carries server file data %q: %s", marker, out)
+			}
+		}
+	})
+}

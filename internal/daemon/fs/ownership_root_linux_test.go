@@ -54,8 +54,11 @@ func assertSameOwners(t testing.TB, before, after map[string]ownerState) {
 
 // Task: TASK-0621 AC-01
 // Files and directories another UID created inside the root, a private
-// directory, an unreadable file and a setuid file among them, all end up
-// owned by the container user's host IDs; a second pass changes nothing.
+// directory, an unreadable file, a setuid file and a setgid file without
+// group execute among them, all end up owned by the container user's host
+// IDs; a second pass changes nothing. No mode is set: the kernel's chown
+// rule clears setuid, and setgid only together with group execute, so the
+// mode-02600 file keeps its setgid bit.
 func TestRootRepairOwnership(t *testing.T) {
 	requireRoot(t)
 	r, dir := fixture(t, Config{Options: Options{Owner: repairOwner}})
@@ -64,6 +67,8 @@ func TestRootRepairOwnership(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(dir, "private", "unreadable"), []byte("x"), 0))
 	must(t, os.WriteFile(filepath.Join(dir, "setuid"), []byte("x"), 0600))
 	must(t, os.Chmod(filepath.Join(dir, "setuid"), 0755|os.ModeSetuid|os.ModeSetgid))
+	must(t, os.WriteFile(filepath.Join(dir, "setgid-locking"), []byte("x"), 0600))
+	must(t, os.Chmod(filepath.Join(dir, "setgid-locking"), 0600|os.ModeSetgid))
 	must(t, os.Chmod(filepath.Join(dir, "private", "unreadable"), 0))
 	chownTree(t, dir, otherUID, otherGID)
 	report, err := r.RepairOwnership(context.Background(), OwnershipLimits{})
@@ -73,13 +78,17 @@ func TestRootRepairOwnership(t *testing.T) {
 			t.Errorf("%s owned by %d:%d", name, st.UID, st.GID)
 		}
 	}
-	if report.Changed != 12 || report.Entries != 11 || report.Untouched() != 0 {
+	if report.Changed != 13 || report.Entries != 12 || report.Untouched() != 0 {
 		t.Fatalf("report %+v", report)
 	}
 	var st unix.Stat_t
 	must(t, unix.Lstat(filepath.Join(dir, "setuid"), &st))
 	if st.Mode&(unix.S_ISUID|unix.S_ISGID) != 0 {
-		t.Fatalf("setuid/setgid kept after the owner change: %o", st.Mode)
+		t.Fatalf("setuid/setgid of a group-executable file kept after the owner change: %o", st.Mode)
+	}
+	must(t, unix.Lstat(filepath.Join(dir, "setgid-locking"), &st))
+	if st.Mode&07777 != 02600 {
+		t.Fatalf("setgid file without group execute: mode %o, want 2600 (the kernel keeps it)", st.Mode&07777)
 	}
 	before := ownersOf(t, dir)
 	again, err := r.RepairOwnership(context.Background(), OwnershipLimits{})
@@ -140,6 +149,39 @@ func TestRootAttackOwnershipLinksAndMounts(t *testing.T) {
 	}
 	want := OwnershipReport{Entries: 7, Changed: 2, Symlinks: 2, Hardlinks: 1, Mounts: 3}
 	if report != want {
+		t.Fatalf("report %+v, want %+v", report, want)
+	}
+}
+
+// Task: TASK-0621
+// Review finding: a regular file bind-mounted from the same filesystem whose
+// source already has the container user's IDs is still a mount point: the
+// pass counts it as one and changes nothing, neither the source nor anything
+// else. Only the checked open (RESOLVE_NO_XDEV) tells it from a plain file,
+// since the device is the root's.
+func TestReviewOwnershipCountsAlreadyOwnedBindMount(t *testing.T) {
+	requireRoot(t)
+	r, dir := fixture(t, Config{Options: Options{Owner: repairOwner}})
+	outside := t.TempDir()
+	writeTree(t, outside, "owned")
+	chownTree(t, outside, repairOwner.UID, repairOwner.GID)
+	target := filepath.Join(dir, "bind-owned")
+	must(t, os.WriteFile(target, nil, 0600))
+	must(t, unix.Mount(filepath.Join(outside, "owned"), target, "", unix.MS_BIND, ""))
+	t.Cleanup(func() { _ = unix.Unmount(target, unix.MNT_DETACH) })
+	must(t, os.Lchown(dir, repairOwner.UID, repairOwner.GID))
+	var rootSt, bound unix.Stat_t
+	must(t, unix.Lstat(dir, &rootSt))
+	must(t, unix.Lstat(target, &bound))
+	if bound.Dev != rootSt.Dev || bound.Nlink != 1 || int(bound.Uid) != repairOwner.UID || int(bound.Gid) != repairOwner.GID {
+		t.Fatalf("precondition: a singly linked, already owned bind mount on the root's device, got %+v (root dev %d)", bound, rootSt.Dev)
+	}
+	outsideBefore, rootBefore := ownersOf(t, outside), ownersOf(t, dir)
+	report, err := r.RepairOwnership(context.Background(), OwnershipLimits{})
+	must(t, err)
+	assertSameOwners(t, outsideBefore, ownersOf(t, outside))
+	assertSameOwners(t, rootBefore, ownersOf(t, dir))
+	if want := (OwnershipReport{Entries: 1, Mounts: 1}); report != want {
 		t.Fatalf("report %+v, want %+v", report, want)
 	}
 }

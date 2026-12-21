@@ -338,6 +338,43 @@ func TestRepairOwnershipBounds(t *testing.T) {
 	}
 }
 
+// Task: TASK-0621
+// Review finding: a pass canceled between an entry's checked open and its
+// change returns context.Canceled and changes nothing more, that entry
+// included: the context is checked again right before every fchown. Both
+// kinds of changed entry, a regular file and a directory.
+func TestReviewOwnershipCancelBeforeMutation(t *testing.T) {
+	for _, target := range []string{"victim", "world"} {
+		t.Run(target, func(t *testing.T) {
+			r, dir := fixture(t, Config{Options: Options{Owner: foreignOwner()}})
+			writeTree(t, dir, "victim", "world/level.dat")
+			rec := recordChown(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			before := -1
+			openOwned = func(parent *os.File, name string, st unix.Stat_t) (*os.File, error) {
+				if name == target && before < 0 {
+					before = rec.count()
+					cancel()
+				}
+				return openTreeFile(parent, name, st)
+			}
+			t.Cleanup(func() { openOwned = openTreeFile })
+			report, err := r.RepairOwnership(ctx, OwnershipLimits{})
+			wantError(t, err, context.Canceled)
+			if before < 0 {
+				t.Fatalf("the pass never opened %s", target)
+			}
+			if rec.changed(lidentity(t, filepath.Join(dir, target))) {
+				t.Fatalf("%s was changed after the cancellation", target)
+			}
+			if rec.count() != before || report.Changed != int64(before) {
+				t.Fatalf("report %+v, %d changes, %d before the cancellation", report, rec.count(), before)
+			}
+		})
+	}
+}
+
 // A failed chown of one entry is counted and the pass continues; the depth
 // bound repairs a directory at the bound but does not enter it.
 func TestRepairOwnershipFailuresAndDepth(t *testing.T) {

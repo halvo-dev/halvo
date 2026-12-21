@@ -26,9 +26,11 @@ func (a *actor) chownOnStart() (bool, error) {
 // chownStart repairs the ownership of the stopped server's root before its
 // container starts, through the confined fs operation (fs.RepairOwnership:
 // the root's owner is the container user's mapped host IDs, no link is
-// followed, no mount entered). It never fails or blocks the start: the pass
-// is bounded by the root's scan budget and by half of the configuring
-// step's remaining time, so config planning keeps the rest. A limit,
+// followed, no mount entered). It never fails the start: the pass is
+// bounded by the root's scan budget and by half of the configuring step's
+// remaining time, so config planning keeps the rest. The bound is
+// cooperative (checked between entries and before every change); a
+// filesystem call in progress is not interrupted. A limit,
 // timeout or failure, and every entry left untouched (symlinks, hard links,
 // mounts, special files, raced swaps), is logged as one warning naming the
 // server. It runs in the configuring step's goroutine, so it takes the
