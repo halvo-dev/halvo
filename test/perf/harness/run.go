@@ -27,18 +27,19 @@ type RunConfig struct {
 }
 
 type RawMeasurement struct {
-	BotStartNS      int64    `json:"bot_start_ns"`
-	BotEndNS        int64    `json:"bot_end_ns"`
-	Manifest        Manifest `json:"manifest"`
-	PaperBefore     Counters `json:"paper_before"`
-	PaperAfter      Counters `json:"paper_after"`
-	VelocityBefore  Counters `json:"velocity_before"`
-	VelocityAfter   Counters `json:"velocity_after"`
-	DockerOOMKills  uint64   `json:"docker_oom_kills"`
-	PregenSeconds   float64  `json:"pregen_seconds"`
-	GeneratedChunks int      `json:"generated_chunks"`
-	GCStartSeconds  float64  `json:"gc_start_seconds"`
-	GCEndSeconds    float64  `json:"gc_end_seconds"`
+	BotStartNS      int64         `json:"bot_start_ns"`
+	BotEndNS        int64         `json:"bot_end_ns"`
+	Manifest        Manifest      `json:"manifest"`
+	PaperBefore     Counters      `json:"paper_before"`
+	PaperAfter      Counters      `json:"paper_after"`
+	VelocityBefore  Counters      `json:"velocity_before"`
+	VelocityAfter   Counters      `json:"velocity_after"`
+	DockerOOMKills  uint64        `json:"docker_oom_kills"`
+	PregenSeconds   float64       `json:"pregen_seconds"`
+	GeneratedChunks int           `json:"generated_chunks"`
+	GCStartSeconds  float64       `json:"gc_start_seconds"`
+	GCEndSeconds    float64       `json:"gc_end_seconds"`
+	MemoryLimits    *MemoryLimits `json:"memory_limits,omitempty"`
 }
 
 type botRecord struct {
@@ -66,6 +67,7 @@ func Collect(dir string) (Result, error) {
 		return Result{}, errors.New("missing bot measurement clock bounds")
 	}
 	r := Result{Version: SchemaVersion, Manifest: raw.Manifest, Variant: raw.Manifest.Variant, DockerOOMKills: raw.DockerOOMKills, PregenSeconds: raw.PregenSeconds, GeneratedChunks: raw.GeneratedChunks, DisconnectedBots: []string{}}
+	r.MemoryLimits = raw.MemoryLimits
 	r.Paper, err = CounterDelta(raw.PaperBefore, raw.PaperAfter)
 	if err != nil {
 		return r, err
@@ -206,8 +208,8 @@ func Run(ctx context.Context, root, configPath, variant string, p Profile, execu
 	if err != nil || canonical != p {
 		return errors.New("invalid profile")
 	}
-	if p.Name == "smoke" && variant != "halvod-default" {
-		return errors.New("smoke requires the single halvod-default variant")
+	if p.halvoOnly() && variant != "halvod-default" {
+		return fmt.Errorf("%s requires the single halvod-default variant", p.Name)
 	}
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		return errors.New("run requires native Linux amd64")
@@ -255,13 +257,16 @@ func Run(ctx context.Context, root, configPath, variant string, p Profile, execu
 	if err != nil {
 		return err
 	}
-	wingsPaper, err := WingsMemory(config.MemoryMiB)
-	if err != nil {
-		return err
-	}
-	wingsVelocity, err := WingsMemory(1024)
-	if err != nil {
-		return err
+	var wingsPaper, wingsVelocity int64
+	if !p.halvoOnly() {
+		wingsPaper, err = WingsMemory(config.MemoryMiB)
+		if err != nil {
+			return err
+		}
+		wingsVelocity, err = WingsMemory(1024)
+		if err != nil {
+			return err
+		}
 	}
 	// The fixture owns host setup and raw collection. It receives only local CLI values,
 	// never values returned by a server/egg/panel. All subprocess calls use argv lists.

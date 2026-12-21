@@ -41,18 +41,25 @@ lines (values are examples):
     - OOM kills: 0
     - MSPT p99: 31.4 ms
 
-and the status line at the top reads
-`**Release gate: PASS (absolute smoke).**`. Hardware, kernel, Docker,
+and the status line at the top records the verdict. Hardware, kernel, Docker,
 Paper and Velocity versions, image digest, seed, RAM, CPU allocation, start
 and end UTC and background load are recorded with it; the raw batch and full
 log stay on the runner and are never committed.
 
-The harness (`test/perf`, `task perf:smoke`, `task perf:gate`) is not
-changed by this decision. Its current `smoke` profile (radius 32, 2 bots,
-60 s) is too small for the bar, and `gate` still runs the three-variant
-ADR-0033 comparison and writes the older `(dedicated-machine run)` line,
-which no longer passes criterion 4. Producing this record needs a harness
-profile for the absolute smoke; until then the gate stays NOT RUN.
+[Prepare the isolated Linux amd64 release host and candidate binaries](../../test/perf/README.md).
+With Docker running and the standalone bot dependencies installed, run:
+
+```sh
+task perf:absolute CANDIDATE=<full-candidate-sha>
+```
+
+Both binaries must report that full commit in their version output. The
+default paths are `bin/halvo` and `bin/halvod`. Use
+`CONFIG=/absolute/path/run.json` for prebuilt binaries at other paths.
+The task writes the record and exits nonzero if the attempt fails.
+Criterion 4 accepts evidence for the candidate itself or a descendant
+whose only changes are release records. Repeat the command for each new
+candidate that changes source.
 
 Spark comparison metrics are median/p95/max; **Spark p99 is unavailable** in
 the pinned public API and is never filled with p95. This is the
@@ -60,7 +67,7 @@ coordinator-approved SPEC-0004 D90 clarification of D33; see the
 [Spark API implementation](https://github.com/lucko/spark/blob/master/spark-common/src/main/java/me/lucko/spark/common/util/ImmutableDoubleAverageInfo.java).
 The bar uses the p99 of **every measured Paper tick** from the probe.
 
-## Head-to-head against Wings (v1.x, not a release gate)
+## Head-to-head against Wings (v1.x)
 
 Read [the harness safety and prerequisites](../../test/perf/README.md) first:
 the harness refuses any existing container and restarts/reconfigures Docker.

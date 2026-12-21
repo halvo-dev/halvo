@@ -138,3 +138,36 @@ func TestSparkUnavailableP99NeverBecomesP95(t *testing.T) {
 		}
 	}
 }
+
+func TestAbsoluteSmokeProfile(t *testing.T) {
+	profile, err := GetProfile("absolute")
+	if err != nil || profile != (Profile{"absolute", 2000, 40, 120, 1200, 1}) || !profile.halvoOnly() {
+		t.Fatalf("absolute smoke profile = %+v, %v", profile, err)
+	}
+	run := fixtureResult(t, "halvod-default", 1)
+	run.Manifest.Profile = profile
+	run.Manifest.Artifacts = ProfileArtifacts(run.Manifest.Artifacts, profile)
+	if len(run.Manifest.Artifacts) == 0 {
+		t.Fatal("absolute smoke requires Halvo fixtures")
+	}
+	for _, artifact := range run.Manifest.Artifacts {
+		switch artifact.ID {
+		case "wings", "panel", "php", "mariadb", "paper-egg", "velocity-egg":
+			t.Fatalf("absolute smoke selected %s", artifact.ID)
+		}
+	}
+	if err := run.Validate(); err == nil {
+		t.Fatal("accepted a run without observed Docker memory limits")
+	}
+	run.MemoryLimits = &MemoryLimits{PaperBytes: 2048 << 20, VelocityBytes: 1024 << 20}
+	run.Spark = make([]ProbeRecord, 20)
+	if err := run.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, variant := range []string{"wings-default", "halvod-dedicated"} {
+		run.Variant, run.Manifest.Variant = variant, variant
+		if err := run.Validate(); err == nil {
+			t.Fatalf("accepted variant %s", variant)
+		}
+	}
+}

@@ -73,6 +73,12 @@ type Result struct {
 	PregenSeconds    float64       `json:"pregen_seconds"`
 	GeneratedChunks  int           `json:"generated_chunks"`
 	ChunksPerSecond  float64       `json:"chunks_per_second"`
+	MemoryLimits     *MemoryLimits `json:"memory_limits,omitempty"`
+}
+
+type MemoryLimits struct {
+	PaperBytes    int64 `json:"paper_bytes"`
+	VelocityBytes int64 `json:"velocity_bytes"`
 }
 
 func Hash(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
@@ -100,8 +106,11 @@ func (r Result) Validate() error {
 	if r.Version != SchemaVersion || m.Version != SchemaVersion || !slices.Contains(Variants, r.Variant) || m.Variant != r.Variant || m.Repetition < 1 || m.Repetition > p.Repetitions || m.Profile != p {
 		return errors.New("invalid result identity/profile")
 	}
-	if p.Name == "smoke" && r.Variant != "halvod-default" {
-		return errors.New("smoke requires the single halvod-default variant")
+	if p.halvoOnly() && r.Variant != "halvod-default" {
+		return fmt.Errorf("%s requires the single halvod-default variant", p.Name)
+	}
+	if p.Name == "absolute" && r.MemoryLimits == nil {
+		return errors.New("absolute smoke requires measured Docker memory limits")
 	}
 	if m.Batch == "" || m.Sequence != (m.Repetition-1)*3+slices.Index(Variants, r.Variant)+1 || len(m.BotManifests) != 3 || m.BotLockSHA256 != Hash([]byte(m.BotManifests["pnpm-lock.yaml"])) {
 		return errors.New("missing batch, interleaving or bot closure provenance")
@@ -185,7 +194,7 @@ func MakeReport(runs []Result) ([]byte, []byte, error) {
 	}
 	var md bytes.Buffer
 	fmt.Fprintf(&md, "# Halvo benchmark (%s)\n\n", report.Profile)
-	if !report.GateNumbers {
+	if !report.GateNumbers && report.Profile != "absolute" {
 		md.WriteString("VM validation only. These numbers are not M3 gate numbers (ADR-0040.6).\n\n")
 	}
 	fmt.Fprintf(&md, "D32: evaluated=%t, passed=%t; %s\n\n", report.Decision.Evaluated, report.Decision.Passed, report.Decision.Reason)
