@@ -17,7 +17,7 @@ func TestCreateOptionsMounts(t *testing.T) {
 		{Source: "/var/lib/halvo/mounts/srv/mnt_a", Target: "/mnt/maps", ReadOnly: true},
 		{Source: "/var/lib/halvo/mounts/srv/mnt_b", Target: "/mnt/data"},
 	}}
-	options, err := r.createOptions(s, l)
+	options, err := r.createOptions(s, l, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestCreateOptionsMounts(t *testing.T) {
 		{Source: "/var/lib/halvo/../../etc", Target: "/mnt/x"},
 	} {
 		l.Mounts = []runtime.Mount{bad}
-		if _, err := r.createOptions(s, l); runtime.Code(err) != "validation_failed" {
+		if _, err := r.createOptions(s, l, nil); runtime.Code(err) != "validation_failed" {
 			t.Errorf("%+v: %v", bad, err)
 		}
 	}

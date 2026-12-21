@@ -27,6 +27,7 @@ type NetworkInfo struct {
 	BridgeName         string
 	IPv4, IPv6         netip.Prefix
 	GatewayIPv4        netip.Addr
+	MTU                uint32
 	IPv6Enabled        bool
 	ICC, IPMasquerade  bool
 	Internal, Attached bool
@@ -159,6 +160,18 @@ func (g *Guard) State() string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.expected
+}
+
+// SetBridgeMTU supplies the desired MTU for a missing bridge. An existing
+// bridge is checked at settings acknowledgement and is never replaced here.
+func (g *Guard) SetBridgeMTU(mtu uint32) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.Config.MTU != mtu {
+		g.Config.MTU = mtu
+		g.settingsReady = false
+		g.notifyLocked()
+	}
 }
 
 // Require gates container creation, starts and installs: network_unavailable

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/netip"
 	"sort"
@@ -18,6 +19,7 @@ import (
 	"github.com/containerd/errdefs"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/mounts"
+	daemonnetwork "github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -38,6 +40,8 @@ type Config struct {
 	// Identity is the account files and machine IDs mounted read-only into
 	// server containers (D9); nil mounts none (unit tests).
 	Identity Identity
+	// NodeSettings reads the durable defaults for each new game container.
+	NodeSettings func(context.Context) (*daemonv1.NodeSettings, error)
 }
 
 // Identity is internal/daemon/accounts.Files.
@@ -56,7 +60,8 @@ type Runtime struct {
 	config  Config
 	RootDir string
 	// ServerVersion is the Docker version reported at startup (D47).
-	ServerVersion string
+	ServerVersion           string
+	swapAccountingSupported bool
 	// kernelOOM finds the kernel's OOM-kill record of a container (D19,
 	// TASK-0227); nil consults only Docker's OOMKilled.
 	kernelOOM func(id string, started time.Time) oomVerdict
@@ -79,10 +84,14 @@ func New(ctx context.Context, cfg Config) (*Runtime, error) {
 		_ = c.Close()
 		return nil, errors.New("docker: cgroup v2 required; switch the host to the unified hierarchy")
 	}
-	return &Runtime{client: c, config: cfg, RootDir: info.Info.DockerRootDir, ServerVersion: info.Info.ServerVersion, kernelOOM: kernelOOM}, nil
+	return &Runtime{client: c, config: cfg, RootDir: info.Info.DockerRootDir, ServerVersion: info.Info.ServerVersion, swapAccountingSupported: info.Info.SwapLimit, kernelOOM: kernelOOM}, nil
 }
 
 func (r *Runtime) Close() error { return r.client.Close() }
+
+// SwapAccountingSupported reports the capability returned by Docker at
+// startup, independently of whether the host has configured swap space.
+func (r *Runtime) SwapAccountingSupported() bool { return r.swapAccountingSupported }
 
 // ComponentVersions returns the Engine, containerd and runc versions from
 // Docker's /version components (SPEC-0012 D54, S-14); a component Docker
@@ -258,9 +267,19 @@ func (r *Runtime) Create(ctx context.Context, spec *daemonv1.ServerSpec, l runti
 		}
 		return nil, err
 	}
-	options, err := r.createOptions(spec, l)
+	var defaults *daemonv1.NodeSettings
+	if r.config.NodeSettings != nil {
+		defaults, err = r.config.NodeSettings(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	options, err := r.createOptions(spec, l, defaults)
 	if err != nil {
 		return nil, err
+	}
+	if !r.SwapAccountingSupported() {
+		slog.WarnContext(ctx, "Docker host lacks swap accounting", "server_id", spec.GetServerId(), "swap_mib", spec.GetLimits().GetSwapMib())
 	}
 	res, err := r.client.ContainerCreate(ctx, options)
 	if err != nil {
@@ -314,10 +333,10 @@ func (r *Runtime) reobserveCreate(ctx context.Context, spec *daemonv1.ServerSpec
 
 // createOptions is the server container of SPEC-0002 § Container: the
 // rendered argv as entrypoint without a shell, the base environment plus the
-// egg variables, the volume at /home/container, /tmp 100 MiB, the Halvo
+// egg variables, the volume at /home/container, /tmp tmpfs, the Halvo
 // bridge, and the M1 hardening (non-root, CapDrop ALL, no-new-privileges,
 // read-only rootfs, limits, local log driver).
-func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch) (client.ContainerCreateOptions, error) {
+func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaults *daemonv1.NodeSettings) (client.ContainerCreateOptions, error) {
 	if len(l.Argv) == 0 || !runtime.ProgramAllowed(l.Argv) {
 		return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
 	}
@@ -340,22 +359,56 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch) (clien
 	}
 	sort.Strings(vars)
 	env = append(env, vars...)
-	pids := int64(512)
+	if !runtime.ValidContainerDefaults(defaults) {
+		return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
+	}
+	pids := int64(s.GetLimits().GetPids())
+	if pids == 0 {
+		pids = int64(defaults.GetPids())
+		if pids == 0 {
+			pids = 512
+		}
+	}
+	tmpSize := defaults.GetTmpfsSizeMib()
+	if s.TmpfsSizeMib != nil {
+		tmpSize = s.GetTmpfsSizeMib()
+	}
+	if tmpSize == 0 {
+		tmpSize = 100
+	}
+	tmpExec := defaults.GetTmpfsExec()
+	if s.TmpfsExec != nil {
+		tmpExec = s.GetTmpfsExec()
+	}
+	tmpOptions := fmt.Sprintf("nosuid,nodev,size=%dm", tmpSize)
+	if !tmpExec {
+		tmpOptions = "noexec," + tmpOptions
+	}
 	memory := s.GetLimits().GetMemoryBytes()
 	if memory > 65536<<20 {
 		return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
 	}
-	if l.IOWeight != 0 && (l.IOWeight < 10 || l.IOWeight > 1000) {
+	swap := int64(-1)
+	if mib := s.GetLimits().GetSwapMib(); mib >= 0 {
+		swap = int64(memory) + (int64(mib) << 20)
+	}
+	weight := l.IOWeight
+	if weight > 1000 || (weight != 0 && weight < 10) {
 		return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
 	}
 	host := &container.HostConfig{
-		ShmSize: 64 << 20, NetworkMode: "none", ReadonlyRootfs: true, CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, Tmpfs: map[string]string{"/tmp": "noexec,nosuid,nodev,size=100m"},
-		Resources: container.Resources{Memory: int64(memory), MemorySwap: int64(memory), NanoCPUs: NanoCPUs(s, l.Dedicated), CpusetCpus: l.Cpuset, PidsLimit: &pids, BlkioWeight: uint16(l.IOWeight)},
+		ShmSize: 64 << 20, NetworkMode: "none", ReadonlyRootfs: true, CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, Tmpfs: map[string]string{"/tmp": tmpOptions},
+		Resources: container.Resources{Memory: int64(memory), MemorySwap: swap, NanoCPUs: NanoCPUs(s, l.Dedicated), CpusetCpus: l.Cpuset, PidsLimit: &pids, BlkioWeight: uint16(weight)},
 		LogConfig: container.LogConfig{Type: "local", Config: map[string]string{"max-size": r.config.LogMaxSize, "max-file": strconv.Itoa(r.config.LogMaxFile)}},
 	}
 	config := &container.Config{
 		Image: l.Image, Entrypoint: append([]string{}, l.Argv...), Cmd: []string{}, Env: env, User: fmt.Sprintf("%d:%d", r.config.UID, r.config.GID), Tty: false, OpenStdin: true, StdinOnce: false, AttachStdin: true, AttachStdout: true, AttachStderr: true,
 		Labels: map[string]string{"halvo.server_id": s.GetServerId(), "halvo.generation": strconv.FormatUint(s.GetGeneration(), 10), "halvo.command_id": l.Command, "halvo.cpu_mode": cpuMode(l.Dedicated)},
+	}
+	for key, value := range s.GetDockerLabels() {
+		if _, reserved := config.Labels[key]; !reserved {
+			config.Labels[key] = value
+		}
 	}
 	if l.Volume != "" {
 		config.WorkingDir = "/home/container"
@@ -400,6 +453,11 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch) (clien
 		config.ExposedPorts, host.PortBindings = publish(l.Ports)
 	}
 	if l.Network {
+		dns, err := daemonnetwork.ContainerDNS(defaults)
+		if err != nil {
+			return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
+		}
+		host.DNS = dns
 		host.NetworkMode = container.NetworkMode(networkName)
 		// Docker's default range can contain only unmapped host groups under
 		// userns-remap. Set it in container IDs so ordinary ICMP egress works
@@ -716,7 +774,7 @@ func (m *muxReader) Read(p []byte) (int, error) {
 // Update applies live resources (SPEC-0004 § 8, § 17) with Docker's container
 // update; a zero NanoCPUs keeps no ceiling only when it is part of r.
 func (r *Runtime) Update(ctx context.Context, id string, res runtime.Resources, setCpuset bool) error {
-	if !validCpuset(res.Cpuset) || res.NanoCPUs < 0 || res.MemoryBytes < 0 || res.MemorySwap < 0 {
+	if !validCpuset(res.Cpuset) || res.NanoCPUs < 0 || res.MemoryBytes < 0 || res.MemorySwap < -1 {
 		return runtime.Failure("validation_failed")
 	}
 	resources := &container.Resources{NanoCPUs: res.NanoCPUs, Memory: res.MemoryBytes, MemorySwap: res.MemorySwap}
