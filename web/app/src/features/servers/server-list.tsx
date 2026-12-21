@@ -813,7 +813,8 @@ export function ServerList({
 /** The toolbar above the list in every state (loading, error, loaded). */
 function ServerListFrame({ toolbar, children }: { toolbar: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    // gap-3: with the one-line toolbar seven German rows still fit at 1280x800.
+    <div className="flex min-w-0 flex-col gap-3">
       {toolbar}
       {children}
     </div>
@@ -915,6 +916,16 @@ function FilteredEmpty({ search, onReset }: { search: ServerListSearch; onReset:
       data-empty="servers"
       vignette="search"
       title={<FilteredEmptyTitle search={search} />}
+      {...(search.q !== undefined
+        ? {
+            description: (
+              <Trans>
+                The server ID and the address only find your own servers; shared servers are found
+                by name.
+              </Trans>
+            ),
+          }
+        : {})}
       action={
         <Button variant="ghost" onClick={onReset}>
           <XIcon aria-hidden="true" />

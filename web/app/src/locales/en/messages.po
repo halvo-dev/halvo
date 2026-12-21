@@ -3053,6 +3053,7 @@ msgstr "Alias of {address}"
 #: src/features/allocations/ports-table.tsx
 #: src/features/backups/admin-backups-page.tsx
 #: src/features/console/console-panel.tsx
+#: src/features/servers/server-list-toolbar.tsx
 #: src/features/webhooks/delivery-log.tsx
 msgid "All"
 msgstr "All"
@@ -3149,7 +3150,6 @@ msgstr "All server permissions"
 #: src/features/admin-dashboard/dashboard-page.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/backups/admin-backups-page.tsx
-#: src/features/servers/server-list-toolbar.tsx
 msgid "All servers"
 msgstr "All servers"
 
@@ -10788,6 +10788,10 @@ msgstr "Metric"
 msgid "Migration progress of {0}"
 msgstr "Migration progress of {0}"
 
+#: src/features/servers/server-list-toolbar.tsx
+msgid "Mine"
+msgstr "Mine"
+
 #: src/features/eggs/egg-list-page.tsx
 msgid "Minecraft"
 msgstr "Minecraft"
@@ -11006,10 +11010,6 @@ msgstr "Moving…"
 msgid "My passkey"
 msgstr "My passkey"
 
-#: src/features/servers/server-list-toolbar.tsx
-msgid "My servers"
-msgstr "My servers"
-
 #: src/features/databases/database-hosts-page.tsx
 msgid "MySQL and MariaDB servers on which game servers get their databases."
 msgstr "MySQL and MariaDB servers on which game servers get their databases."
@@ -11071,6 +11071,10 @@ msgstr "Name on the sign-in page"
 #: src/features/nodes/node-enroll-dialog.tsx
 msgid "Name the machine and give the address of its daemon. Next you get the command that installs and enrolls it."
 msgstr "Name the machine and give the address of its daemon. Next you get the command that installs and enrolls it."
+
+#: src/features/servers/server-list-toolbar.tsx
+msgid "Name, server ID or address…"
+msgstr "Name, server ID or address…"
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 msgid "Name, the start of a server ID, external ID, or an address such as 203.0.113.5:25565."
@@ -20139,6 +20143,10 @@ msgstr "The server has the maximum of 10 webhooks. Delete one first."
 #: src/features/schedules/schedules-page.tsx
 msgid "The server has the maximum of 20 schedules. Delete one first."
 msgstr "The server has the maximum of 20 schedules. Delete one first."
+
+#: src/features/servers/server-list.tsx
+msgid "The server ID and the address only find your own servers; shared servers are found by name."
+msgstr "The server ID and the address only find your own servers; shared servers are found by name."
 
 #: src/lib/problem-messages.ts
 msgid "The server image is not available on the node."

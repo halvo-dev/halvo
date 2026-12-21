@@ -138,7 +138,7 @@ describe("/servers tabs, search and paging (TASK-0587 AC-01)", () => {
     expect(last?.get("ownership")).toBe("owner");
     expect(last?.get("search")).toBe("203.0.113.5");
     expect(last?.get("limit")).toBe("25");
-    expect(within(toolbar()).getByRole("button", { name: "My servers" })).toHaveAttribute(
+    expect(within(toolbar()).getByRole("button", { name: "Mine" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );

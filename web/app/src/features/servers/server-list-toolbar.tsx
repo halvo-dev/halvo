@@ -31,20 +31,25 @@ export function ServerListToolbar({
 }) {
   const { t } = useLingui();
   const tabs: { value: ServerOwnershipFilter | undefined; label: string }[] = [
-    { value: undefined, label: t`All servers` },
-    { value: "owner", label: t`My servers` },
+    { value: undefined, label: t`All` },
+    { value: "owner", label: t`Mine` },
     { value: "others", label: t`Shared with me` },
   ];
   return (
     <div className="flex min-w-0 flex-col gap-2" data-server-toolbar="">
-      <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-3">
+      {/* Density (TASK-0432/0441: seven German rows at 1280x800): one 40 px
+          line. The search's label and hint are for assistive technology;
+          the placeholder, the icon and "Search" name the field on screen, and
+          the empty result explains the owned-only ID and address match. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
         <search
           aria-label={t`Filter servers`}
-          className="flex min-w-0 flex-1 basis-full flex-wrap items-end gap-x-4 gap-y-3 lg:basis-0"
+          className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-x-4 gap-y-3 lg:basis-0"
         >
           <SearchField
-            className="w-full min-w-0 md:w-auto md:min-w-72 md:flex-1"
+            className="min-w-0 flex-1 basis-72 [&>label]:sr-only [&>p]:sr-only"
             label={t`Search servers`}
+            placeholder={t`Name, server ID or address…`}
             value={search.q ?? ""}
             maxLength={SERVER_SEARCH_MAX_LENGTH}
             onSearch={(text) => {
@@ -58,8 +63,7 @@ export function ServerListToolbar({
               </Trans>
             }
           />
-          {/* The hint's line under the field: the chips line up with the input. */}
-          <FilterChipGroup label={t`Show`} className="md:mb-6">
+          <FilterChipGroup label={t`Show`}>
             {tabs.map((tab) => (
               <FilterChip
                 key={tab.value ?? "all"}
@@ -71,7 +75,7 @@ export function ServerListToolbar({
             ))}
           </FilterChipGroup>
         </search>
-        <FilterChipGroup label={t`Layout`} className="md:mb-6">
+        <FilterChipGroup label={t`Layout`}>
           <FilterChip pressed={layout === "table"} onClick={() => onLayout("table")}>
             <Trans>Table</Trans>
           </FilterChip>

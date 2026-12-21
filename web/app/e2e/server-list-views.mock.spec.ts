@@ -35,12 +35,12 @@ test.describe("ownership tabs (TASK-0587 AC-01)", () => {
   test("filters by tab, keeps the tab in the URL across a reload and resets", async ({ page }) => {
     await open(page, "/servers?mock=servers-many");
     await expect(rows(page)).toHaveCount(12);
-    await expect(toolbar(page).getByRole("button", { name: "All servers" })).toHaveAttribute(
+    await expect(toolbar(page).getByRole("button", { name: "All", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
 
-    await toolbar(page).getByRole("button", { name: "My servers" }).click();
+    await toolbar(page).getByRole("button", { name: "Mine", exact: true }).click();
     await expect(page).toHaveURL(/[?&]ownership=owner\b/);
     await expect(rows(page)).toHaveCount(12);
     await expect(page.getByText("12 servers match the filters.")).toBeVisible();
@@ -74,7 +74,7 @@ test.describe("ownership tabs (TASK-0587 AC-01)", () => {
   test("splits own and shared servers for a subuser", async ({ page }) => {
     await open(page, "/servers?mock=subuser");
     await expect(rows(page)).toHaveCount(1);
-    await toolbar(page).getByRole("button", { name: "My servers" }).click();
+    await toolbar(page).getByRole("button", { name: "Mine", exact: true }).click();
     await expect(page.getByRole("heading", { name: "You do not own any server." })).toBeVisible();
     await toolbar(page).getByRole("button", { name: "Shared with me" }).click();
     await expect(rows(page)).toHaveCount(1);
@@ -186,14 +186,16 @@ test.describe("card and table views (TASK-0587 AC-01, AC-02)", () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await open(page, "/servers?mock=servers-many");
     const row = page.locator(`[data-server-row="${SURVIVAL_ID}"]`);
-    const rowMeta = await row.locator("[data-row-meta]").innerText();
-    const rowAddress = await row.locator("td").nth(2).innerText();
-    const rowAdvisories = await row.locator("[data-advisories]").allInnerTexts();
+    const rowMeta = (await row.locator("[data-row-meta]").textContent()) ?? "";
+    // The address column (the folded copy under the name is hidden from xl).
+    const rowAddress =
+      (await row.locator("td").nth(2).locator('[translate="no"]').textContent()) ?? "";
+    const rowAdvisories = await row.locator("[data-advisories]").allTextContents();
     await page.getByRole("button", { name: "Cards" }).click();
     const card = page.locator(`[data-server-card="${SURVIVAL_ID}"]`);
     await expect(card.locator("[data-row-meta]")).toHaveText(rowMeta);
-    await expect(card.locator("[data-card-address]")).toHaveText(rowAddress.trim());
-    expect(await card.locator("[data-advisories]").allInnerTexts()).toEqual(rowAdvisories);
+    await expect(card.locator("[data-card-address] [translate=no]")).toHaveText(rowAddress);
+    expect(await card.locator("[data-advisories]").allTextContents()).toEqual(rowAdvisories);
     for (const usage of ["cpu", "memory", "disk"]) {
       await expect(card.locator(`[data-usage="${usage}"]`)).toBeVisible();
     }
