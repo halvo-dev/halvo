@@ -686,12 +686,16 @@ export function ServerList({
 
   if (query.isPending) {
     return (
-      <ServerListFrame toolbar={toolbar}>
+      <ServerListFrame
+        lead={<ServerSummaryStrip loading loadingUsage={readListShape(shapeKey, true).usage} />}
+        toolbar={toolbar}
+      >
         <ServerListSkeleton
           columns={columns}
           shape={readListShape(shapeKey, true)}
           failureCount={query.failureCount}
           cards={layout === "grid"}
+          strip={false}
         />
       </ServerListFrame>
     );
@@ -720,17 +724,22 @@ export function ServerList({
 
   if (query.isError) {
     return (
-      <ServerListFrame toolbar={filtered ? toolbar : undefined}>
-        <LoadError
-          title={<Trans>Servers could not be loaded</Trans>}
-          description={
-            <Trans>
-              Check your connection and try again. Your servers keep running independently of the
-              panel.
-            </Trans>
-          }
-          onRetry={() => query.refetch()}
-        />
+      <ServerListFrame
+        lead={
+          <LoadError
+            title={<Trans>Servers could not be loaded</Trans>}
+            description={
+              <Trans>
+                Check your connection and try again. Your servers keep running independently of the
+                panel.
+              </Trans>
+            }
+            onRetry={() => query.refetch()}
+          />
+        }
+        toolbar={filtered ? toolbar : undefined}
+      >
+        {null}
       </ServerListFrame>
     );
   }
@@ -760,7 +769,17 @@ export function ServerList({
   ));
 
   return (
-    <ServerListFrame toolbar={toolbar}>
+    <ServerListFrame
+      lead={
+        // Also for an empty filter result: zero counts, and switching tabs keeps the strip.
+        <ServerSummaryStrip
+          counts={summary.counts}
+          memory={limits ? summary.memory : undefined}
+          disk={limits ? summary.disk : undefined}
+        />
+      }
+      toolbar={toolbar}
+    >
       <ServerListLayout rail={<ServersRail servers={servers} />}>
         <RememberListShape
           storeKey={shapeKey}
@@ -773,11 +792,6 @@ export function ServerList({
           </>
         ) : (
           <>
-            <ServerSummaryStrip
-              counts={summary.counts}
-              memory={limits ? summary.memory : undefined}
-              disk={limits ? summary.disk : undefined}
-            />
             <ResultLine
               count={servers.length}
               search={search}
@@ -810,11 +824,27 @@ export function ServerList({
   );
 }
 
-/** The toolbar above the list in every state (loading, error, loaded). */
-function ServerListFrame({ toolbar, children }: { toolbar: ReactNode; children: ReactNode }) {
+/**
+ * The summary strip (or the load error), then the toolbar, then the list, in
+ * every state. The toolbar keeps its place in the tree, so a tab or search
+ * change (a new query, loading again) keeps its focus and draft. The strip
+ * leads because it holds no target: on a phone the header's popups (the
+ * colour scheme menu reaches about 240 px down at 320 px) open over it, never
+ * over part of the search field (axe target-size, TASK-0445). gap-3: seven
+ * German rows still fit at 1280x800 (TASK-0432 density).
+ */
+function ServerListFrame({
+  lead,
+  toolbar,
+  children,
+}: {
+  lead: ReactNode;
+  toolbar: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    // gap-3: with the one-line toolbar seven German rows still fit at 1280x800.
     <div className="flex min-w-0 flex-col gap-3">
+      {lead}
       {toolbar}
       {children}
     </div>
@@ -1235,12 +1265,15 @@ export function ServerListSkeleton<T>({
   resultLine,
   failureCount,
   cards,
+  strip,
 }: {
   columns: readonly ServerTableColumn<T>[];
   label?: string;
   shape: ListShape;
   /** TASK-0587: the card view's loading grid instead of the table. */
   cards?: boolean;
+  /** False when the caller draws the loading strip itself (the client list, TASK-0587). */
+  strip?: boolean;
   /** The query's failures so far: from the first one the page says it retries (TASK-0434). */
   failureCount?: number;
   /** The admin list: its result line between the strip and the table, and its row. */
@@ -1254,7 +1287,7 @@ export function ServerListSkeleton<T>({
       </p>
       <RetryingNote failureCount={failureCount} className="pb-3" />
       <ServerListLayout rail={<aside aria-hidden="true" className="min-w-0" />}>
-        <ServerSummaryStrip loading loadingUsage={shape.usage} />
+        {strip !== false && <ServerSummaryStrip loading loadingUsage={shape.usage} />}
         {resultLine === true && <span aria-hidden="true" className="h-9" />}
         {cards === true ? (
           <ServerCardGridSkeleton rows={shape.rows} />
