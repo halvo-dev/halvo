@@ -275,7 +275,7 @@ def write_absolute(path, report, markdown, candidate, conditions, error=""):
     if error:
         fields["Run error"] = " ".join(error.splitlines())
     metadata = "".join(f"- {key}: {value}\n" for key, value in fields.items())
-    path.write_text(template + marker + "\n\n" + metadata + ("\n" + markdown if markdown else ""))
+    path.write_text(template + marker + "\n\n" + metadata + ("\n" + markdown.rstrip() + "\n" if markdown else ""))
     return passed
 
 

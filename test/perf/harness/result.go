@@ -193,12 +193,16 @@ func MakeReport(runs []Result) ([]byte, []byte, error) {
 		return nil, nil, err
 	}
 	var md bytes.Buffer
-	fmt.Fprintf(&md, "# Halvo benchmark (%s)\n\n", report.Profile)
-	if !report.GateNumbers && report.Profile != "absolute" {
-		md.WriteString("VM validation only. These numbers are not M3 gate numbers (ADR-0040.6).\n\n")
+	if report.Profile == "absolute" {
+		md.WriteString("## Measured benchmark\n\n")
+	} else {
+		fmt.Fprintf(&md, "# Halvo benchmark (%s)\n\n", report.Profile)
+		if !report.GateNumbers {
+			md.WriteString("VM validation only. These numbers are not M3 gate numbers (ADR-0040.6).\n\n")
+		}
+		fmt.Fprintf(&md, "D32: evaluated=%t, passed=%t; %s\n\n", report.Decision.Evaluated, report.Decision.Passed, report.Decision.Reason)
+		fmt.Fprintf(&md, "Median MSPT p99: Wings %.6f ms, halvod-default %.6f ms; threshold %.6f ms.\n\n", report.Decision.WingsMedian, report.Decision.HalvoMedian, report.Decision.Threshold)
 	}
-	fmt.Fprintf(&md, "D32: evaluated=%t, passed=%t; %s\n\n", report.Decision.Evaluated, report.Decision.Passed, report.Decision.Reason)
-	fmt.Fprintf(&md, "Median MSPT p99: Wings %.6f ms, halvod-default %.6f ms; threshold %.6f ms.\n\n", report.Decision.WingsMedian, report.Decision.HalvoMedian, report.Decision.Threshold)
 	md.WriteString("| Run | Valid | MSPT p50 / p99 / max (ms) | GC count / total / max (ms) | Paper throttle periods / us | Velocity throttle periods / us | OOM Paper / Velocity / Docker | Keep-alive p50 / p99 (ms) | Status ping p50 / p99 (ms) | Chunks/s |\n|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, r := range runs {
 		fmt.Fprintf(&md, "| %s #%d | %t | %.6f / %.6f / %.6f | %d / %.6f / %.6f | %d / %d | %d / %d | %d / %d / %d | %.6f / %.6f | %.6f / %.6f | %.6f |\n", r.Variant, r.Manifest.Repetition, r.Valid, r.MSPT.P50, r.MSPT.P99, r.MSPT.Max, r.GC.Count, r.GC.TotalMS, r.GC.MaxMS, r.Paper.ThrottledPeriods, r.Paper.ThrottledUS, r.Velocity.ThrottledPeriods, r.Velocity.ThrottledUS, r.Paper.OOMKills, r.Velocity.OOMKills, r.DockerOOMKills, r.KeepAliveRTT.P50, r.KeepAliveRTT.P99, r.StatusPing.P50, r.StatusPing.P99, r.ChunksPerSecond)

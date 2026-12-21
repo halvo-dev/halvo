@@ -164,6 +164,10 @@ func TestAbsoluteSmokeProfile(t *testing.T) {
 	if err := run.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	_, md, err := MakeReport([]Result{run})
+	if err != nil || !strings.Contains(string(md), "## Measured benchmark") || strings.Contains(string(md), "D32:") {
+		t.Fatalf("absolute smoke report = %s, %v", md, err)
+	}
 	for _, variant := range []string{"wings-default", "halvod-dedicated"} {
 		run.Variant, run.Manifest.Variant = variant, variant
 		if err := run.Validate(); err == nil {
