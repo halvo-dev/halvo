@@ -1,0 +1,126 @@
+name: Candidate release evidence
+run-name: Candidate release evidence (${{ inputs.candidate_sha }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Full candidate commit SHA (on the selected ref's history)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  TASK_VERSION: 3.54.0
+
+jobs:
+  vm-evidence:
+    name: ${{ matrix.kind }} (KVM)
+    if: github.repository == 'halvo-dev/halvo' && !github.event.repository.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [upgrade, fresh-vm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select the candidate
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Provide the full lowercase candidate commit SHA"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD; then
+            echo "::error::Candidate must be on the selected ref's history"
+            exit 1
+          fi
+          git switch --detach "$CANDIDATE_SHA"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+      - name: Require KVM
+        run: |
+          if [[ ! -c /dev/kvm ]] || ! sudo test -r /dev/kvm || ! sudo test -w /dev/kvm; then
+            echo "::error::This runner must expose usable /dev/kvm"
+            exit 1
+          fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install the VM tooling
+        run: |
+          set -euo pipefail
+          # Match the signed snapshot and versions used by ci.yml's fresh-vm job.
+          sources="$RUNNER_TEMP/release-evidence.sources"
+          lists=/var/lib/apt/halvo-release-evidence-lists
+          sudo install -d -m 0755 "$lists"
+          printf '%s\n' \
+            'Types: deb' \
+            'URIs: https://snapshot.ubuntu.com/ubuntu/20261208T000000Z/' \
+            'Suites: noble noble-updates noble-security' \
+            'Components: main universe' \
+            'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' > "$sources"
+          apt_options=(
+            -o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=- -o "Dir::State::lists=$lists"
+            -o Acquire::Retries=5 -o Acquire::Retries::Delay=true -o Acquire::https::Timeout=60
+            -o Acquire::Queue-Mode=access -o Acquire::https::Pipeline-Depth=0
+          )
+          packages=(qemu-system-x86=1:8.2.2+ds-0ubuntu1.20 cloud-image-utils=0.33-1)
+          sudo apt-get "${apt_options[@]}" update --error-on=any
+          for attempt in 1 2 3; do
+            if sudo apt-get "${apt_options[@]}" install --download-only -y --no-install-recommends "${packages[@]}"; then
+              break
+            fi
+            if (( attempt == 3 )); then
+              exit 1
+            fi
+            sleep "$((10 * attempt))"
+          done
+          sudo apt-get "${apt_options[@]}" install --no-download -y --no-install-recommends "${packages[@]}"
+          dpkg-query -W qemu-system-x86 cloud-image-utils
+      - name: Run the evidence harness
+        env:
+          EVIDENCE_KIND: ${{ matrix.kind }}
+          HALVO_INTERNAL_DIR: ${{ runner.temp }}/release-evidence
+        run: |
+          set -euo pipefail
+          mkdir -p "$HALVO_INTERNAL_DIR"
+          sudo env "PATH=$PATH" "HALVO_INTERNAL_DIR=$HALVO_INTERNAL_DIR" GOFLAGS=-p=1 bash -c '
+            set -euo pipefail
+            exec 9>/var/lock/halvo-vm.lock
+            flock 9
+            case "$1" in
+              upgrade) task test:upgrade WORK="$2/upgrade-work" ;;
+              fresh-vm)
+                task web:install
+                python3 test/install/evidence.py --work "$2/fresh-vm-work"
+                ;;
+              *) exit 2 ;;
+            esac
+          ' bash "$EVIDENCE_KIND" "$RUNNER_TEMP"
+      - name: Upload the D24 report and results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-evidence-${{ matrix.kind }}-${{ inputs.candidate_sha }}
+          path: |
+            ${{ runner.temp }}/release-evidence/docs/release/evidence/${{ matrix.kind }}/*.md
+            ${{ runner.temp }}/release-evidence/docs/release/evidence/${{ matrix.kind }}/*.results.tsv
+          if-no-files-found: error
+          retention-days: 7

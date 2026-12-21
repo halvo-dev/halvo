@@ -79,6 +79,61 @@ its database schema is a published state: later schema changes follow the
 expand/contract rule (AGENTS.md §8). Operators update a beta install to
 later betas and to v1.0.0 from the **Updates** page.
 
+## Candidate release evidence
+
+Use the public repository's **Candidate release evidence** workflow for the
+upgrade gate and the separate fresh-VM AC. GitHub registers manual workflows
+from the default branch. Dispatch from a ref that contains the workflow and
+has the candidate commit in its history:
+
+```sh
+CANDIDATE_SHA=$(git rev-parse HEAD)
+gh workflow run release-evidence.yml -R halvo-dev/halvo --ref main \
+  -f candidate_sha="$CANDIDATE_SHA"
+```
+
+Wait for both KVM jobs and take the run ID from the workflow run. In a clean
+checkout of the measured commit with the maintainer notes available at
+`$HALVO_INTERNAL_DIR` (absolute path), import the Markdown/TSV pairs:
+
+```sh
+for kind in upgrade fresh-vm; do
+  gh run download "$RUN_ID" -R halvo-dev/halvo \
+    -n "release-evidence-$kind-$CANDIDATE_SHA" \
+    -D "$HALVO_INTERNAL_DIR/docs/release/evidence/$kind"
+done
+```
+
+Use the original, successful evidence pairs. The upgrade results include
+`TestOldDaemonRefusedUntilUpgraded`, `CandidateSelfUpdateAndRollback`, and
+either the published start-point tests or `NoPublishedStartPoint`. The
+separate fresh-VM report supplies SPEC-0012 AC-09 under its own install
+budgets. Criterion 6 still needs the operator's fresh-install record.
+
+Start with `RESULTS` set to the absolute path of the candidate's downloaded
+CI results directory. With the candidate's maintainer notes mounted, rerun
+the seven contract tests whose spec dependencies cause public CI to skip
+them. Keep the public CI artifact and record the supplementary run in its
+own Go shard directory:
+
+```sh
+AC_RESULTS_DIR="$RESULTS/ac-results-go-tests-3--internal-notes" \
+  go run ./tools/accheck run -name spec-contracts -format gotest -- \
+  go test -count=1 -run '^Test(JVMProfilesNormativeAndGenerated|(Resources|CoreOperations|Backups|Schedules|Account|Admin)ThreatModelDelta)$' ./tools/gen
+```
+
+Check that all seven entries in the resulting TSV are `pass`. The original
+`skip` rows remain skips. For SPEC-0015 AC-05, run `task perf:smoke` on the
+isolated Linux test host under its VM lock and retain the generated
+`perf-smoke` Markdown/TSV pair in the same notes directory. That run supplies
+P-class coverage. Criterion 4 uses the absolute smoke record in
+[perf.md](perf.md).
+
+```sh
+go run ./tools/accheck -results "$RESULTS" -commit "$CANDIDATE_SHA" -v
+task release:check RELEASE_VERSION=1.0.0-beta.1 RESULTS="$RESULTS" FRESH_VM="$FRESH_VM"
+```
+
 ## get.halvo.dev beta paths
 
 The [check list](get-halvo-dev.md#check-list) with the beta paths. The
