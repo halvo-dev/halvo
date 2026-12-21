@@ -128,7 +128,7 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 // UnsupportedNodeSettings lists the overrides this build cannot apply.
 // The same list drives filtering and every NodeRuntimeReport (TASK-0508).
 func UnsupportedNodeSettings() []string {
-	return []string{"chown_on_start", "console_lines_per_second", "console_backlog_lines"}
+	return []string{"console_lines_per_second", "console_backlog_lines"}
 }
 
 // SupportedNodeSettings leaves the caller's snapshot intact. Zero values

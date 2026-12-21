@@ -230,7 +230,7 @@ func TestResourceUpdatesKeepSupportedNodeKnobs(t *testing.T) {
 		if r := u.update(t, withDNS); r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || u.cg.get("cpu.weight") != "200" {
 			t.Fatalf("resource update with swap and DNS = %v", r)
 		}
-		if stored, err := u.o.Store.NodeSettings(t.Context()); err != nil || !stored.GetPullDisabled() || stored.GetChownOnStart() || !slices.Equal(stored.GetDnsServers(), []string{"192.0.2.53"}) {
+		if stored, err := u.o.Store.NodeSettings(t.Context()); err != nil || !stored.GetPullDisabled() || !stored.GetChownOnStart() || !slices.Equal(stored.GetDnsServers(), []string{"192.0.2.53"}) {
 			t.Fatalf("stored = %v, err = %v", stored, err)
 		}
 	})

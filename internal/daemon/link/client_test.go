@@ -215,7 +215,7 @@ func TestTASK0508GetSpecWithUnsupportedNodeSettings(t *testing.T) {
 	var applied *daemonv1.NodeSettings
 	h.client.Settings = func(_ context.Context, s *daemonv1.NodeSettings) { applied = s }
 	spec, err := h.client.GetSpec(t.Context(), ids.New(ids.Server))
-	if err != nil || spec == nil || !applied.GetPullDisabled() || applied.GetChownOnStart() || len(applied.GetDnsServers()) != 1 || applied.GetDnsServers()[0] != "192.0.2.53" {
+	if err != nil || spec == nil || !applied.GetPullDisabled() || !applied.GetChownOnStart() || len(applied.GetDnsServers()) != 1 || applied.GetDnsServers()[0] != "192.0.2.53" {
 		t.Fatalf("GetSpec = %v, %v, settings = %v", spec, err, applied)
 	}
 }
