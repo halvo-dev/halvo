@@ -1,7 +1,7 @@
 # Upgrade gate (SPEC-0015 D16, D24, D29; ADR-0049)
 
 `task test:upgrade WORK=/var/tmp/halvo-upgrade-UNIQUE` runs as root on
-a disposable Linux test VM, with the caller holding `/var/lock/halvo-vm.lock`. It refuses
+a disposable Linux runner with KVM, with the caller holding `/var/lock/halvo-vm.lock`. It refuses
 an existing work directory, an unlocked runner and uncommitted tracked
 changes. Never run it against an operator installation. Docker containers,
 PostgreSQL, source archives and the nested fresh VM are isolated test data.
@@ -104,7 +104,8 @@ repository root, else under the internal notes in `$HALVO_INTERNAL_DIR`,
 default `internal-notes`; without them to a printed temporary directory): commit,
 host, command, UTC times, exit code, classification per start point, full-log
 SHA-256, at most 2,000 log lines and `results.tsv`. Full logs and intermediate
-artifacts remain in WORK on the runner. No CI workflow is added.
+artifacts remain in WORK on the runner. For the hosted workflow and artifact
+import, see [candidate release evidence](../../docs/release/beta.md#candidate-release-evidence).
 
 Cheap harness checks: `python3 -m unittest discover -s test/upgrade -p
 'test_*.py'`. The Go compatibility test needs Docker for its PostgreSQL:
