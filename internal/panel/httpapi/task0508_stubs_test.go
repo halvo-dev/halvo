@@ -73,6 +73,53 @@ func TestTASK0508StubsReachTheRouter(t *testing.T) {
 	}
 }
 
+// Task: TASK-0533 AC-01 AC-02 AC-04 AC-05
+func TestTASK0533RoutesAndPermissions(t *testing.T) {
+	grants := &minusGrants{}
+	p := paneltest.New(t, paneltest.Options{Grants: grants})
+	root := p.CreateUser("root", true)
+	owner := p.CreateUser("owner", false)
+	node := p.EnrollNode("task-0533")
+	node.MustHello(t)
+	serverID, _ := p.CreateServer(p.Login(root), node.NodeID, owner.ID)
+	cookie := p.Login(owner)
+	w := &world{p: p, g: grants, nodeID: node.NodeID, serverID: serverID, owner: owner,
+		subuserID: ids.New(ids.Subuser), member2: p.CreateUser("member", false),
+		after: map[string]func(paneltest.User){}}
+	requests := w.task0508StubRequests()
+	for _, tc := range []struct {
+		op     string
+		status int
+	}{
+		{"sendServerCommand", http.StatusNoContent},
+		{"getServerResources", http.StatusOK},
+		{"getSubuser", http.StatusOK},
+		{"updateServerDescription", http.StatusOK},
+	} {
+		t.Run(tc.op, func(t *testing.T) {
+			rules := permissions.OperationRules(tc.op)
+			if len(rules) != 1 {
+				t.Fatalf("generated permission rules = %v, want one", rules)
+			}
+			grants.set(rules[0].Permission)
+			if res := p.Do(requests[tc.op](cookie, owner)); res.Status != http.StatusForbidden || res.Code() != string(apierrors.Forbidden) {
+				t.Fatalf("without %s: %d %s", rules[0].Permission, res.Status, res.Body)
+			}
+			grants.set("")
+			req := requests[tc.op](cookie, owner)
+			if tc.op == "sendServerCommand" {
+				const line = "say task-0533 permission matrix"
+				req.Body = map[string]string{"line": line}
+				w.prepareConsoleMatrixResult(line)
+				defer w.after[tc.op](owner)
+			}
+			if res := p.Do(req); res.Status != tc.status {
+				t.Fatalf("with %s: %d %s, want %d", rules[0].Permission, res.Status, res.Body, tc.status)
+			}
+		})
+	}
+}
+
 func (w *world) task0533Requests(requests map[string]func(string, paneltest.User) paneltest.Request) {
 	path := "/api/client/servers/" + w.serverID
 	requests["getServerResources"] = func(cookie string, _ paneltest.User) paneltest.Request {
