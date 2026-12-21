@@ -1,6 +1,8 @@
 // Node settings (SPEC-0004 D42, D46, D50, § Behavior 18; AC-53): overallocation
-// percentages, reserved shared cores and the memory reserve. Only changed
-// fields are sent (null keeps a value); the panel checks every bound again.
+// percentages, reserved shared cores and the memory reserve; TASK-0593
+// (F2-AO-02) adds the CPU capacity and CPU overallocation. Only changed
+// fields are sent (null or an absent field keeps a value); the panel checks
+// every bound again.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { CircleAlertIcon, LockIcon, TriangleAlertIcon } from "lucide-react";
@@ -17,14 +19,17 @@ import { ApiError, api, type Node, type NodeSettings, type Schemas, unwrap } fro
 import { formatMiB, inputUnits } from "@/lib/format";
 import { problemMessage } from "@/lib/problem-messages";
 
-// TASK-0058 adds the backup controls; this form edits the four implemented settings.
-type Field = keyof Pick<
+// TASK-0058 adds the backup controls; this form edits the four implemented
+// settings and the two CPU fields of the node itself (TASK-0509).
+type SettingsField = keyof Pick<
   NodeSettings,
   | "disk_overallocation_percent"
   | "memory_overallocation_percent"
   | "reserved_shared_cores"
   | "memory_reserve_mib"
 >;
+type CpuField = keyof Pick<Node, "cpu_capacity_percent" | "cpu_overallocation_percent">;
+type Field = SettingsField | CpuField;
 type Errors = Partial<Record<Field, string>>;
 
 /** Defaults of D42, D46, D50 while a panel before TASK-0033 sends no settings. */
@@ -38,9 +43,25 @@ const DEFAULTS: NodeSettings = {
 const FIELDS: readonly Field[] = [
   "disk_overallocation_percent",
   "memory_overallocation_percent",
+  "cpu_capacity_percent",
+  "cpu_overallocation_percent",
   "reserved_shared_cores",
   "memory_reserve_mib",
 ];
+
+/** The contract's bound for cpu_capacity_percent (100 = one logical core). */
+export const CPU_CAPACITY_MAX = 25_600;
+
+/** The stored value of a field; the CPU fields default to 0 (TASK-0509). */
+function currentValue(node: Node, settings: NodeSettings, field: Field): number {
+  switch (field) {
+    case "cpu_capacity_percent":
+    case "cpu_overallocation_percent":
+      return node[field] ?? 0;
+    default:
+      return settings[field];
+  }
+}
 
 /** The bounds of each field on this node (§ Behavior 18). */
 export function settingsBounds(node: Node): Record<Field, { min: number; max: number }> {
@@ -49,6 +70,8 @@ export function settingsBounds(node: Node): Record<Field, { min: number; max: nu
   return {
     disk_overallocation_percent: { min: 0, max: 1000 },
     memory_overallocation_percent: { min: 0, max: 1000 },
+    cpu_capacity_percent: { min: 0, max: CPU_CAPACITY_MAX },
+    cpu_overallocation_percent: { min: 0, max: 1000 },
     // Unknown topology → only 1 (D46).
     reserved_shared_cores: { min: 1, max: Math.max(1, cores) },
     // Unknown RAM → only the default 1024 (D50).
@@ -86,6 +109,10 @@ export function NodeSettingsForm({ node }: { node: Node }) {
         return t`Disk overallocation (%)`;
       case "memory_overallocation_percent":
         return t`Memory overallocation (%)`;
+      case "cpu_capacity_percent":
+        return t`CPU capacity (%)`;
+      case "cpu_overallocation_percent":
+        return t`CPU overallocation (%)`;
       case "reserved_shared_cores":
         return t`Reserved shared cores`;
       case "memory_reserve_mib":
@@ -100,6 +127,10 @@ export function NodeSettingsForm({ node }: { node: Node }) {
         return t`0 to 1000. How far the disk limits of all servers may exceed the capacity; the disk reserve is never overallocated.`;
       case "memory_overallocation_percent":
         return t`0 to 1000. Scales the node's RAM, never the memory reserve.`;
+      case "cpu_capacity_percent":
+        return t`0 to ${n(max)}. 100 equals one logical core; 0 uses the capacity the node reports.`;
+      case "cpu_overallocation_percent":
+        return t`0 to 1000. Extra shared CPU in percent of the capacity; dedicated cores still need free cores.`;
       case "reserved_shared_cores":
         return node.cpu_cores === null || node.cpu_cores === undefined
           ? t`Only 1 while the core topology is unknown. Cores that dedicated servers can never take.`
@@ -133,15 +164,17 @@ export function NodeSettingsForm({ node }: { node: Node }) {
       if (locked.has(field)) continue;
       const raw = String(data.get(field) ?? "").trim();
       const value = Number(raw);
-      // An unchanged value is kept by null; only changed values are checked,
-      // so a stored value outside today's bounds never blocks other fields.
-      if (raw !== "" && value === settings[field]) continue;
+      const stored = currentValue(node, settings, field);
+      // An unchanged value is kept by null (or left out); only changed values
+      // are checked, so a stored value outside today's bounds never blocks
+      // other fields.
+      if (raw !== "" && value === stored) continue;
       const { min, max } = bounds[field];
       if (raw === "" || !Number.isInteger(value) || value < min || value > max) {
         next[field] = rangeError(field);
         continue;
       }
-      if (value !== settings[field]) {
+      if (value !== stored) {
         body[field] = value;
         changed = true;
       }
@@ -168,11 +201,11 @@ export function NodeSettingsForm({ node }: { node: Node }) {
       queryClient.setQueryData([...nodeKeys.detail(node.id), "resources"], updated);
       // The form is not remounted (focus stays on the button); show the values
       // the panel stored. A background refetch never touches the inputs.
-      const stored = updated.settings;
-      if (stored !== undefined) {
-        for (const field of FIELDS) {
-          const input = formRef.current?.elements.namedItem(field);
-          if (input instanceof HTMLInputElement) input.value = String(stored[field]);
+      const stored = updated.settings ?? settings;
+      for (const field of FIELDS) {
+        const input = formRef.current?.elements.namedItem(field);
+        if (input instanceof HTMLInputElement) {
+          input.value = String(currentValue(updated, stored, field));
         }
       }
       void queryClient.invalidateQueries({ queryKey: nodeKeys.list() });
@@ -262,7 +295,7 @@ export function NodeSettingsForm({ node }: { node: Node }) {
                   min={bounds[field].min}
                   max={bounds[field].max}
                   step={1}
-                  defaultValue={settings[field]}
+                  defaultValue={currentValue(node, settings, field)}
                   readOnly={isLocked}
                   autoComplete="off"
                   className="h-10 tabular-nums read-only:bg-muted"

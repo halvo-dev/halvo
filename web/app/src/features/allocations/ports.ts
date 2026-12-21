@@ -76,3 +76,63 @@ export function rangeUsage(
   for (const port of existing) if (!assigned.has(port)) free += 1;
   return { span, assigned: assigned.size, free };
 }
+
+const IPV4_OCTET = "(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
+const IPV4 = new RegExp(`^${IPV4_OCTET}(\\.${IPV4_OCTET}){3}$`);
+
+/**
+ * TASK-0593 (F2-AO-03): a literal IPv4 or IPv6 address (no zone, no brackets,
+ * no CIDR) in the text form the panel lists, or undefined. IPv4 must be four
+ * plain decimal octets; IPv6 is parsed by the URL parser and compressed to
+ * lowercase (an embedded IPv4 tail is kept as written). Early feedback only:
+ * the panel parses the address again.
+ */
+export function canonicalIp(text: string): string | undefined {
+  const value = text.trim();
+  if (IPV4.test(value)) return value;
+  if (!value.includes(":") || !/^[0-9a-fA-F:.]+$/.test(value)) return undefined;
+  try {
+    const host = new URL(`http://[${value}]/`).hostname;
+    return value.includes(".") ? value.toLowerCase() : host.slice(1, -1);
+  } catch {
+    return undefined;
+  }
+}
+
+export type IpChangeRow =
+  | { kind: "move"; allocation: Allocation; to: string }
+  /** Assigned to a server or still bound by a running container. */
+  | { kind: "in_use"; allocation: Allocation; to: string }
+  /** The target address already has this port. */
+  | { kind: "conflict"; allocation: Allocation; to: string };
+
+export interface IpChangePreview {
+  rows: IpChangeRow[];
+  moves: number;
+  blocked: number;
+}
+
+/**
+ * The diff of a bulk address change (bulkUpdateNodeAllocationIP) from the
+ * loaded ports of both addresses: every port of `from` moves to `to`, unless
+ * it is in use or `to` already has that port. The panel refuses the whole
+ * change when any row is blocked, so the preview says so before applying.
+ */
+export function previewIpChange(
+  from: readonly Allocation[],
+  existingAtTarget: readonly Allocation[],
+  to: string,
+): IpChangePreview {
+  const taken = new Set(existingAtTarget.map((allocation) => allocation.port));
+  const rows = from
+    .toSorted((a, b) => a.port - b.port)
+    .map((allocation): IpChangeRow => {
+      if (allocation.server_id !== null || allocation.held_by_server_id !== null) {
+        return { kind: "in_use", allocation, to };
+      }
+      if (taken.has(allocation.port)) return { kind: "conflict", allocation, to };
+      return { kind: "move", allocation, to };
+    });
+  const moves = rows.filter((row) => row.kind === "move").length;
+  return { rows, moves, blocked: rows.length - moves };
+}
