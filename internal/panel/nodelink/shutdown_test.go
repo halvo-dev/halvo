@@ -79,6 +79,18 @@ func shutdownWithStream(t *testing.T, p *paneltest.Panel, d *paneltest.Daemon, r
 		for !reg.Connected(d.NodeID) {
 			synctest.Sleep(10 * time.Millisecond)
 		}
+		// TASK-0625: the handler must finish its queries before the shutdown.
+		// The panel's pgxpool comes from paneltest.New, outside this bubble,
+		// and puddle counts its open connections in a sync.WaitGroup: the
+		// bubble may borrow idle connections but never open or close one. A
+		// query still running when reg.Shutdown cancels the stream's context
+		// makes pgx close its connection, and puddle's WaitGroup.Done for it
+		// runs in the bubble ("WaitGroup.Add called from inside and outside
+		// synctest bubble"). Connected turns true at Attach, before the
+		// handler's TouchNode and the heartbeat's; Wait returns only once no
+		// goroutine of the bubble is in a database call (network I/O never
+		// blocks durably).
+		synctest.Wait()
 		recvErr := make(chan error, 1)
 		go func() {
 			for {
