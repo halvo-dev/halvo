@@ -1568,9 +1568,12 @@ var spec0010ImplementedOperations = map[string]bool{
 }
 
 // adminHandlerExtras are the exported methods of adminhttp.Handlers that
-// are no SPEC-0010 operation: the wiring and listUsers, which moved there
-// from the servers module (SPEC-0010 D50, TASK-0092).
-var adminHandlerExtras = map[string]bool{"WithRoles": true, "WithUsers": true, "WithBranding": true, "ListUsers": true}
+// are no SPEC-0010 operation: wiring, listUsers (SPEC-0010 D50, TASK-0092)
+// and the external ID lookup (TASK-0544).
+var adminHandlerExtras = map[string]bool{
+	"WithRoles": true, "WithUsers": true, "WithBranding": true, "ListUsers": true,
+	"GetAdminUserByExternalID": true,
+}
 
 // spec0010PendingReadOperations are the earlier admin reads whose contract
 // permission SPEC-0010 moved from a manage key to the read key it implies
