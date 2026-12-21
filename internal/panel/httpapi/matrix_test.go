@@ -98,9 +98,6 @@ type world struct {
 	// victimID is the server deleteServer deletes (TASK-0048); every call
 	// revives it, so the matrix server itself is never deleted.
 	victimID string
-	// bulkBackupServerID isolates the delete-all fixture from the backups
-	// and leases created by other rows of the permission matrix.
-	bulkBackupServerID string
 	// authMail is the auth mail queue of the token flows (SPEC-0008,
 	// TASK-0069): the matrix reads the mailed tokens from it.
 	authMail *authfake.Mailer
@@ -885,7 +882,6 @@ func permissionMatrixShard(t *testing.T, removals []permissions.Permission, unau
 	w.eggID = w.freshEgg()
 	w.serverID, _ = p.CreateServer(sessions["root"], d.NodeID, owner.ID)
 	w.victimID, _ = p.CreateServer(sessions["root"], d.NodeID, owner.ID)
-	w.bulkBackupServerID, _ = p.CreateServer(sessions["root"], d.NodeID, owner.ID)
 	// SPEC-0005 (TASK-0043): the server's primary allocation, a client
 	// limit and the node's auto-allocation range.
 	w.allocID = w.freeAlloc(w.serverID)

@@ -83,8 +83,8 @@ func (w *world) backupRequests() map[string]func(string, paneltest.User) panelte
 		w.p.T.Fatal(err)
 	}
 	bulk := w
-	if w.bulkBackupServerID != "" {
-		bulk = &world{p: w.p, serverID: w.bulkBackupServerID, nodeID: w.nodeID, owner: w.owner}
+	if w.victimID != "" {
+		bulk = &world{p: w.p, serverID: w.victimID, nodeID: w.nodeID, owner: w.owner}
 	}
 	return map[string]func(string, paneltest.User) paneltest.Request{
 		"listBackups": func(c string, _ paneltest.User) paneltest.Request {
@@ -106,6 +106,11 @@ func (w *world) backupRequests() map[string]func(string, paneltest.User) panelte
 			return paneltest.Request{Method: "DELETE", Path: w.operationBackupPath(), Cookie: c}
 		},
 		"deleteAllServerBackups": func(c string, _ paneltest.User) paneltest.Request {
+			// Use a server without the main fixture's backup attempts and leases.
+			// The transfer matrix covers this server alongside the main one.
+			if w.victimID != "" {
+				w.reviveVictim()
+			}
 			bulk.operationBackup()
 			return paneltest.Request{Method: "DELETE", Path: "/api/client/servers/" + bulk.serverID + "/backups", Cookie: c}
 		},
