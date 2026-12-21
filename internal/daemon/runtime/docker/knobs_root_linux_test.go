@@ -45,7 +45,7 @@ func TestRootGameContainerKnobs(t *testing.T) {
 			s := dockerSpec()
 			s.Limits.Pids, s.Limits.SwapMib = 0, tc.swapMiB
 			s.DockerLabels = map[string]string{"app": "game"}
-			pids, tmpfs := int64(1024), "nosuid,nodev,size=250m"
+			pids, tmpfs := int64(1024), "exec,nosuid,nodev,size=250m"
 			if tc.override {
 				s.Limits.Pids, s.TmpfsSizeMib, s.TmpfsExec = 64, proto.Uint32(32), proto.Bool(false)
 				pids, tmpfs = 64, "noexec,nosuid,nodev,size=32m"

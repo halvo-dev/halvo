@@ -29,7 +29,7 @@ func TestGameContainerKnobOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := options.HostConfig
-	if *h.PidsLimit != 1024 || h.Tmpfs["/tmp"] != "nosuid,nodev,size=250m" || !slices.Equal(h.DNS, []netip.Addr{netip.MustParseAddr("192.0.2.53")}) {
+	if *h.PidsLimit != 1024 || h.Tmpfs["/tmp"] != "exec,nosuid,nodev,size=250m" || !slices.Equal(h.DNS, []netip.Addr{netip.MustParseAddr("192.0.2.53")}) {
 		t.Fatalf("node defaults: %+v", h)
 	}
 	if labels := options.Config.Labels; labels["app"] != "game" || labels["halvo.server_id"] != s.GetServerId() {

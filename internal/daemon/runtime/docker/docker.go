@@ -380,10 +380,12 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 	if s.TmpfsExec != nil {
 		tmpExec = s.GetTmpfsExec()
 	}
-	tmpOptions := fmt.Sprintf("nosuid,nodev,size=%dm", tmpSize)
-	if !tmpExec {
-		tmpOptions = "noexec," + tmpOptions
+	execMode := "noexec"
+	if tmpExec {
+		// Docker supplies noexec unless the mount explicitly allows exec.
+		execMode = "exec"
 	}
+	tmpOptions := fmt.Sprintf("%s,nosuid,nodev,size=%dm", execMode, tmpSize)
 	memory := s.GetLimits().GetMemoryBytes()
 	if memory > 65536<<20 {
 		return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
