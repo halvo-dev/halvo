@@ -53,7 +53,8 @@ class DockerObjectMissing(RuntimeError):
 def get_profile(name):
     # This dict is written to the v1 manifest and must match the Go
     # collector's Profile struct exactly (it rejects unknown fields).
-    values = {"gate": (2000, 40, 120, 1200, 3), "validation": (250, 5, 120, 180, 3), "smoke": (32, 2, 10, 60, 1)}
+    values = {"gate": (2000, 40, 120, 1200, 3), "validation": (250, 5, 120, 180, 3),
+              "smoke": (32, 2, 10, 60, 1), "absolute": (2000, 40, 120, 1200, 1)}
     if name not in values:
         raise RuntimeError("Unknown benchmark profile")
     return dict(zip(("name", "radius", "bots", "warmup_seconds", "measure_seconds", "repetitions"), (name, *values[name])))
@@ -63,14 +64,18 @@ def pregen_timeout_seconds(name):
     # Execution limit only, kept out of the manifest. A gate world (radius
     # 2000, about 63,000 chunks) took longer than 3,600 s on a four-vCPU KVM
     # host (40,799 chunks at the limit), so the gate allows four hours.
-    values = {"gate": 14400, "validation": 3600, "smoke": 3600}
+    values = {"gate": 14400, "absolute": 14400, "validation": 3600, "smoke": 3600}
     if name not in values:
         raise RuntimeError("Unknown benchmark profile")
     return values[name]
 
 
+def halvo_only(profile):
+    return profile in ("smoke", "absolute")
+
+
 def profile_artifacts(artifacts, name):
-    if name != "smoke":
+    if not halvo_only(name):
         return artifacts
     excluded = {"wings", "panel", "php", "mariadb", "paper-egg", "velocity-egg"}
     return [item for item in artifacts if item["id"] not in excluded]
@@ -220,8 +225,8 @@ class Fixture:
 
     def preflight(self):
         p = get_profile(getattr(self.args, "profile", "validation"))
-        if p["name"] == "smoke" and (self.args.variant != "halvod-default" or self.args.repetition != 1):
-            raise RuntimeError("Smoke requires one halvod-default run")
+        if halvo_only(p["name"]) and (self.args.variant != "halvod-default" or self.args.repetition != 1):
+            raise RuntimeError(f"{p['name']} requires one halvod-default run")
         if not self.args.i_own_this_host or Path("/var/lib/halvod/node.json").exists():
             raise RuntimeError("Safety refusal: host ownership/production state")
         if os.geteuid() != 0:
@@ -715,8 +720,13 @@ class Fixture:
         self.power(self.velocity_id, "start")
         self.velocity = wait_for(lambda: self.lookup(self.velocity_id), "Velocity container")
         wait_for(lambda: self.ready(self.velocity, False), "Velocity startup", timeout=120)
-        for container, budget in ((self.paper, self.config["memory_mib"]), (self.velocity, 1024)):
-            if abs(int(self.inspect(container)["HostConfig"]["Memory"]) - budget * 1024 * 1024) > 1024 * 1024:
+        self.memory_limits = {
+            "paper_bytes": int(self.inspect(self.paper)["HostConfig"]["Memory"]),
+            "velocity_bytes": int(self.inspect(self.velocity)["HostConfig"]["Memory"]),
+        }
+        for role, budget in (("paper", self.config["memory_mib"]), ("velocity", 1024)):
+            actual = self.memory_limits[role + "_bytes"]
+            if actual <= 0 or abs(actual - budget * 1024 * 1024) > 1024 * 1024:
                 raise RuntimeError("D43 equal-container-RAM check failed")
         ports = self.inspect(self.velocity)["NetworkSettings"]["Ports"]
         binding = ports[str(self.settings["velocity_port"]) + "/tcp"][0]
@@ -778,7 +788,7 @@ class Fixture:
         gc_start = next(x["ms"] / 1000 for x in phase if x["phase"] == "bots")
         gc_end = next(x["ms"] / 1000 for x in phase if x["phase"] == "idle" and x["ms"] / 1000 >= gc_start)
         inventory = (self.root / "downloads/jdk-packages.tsv").read_text()
-        if self.args.profile != "smoke":
+        if not halvo_only(self.args.profile):
             for role in ("paper-egg", "velocity-egg"):
                 self.defaults[role] = (self.root / "downloads" / role).read_text()
         bot_manifests = {name: (self.root / "bots" / name).read_text() for name in ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml")}
@@ -786,6 +796,8 @@ class Fixture:
                     "kernel": self.command(["uname", "-srvm"]).decode().strip(), "docker": self.command(["docker", "version", "--format", "{{.Server.Version}}"] ).decode().strip(), "jdk": jdk, "upstream_defaults": self.defaults,
                     "container_ram_mib": self.config["memory_mib"], "cpu_percent": self.config["cpu_percent"], "jdk_os_package_inventory": inventory}
         measurement = {"bot_start_ns": bot_start_ns, "bot_end_ns": bot_end_ns,"manifest": manifest, "paper_before": before_paper, "paper_after": after_paper, "velocity_before": before_velocity, "velocity_after": after_velocity, "docker_oom_kills": sum(int(self.inspect(x)["State"]["OOMKilled"]) for x in (self.paper, self.velocity)), "pregen_seconds": duration, "generated_chunks": chunks, "gc_start_seconds": gc_start, "gc_end_seconds": gc_end}
+        if self.args.profile == "absolute":
+            measurement["memory_limits"] = self.memory_limits
         write_json(self.output / "measurement.json", measurement)
 
     def cleanup(self):

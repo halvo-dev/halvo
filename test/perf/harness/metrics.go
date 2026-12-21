@@ -30,6 +30,10 @@ type Profile struct {
 	Repetitions    int    `json:"repetitions"`
 }
 
+func (p Profile) halvoOnly() bool {
+	return p.Name == "smoke" || p.Name == "absolute"
+}
+
 func GetProfile(name string) (Profile, error) {
 	switch name {
 	case "gate":
@@ -38,6 +42,8 @@ func GetProfile(name string) (Profile, error) {
 		return Profile{name, 250, 5, 120, 180, 3}, nil
 	case "smoke":
 		return Profile{name, 32, 2, 10, 60, 1}, nil
+	case "absolute":
+		return Profile{name, 2000, 40, 120, 1200, 1}, nil
 	default:
 		return Profile{}, fmt.Errorf("unknown profile %q", name)
 	}
@@ -385,6 +391,9 @@ func Evaluate(runs []Result) Decision {
 	for _, r := range runs {
 		if r.Manifest.Profile.Name == "smoke" {
 			return Decision{Reason: "smoke is never a gate verdict"}
+		}
+		if r.Manifest.Profile.Name == "absolute" {
+			return Decision{Reason: "absolute smoke has no Wings comparison"}
 		}
 		if !r.Valid {
 			return Decision{Reason: "invalid run (D70)"}
