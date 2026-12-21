@@ -67,24 +67,31 @@ func TestUploadSFTPSettingsUpdateAndAcknowledgement(t *testing.T) {
 	conn := registry.Attach(d.NodeID, 1)
 	defer registry.Detach(conn)
 
+	readRevision := func() uint64 {
+		t.Helper()
+		var rev uint64
+		if err := p.Pool.QueryRow(t.Context(), `SELECT settings_revision FROM infra.nodes WHERE id = $1`, d.NodeID).Scan(&rev); err != nil {
+			t.Fatal(err)
+		}
+		return rev
+	}
 	fields := map[string]any{
 		"upload_limit_mib": nodesettings.MaxUploadLimitMiB, "sftp_max_sessions_per_user_server": 128,
 		"sftp_max_authenticating_connections_per_ip": 256, "sftp_key_only": true,
 	}
 	want := nodesettings.UploadSFTP{UploadLimitMiB: 1048576, SFTPUserSessions: 128, SFTPPreAuth: 256, SFTPKeyOnly: true}
-	before := revision(t, p, d.NodeID)
+	before := readRevision()
 	uploadSFTPView(t, uploadSFTPPatch(p, d.NodeID, admin, fields), want)
-	rev := revision(t, p, d.NodeID)
-	if rev <= 0 || rev <= before {
+	rev := readRevision()
+	if rev <= before {
 		t.Fatalf("settings revision %d → %d", before, rev)
 	}
-	wireRevision := uint64(rev)
 	names := []string{"upload_limit_mib", "sftp_max_sessions_per_user_server", "sftp_max_authenticating_connections_per_ip", "sftp_key_only"}
 	activitytest.AssertRecorded(t, p.Pool, genactivity.AdminNodeUpdate, activitytest.Prop("changed", names))
 
 	checkWire := func(s *daemonv1.NodeSettings) {
 		t.Helper()
-		if s == nil || s.GetSettingsRevision() != wireRevision ||
+		if s == nil || s.GetSettingsRevision() != rev ||
 			s.GetUploadLimitMib() != 1048576 || s.GetSftpMaxSessionsPerUserServer() != 128 ||
 			s.GetSftpMaxAuthenticatingConnectionsPerIp() != 256 || !s.GetSftpKeyOnly() {
 			t.Fatalf("revision %d settings: %v", rev, s)
@@ -122,7 +129,7 @@ func TestUploadSFTPSettingsUpdateAndAcknowledgement(t *testing.T) {
 	}
 	fields["upload_limit_mib"], fields["sftp_key_only"] = nil, nil
 	uploadSFTPView(t, uploadSFTPPatch(p, d.NodeID, admin, fields), want)
-	if got := revision(t, p, d.NodeID); got != rev {
+	if got := readRevision(); got != rev {
 		t.Fatalf("null and unchanged values changed revision to %d", got)
 	}
 	checkWire(d.MustHello(t).GetNodeSettings())
