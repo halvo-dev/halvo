@@ -850,7 +850,11 @@ SELECT u.id, u.username, u.email, u.email_verified, u.root_admin, (u.password_ha
        u.created_at, u.last_visit_at, u.dashboard_seen_at, p.timezone, p.language, p.navigation, p.console_font_family, p.console_font_size, p.console_scrollback,
        p.graph_period_minutes, p.units, coalesce(p.security_notices, true)::boolean AS security_notices,
        coalesce(p.sftp_password_login, true)::boolean AS sftp_password_login,
-       u.first_name, u.last_name, u.is_managed_externally
+       u.first_name, u.last_name, u.is_managed_externally,
+       p.content_width, p.dashboard_layout, p.button_style, p.servers_per_page,
+       coalesce(p.redirect_to_admin, false)::boolean AS redirect_to_admin,
+       coalesce(p.use_custom_console_font, false)::boolean AS use_custom_console_font,
+       (p.console_font_mime IS NOT NULL)::boolean AS has_custom_console_font
 FROM auth.users u LEFT JOIN auth.account_preferences p ON p.user_id = u.id
 WHERE u.id = $1;
 
@@ -873,20 +877,26 @@ SELECT p.language, p.security_notices FROM auth.account_preferences p WHERE p.us
 
 -- name: LockAccountPreferences :one
 SELECT timezone, language, navigation, console_font_family, console_font_size, console_scrollback,
-       graph_period_minutes, units, security_notices
+       graph_period_minutes, units, security_notices,
+       content_width, dashboard_layout, button_style, redirect_to_admin, servers_per_page, use_custom_console_font,
+       (console_font_mime IS NOT NULL)::boolean AS has_custom_console_font
 FROM auth.account_preferences WHERE user_id = $1 FOR UPDATE;
 
 -- name: UpsertAccountPreferences :exec
 INSERT INTO auth.account_preferences (user_id, timezone, language, navigation, console_font_family, console_font_size,
-                                      console_scrollback, graph_period_minutes, units, security_notices, updated_at)
+                                      console_scrollback, graph_period_minutes, units, security_notices, updated_at,
+                                      content_width, dashboard_layout, button_style, redirect_to_admin, servers_per_page)
 VALUES (sqlc.arg(user_id), sqlc.narg(timezone), sqlc.narg(language), sqlc.narg(navigation), sqlc.narg(console_font_family),
         sqlc.narg(console_font_size), sqlc.narg(console_scrollback), sqlc.narg(graph_period_minutes), sqlc.narg(units),
-        sqlc.arg(security_notices), sqlc.arg(updated_at))
+        sqlc.arg(security_notices), sqlc.arg(updated_at), sqlc.narg(content_width), sqlc.narg(dashboard_layout),
+        sqlc.narg(button_style), sqlc.arg(redirect_to_admin), sqlc.narg(servers_per_page))
 ON CONFLICT (user_id) DO UPDATE SET
     timezone = excluded.timezone, language = excluded.language, navigation = excluded.navigation,
     console_font_family = excluded.console_font_family, console_font_size = excluded.console_font_size,
     console_scrollback = excluded.console_scrollback, graph_period_minutes = excluded.graph_period_minutes,
-    units = excluded.units, security_notices = excluded.security_notices, updated_at = excluded.updated_at;
+    units = excluded.units, security_notices = excluded.security_notices, updated_at = excluded.updated_at,
+    content_width = excluded.content_width, dashboard_layout = excluded.dashboard_layout, button_style = excluded.button_style,
+    redirect_to_admin = excluded.redirect_to_admin, servers_per_page = excluded.servers_per_page;
 
 -- name: CountAccountChanges :one
 -- The changes of a kind since a time, and the oldest of them (the retry
@@ -1093,3 +1103,25 @@ SET external_id = CASE WHEN sqlc.arg(external_id_set)::boolean THEN sqlc.narg(ex
     first_name = coalesce(sqlc.narg(first_name), first_name),
     last_name = coalesce(sqlc.narg(last_name), last_name)
 WHERE id = sqlc.arg(id);
+
+-- TASK-0546
+
+-- name: GetAccountConsoleFont :one
+SELECT console_font, coalesce(console_font_mime, '')::text AS mime
+FROM auth.account_preferences
+WHERE user_id = $1 AND console_font_mime IS NOT NULL;
+
+-- name: PutAccountConsoleFont :exec
+INSERT INTO auth.account_preferences (user_id, console_font, console_font_mime, updated_at)
+VALUES (sqlc.arg(user_id), sqlc.arg(console_font), sqlc.arg(console_font_mime), sqlc.arg(updated_at))
+ON CONFLICT (user_id) DO UPDATE SET
+    console_font = excluded.console_font, console_font_mime = excluded.console_font_mime, updated_at = excluded.updated_at;
+
+-- name: SetAccountConsoleFontUse :exec
+UPDATE auth.account_preferences SET use_custom_console_font = sqlc.arg(enabled), updated_at = sqlc.arg(updated_at)
+WHERE user_id = sqlc.arg(user_id);
+
+-- name: DeleteAccountConsoleFont :exec
+UPDATE auth.account_preferences SET
+    console_font = NULL, console_font_mime = NULL, use_custom_console_font = false, updated_at = sqlc.arg(updated_at)
+WHERE user_id = sqlc.arg(user_id) AND console_font_mime IS NOT NULL;

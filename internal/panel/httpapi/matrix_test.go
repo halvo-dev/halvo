@@ -730,6 +730,14 @@ func expect(rule permissions.Rule, who string, removed permissions.Permission) s
 	if rule.OperationID == "createApplicationApiKey" && removed == matrixApplicationKeyScope {
 		return "403"
 	}
+	// TASK-0546: the generated matrix sends an empty upload and runs GET
+	// after DELETE. The font lifecycle has its own successful upload test.
+	switch rule.OperationID {
+	case "getAccountConsoleFont":
+		return "404"
+	case "uploadAccountConsoleFont":
+		return "status 422"
+	}
 	if rule.None {
 		return "allow"
 	}

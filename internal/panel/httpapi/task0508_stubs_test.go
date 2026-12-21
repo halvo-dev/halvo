@@ -13,8 +13,8 @@ import (
 
 var task0508StubbedOperations = map[string]bool{
 	"createConsoleLogToken":    true,
-	"deleteAccountConsoleFont": true,
-	"getAccountConsoleFont":    true,
+	"deleteAccountConsoleFont": false,
+	"getAccountConsoleFont":    false,
 	"getDatabase":              true,
 	"getServerResources":       true,
 	"getSubuser":               true,
@@ -23,7 +23,7 @@ var task0508StubbedOperations = map[string]bool{
 	"listServerWebhookEvents":  true,
 	"sendServerCommand":        true,
 	"updateServerDescription":  true,
-	"uploadAccountConsoleFont": true,
+	"uploadAccountConsoleFont": false,
 }
 
 func (w *world) task0508StubRequests() map[string]func(string, paneltest.User) paneltest.Request {
@@ -34,7 +34,7 @@ func (w *world) task0508StubRequests() map[string]func(string, paneltest.User) p
 	)
 	requests := map[string]func(string, paneltest.User) paneltest.Request{}
 	for _, rule := range permissions.Rules() {
-		if task0508StubbedOperations[rule.OperationID] {
+		if _, covered := task0508StubbedOperations[rule.OperationID]; covered {
 			requests[rule.OperationID] = func(cookie string, _ paneltest.User) paneltest.Request {
 				return paneltest.Request{Method: rule.Method, Path: substitute.Replace(rule.Path), Cookie: cookie}
 			}
@@ -56,8 +56,17 @@ func TestTASK0508StubsReachTheRouter(t *testing.T) {
 	for id, request := range requests {
 		t.Run(id, func(t *testing.T) {
 			res := p.Do(request(cookie, root))
-			if res.Status != http.StatusNotImplemented || res.Code() != string(apierrors.NotImplemented) || sessionCookie(res) != "" {
-				t.Fatalf("stub returned %d %s, want 501 without a cookie", res.Status, res.Body)
+			status, code := http.StatusNotImplemented, string(apierrors.NotImplemented)
+			switch id {
+			case "deleteAccountConsoleFont":
+				status, code = http.StatusNoContent, ""
+			case "getAccountConsoleFont":
+				status, code = http.StatusNotFound, string(apierrors.NotFound)
+			case "uploadAccountConsoleFont":
+				status, code = http.StatusUnprocessableEntity, string(apierrors.ValidationFailed)
+			}
+			if res.Status != status || res.Code() != code || sessionCookie(res) != "" {
+				t.Fatalf("route returned %d %s, want %d %s without a cookie", res.Status, res.Body, status, code)
 			}
 			res = p.Do(request("", root))
 			if res.Status != http.StatusUnauthorized {
