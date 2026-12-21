@@ -15,7 +15,6 @@ var task0508StubbedOperations = map[string]bool{
 	"createConsoleLogToken":    true,
 	"deleteAccountConsoleFont": true,
 	"getAccountConsoleFont":    true,
-	"getDatabase":              true,
 	"getServerResources":       true,
 	"getSubuser":               true,
 	"listAdminWebhookEvents":   true,
@@ -29,7 +28,6 @@ var task0508StubbedOperations = map[string]bool{
 func (w *world) task0508StubRequests() map[string]func(string, paneltest.User) paneltest.Request {
 	substitute := strings.NewReplacer(
 		"{server_id}", w.serverID,
-		"{database_id}", ids.New(ids.Database),
 		"{subuser_id}", ids.New(ids.Subuser),
 	)
 	requests := map[string]func(string, paneltest.User) paneltest.Request{}
@@ -65,4 +63,15 @@ func TestTASK0508StubsReachTheRouter(t *testing.T) {
 			}
 		})
 	}
+	t.Run("getDatabase", func(t *testing.T) {
+		path := "/api/client/servers/" + w.serverID + "/databases/" + ids.New(ids.Database)
+		res := p.Do(paneltest.Request{Method: http.MethodGet, Path: path, Cookie: cookie})
+		if res.Status != http.StatusNotFound || res.Code() != string(apierrors.NotFound) || sessionCookie(res) != "" {
+			t.Fatalf("missing database returned %d %s, want 404 without a cookie", res.Status, res.Body)
+		}
+		res = p.Do(paneltest.Request{Method: http.MethodGet, Path: path})
+		if res.Status != http.StatusUnauthorized {
+			t.Fatalf("anonymous request returned %d %s, want 401", res.Status, res.Body)
+		}
+	})
 }

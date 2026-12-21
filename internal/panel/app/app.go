@@ -429,6 +429,7 @@ func New(o Options) (*App, error) {
 	a.Authz = authz.New(grants)
 	a.Notifications.Authz = a.Authz
 	a.Databases = &databases.Service{Pool: o.Pool, Authz: a.Authz, Clock: o.Clock, Master: o.Master, Recorder: a.Recorder}
+	a.Databases.BoolSetting = a.Settings.Bool
 	a.Databases.TxGrants = func(q db.DBTX) authz.GrantSource {
 		if o.Grants != nil {
 			return o.Grants
