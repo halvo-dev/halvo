@@ -104,16 +104,19 @@ type Preferences struct {
 
 // Account is the own account as GET /api/client/account shows it.
 type Account struct {
-	ID              string
-	Username        string
-	Email           string
-	EmailVerified   bool
-	RootAdmin       bool
-	HasPassword     bool
-	Timezone        string
-	Language        string
-	Preferences     Preferences
-	SecurityNotices bool
+	ID                  string
+	Username            string
+	Email               string
+	EmailVerified       bool
+	FirstName           string
+	LastName            string
+	IsManagedExternally bool
+	RootAdmin           bool
+	HasPassword         bool
+	Timezone            string
+	Language            string
+	Preferences         Preferences
+	SecurityNotices     bool
 	// SftpPasswordLogin is the D23 key-only switch (false: key-only SFTP;
 	// auth.account_preferences, TASK-0151).
 	SftpPasswordLogin bool
@@ -137,6 +140,7 @@ func (s *Service) Account(ctx context.Context, userID string) (Account, error) {
 	}
 	return Account{
 		ID: row.ID, Username: row.Username, Email: row.Email, EmailVerified: row.EmailVerified, RootAdmin: row.RootAdmin,
+		FirstName: row.FirstName, LastName: row.LastName, IsManagedExternally: row.IsManagedExternally,
 		HasPassword: row.HasPassword, Timezone: or(row.Timezone, DefaultTimezone), Language: or(row.Language, DefaultLanguage),
 		Preferences: Preferences{
 			Navigation: or(row.Navigation, d.Navigation), ConsoleFontFamily: or(row.ConsoleFontFamily, d.ConsoleFont),
@@ -232,12 +236,15 @@ func (s *Service) UpdateAccount(ctx context.Context, sess Session, in AccountUpd
 			return err
 		}
 		now := s.clock.Now()
-		if in.Username != nil {
+		if in.Username != nil && !u.IsManagedExternally {
 			if err := s.requireSudo(ctx, tx, sess, u.AuthVersion, now); err != nil {
 				return err
 			}
 		} else if err := s.requireSession(ctx, tx, sess, u.AuthVersion, now); err != nil {
 			return err
+		}
+		if in.Username != nil && u.IsManagedExternally {
+			return errManagedAccount
 		}
 		if in.Username != nil && *in.Username != u.Username {
 			if err := s.changeUsername(ctx, tx, u, *in.Username, c, now); err != nil {

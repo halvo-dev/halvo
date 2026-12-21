@@ -823,7 +823,7 @@ func sessionLimit(o Options, st *settings.Service) func(context.Context, string)
 type adminAccounts struct{ admin auth.Admin }
 
 func (a adminAccounts) Create(ctx context.Context, tx pgx.Tx, actor auth.AdminActor, in admin.NewAccount) (auth.User, error) {
-	return a.admin.Create(ctx, tx, actor, auth.AdminCreate{Username: in.Username, Email: in.Email, Password: in.Password})
+	return a.admin.Create(ctx, tx, actor, auth.AdminCreate{Username: in.Username, Email: in.Email, Password: in.Password, AdminIdentityUpdate: in.AdminIdentityUpdate})
 }
 
 func (a adminAccounts) SetUsername(ctx context.Context, actor auth.AdminActor, targetID, username string) error {

@@ -17,8 +17,8 @@ var task0509StubbedOperations = map[string]bool{
 	"deleteAdminUserSshKey":         true,
 	"deleteAllServerBackups":        true,
 	"exportSchedule":                true,
-	"getAdminServerByExternalID":    true,
-	"getAdminUserByExternalID":      true,
+	"getAdminServerByExternalID":    false,
+	"getAdminUserByExternalID":      false,
 	"importSchedule":                true,
 	"listAdminUserApiKeys":          true,
 	"listAdminUserSshKeys":          true,
@@ -45,7 +45,7 @@ func (w *world) task0509StubRequests() map[string]func(string, paneltest.User) p
 	)
 	requests := map[string]func(string, paneltest.User) paneltest.Request{}
 	for _, rule := range permissions.Rules() {
-		if task0509StubbedOperations[rule.OperationID] {
+		if _, covered := task0509StubbedOperations[rule.OperationID]; covered {
 			requests[rule.OperationID] = func(cookie string, _ paneltest.User) paneltest.Request {
 				return paneltest.Request{Method: rule.Method, Path: substitute.Replace(rule.Path), Cookie: cookie}
 			}
@@ -68,8 +68,12 @@ func TestTASK0509StubsReachTheRouter(t *testing.T) {
 	for id, request := range requests {
 		t.Run(id, func(t *testing.T) {
 			got := p.Do(request(sudo, root))
-			if got.Status != http.StatusNotImplemented || got.Code() != string(apierrors.NotImplemented) || sessionCookie(got) != "" {
-				t.Fatalf("stub returned %d %s, want 501 without a cookie", got.Status, got.Body)
+			status, code := http.StatusNotImplemented, apierrors.NotImplemented
+			if !task0509StubbedOperations[id] {
+				status, code = http.StatusNotFound, apierrors.NotFound
+			}
+			if got.Status != status || got.Code() != string(code) || sessionCookie(got) != "" {
+				t.Fatalf("operation returned %d %s, want %d %s without a cookie", got.Status, got.Body, status, code)
 			}
 			got = p.Do(request("", root))
 			if got.Status != http.StatusUnauthorized {

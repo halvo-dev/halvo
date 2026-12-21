@@ -635,6 +635,8 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 	for key, fn := range w.task0509StubRequests() {
 		requests[key] = fn
 	}
+	w.exec("UPDATE auth.users SET external_id = 'billing-123' WHERE id = $1", w.owner.ID)
+	w.exec("UPDATE servers.servers SET external_id = 'billing-123' WHERE id = $1", w.serverID)
 	for key, fn := range w.roleRequests() {
 		requests[key] = fn
 	}
@@ -1688,7 +1690,8 @@ func (w *world) adminUserRequests() map[string]func(string, paneltest.User) pane
 		"createAdminUser": func(c string, _ paneltest.User) paneltest.Request {
 			n++
 			return paneltest.Request{Method: http.MethodPost, Path: "/api/application/users", Cookie: c, Body: map[string]any{ //nolint:gosec // a test password
-				"username": fmt.Sprintf("created%d", n), "email": fmt.Sprintf("created%d@example.test", n), "password": "a created account password"}}
+				"username": fmt.Sprintf("created%d", n), "email": fmt.Sprintf("created%d@example.test", n), "password": "a created account password",
+				"external_id": fmt.Sprintf("created-%d", n)}}
 		},
 		"updateAdminUser": func(c string, _ paneltest.User) paneltest.Request {
 			if suspendee.ID == "" {

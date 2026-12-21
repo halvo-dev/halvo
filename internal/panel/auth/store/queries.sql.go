@@ -1369,31 +1369,35 @@ const getAccount = `-- name: GetAccount :one
 SELECT u.id, u.username, u.email, u.email_verified, u.root_admin, (u.password_hash IS NOT NULL)::boolean AS has_password,
        u.created_at, u.last_visit_at, u.dashboard_seen_at, p.timezone, p.language, p.navigation, p.console_font_family, p.console_font_size, p.console_scrollback,
        p.graph_period_minutes, p.units, coalesce(p.security_notices, true)::boolean AS security_notices,
-       coalesce(p.sftp_password_login, true)::boolean AS sftp_password_login
+       coalesce(p.sftp_password_login, true)::boolean AS sftp_password_login,
+       u.first_name, u.last_name, u.is_managed_externally
 FROM auth.users u LEFT JOIN auth.account_preferences p ON p.user_id = u.id
 WHERE u.id = $1
 `
 
 type GetAccountRow struct {
-	ID                 string
-	Username           string
-	Email              string
-	EmailVerified      bool
-	RootAdmin          bool
-	HasPassword        bool
-	CreatedAt          time.Time
-	LastVisitAt        *time.Time
-	DashboardSeenAt    *time.Time
-	Timezone           *string
-	Language           *string
-	Navigation         *string
-	ConsoleFontFamily  *string
-	ConsoleFontSize    *int32
-	ConsoleScrollback  *int32
-	GraphPeriodMinutes *int32
-	Units              *string
-	SecurityNotices    bool
-	SftpPasswordLogin  bool
+	ID                  string
+	Username            string
+	Email               string
+	EmailVerified       bool
+	RootAdmin           bool
+	HasPassword         bool
+	CreatedAt           time.Time
+	LastVisitAt         *time.Time
+	DashboardSeenAt     *time.Time
+	Timezone            *string
+	Language            *string
+	Navigation          *string
+	ConsoleFontFamily   *string
+	ConsoleFontSize     *int32
+	ConsoleScrollback   *int32
+	GraphPeriodMinutes  *int32
+	Units               *string
+	SecurityNotices     bool
+	SftpPasswordLogin   bool
+	FirstName           string
+	LastName            string
+	IsManagedExternally bool
 }
 
 // Profile, email change and account deletion (SPEC-0009 D25, D26, D33,
@@ -1422,6 +1426,9 @@ func (q *Queries) GetAccount(ctx context.Context, id string) (GetAccountRow, err
 		&i.Units,
 		&i.SecurityNotices,
 		&i.SftpPasswordLogin,
+		&i.FirstName,
+		&i.LastName,
+		&i.IsManagedExternally,
 	)
 	return i, err
 }
@@ -2914,16 +2921,18 @@ func (q *Queries) ListUserSshKeys(ctx context.Context, userID string) ([]ListUse
 }
 
 const lockAccountForUpdate = `-- name: LockAccountForUpdate :one
-SELECT id, username, email, root_admin, auth_version, password_hash FROM auth.users WHERE id = $1 FOR UPDATE
+SELECT id, username, email, root_admin, auth_version, password_hash, is_managed_externally
+FROM auth.users WHERE id = $1 FOR UPDATE
 `
 
 type LockAccountForUpdateRow struct {
-	ID           string
-	Username     string
-	Email        string
-	RootAdmin    bool
-	AuthVersion  int64
-	PasswordHash *string
+	ID                  string
+	Username            string
+	Email               string
+	RootAdmin           bool
+	AuthVersion         int64
+	PasswordHash        *string
+	IsManagedExternally bool
 }
 
 // The account row of a profile, email or deletion change, exclusively.
@@ -2937,6 +2946,7 @@ func (q *Queries) LockAccountForUpdate(ctx context.Context, id string) (LockAcco
 		&i.RootAdmin,
 		&i.AuthVersion,
 		&i.PasswordHash,
+		&i.IsManagedExternally,
 	)
 	return i, err
 }
@@ -2979,20 +2989,25 @@ func (q *Queries) LockAccountPreferences(ctx context.Context, userID string) (Lo
 const lockAdminTarget = `-- name: LockAdminTarget :one
 
 SELECT id, username, email, email_verified, root_admin, auth_version, setup_pending,
-       (password_hash IS NOT NULL)::boolean AS has_password, suspended_at
+       (password_hash IS NOT NULL)::boolean AS has_password, suspended_at,
+       external_id, is_managed_externally, first_name, last_name
 FROM auth.users WHERE id = $1 FOR UPDATE
 `
 
 type LockAdminTargetRow struct {
-	ID            string
-	Username      string
-	Email         string
-	EmailVerified bool
-	RootAdmin     bool
-	AuthVersion   int64
-	SetupPending  bool
-	HasPassword   bool
-	SuspendedAt   *time.Time
+	ID                  string
+	Username            string
+	Email               string
+	EmailVerified       bool
+	RootAdmin           bool
+	AuthVersion         int64
+	SetupPending        bool
+	HasPassword         bool
+	SuspendedAt         *time.Time
+	ExternalID          *string
+	IsManagedExternally bool
+	FirstName           string
+	LastName            string
 }
 
 // User administration (SPEC-0010 D8, D9, D25–D27, D33, D40, D50, D52;
@@ -3013,6 +3028,10 @@ func (q *Queries) LockAdminTarget(ctx context.Context, id string) (LockAdminTarg
 		&i.SetupPending,
 		&i.HasPassword,
 		&i.SuspendedAt,
+		&i.ExternalID,
+		&i.IsManagedExternally,
+		&i.FirstName,
+		&i.LastName,
 	)
 	return i, err
 }
@@ -4131,6 +4150,38 @@ func (q *Queries) SetSuspension(ctx context.Context, arg SetSuspensionParams) (i
 	var auth_version int64
 	err := row.Scan(&auth_version)
 	return auth_version, err
+}
+
+const setUserIdentity = `-- name: SetUserIdentity :exec
+
+UPDATE auth.users
+SET external_id = CASE WHEN $1::boolean THEN $2 ELSE external_id END,
+    is_managed_externally = coalesce($3, is_managed_externally),
+    first_name = coalesce($4, first_name),
+    last_name = coalesce($5, last_name)
+WHERE id = $6
+`
+
+type SetUserIdentityParams struct {
+	ExternalIDSet       bool
+	ExternalID          *string
+	IsManagedExternally *bool
+	FirstName           *string
+	LastName            *string
+	ID                  string
+}
+
+// TASK-0544
+func (q *Queries) SetUserIdentity(ctx context.Context, arg SetUserIdentityParams) error {
+	_, err := q.db.Exec(ctx, setUserIdentity,
+		arg.ExternalIDSet,
+		arg.ExternalID,
+		arg.IsManagedExternally,
+		arg.FirstName,
+		arg.LastName,
+		arg.ID,
+	)
+	return err
 }
 
 const setUsername = `-- name: SetUsername :execrows

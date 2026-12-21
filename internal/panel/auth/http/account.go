@@ -127,6 +127,7 @@ func accountOut(a auth.Account) openapi.Account {
 	}
 	return openapi.Account{
 		Id: a.ID, Username: a.Username, Email: a.Email, EmailVerified: a.EmailVerified, RootAdmin: a.RootAdmin, HasPassword: a.HasPassword,
+		FirstName: &a.FirstName, LastName: &a.LastName, IsManagedExternally: &a.IsManagedExternally,
 		Timezone: a.Timezone, Language: openapi.AccountLanguage(a.Language), Preferences: p, SecurityNotices: a.SecurityNotices,
 		Sftp: openapi.SftpSettings{PasswordLogin: a.SftpPasswordLogin}, CreatedAt: a.CreatedAt.UTC(),
 		LastVisitAt: a.LastVisitAt, DashboardSeenAt: a.DashboardSeenAt,
