@@ -1,9 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"image"
+	"image/png"
 	"maps"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,6 +21,7 @@ import (
 
 	"github.com/halvo/halvo/gen/egg"
 	apierrors "github.com/halvo/halvo/gen/errors"
+	panel "github.com/halvo/halvo/gen/openapi"
 	"github.com/halvo/halvo/gen/permissions"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/gen/ws"
@@ -20,6 +30,12 @@ import (
 var task0510PermissionKeys = []permissions.Permission{"server.settings.change_icon"}
 
 var task0510ErrorStatuses = map[apierrors.Code]int{"icon_invalid": 422, "icon_fetch_failed": 502}
+
+// task0510BoundedMaps are the open objects of TASK-0510: the upstream
+// label maps of the PTDL_v2 and PLCN_v3 export files, bounded by
+// maxProperties, propertyNames length and a bounded value schema
+// (TestTASK0510ExportBoundedMaps); every other new object is closed.
+var task0510BoundedMaps = map[string]bool{"EggExportDockerImages": true, "EggExportPlcnV3File/properties/startup_commands": true}
 
 var task0510Operations = []spec0011Operation{
 	{ID: "applyEggUpdates", Method: "POST", Path: "/api/application/egg-updates", Authenticated: true, Permission: "admin.eggs.manage"},
@@ -135,7 +151,12 @@ func TestTASK0510EggShapes(t *testing.T) {
 		{"EggBulkUpdateResult", "results", "maxItems", "50"},
 		{"EggExportReport", "lossy", "maxItems", "256"},
 		{"EggExportReport", "hidden_defaults", "maxItems", "64"},
-		{"EggExportFile", "icon", "maxLength", "1048576"},
+		{"EggExportFile", "icon", "$ref", componentPrefix + "EggExportIconDataURI"},
+		{"EggExportPlcnV3File", "image", "$ref", componentPrefix + "EggExportIconDataURI"},
+		{"EggExportPtdlV2Variable", "env_variable", "pattern", "^[A-Z_][A-Z0-9_]{0,63}$"},
+		{"EggExportPlcnV3Variable", "rules", "maxItems", "64"},
+		{"EggExportPtdlV2File", "variables", "maxItems", "64"},
+		{"EggExportPlcnV3File", "startup_commands", "maxProperties", "16"},
 		{"IconURLRequest", "url", "pattern", "^https://[!-~]+$"},
 		{"IconURLRequest", "url", "maxLength", "2048"},
 		{"IconInfo", "width", "maximum", "512"},
@@ -184,11 +205,27 @@ func TestTASK0510EggShapes(t *testing.T) {
 func TestAttackTASK0510ExportCarriesNoSecretsOrInstanceData(t *testing.T) {
 	schemas := componentSchemas(t, "contracts/openapi/panel.yaml")
 	closedObject(t, schemas, "EggExportFile", "format exported_at uuid update_url icon definition", "format exported_at uuid update_url icon definition")
-	// Every property reachable from the export file is egg-level data: no
-	// row or instance ID, owner, node, server value, timestamp of the stored
-	// row, URL of the panel or credential (ADR-0048 §1.3).
+	paths := lookup(loadPanel(t, "contracts/openapi/panel.yaml"), "paths")
+	export := lookup(lookup(paths, "/api/application/eggs/{egg_id}/export"), "get")
+	ok := lookup(lookup(export, "responses"), "200")
+	// The JSON response is exactly the three closed export documents, never
+	// a free-form object (review of db2e1179, finding 3).
+	jsonSchema := lookup(lookup(lookup(ok, "content"), "application/json"), "schema")
+	var variants []string
+	if branches := lookup(jsonSchema, "oneOf"); branches != nil {
+		for _, branch := range branches.Content {
+			variants = append(variants, strings.TrimPrefix(lookup(branch, "$ref").Value, componentPrefix))
+		}
+	}
+	if !slices.Equal(variants, []string{"EggExportFile", "EggExportPtdlV2File", "EggExportPlcnV3File"}) || len(mappingKeys(jsonSchema)) != 1 {
+		t.Fatalf("exportEgg application/json schema = %v, want oneOf the three export files", variants)
+	}
+	// Every property reachable from the operation's response is egg-level
+	// data: no row or instance ID, owner, node, server value, timestamp of
+	// the stored row, URL of the panel or credential (ADR-0048 §1.3), and
+	// every object on the way is closed or a bounded map.
 	forbidden := []string{"id", "egg_id", "server_id", "node_id", "user_id", "owner", "owner_id", "created_at", "updated_at",
-		"panel_url", "public_url", "password", "secret", "token", "api_key", "environment", "variable_values", "source", "import_warnings", "imported_at"}
+		"panel_url", "public_url", "password", "secret", "token", "api_key", "environment", "variable_values", "source", "import_warnings", "imported_at", "egg", "server", "node", "nest_id"}
 	seen := map[string]bool{}
 	var visit func(n *yaml.Node, where string)
 	visit = func(n *yaml.Node, where string) {
@@ -200,6 +237,16 @@ func TestAttackTASK0510ExportCarriesNoSecretsOrInstanceData(t *testing.T) {
 			if !seen[name] {
 				seen[name] = true
 				visit(lookup(schemas, name), name)
+			}
+		}
+		if t0 := lookup(n, "type"); t0 != nil && t0.Value == "object" {
+			closed := lookup(n, "additionalProperties")
+			switch {
+			case closed != nil && closed.Value == "false":
+			case closed != nil && closed.Kind == yaml.MappingNode && lookup(n, "maxProperties") != nil && lookup(lookup(n, "propertyNames"), "maxLength") != nil:
+				visit(closed, where+"{}")
+			default:
+				t.Errorf("%s is an open object", where)
 			}
 		}
 		if properties := lookup(n, "properties"); properties != nil {
@@ -224,33 +271,159 @@ func TestAttackTASK0510ExportCarriesNoSecretsOrInstanceData(t *testing.T) {
 			}
 		}
 	}
-	visit(lookup(schemas, "EggExportFile"), "EggExportFile")
-	for _, name := range []string{"EggDefinition", "EggVariable", "EggConfigFile", "EggInstall"} {
+	visit(jsonSchema, "exportEgg 200")
+	for _, name := range []string{"EggExportFile", "EggExportPtdlV2File", "EggExportPlcnV3File", "EggDefinition", "EggVariable", "EggConfigFile", "EggInstall", "EggExportPtdlV2Variable", "EggExportPlcnV3Variable", "EggExportIconDataURI"} {
 		if !seen[name] {
 			t.Errorf("the export walk did not reach %s", name)
 		}
 	}
-	if seen["EggRecord"] || seen["Server"] || seen["EggSource"] {
+	if seen["EggRecord"] || seen["Server"] || seen["EggSource"] || seen["IconInfo"] {
 		t.Error("the export file references a stored or server resource")
 	}
-	description := lookup(lookup(schemas, "EggExportFile"), "description").Value
-	for _, rule := range []string{"never server variable values", "row IDs", "instance identity", "secrets", "include_hidden_defaults"} {
-		if !strings.Contains(description, rule) {
-			t.Errorf("EggExportFile description lacks %q", rule)
+	for _, name := range []string{"EggExportFile", "EggExportPtdlV2File", "EggExportPlcnV3File"} {
+		description := lookup(lookup(schemas, name), "description").Value
+		for _, rule := range []string{"never server variable values", "row IDs", "instance identity", "secrets", "include_hidden_defaults"} {
+			if !strings.Contains(description, rule) {
+				t.Errorf("%s description lacks %q", name, rule)
+			}
 		}
 	}
-	paths := lookup(loadPanel(t, "contracts/openapi/panel.yaml"), "paths")
-	export := lookup(lookup(paths, "/api/application/eggs/{egg_id}/export"), "get")
 	for _, rule := range []string{"Never exported (AC-06)", "server variable values", "the panel's URL or instance identity", "include_hidden_defaults"} {
 		if !strings.Contains(lookup(export, "description").Value, rule) {
 			t.Errorf("exportEgg description lacks %q", rule)
 		}
 	}
-	ok := lookup(lookup(export, "responses"), "200")
+	yamlSchema := lookup(lookup(lookup(ok, "content"), "application/yaml"), "schema")
+	requireTask0509Value(t, yamlSchema, "maxLength", "2097152")
+	if !strings.Contains(lookup(yamlSchema, "description").Value, "under the same rules") {
+		t.Error("the YAML encoding does not carry the same rules")
+	}
 	requireTask0509Value(t, lookup(lookup(ok, "headers"), "Content-Disposition"), "$ref", "#/components/headers/EggExportContentDisposition")
-	requireTask0509Value(t, lookup(lookup(lookup(ok, "content"), "application/yaml"), "schema"), "maxLength", "2097152")
 	disposition := lookup(lookup(lookup(loadPanel(t, "contracts/openapi/panel.yaml"), "components"), "headers"), "EggExportContentDisposition")
 	requireTask0509Value(t, lookup(disposition, "schema"), "pattern", `^attachment; filename="egg-[a-z0-9-]{1,64}\.(json|yaml)"$`)
+	for format, version := range map[string]string{"EggExportPtdlV2Meta": "PTDL_v2", "EggExportPlcnV3Meta": "PLCN_v3"} {
+		enum := lookup(lookup(lookup(lookup(schemas, format), "properties"), "version"), "enum")
+		if enum == nil || len(enum.Content) != 1 || enum.Content[0].Value != version {
+			t.Errorf("%s.version is not exactly %s", format, version)
+		}
+	}
+}
+
+// The export envelope marker and the 2 MiB bound are the ones the import
+// contract names, so the round trip of ADR-0048 §1.5 cannot drift (review of
+// db2e1179, finding 2; the importer side is TASK-0569).
+//
+// Task: TASK-0510 AC-04 (ADR-0048 §1.5)
+func TestTASK0510ExportImportAgree(t *testing.T) {
+	schemas := componentSchemas(t, "contracts/openapi/panel.yaml")
+	paths := lookup(loadPanel(t, "contracts/openapi/panel.yaml"), "paths")
+	export := lookup(lookup(paths, "/api/application/eggs/{egg_id}/export"), "get")
+	create := lookup(lookup(paths, "/api/application/egg-imports"), "post")
+	content := lookup(lookup(lookup(schemas, "EggImportRequest"), "properties"), "content")
+	const marker = "halvo.egg-export/v1"
+	enum := lookup(lookup(lookup(lookup(schemas, "EggExportFile"), "properties"), "format"), "enum")
+	if enum == nil || len(enum.Content) != 1 || enum.Content[0].Value != marker || string(panel.EggExportFileFormatHalvoEggExportV1) != marker {
+		t.Fatalf("EggExportFile.format is not exactly %s", marker)
+	}
+	for where, text := range map[string]string{"exportEgg": lookup(export, "description").Value, "EggImportRequest.content": lookup(content, "description").Value} {
+		if !strings.Contains(text, marker) || !strings.Contains(text, "JSON or YAML") {
+			t.Errorf("%s does not name the envelope %s in JSON or YAML", where, marker)
+		}
+	}
+	yamlBound := lookup(lookup(lookup(lookup(lookup(lookup(export, "responses"), "200"), "content"), "application/yaml"), "schema"), "maxLength")
+	contentBound := lookup(content, "maxLength")
+	if yamlBound == nil || contentBound == nil || yamlBound.Value != "2097152" || contentBound.Value != yamlBound.Value {
+		t.Errorf("export bound %v and import content bound %v differ from 2097152", yamlBound, contentBound)
+	}
+	if !strings.Contains(lookup(export, "description").Value, "at most 2 MiB (S-07), the same 2 MiB createEggImport accepts as a source") ||
+		!strings.Contains(lookup(content, "description").Value, "1–2097152 bytes") {
+		t.Error("the export and import descriptions do not state the shared 2 MiB bound")
+	}
+	if text := lookup(create, "description").Value; !strings.Contains(text, "Request body at most 4 MiB, the source at most 2 MiB") || !strings.Contains(text, marker) {
+		t.Error("createEggImport does not state the 2 MiB source bound and the envelope")
+	}
+	// The foreign export markers and the canonical definition marker are
+	// formats the importer accepts.
+	formats := scalarList(lookup(lookup(schemas, "EggSourceFormat"), "enum"))
+	for _, want := range []string{"PTDL_v2", "PLCN_v3", "halvo.egg/v1"} {
+		if !slices.Contains(formats, "!!str:"+want) {
+			t.Errorf("EggSourceFormat lacks %s: %v", want, formats)
+		}
+	}
+}
+
+// Task: TASK-0510 AC-04
+func TestTASK0510ExportBoundedMaps(t *testing.T) {
+	schemas := componentSchemas(t, "contracts/openapi/panel.yaml")
+	for where := range task0510BoundedMaps {
+		node := lookup(schemas, strings.Split(where, "/")[0])
+		for _, part := range strings.Split(where, "/")[1:] {
+			node = lookup(node, part)
+		}
+		value := lookup(node, "additionalProperties")
+		if node == nil || lookup(node, "maxProperties") == nil || lookup(node, "maxProperties").Value != "16" ||
+			lookup(lookup(node, "propertyNames"), "maxLength") == nil || lookup(lookup(node, "propertyNames"), "maxLength").Value != "64" ||
+			value == nil || value.Kind != yaml.MappingNode || (lookup(value, "maxLength") == nil && lookup(value, "$ref") == nil) {
+			t.Errorf("%s is not a bounded label map", where)
+		}
+	}
+}
+
+// The export icon field holds the largest stored icon: the 22-byte data URI
+// prefix plus the base64 form of IconInfo.size_bytes' maximum. A deterministic
+// 512 × 512 RGB noise PNG, a valid stored icon, fits it (review of db2e1179,
+// finding 4).
+//
+// Task: TASK-0510 AC-04 AC-06
+func TestTASK0510IconFitsTheExport(t *testing.T) {
+	schemas := componentSchemas(t, "contracts/openapi/panel.yaml")
+	const prefix = "data:image/png;base64,"
+	maxRaw, err := strconv.Atoi(lookup(lookup(lookup(lookup(schemas, "IconInfo"), "properties"), "size_bytes"), "maximum").Value)
+	if err != nil || maxRaw != 1<<20 {
+		t.Fatalf("IconInfo.size_bytes maximum = %d, %v", maxRaw, err)
+	}
+	field := lookup(schemas, "EggExportIconDataURI")
+	bound, err := strconv.Atoi(lookup(field, "maxLength").Value)
+	if want := len(prefix) + (maxRaw+2)/3*4; err != nil || bound != want || bound != 1398126 {
+		t.Fatalf("EggExportIconDataURI maxLength = %d, want %d", bound, want)
+	}
+	for _, owner := range []struct{ schema, property string }{{"EggExportFile", "icon"}, {"EggExportPlcnV3File", "image"}} {
+		requireTask0509Value(t, lookup(lookup(lookup(schemas, owner.schema), "properties"), owner.property), "$ref", componentPrefix+"EggExportIconDataURI")
+	}
+	pattern := regexp.MustCompile(lookup(field, "pattern").Value)
+	fits := func(raw []byte) bool {
+		uri := prefix + base64.StdEncoding.EncodeToString(raw)
+		return len(uri) <= bound && pattern.MatchString(uri)
+	}
+	// base64 grows in steps of 3 raw bytes; 1048576 = 3 × 349525 + 1, so the
+	// next step (1048579 bytes) is the first that no longer fits.
+	if !fits(make([]byte, maxRaw)) || !fits(make([]byte, maxRaw+2)) || fits(make([]byte, maxRaw+3)) {
+		t.Error("the bound does not admit exactly the largest stored icon")
+	}
+	// Deterministic noise: SHA-256 in counter mode, three bytes per opaque
+	// pixel.
+	img := image.NewRGBA(image.Rect(0, 0, 512, 512))
+	var noise []byte
+	for counter := uint64(0); len(noise) < 512*512*3; counter++ {
+		block := sha256.Sum256(binary.BigEndian.AppendUint64([]byte("TASK-0510 icon sample"), counter))
+		noise = append(noise, block[:]...)
+	}
+	for pixel := 0; pixel < 512*512; pixel++ {
+		copy(img.Pix[pixel*4:pixel*4+3], noise[pixel*3:pixel*3+3])
+		img.Pix[pixel*4+3] = 0xff
+	}
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, img); err != nil {
+		t.Fatal(err)
+	}
+	// Noise does not compress: the PNG is above the old 1 MiB URI bound once
+	// base64-encoded, yet within the raw icon bound.
+	if encoded.Len() > maxRaw || len(prefix)+base64.StdEncoding.EncodedLen(encoded.Len()) <= 1<<20 {
+		t.Fatalf("sample PNG is %d bytes; it no longer exercises the bound", encoded.Len())
+	}
+	if !fits(encoded.Bytes()) {
+		t.Errorf("a %d-byte 512 × 512 icon does not fit the export field", encoded.Len())
+	}
 }
 
 // Task: TASK-0510 AC-01 AC-03 AC-04
@@ -444,13 +617,110 @@ func TestAttackTASK0510HytaleCapture(t *testing.T) {
 	if !ws.ServerFeatureDetectedFeatureHytaleOauth.Valid() {
 		t.Error("feature_detected lacks hytale_oauth")
 	}
-	for code, valid := range map[string]bool{"ABCD-EFGH": true, strings.Repeat("a", 32): true, "": false, strings.Repeat("a", 33): false, "AB CD": false, "<script>": false} {
-		err := ws.ServerFeatureCode{Feature: ws.ServerFeatureCodeFeatureHytaleOauth, UserCode: code}.Validate()
+	// Every code the capture returns fits feature_detected.params.user_code,
+	// and nothing else does.
+	if ws.ServerFeatureDetectedParamsUserCodeMinBytes != 1 || ws.ServerFeatureDetectedParamsUserCodeMaxBytes != egg.FeatureCaptureMaxBytes {
+		t.Errorf("params.user_code bounds %d..%d, capture bound %d", ws.ServerFeatureDetectedParamsUserCodeMinBytes, ws.ServerFeatureDetectedParamsUserCodeMaxBytes, egg.FeatureCaptureMaxBytes)
+	}
+	for code, valid := range map[string]bool{"ABCD-EFGH": true, strings.Repeat("a", 32): true, "": false, strings.Repeat("a", 33): false, "AB CD": false, "<script>": false, "ABCD&x": false} {
+		err := ws.ServerFeatureDetected{Feature: ws.ServerFeatureDetectedFeatureHytaleOauth, Params: &ws.ServerFeatureDetectedParams{UserCode: code}}.Validate()
 		if (err == nil) != valid {
-			t.Errorf("feature_code with %q: %v", code, err)
+			t.Errorf("feature_detected with params.user_code %q: %v", code, err)
+		}
+		if _, captured, ok := egg.FeatureCapture("hytale_oauth", verify+code); ok {
+			if err := (ws.ServerFeatureDetected{Feature: ws.ServerFeatureDetectedFeatureHytaleOauth, Params: &ws.ServerFeatureDetectedParams{UserCode: captured}}).Validate(); err != nil {
+				t.Errorf("capture returned %q, which params.user_code refuses: %v", captured, err)
+			}
 		}
 	}
-	if err := (ws.ServerFeatureCode{Feature: "eula", UserCode: "ABCD"}).Validate(); err == nil {
-		t.Error("feature_code accepted a feature without capture")
+}
+
+// SPEC-0013 D35: the Hytale code rides on feature_detected as the optional
+// params object; no console branch is inserted (D80: the type-const order is
+// the base order of 120056c0), and every other event keeps its closed shape.
+//
+// Task: TASK-0510 AC-01 AC-04 (SPEC-0013 D35)
+func TestTASK0510ConsoleFeatureParams(t *testing.T) {
+	var schema struct {
+		OneOf []struct {
+			Title      string
+			Required   []string
+			Properties map[string]struct {
+				Const                string
+				Type                 string
+				AdditionalProperties *bool
+				Required             []string
+				Properties           map[string]struct {
+					Type      string
+					MinLength int
+					MaxLength int
+					Pattern   string
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(contractText(t, wsSource)), &schema); err != nil {
+		t.Fatal(err)
+	}
+	var types []string
+	for _, variant := range schema.OneOf {
+		types = append(types, variant.Properties["type"].Const)
+		if variant.Title != "ServerFeatureDetected" {
+			continue
+		}
+		if !slices.Equal(variant.Required, []string{"type", "feature"}) {
+			t.Errorf("feature_detected required = %v, want params optional", variant.Required)
+		}
+		params := variant.Properties["params"]
+		code := params.Properties["user_code"]
+		if params.Type != "object" || params.AdditionalProperties == nil || *params.AdditionalProperties || !slices.Equal(params.Required, []string{"user_code"}) || len(params.Properties) != 1 ||
+			code.Type != "string" || code.MinLength != 1 || code.MaxLength != egg.FeatureCaptureMaxBytes || code.Pattern != "^[A-Za-z0-9-]{1,32}$" {
+			t.Errorf("feature_detected.params = %+v", params)
+		}
+	}
+	const base = "auth,command,auth_ok,status,output,notice,feature_detected,stats,console_state,pull_progress,install_state,install_output,error"
+	if got := strings.Join(types, ","); got != base {
+		t.Errorf("console type consts = %s, want the base order %s", got, base)
+	}
+
+	decoded, err := ws.DecodeServerMessage([]byte(`{"type":"feature_detected","feature":"hytale_oauth","params":{"user_code":"ABCD-EFGH"}}`))
+	if event, ok := decoded.(ws.ServerFeatureDetected); err != nil || !ok || event.Params == nil || event.Params.UserCode != "ABCD-EFGH" {
+		t.Fatalf("decode with params = %+v, %v", decoded, err)
+	}
+	decoded, err = ws.DecodeServerMessage([]byte(`{"type":"feature_detected","feature":"eula"}`))
+	if event, ok := decoded.(ws.ServerFeatureDetected); err != nil || !ok || event.Params != nil {
+		t.Fatalf("decode without params = %+v, %v", decoded, err)
+	}
+	if wire, err := ws.EncodeServerMessage(ws.ServerFeatureDetected{Feature: ws.ServerFeatureDetectedFeatureEula}); err != nil || string(wire) != `{"type":"feature_detected","feature":"eula"}` {
+		t.Errorf("encode without params = %s, %v", wire, err)
+	}
+	if wire, err := ws.EncodeServerMessage(ws.ServerFeatureDetected{Feature: ws.ServerFeatureDetectedFeatureHytaleOauth, Params: &ws.ServerFeatureDetectedParams{UserCode: "Xy7-9"}}); err != nil ||
+		string(wire) != `{"type":"feature_detected","feature":"hytale_oauth","params":{"user_code":"Xy7-9"}}` {
+		t.Errorf("encode with params = %s, %v", wire, err)
+	}
+	if _, err := ws.EncodeServerMessage(ws.ServerFeatureDetected{Feature: ws.ServerFeatureDetectedFeatureHytaleOauth, Params: &ws.ServerFeatureDetectedParams{UserCode: "a b"}}); err == nil {
+		t.Error("encode accepted an invalid params.user_code")
+	}
+	for _, wire := range []string{
+		`{"type":"feature_detected","feature":"hytale_oauth","params":null}`,
+		`{"type":"feature_detected","feature":"hytale_oauth","params":{}}`,
+		`{"type":"feature_detected","feature":"hytale_oauth","params":"ABCD"}`,
+		`{"type":"feature_detected","feature":"hytale_oauth","params":[]}`,
+		`{"type":"feature_detected","feature":"hytale_oauth","params":{"user_code":null}}`,
+		`{"type":"feature_detected","feature":"hytale_oauth","params":{"user_code":"ABCD","url":"https://evil.example"}}`,
+		`{"type":"feature_detected","feature":"hytale_oauth","params":{"user_code":"ABCD","user_code":"EFGH"}}`,
+		`{"type":"feature_detected","feature":"hytale_oauth","params":{"user_code":{"a":"b"}}}`,
+		`{"type":"feature_detected","feature":"hytale_oauth","params":{"user_code":"` + strings.Repeat("A", 33) + `"}}`,
+		`{"type":"feature_detected","feature":"hytale_oauth","params":{"user_code":"AB\u0000CD"}}`,
+		`{"type":"feature_detected","feature":"hytale_oauth","params":{"user_code":"ABCD"},"params":{"user_code":"EFGH"}}`,
+		`{"type":"feature_detected","params":{"user_code":"ABCD"}}`,
+		`{"type":"feature_code","feature":"hytale_oauth","user_code":"ABCD"}`,
+	} {
+		if _, err := ws.DecodeServerMessage([]byte(wire)); err == nil {
+			t.Errorf("decoded %s", wire)
+		}
+	}
+	if _, err := ws.DecodeClientMessage([]byte(`{"type":"feature_detected","feature":"hytale_oauth","params":{"user_code":"ABCD"}}`)); err == nil {
+		t.Error("a client may send feature_detected")
 	}
 }

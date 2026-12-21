@@ -40,34 +40,9 @@ func decodeEnvelope(data []byte) (map[string]json.RawMessage, string, error) {
 	if !utf8.Valid(data) {
 		return nil, "", malformed("invalid UTF-8")
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
-		return nil, "", malformed("not a JSON object")
-	}
-	fields := map[string]json.RawMessage{}
-	for decoder.More() {
-		token, err := decoder.Token()
-		if err != nil {
-			return nil, "", malformed("invalid JSON")
-		}
-		key, ok := token.(string)
-		if !ok {
-			return nil, "", malformed("invalid JSON")
-		}
-		if _, duplicate := fields[key]; duplicate {
-			return nil, "", malformed("duplicate field")
-		}
-		var raw json.RawMessage
-		if err := decoder.Decode(&raw); err != nil {
-			return nil, "", malformed("invalid JSON")
-		}
-		fields[key] = raw
-	}
-	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
-		return nil, "", malformed("invalid JSON")
-	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		return nil, "", malformed("trailing data")
+	fields, err := decodeObject(data)
+	if err != nil {
+		return nil, "", err
 	}
 	raw, ok := fields["type"]
 	if !ok {
@@ -79,6 +54,41 @@ func decodeEnvelope(data []byte) (map[string]json.RawMessage, string, error) {
 	}
 	delete(fields, "type")
 	return fields, kind, nil
+}
+
+// decodeObject splits one JSON object into its raw fields, rejecting null,
+// other JSON types, duplicate keys and trailing data.
+func decodeObject(data []byte) (map[string]json.RawMessage, error) {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		return nil, malformed("not a JSON object")
+	}
+	fields := map[string]json.RawMessage{}
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return nil, malformed("invalid JSON")
+		}
+		key, ok := token.(string)
+		if !ok {
+			return nil, malformed("invalid JSON")
+		}
+		if _, duplicate := fields[key]; duplicate {
+			return nil, malformed("duplicate field")
+		}
+		var raw json.RawMessage
+		if err := decoder.Decode(&raw); err != nil {
+			return nil, malformed("invalid JSON")
+		}
+		fields[key] = raw
+	}
+	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
+		return nil, malformed("invalid JSON")
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return nil, malformed("trailing data")
+	}
+	return fields, nil
 }
 
 func exactFields(fields map[string]json.RawMessage, names ...string) error {
@@ -300,32 +310,16 @@ func (v ServerFeatureDetectedFeature) Valid() bool {
 	return false
 }
 
-// ServerFeatureCodeFeature is a value of ServerFeatureCode.feature.
-type ServerFeatureCodeFeature string
-
+// UTF-8 byte bounds of ServerFeatureDetectedParams.user_code.
 const (
-	ServerFeatureCodeFeatureHytaleOauth ServerFeatureCodeFeature = "hytale_oauth"
+	ServerFeatureDetectedParamsUserCodeMinBytes = 1
+	ServerFeatureDetectedParamsUserCodeMaxBytes = 32
 )
 
-// Valid reports whether v is a value of the schema enum.
-func (v ServerFeatureCodeFeature) Valid() bool {
-	switch v {
-	case ServerFeatureCodeFeatureHytaleOauth:
-		return true
-	}
-	return false
-}
+// ServerFeatureDetectedParamsUserCodePattern is the anchored pattern of ServerFeatureDetectedParams.user_code.
+const ServerFeatureDetectedParamsUserCodePattern = "^[A-Za-z0-9-]{1,32}$"
 
-// UTF-8 byte bounds of ServerFeatureCode.user_code.
-const (
-	ServerFeatureCodeUserCodeMinBytes = 1
-	ServerFeatureCodeUserCodeMaxBytes = 32
-)
-
-// ServerFeatureCodeUserCodePattern is the anchored pattern of ServerFeatureCode.user_code.
-const ServerFeatureCodeUserCodePattern = "^[A-Za-z0-9-]{1,32}$"
-
-var patternServerFeatureCodeUserCode = regexp.MustCompile(ServerFeatureCodeUserCodePattern)
+var patternServerFeatureDetectedParamsUserCode = regexp.MustCompile(ServerFeatureDetectedParamsUserCodePattern)
 
 // UTF-8 byte bounds of ServerStats.sampled_at.
 const (
@@ -974,10 +968,18 @@ func decodeServerNotice(fields map[string]json.RawMessage) (ServerNotice, error)
 	return m, m.Validate()
 }
 
-// ServerFeatureDetected is the "feature_detected" message. SPEC-0013 D10-D12 (TASK-0122): a console line matched a fixed pattern of contracts/egg/features.yaml for an egg feature id the server enables (ServerSpec.features). Sent at most once per feature per server start to every connected console client, whatever its perms; it carries no line text and triggers nothing by itself: every dialog action is an ordinary API call with the viewer's own permissions and an explicit click (T-E01).
+// ServerFeatureDetectedParams is the optional params object of ServerFeatureDetected. SPEC-0013 D35 (TASK-0510): present only for a capture pattern of contracts/egg/features.yaml and absent otherwise; an older daemon never sends it. The browser links only to the fixed verify URL of features.yaml with the code appended, never to console text (S-12); the daemon never logs the code (S-13).
+type ServerFeatureDetectedParams struct {
+	// UserCode The captured Hytale device sign-in code: 1-32 ASCII letters, digits and hyphens (features.yaml capture user_code). 1–32 bytes
+	UserCode string `json:"user_code"`
+}
+
+// ServerFeatureDetected is the "feature_detected" message. SPEC-0013 D10-D12 (TASK-0122): a console line matched a fixed pattern of contracts/egg/features.yaml for an egg feature id the server enables (ServerSpec.features). Sent at most once per feature per server start to every connected console client, whatever its perms; a capture feature (D35, TASK-0510: hytale_oauth) is sent once per distinct captured code instead, at most one per 30 s and 20 per start. It carries no line text and triggers nothing by itself: every dialog action is an ordinary API call with the viewer's own permissions and an explicit click (T-E01).
 type ServerFeatureDetected struct {
 	// Feature An EggFeature id of contracts/openapi/panel.yaml.
 	Feature ServerFeatureDetectedFeature `json:"feature"`
+	// Params Optional; absent when not set.
+	Params *ServerFeatureDetectedParams `json:"params,omitempty"`
 }
 
 // MessageType returns the type discriminator "feature_detected".
@@ -989,6 +991,11 @@ func (ServerFeatureDetected) isServerMessage() {}
 func (m ServerFeatureDetected) Validate() error {
 	if !m.Feature.Valid() {
 		return &ValidationError{Message: "feature_detected", Field: "feature", Reason: "not an allowed value"}
+	}
+	if m.Params != nil {
+		if err := checkString("feature_detected", "params.user_code", m.Params.UserCode, ServerFeatureDetectedParamsUserCodeMinBytes, ServerFeatureDetectedParamsUserCodeMaxBytes, patternServerFeatureDetectedParamsUserCode); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -1022,6 +1029,21 @@ func (m *ServerFeatureDetected) UnmarshalJSON(data []byte) error {
 
 func decodeServerFeatureDetected(fields map[string]json.RawMessage) (ServerFeatureDetected, error) {
 	var m ServerFeatureDetected
+	if raw, ok := fields["params"]; ok {
+		delete(fields, "params")
+		objectFields, err := decodeObject(raw)
+		if err != nil {
+			return m, err
+		}
+		var objectValue ServerFeatureDetectedParams
+		if err := exactFields(objectFields, "user_code"); err != nil {
+			return m, err
+		}
+		if err := decodeString(objectFields["user_code"], &objectValue.UserCode); err != nil {
+			return m, err
+		}
+		m.Params = &objectValue
+	}
 	if err := exactFields(fields, "feature"); err != nil {
 		return m, err
 	}
@@ -1031,75 +1053,6 @@ func decodeServerFeatureDetected(fields map[string]json.RawMessage) (ServerFeatu
 			return m, err
 		}
 		*(&m.Feature) = ServerFeatureDetectedFeature(value)
-	}
-	return m, m.Validate()
-}
-
-// ServerFeatureCode is the "feature_code" message. SPEC-0013 D35 (TASK-0510, NodeLink v1.13): the code a capture feature of contracts/egg/features.yaml took from the line that matched, sent right after that feature's feature_detected to the same clients. hytale_oauth carries the Hytale device sign-in user_code; the browser links only to the fixed verify URL of features.yaml with the code appended, never to console text (S-12). The code is console output the client has already received; the daemon never logs it, and an older daemon never sends this message.
-type ServerFeatureCode struct {
-	// Feature A capture EggFeature id.
-	Feature ServerFeatureCodeFeature `json:"feature"`
-	// UserCode The captured code: 1–32 ASCII letters, digits and hyphens (features.yaml capture user_code). 1–32 bytes
-	UserCode string `json:"user_code"`
-}
-
-// MessageType returns the type discriminator "feature_code".
-func (ServerFeatureCode) MessageType() string { return "feature_code" }
-
-func (ServerFeatureCode) isServerMessage() {}
-
-// Validate checks every schema constraint of m.
-func (m ServerFeatureCode) Validate() error {
-	if !m.Feature.Valid() {
-		return &ValidationError{Message: "feature_code", Field: "feature", Reason: "not an allowed value"}
-	}
-	if err := checkString("feature_code", "user_code", m.UserCode, ServerFeatureCodeUserCodeMinBytes, ServerFeatureCodeUserCodeMaxBytes, patternServerFeatureCodeUserCode); err != nil {
-		return err
-	}
-	return nil
-}
-
-// MarshalJSON encodes m with its type discriminator; nil lists encode as [].
-func (m ServerFeatureCode) MarshalJSON() ([]byte, error) {
-	type fields ServerFeatureCode
-	f := fields(m)
-	return json.Marshal(struct {
-		Type string `json:"type"`
-		fields
-	}{"feature_code", f})
-}
-
-// UnmarshalJSON decodes m as strictly as DecodeServerMessage.
-func (m *ServerFeatureCode) UnmarshalJSON(data []byte) error {
-	fields, kind, err := decodeEnvelope(data)
-	if err != nil {
-		return err
-	}
-	if kind != "feature_code" {
-		return malformed("unexpected message type")
-	}
-	decoded, err := decodeServerFeatureCode(fields)
-	if err != nil {
-		return err
-	}
-	*m = decoded
-	return nil
-}
-
-func decodeServerFeatureCode(fields map[string]json.RawMessage) (ServerFeatureCode, error) {
-	var m ServerFeatureCode
-	if err := exactFields(fields, "feature", "user_code"); err != nil {
-		return m, err
-	}
-	{
-		var value string
-		if err := decodeString(fields["feature"], &value); err != nil {
-			return m, err
-		}
-		*(&m.Feature) = ServerFeatureCodeFeature(value)
-	}
-	if err := decodeString(fields["user_code"], &m.UserCode); err != nil {
-		return m, err
 	}
 	return m, m.Validate()
 }
@@ -1642,12 +1595,6 @@ func DecodeServerMessage(data []byte) (ServerMessage, error) {
 		return m, nil
 	case "feature_detected":
 		m, err := decodeServerFeatureDetected(fields)
-		if err != nil {
-			return nil, err
-		}
-		return m, nil
-	case "feature_code":
-		m, err := decodeServerFeatureCode(fields)
 		if err != nil {
 			return nil, err
 		}

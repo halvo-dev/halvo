@@ -415,7 +415,7 @@ export interface paths {
         };
         /**
          * Export an egg as a Halvo, Pterodactyl (PTDL_v2) or Pelican (PLCN_v3) file
-         * @description TASK-0510 contract for TASK-0569 (F2-ER-17; ADR-0048 §1, SPEC-0013 D36). Upstream: Pelican GET /api/application/eggs/{egg}/export and its admin egg page (PLCN_v3, JSON or YAML), Pterodactyl's admin egg export (PTDL_v2 JSON). The file is a download (Content-Disposition attachment, Cache-Control no-store) of at most 2 MiB (S-07); format halvo is an EggExportFile, ptdl_v2 and plcn_v3 are the upstream documents. ptdl_v2 with encoding yaml is 422 validation_failed. Only egg-level data is exported: name, author, description, tags, features, images, startup commands and startup mode, stop, started detection, config files, install script, image and rootfs, variables with rules and user access, file denylist, update_url, the egg's uuid (the imported source_uuid, else a random UUID kept from the egg's first export) and the icon as a data URI where the format has a field for it (halvo, plcn_v3). Never exported (AC-06): server variable values or any other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and update_url, settings, and the defaults of hidden variables unless include_hidden_defaults is true (getEggExportReport lists each blanked default). Whatever the target format cannot carry is left out and listed by getEggExportReport; nothing is dropped silently. A read: records no activity event. Until implemented, returns 501.
+         * @description TASK-0510 contract for TASK-0569 (F2-ER-17; ADR-0048 §1, SPEC-0013 D36). Upstream: Pelican GET /api/application/eggs/{egg}/export and its admin egg page (PLCN_v3, JSON or YAML), Pterodactyl's admin egg export (PTDL_v2 JSON). The file is a download (Content-Disposition attachment, Cache-Control no-store) of at most 2 MiB (S-07), the same 2 MiB createEggImport accepts as a source, so every export imports back (ADR-0048 §1.5; the importer side is TASK-0569). Format halvo is an EggExportFile (envelope marker halvo.egg-export/v1, JSON or YAML), ptdl_v2 an EggExportPtdlV2File and plcn_v3 an EggExportPlcnV3File (JSON or YAML). ptdl_v2 with encoding yaml is 422 validation_failed. Only egg-level data is exported: name, author, description, tags, features, images, startup commands and startup mode, stop, started detection, config files, install script, image and rootfs, variables with rules and user access, file denylist, update_url, the egg's uuid (the imported source_uuid, else a random UUID kept from the egg's first export) and the icon as a data URI where the format has a field for it (halvo, plcn_v3; EggExportIconDataURI holds the largest stored icon). Never exported (AC-06): server variable values or any other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and update_url, settings, and the defaults of hidden variables unless include_hidden_defaults is true (getEggExportReport lists each blanked default). Whatever the target format cannot carry is left out and listed by getEggExportReport; nothing is dropped silently. A read: records no activity event. Until implemented, returns 501.
          */
         get: operations["exportEgg"];
         put?: never;
@@ -545,7 +545,7 @@ export interface paths {
         put?: never;
         /**
          * Import a Pterodactyl, Pelican or Halvo egg into a preview
-         * @description Request body at most 2 MiB; nothing is saved before confirm (SPEC-0002 D6).
+         * @description Request body at most 4 MiB, the source at most 2 MiB (EggImportRequest.content, JSON-escaped in the body, or the file fetched from url); nothing is saved before confirm (SPEC-0002 D6). TASK-0510 raised the source bound from 1 MiB to the exportEgg bound so every export imports back (ADR-0048 §1.5); the router limit (2 MiB until then), the importer ceiling and the halvo.egg-export/v1 decoder follow in TASK-0569.
          */
         post: operations["createEggImport"];
         delete?: never;
@@ -6076,13 +6076,113 @@ export interface components {
             format: "halvo.egg-export/v1";
             /** Format: date-time */
             exported_at: string;
-            /** @description The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination. */
-            uuid: string;
-            update_url: string | null;
-            /** @description The egg icon as a PNG data URI; null without an icon. */
-            icon: string | null;
+            uuid: components["schemas"]["EggExportUUID"];
+            update_url: components["schemas"]["EggExportUpdateURL"];
+            icon: components["schemas"]["EggExportIconDataURI"];
             definition: components["schemas"]["EggDefinition"];
         };
+        /** @description ADR-0048 §1.4 (TASK-0510): the export file of format ptdl_v2, the PTDL_v2 document of Pterodactyl 1.12's egg export (app/Services/Eggs/Sharing/EggExporterService.php), JSON only. Pterodactyl imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. uuid is Halvo's addition so a re-export upserts in Pelican and Halvo; Pterodactyl ignores it. Egg-level data only, under the same AC-06 rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults. */
+        EggExportPtdlV2File: {
+            _comment: string;
+            meta: components["schemas"]["EggExportPtdlV2Meta"];
+            /** Format: date-time */
+            exported_at: string;
+            uuid: components["schemas"]["EggExportUUID"];
+            name: string;
+            author: string;
+            description: string;
+            features: components["schemas"]["EggFeature"][];
+            docker_images: components["schemas"]["EggExportDockerImages"];
+            file_denylist: components["schemas"]["EggExportFileDenylist"];
+            /** @description The default startup command as one upstream command line (placeholders in upstream form); further startup commands are left out (startup_extra_dropped). */
+            startup: string;
+            config: components["schemas"]["EggExportUpstreamConfig"];
+            scripts: components["schemas"]["EggExportUpstreamScripts"];
+            variables: components["schemas"]["EggExportPtdlV2Variable"][];
+        };
+        EggExportPtdlV2Meta: {
+            /** @enum {string} */
+            version: "PTDL_v2";
+            update_url: components["schemas"]["EggExportUpdateURL"];
+        };
+        EggExportPtdlV2Variable: {
+            name: string;
+            description: string;
+            env_variable: string;
+            /** @description Empty for a hidden variable unless include_hidden_defaults is true. */
+            default_value: string;
+            user_viewable: boolean;
+            user_editable: boolean;
+            /** @description Laravel rules, pipe-separated. */
+            rules: string;
+            sort: number;
+            /** @enum {string} */
+            field_type: "text";
+        };
+        /** @description ADR-0048 §1.4 (TASK-0510): the export file of format plcn_v3, the PLCN_v3 document of Pelican 1.0's egg export (app/Services/Eggs/Sharing/EggExporterService.php), in JSON or, with encoding yaml, the same document as YAML. Pelican imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. Egg-level data only, under the same AC-06 rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults. */
+        EggExportPlcnV3File: {
+            _comment: string;
+            meta: components["schemas"]["EggExportPlcnV3Meta"];
+            /** Format: date-time */
+            exported_at: string;
+            name: string;
+            author: string;
+            uuid: components["schemas"]["EggExportUUID"];
+            description: string;
+            image: components["schemas"]["EggExportIconDataURI"];
+            tags: string[];
+            features: components["schemas"]["EggFeature"][];
+            docker_images: components["schemas"]["EggExportDockerImages"];
+            file_denylist: components["schemas"]["EggExportFileDenylist"];
+            /** @description Startup label to upstream command line, in definition order. */
+            startup_commands: {
+                [key: string]: string;
+            };
+            config: components["schemas"]["EggExportUpstreamConfig"];
+            scripts: components["schemas"]["EggExportUpstreamScripts"];
+            variables: components["schemas"]["EggExportPlcnV3Variable"][];
+        };
+        EggExportPlcnV3Meta: {
+            /** @enum {string} */
+            version: "PLCN_v3";
+            update_url: components["schemas"]["EggExportUpdateURL"];
+        };
+        EggExportPlcnV3Variable: {
+            name: string;
+            description: string;
+            env_variable: string;
+            /** @description Empty for a hidden variable unless include_hidden_defaults is true. */
+            default_value: string;
+            user_viewable: boolean;
+            user_editable: boolean;
+            /** @description Laravel rules, one per item. */
+            rules: string[];
+            sort: number;
+        };
+        /** @description The upstream config block; each value is the JSON text upstream stores (files, startup with done, logs) or the stop command (^C, ^SIGINT, ^SIGTERM or a console command). */
+        EggExportUpstreamConfig: {
+            files: string;
+            startup: string;
+            logs: string;
+            stop: string;
+        };
+        EggExportUpstreamScripts: {
+            installation: {
+                script: string;
+                container: components["schemas"]["ImageRef"];
+                entrypoint: string;
+            };
+        };
+        /** @description Image label to image reference, in definition order. */
+        EggExportDockerImages: {
+            [key: string]: components["schemas"]["ImageRef"];
+        };
+        EggExportFileDenylist: string[];
+        /** @description The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination. */
+        EggExportUUID: string;
+        EggExportUpdateURL: string | null;
+        /** @description The egg icon as a PNG data URI; null without an icon. The bound is the 22-byte prefix data:image/png;base64, plus the base64 form of the largest stored icon (IconInfo.size_bytes at most 1048576, so ceil(1048576 / 3) × 4 = 1398104 characters): 1398126. */
+        EggExportIconDataURI: string | null;
         /**
          * @description ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks), hidden_default_blanked.
          * @enum {string}
@@ -6213,7 +6313,7 @@ export interface components {
         EggImportRequest: {
             /** @enum {string} */
             source_kind: "content" | "url";
-            /** @description The source file text, 1–1048576 bytes. */
+            /** @description The source file text, 1–2097152 bytes (TASK-0510: raised from 1 MiB to the exportEgg bound, so every export imports back; the importer ceiling follows in TASK-0569). Accepted: PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs, a halvo.egg/v1 definition, and an exportEgg file: the envelope halvo.egg-export/v1 (EggExportFile) in JSON or YAML, imported as its definition with source.format halvo.egg/v1, source_uuid its uuid and its update_url. */
             content: string | null;
             /** @description An https URL, fetched through safehttp (SPEC-0002 D27). */
             url: string | null;
@@ -10861,14 +10961,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The export file. application/json for encoding json (an EggExportFile for format halvo, the upstream document otherwise), application/yaml for encoding yaml. */
+            /** @description The export file. application/json for encoding json (EggExportFile for format halvo, EggExportPtdlV2File for ptdl_v2, EggExportPlcnV3File for plcn_v3), application/yaml for encoding yaml (halvo or plcn_v3). */
             200: {
                 headers: {
                     "Content-Disposition": components["headers"]["EggExportContentDisposition"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["EggExportFile"] | components["schemas"]["EggExportPtdlV2File"] | components["schemas"]["EggExportPlcnV3File"];
                     "application/yaml": string;
                 };
             };

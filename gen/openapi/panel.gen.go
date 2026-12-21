@@ -1457,6 +1457,21 @@ func (e EggExportEncoding) Valid() bool {
 	}
 }
 
+// Defines values for EggExportFileFormat.
+const (
+	EggExportFileFormatHalvoEggExportV1 EggExportFileFormat = "halvo.egg-export/v1"
+)
+
+// Valid indicates whether the value is a known member of the EggExportFileFormat enum.
+func (e EggExportFileFormat) Valid() bool {
+	switch e {
+	case EggExportFileFormatHalvoEggExportV1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EggExportFormat.
 const (
 	EggExportFormatHalvo  EggExportFormat = "halvo"
@@ -1472,6 +1487,51 @@ func (e EggExportFormat) Valid() bool {
 	case EggExportFormatPlcnV3:
 		return true
 	case EggExportFormatPtdlV2:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EggExportPlcnV3MetaVersion.
+const (
+	EggExportPlcnV3MetaVersionPLCNV3 EggExportPlcnV3MetaVersion = "PLCN_v3"
+)
+
+// Valid indicates whether the value is a known member of the EggExportPlcnV3MetaVersion enum.
+func (e EggExportPlcnV3MetaVersion) Valid() bool {
+	switch e {
+	case EggExportPlcnV3MetaVersionPLCNV3:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EggExportPtdlV2MetaVersion.
+const (
+	EggExportPtdlV2MetaVersionPTDLV2 EggExportPtdlV2MetaVersion = "PTDL_v2"
+)
+
+// Valid indicates whether the value is a known member of the EggExportPtdlV2MetaVersion enum.
+func (e EggExportPtdlV2MetaVersion) Valid() bool {
+	switch e {
+	case EggExportPtdlV2MetaVersionPTDLV2:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EggExportPtdlV2VariableFieldType.
+const (
+	EggExportPtdlV2VariableFieldTypeText EggExportPtdlV2VariableFieldType = "text"
+)
+
+// Valid indicates whether the value is a known member of the EggExportPtdlV2VariableFieldType enum.
+func (e EggExportPtdlV2VariableFieldType) Valid() bool {
+	switch e {
+	case EggExportPtdlV2VariableFieldTypeText:
 		return true
 	default:
 		return false
@@ -8133,11 +8193,38 @@ type EggDuplicateRequest struct {
 	Name string `json:"name"`
 }
 
+// EggExportDockerImages Image label to image reference, in definition order.
+type EggExportDockerImages map[string]ImageRef
+
 // EggExportEncoding defines model for EggExportEncoding.
 type EggExportEncoding string
 
+// EggExportFile ADR-0048 §1 (TASK-0510): the export file of format halvo. Importing it gives back the same canonical definition, with source.format halvo.egg/v1, source_uuid uuid and update_url. It holds egg-level data only (AC-06): never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults.
+type EggExportFile struct {
+	// Definition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). gen/egg/egg.v1.schema.json is the standalone form of this schema. Byte limits on strings are checked by the panel; maxLength bounds characters.
+	Definition EggDefinition       `json:"definition"`
+	ExportedAt time.Time           `json:"exported_at"`
+	Format     EggExportFileFormat `json:"format"`
+
+	// Icon The egg icon as a PNG data URI; null without an icon. The bound is the 22-byte prefix data:image/png;base64, plus the base64 form of the largest stored icon (IconInfo.size_bytes at most 1048576, so ceil(1048576 / 3) × 4 = 1398104 characters): 1398126.
+	Icon      *EggExportIconDataURI `json:"icon"`
+	UpdateUrl *EggExportUpdateURL   `json:"update_url"`
+
+	// Uuid The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination.
+	Uuid EggExportUUID `json:"uuid"`
+}
+
+// EggExportFileFormat defines model for EggExportFile.Format.
+type EggExportFileFormat string
+
+// EggExportFileDenylist defines model for EggExportFileDenylist.
+type EggExportFileDenylist = []string
+
 // EggExportFormat ADR-0048 §1 (TASK-0510): halvo (EggExportFile, lossless), ptdl_v2 (Pterodactyl, JSON only) or plcn_v3 (Pelican).
 type EggExportFormat string
+
+// EggExportIconDataURI The egg icon as a PNG data URI; null without an icon. The bound is the 22-byte prefix data:image/png;base64, plus the base64 form of the largest stored icon (IconInfo.size_bytes at most 1048576, so ceil(1048576 / 3) × 4 = 1398104 characters): 1398126.
+type EggExportIconDataURI = string
 
 // EggExportLossyEntry defines model for EggExportLossyEntry.
 type EggExportLossyEntry struct {
@@ -8151,6 +8238,114 @@ type EggExportLossyEntry struct {
 	Pointer string `json:"pointer"`
 }
 
+// EggExportPlcnV3File ADR-0048 §1.4 (TASK-0510): the export file of format plcn_v3, the PLCN_v3 document of Pelican 1.0's egg export (app/Services/Eggs/Sharing/EggExporterService.php), in JSON or, with encoding yaml, the same document as YAML. Pelican imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. Egg-level data only, under the same AC-06 rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults.
+type EggExportPlcnV3File struct {
+	UnderscoreComment string `json:"_comment"`
+	Author            string `json:"author"`
+
+	// Config The upstream config block; each value is the JSON text upstream stores (files, startup with done, logs) or the stop command (^C, ^SIGINT, ^SIGTERM or a console command).
+	Config      EggExportUpstreamConfig `json:"config"`
+	Description string                  `json:"description"`
+
+	// DockerImages Image label to image reference, in definition order.
+	DockerImages EggExportDockerImages `json:"docker_images"`
+	ExportedAt   time.Time             `json:"exported_at"`
+	Features     []EggFeature          `json:"features"`
+	FileDenylist EggExportFileDenylist `json:"file_denylist"`
+
+	// Image The egg icon as a PNG data URI; null without an icon. The bound is the 22-byte prefix data:image/png;base64, plus the base64 form of the largest stored icon (IconInfo.size_bytes at most 1048576, so ceil(1048576 / 3) × 4 = 1398104 characters): 1398126.
+	Image   *EggExportIconDataURI    `json:"image"`
+	Meta    EggExportPlcnV3Meta      `json:"meta"`
+	Name    string                   `json:"name"`
+	Scripts EggExportUpstreamScripts `json:"scripts"`
+
+	// StartupCommands Startup label to upstream command line, in definition order.
+	StartupCommands map[string]string `json:"startup_commands"`
+	Tags            []string          `json:"tags"`
+
+	// Uuid The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination.
+	Uuid      EggExportUUID             `json:"uuid"`
+	Variables []EggExportPlcnV3Variable `json:"variables"`
+}
+
+// EggExportPlcnV3Meta defines model for EggExportPlcnV3Meta.
+type EggExportPlcnV3Meta struct {
+	UpdateUrl *EggExportUpdateURL        `json:"update_url"`
+	Version   EggExportPlcnV3MetaVersion `json:"version"`
+}
+
+// EggExportPlcnV3MetaVersion defines model for EggExportPlcnV3Meta.Version.
+type EggExportPlcnV3MetaVersion string
+
+// EggExportPlcnV3Variable defines model for EggExportPlcnV3Variable.
+type EggExportPlcnV3Variable struct {
+	// DefaultValue Empty for a hidden variable unless include_hidden_defaults is true.
+	DefaultValue string `json:"default_value"`
+	Description  string `json:"description"`
+	EnvVariable  string `json:"env_variable"`
+	Name         string `json:"name"`
+
+	// Rules Laravel rules, one per item.
+	Rules        []string `json:"rules"`
+	Sort         int      `json:"sort"`
+	UserEditable bool     `json:"user_editable"`
+	UserViewable bool     `json:"user_viewable"`
+}
+
+// EggExportPtdlV2File ADR-0048 §1.4 (TASK-0510): the export file of format ptdl_v2, the PTDL_v2 document of Pterodactyl 1.12's egg export (app/Services/Eggs/Sharing/EggExporterService.php), JSON only. Pterodactyl imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. uuid is Halvo's addition so a re-export upserts in Pelican and Halvo; Pterodactyl ignores it. Egg-level data only, under the same AC-06 rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults.
+type EggExportPtdlV2File struct {
+	UnderscoreComment string `json:"_comment"`
+	Author            string `json:"author"`
+
+	// Config The upstream config block; each value is the JSON text upstream stores (files, startup with done, logs) or the stop command (^C, ^SIGINT, ^SIGTERM or a console command).
+	Config      EggExportUpstreamConfig `json:"config"`
+	Description string                  `json:"description"`
+
+	// DockerImages Image label to image reference, in definition order.
+	DockerImages EggExportDockerImages    `json:"docker_images"`
+	ExportedAt   time.Time                `json:"exported_at"`
+	Features     []EggFeature             `json:"features"`
+	FileDenylist EggExportFileDenylist    `json:"file_denylist"`
+	Meta         EggExportPtdlV2Meta      `json:"meta"`
+	Name         string                   `json:"name"`
+	Scripts      EggExportUpstreamScripts `json:"scripts"`
+
+	// Startup The default startup command as one upstream command line (placeholders in upstream form); further startup commands are left out (startup_extra_dropped).
+	Startup string `json:"startup"`
+
+	// Uuid The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination.
+	Uuid      EggExportUUID             `json:"uuid"`
+	Variables []EggExportPtdlV2Variable `json:"variables"`
+}
+
+// EggExportPtdlV2Meta defines model for EggExportPtdlV2Meta.
+type EggExportPtdlV2Meta struct {
+	UpdateUrl *EggExportUpdateURL        `json:"update_url"`
+	Version   EggExportPtdlV2MetaVersion `json:"version"`
+}
+
+// EggExportPtdlV2MetaVersion defines model for EggExportPtdlV2Meta.Version.
+type EggExportPtdlV2MetaVersion string
+
+// EggExportPtdlV2Variable defines model for EggExportPtdlV2Variable.
+type EggExportPtdlV2Variable struct {
+	// DefaultValue Empty for a hidden variable unless include_hidden_defaults is true.
+	DefaultValue string                           `json:"default_value"`
+	Description  string                           `json:"description"`
+	EnvVariable  string                           `json:"env_variable"`
+	FieldType    EggExportPtdlV2VariableFieldType `json:"field_type"`
+	Name         string                           `json:"name"`
+
+	// Rules Laravel rules, pipe-separated.
+	Rules        string `json:"rules"`
+	Sort         int    `json:"sort"`
+	UserEditable bool   `json:"user_editable"`
+	UserViewable bool   `json:"user_viewable"`
+}
+
+// EggExportPtdlV2VariableFieldType defines model for EggExportPtdlV2Variable.FieldType.
+type EggExportPtdlV2VariableFieldType string
+
 // EggExportReport defines model for EggExportReport.
 type EggExportReport struct {
 	// Format ADR-0048 §1 (TASK-0510): halvo (EggExportFile, lossless), ptdl_v2 (Pterodactyl, JSON only) or plcn_v3 (Pelican).
@@ -8163,6 +8358,30 @@ type EggExportReport struct {
 
 // EggExportReportCode ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks), hidden_default_blanked.
 type EggExportReportCode string
+
+// EggExportUUID The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination.
+type EggExportUUID = string
+
+// EggExportUpdateURL defines model for EggExportUpdateURL.
+type EggExportUpdateURL = string
+
+// EggExportUpstreamConfig The upstream config block; each value is the JSON text upstream stores (files, startup with done, logs) or the stop command (^C, ^SIGINT, ^SIGTERM or a console command).
+type EggExportUpstreamConfig struct {
+	Files   string `json:"files"`
+	Logs    string `json:"logs"`
+	Startup string `json:"startup"`
+	Stop    string `json:"stop"`
+}
+
+// EggExportUpstreamScripts defines model for EggExportUpstreamScripts.
+type EggExportUpstreamScripts struct {
+	Installation struct {
+		// Container [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). TASK-0510 (F1-05, for TASK-0556): a reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
+		Container  ImageRef `json:"container"`
+		Entrypoint string   `json:"entrypoint"`
+		Script     string   `json:"script"`
+	} `json:"installation"`
+}
 
 // EggFeature Stored in SPEC-0002; SPEC-0013 D10-D12 activates them: the daemon matches the fixed patterns of contracts/egg/features.yaml for the ids the server's egg enables (NodeLink ServerSpec.features) and emits the console event feature_detected; eggs never supply patterns (S-12). SPEC-0013 D35 (TASK-0510) adds hytale_oauth, the Hytale device sign-in prompt (Pterodactyl 1.12.1's id): its event carries params.user_code; NodeLink v1.13 only, never sent to an older node.
 type EggFeature string
@@ -8249,7 +8468,7 @@ type EggImportPreviewEncoding string
 
 // EggImportRequest Exactly one of content and url is non-null, and it matches source_kind; the panel checks this (422 otherwise).
 type EggImportRequest struct {
-	// Content The source file text, 1–1048576 bytes.
+	// Content The source file text, 1–2097152 bytes (TASK-0510: raised from 1 MiB to the exportEgg bound, so every export imports back; the importer ceiling follows in TASK-0569). Accepted: PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs, a halvo.egg/v1 definition, and an exportEgg file: the envelope halvo.egg-export/v1 (EggExportFile) in JSON or YAML, imported as its definition with source.format halvo.egg/v1, source_uuid its uuid and its update_url.
 	Content *string `json:"content"`
 
 	// ParentEggId TASK-0510 (F1-07, for TASK-0566; Pterodactyl's Copy Settings From and Copy Script From, the config_from and copy_script_from egg columns): a stored egg whose definition the importer copies into the parts the source inherits (config_from or config.extends: stop, started detection, config files and the startup command only where the source has none; copy_script_from: the install script, image and shell). The copy is self-contained (D48): later changes of the parent never reach it. Without parent_egg_id, or when the parent lacks an inherited part, inheritance_unresolved stays an error; an unknown parent is 422 validation_failed. Absent or null: no parent.
@@ -12389,6 +12608,11 @@ type ExportEggParams struct {
 	IncludeHiddenDefaults *EggExportIncludeHiddenDefaults `form:"include_hidden_defaults,omitempty" json:"include_hidden_defaults,omitempty"`
 }
 
+// ExportEgg200JSONResponseBody defines parameters for ExportEgg.
+type ExportEgg200JSONResponseBody struct {
+	union json.RawMessage
+}
+
 // GetEggExportReportParams defines parameters for GetEggExportReport.
 type GetEggExportReportParams struct {
 	Format *EggExportFormat `form:"format,omitempty" json:"format,omitempty"`
@@ -13910,6 +14134,94 @@ func (t WebhookHeaderPatch) MarshalJSON() ([]byte, error) {
 }
 
 func (t *WebhookHeaderPatch) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsEggExportFile returns the union data inside the ExportEgg200JSONResponseBody as a EggExportFile
+func (t ExportEgg200JSONResponseBody) AsEggExportFile() (EggExportFile, error) {
+	var body EggExportFile
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEggExportFile overwrites any union data inside the ExportEgg200JSONResponseBody as the provided EggExportFile
+func (t *ExportEgg200JSONResponseBody) FromEggExportFile(v EggExportFile) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeEggExportFile performs a merge with any union data inside the ExportEgg200JSONResponseBody, using the provided EggExportFile
+func (t *ExportEgg200JSONResponseBody) MergeEggExportFile(v EggExportFile) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsEggExportPtdlV2File returns the union data inside the ExportEgg200JSONResponseBody as a EggExportPtdlV2File
+func (t ExportEgg200JSONResponseBody) AsEggExportPtdlV2File() (EggExportPtdlV2File, error) {
+	var body EggExportPtdlV2File
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEggExportPtdlV2File overwrites any union data inside the ExportEgg200JSONResponseBody as the provided EggExportPtdlV2File
+func (t *ExportEgg200JSONResponseBody) FromEggExportPtdlV2File(v EggExportPtdlV2File) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeEggExportPtdlV2File performs a merge with any union data inside the ExportEgg200JSONResponseBody, using the provided EggExportPtdlV2File
+func (t *ExportEgg200JSONResponseBody) MergeEggExportPtdlV2File(v EggExportPtdlV2File) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsEggExportPlcnV3File returns the union data inside the ExportEgg200JSONResponseBody as a EggExportPlcnV3File
+func (t ExportEgg200JSONResponseBody) AsEggExportPlcnV3File() (EggExportPlcnV3File, error) {
+	var body EggExportPlcnV3File
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEggExportPlcnV3File overwrites any union data inside the ExportEgg200JSONResponseBody as the provided EggExportPlcnV3File
+func (t *ExportEgg200JSONResponseBody) FromEggExportPlcnV3File(v EggExportPlcnV3File) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeEggExportPlcnV3File performs a merge with any union data inside the ExportEgg200JSONResponseBody, using the provided EggExportPlcnV3File
+func (t *ExportEgg200JSONResponseBody) MergeEggExportPlcnV3File(v EggExportPlcnV3File) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ExportEgg200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ExportEgg200JSONResponseBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -27043,14 +27355,14 @@ type ExportEgg200ResponseHeaders struct {
 }
 
 type ExportEgg200JSONResponse struct {
-	Body    map[string]interface{}
+	Body    ExportEgg200JSONResponseBody
 	Headers ExportEgg200ResponseHeaders
 }
 
 func (response ExportEgg200JSONResponse) VisitExportEggResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body.union); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")

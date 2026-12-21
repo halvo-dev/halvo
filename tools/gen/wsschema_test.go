@@ -102,6 +102,21 @@ func TestWSSchemaSupportedConstructs(t *testing.T) {
 			t.Fatalf("unexpected variants: %+v", schema.Variants)
 		}
 	})
+	// SPEC-0013 D35 (TASK-0510): the one optional property is an object of
+	// required scalars (feature_detected.params).
+	t.Run("optional object of scalars", func(t *testing.T) {
+		schema, err := generateWS(t, wsVariantFixture(`{"title": "ServerProbe", "type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": {"type": {"const": "probe"}, "value": {"type": "string", "maxLength": 1},
+			"params": {"description": "Extra.", "type": "object", "additionalProperties": false, "required": ["code", "kind", "count"], "properties": {
+				"code": {"type": "string", "minLength": 1, "maxLength": 4, "pattern": "^[a-z]+$"}, "kind": {"type": "string", "enum": ["a", "b"]}, "count": {"type": "integer", "minimum": 0, "maximum": 9}}}}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fields := schema.Variants[0].Fields
+		if len(fields) != 2 || fields[1].Name != "params" || len(fields[1].Object) != 3 || fields[1].Description != "Extra." ||
+			fields[1].Object[0].Scalar.Pattern != "^[a-z]+$" || len(fields[1].Object[1].Scalar.Enum) != 2 || !fields[1].Object[2].Scalar.Integer {
+			t.Fatalf("unexpected model: %+v", fields)
+		}
+	})
 	// Regression: a direction without variants once generated an unused
 	// variable, which only the go/types check catches.
 	t.Run("server messages only", func(t *testing.T) {
@@ -119,10 +134,17 @@ func TestWSSchemaSupportedConstructs(t *testing.T) {
 			types = append(types, variant.Type)
 		}
 		// SPEC-0014 D2, D13, D57, D60 (TestSPEC0014WebSocket).
-		if strings.Join(types, ",") != "auth,command,auth_ok,status,output,notice,feature_detected,feature_code,stats,console_state,pull_progress,install_state,install_output,error" {
+		if strings.Join(types, ",") != "auth,command,auth_ok,status,output,notice,feature_detected,stats,console_state,pull_progress,install_state,install_output,error" {
 			t.Fatalf("console variants = %v", types)
 		}
 	})
+}
+
+// wsOptionalObject builds a server variant with one optional object
+// property "params" holding the given members and required list.
+func wsOptionalObject(members, required string) string {
+	return wsVariantFixture(`{"title": "ServerProbe", "type": "object", "additionalProperties": false, "required": ["type"], "properties": {"type": {"const": "probe"},
+		"params": {"type": "object", "additionalProperties": false, "required": ` + required + `, "properties": {` + members + `}}}}`)
 }
 
 // Every other construct is rejected (TASK-0007 AC-6).
@@ -143,6 +165,24 @@ func TestWSSchemaRejectedConstructs(t *testing.T) {
 		{"boolean", wsProbe(`{"type": "boolean"}`), `unsupported type "boolean"`},
 		{"null", wsProbe(`{"type": "null"}`), `unsupported type "null"`},
 		{"nested object", wsProbe(`{"type": "object", "properties": {}}`), `unsupported type "object"`},
+		{"required scalar object", wsProbe(`{"type": "object", "additionalProperties": false, "required": ["a"], "properties": {"a": {"type": "string", "maxLength": 1}}}`), `unsupported type "object"`},
+		{"array of scalar objects", wsProbe(`{"type": "array", "maxItems": 1, "items": {"type": "object", "additionalProperties": false, "required": ["a"], "properties": {"a": {"type": "string", "maxLength": 1}}}}`), `unsupported type "object"`},
+		// Optional objects (SPEC-0013 D35): only of required scalars.
+		// Deeper nesting already fails the JSON depth bound; one level less
+		// fails the scalar rule.
+		{"optional object in optional object", wsOptionalObject(`"a": {"type": "object", "additionalProperties": false, "required": ["b"], "properties": {"b": {"type": "string", "maxLength": 1}}}`, `["a"]`), "depth"},
+		{"object member in optional object", wsOptionalObject(`"a": {"type": "object"}`, `["a"]`), `unsupported type "object"`},
+		{"optional object with array", wsOptionalObject(`"a": {"type": "array", "maxItems": 1, "items": {"type": "string", "maxLength": 1}}`, `["a"]`), `unsupported type "array"`},
+		{"optional object with optional member", wsOptionalObject(`"a": {"type": "string", "maxLength": 1}, "b": {"type": "string", "maxLength": 1}`, `["a"]`), "required must list every property"},
+		{"optional object without required", strings.Replace(wsOptionalObject(`"a": {"type": "string", "maxLength": 1}`, `["a"]`), `"required": ["a"], `, "", 1), "required must list every property"},
+		{"optional object without members", wsOptionalObject(``, `[]`), "properties must hold"},
+		{"optional object open", strings.Replace(wsOptionalObject(`"a": {"type": "string", "maxLength": 1}`, `["a"]`), `"additionalProperties": false, "required": ["a"]`, `"additionalProperties": true, "required": ["a"]`, 1), "additionalProperties must be false"},
+		{"optional object without additionalProperties", strings.Replace(wsOptionalObject(`"a": {"type": "string", "maxLength": 1}`, `["a"]`), `"additionalProperties": false, "required": ["a"]`, `"required": ["a"]`, 1), "additionalProperties must be false"},
+		{"optional object with patternProperties", strings.Replace(wsOptionalObject(`"a": {"type": "string", "maxLength": 1}`, `["a"]`), `"required": ["a"]`, `"required": ["a"], "patternProperties": {}`, 1), `unsupported keyword "patternProperties"`},
+		{"optional object with unbounded string", wsOptionalObject(`"a": {"type": "string"}`, `["a"]`), "strings need maxLength"},
+		{"optional object with bad member name", wsOptionalObject(`"aB": {"type": "string", "maxLength": 1}`, `["aB"]`), "invalid property name"},
+		{"optional object with colliding members", wsOptionalObject(`"a_b": {"type": "string", "maxLength": 1}, "a__b": {"type": "string", "maxLength": 1}`, `["a_b", "a__b"]`), "duplicate Go name"},
+		{"optional object colliding with a type", wsHeader + `{"title": "ServerProbeParams", "type": "object", "additionalProperties": false, "required": ["type"], "properties": {"type": {"const": "other"}}}, ` + strings.TrimPrefix(strings.TrimSuffix(wsOptionalObject(`"a": {"type": "string", "maxLength": 1}`, `["a"]`), `]}`), wsHeader) + `]}`, "not unique"},
 		{"const field", wsProbe(`{"const": "x"}`), "type must be string, integer or array"},
 		{"default", wsProbe(`{"type": "string", "maxLength": 1, "default": "a"}`), `unsupported keyword "default"`},
 		{"examples", wsProbe(`{"type": "string", "maxLength": 1, "examples": ["a"]}`), `unsupported keyword "examples"`},
