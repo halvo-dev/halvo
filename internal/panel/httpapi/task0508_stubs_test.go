@@ -1,12 +1,17 @@
 package httpapi_test
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/gen/permissions"
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
@@ -16,13 +21,9 @@ var task0508StubbedOperations = map[string]bool{
 	"deleteAccountConsoleFont": true,
 	"getAccountConsoleFont":    true,
 	"getDatabase":              true,
-	"getServerResources":       true,
-	"getSubuser":               true,
 	"listAdminWebhookEvents":   true,
 	"listPermissions":          true,
 	"listServerWebhookEvents":  true,
-	"sendServerCommand":        true,
-	"updateServerDescription":  true,
 	"uploadAccountConsoleFont": true,
 }
 
@@ -40,6 +41,7 @@ func (w *world) task0508StubRequests() map[string]func(string, paneltest.User) p
 			}
 		}
 	}
+	w.task0533Requests(requests)
 	return requests
 }
 
@@ -50,10 +52,14 @@ func TestTASK0508StubsReachTheRouter(t *testing.T) {
 	cookie := p.Login(root)
 	w := &world{serverID: ids.New(ids.Server)}
 	requests := w.task0508StubRequests()
-	if len(requests) != len(task0508StubbedOperations) {
-		t.Fatalf("got %d stub routes, want %d", len(requests), len(task0508StubbedOperations))
+	if len(requests) != len(task0508StubbedOperations)+4 {
+		t.Fatalf("got %d TASK-0508 routes, want %d", len(requests), len(task0508StubbedOperations)+4)
 	}
-	for id, request := range requests {
+	for id := range task0508StubbedOperations {
+		request := requests[id]
+		if request == nil {
+			t.Fatalf("%s has no stub request", id)
+		}
 		t.Run(id, func(t *testing.T) {
 			res := p.Do(request(cookie, root))
 			if res.Status != http.StatusNotImplemented || res.Code() != string(apierrors.NotImplemented) || sessionCookie(res) != "" {
@@ -64,5 +70,58 @@ func TestTASK0508StubsReachTheRouter(t *testing.T) {
 				t.Fatalf("anonymous request returned %d %s, want 401", res.Status, res.Body)
 			}
 		})
+	}
+}
+
+func (w *world) task0533Requests(requests map[string]func(string, paneltest.User) paneltest.Request) {
+	path := "/api/client/servers/" + w.serverID
+	requests["getServerResources"] = func(cookie string, _ paneltest.User) paneltest.Request {
+		at := w.p.Clock.Now()
+		w.exec(`INSERT INTO servers.resource_samples(server_id,sampled_at,sample)
+			VALUES ($1,$2,jsonb_build_object('sampled_at',$2::timestamptz,'window_seconds',60,'disk_state','unknown','cpu_burst','unsupported'))
+			ON CONFLICT (server_id) DO NOTHING`, w.serverID, at)
+		return paneltest.Request{Method: http.MethodGet, Path: path + "/resources", Cookie: cookie}
+	}
+	requests["getSubuser"] = func(cookie string, _ paneltest.User) paneltest.Request {
+		w.keepMember2()
+		return paneltest.Request{Method: http.MethodGet, Path: path + "/subusers/" + w.subuserID, Cookie: cookie}
+	}
+	requests["updateServerDescription"] = func(cookie string, _ paneltest.User) paneltest.Request {
+		w.resetRates()
+		w.n++
+		return paneltest.Request{Method: http.MethodPatch, Path: path + "/settings/description", Cookie: cookie,
+			Body: map[string]string{"description": fmt.Sprintf("Matrix description %d", w.n)}}
+	}
+	requests["sendServerCommand"] = func(cookie string, _ paneltest.User) paneltest.Request {
+		w.n++
+		line := fmt.Sprintf("say matrix-%d", w.n)
+		if w.fetchURL != "" && cookie != "" {
+			w.prepareConsoleMatrixResult(line)
+		}
+		return paneltest.Request{Method: http.MethodPost, Path: path + "/command", Cookie: cookie,
+			Body: map[string]string{"line": line}}
+	}
+}
+
+// The permission matrix runs without queue workers. Supply a successful
+// daemon result at the transaction boundary; the server HTTP test drives the
+// actual outbox delivery over NodeLink.
+func (w *world) prepareConsoleMatrixResult(line string) {
+	w.resetBackupConflicts()
+	w.installDone()
+	w.exec(`UPDATE servers.servers SET runtime_state = 'running' WHERE id = $1`, w.serverID)
+	w.p.App.Servers.SetBeforeCommit(func(ctx context.Context, tx pgx.Tx) error {
+		var id string
+		if err := tx.QueryRow(ctx, `SELECT id FROM servers.commands WHERE server_id=$1 AND console_line=$2`, w.serverID, line).Scan(&id); err != nil {
+			return err
+		}
+		result := paneltest.ResultMsg(id, "")
+		result.Console = &daemonv1.ConsoleCommandOutcome{State: daemonv1.ConsoleWriteState_CONSOLE_WRITE_STATE_WRITTEN, BytesWritten: 1}
+		_, err := w.p.App.Servers.ApplyResult(ctx, tx, w.nodeID, result)
+		return err
+	})
+	w.after["sendServerCommand"] = func(paneltest.User) {
+		w.p.App.Servers.SetBeforeCommit(nil)
+		w.exec(`UPDATE servers.servers SET runtime_state = 'offline' WHERE id = $1`, w.serverID)
 	}
 }

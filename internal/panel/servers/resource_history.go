@@ -2,6 +2,7 @@ package servers
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -138,6 +139,31 @@ func (s *Service) History(ctx context.Context, subj authz.Subject, id, window st
 			MemoryBytes: row.MemoryBytes, DiskBytes: row.DiskBytes, RxBytesPerS: row.RxBytesPerS, TxBytesPerS: row.TxBytesPerS})
 	}
 	return out, nil
+}
+
+// CurrentResources returns the latest observation, independent of node liveness.
+func (s *Service) CurrentResources(ctx context.Context, subj authz.Subject, serverID string) (SampleJSON, error) {
+	srv, err := s.operable(ctx, subj, serverID)
+	if err != nil {
+		return SampleJSON{}, err
+	}
+	if err := s.require(ctx, subj, srv, permissions.ServerConsoleRead); err != nil {
+		return SampleJSON{}, err
+	}
+	rows, err := store.New(s.Pool).Samples(ctx, []string{srv.ID})
+	if err != nil {
+		return SampleJSON{}, dbErr("read latest resource sample", err)
+	}
+	if len(rows) == 0 {
+		return SampleJSON{}, errNotFound
+	}
+	var sample SampleJSON
+	if err := json.Unmarshal(rows[0].Sample, &sample); err != nil {
+		return SampleJSON{}, dbErr("decode latest resource sample", err)
+	}
+	// History uses these internal counters to derive network rates.
+	sample.NetworkRxBytes, sample.NetworkTxBytes = nil, nil
+	return sample, nil
 }
 
 // PruneResourceHistory removes expired observations in independent batches of

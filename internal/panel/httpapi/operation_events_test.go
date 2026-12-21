@@ -45,7 +45,6 @@ func (o operationEvents) since(t *testing.T, pool *pgxpool.Pool, op string, befo
 // there (each change records only what changed, D3). The
 // list is closed: an entry that records an event in the matrix fails.
 var matrixNoOp = map[string]string{
-	"sendServerCommand":          "TASK-0508 contract stub",
 	"setNodeBackupTarget":        "unbinds a node without a binding",
 	"setPrimaryServerAllocation": "sets the current primary allocation",
 	"setServerSuspension":        "unsuspends a server that is not suspended",
@@ -53,7 +52,6 @@ var matrixNoOp = map[string]string{
 	"updateEgg":                  "writes the stored definition",
 	"updateNodeSettings":         "writes the stored node settings",
 	"updateServerFeatureLimits":  "writes the stored backup limit",
-	"updateServerDescription":    "TASK-0508 contract stub",
 	"updateServerSettings":       "renames to the current name",
 	"updateServerStartup":        "changes no variable",
 	"updateSubuser":              "writes the stored permissions",
