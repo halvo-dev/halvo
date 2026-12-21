@@ -71,7 +71,12 @@ import {
   initialScheduleDb,
   type ScheduleDbMockState,
 } from "@/mocks/schedules-databases";
-import { manyAllocations, manyServers, serverListEggs } from "@/mocks/server-list";
+import {
+  createServerListHandlers,
+  manyAllocations,
+  manyServers,
+  serverListEggs,
+} from "@/mocks/server-list";
 import { createSettingsMock } from "@/mocks/settings";
 import {
   createTransferMountHandlers,
@@ -1715,6 +1720,8 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
       );
     }),
 
+    // TASK-0587: listServers with ownership, search and paging; answers before the handler below.
+    ...createServerListHandlers(core, () => state),
     onGet("/api/client/servers", () => {
       if (!state.signedIn) return unauthorized();
       if (state.scenario === "loading") return new Promise<never>(() => {});

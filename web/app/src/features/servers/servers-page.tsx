@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useMinuteNow } from "@/components/incident-callout";
 import { PageHeader } from "@/components/layout/page-header";
@@ -11,6 +11,7 @@ import {
   useSinceLastVisit,
 } from "@/features/account/since-last-visit";
 import { ServerList } from "@/features/servers/server-list";
+import { compactServerListSearch } from "@/features/servers/server-list-search";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 
@@ -21,6 +22,9 @@ export function ServersPage() {
   // so the since-last-visit line takes the description's place here.
   const visit = useSinceLastVisit(useAdminLanding() === false);
   const now = useMinuteNow();
+  // TASK-0587: the tab and the search are the route's search params.
+  const search = useSearch({ from: "/_app/servers/" });
+  const navigate = useNavigate();
   return (
     <>
       <PageHeader
@@ -42,7 +46,17 @@ export function ServersPage() {
         }
       />
       {visit.status === "error" && <SinceLastVisitError visit={visit} className="mb-4" />}
-      <ServerList />
+      <ServerList
+        search={search}
+        onSearch={(next) =>
+          void navigate({
+            to: "/servers",
+            search: compactServerListSearch(next),
+            replace: true,
+            resetScroll: false,
+          })
+        }
+      />
     </>
   );
 }
