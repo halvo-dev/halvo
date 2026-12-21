@@ -82,7 +82,10 @@ func (w *world) backupRequests() map[string]func(string, paneltest.User) panelte
 	if _, err := w.p.Pool.Exec(context.Background(), `UPDATE backups.targets SET is_default=true WHERE id=$1`, target); err != nil {
 		w.p.T.Fatal(err)
 	}
-	var bulk *world
+	bulk := w
+	if w.bulkBackupServerID != "" {
+		bulk = &world{p: w.p, serverID: w.bulkBackupServerID, nodeID: w.nodeID, owner: w.owner}
+	}
 	return map[string]func(string, paneltest.User) paneltest.Request{
 		"listBackups": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: "GET", Path: "/api/client/servers/" + w.serverID + "/backups", Cookie: c}
@@ -103,12 +106,6 @@ func (w *world) backupRequests() map[string]func(string, paneltest.User) panelte
 			return paneltest.Request{Method: "DELETE", Path: w.operationBackupPath(), Cookie: c}
 		},
 		"deleteAllServerBackups": func(c string, _ paneltest.User) paneltest.Request {
-			if bulk == nil {
-				w.fixture(func() {
-					id, _ := w.p.CreateServer(w.p.Login(w.root), w.nodeID, w.owner.ID)
-					bulk = &world{p: w.p, serverID: id, nodeID: w.nodeID, owner: w.owner}
-				})
-			}
 			bulk.operationBackup()
 			return paneltest.Request{Method: "DELETE", Path: "/api/client/servers/" + bulk.serverID + "/backups", Cookie: c}
 		},
