@@ -597,11 +597,21 @@ func readEvidence(dir, name string, same TreeCheck) ([]Result, string, error) {
 // Quoted text never counts: indented and fenced code blocks (CommonMark: a
 // fence closes only with the same character and at least its length) and
 // block quotes, where a run's log reports the exit codes of its commands.
+// The harness reports open with one document title (a level-1 ATX heading
+// with text) on the first non-blank line; that title does not end the
+// metadata block, any later heading does.
 func evidenceExitCodes(text string) []string {
 	var codes []string
 	var fence string // the opening fence run while inside a fenced block
+	first := true    // no non-blank line seen yet
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSuffix(line, "\r")
+		if first && strings.TrimSpace(line) != "" {
+			first = false
+			if evidenceTitleRe.MatchString(line) {
+				continue
+			}
+		}
 		if fence != "" {
 			if closesFence(line, fence) {
 				fence = ""
@@ -625,6 +635,10 @@ func evidenceExitCodes(text string) []string {
 // atxHeadingRe is an ATX heading (CommonMark 0.31.2 § 4.2): up to three
 // spaces, one to six #, then a space, a tab or the end of the line.
 var atxHeadingRe = regexp.MustCompile(`^ {0,3}#{1,6}(?:[ \t]|$)`)
+
+// evidenceTitleRe is a level-1 ATX heading with text, the document title of
+// a harness report ("# Upgrade evidence").
+var evidenceTitleRe = regexp.MustCompile(`^ {0,3}#[ \t]+\S`)
 
 // openingFence returns the backtick or tilde run that opens a fenced code
 // block on this line (at most three spaces of indentation), or "".

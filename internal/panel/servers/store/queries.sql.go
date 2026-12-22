@@ -364,6 +364,71 @@ func (q *Queries) CompleteCommand(ctx context.Context, arg CompleteCommandParams
 	return err
 }
 
+const completionStartCurrent = `-- name: CompletionStartCurrent :one
+SELECT EXISTS (
+    SELECT 1 FROM servers.servers
+    WHERE id = $1 AND node_id = $2
+      AND generation = $3
+      AND last_command_id IS NOT DISTINCT FROM $4::text
+)
+`
+
+type CompletionStartCurrentParams struct {
+	ServerID      string
+	NodeID        string
+	Generation    int64
+	LastCommandID *string
+}
+
+func (q *Queries) CompletionStartCurrent(ctx context.Context, arg CompletionStartCurrentParams) (bool, error) {
+	row := q.db.QueryRow(ctx, completionStartCurrent,
+		arg.ServerID,
+		arg.NodeID,
+		arg.Generation,
+		arg.LastCommandID,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const consumeStartOnCompletion = `-- name: ConsumeStartOnCompletion :one
+UPDATE servers.servers s SET start_on_completion = false
+WHERE s.id = $1 AND s.start_on_completion
+  AND (NOT $2::boolean OR s.provisioning = 'failed'
+       OR (s.install_state = 'skipped' AND s.from_backup_id IS NULL))
+  AND ($3::text IS NULL OR EXISTS (
+    SELECT 1 FROM backups.restores r
+    WHERE r.id = $3 AND r.id = s.restore_id
+      AND r.server_id = s.id AND r.backup_id = s.from_backup_id))
+RETURNING s.node_id, s.generation, s.last_command_id, s.provisioning
+`
+
+type ConsumeStartOnCompletionParams struct {
+	ServerID        string
+	CreateSucceeded bool
+	RestoreID       *string
+}
+
+type ConsumeStartOnCompletionRow struct {
+	NodeID        string
+	Generation    int64
+	LastCommandID *string
+	Provisioning  string
+}
+
+func (q *Queries) ConsumeStartOnCompletion(ctx context.Context, arg ConsumeStartOnCompletionParams) (ConsumeStartOnCompletionRow, error) {
+	row := q.db.QueryRow(ctx, consumeStartOnCompletion, arg.ServerID, arg.CreateSucceeded, arg.RestoreID)
+	var i ConsumeStartOnCompletionRow
+	err := row.Scan(
+		&i.NodeID,
+		&i.Generation,
+		&i.LastCommandID,
+		&i.Provisioning,
+	)
+	return i, err
+}
+
 const countServersByEggs = `-- name: CountServersByEggs :many
 SELECT egg_id::text AS egg_id, count(*)::bigint AS n FROM servers.servers
 WHERE egg_id = ANY ($1::text[]) GROUP BY egg_id
@@ -2944,6 +3009,16 @@ func (q *Queries) SetServerStartup(ctx context.Context, arg SetServerStartupPara
 		arg.StartupLabel,
 		arg.ID,
 	)
+	return err
+}
+
+const setStartOnCompletion = `-- name: SetStartOnCompletion :exec
+UPDATE servers.servers SET start_on_completion = true WHERE id = $1
+`
+
+// TASK-0533
+func (q *Queries) SetStartOnCompletion(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, setStartOnCompletion, id)
 	return err
 }
 

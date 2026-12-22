@@ -8825,6 +8825,10 @@ msgstr "HTTP {0}"
 msgid "HTTPS origin for node commands, mail links and passkeys. Changes apply immediately. Configure DNS and TLS first."
 msgstr "HTTPS-Ursprung für Knotenbefehle, Mail-Links und Passkeys. Änderungen gelten sofort. Richten Sie zuerst DNS und TLS ein."
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Hytale sign-in"
+msgstr "Hytale-Anmeldung"
+
 #: src/features/resources/resource-fields.tsx
 msgid "I accept that servers with unlimited CPU and dedicated cores compete on this node"
 msgstr "Ich akzeptiere, dass Server mit unbegrenzter CPU und dedizierte Kerne auf diesem Knoten konkurrieren"
@@ -18467,6 +18471,18 @@ msgstr "Der Host wird aus dem Panel entfernt. Auf dem Datenbankserver ändert si
 msgid "The host still has databases; delete them first."
 msgstr "Der Host hat noch Datenbanken; löschen Sie sie zuerst."
 
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "The Hytale server needs an account sign-in"
+msgstr "Der Hytale-Server benötigt eine Kontoanmeldung"
+
+#: src/lib/problem-messages.ts
+msgid "The icon could not be downloaded from the URL."
+msgstr "Das Icon konnte nicht von der URL geladen werden."
+
+#: src/lib/problem-messages.ts
+msgid "The icon was not accepted. Use a PNG, JPEG, GIF or WebP image within the size limit."
+msgstr "Das Icon wurde nicht angenommen. Verwenden Sie ein PNG-, JPEG-, GIF- oder WebP-Bild innerhalb der Größengrenze."
+
 #: src/features/backups/server-backups-page.tsx
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The ignore list is not valid."
@@ -20206,6 +20222,10 @@ msgstr "Der Server ist gesperrt."
 #: src/lib/problem-messages.ts
 msgid "The server is suspended. Only an admin can unsuspend it."
 msgstr "Der Server ist gesperrt. Nur ein Admin kann die Sperre aufheben."
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "The server is waiting for a Hytale account sign-in."
+msgstr "Der Server wartet auf die Anmeldung mit einem Hytale-Konto."
 
 #: src/features/resources/server-resources.tsx
 msgid "The server keeps its previous values."

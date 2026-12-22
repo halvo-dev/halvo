@@ -15,7 +15,11 @@ import (
 // TASK-0007): object variants with additionalProperties false and every
 // property required, discriminated by a type const inside a root oneOf;
 // strings with byte length bounds and a pattern, or with an enum; integers
-// with bounds; arrays of such scalars with item bounds.
+// with bounds; arrays of such scalars with item bounds. The one exception to
+// "every property required" (SPEC-0013 D35, TASK-0510) is an optional object
+// property whose own properties are all required scalars, with
+// additionalProperties false (feature_detected.params); every other nested
+// object stays rejected.
 const (
 	wsSchemaURI      = "https://json-schema.org/draft/2020-12/schema"
 	maxWSDepth       = 8 // TASK-0003's catalog depth
@@ -54,6 +58,9 @@ type wsField struct {
 	MinItems    int64
 	MaxItems    int64
 	Scalar      wsScalar // the field itself, or the array items
+	// Object holds the required scalar fields of an optional object
+	// property; it is nil for every other field.
+	Object []wsField
 }
 
 type wsScalar struct {
@@ -196,7 +203,15 @@ func buildWSVariant(v *jsonValue, where string) (wsVariant, error) {
 		}
 		requiredNames = append(requiredNames, item.str)
 	}
-	if !sameSet(requiredNames, properties.keys) {
+	// Only an object property may be left out of required; it is then the
+	// optional object of buildWSObjectField.
+	present := slices.Clone(requiredNames)
+	for _, name := range properties.keys {
+		if !slices.Contains(requiredNames, name) && isWSObject(properties.field(name)) {
+			present = append(present, name)
+		}
+	}
+	if !sameSet(present, properties.keys) {
 		return wsVariant{}, fmt.Errorf("%s: required must list every property exactly once", where)
 	}
 	discriminator := properties.field("type")
@@ -218,13 +233,78 @@ func buildWSVariant(v *jsonValue, where string) (wsVariant, error) {
 		if !wsNamePattern.MatchString(name) {
 			return wsVariant{}, fmt.Errorf("%s: invalid property name %q", where, name)
 		}
-		field, err := buildWSField(name, properties.field(name), where+"."+name)
+		build := buildWSField
+		if !slices.Contains(requiredNames, name) {
+			build = buildWSObjectField
+		}
+		field, err := build(name, properties.field(name), where+"."+name)
 		if err != nil {
 			return wsVariant{}, err
 		}
 		variant.Fields = append(variant.Fields, field)
 	}
 	return variant, nil
+}
+
+func isWSObject(v *jsonValue) bool {
+	if v == nil || v.kind != jsonObject {
+		return false
+	}
+	t := v.field("type")
+	return t != nil && t.kind == jsonString && t.str == "object"
+}
+
+// buildWSObjectField reads an optional object property: additionalProperties
+// false and 1 to maxWSProperties properties, each a required scalar (a
+// string, an enum or an integer; no array and no further object).
+func buildWSObjectField(name string, v *jsonValue, where string) (wsField, error) {
+	if err := allowKeys(v, where, "type", "description", "additionalProperties", "required", "properties"); err != nil {
+		return wsField{}, err
+	}
+	field := wsField{Name: name}
+	var err error
+	if field.Description, err = optionalText(v, "description", where); err != nil {
+		return wsField{}, err
+	}
+	if ap := v.field("additionalProperties"); ap == nil || ap.kind != jsonBool || ap.b {
+		return wsField{}, fmt.Errorf("%s: additionalProperties must be false", where)
+	}
+	properties := v.field("properties")
+	if properties == nil || properties.kind != jsonObject || len(properties.keys) < 1 || len(properties.keys) > maxWSProperties {
+		return wsField{}, fmt.Errorf("%s: properties must hold 1 to %d properties", where, maxWSProperties)
+	}
+	required := v.field("required")
+	if required == nil || required.kind != jsonArray {
+		return wsField{}, fmt.Errorf("%s: required must list every property", where)
+	}
+	var requiredNames []string
+	for _, item := range required.items {
+		if item.kind != jsonString || slices.Contains(requiredNames, item.str) {
+			return wsField{}, fmt.Errorf("%s: required must list unique property names", where)
+		}
+		requiredNames = append(requiredNames, item.str)
+	}
+	if !sameSet(requiredNames, properties.keys) {
+		return wsField{}, fmt.Errorf("%s: required must list every property exactly once", where)
+	}
+	for _, key := range properties.keys {
+		if !wsNamePattern.MatchString(key) {
+			return wsField{}, fmt.Errorf("%s: invalid property name %q", where, key)
+		}
+		sub := wsField{Name: key}
+		value := properties.field(key)
+		if value == nil || value.kind != jsonObject {
+			return wsField{}, fmt.Errorf("%s.%s must be a schema object", where, key)
+		}
+		if sub.Description, err = optionalText(value, "description", where+"."+key); err != nil {
+			return wsField{}, err
+		}
+		if sub.Scalar, err = buildWSScalar(value, where+"."+key); err != nil {
+			return wsField{}, err
+		}
+		field.Object = append(field.Object, sub)
+	}
+	return field, nil
 }
 
 func sameSet(a, b []string) bool {
@@ -501,6 +581,25 @@ func checkWSIdentifiers(schema *wsSchema) error {
 				return fmt.Errorf("%s: field %q maps to a duplicate Go name", variant.Title, field.Name)
 			}
 			fieldNames[goName] = true
+			if field.Object != nil {
+				object := field.objectVariant(variant)
+				if err := add(object.Title); err != nil {
+					return err
+				}
+				memberNames := map[string]bool{}
+				for _, member := range field.Object {
+					if memberNames[camelName(member.Name)] {
+						return fmt.Errorf("%s: field %q maps to a duplicate Go name", object.Title, member.Name)
+					}
+					memberNames[camelName(member.Name)] = true
+					for _, name := range wsFieldIdentifiers(object, member) {
+						if err := add(name); err != nil {
+							return err
+						}
+					}
+				}
+				continue
+			}
 			for _, name := range wsFieldIdentifiers(variant, field) {
 				if err := add(name); err != nil {
 					return err
@@ -527,6 +626,13 @@ func camelName(name string) string {
 		parts[i] = strings.ToUpper(p[:1]) + p[1:]
 	}
 	return strings.Join(parts, "")
+}
+
+// objectVariant describes the generated struct of an optional object field:
+// its Go and TS type name, and the type discriminator of the message it
+// belongs to; its fields are the object's scalar fields.
+func (f wsField) objectVariant(variant wsVariant) wsVariant {
+	return wsVariant{Title: variant.Title + camelName(f.Name), Client: variant.Client, Type: variant.Type, Description: f.Description, Fields: f.Object}
 }
 
 func (f wsField) enumType(variant wsVariant) string {

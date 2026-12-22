@@ -635,6 +635,9 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 	for key, fn := range w.task0509StubRequests() {
 		requests[key] = fn
 	}
+	for key, fn := range w.task0510StubRequests() {
+		requests[key] = fn
+	}
 	for key, fn := range w.roleRequests() {
 		requests[key] = fn
 	}
@@ -940,7 +943,7 @@ func permissionMatrixShard(t *testing.T, removals []permissions.Permission, unau
 				if after := w.after[r.OperationID]; after != nil {
 					after(users[who])
 				}
-				if spec0009StubbedOperations[r.OperationID] || spec0010StubbedOperations[r.OperationID] || spec0011StubbedOperations[r.OperationID] || spec0012StubbedOperations[r.OperationID] || spec0013StubbedOperations[r.OperationID] || spec0014StubbedOperations[r.OperationID] || spec0015WowStubbedOperations[r.OperationID] || task0508StubbedOperations[r.OperationID] || task0509StubbedOperations[r.OperationID] {
+				if spec0009StubbedOperations[r.OperationID] || spec0010StubbedOperations[r.OperationID] || spec0011StubbedOperations[r.OperationID] || spec0012StubbedOperations[r.OperationID] || spec0013StubbedOperations[r.OperationID] || spec0014StubbedOperations[r.OperationID] || spec0015WowStubbedOperations[r.OperationID] || task0508StubbedOperations[r.OperationID] || task0509StubbedOperations[r.OperationID] || task0510StubbedOperations[r.OperationID] {
 					// SPEC-0009 D32, D37: reachable through the generated router,
 					// 501 for every caller until the owner replaces the stub —
 					// after the access decision of the caller's session (D38,
@@ -1245,6 +1248,14 @@ func TestNoContractStubsLeft(t *testing.T) {
 		if filepath.ToSlash(path) == "../nodelink/service.go" {
 			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
 				t.Errorf("%s has %d capability refusals, want exactly one", path, count)
+			}
+			return nil
+		}
+		// TASK-0538: the node settings contract answers 503 feature_unavailable
+		// below NodeLink v1.12 or when the daemon reports the override unsupported.
+		if filepath.ToSlash(path) == "../nodesettings/upload_sftp.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 2 {
+				t.Errorf("%s has %d capability refusals, want exactly two", path, count)
 			}
 			return nil
 		}
@@ -2862,7 +2873,7 @@ func adminRoleMatrixShard(t *testing.T, removals []permissions.Permission) {
 	cookie := p.Login(delegate)
 	var adminRules []permissions.Rule
 	for _, r := range permissions.Rules() {
-		if d, _ := permissions.Describe(r.Permission); d.Scope == permissions.AdminScope && !spec0010StubbedOperations[r.OperationID] && !spec0009StubbedOperations[r.OperationID] && !spec0011StubbedOperations[r.OperationID] && !spec0012StubbedOperations[r.OperationID] && !spec0013StubbedOperations[r.OperationID] && !spec0014StubbedOperations[r.OperationID] && !spec0015WowStubbedOperations[r.OperationID] && !task0508StubbedOperations[r.OperationID] && !task0509StubbedOperations[r.OperationID] {
+		if d, _ := permissions.Describe(r.Permission); d.Scope == permissions.AdminScope && !spec0010StubbedOperations[r.OperationID] && !spec0009StubbedOperations[r.OperationID] && !spec0011StubbedOperations[r.OperationID] && !spec0012StubbedOperations[r.OperationID] && !spec0013StubbedOperations[r.OperationID] && !spec0014StubbedOperations[r.OperationID] && !spec0015WowStubbedOperations[r.OperationID] && !task0508StubbedOperations[r.OperationID] && !task0509StubbedOperations[r.OperationID] && !task0510StubbedOperations[r.OperationID] {
 			adminRules = append(adminRules, r)
 		}
 	}

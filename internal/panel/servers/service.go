@@ -370,8 +370,9 @@ type CreateInput struct {
 	StartupLabel  *string     `json:"startup_label"`
 	// Variables are secret.Secret: any of them may be a hidden variable
 	// (D19, D41, S-13); they are never logged.
-	Variables   []VariableInput `json:"-"`
-	SkipInstall bool            `json:"skip_install"`
+	Variables         []VariableInput `json:"-"`
+	SkipInstall       bool            `json:"skip_install"`
+	StartOnCompletion bool            `json:"start_on_completion,omitempty"`
 	// SPEC-0005 (TASK-0043): allocations at create (D5), the client
 	// self-service limit (D8) and forced egress (D10).
 	Allocations     *AllocationSelection `json:"allocations"`
@@ -608,6 +609,11 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		}
 		if err := s.insertCommand(ctx, tx, cmdID, srv, ActionCreate, now.Add(CreateExpiry), now); err != nil {
 			return err
+		}
+		if in.StartOnCompletion {
+			if err := q.SetStartOnCompletion(ctx, srv.ID); err != nil {
+				return err
+			}
 		}
 		p, err := activity.Properties(genactivity.AdminServerCreateProperties{CommandId: cmdID, NodeId: srv.NodeID, EggId: srv.EggID})
 		if err != nil {
@@ -1090,7 +1096,7 @@ func (s *Service) power(ctx context.Context, subj authz.Subject, serverID, actio
 		// D9: a scheduled power action is recorded by the panel with
 		// source schedule (the step's link marks it), an API one with api.
 		source := "api"
-		if link != nil {
+		if link != nil && !system {
 			source = "schedule"
 		}
 		// T-P07: the event links the actor to the queued command.

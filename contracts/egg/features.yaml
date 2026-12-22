@@ -5,6 +5,13 @@
 # (S-12: no egg or user regex). Every pattern is a fixed, case-sensitive byte
 # substring; there is no regex field and tools/gen refuses unknown fields.
 #
+# Capture (SPEC-0013 D35, TASK-0510): a pattern with capture: user_code
+# captures the bytes right after the first occurrence of contains up to the
+# first byte outside [A-Za-z0-9-], 1 to 32 bytes; an empty or longer run means
+# no match. Capture patterns have no prefix, and a feature captures in all of
+# its patterns or in none. For a capture feature the daemon adds params
+# {user_code} to feature_detected; the code is never logged (S-13).
+#
 # Matching (the daemon's console pipeline, TASK-0122, D11): a line is the
 # console output without its line terminator ("\n" and one trailing "\r"),
 # truncated to max_line_bytes bytes before matching, then normalized: only
@@ -15,14 +22,16 @@
 # feature matches when any of its patterns does. The daemon emits the
 # WebSocket event feature_detected {feature} at most once per feature per
 # server start, only for ids the server's ServerSpec.features enables, and
-# never acts by itself (T-E01).
+# never acts by itself (T-E01). For hytale_oauth (D35(2)) it emits one event
+# per distinct code per server start, at most one per 30 s and 20 per start.
 #
 # Vectors: line is the console line; wrap: sgr wraps it in "ESC[33;1m" and
 # "ESC[0m"; progress prepends that text and a "\r"; pad_bytes prepends that
 # many "x" bytes before everything (to test the line bound); matches lists every feature id the line must
 # match, all others must not match. tools/gen runs every vector, requires a
-# positive vector for every pattern and refuses a mismatch; the generated
-# gen/egg MatchFeature implements exactly these rules.
+# positive vector for every pattern and refuses a mismatch; params lists the
+# captured parameter exactly when a capture feature matches. The generated
+# gen/egg MatchFeature and FeatureCapture implement exactly these rules.
 version: 1
 max_line_bytes: 4096
 features:
@@ -48,6 +57,13 @@ features:
         contains: state is 0x202
       - prefix: "Error! App '"
         contains: Not enough disk space
+  # SPEC-0013 D35 (Pterodactyl 1.12.1 HytaleOauthRequireFeature): the Hytale
+  # device sign-in prompt. The SPA builds the link from this constant origin
+  # and the captured code; it never opens a URL from console output.
+  - id: hytale_oauth
+    patterns:
+      - contains: "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code="
+        capture: user_code
 vectors:
   # eula
   - line: "[12:00:01] [main/WARN]: You need to agree to the EULA in order to run the server. Go to eula.txt for more info."
@@ -103,6 +119,42 @@ vectors:
   - line: "error! app '740' state is 0x202 after update job."
     matches: []
   - line: "Error! App '740' state is 0x602 after update job."
+    matches: []
+  # hytale_oauth (D35(1)): the code runs to the first byte outside
+  # [A-Za-z0-9-] and is 1–32 bytes; anything else is no match.
+  - line: "[HytaleServer] Visit https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=ABCD-EFGH to authorize this server."
+    matches: [hytale_oauth]
+    params: {user_code: ABCD-EFGH}
+  - line: "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=Xy7-9&client=server"
+    matches: [hytale_oauth]
+    params: {user_code: Xy7-9}
+  - line: "Open \"https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=QWER-TYUI\" in a browser"
+    matches: [hytale_oauth]
+    params: {user_code: QWER-TYUI}
+  - line: "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
+    matches: [hytale_oauth]
+    params: {user_code: ABCDEFGHIJKLMNOPQRSTUVWXYZ012345}
+  - line: "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456"
+    matches: []
+  - line: "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code="
+    matches: []
+  - line: "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=&next=https://evil.example"
+    matches: []
+  - line: "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=%41BCD"
+    matches: []
+  - line: "https://oauth.accounts.hytale.com/oauth2/device/verify"
+    matches: []
+  - line: "https://oauth.accounts.hytale.com/oauth2/device/verify?client_id=hytale-server"
+    matches: []
+  - line: "https://evil.example/oauth2/device/verify?user_code=ABCD-EFGH"
+    matches: []
+  - line: "HTTPS://OAUTH.ACCOUNTS.HYTALE.COM/oauth2/device/verify?user_code=ABCD-EFGH"
+    matches: []
+  - line: "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=ABCD-EFGH"
+    wrap: sgr
+    matches: [hytale_oauth]
+    params: {user_code: ABCD-EFGH}
+  - line: "first https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=!bad then https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=GOOD-CODE"
     matches: []
   # Normalization: ANSI colors and progress segments before the anchor.
   - line: "Error! App '740' state is 0x202 after update job."

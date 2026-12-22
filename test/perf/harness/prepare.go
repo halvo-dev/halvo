@@ -37,7 +37,7 @@ func PrepareProfile(ctx context.Context, root string, p Profile, executor Execut
 			return err
 		}
 	}
-	if p.Name != "smoke" {
+	if !p.halvoOnly() {
 		wings, err := os.Open(filepath.Clean(filepath.Join(dir, "wings")))
 		if err != nil {
 			return err

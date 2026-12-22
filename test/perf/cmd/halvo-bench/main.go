@@ -29,7 +29,7 @@ func run() error {
 	f := flag.NewFlagSet(os.Args[1], flag.ContinueOnError)
 	root := f.String("root", "test/perf", "benchmark directory")
 	own := f.Bool("i-own-this-host", false, "allow benchmark host changes; never use a production host")
-	profile := f.String("profile", "validation", "smoke, validation or gate")
+	profile := f.String("profile", "validation", "smoke, absolute, validation or gate")
 	variant := f.String("variant", "all", "all or a single variant")
 	config := f.String("config", "", "fixture configuration (benchmark-owned servers only)")
 	input := f.String("input", "test/perf/results", "raw result directory")

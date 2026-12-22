@@ -1,9 +1,8 @@
 # Halvo resource benchmark
 
-SPEC-0004 §15 / ADR-0033. This opt-in, native Linux harness compares
-`wings-default`, `halvod-default`, and `halvod-dedicated` on one isolated host.
-The VM's **validation numbers are not M3 gate numbers** (ADR-0040.6).
-Jonas runs `gate` on the dedicated machine before M3 sign-off.
+This opt-in, native Linux harness measures the ADR-0049 release smoke on an
+isolated host. It also runs the SPEC-0004 §15 / ADR-0033 comparison of
+`wings-default`, `halvod-default`, and `halvod-dedicated`.
 
 ## Safety and prerequisites
 
@@ -77,6 +76,9 @@ sudo test/perf/bin/halvo-bench run --i-own-this-host --profile validation --vari
 `halvod-default` only. Preparation, re-verification and the fixture exclude
 Wings, Pelican Panel/PHP/MariaDB and stock Pelican eggs entirely. Smoke has no
 D32 verdict, even if someone supplies multiple smoke results to the evaluator.
+`absolute`: radius 2000, 40 bots, 120 s warm-up, 1200 s measurement,
+one `halvod-default` repetition. This profile uses the same Halvo-only
+artifact set as the short smoke.
 A single `--variant` is useful for diagnosis and produces no evaluable gate.
 The driver prints the raw batch directory. Each run first captures the pristine
 generated Paper/Velocity configs, stops the bootstrap servers, deletes only that
@@ -134,22 +136,40 @@ evaluated. No measurement happens in `task test` or an ordinary `go test`.
 
 ## Release tasks (SPEC-0015 AC-05)
 
+`task perf:absolute CANDIDATE=<full-candidate-sha>` runs the release smoke
+and writes the criterion 4 record in
+[`docs/release/perf.md`](../../docs/release/perf.md). Run from a committed
+harness checkout as root on the isolated Linux amd64 release test host.
+Start Docker and install the standalone bot dependencies first:
+
+```sh
+pnpm --dir test/perf/bots install --frozen-lockfile --ignore-workspace
+```
+
+Use the candidate binaries in `bin/` or specify their paths and the source
+egg paths in `CONFIG=/absolute/path/run.json`. To build the candidate yourself,
+run `task build COMMIT="$(git rev-parse HEAD)"` from its checkout after
+installing the web workspace dependencies. Both binaries must report the
+specified full SHA. `PREFLIGHT=true` checks the host and fixture paths
+without running the fixtures. When staging the harness separately, use
+the candidate checkout's default eggs and record both commits. Stop Docker
+afterward if you started it for the run.
+
 `task perf:gate PREFLIGHT=true` exercises the read-only host checks without
 downloading artifacts, restarting Docker or measuring. `task perf:gate
-DEDICATED=true` is the binding run for Jonas/operator on the dedicated machine:
-it prepares, runs gate/all, re-parses the raw batch, writes
-[`docs/release/perf.md`](../../docs/release/perf.md) while retaining the M3 status,
-and exits non-zero for an incomplete or failed D32 decision. A smoke result
-cannot write that report. `CONFIG=/absolute/path/run.json` overrides either
-task's default configuration; defaults use `bin/halvo`, `bin/halvod` and the
+DEDICATED=true` prepares and runs the ADR-0033 comparison on the dedicated
+machine. It re-parses the raw batch into `test/perf/results/gate-release.md`
+and exits nonzero for an incomplete or failed D32 decision.
+`CONFIG=/absolute/path/run.json` overrides the tasks' default configuration.
+Defaults use `bin/halvo`, `bin/halvod` and the
 embedded default eggs in this checkout. Smoke defaults to 2048 MiB for Paper,
 1024 MiB for Velocity, 200% Paper CPU and 4096 MiB disk per server.
-Both tasks also fetch the existing pinned backup runtime into the private
+The tasks also fetch the existing pinned backup runtime into the private
 benchmark binary directory: current halvod verifies restic on every startup.
 Backup and legacy-volume directories are fixture-local and never adopt the
 host's default state directories.
 
-Agents run only `task perf:smoke`, on an isolated Linux test VM. Commit the source first;
+`task perf:smoke` runs the short SPEC-0015 AC-05 check on an isolated Linux test VM. Commit the source first;
 the task rejects a dirty tree so D24 evidence names the measured commit. Build
 the candidate binaries, install bots with their frozen lockfile and ensure
 Go, Node, pnpm and Task are on PATH. Do not install tooling during a run.

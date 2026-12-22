@@ -116,26 +116,44 @@ const ContractVersion = "v1.11"
 // legacy defaults (nodelink.ForContract, TASK-0508).
 const PreviousContractVersion = "v1.10"
 
-// SupportedContract reports whether v is the current or the previous
-// contract minor (SPEC-0012 D41).
-func SupportedContract(v string) bool { return v == ContractVersion || v == PreviousContractVersion }
+// UploadSFTPContractVersion is the first minor with the TASK-0509 upload
+// and SFTP overrides. Accept it alongside the two established minors.
+const UploadSFTPContractVersion = "v1.12"
+
+// SupportedContractVersions lists the negotiated minors from newest to oldest.
+var SupportedContractVersions = []string{UploadSFTPContractVersion, ContractVersion, PreviousContractVersion}
+
+// SupportedContract reports whether the panel can negotiate v.
+func SupportedContract(v string) bool { return slices.Contains(SupportedContractVersions, v) }
 
 // Online reports whether the node was seen within OnlineWindow before now
-// and its last Hello spoke ContractVersion or PreviousContractVersion
-// (SPEC-0012 D41).
+// and its last Hello spoke a supported minor.
 func (n Node) Online(now time.Time) bool {
 	return n.Epoch > 0 && n.LastSeenAt != nil && now.Sub(*n.LastSeenAt) < OnlineWindow &&
 		n.ContractVersion != nil && SupportedContract(*n.ContractVersion)
 }
 
-// Current reports whether the node's last Hello spoke ContractVersion, so it
-// knows every v1.11 field (TASK-0508).
+// Current reports whether the node knows the v1.11 fields (TASK-0508).
 func (n Node) Current() bool {
-	return n.ContractVersion != nil && *n.ContractVersion == ContractVersion
+	return n.knowsContract(ContractVersion)
+}
+
+// SupportsUploadSFTP reports whether the current enrollment negotiated a
+// minor that carries the upload and SFTP settings. Enrollment alone does not.
+func (n Node) SupportsUploadSFTP() bool {
+	return n.LastSeenAt != nil && n.knowsContract(UploadSFTPContractVersion)
+}
+
+func (n Node) knowsContract(minimum string) bool {
+	if n.ContractVersion == nil {
+		return false
+	}
+	minor := slices.Index(SupportedContractVersions, *n.ContractVersion)
+	return minor >= 0 && minor <= slices.Index(SupportedContractVersions, minimum)
 }
 
 // Supported reports whether the node's last Hello spoke a supported
-// contract minor (ContractVersion or PreviousContractVersion), so it knows
+// contract minor, so it knows
 // every v1.9 command: transfers, UpdateDaemon, macvlan (SPEC-0012 D41,
 // SPEC-0014 D55).
 func (n Node) Supported() bool {
