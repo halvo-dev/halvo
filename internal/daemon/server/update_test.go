@@ -215,25 +215,75 @@ func (u *updateHarness) running(t *testing.T) {
 	}
 }
 
-func TestTASK0508ResourceUpdatesRefuseUnsupportedKnobs(t *testing.T) {
+func TestResourceUpdatesKeepSupportedNodeKnobs(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		u := newUpdateHarness(t)
 		defer u.close()
 		u.running(t)
 		serverID := u.spec.GetServerId()
-		withSwap := updateCommand(serverID, u.limits(func(l *daemonv1.ServerLimits) { l.SwapMib = -1 }), nil)
-		if got := u.update(t, withSwap).GetErrorCode(); got != "feature_unavailable" {
-			t.Fatalf("swap update = %s, want feature_unavailable", got)
-		}
-		withDNS := updateCommand(serverID, u.limits(func(l *daemonv1.ServerLimits) { l.Pids, l.CpuPercent = 0, 200 }), nil)
+		withDNS := updateCommand(serverID, u.limits(func(l *daemonv1.ServerLimits) {
+			l.Pids, l.CpuPercent, l.SwapMib = 0, 200, -1
+		}), nil)
 		withDNS.GetUpdateResources().NodeSettings = &daemonv1.NodeSettings{
-			ReservedSharedCores: 1, MemoryReserveMib: 512, PullDisabled: true, DnsServers: []string{"192.0.2.53"},
+			ReservedSharedCores: 1, MemoryReserveMib: 512, PullDisabled: true, DnsServers: []string{"192.0.2.53"}, ChownOnStart: true,
 		}
 		if r := u.update(t, withDNS); r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || u.cg.get("cpu.weight") != "200" {
-			t.Fatalf("CPU update with unsupported DNS setting = %v", r)
+			t.Fatalf("resource update with swap and DNS = %v", r)
 		}
-		if stored, err := u.o.Store.NodeSettings(t.Context()); err != nil || !stored.GetPullDisabled() || len(stored.GetDnsServers()) != 0 {
+		if stored, err := u.o.Store.NodeSettings(t.Context()); err != nil || !stored.GetPullDisabled() || stored.GetChownOnStart() || !slices.Equal(stored.GetDnsServers(), []string{"192.0.2.53"}) {
 			t.Fatalf("stored = %v, err = %v", stored, err)
+		}
+	})
+}
+
+func TestLiveRAMGrowthPreservesEffectiveSwap(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		old, want int64
+	}{
+		{"no accounting", 0, 0},
+		{"unlimited", -1, -1},
+		{"disabled", 128 << 20, 256 << 20},
+		{"bounded", 192 << 20, 320 << 20},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				u := newUpdateHarness(t)
+				defer u.close()
+				u.running(t)
+				u.upd.res.MemorySwap = tc.old
+				c := updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) {
+					l.MemoryBytes, l.SwapMib = 256<<20, 12
+				}), nil)
+				if got := u.update(t, c); got.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || u.upd.res.MemorySwap != tc.want {
+					t.Fatalf("update = %v, swap limit = %d, want %d", got, u.upd.res.MemorySwap, tc.want)
+				}
+			})
+		})
+	}
+}
+
+func TestLiveRAMGrowthRollsBackSwap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := newUpdateHarness(t)
+		defer u.close()
+		u.running(t)
+		u.upd.res.MemorySwap = -1
+		u.m.options.Hook = func(phase string, c *store.Command) error {
+			if phase == "update:docker:effect" {
+				c.ExecutionDeadline = time.Now()
+			}
+			return nil
+		}
+		cmd := updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) {
+			l.MemoryBytes = 256 << 20
+		}), nil)
+		if got := u.update(t, cmd); got.GetErrorCode() != "resource_update_timeout" ||
+			u.upd.res.MemoryBytes != 128<<20 || u.upd.res.MemorySwap != -1 {
+			t.Fatalf("rollback = %v, resources = %+v", got, u.upd.res)
+		}
+		if updates := u.upd.updates; len(updates) != 2 || updates[0].MemoryBytes != 256<<20 || updates[1].MemorySwap != -1 {
+			t.Fatalf("Docker updates = %+v", updates)
 		}
 	})
 }

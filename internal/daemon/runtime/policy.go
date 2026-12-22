@@ -40,8 +40,7 @@ var environmentKey = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
 type Policy struct{ Images *image.Set }
 
 // Validate rejects unsafe or unsupported specs before any runtime effect.
-// Templates fail with template_invalid, untrusted images with image_not_allowed
-// and unimplemented container knobs with feature_unavailable.
+// Templates fail with template_invalid and untrusted images with image_not_allowed.
 func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 	if s == nil || !ids.Valid(ids.Server, s.GetServerId()) || s.GetGeneration() == 0 || proto.Size(s) > MaxSpecBytes {
 		return Failure("validation_failed")
@@ -69,11 +68,10 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 	if l == nil || l.GetMemoryBytes() < 128<<20 || l.GetMemoryBytes() > 65536<<20 || l.GetCpuPercent() < resources.MinCPUPercent || l.GetCpuPercent() > resources.MaxCPUPercent || l.GetDiskBytes() < 256<<20 || l.GetDiskBytes() > 1048576<<20 {
 		return Failure("validation_failed")
 	}
-	// TASK-0508: require the implemented values until the container runtime
-	// can apply these v1.11 fields.
-	if l.GetSwapMib() != 0 || !unsetOrDefault(l.GetPids(), 512) || len(s.GetDockerLabels()) != 0 ||
-		(s.TmpfsSizeMib != nil && s.GetTmpfsSizeMib() != 100) || s.GetTmpfsExec() {
-		return Failure("feature_unavailable")
+	if l.GetSwapMib() < -1 || l.GetSwapMib() > 65536 || l.GetPids() > 32768 ||
+		(s.TmpfsSizeMib != nil && (s.GetTmpfsSizeMib() < 1 || s.GetTmpfsSizeMib() > 4096)) ||
+		!validDockerLabels(s.GetDockerLabels()) {
+		return Failure("validation_failed")
 	}
 	// SPEC-0004: runtime, JVM settings, CPU placement and unlimited flags
 	// (D14, D20, D23, D40, D53, D59; T-P04).
@@ -130,8 +128,7 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 // UnsupportedNodeSettings lists the overrides this build cannot apply.
 // The same list drives filtering and every NodeRuntimeReport (TASK-0508).
 func UnsupportedNodeSettings() []string {
-	return []string{"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_servers", "bridge_mtu",
-		"chown_on_start", "console_lines_per_second", "console_backlog_lines"}
+	return []string{"chown_on_start", "console_lines_per_second", "console_backlog_lines"}
 }
 
 // SupportedNodeSettings leaves the caller's snapshot intact. Zero values
@@ -155,8 +152,26 @@ func SupportedNodeSettings(s *daemonv1.NodeSettings) *daemonv1.NodeSettings {
 	return out
 }
 
-func unsetOrDefault(value, fallback uint32) bool {
-	return value == 0 || value == fallback
+func validDockerLabels(labels map[string]string) bool {
+	if len(labels) > 32 {
+		return false
+	}
+	for key, value := range labels {
+		if len(key) == 0 || len(key) > 128 || len(value) > 256 ||
+			strings.HasPrefix(key, "halvo.") || strings.HasPrefix(key, "com.docker.") ||
+			strings.HasPrefix(key, "io.containerd.") || strings.HasPrefix(key, "org.opencontainers.") {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidContainerDefaults checks the numeric NodeSettings knobs for game
+// containers. Zero asks for the built-in default.
+func ValidContainerDefaults(s *daemonv1.NodeSettings) bool {
+	mtu := s.GetBridgeMtu()
+	return s.GetTmpfsSizeMib() <= 4096 && s.GetPids() <= 32768 &&
+		(mtu == 0 || mtu >= 1280 && mtu <= 65535)
 }
 
 // validateEnvironment: egg variable names follow the variable pattern, are
