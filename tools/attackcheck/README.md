@@ -87,8 +87,11 @@ In release mode, a package/name pair declared in multiple test files
 remains ambiguous because CI results identify tests by package and name.
 
 A priority-h row marked `accepted residual` needs a signed D28 waiver in
-the release checklist's D13 residual acceptance table. Use the existing
-six columns with an ID of `D28-<threat ID>`, an explicit decision,
-evidence, `yes`, `Jonas` and a valid `YYYY-MM-DD` date. The record applies
-to that threat's accepted residual. Rows marked `mitigated` still need CI
-proof, and gap rows remain findings.
+the release checklist. The waiver is part of the batched residual
+acceptance (ADR-0049): list `D28-<threat ID>` once under "Residual items",
+as a three-column row with the decision and its evidence, and have Jonas
+sign the one six-column `V1-RESIDUALS` row with evidence, `yes`, `Jonas` and
+a valid `YYYY-MM-DD` date. A missing or repeated section, sign-off row or
+item waives nothing. `tools/releasecheck` reads the same layout. The waiver
+applies to that threat's accepted residual. Rows marked `mitigated` still
+need CI proof, and gap rows remain findings.

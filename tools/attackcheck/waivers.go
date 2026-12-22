@@ -9,10 +9,23 @@ import (
 	"github.com/halvo/halvo/tools/internal/notes"
 )
 
-const d28WaiverPrefix = "D28-"
+const (
+	d28WaiverPrefix = "D28-"
 
-// d28Waivers reads the six-column D13 sign-off table used by releasecheck.
-// The D28- prefix distinguishes an explicit waiver from residual acceptance.
+	// The batched residual acceptance (ADR-0049, tools/releasecheck/signoff.go):
+	// Jonas signs residualBatch once, and that covers every item listed under
+	// residualItems. TestD28WaiverLayoutMatchesReleasecheck keeps the names
+	// equal to those of releasecheck.
+	residualSignoff = "v1 residual acceptance"
+	residualItems   = "Residual items"
+	residualBatch   = "V1-RESIDUALS"
+)
+
+// d28Waivers returns the threats whose D28 waiver Jonas signed. A waiver is
+// a three-column item D28-<threat> with evidence under "Residual items"; it
+// counts only while the six-column row V1-RESIDUALS is signed. The D28-
+// prefix distinguishes an explicit waiver from residual acceptance. A
+// missing or repeated section, sign-off row or item waives nothing.
 func d28Waivers(root string) (map[string]bool, error) {
 	path, ok := notes.Resolve(root, "docs/release/jonas-release-checklist.md")
 	if !ok {
@@ -25,35 +38,71 @@ func d28Waivers(root string) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	const heading = "\n## Residual acceptance (SPEC-0015 D13)\n"
-	_, section, ok := strings.Cut("\n"+string(data), heading)
-	section = "\n" + section
-	if !ok || strings.Contains(section, heading) {
-		return nil, nil
+	return parseD28Waivers(string(data)), nil
+}
+
+func parseD28Waivers(checklist string) map[string]bool {
+	signoffs, ok := checklistRows(checklist, residualSignoff)
+	if !ok || !batchSigned(checklist, signoffs) {
+		return nil
 	}
-	section, _, _ = strings.Cut(section, "\n## ")
-	const header = "\n| ID | What Jonas confirms | Evidence | Yes/no | Name | Date |\n"
-	_, table, ok := strings.Cut(section, header)
+	items, ok := checklistRows(checklist, residualItems)
 	if !ok {
-		return nil, nil
+		return nil
 	}
 	waivers := map[string]bool{}
-	for line := range strings.SplitSeq(table, "\n") {
-		row := cells(line)
-		if len(row) == 0 {
-			break
-		}
+	for _, row := range items {
 		id, explicit := strings.CutPrefix(row[0], d28WaiverPrefix)
 		if !explicit || !threatID.MatchString(id) {
 			continue
 		}
 		_, duplicate := waivers[id]
-		waivers[id] = false
-		if duplicate || len(row) != 6 || strings.TrimSpace(row[1]) == "" || strings.TrimSpace(row[2]) == "" || row[3] != "yes" || row[4] != "Jonas" {
+		waivers[id] = !duplicate && len(row) == 3 && strings.TrimSpace(row[1]) != "" && strings.TrimSpace(row[2]) != ""
+	}
+	return waivers
+}
+
+// batchSigned reports whether the section rows hold the only V1-RESIDUALS
+// row of the checklist and Jonas signed it.
+func batchSigned(checklist string, section [][]string) bool {
+	count := 0
+	for line := range strings.SplitSeq(checklist, "\n") {
+		if row := cells(line); len(row) > 0 && row[0] == residualBatch {
+			count++
+		}
+	}
+	if count != 1 {
+		return false
+	}
+	for _, row := range section {
+		if row[0] != residualBatch {
 			continue
 		}
+		if len(row) != 6 || strings.TrimSpace(row[1]) == "" || strings.TrimSpace(row[2]) == "" || row[3] != "yes" || row[4] != "Jonas" {
+			return false
+		}
 		_, err := time.Parse(time.DateOnly, row[5])
-		waivers[id] = err == nil
+		return err == nil
 	}
-	return waivers, nil
+	return false
+}
+
+// checklistRows returns the table rows of the "## " section whose heading
+// starts with prefix, and false unless there is exactly one such section.
+func checklistRows(checklist, prefix string) ([][]string, bool) {
+	var rows [][]string
+	sections, inside := 0, false
+	for line := range strings.SplitSeq(checklist, "\n") {
+		if heading, ok := strings.CutPrefix(line, "## "); ok {
+			inside = strings.HasPrefix(strings.TrimSpace(heading), prefix)
+			if inside {
+				sections++
+			}
+			continue
+		}
+		if row := cells(line); inside && len(row) > 0 {
+			rows = append(rows, row)
+		}
+	}
+	return rows, sections == 1
 }
