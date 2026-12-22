@@ -20,7 +20,7 @@ import (
 // is still a contract stub of another task: they answer 501 until that task
 // implements them, and this test fails as soon as one stops answering 501
 // without answering node_maintenance.
-var maintenancePending = []string{"createConsoleLogToken", "sendServerCommand"} // TASK-0508
+var maintenancePending = []string{"createConsoleLogToken"} // TASK-0508
 
 // SPEC-0014 D70, AC-03 (TASK-0183): the matrix generated from the
 // operations that list node_maintenance. While the matrix node is in

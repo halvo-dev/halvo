@@ -208,7 +208,10 @@ func ParseServerCreate(obj jsonbody.Object) (servers.CreateInput, error) {
 	f.Only("", obj, "name", "node_id", "egg", "owner_id", "limits", "egg_id", "container_port", "image_label",
 		"startup_label", "variables", "skip_install", "cpu", "jvm", "confirm_unlimited_cpu_contention",
 		"allocations", "allocation_limit", "force_outgoing_ip", "description", "external_id", "backup_limit", "from_backup_id", "database_limit",
-		"deploy")
+		"deploy", "start_on_completion")
+	if _, present := obj["start_on_completion"]; present {
+		in.StartOnCompletion = boolMember(&f, "", obj, "start_on_completion")
+	}
 	if _, present := obj["deploy"]; present {
 		in.Deploy = parseDeploy(&f, obj)
 	}
