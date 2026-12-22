@@ -314,7 +314,7 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
 
 3. Jonas signs those rows of his release checklist: `V1-RESIDUALS` (T-L02
    is one of its items), `EXTERNAL-REVIEW` (the waiver must name this beta
-   and the v1.x plan date), `GO-2026-7043`, `BLOCKERS` (naming
+   and the v1.x plan date), `BLOCKERS` (naming
    `CANDIDATE_SHA`), `MAIN-PROTECTION`, `RELEASE-KEYS` and the three manual
    ACs, then runs step 2 again: the verdict must be "ready for Jonas's
    decision". The waiver text in
