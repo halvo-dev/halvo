@@ -251,8 +251,26 @@ channel `beta`, repository `halvo-dev/halvo`. Every command below reads its
 inputs from these shell variables. Set them once per shell; the two marked
 values make every command fail until they are filled in.
 
+`CANDIDATE_SHA` is the **release commit**, the commit that gets the tag. It is
+not the commit `task perf:absolute` measured: [perf.md](perf.md) names the
+measured commit and can only be committed after it, while the CI, fresh-VPS,
+KVM and `perf:smoke` evidence must name the tagged commit itself. The
+coordinator therefore prepares the release in this order, and nothing else is
+merged to `main` between the first step and the tag:
+
+1. `task perf:absolute` on the candidate commit.
+2. A pull request that changes only `docs/release/perf.md`. Its merge commit
+   is the release commit.
+3. On the release commit: the push runs of `ci.yml`, the release gates and
+   `release-candidate.yml`, and dispatched runs of `e2e-eggs.yml` and
+   [`release-evidence.yml`](#candidate-release-evidence).
+4. `task perf:smoke` at the release commit on the test VPS.
+5. The [fresh-VPS run](#fresh-vps-evidence) of the release commit on a newly
+   imaged VPS.
+6. `release:check`, which may then fail only on rows awaiting Jonas.
+
 ```sh
-CANDIDATE_SHA='fill in: full SHA of the candidate commit on main'  # the coordinator, with the evidence
+CANDIDATE_SHA='fill in: full SHA of the release commit on main'    # the coordinator, with the evidence
 HALVO_PUBKEY='fill in: absolute path to halvo-1.pub'               # Jonas (release-keys.md)
 RESULTS="$HOME/halvo-1.0.0-beta.1/ci"                              # CI artifacts of the candidate
 FRESH_VM='fill in: absolute path to report.md of the beta.1 fresh-VPS run'  # release evidence, internal notes
@@ -266,16 +284,20 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
 
 ### Before the tag
 
-1. Normal user: the candidate's CI artifacts into `RESULTS`. The `ci.yml`
-   run of the push to `main` at `CANDIDATE_SHA` must be green; its
-   `ac-results-*` artifacts are the CI evidence, and `commit.txt` names the
-   SHA they belong to.
+1. Normal user: the release commit's CI artifacts into `RESULTS`. The
+   `ci.yml` run of the push to `main` and the dispatched `e2e-eggs.yml` run at
+   `CANDIDATE_SHA` must be green; their `ac-results-*` artifacts are the CI
+   evidence, and `commit.txt` names the SHA they belong to.
 
    ```sh
    gh run list --repo halvo-dev/halvo --workflow ci.yml --commit "$CANDIDATE_SHA"      --json databaseId,event,conclusion
+   gh run list --repo halvo-dev/halvo --workflow e2e-eggs.yml --commit "$CANDIDATE_SHA" --json databaseId,event,conclusion
    CI_RUN='fill in: databaseId of the green push run above'
+   EGGS_RUN='fill in: databaseId of the green e2e-eggs run above'
    mkdir -p "$RESULTS"
-   gh run download "$CI_RUN" --repo halvo-dev/halvo --pattern 'ac-results-*' --dir "$RESULTS"
+   for run in "$CI_RUN" "$EGGS_RUN"; do
+     gh run download "$run" --repo halvo-dev/halvo --pattern 'ac-results-*' --dir "$RESULTS"
+   done
    printf '%s\n' "$CANDIDATE_SHA" > "$RESULTS/commit.txt"
    ```
 
@@ -295,9 +317,10 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
    and the v1.x plan date), `GO-2026-7043`, `BLOCKERS` (naming
    `CANDIDATE_SHA`), `MAIN-PROTECTION`, `RELEASE-KEYS` and the three manual
    ACs, then runs step 2 again: the verdict must be "ready for Jonas's
-   decision". If he wants the waiver in his words in
-   [the release notes](notes/1.0.0-beta.1.md), he replaces the Security
-   paragraph in a commit that changes only release records.
+   decision". The waiver text in
+   [the release notes](notes/1.0.0-beta.1.md) is settled before the candidate
+   is chosen: any later change on `main` makes a new release commit and voids
+   its evidence.
 
 ### Tag, sign, publish
 
@@ -336,7 +359,7 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
    shell.
 
    ```sh
-   CANDIDATE_SHA='fill in: full SHA of the candidate commit on main'
+   CANDIDATE_SHA='fill in: full SHA of the release commit on main'
    cd ~/halvo && git fetch --tags origin && git checkout --detach "$CANDIDATE_SHA"
    cd tools/release && CGO_ENABLED=0 GOFLAGS=-mod=readonly \
      GOTOOLCHAIN="go$(awk '/^go /{print $2}' go.mod)" \

@@ -1,7 +1,7 @@
 // TASK-0342 AC-07: the usage history needs server.console.read (TASK-0343's
 // contract), like the live values: a subuser with server.details.read only
 // sees neither the block nor causes the request.
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import type { Server } from "@/lib/api";
@@ -67,6 +67,7 @@ describe("usage history access (Task: TASK-0342 AC-07)", () => {
     expect(requests).toEqual([]);
     fireEvent.click(summary);
     expect(await screen.findByRole("heading", { name: "History" })).toBeInTheDocument();
-    expect(requests.length).toBeGreaterThan(0);
+    // The heading renders before the request reaches the mock handler.
+    await waitFor(() => expect(requests.length).toBeGreaterThan(0));
   });
 });
