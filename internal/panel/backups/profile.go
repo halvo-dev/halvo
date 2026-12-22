@@ -42,9 +42,9 @@ const (
 
 // ProfileContracts are the NodeLink contract versions whose daemons know
 // WriteProfileChunk and RemoveProfileFile (D122, D123). A node on any other
-// contract is skipped without a failure. Both supported minors implement
+// contract is skipped without a failure. All negotiated minors implement
 // the profile commands.
-var ProfileContracts = []string{infra.ContractVersion, infra.PreviousContractVersion}
+var ProfileContracts = infra.SupportedContractVersions
 
 // D120's closed set of failure codes (never text, never plaintext).
 const (

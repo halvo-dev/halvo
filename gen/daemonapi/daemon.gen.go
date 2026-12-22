@@ -247,6 +247,8 @@ const (
 	UrnHalvoProblemForbidden                  ProblemType = "urn:halvo:problem:forbidden"
 	UrnHalvoProblemForceOutgoingIpMacvlan     ProblemType = "urn:halvo:problem:force_outgoing_ip_macvlan"
 	UrnHalvoProblemHostRequirementFailed      ProblemType = "urn:halvo:problem:host_requirement_failed"
+	UrnHalvoProblemIconFetchFailed            ProblemType = "urn:halvo:problem:icon_fetch_failed"
+	UrnHalvoProblemIconInvalid                ProblemType = "urn:halvo:problem:icon_invalid"
 	UrnHalvoProblemIdempotencyKeyReused       ProblemType = "urn:halvo:problem:idempotency_key_reused"
 	UrnHalvoProblemIdentityLastLoginMethod    ProblemType = "urn:halvo:problem:identity_last_login_method"
 	UrnHalvoProblemIdentityProviderInUse      ProblemType = "urn:halvo:problem:identity_provider_in_use"
@@ -539,6 +541,10 @@ func (e ProblemType) Valid() bool {
 	case UrnHalvoProblemForceOutgoingIpMacvlan:
 		return true
 	case UrnHalvoProblemHostRequirementFailed:
+		return true
+	case UrnHalvoProblemIconFetchFailed:
+		return true
+	case UrnHalvoProblemIconInvalid:
 		return true
 	case UrnHalvoProblemIdempotencyKeyReused:
 		return true

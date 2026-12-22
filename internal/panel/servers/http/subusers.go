@@ -83,6 +83,16 @@ func (h *Handlers) ListSubusers(w http.ResponseWriter, r *http.Request, serverID
 	jsonbody.Write(w, http.StatusOK, out)
 }
 
+// GetSubuser returns one membership of the requested server.
+func (h *Handlers) GetSubuser(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID, subuserID openapi.SubuserID) {
+	sub, err := h.svc.GetSubuser(r.Context(), authz.SubjectFrom(r.Context()), serverID, subuserID)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	jsonbody.Write(w, http.StatusOK, SubuserJSON(sub))
+}
+
 // CreateSubuser implements POST /api/client/servers/{server_id}/subusers.
 // After the permission check the attempt is charged (D52) and every answer
 // waits for the 300 ms floor from the request start, so an existing and an

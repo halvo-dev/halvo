@@ -16,6 +16,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/servers"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -253,6 +254,9 @@ func (s *Service) ApplyOperationResultTx(ctx context.Context, tx pgx.Tx, node st
 			err = s.recordRestoreTx(ctx, tx, c, genactivity.ServerBackupRestoreFail, map[string]any{"error_type": problemURN(string(code))})
 		}
 		if err != nil {
+			return true, err
+		}
+		if err := servers.SettleProvisioningRestoreTx(ctx, tx, s.Inserter, c.server, c.op, success); err != nil {
 			return true, err
 		}
 		if success || phase < daemonv1.RestorePhase_RESTORE_PHASE_PUBLISHING {
@@ -671,6 +675,9 @@ func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCom
 			return err
 		}
 		if err := s.recordRestoreTx(ctx, tx, c, genactivity.ServerBackupRestoreFail, map[string]any{"error_type": problemURN(code)}); err != nil {
+			return err
+		}
+		if err := servers.SettleProvisioningRestoreTx(ctx, tx, s.Inserter, c.server, c.op, false); err != nil {
 			return err
 		}
 		if mayHaveWritten {

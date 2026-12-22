@@ -22,7 +22,7 @@ func TestPublishedPorts(t *testing.T) {
 		{HostIP: netip.MustParseAddr("0.0.0.0"), HostPort: 25570, ContainerPort: 25570},
 		{HostIP: netip.MustParseAddr("::"), HostPort: 25570, ContainerPort: 25570},
 	}
-	options, err := r.createOptions(s, runtime.Launch{Argv: []string{"/halvo-test-server"}, Network: true, HeapMiB: 32, Ports: ports})
+	options, err := r.createOptions(s, runtime.Launch{Argv: []string{"/halvo-test-server"}, Network: true, HeapMiB: 32, Ports: ports}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestPublishedPorts(t *testing.T) {
 		t.Fatal("ports outside the Halvo bridge", h.NetworkMode)
 	}
 	// Without ports nothing is published.
-	options, err = r.createOptions(s, runtime.Launch{Argv: []string{"/halvo-test-server"}, Network: true, HeapMiB: 32})
+	options, err = r.createOptions(s, runtime.Launch{Argv: []string{"/halvo-test-server"}, Network: true, HeapMiB: 32}, nil)
 	if err != nil || len(options.Config.ExposedPorts) != 0 || len(options.HostConfig.PortBindings) != 0 {
 		t.Fatal(options.HostConfig.PortBindings, err)
 	}
@@ -69,7 +69,7 @@ func TestPublishedPorts(t *testing.T) {
 		"duplicate":     {Argv: []string{"/halvo-test-server"}, Network: true, HeapMiB: 32, Ports: []runtime.PortBinding{ports[0], ports[0]}},
 		"two primaries": {Argv: []string{"/halvo-test-server"}, Network: true, HeapMiB: 32, Ports: []runtime.PortBinding{ports[0], {HostIP: netip.MustParseAddr("127.0.0.3"), HostPort: 25567, ContainerPort: 25565, Primary: true}}},
 	} {
-		if _, err := r.createOptions(s, l); runtime.Code(err) != "validation_failed" {
+		if _, err := r.createOptions(s, l, nil); runtime.Code(err) != "validation_failed" {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

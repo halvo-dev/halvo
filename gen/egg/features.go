@@ -12,10 +12,16 @@ const FeatureMaxLineBytes = 4096
 
 // FeaturePattern is one fixed, case-sensitive pattern: the line starts with
 // Prefix (empty: no anchor) and contains Contains. It is never a regex (S-12).
+// A pattern with Capture (only "user_code", SPEC-0013 D35) matches only when
+// FeatureCaptureCode finds a code after the first occurrence of Contains.
 type FeaturePattern struct {
 	Prefix   string
 	Contains string
+	Capture  string
 }
+
+// FeatureCaptureMaxBytes bounds a captured code (SPEC-0013 D35(1)).
+const FeatureCaptureMaxBytes = 32
 
 // FeaturePatternSet is the pattern list of one EggFeature id.
 type FeaturePatternSet struct {
@@ -25,23 +31,26 @@ type FeaturePatternSet struct {
 
 var featurePatterns = [...]FeaturePatternSet{
 	{ID: "eula", Patterns: []FeaturePattern{
-		{Prefix: "", Contains: "You need to agree to the EULA in order to run the server"},
+		{Prefix: "", Contains: "You need to agree to the EULA in order to run the server", Capture: ""},
 	}},
 	{ID: "java_version", Patterns: []FeaturePattern{
-		{Prefix: "", Contains: "UnsupportedClassVersionError"},
-		{Prefix: "", Contains: "has been compiled by a more recent version of the Java Runtime"},
+		{Prefix: "", Contains: "UnsupportedClassVersionError", Capture: ""},
+		{Prefix: "", Contains: "has been compiled by a more recent version of the Java Runtime", Capture: ""},
 	}},
 	{ID: "gsl_token", Patterns: []FeaturePattern{
-		{Prefix: "", Contains: "Invalid server login token"},
-		{Prefix: "", Contains: "No server login token"},
+		{Prefix: "", Contains: "Invalid server login token", Capture: ""},
+		{Prefix: "", Contains: "No server login token", Capture: ""},
 	}},
 	{ID: "pid_limit", Patterns: []FeaturePattern{
-		{Prefix: "", Contains: "unable to create native thread"},
-		{Prefix: "", Contains: "pthread_create failed"},
+		{Prefix: "", Contains: "unable to create native thread", Capture: ""},
+		{Prefix: "", Contains: "pthread_create failed", Capture: ""},
 	}},
 	{ID: "steam_disk_space", Patterns: []FeaturePattern{
-		{Prefix: "Error! App '", Contains: "state is 0x202"},
-		{Prefix: "Error! App '", Contains: "Not enough disk space"},
+		{Prefix: "Error! App '", Contains: "state is 0x202", Capture: ""},
+		{Prefix: "Error! App '", Contains: "Not enough disk space", Capture: ""},
+	}},
+	{ID: "hytale_oauth", Patterns: []FeaturePattern{
+		{Prefix: "", Contains: "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=", Capture: "user_code"},
 	}},
 }
 
@@ -90,16 +99,76 @@ func FeatureLine(line string) string {
 // MatchFeature reports whether line (without its line terminator) matches
 // a pattern of the feature id after FeatureLine; an unknown id never matches.
 func MatchFeature(id, line string) bool {
-	line = FeatureLine(line)
+	_, _, ok := matchFeature(id, FeatureLine(line))
+	return ok
+}
+
+// FeatureCapture returns the parameter a capture pattern of the feature id
+// captures on line (without its line terminator), after FeatureLine: its
+// name (only "user_code") and value. ok is false when no capture pattern of
+// id matches; the value is a secret for its lifetime and is never logged
+// (SPEC-0013 D35(5), S-13).
+func FeatureCapture(id, line string) (name, value string, ok bool) {
+	name, value, ok = matchFeature(id, FeatureLine(line))
+	if name == "" {
+		return "", "", false
+	}
+	return name, value, ok
+}
+
+func matchFeature(id, line string) (string, string, bool) {
 	for _, set := range featurePatterns {
 		if set.ID != id {
 			continue
 		}
 		for _, p := range set.Patterns {
-			if strings.HasPrefix(line, p.Prefix) && strings.Contains(line, p.Contains) {
-				return true
+			if !p.Matches(line) {
+				continue
 			}
+			if p.Capture == "" {
+				return "", "", true
+			}
+			code, _ := FeatureCaptureCode(line, p.Contains)
+			return p.Capture, code, true
 		}
 	}
-	return false
+	return "", "", false
+}
+
+// Matches applies the pattern rule to a line already normalized by
+// FeatureLine: the line starts with Prefix and contains Contains, and a
+// capture pattern also has a valid code after the first Contains.
+func (p FeaturePattern) Matches(line string) bool {
+	if !strings.HasPrefix(line, p.Prefix) || !strings.Contains(line, p.Contains) {
+		return false
+	}
+	if p.Capture == "" {
+		return true
+	}
+	_, ok := FeatureCaptureCode(line, p.Contains)
+	return ok
+}
+
+// FeatureCaptureCode is the fixed capture rule of SPEC-0013 D35(1): the
+// bytes right after the first occurrence of contains up to the first byte
+// outside [A-Za-z0-9-], 1 to FeatureCaptureMaxBytes bytes; an empty or longer
+// run captures nothing. There is no regex (S-12).
+func FeatureCaptureCode(line, contains string) (string, bool) {
+	i := strings.Index(line, contains)
+	if i < 0 {
+		return "", false
+	}
+	rest := line[i+len(contains):]
+	n := 0
+	for n < len(rest) {
+		b := rest[n]
+		if b != '-' && (b < '0' || b > '9') && (b < 'A' || b > 'Z') && (b < 'a' || b > 'z') {
+			break
+		}
+		n++
+	}
+	if n == 0 || n > FeatureCaptureMaxBytes {
+		return "", false
+	}
+	return rest[:n], true
 }
