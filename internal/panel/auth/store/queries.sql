@@ -849,13 +849,15 @@ SELECT id, auth_version, root_admin FROM auth.users WHERE id = ANY (sqlc.arg(ids
 SELECT u.id, u.username, u.email, u.email_verified, u.root_admin, (u.password_hash IS NOT NULL)::boolean AS has_password,
        u.created_at, u.last_visit_at, u.dashboard_seen_at, p.timezone, p.language, p.navigation, p.console_font_family, p.console_font_size, p.console_scrollback,
        p.graph_period_minutes, p.units, coalesce(p.security_notices, true)::boolean AS security_notices,
-       coalesce(p.sftp_password_login, true)::boolean AS sftp_password_login
+       coalesce(p.sftp_password_login, true)::boolean AS sftp_password_login,
+       u.first_name, u.last_name, u.is_managed_externally
 FROM auth.users u LEFT JOIN auth.account_preferences p ON p.user_id = u.id
 WHERE u.id = $1;
 
 -- name: LockAccountForUpdate :one
 -- The account row of a profile, email or deletion change, exclusively.
-SELECT id, username, email, root_admin, auth_version, password_hash FROM auth.users WHERE id = $1 FOR UPDATE;
+SELECT id, username, email, root_admin, auth_version, password_hash, is_managed_externally
+FROM auth.users WHERE id = $1 FOR UPDATE;
 
 -- name: GetDashboardVisit :one
 SELECT last_visit_at, dashboard_seen_at FROM auth.users WHERE id = $1;
@@ -1006,7 +1008,8 @@ WHERE auth.account_preferences.sftp_password_login IS DISTINCT FROM excluded.sft
 -- The target of an admin mutation, exclusively (after the root guard's
 -- advisory lock, in ascending ID order with the actor's row).
 SELECT id, username, email, email_verified, root_admin, auth_version, setup_pending,
-       (password_hash IS NOT NULL)::boolean AS has_password, suspended_at
+       (password_hash IS NOT NULL)::boolean AS has_password, suspended_at,
+       external_id, is_managed_externally, first_name, last_name
 FROM auth.users WHERE id = $1 FOR UPDATE;
 
 -- name: SetSuspension :one
@@ -1080,3 +1083,13 @@ UPDATE auth.api_keys SET last_used_ip = NULL
 WHERE id IN (SELECT k.id FROM auth.api_keys k
              WHERE k.last_used_ip IS NOT NULL AND (k.last_used_at IS NULL OR k.last_used_at < sqlc.arg(cutoff)::timestamptz)
              FOR UPDATE SKIP LOCKED);
+
+-- TASK-0544
+
+-- name: SetUserIdentity :exec
+UPDATE auth.users
+SET external_id = CASE WHEN sqlc.arg(external_id_set)::boolean THEN sqlc.narg(external_id) ELSE external_id END,
+    is_managed_externally = coalesce(sqlc.narg(is_managed_externally), is_managed_externally),
+    first_name = coalesce(sqlc.narg(first_name), first_name),
+    last_name = coalesce(sqlc.narg(last_name), last_name)
+WHERE id = sqlc.arg(id);

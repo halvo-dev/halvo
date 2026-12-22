@@ -89,6 +89,20 @@ func (h *Handlers) GetAdminUser(w http.ResponseWriter, r *http.Request, userID o
 	jsonbody.Write(w, http.StatusOK, adminUserJSON(u))
 }
 
+// GetAdminUserByExternalID resolves an exact billing ID.
+func (h *Handlers) GetAdminUserByExternalID(w http.ResponseWriter, r *http.Request, externalID string) {
+	svc := h.usersSvc(w, r)
+	if svc == nil {
+		return
+	}
+	u, err := svc.GetByExternalID(r.Context(), authz.SubjectFrom(r.Context()), externalID)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	jsonbody.Write(w, http.StatusOK, adminUserJSON(u))
+}
+
 // CreateAdminUser implements POST /api/application/users
 // (admin.users.manage; the account through auth.Admin.Create, TASK-0181).
 func (h *Handlers) CreateAdminUser(w http.ResponseWriter, r *http.Request) {
@@ -228,7 +242,8 @@ func (h *Handlers) SetAdminUserRoot(w http.ResponseWriter, r *http.Request, user
 func ParseAdminUserCreate(obj jsonbody.Object) (admin.NewAccount, []string, error) {
 	var f jsonbody.Fields
 	var in admin.NewAccount
-	f.Only("", obj, "username", "email", "password", "role_ids")
+	f.Only("", obj, "username", "email", "password", "role_ids", "external_id", "is_managed_externally", "first_name", "last_name")
+	in.AdminIdentityUpdate = parseIdentity(&f, obj)
 	in.Username, _ = f.String("", obj, "username", true)
 	in.Email, _ = f.String("", obj, "email", true)
 	if pw, ok := f.String("", obj, "password", false); ok {
@@ -253,7 +268,9 @@ func ParseAdminUserCreate(obj jsonbody.Object) (admin.NewAccount, []string, erro
 func ParseAdminUserUpdate(obj jsonbody.Object) (admin.Update, error) {
 	var f jsonbody.Fields
 	var in admin.Update
-	f.Only("", obj, "username", "email", "email_verified", "password", "role_ids", "suspended")
+	f.Only("", obj, "username", "email", "email_verified", "password", "role_ids", "suspended",
+		"external_id", "is_managed_externally", "first_name", "last_name")
+	in.AdminIdentityUpdate = parseIdentity(&f, obj)
 	if len(obj) == 0 {
 		f.Add("", apierrors.ValidationFailed)
 	}
@@ -293,6 +310,32 @@ func ParseAdminUserUpdate(obj jsonbody.Object) (admin.Update, error) {
 	return in, nil
 }
 
+func parseIdentity(f *jsonbody.Fields, obj jsonbody.Object) auth.AdminIdentityUpdate {
+	var in auth.AdminIdentityUpdate
+	if v, present := obj["external_id"]; present {
+		in.ExternalIDSet = true
+		if v != nil {
+			if id, ok := f.String("", obj, "external_id", false); ok {
+				in.ExternalID = &id
+			}
+		}
+	}
+	if v, present := obj["is_managed_externally"]; present {
+		if managed, ok := v.(bool); ok {
+			in.IsManagedExternally = &managed
+		} else {
+			f.Add("/is_managed_externally", apierrors.ValidationFailed)
+		}
+	}
+	if name, ok := f.String("", obj, "first_name", false); ok {
+		in.FirstName = &name
+	}
+	if name, ok := f.String("", obj, "last_name", false); ok {
+		in.LastName = &name
+	}
+	return in
+}
+
 func roleRefs(roles []authz.RoleRef) []openapi.RoleRef {
 	out := make([]openapi.RoleRef, 0, len(roles))
 	for _, r := range roles {
@@ -309,6 +352,7 @@ func adminUserJSON(u admin.User) openapi.AdminUser {
 	}
 	return openapi.AdminUser{
 		Id: u.ID, Username: u.Username, Email: u.Email, EmailVerified: u.EmailVerified, RootAdmin: u.RootAdmin,
+		ExternalId: u.ExternalID, IsManagedExternally: &u.IsManagedExternally, FirstName: &u.FirstName, LastName: &u.LastName,
 		Suspended: u.SuspendedAt != nil, SuspendedAt: suspendedAt, SetupPending: u.SetupPending, HasPassword: u.HasPassword,
 		MfaEnabled: u.MFAEnabled, Roles: roleRefs(u.Roles), CreatedAt: u.CreatedAt.UTC(),
 	}

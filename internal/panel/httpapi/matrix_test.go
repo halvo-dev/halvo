@@ -635,6 +635,8 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 	for key, fn := range w.task0509StubRequests() {
 		requests[key] = fn
 	}
+	w.exec("UPDATE auth.users SET external_id = 'billing-123' WHERE id = $1", w.owner.ID)
+	w.exec("UPDATE servers.servers SET external_id = 'billing-123' WHERE id = $1", w.serverID)
 	for key, fn := range w.task0510StubRequests() {
 		requests[key] = fn
 	}
@@ -1577,9 +1579,12 @@ var spec0010ImplementedOperations = map[string]bool{
 }
 
 // adminHandlerExtras are the exported methods of adminhttp.Handlers that
-// are no SPEC-0010 operation: the wiring and listUsers, which moved there
-// from the servers module (SPEC-0010 D50, TASK-0092).
-var adminHandlerExtras = map[string]bool{"WithRoles": true, "WithUsers": true, "WithBranding": true, "ListUsers": true}
+// are no SPEC-0010 operation: wiring, listUsers (SPEC-0010 D50, TASK-0092)
+// and the external ID lookup (TASK-0544).
+var adminHandlerExtras = map[string]bool{
+	"WithRoles": true, "WithUsers": true, "WithBranding": true, "ListUsers": true,
+	"GetAdminUserByExternalID": true,
+}
 
 // spec0010PendingReadOperations are the earlier admin reads whose contract
 // permission SPEC-0010 moved from a manage key to the read key it implies
@@ -1699,7 +1704,8 @@ func (w *world) adminUserRequests() map[string]func(string, paneltest.User) pane
 		"createAdminUser": func(c string, _ paneltest.User) paneltest.Request {
 			n++
 			return paneltest.Request{Method: http.MethodPost, Path: "/api/application/users", Cookie: c, Body: map[string]any{ //nolint:gosec // a test password
-				"username": fmt.Sprintf("created%d", n), "email": fmt.Sprintf("created%d@example.test", n), "password": "a created account password"}}
+				"username": fmt.Sprintf("created%d", n), "email": fmt.Sprintf("created%d@example.test", n), "password": "a created account password",
+				"external_id": fmt.Sprintf("created-%d", n)}}
 		},
 		"updateAdminUser": func(c string, _ paneltest.User) paneltest.Request {
 			if suspendee.ID == "" {
