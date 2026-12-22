@@ -96,73 +96,71 @@ release.
 
 <!-- gate-results -->
 
-- Measured commit: 120056c0db953508337eff297dbd6d1d12750991
+- Measured commit: 7c12f17c5e99288ae0ec79386d442cb259458abf
 - Variant: halvod-default
 - Bots: 40
 - D70 load valid: true
 - Memory limit matches L: true
 - OOM kills: 0
-- MSPT p99: 32.270733 ms
+- MSPT p99: 24.67995 ms
 - Healthy / measured ticks: 24018 / 24018
 - Container limits: Paper 4294967296 bytes (L 4096 MiB, CPU 200%), Velocity 1073741824 bytes (L 1024 MiB, CPU 100%)
 - Seed: 731993
 - Builds: paper 1.21.8-60, velocity 3.4.0-SNAPSHOT-563
 - Image digests: postgres@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a, eclipse-temurin@sha256:7d1d666ddafac14da0ded6b4b076becf76cf88b31f9d7953a76555cc82f86511, ghcr.io/pterodactyl/yolks@sha256:b92a85667603ad37ae8e762e97942c8542f2b772360e0cb4bf7e527562e9d038
-- Harness commit: f33007025a133c530c484bf26e2b0fb5930b0814
+- Harness commit: 7c12f17c5e99288ae0ec79386d442cb259458abf
 - Hardware: 4 CPUs, QEMU Virtual CPU version 2.5+; 13977 MiB RAM
 - Virtualization: kvm
 - Kernel: 6.8.0-117-generic
 - Docker: 29.10.2
-- Start UTC: 2026-12-21T17:27:34Z
-- End UTC: 2026-12-21T19:32:50Z
-- Host load at start (1 / 5 / 15 min): 0.93, 0.33, 0.11
-- Nested KVM available: false
-- Host Go processes: GOMAXPROCS=2
+- Start UTC: 2026-12-22T09:11:16Z
+- End UTC: 2026-12-22T11:05:39Z
+- Host load at start (1 / 5 / 15 min): 0.17, 0.66, 0.40
 
 ## Measured benchmark
 
 | Run | Valid | MSPT p50 / p99 / max (ms) | GC count / total / max (ms) | Paper throttle periods / us | Velocity throttle periods / us | OOM Paper / Velocity / Docker | Keep-alive p50 / p99 (ms) | Status ping p50 / p99 (ms) | Chunks/s |
 |---|---|---|---|---|---|---|---|---|---|
-| halvod-default #1 | true | 13.441255 / 32.270733 / 78.996638 | 53 / 579.617000 / 20.833000 | 4 / 50107 | 0 / 0 | 0 / 0 / 0 | 117.647189 / 923.116884 | 0.378659 / 12.874962 | 10.905724 |
+| halvod-default #1 | true | 10.983705 / 24.679950 / 51.869269 | 58 / 561.838000 / 17.676000 | 0 / 0 | 0 / 0 | 0 / 0 / 0 | 58.969135 / 360.939132 | 0.225636 / 8.995119 | 12.070663 |
 
-halvod-default #1: 24018/24018 healthy ticks; disconnected bots: [hb038]; pregen 5776.874694 s, 63001 chunks, MSPT 0.276567 / 2.475549 / 1134.546808 ms.
+halvod-default #1: 24018/24018 healthy ticks; disconnected bots: []; pregen 5219.348861 s, 63001 chunks, MSPT 0.226475 / 1.763860 / 74.785576 ms.
 
-spark 1m @ 60042 ms: 13.147718 / 26.385999 / 47.204933 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 60040 ms: 11.213789 / 20.482533 / 38.063859 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 120041 ms: 13.487836 / 23.968871 / 45.364598 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 120042 ms: 10.960333 / 19.490550 / 32.930311 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 180042 ms: 13.648761 / 25.082948 / 35.497860 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 180039 ms: 10.431271 / 19.234664 / 47.357504 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 240041 ms: 13.799764 / 25.708443 / 74.668210 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 240052 ms: 10.672747 / 18.364915 / 29.957443 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 300037 ms: 13.980989 / 24.239468 / 50.752212 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 300049 ms: 11.301691 / 20.935485 / 34.818765 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 360048 ms: 13.701773 / 25.812947 / 40.847772 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 360045 ms: 11.104256 / 19.626644 / 29.156604 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 420041 ms: 13.152480 / 24.335351 / 48.074206 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 420043 ms: 10.988275 / 18.961559 / 40.559589 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 480040 ms: 12.958994 / 24.302909 / 39.380085 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 480042 ms: 10.543504 / 19.689286 / 36.533605 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 540046 ms: 13.551478 / 24.640987 / 58.334666 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 540042 ms: 10.605325 / 19.346338 / 36.815902 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 600039 ms: 13.172949 / 24.008393 / 40.471172 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 600041 ms: 11.277341 / 19.760577 / 37.302724 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 660042 ms: 12.801110 / 24.946255 / 78.996638 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 660047 ms: 11.539208 / 20.238019 / 34.407297 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 720037 ms: 13.352474 / 23.822388 / 37.526891 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 720054 ms: 11.031096 / 18.871448 / 44.560972 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 780039 ms: 13.200690 / 24.477085 / 56.885282 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 780047 ms: 11.014495 / 19.825254 / 44.169223 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 840039 ms: 13.106068 / 24.304740 / 70.277127 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 840038 ms: 10.806558 / 19.129096 / 30.976961 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 900039 ms: 13.988450 / 26.487914 / 49.423290 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 900043 ms: 11.562284 / 20.530427 / 30.642595 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 960048 ms: 13.430356 / 26.992736 / 56.526473 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 960041 ms: 11.119254 / 20.205406 / 36.951597 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 1020038 ms: 13.509148 / 25.109170 / 43.464336 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 1020043 ms: 11.010619 / 20.382369 / 32.587865 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 1080048 ms: 13.856557 / 25.958510 / 48.140630 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 1080039 ms: 10.933056 / 19.562076 / 51.869269 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 1140038 ms: 13.532299 / 25.791066 / 64.415086 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 1140039 ms: 10.784251 / 18.321934 / 34.617050 ms (median / p95 / max); p99 unavailable in the public API (D90).
 
-spark 1m @ 1200038 ms: 13.665051 / 25.318876 / 37.890391 ms (median / p95 / max); p99 unavailable in the public API (D90).
+spark 1m @ 1200006 ms: 10.978205 / 20.044783 / 31.130041 ms (median / p95 / max); p99 unavailable in the public API (D90).
