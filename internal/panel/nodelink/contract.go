@@ -25,18 +25,51 @@ func SupportedContract(v string) bool { return slices.Contains(SupportedContract
 // A v1.10 node supports all of the earlier fields and enum values.
 var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ServerLimits":      {7},
-	"halvo.daemon.v1.ServerSpec":        {30, 31, 32},
+	"halvo.daemon.v1.ServerSpec":        {30, 31, 32, 33},
 	"halvo.daemon.v1.NodeSettings":      {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28},
 	"halvo.daemon.v1.NodeRuntimeReport": {9},
+	"halvo.daemon.v1.SystemInfo":        {19},
+	"halvo.daemon.v1.InstallSpec":       {5},
+	"halvo.daemon.v1.ConfigEdit":        {5},
+	"halvo.daemon.v1.ConfigFile":        {5},
+	"halvo.daemon.v1.StopMethod":        {3},
+}
+
+// v113Fields are the fields TASK-0510 reserves for v1.13 (SPEC-0002 D72),
+// with the enum value that keeps the legacy meaning (0: none). No negotiated
+// version has them yet: ForContract strips a field set to that value and
+// refuses any other value, as it does v113Values in existing enum fields.
+var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoreflect.EnumNumber{
+	"halvo.daemon.v1.SystemInfo":  {19: 0},
+	"halvo.daemon.v1.ServerSpec":  {33: protoreflect.EnumNumber(daemonv1.StartupMode_STARTUP_MODE_ARGV)},
+	"halvo.daemon.v1.InstallSpec": {5: protoreflect.EnumNumber(daemonv1.InstallRootfs_INSTALL_ROOTFS_READ_ONLY)},
+	"halvo.daemon.v1.ConfigEdit":  {5: 0},
+	"halvo.daemon.v1.ConfigFile":  {5: 0},
+	"halvo.daemon.v1.StopMethod":  {3: 0},
+}
+
+// v113Values are the enum values TASK-0510 adds to existing enums.
+var v113Values = map[protoreflect.FullName][]protoreflect.EnumNumber{
+	"halvo.daemon.v1.StopSignal": {3, 4},
+	"halvo.daemon.v1.EggFeature": {6},
 }
 
 // ForContract returns msg as a node on contract may receive it. A v1.10
 // node gets a copy with v1.11 defaults resolved to the legacy wire format.
 // Fields reserved for v1.12 are stripped for both negotiated versions.
 // Strip node overrides from every snapshot. Only unsupported server
-// overrides or an unknown contract version refuse the message.
+// overrides or an unknown contract version refuse the message. v1.13
+// fields (TASK-0510) are stripped where they keep the legacy meaning and
+// refuse the message otherwise, for every negotiated version.
 func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 	var zero M
+	if found, _ := withoutV113(msg.ProtoReflect(), false); found {
+		out := proto.CloneOf(msg)
+		if _, ok := withoutV113(out.ProtoReflect(), true); !ok {
+			return zero, false
+		}
+		msg = out
+	}
 	switch contract {
 	case ContractVersion:
 		settings := nodeSettingsIn(msg)
@@ -63,6 +96,69 @@ func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 		return zero, false
 	}
 	return out, true
+}
+
+// withoutV113 reports whether m carries a v1.13 field or enum value. A dry
+// run (apply false) never changes m and stops at the first find; with apply
+// it clears the v1.13 fields set to their legacy value, and ok is false when
+// one carries a meaning no negotiated node knows.
+func withoutV113(m protoreflect.Message, apply bool) (found, ok bool) {
+	if !m.IsValid() {
+		return false, true
+	}
+	ok = true
+	var clear []protoreflect.FieldDescriptor
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		var f, k bool
+		if legacy, reserved := v113Fields[fd.ContainingMessage().FullName()][fd.Number()]; reserved {
+			f, k = true, fd.Kind() == protoreflect.EnumKind && legacy != 0 && v.Enum() == legacy
+			if k {
+				clear = append(clear, fd)
+			}
+		} else {
+			f, k = v113Within(fd, v, apply)
+		}
+		found, ok = found || f, ok && k
+		return apply && ok || !apply && !found
+	})
+	if apply && ok {
+		for _, fd := range clear {
+			m.Clear(fd)
+		}
+	}
+	return found, ok
+}
+
+// v113Within is withoutV113 for the value v of a field that is not itself
+// reserved for v1.13.
+func v113Within(fd protoreflect.FieldDescriptor, v protoreflect.Value, apply bool) (found, ok bool) {
+	ok = true
+	switch {
+	case fd.Kind() == protoreflect.EnumKind && fd.IsList():
+		for i := 0; i < v.List().Len(); i++ {
+			if slices.Contains(v113Values[fd.Enum().FullName()], v.List().Get(i).Enum()) {
+				return true, false
+			}
+		}
+	case fd.Kind() == protoreflect.EnumKind:
+		if slices.Contains(v113Values[fd.Enum().FullName()], v.Enum()) {
+			return true, false
+		}
+	case fd.IsList() && fd.Message() != nil:
+		for i := 0; i < v.List().Len() && (apply && ok || !apply && !found); i++ {
+			f, k := withoutV113(v.List().Get(i).Message(), apply)
+			found, ok = found || f, ok && k
+		}
+	case fd.IsMap() && fd.MapValue().Message() != nil:
+		v.Map().Range(func(_ protoreflect.MapKey, mv protoreflect.Value) bool {
+			f, k := withoutV113(mv.Message(), apply)
+			found, ok = found || f, ok && k
+			return apply && ok || !apply && !found
+		})
+	case fd.Message() != nil && !fd.IsMap():
+		return withoutV113(v.Message(), apply)
+	}
+	return found, ok
 }
 
 // NodeSettings can travel directly or in a snapshot or command.

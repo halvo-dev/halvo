@@ -164,7 +164,7 @@ func TestOpenAPISPEC0003Operations(t *testing.T) {
 		delete(frozen, op.ID)
 	}
 	delete(frozen, task0491Operation.ID)
-	for _, op := range append(slices.Clone(task0508Operations), task0509Operations...) {
+	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations) {
 		delete(frozen, op.ID)
 	}
 	if len(frozen) != 24 { // M1 (13) + SPEC-0002 (11) operation IDs

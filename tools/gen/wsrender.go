@@ -29,6 +29,9 @@ func tsString(s string) string {
 }
 
 func (f wsField) goType(variant wsVariant) string {
+	if f.Object != nil {
+		return "*" + f.objectVariant(variant).Title
+	}
 	scalar := "string"
 	switch {
 	case len(f.Scalar.Enum) > 0:
@@ -43,6 +46,9 @@ func (f wsField) goType(variant wsVariant) string {
 }
 
 func (f wsField) tsType(variant wsVariant) string {
+	if f.Object != nil {
+		return f.objectVariant(variant).Title
+	}
 	scalar := "string"
 	switch {
 	case len(f.Scalar.Enum) > 0:
@@ -57,6 +63,9 @@ func (f wsField) tsType(variant wsVariant) string {
 }
 
 func (f wsField) constraint() string {
+	if f.Object != nil {
+		return "Optional; absent when not set."
+	}
 	var parts []string
 	if f.Array {
 		parts = append(parts, fmt.Sprintf("%d–%d items", f.MinItems, f.MaxItems))
@@ -129,6 +138,10 @@ func renderWSGo(schema *wsSchema) ([]byte, error) {
 
 func renderWSGoConstants(w *sourceWriter, variant wsVariant) {
 	for _, field := range variant.Fields {
+		if field.Object != nil {
+			renderWSGoConstants(w, field.objectVariant(variant))
+			continue
+		}
 		base := variant.Title + camelName(field.Name)
 		if field.Array {
 			w.line("// Item bounds of %s.%s.", variant.Title, field.Name)
@@ -167,50 +180,36 @@ func renderWSGoVariant(w *sourceWriter, variant wsVariant) {
 	if variant.Client {
 		marker = "isClientMessage"
 	}
+	for _, field := range variant.Fields {
+		if field.Object == nil {
+			continue
+		}
+		object := field.objectVariant(variant)
+		w.line("// %s is the optional %s object of %s. %s", object.Title, field.Name, variant.Title, field.Description)
+		renderWSGoStructFields(w, object)
+	}
 	if variant.Description != "" {
 		w.line("// %s is the %q message. %s", variant.Title, variant.Type, variant.Description)
 	} else {
 		w.line("// %s is the %q message.", variant.Title, variant.Type)
 	}
-	w.line("type %s struct {", variant.Title)
-	for _, field := range variant.Fields {
-		doc := field.constraint()
-		if field.Description != "" {
-			doc = strings.TrimSpace(field.Description + " " + doc)
-		}
-		if doc != "" {
-			w.line("// %s %s", camelName(field.Name), doc)
-		}
-		w.line("%s %s `json:%q`", camelName(field.Name), field.goType(variant), field.Name)
-	}
-	w.line("}\n")
+	renderWSGoStructFields(w, variant)
 	w.line("// MessageType returns the type discriminator %q.\nfunc (%s) MessageType() string { return %q }\n", variant.Type, variant.Title, variant.Type)
 	w.line("func (%s) %s() {}\n", variant.Title, marker)
 
 	w.line("// Validate checks every schema constraint of m.\nfunc (m %s) Validate() error {", variant.Title)
 	for _, field := range variant.Fields {
-		base := variant.Title + camelName(field.Name)
 		value := "m." + camelName(field.Name)
-		if field.Array {
-			w.line("if err := checkItems(%q, %q, len(%s), %sMinItems, %sMaxItems); err != nil {\nreturn err\n}", variant.Type, field.Name, value, base, base)
-			w.line("for _, item := range %s {", value)
-			value = "item"
-		}
-		switch {
-		case len(field.Scalar.Enum) > 0:
-			w.line("if !%s.Valid() {\nreturn &ValidationError{Message: %q, Field: %q, Reason: \"not an allowed value\"}\n}", value, variant.Type, field.Name)
-		case field.Scalar.Integer:
-			w.line("if err := checkInteger(%q, %q, %s, %sMinimum, %sMaximum); err != nil {\nreturn err\n}", variant.Type, field.Name, value, base, base)
-		default:
-			pattern := "nil"
-			if field.Scalar.Pattern != "" {
-				pattern = "pattern" + base
+		if field.Object != nil {
+			object := field.objectVariant(variant)
+			w.line("if %s != nil {", value)
+			for _, member := range field.Object {
+				renderWSGoCheck(w, variant.Type, field.Name+"."+member.Name, object.Title+camelName(member.Name), value+"."+camelName(member.Name), member)
 			}
-			w.line("if err := checkString(%q, %q, %s, %sMinBytes, %sMaxBytes, %s); err != nil {\nreturn err\n}", variant.Type, field.Name, value, base, base, pattern)
-		}
-		if field.Array {
 			w.line("}")
+			continue
 		}
+		renderWSGoCheck(w, variant.Type, field.Name, variant.Title+camelName(field.Name), value, field)
 	}
 	w.line("return nil\n}\n")
 
@@ -229,6 +228,22 @@ func renderWSGoVariant(w *sourceWriter, variant wsVariant) {
 	w.line("func decode%s(fields map[string]json.RawMessage) (%s, error) {\nvar m %s", variant.Title, variant.Title, variant.Title)
 	names := make([]string, 0, len(variant.Fields))
 	for _, field := range variant.Fields {
+		if field.Object != nil {
+			// An optional object is decoded and removed first, so that
+			// exactFields then sees only the required fields.
+			object := field.objectVariant(variant)
+			w.line("if raw, ok := fields[%q]; ok {\ndelete(fields, %q)\nobjectFields, err := decodeObject(raw)\nif err != nil {\nreturn m, err\n}\nvar objectValue %s", field.Name, field.Name, object.Title)
+			members := make([]string, 0, len(field.Object))
+			for _, member := range field.Object {
+				members = append(members, fmt.Sprintf("%q", member.Name))
+			}
+			w.line("if err := exactFields(objectFields, %s); err != nil {\nreturn m, err\n}", strings.Join(members, ", "))
+			for _, member := range field.Object {
+				renderWSGoDecodeScalar(w, member, object, fmt.Sprintf("objectFields[%q]", member.Name), "&objectValue."+camelName(member.Name))
+			}
+			w.line("m.%s = &objectValue\n}", camelName(field.Name))
+			continue
+		}
 		names = append(names, fmt.Sprintf("%q", field.Name))
 	}
 	if len(names) == 0 {
@@ -237,6 +252,9 @@ func renderWSGoVariant(w *sourceWriter, variant wsVariant) {
 		w.line("if err := exactFields(fields, %s); err != nil {\nreturn m, err\n}", strings.Join(names, ", "))
 	}
 	for _, field := range variant.Fields {
+		if field.Object != nil {
+			continue
+		}
 		target := "&m." + camelName(field.Name)
 		if field.Array {
 			w.line("{\nitems, err := decodeArray(fields[%q])\nif err != nil {\nreturn m, err\n}\nm.%s = make(%s, len(items))\nfor i, item := range items {", field.Name, camelName(field.Name), field.goType(variant))
@@ -248,6 +266,52 @@ func renderWSGoVariant(w *sourceWriter, variant wsVariant) {
 		renderWSGoDecodeScalar(w, field, variant, fmt.Sprintf("fields[%q]", field.Name), target)
 	}
 	w.line("return m, m.Validate()\n}\n")
+}
+
+// renderWSGoStructFields writes the struct type of a message or of an
+// optional object; an optional object is a pointer that is omitted when nil.
+func renderWSGoStructFields(w *sourceWriter, variant wsVariant) {
+	w.line("type %s struct {", variant.Title)
+	for _, field := range variant.Fields {
+		doc := field.constraint()
+		if field.Description != "" && field.Object == nil {
+			doc = strings.TrimSpace(field.Description + " " + doc)
+		}
+		if doc != "" {
+			w.line("// %s %s", camelName(field.Name), doc)
+		}
+		tag := field.Name
+		if field.Object != nil {
+			tag += ",omitempty"
+		}
+		w.line("%s %s `json:%q`", camelName(field.Name), field.goType(variant), tag)
+	}
+	w.line("}\n")
+}
+
+// renderWSGoCheck writes the Validate check of one field of message type
+// kind, reported as name; base prefixes its generated constants.
+func renderWSGoCheck(w *sourceWriter, kind, name, base, value string, field wsField) {
+	if field.Array {
+		w.line("if err := checkItems(%q, %q, len(%s), %sMinItems, %sMaxItems); err != nil {\nreturn err\n}", kind, name, value, base, base)
+		w.line("for _, item := range %s {", value)
+		value = "item"
+	}
+	switch {
+	case len(field.Scalar.Enum) > 0:
+		w.line("if !%s.Valid() {\nreturn &ValidationError{Message: %q, Field: %q, Reason: \"not an allowed value\"}\n}", value, kind, name)
+	case field.Scalar.Integer:
+		w.line("if err := checkInteger(%q, %q, %s, %sMinimum, %sMaximum); err != nil {\nreturn err\n}", kind, name, value, base, base)
+	default:
+		pattern := "nil"
+		if field.Scalar.Pattern != "" {
+			pattern = "pattern" + base
+		}
+		w.line("if err := checkString(%q, %q, %s, %sMinBytes, %sMaxBytes, %s); err != nil {\nreturn err\n}", kind, name, value, base, base, pattern)
+	}
+	if field.Array {
+		w.line("}")
+	}
 }
 
 func renderWSGoDecodeScalar(w *sourceWriter, field wsField, variant wsVariant, raw, target string) {
@@ -285,34 +349,9 @@ func decodeEnvelope(data []byte) (map[string]json.RawMessage, string, error) {
 	if !utf8.Valid(data) {
 		return nil, "", malformed("invalid UTF-8")
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
-		return nil, "", malformed("not a JSON object")
-	}
-	fields := map[string]json.RawMessage{}
-	for decoder.More() {
-		token, err := decoder.Token()
-		if err != nil {
-			return nil, "", malformed("invalid JSON")
-		}
-		key, ok := token.(string)
-		if !ok {
-			return nil, "", malformed("invalid JSON")
-		}
-		if _, duplicate := fields[key]; duplicate {
-			return nil, "", malformed("duplicate field")
-		}
-		var raw json.RawMessage
-		if err := decoder.Decode(&raw); err != nil {
-			return nil, "", malformed("invalid JSON")
-		}
-		fields[key] = raw
-	}
-	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
-		return nil, "", malformed("invalid JSON")
-	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		return nil, "", malformed("trailing data")
+	fields, err := decodeObject(data)
+	if err != nil {
+		return nil, "", err
 	}
 	raw, ok := fields["type"]
 	if !ok {
@@ -324,6 +363,41 @@ func decodeEnvelope(data []byte) (map[string]json.RawMessage, string, error) {
 	}
 	delete(fields, "type")
 	return fields, kind, nil
+}
+
+// decodeObject splits one JSON object into its raw fields, rejecting null,
+// other JSON types, duplicate keys and trailing data.
+func decodeObject(data []byte) (map[string]json.RawMessage, error) {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		return nil, malformed("not a JSON object")
+	}
+	fields := map[string]json.RawMessage{}
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return nil, malformed("invalid JSON")
+		}
+		key, ok := token.(string)
+		if !ok {
+			return nil, malformed("invalid JSON")
+		}
+		if _, duplicate := fields[key]; duplicate {
+			return nil, malformed("duplicate field")
+		}
+		var raw json.RawMessage
+		if err := decoder.Decode(&raw); err != nil {
+			return nil, malformed("invalid JSON")
+		}
+		fields[key] = raw
+	}
+	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
+		return nil, malformed("invalid JSON")
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return nil, malformed("trailing data")
+	}
+	return fields, nil
 }
 
 func exactFields(fields map[string]json.RawMessage, names ...string) error {
@@ -396,46 +470,16 @@ func renderWSTS(schema *wsSchema) []byte {
 	w.line("// WebSocket console messages (%s). String lengths are UTF-8 byte counts;", schema.ID)
 	w.line("// the daemon validates every message, these types only describe them.\n")
 	for _, variant := range schema.Variants {
-		for _, field := range variant.Fields {
-			base := variant.Title + camelName(field.Name)
-			if len(field.Scalar.Enum) > 0 {
-				values := make([]string, len(field.Scalar.Enum))
-				for i, value := range field.Scalar.Enum {
-					values[i] = tsString(value)
-				}
-				w.line("export type %s = %s;\n", field.enumType(variant), strings.Join(values, " | "))
-			}
-			if field.Array {
-				w.line("export const %sMinItems = %d;\nexport const %sMaxItems = %d;", base, field.MinItems, base, field.MaxItems)
-			}
-			switch {
-			case field.Scalar.Integer:
-				w.line("export const %sMinimum = %d;\nexport const %sMaximum = %d;", base, field.Scalar.Minimum, base, field.Scalar.Maximum)
-			case len(field.Scalar.Enum) == 0:
-				w.line("export const %sMinBytes = %d;\nexport const %sMaxBytes = %d;", base, field.Scalar.MinLength, base, field.Scalar.MaxLength)
-			}
-			if field.Scalar.Pattern != "" {
-				w.line("export const %sPattern = %s;", base, tsString(field.Scalar.Pattern))
-			}
-			if field.Array || len(field.Scalar.Enum) == 0 || field.Scalar.Pattern != "" {
-				w.line("")
-			}
-		}
+		renderWSTSConstants(&w, variant)
 	}
 	var clients, servers []string
 	for _, variant := range schema.Variants {
-		if variant.Description != "" {
-			w.line("/** %s */", variant.Description)
-		}
-		w.line("export interface %s {\n  type: %s;", variant.Title, tsString(variant.Type))
 		for _, field := range variant.Fields {
-			doc := strings.TrimSpace(field.Description + " " + field.constraint())
-			if doc != "" {
-				w.line("  /** %s */", doc)
+			if field.Object != nil {
+				renderWSTSInterface(&w, field.objectVariant(variant), false)
 			}
-			w.line("  %s: %s;", field.Name, field.tsType(variant))
 		}
-		w.line("}\n")
+		renderWSTSInterface(&w, variant, true)
 		if variant.Client {
 			clients = append(clients, variant.Title)
 		} else {
@@ -453,4 +497,63 @@ func renderWSTS(schema *wsSchema) []byte {
 		w.line("export type %s = %s;", union.name, members)
 	}
 	return w.Bytes()
+}
+
+func renderWSTSConstants(w *sourceWriter, variant wsVariant) {
+	for _, field := range variant.Fields {
+		if field.Object != nil {
+			renderWSTSConstants(w, field.objectVariant(variant))
+			continue
+		}
+		base := variant.Title + camelName(field.Name)
+		if len(field.Scalar.Enum) > 0 {
+			values := make([]string, len(field.Scalar.Enum))
+			for i, value := range field.Scalar.Enum {
+				values[i] = tsString(value)
+			}
+			w.line("export type %s = %s;\n", field.enumType(variant), strings.Join(values, " | "))
+		}
+		if field.Array {
+			w.line("export const %sMinItems = %d;\nexport const %sMaxItems = %d;", base, field.MinItems, base, field.MaxItems)
+		}
+		switch {
+		case field.Scalar.Integer:
+			w.line("export const %sMinimum = %d;\nexport const %sMaximum = %d;", base, field.Scalar.Minimum, base, field.Scalar.Maximum)
+		case len(field.Scalar.Enum) == 0:
+			w.line("export const %sMinBytes = %d;\nexport const %sMaxBytes = %d;", base, field.Scalar.MinLength, base, field.Scalar.MaxLength)
+		}
+		if field.Scalar.Pattern != "" {
+			w.line("export const %sPattern = %s;", base, tsString(field.Scalar.Pattern))
+		}
+		if field.Array || len(field.Scalar.Enum) == 0 || field.Scalar.Pattern != "" {
+			w.line("")
+		}
+	}
+}
+
+// renderWSTSInterface writes the interface of a message (with its type
+// discriminator) or of an optional object (message false).
+func renderWSTSInterface(w *sourceWriter, variant wsVariant, message bool) {
+	if variant.Description != "" {
+		w.line("/** %s */", variant.Description)
+	}
+	w.line("export interface %s {", variant.Title)
+	if message {
+		w.line("  type: %s;", tsString(variant.Type))
+	}
+	for _, field := range variant.Fields {
+		doc := strings.TrimSpace(field.Description + " " + field.constraint())
+		if field.Object != nil {
+			doc = field.constraint() // the object's interface carries the description
+		}
+		if doc != "" {
+			w.line("  /** %s */", doc)
+		}
+		optional := ""
+		if field.Object != nil {
+			optional = "?"
+		}
+		w.line("  %s%s: %s;", field.Name, optional, field.tsType(variant))
+	}
+	w.line("}\n")
 }

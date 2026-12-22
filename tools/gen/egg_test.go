@@ -245,13 +245,14 @@ func TestGeneratedEggContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	vectors := append(append(egg.Vectors(), egg.ResourceVectors()...), egg.NetworkVectors()...)
+	vectors := append(append(append(egg.Vectors(), egg.ResourceVectors()...), egg.NetworkVectors()...), egg.LocationVectors()...)
 	if len(vectors) != len(contract.Vectors) {
 		t.Fatalf("generated %d vectors, contract has %d", len(vectors), len(contract.Vectors))
 	}
 	for i, v := range vectors {
 		parsed := contract.Vectors[i]
-		if v.Name != parsed.Name || v.Template != parsed.Template || v.Output != parsed.Output || string(v.Error) != parsed.Error || !slices.Equal(v.Elements, parsed.Elements) || !equalContext(v.Context, parsed) {
+		if v.Name != parsed.Name || v.Template != parsed.Template || v.Output != parsed.Output || string(v.Error) != parsed.Error || !slices.Equal(v.Elements, parsed.Elements) || !equalContext(v.Context, parsed) ||
+			(parsed.Spec == "SPEC-0002" && v.Location != parsed.Location) {
 			t.Errorf("vector %s differs from the contract file", v.Name)
 		}
 	}
