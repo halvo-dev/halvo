@@ -78,3 +78,27 @@ func TestFreshVMAcceptance(t *testing.T) {}
 		})
 	}
 }
+
+// The harness reports open with a document title (run 50899634385); the
+// title must not end the metadata block, any later heading does.
+func TestEvidenceExitCodesTitle(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		want       []string
+	}{
+		{"title before the fields", "# Upgrade evidence\n\n- Commit: `abc1234`\n- Exit code: 0\n\n## Log\n\n    exit code: 1\n", []string{"0"}},
+		{"title after blank lines", "\n\n# Fresh VM\n- Exit code: 0\n", []string{"0"}},
+		{"failed run below a title", "# Upgrade evidence\n- Exit code: 1\n", []string{"1"}},
+		{"second title ends the block", "# Upgrade evidence\n# Again\n- Exit code: 0\n", nil},
+		{"heading after the field", "- Exit code: 0\n# Later\n- Exit code: 1\n", []string{"0"}},
+		{"level-2 first line still ends the block", "## Upgrade evidence\n- Exit code: 0\n", nil},
+		{"empty level-1 heading still ends the block", "#\n- Exit code: 0\n", nil},
+		{"title after metadata is a heading", "- Commit: `abc1234`\n# Title\n- Exit code: 0\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := evidenceExitCodes(tc.text); strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Errorf("evidenceExitCodes = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
