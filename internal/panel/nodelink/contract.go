@@ -15,8 +15,8 @@ import (
 const PreviousContractVersion = infra.PreviousContractVersion
 
 // SupportedContractVersions are the contract versions Hello and Connect
-// accept, the current one first (SPEC-0012 D41).
-var SupportedContractVersions = []string{ContractVersion, PreviousContractVersion}
+// accept, newest first (SPEC-0012 D41).
+var SupportedContractVersions = infra.SupportedContractVersions
 
 // SupportedContract reports whether Hello and Connect accept v.
 func SupportedContract(v string) bool { return slices.Contains(SupportedContractVersions, v) }
@@ -56,7 +56,7 @@ var v113Values = map[protoreflect.FullName][]protoreflect.EnumNumber{
 
 // ForContract returns msg as a node on contract may receive it. A v1.10
 // node gets a copy with v1.11 defaults resolved to the legacy wire format.
-// Fields reserved for v1.12 are stripped for both negotiated versions.
+// The v1.12 upload and SFTP fields are stripped for v1.11 and v1.10.
 // Strip node overrides from every snapshot. Only unsupported server
 // overrides or an unknown contract version refuse the message. v1.13
 // fields (TASK-0510) are stripped where they keep the legacy meaning and
@@ -71,6 +71,8 @@ func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 		msg = out
 	}
 	switch contract {
+	case infra.UploadSFTPContractVersion:
+		return msg, true
 	case ContractVersion:
 		settings := nodeSettingsIn(msg)
 		if settings == nil || settings.UploadLimitMib == nil && settings.SftpMaxSessionsPerUserServer == nil &&

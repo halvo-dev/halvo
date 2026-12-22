@@ -1251,6 +1251,14 @@ func TestNoContractStubsLeft(t *testing.T) {
 			}
 			return nil
 		}
+		// TASK-0538: the node settings contract answers 503 feature_unavailable
+		// below NodeLink v1.12 or when the daemon reports the override unsupported.
+		if filepath.ToSlash(path) == "../nodesettings/upload_sftp.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 2 {
+				t.Errorf("%s has %d capability refusals, want exactly two", path, count)
+			}
+			return nil
+		}
 		if strings.Contains(string(data), "apierrors.FeatureUnavailable") {
 			t.Errorf("%s still uses feature_unavailable", path)
 		}

@@ -24,8 +24,10 @@ type FieldError struct {
 // Error is an error with a public problem code. Detail is public text; the
 // cause is only logged.
 type Error struct {
-	Code       apierrors.Code
-	Detail     string
+	Code   apierrors.Code
+	Detail string
+	// Reason is the optional RFC 9457 extension specified by the operation.
+	Reason     string
 	Fields     []FieldError
 	RetryAfter time.Duration
 	// Conflicts is the conflicts extension member (SPEC-0005 § Behavior 1.4:
@@ -90,6 +92,7 @@ type body struct {
 	Status int            `json:"status"`
 	Detail string         `json:"detail,omitempty"`
 	Code   apierrors.Code `json:"code"`
+	Reason string         `json:"reason,omitempty"`
 	Errors []FieldError   `json:"errors,omitempty"`
 	// Conflicts is an RFC 9457 extension member (SPEC-0005 § Behavior 1.4).
 	Conflicts []string `json:"conflicts,omitempty"`
@@ -132,7 +135,7 @@ func Write(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err erro
 			slog.String("method", r.Method), slog.String("path", r.URL.Path),
 			slog.String("code", string(p.Code)), slog.String("error", errText(err)))
 	}
-	b := body{Type: def.Type, Title: def.Title, Status: def.Status, Code: p.Code, Detail: p.Detail, Conflicts: p.Conflicts}
+	b := body{Type: def.Type, Title: def.Title, Status: def.Status, Code: p.Code, Detail: p.Detail, Reason: p.Reason, Conflicts: p.Conflicts}
 	if p.Code == apierrors.NoDeployableNode {
 		rej := append([]DeployRejection{}, p.DeployRejections...)
 		b.DeployRejections = &rej

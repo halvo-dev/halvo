@@ -226,10 +226,12 @@ func TestForContract(t *testing.T) {
 	if got, ok := commandFor(update, PreviousContractVersion); !ok || !proto.Equal(got, update) {
 		t.Fatal("UpdateDaemon to a v1.10 node refused or changed")
 	}
-	if got, ok := commandFor(update, ContractVersion); !ok || got != update {
-		t.Fatal("UpdateDaemon to a v1.11 node changed")
+	for _, cv := range []string{ContractVersion, infra.UploadSFTPContractVersion} {
+		if got, ok := commandFor(update, cv); !ok || got != update {
+			t.Fatalf("UpdateDaemon to a %s node changed", cv)
+		}
 	}
-	for _, cv := range []string{"v1.9", "v1.8", "v1.12", ""} {
+	for _, cv := range []string{"v1.9", "v1.8", "v1.13", "v2.0", ""} {
 		if _, ok := commandFor(update, cv); ok {
 			t.Fatalf("command for %q", cv)
 		}
@@ -378,8 +380,8 @@ func TestTASK0509NodeSettingsVersionCutoff(t *testing.T) {
 	if !proto.Equal(callback, original) {
 		t.Fatal("ForContract changed the input")
 	}
-	if SupportedContract("v1.12") {
-		t.Fatal("v1.12 is reserved for the settings owner lane")
+	if got, ok := ForContract(callback, "v1.12"); !ok || !proto.Equal(got, original) || !SupportedContract("v1.12") {
+		t.Fatal("v1.12 did not receive the complete settings command")
 	}
 }
 
