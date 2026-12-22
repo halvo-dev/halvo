@@ -51,6 +51,7 @@ import (
 	platformhttp "github.com/halvo/halvo/internal/panel/platform/http"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/profile"
 	scheduleshttp "github.com/halvo/halvo/internal/panel/schedules/http"
 	servershttp "github.com/halvo/halvo/internal/panel/servers/http"
 	webhookshttp "github.com/halvo/halvo/internal/panel/webhooks/http"
@@ -443,6 +444,8 @@ func BodyLimit(operationID string) int64 {
 		return IdentityProviderBodyLimit
 	case "uploadBrandingAsset":
 		return BrandingBodyLimit
+	case "uploadAccountConsoleFont":
+		return profile.ConsoleFontLimit
 	default:
 		return httpserver.DefaultBodyLimit
 	}

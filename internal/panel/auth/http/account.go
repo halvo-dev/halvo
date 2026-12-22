@@ -1,6 +1,7 @@
 package http
 
 import (
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/profile"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
 
@@ -22,10 +24,13 @@ import (
 
 // Enumerations of AccountPreferences (the contract's closed lists).
 var (
-	navigations  = []string{"sidebar", "top"}
-	consoleFonts = []string{"system", "jetbrains_mono", "fira_code", "source_code_pro", "ibm_plex_mono"}
-	unitValues   = []string{"binary", "decimal"}
-	languages    = []string{"en", "de"}
+	navigations      = []string{"sidebar", "top", "mixed"}
+	consoleFonts     = []string{"system", "jetbrains_mono", "fira_code", "source_code_pro", "ibm_plex_mono"}
+	unitValues       = []string{"binary", "decimal"}
+	languages        = []string{"en", "de"}
+	contentWidths    = []string{"default", "narrow", "wide", "full"}
+	dashboardLayouts = []string{"grid", "table"}
+	buttonStyles     = []string{"icon", "icon_button"}
 )
 
 // ParseAccountUpdate reads an AccountUpdate strictly: at least one member;
@@ -52,22 +57,23 @@ func ParseAccountUpdate(obj jsonbody.Object) (auth.AccountUpdate, error) {
 		in.Timezone = &v
 	}
 	in.Language = enumMember(&f, "", obj, "language", languages)
-	if raw, ok := obj["security_notices"]; ok {
-		b, isBool := raw.(bool)
-		if !isBool {
-			f.Add("/security_notices", apierrors.ValidationFailed)
-		}
-		in.SecurityNotices = &b
-	}
+	in.SecurityNotices = boolMember(&f, "", obj, "security_notices")
 	if _, ok := obj["preferences"]; ok {
 		if p, ok := f.Object("", obj, "preferences"); ok {
 			const pre = "/preferences"
-			f.Only(pre, p, "navigation", "console_font_family", "console_font_size", "console_scrollback", "graph_period_minutes", "units")
+			f.Only(pre, p, "navigation", "console_font_family", "console_font_size", "console_scrollback", "graph_period_minutes", "units",
+				"content_width", "dashboard_layout", "button_style", "redirect_to_admin", "servers_per_page", "use_custom_console_font")
 			in.Navigation = enumMember(&f, pre, p, "navigation", navigations)
 			in.ConsoleFontFamily = enumMember(&f, pre, p, "console_font_family", consoleFonts)
 			in.ConsoleFontSize = intMember(&f, pre, p, "console_font_size", 10, 24)
 			in.ConsoleScrollback = intMember(&f, pre, p, "console_scrollback", 500, 100000)
 			in.GraphPeriodMinutes = intMember(&f, pre, p, "graph_period_minutes", 1, 60)
+			in.ContentWidth = enumMember(&f, pre, p, "content_width", contentWidths)
+			in.DashboardLayout = enumMember(&f, pre, p, "dashboard_layout", dashboardLayouts)
+			in.ButtonStyle = enumMember(&f, pre, p, "button_style", buttonStyles)
+			in.RedirectToAdmin = boolMember(&f, pre, p, "redirect_to_admin")
+			in.ServersPerPage = intMember(&f, pre, p, "servers_per_page", 1, 100)
+			in.UseCustomConsoleFont = boolMember(&f, pre, p, "use_custom_console_font")
 			if v, ok := p["units"]; ok {
 				in.UnitsSet = true
 				if v != nil {
@@ -84,6 +90,19 @@ func ParseAccountUpdate(obj jsonbody.Object) (auth.AccountUpdate, error) {
 		return auth.AccountUpdate{}, err
 	}
 	return in, nil
+}
+
+func boolMember(f *jsonbody.Fields, prefix string, obj jsonbody.Object, name string) *bool {
+	raw, present := obj[name]
+	if !present {
+		return nil
+	}
+	value, ok := raw.(bool)
+	if !ok {
+		f.Add(jsonbody.Pointer(prefix, name), apierrors.ValidationFailed)
+		return nil
+	}
+	return &value
 }
 
 func enumMember(f *jsonbody.Fields, prefix string, obj jsonbody.Object, name string, allowed []string) *string {
@@ -111,9 +130,18 @@ func intMember(f *jsonbody.Fields, prefix string, obj jsonbody.Object, name stri
 
 // accountOut is the Account schema of a.
 func accountOut(a auth.Account) openapi.Account {
+	width := openapi.AccountPreferencesContentWidth(a.Preferences.ContentWidth)
+	layout := openapi.AccountPreferencesDashboardLayout(a.Preferences.DashboardLayout)
 	p := openapi.AccountPreferences{
 		Navigation: openapi.AccountPreferencesNavigation(a.Preferences.Navigation), ConsoleFontFamily: openapi.AccountPreferencesConsoleFontFamily(a.Preferences.ConsoleFontFamily),
 		ConsoleFontSize: a.Preferences.ConsoleFontSize, ConsoleScrollback: a.Preferences.ConsoleScrollback, GraphPeriodMinutes: a.Preferences.GraphPeriodMinutes,
+		ContentWidth: &width, DashboardLayout: &layout, RedirectToAdmin: &a.Preferences.RedirectToAdmin,
+		ServersPerPage: &a.Preferences.ServersPerPage, HasCustomConsoleFont: &a.Preferences.HasCustomConsoleFont,
+		UseCustomConsoleFont: &a.Preferences.UseCustomConsoleFont,
+	}
+	if a.Preferences.ButtonStyle != "" {
+		style := openapi.AccountPreferencesButtonStyle(a.Preferences.ButtonStyle)
+		p.ButtonStyle = &style
 	}
 	if a.Preferences.Units != "" {
 		u := openapi.AccountPreferencesUnits(a.Preferences.Units)
@@ -178,6 +206,61 @@ func (h *Handlers) UpdateAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.writeAccount(w, a)
+}
+
+// GetAccountConsoleFont serves the request's own font with its detected type.
+func (h *Handlers) GetAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	sess, ok := SessionFrom(r.Context())
+	if !ok {
+		problem.Write(w, r, h.logger, auth.ErrUnauthorized)
+		return
+	}
+	data, mime, err := h.svc.AccountConsoleFont(r.Context(), sess)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(data)
+}
+
+// UploadAccountConsoleFont accepts a bounded raw font for the session owner.
+func (h *Handlers) UploadAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
+	sess, ok := SessionFrom(r.Context())
+	if !ok {
+		problem.Write(w, r, h.logger, auth.ErrUnauthorized)
+		return
+	}
+	if r.ContentLength > profile.ConsoleFontLimit {
+		problem.Write(w, r, h.logger, problem.Validation(problem.Field("", apierrors.ValidationFailed)))
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, profile.ConsoleFontLimit))
+	if err != nil {
+		problem.Write(w, r, h.logger, problem.Validation(problem.Field("", apierrors.ValidationFailed)))
+		return
+	}
+	if err := h.svc.UploadAccountConsoleFont(r.Context(), sess, data); err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// DeleteAccountConsoleFont clears the session owner's uploaded font.
+func (h *Handlers) DeleteAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
+	sess, ok := SessionFrom(r.Context())
+	if !ok {
+		problem.Write(w, r, h.logger, auth.ErrUnauthorized)
+		return
+	}
+	if err := h.svc.DeleteAccountConsoleFont(r.Context(), sess); err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ParseEmailChange reads an EmailChangeRequest strictly: exactly email, a

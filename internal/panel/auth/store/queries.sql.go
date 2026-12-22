@@ -632,6 +632,22 @@ func (q *Queries) DeleteAccount(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const deleteAccountConsoleFont = `-- name: DeleteAccountConsoleFont :exec
+UPDATE auth.account_preferences SET
+    console_font = NULL, console_font_mime = NULL, use_custom_console_font = false, updated_at = $1
+WHERE user_id = $2 AND console_font_mime IS NOT NULL
+`
+
+type DeleteAccountConsoleFontParams struct {
+	UpdatedAt time.Time
+	UserID    string
+}
+
+func (q *Queries) DeleteAccountConsoleFont(ctx context.Context, arg DeleteAccountConsoleFontParams) error {
+	_, err := q.db.Exec(ctx, deleteAccountConsoleFont, arg.UpdatedAt, arg.UserID)
+	return err
+}
+
 const deleteAllEmailCodes = `-- name: DeleteAllEmailCodes :execrows
 DELETE FROM auth.email_codes WHERE user_id = $1
 `
@@ -1370,34 +1386,45 @@ SELECT u.id, u.username, u.email, u.email_verified, u.root_admin, (u.password_ha
        u.created_at, u.last_visit_at, u.dashboard_seen_at, p.timezone, p.language, p.navigation, p.console_font_family, p.console_font_size, p.console_scrollback,
        p.graph_period_minutes, p.units, coalesce(p.security_notices, true)::boolean AS security_notices,
        coalesce(p.sftp_password_login, true)::boolean AS sftp_password_login,
-       u.first_name, u.last_name, u.is_managed_externally
+       u.first_name, u.last_name, u.is_managed_externally,
+       p.content_width, p.dashboard_layout, p.button_style, p.servers_per_page,
+       coalesce(p.redirect_to_admin, false)::boolean AS redirect_to_admin,
+       coalesce(p.use_custom_console_font, false)::boolean AS use_custom_console_font,
+       (p.console_font_mime IS NOT NULL)::boolean AS has_custom_console_font
 FROM auth.users u LEFT JOIN auth.account_preferences p ON p.user_id = u.id
 WHERE u.id = $1
 `
 
 type GetAccountRow struct {
-	ID                  string
-	Username            string
-	Email               string
-	EmailVerified       bool
-	RootAdmin           bool
-	HasPassword         bool
-	CreatedAt           time.Time
-	LastVisitAt         *time.Time
-	DashboardSeenAt     *time.Time
-	Timezone            *string
-	Language            *string
-	Navigation          *string
-	ConsoleFontFamily   *string
-	ConsoleFontSize     *int32
-	ConsoleScrollback   *int32
-	GraphPeriodMinutes  *int32
-	Units               *string
-	SecurityNotices     bool
-	SftpPasswordLogin   bool
-	FirstName           string
-	LastName            string
-	IsManagedExternally bool
+	ID                   string
+	Username             string
+	Email                string
+	EmailVerified        bool
+	RootAdmin            bool
+	HasPassword          bool
+	CreatedAt            time.Time
+	LastVisitAt          *time.Time
+	DashboardSeenAt      *time.Time
+	Timezone             *string
+	Language             *string
+	Navigation           *string
+	ConsoleFontFamily    *string
+	ConsoleFontSize      *int32
+	ConsoleScrollback    *int32
+	GraphPeriodMinutes   *int32
+	Units                *string
+	SecurityNotices      bool
+	SftpPasswordLogin    bool
+	FirstName            string
+	LastName             string
+	IsManagedExternally  bool
+	ContentWidth         *string
+	DashboardLayout      *string
+	ButtonStyle          *string
+	ServersPerPage       *int32
+	RedirectToAdmin      bool
+	UseCustomConsoleFont bool
+	HasCustomConsoleFont bool
 }
 
 // Profile, email change and account deletion (SPEC-0009 D25, D26, D33,
@@ -1429,7 +1456,34 @@ func (q *Queries) GetAccount(ctx context.Context, id string) (GetAccountRow, err
 		&i.FirstName,
 		&i.LastName,
 		&i.IsManagedExternally,
+		&i.ContentWidth,
+		&i.DashboardLayout,
+		&i.ButtonStyle,
+		&i.ServersPerPage,
+		&i.RedirectToAdmin,
+		&i.UseCustomConsoleFont,
+		&i.HasCustomConsoleFont,
 	)
+	return i, err
+}
+
+const getAccountConsoleFont = `-- name: GetAccountConsoleFont :one
+
+SELECT console_font, coalesce(console_font_mime, '')::text AS mime
+FROM auth.account_preferences
+WHERE user_id = $1 AND console_font_mime IS NOT NULL
+`
+
+type GetAccountConsoleFontRow struct {
+	ConsoleFont []byte
+	Mime        string
+}
+
+// TASK-0546
+func (q *Queries) GetAccountConsoleFont(ctx context.Context, userID string) (GetAccountConsoleFontRow, error) {
+	row := q.db.QueryRow(ctx, getAccountConsoleFont, userID)
+	var i GetAccountConsoleFontRow
+	err := row.Scan(&i.ConsoleFont, &i.Mime)
 	return i, err
 }
 
@@ -2953,20 +3007,29 @@ func (q *Queries) LockAccountForUpdate(ctx context.Context, id string) (LockAcco
 
 const lockAccountPreferences = `-- name: LockAccountPreferences :one
 SELECT timezone, language, navigation, console_font_family, console_font_size, console_scrollback,
-       graph_period_minutes, units, security_notices
+       graph_period_minutes, units, security_notices,
+       content_width, dashboard_layout, button_style, redirect_to_admin, servers_per_page, use_custom_console_font,
+       (console_font_mime IS NOT NULL)::boolean AS has_custom_console_font
 FROM auth.account_preferences WHERE user_id = $1 FOR UPDATE
 `
 
 type LockAccountPreferencesRow struct {
-	Timezone           *string
-	Language           *string
-	Navigation         *string
-	ConsoleFontFamily  *string
-	ConsoleFontSize    *int32
-	ConsoleScrollback  *int32
-	GraphPeriodMinutes *int32
-	Units              *string
-	SecurityNotices    bool
+	Timezone             *string
+	Language             *string
+	Navigation           *string
+	ConsoleFontFamily    *string
+	ConsoleFontSize      *int32
+	ConsoleScrollback    *int32
+	GraphPeriodMinutes   *int32
+	Units                *string
+	SecurityNotices      bool
+	ContentWidth         *string
+	DashboardLayout      *string
+	ButtonStyle          *string
+	RedirectToAdmin      bool
+	ServersPerPage       *int32
+	UseCustomConsoleFont bool
+	HasCustomConsoleFont bool
 }
 
 func (q *Queries) LockAccountPreferences(ctx context.Context, userID string) (LockAccountPreferencesRow, error) {
@@ -2982,6 +3045,13 @@ func (q *Queries) LockAccountPreferences(ctx context.Context, userID string) (Lo
 		&i.GraphPeriodMinutes,
 		&i.Units,
 		&i.SecurityNotices,
+		&i.ContentWidth,
+		&i.DashboardLayout,
+		&i.ButtonStyle,
+		&i.RedirectToAdmin,
+		&i.ServersPerPage,
+		&i.UseCustomConsoleFont,
+		&i.HasCustomConsoleFont,
 	)
 	return i, err
 }
@@ -3806,6 +3876,30 @@ func (q *Queries) PruneWebauthnChallenges(ctx context.Context, expiresAt time.Ti
 	return result.RowsAffected(), nil
 }
 
+const putAccountConsoleFont = `-- name: PutAccountConsoleFont :exec
+INSERT INTO auth.account_preferences (user_id, console_font, console_font_mime, updated_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id) DO UPDATE SET
+    console_font = excluded.console_font, console_font_mime = excluded.console_font_mime, updated_at = excluded.updated_at
+`
+
+type PutAccountConsoleFontParams struct {
+	UserID          string
+	ConsoleFont     []byte
+	ConsoleFontMime *string
+	UpdatedAt       time.Time
+}
+
+func (q *Queries) PutAccountConsoleFont(ctx context.Context, arg PutAccountConsoleFontParams) error {
+	_, err := q.db.Exec(ctx, putAccountConsoleFont,
+		arg.UserID,
+		arg.ConsoleFont,
+		arg.ConsoleFontMime,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const recordLoginFailure = `-- name: RecordLoginFailure :one
 INSERT INTO auth.login_counters AS c (key, kind, failures, last_failure_at, locked_until)
 VALUES ($1, $2, 1, $3, NULL)
@@ -4000,6 +4094,22 @@ func (q *Queries) SessionsWithoutPublicID(ctx context.Context, userID string) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const setAccountConsoleFontUse = `-- name: SetAccountConsoleFontUse :exec
+UPDATE auth.account_preferences SET use_custom_console_font = $1, updated_at = $2
+WHERE user_id = $3
+`
+
+type SetAccountConsoleFontUseParams struct {
+	Enabled   bool
+	UpdatedAt time.Time
+	UserID    string
+}
+
+func (q *Queries) SetAccountConsoleFontUse(ctx context.Context, arg SetAccountConsoleFontUseParams) error {
+	_, err := q.db.Exec(ctx, setAccountConsoleFontUse, arg.Enabled, arg.UpdatedAt, arg.UserID)
+	return err
 }
 
 const setDashboardVisit = `-- name: SetDashboardVisit :exec
@@ -4483,15 +4593,19 @@ func (q *Queries) UpdateIdentityProvider(ctx context.Context, arg UpdateIdentity
 
 const upsertAccountPreferences = `-- name: UpsertAccountPreferences :exec
 INSERT INTO auth.account_preferences (user_id, timezone, language, navigation, console_font_family, console_font_size,
-                                      console_scrollback, graph_period_minutes, units, security_notices, updated_at)
+                                      console_scrollback, graph_period_minutes, units, security_notices, updated_at,
+                                      content_width, dashboard_layout, button_style, redirect_to_admin, servers_per_page)
 VALUES ($1, $2, $3, $4, $5,
         $6, $7, $8, $9,
-        $10, $11)
+        $10, $11, $12, $13,
+        $14, $15, $16)
 ON CONFLICT (user_id) DO UPDATE SET
     timezone = excluded.timezone, language = excluded.language, navigation = excluded.navigation,
     console_font_family = excluded.console_font_family, console_font_size = excluded.console_font_size,
     console_scrollback = excluded.console_scrollback, graph_period_minutes = excluded.graph_period_minutes,
-    units = excluded.units, security_notices = excluded.security_notices, updated_at = excluded.updated_at
+    units = excluded.units, security_notices = excluded.security_notices, updated_at = excluded.updated_at,
+    content_width = excluded.content_width, dashboard_layout = excluded.dashboard_layout, button_style = excluded.button_style,
+    redirect_to_admin = excluded.redirect_to_admin, servers_per_page = excluded.servers_per_page
 `
 
 type UpsertAccountPreferencesParams struct {
@@ -4506,6 +4620,11 @@ type UpsertAccountPreferencesParams struct {
 	Units              *string
 	SecurityNotices    bool
 	UpdatedAt          time.Time
+	ContentWidth       *string
+	DashboardLayout    *string
+	ButtonStyle        *string
+	RedirectToAdmin    bool
+	ServersPerPage     *int32
 }
 
 func (q *Queries) UpsertAccountPreferences(ctx context.Context, arg UpsertAccountPreferencesParams) error {
@@ -4521,6 +4640,11 @@ func (q *Queries) UpsertAccountPreferences(ctx context.Context, arg UpsertAccoun
 		arg.Units,
 		arg.SecurityNotices,
 		arg.UpdatedAt,
+		arg.ContentWidth,
+		arg.DashboardLayout,
+		arg.ButtonStyle,
+		arg.RedirectToAdmin,
+		arg.ServersPerPage,
 	)
 	return err
 }

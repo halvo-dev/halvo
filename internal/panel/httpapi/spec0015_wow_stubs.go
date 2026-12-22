@@ -38,18 +38,6 @@ func (s *wowStubs) GetDatabase(w http.ResponseWriter, r *http.Request, _ openapi
 	s.notImplemented(w, r)
 }
 
-func (s *wowStubs) GetAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) UploadAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) DeleteAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented(w, r)
-}
-
 func (s *wowStubs) BulkUpdateNodeAllocationIP(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
 	s.notImplemented(w, r)
 }
