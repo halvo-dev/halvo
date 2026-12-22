@@ -84,15 +84,12 @@ func TestWOFF2BrotliBombRejected(t *testing.T) {
 // A panic in the decoder goroutine must reject the upload, not end the process,
 // and must free its decoder slot.
 func TestConsoleFontDecoderPanicIsInvalid(t *testing.T) {
-	original := decodeConsoleFont
-	t.Cleanup(func() { decodeConsoleFont = original })
-	decodeConsoleFont = func(context.Context, []byte) string { panic("decoder") }
+	panics := func(context.Context, []byte) string { panic("decoder") }
 	for range cap(consoleFontDecoders) + 1 {
-		if got := ConsoleFontMIME(context.Background(), gomono.TTF); got != "" {
+		if got := consoleFontMIME(context.Background(), gomono.TTF, panics); got != "" {
 			t.Fatalf("MIME = %q after a decoder panic, want invalid", got)
 		}
 	}
-	decodeConsoleFont = original
 	if got := ConsoleFontMIME(context.Background(), gomono.TTF); got != "font/ttf" {
 		t.Fatalf("MIME = %q after recovery, want font/ttf", got)
 	}

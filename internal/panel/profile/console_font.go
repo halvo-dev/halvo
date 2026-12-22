@@ -29,6 +29,10 @@ var consoleFontDecoders = make(chan struct{}, 2)
 // ConsoleFontMIME validates a single raw console font and returns its
 // detected MIME type, or the empty string for invalid or timed-out input.
 func ConsoleFontMIME(ctx context.Context, data []byte) string {
+	return consoleFontMIME(ctx, data, detectConsoleFont)
+}
+
+func consoleFontMIME(ctx context.Context, data []byte, decode func(context.Context, []byte) string) string {
 	if len(data) < 4 || len(data) > ConsoleFontLimit {
 		return ""
 	}
@@ -42,7 +46,7 @@ func ConsoleFontMIME(ctx context.Context, data []byte) string {
 	result := make(chan string, 1)
 	go func() {
 		defer func() { <-consoleFontDecoders }()
-		result <- safeDetectConsoleFont(ctx, data)
+		result <- decodeSafely(ctx, data, decode)
 	}()
 	select {
 	case mime := <-result:
@@ -54,20 +58,17 @@ func ConsoleFontMIME(ctx context.Context, data []byte) string {
 	return ""
 }
 
-// decodeConsoleFont is a test seam for a panicking decoder.
-var decodeConsoleFont = detectConsoleFont
-
-// safeDetectConsoleFont treats a decoder panic as an invalid font. The decoder
+// decodeSafely treats a decoder panic as an invalid font. The decoder
 // runs outside the request goroutine, where net/http does not recover, so an
 // untrusted upload that panics a font library would stop the whole panel.
-func safeDetectConsoleFont(ctx context.Context, data []byte) (mime string) {
+func decodeSafely(ctx context.Context, data []byte, decode func(context.Context, []byte) string) (mime string) {
 	defer func() {
 		if p := recover(); p != nil {
 			mime = ""
 			slog.WarnContext(ctx, "console font decoder panicked", "bytes", len(data))
 		}
 	}()
-	return decodeConsoleFont(ctx, data)
+	return decode(ctx, data)
 }
 
 func detectConsoleFont(ctx context.Context, data []byte) string {
