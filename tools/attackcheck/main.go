@@ -60,7 +60,7 @@ func command(args []string, out, stderr io.Writer) int {
 		for _, f := range findings {
 			fix := "update the owning test/evidence task and re-check with TASK-0164"
 			if _, detail, ok := strings.Cut(f, d28UnsignedResidual); ok && strings.HasPrefix(detail, d28WaiverPrefix) {
-				fix = "record the decision and evidence in the D13 table and have Jonas sign the D28 waiver"
+				fix = "list the D28 waiver with its evidence under " + residualItems + " in the release checklist and have Jonas sign " + residualBatch
 			}
 			_, _ = fmt.Fprintf(out, "FAIL %s; proposed fix: %s\n", f, fix)
 		}
