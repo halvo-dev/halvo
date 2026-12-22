@@ -3,6 +3,7 @@ package network
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"slices"
@@ -155,6 +156,24 @@ func (g *Guard) VerifySettings(ctx context.Context) error {
 	g.Tick(ctx, false)
 	if !g.Verified() {
 		return ErrUnavailable
+	}
+	g.mu.Lock()
+	mtu := g.Config.MTU
+	g.mu.Unlock()
+	if mtu != 0 {
+		n, err := g.Docker.Network(ctx, NetworkName)
+		if err != nil || n == nil {
+			return ErrUnavailable
+		}
+		if n.MTU != mtu {
+			current := fmt.Sprint(n.MTU)
+			if n.MTU == 0 {
+				current = "Docker default"
+			}
+			err := fmt.Errorf("%w: Halvo bridge MTU is %s, want %d; recreate the bridge during maintenance", ErrUnavailable, current, mtu)
+			g.logger().Warn("Halvo bridge MTU differs from node settings", "error", err.Error())
+			return err
+		}
 	}
 	return nil
 }

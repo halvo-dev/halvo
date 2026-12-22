@@ -94,6 +94,23 @@ class StartPointTests(unittest.TestCase):
             event = json.loads(runner.log.read_text())
             self.assertEqual(runner.results, [(event["Package"], event["Test"], event["Action"])])
 
+    def test_compatibility_test_must_run_and_pass(self):
+        name = "TestOldDaemonRefusedUntilUpgraded"
+        for action in (None, "skip", "pass"):
+            with self.subTest(action=action):
+                runner = gate.Gate.__new__(gate.Gate)
+                runner.results = []
+                stdout = ""
+                if action:
+                    stdout = json.dumps({"Package": gate.PACKAGE, "Test": name, "Action": action})
+                with patch.object(runner, "run", return_value=subprocess.CompletedProcess([], 0, stdout)):
+                    if action == "pass":
+                        runner.go_tests(["./test/upgrade"], required=name)
+                        self.assertEqual(runner.results, [(gate.PACKAGE, name, "pass")])
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, f"{name} must run and pass"):
+                            runner.go_tests(["./test/upgrade"], required=name)
+
     def test_report_is_whitespace_clean_without_changing_raw_log_hash(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

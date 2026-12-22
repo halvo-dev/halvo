@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	connectrpc.com/connect/v2 v2.0.2
-	github.com/andybalholm/brotli v1.2.6
+	github.com/andybalholm/brotli v1.2.7
 	github.com/coder/websocket v1.8.15
 	github.com/containerd/errdefs v1.0.0
 	github.com/coreos/go-oidc/v3 v3.21.0

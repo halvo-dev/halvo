@@ -12,6 +12,7 @@ import (
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/infra"
+	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers"
@@ -22,7 +23,7 @@ import (
 // 18): allocation and core holders are server data.
 type NodeResources interface {
 	NodeView(ctx context.Context, nodeID string) (servers.NodeView, error)
-	UnappliedNodeSettings(ctx context.Context, node infra.Node) ([]string, error)
+	UnappliedNodeSettings(ctx context.Context, node infra.Node, uploadSFTP nodesettings.UploadSFTP) ([]openapi.UnappliedNodeSetting, error)
 	UpdateNodeSettings(ctx context.Context, subj authz.Subject, nodeID string, upd servers.SettingsUpdate) (servers.NodeView, error)
 	// SPEC-0005 node allocations (§ Behavior 1).
 	ListNodeAllocations(ctx context.Context, subj authz.Subject, nodeID string, f infra.AllocationFilter) ([]servers.NodeAllocationView, error)
@@ -96,6 +97,13 @@ func withView(out *openapi.Node, v servers.NodeView) {
 	out.Settings = &openapi.NodeSettings{BackupUploadLimitKib: &upload, BackupDownloadLimitKib: &download, BackupLocalMaxBytes: &local, DiskOverallocationPercent: int(st.DiskOverallocationPercent),
 		MemoryOverallocationPercent: int(st.MemoryOverallocationPercent), ReservedSharedCores: int(st.ReservedSharedCores),
 		MemoryReserveMib: int(st.MemoryReserveMiB), SftpReadOnly: &v.SftpReadOnly, Macvlan: pool}
+	uploadLimit := int(v.UploadSFTP.UploadLimitMiB)
+	sftpUserSessions := int(v.UploadSFTP.SFTPUserSessions)
+	sftpPreAuth := int(v.UploadSFTP.SFTPPreAuth)
+	out.Settings.UploadLimitMib = &uploadLimit
+	out.Settings.SftpMaxSessionsPerUserServer = &sftpUserSessions
+	out.Settings.SftpMaxAuthenticatingConnectionsPerIp = &sftpPreAuth
+	out.Settings.SftpKeyOnly = &v.UploadSFTP.SFTPKeyOnly
 	// SPEC-0014 D70 (TASK-0183).
 	out.MaintenanceMode = &v.MaintenanceMode
 	// SPEC-0010 D46 (TASK-0093).
@@ -132,23 +140,15 @@ func (h *Handlers) node(ctx context.Context, n infra.Node) (openapi.Node, error)
 		return openapi.Node{}, err
 	}
 	withView(&out, v)
-	if n.ContractVersion != nil {
+	if n.ContractVersion != nil && n.LastSeenAt != nil {
 		outdated := !n.Current()
 		out.Settings.NodeOutdated = &outdated
-		fields, err := h.resources.UnappliedNodeSettings(ctx, n)
+		fields, err := h.resources.UnappliedNodeSettings(ctx, n, v.UploadSFTP)
 		if err != nil {
 			return openapi.Node{}, err
 		}
 		if fields != nil {
-			reason := openapi.UnappliedFeatureUnavailable
-			if outdated {
-				reason = openapi.UnappliedNodeOutdated
-			}
-			unapplied := make([]openapi.UnappliedNodeSetting, 0, len(fields))
-			for _, name := range fields {
-				unapplied = append(unapplied, openapi.UnappliedNodeSetting{Field: openapi.UnappliedNodeSettingField(name), Reason: reason})
-			}
-			out.Settings.UnappliedFields = &unapplied
+			out.Settings.UnappliedFields = &fields
 		}
 	}
 	return out, nil
@@ -211,17 +211,33 @@ func optInt32(f *jsonbody.Fields, obj jsonbody.Object, name string, lo, hi int64
 	return &i
 }
 
-// ParseNodeSettings reads a NodeSettingsUpdate strictly: every member is
-// required, null keeps the value, at least one is non-null.
+// ParseNodeSettings reads a NodeSettingsUpdate strictly. Null keeps a value
+// unless the individual field permits clearing.
 func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	var f jsonbody.Fields
 	f.Only("", obj, "disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib", "auto_allocation", "backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "sftp_read_only", "macvlan", "maintenance_mode",
-		"tags")
+		"tags", nodesettings.UploadLimitField, nodesettings.SFTPUserSessionsField, nodesettings.SFTPPreAuthField, nodesettings.SFTPKeyOnlyField)
 	u := servers.SettingsUpdate{
 		DiskOverallocationPercent:   optInt32(&f, obj, "disk_overallocation_percent", 0, infra.MaxOverallocationPercent),
 		MemoryOverallocationPercent: optInt32(&f, obj, "memory_overallocation_percent", 0, infra.MaxOverallocationPercent),
 		ReservedSharedCores:         optInt32(&f, obj, "reserved_shared_cores", 1, infra.MaxCores),
 		MemoryReserveMiB:            optInt32(&f, obj, "memory_reserve_mib", infra.MinMemoryReserveMiB, infra.MaxMemoryReserveMiB),
+	}
+	if obj[nodesettings.UploadLimitField] != nil {
+		u.UploadSFTP.UploadLimitMiB = optInt32(&f, obj, nodesettings.UploadLimitField, 0, nodesettings.MaxUploadLimitMiB)
+	}
+	if obj[nodesettings.SFTPUserSessionsField] != nil {
+		u.UploadSFTP.SFTPUserSessions = optInt32(&f, obj, nodesettings.SFTPUserSessionsField, 1, nodesettings.MaxSFTPUserSessions)
+	}
+	if obj[nodesettings.SFTPPreAuthField] != nil {
+		u.UploadSFTP.SFTPPreAuth = optInt32(&f, obj, nodesettings.SFTPPreAuthField, 1, nodesettings.MaxSFTPPreAuth)
+	}
+	if v := obj[nodesettings.SFTPKeyOnlyField]; v != nil {
+		if b, ok := v.(bool); ok {
+			u.UploadSFTP.SFTPKeyOnly = &b
+		} else {
+			f.Add("/"+nodesettings.SFTPKeyOnlyField, apierrors.ValidationFailed)
+		}
 	}
 	for _, v := range []struct {
 		name string
@@ -279,7 +295,8 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	if u.DiskOverallocationPercent == nil && u.MemoryOverallocationPercent == nil && u.ReservedSharedCores == nil && u.MemoryReserveMiB == nil &&
 		u.Macvlan == nil && obj["macvlan"] == nil && u.MaintenanceMode == nil && obj["maintenance_mode"] == nil && u.Tags == nil && obj["tags"] == nil &&
 		u.AutoAllocation == nil && u.SftpReadOnly == nil && obj["sftp_read_only"] == nil && u.BackupUploadLimitKiB == nil && u.BackupDownloadLimitKiB == nil && u.BackupLocalMaxBytes == nil && obj["disk_overallocation_percent"] == nil && obj["memory_overallocation_percent"] == nil &&
-		obj["reserved_shared_cores"] == nil && obj["memory_reserve_mib"] == nil && obj["auto_allocation"] == nil {
+		obj["reserved_shared_cores"] == nil && obj["memory_reserve_mib"] == nil && obj["auto_allocation"] == nil &&
+		u.UploadSFTP == (nodesettings.UploadSFTPUpdate{}) {
 		f.Add("", apierrors.ValidationFailed)
 	}
 	return u, f.Err()

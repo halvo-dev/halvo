@@ -22,19 +22,7 @@ func (s *wowStubs) CreateConsoleLogToken(w http.ResponseWriter, r *http.Request,
 	s.notImplemented(w, r)
 }
 
-func (s *wowStubs) SendServerCommand(w http.ResponseWriter, r *http.Request, _ openapi.ServerID, _ openapi.SendServerCommandParams) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) GetServerResources(w http.ResponseWriter, r *http.Request, _ openapi.ServerID) {
-	s.notImplemented(w, r)
-}
-
 func (s *wowStubs) ListPermissions(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) GetSubuser(w http.ResponseWriter, r *http.Request, _ openapi.ServerID, _ openapi.SubuserID) {
 	s.notImplemented(w, r)
 }
 
@@ -47,10 +35,6 @@ func (s *wowStubs) ListServerWebhookEvents(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *wowStubs) GetDatabase(w http.ResponseWriter, r *http.Request, _ openapi.ServerID, _ openapi.DatabaseID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) UpdateServerDescription(w http.ResponseWriter, r *http.Request, _ openapi.ServerID) {
 	s.notImplemented(w, r)
 }
 

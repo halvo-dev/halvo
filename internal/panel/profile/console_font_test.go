@@ -80,3 +80,43 @@ func TestWOFF2BrotliBombRejected(t *testing.T) {
 		t.Fatal("accepted a byte after the Brotli stream")
 	}
 }
+
+// A panic in the decoder goroutine must reject the upload, not end the process,
+// and must free its decoder slot.
+func TestConsoleFontDecoderPanicIsInvalid(t *testing.T) {
+	original := decodeConsoleFont
+	t.Cleanup(func() { decodeConsoleFont = original })
+	decodeConsoleFont = func(context.Context, []byte) string { panic("decoder") }
+	for range cap(consoleFontDecoders) + 1 {
+		if got := ConsoleFontMIME(context.Background(), gomono.TTF); got != "" {
+			t.Fatalf("MIME = %q after a decoder panic, want invalid", got)
+		}
+	}
+	decodeConsoleFont = original
+	if got := ConsoleFontMIME(context.Background(), gomono.TTF); got != "font/ttf" {
+		t.Fatalf("MIME = %q after recovery, want font/ttf", got)
+	}
+}
+
+// Untrusted uploads reach two font decoders (SFNT and WOFF2 with Brotli); neither
+// may panic on any input within the upload limit.
+func FuzzConsoleFont(f *testing.F) {
+	woff2, err := os.ReadFile("../../../web/app/src/assets/fonts/overpass-mono-latin.woff2")
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(gomono.TTF)
+	f.Add(woff2)
+	f.Add(woff2[:woff2HeaderSize])
+	f.Fuzz(func(t *testing.T, data []byte) {
+		// Call the decoder directly: a panic must fail the target here.
+		if len(data) < 4 || len(data) > ConsoleFontLimit {
+			return
+		}
+		switch mime := detectConsoleFont(context.Background(), data); mime {
+		case "", "font/ttf", "font/woff2":
+		default:
+			t.Fatalf("unexpected MIME %q", mime)
+		}
+	})
+}

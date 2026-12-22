@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"log/slog"
 	"time"
 
 	"github.com/andybalholm/brotli"
@@ -41,7 +42,7 @@ func ConsoleFontMIME(ctx context.Context, data []byte) string {
 	result := make(chan string, 1)
 	go func() {
 		defer func() { <-consoleFontDecoders }()
-		result <- detectConsoleFont(ctx, data)
+		result <- safeDetectConsoleFont(ctx, data)
 	}()
 	select {
 	case mime := <-result:
@@ -51,6 +52,22 @@ func ConsoleFontMIME(ctx context.Context, data []byte) string {
 	case <-ctx.Done():
 	}
 	return ""
+}
+
+// decodeConsoleFont is a test seam for a panicking decoder.
+var decodeConsoleFont = detectConsoleFont
+
+// safeDetectConsoleFont treats a decoder panic as an invalid font. The decoder
+// runs outside the request goroutine, where net/http does not recover, so an
+// untrusted upload that panics a font library would stop the whole panel.
+func safeDetectConsoleFont(ctx context.Context, data []byte) (mime string) {
+	defer func() {
+		if p := recover(); p != nil {
+			mime = ""
+			slog.WarnContext(ctx, "console font decoder panicked", "bytes", len(data))
+		}
+	}()
+	return decodeConsoleFont(ctx, data)
 }
 
 func detectConsoleFont(ctx context.Context, data []byte) string {

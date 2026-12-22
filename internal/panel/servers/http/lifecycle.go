@@ -506,6 +506,31 @@ func (h *Handlers) UpdateServerSettings(w http.ResponseWriter, r *http.Request, 
 	jsonbody.Write(w, http.StatusOK, openapi.ServerSettingsResult{Name: res.Name, Description: res.Description})
 }
 
+// UpdateServerDescription changes the description under the dedicated grant.
+func (h *Handlers) UpdateServerDescription(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID) {
+	obj, err := jsonbody.Read(r)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	var fields jsonbody.Fields
+	fields.Only("", obj, "description")
+	description, ok := fields.String("", obj, "description", true)
+	if ok && !servers.ValidDescription(description) {
+		fields.Add("/description", apierrors.ValidationFailed)
+	}
+	if err := fields.Err(); err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	result, err := h.svc.UpdateDescription(r.Context(), authz.SubjectFrom(r.Context()), serverID, description)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	jsonbody.Write(w, http.StatusOK, openapi.ServerSettingsResult{Name: result.Name, Description: result.Description})
+}
+
 // ReinstallClientServer implements POST /api/client/servers/{server_id}/reinstall.
 func (h *Handlers) ReinstallClientServer(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID) {
 	cmdID, err := h.svc.ClientReinstall(r.Context(), authz.SubjectFrom(r.Context()), serverID)

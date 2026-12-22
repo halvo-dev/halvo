@@ -2,7 +2,6 @@ package console
 
 import (
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/halvo/halvo/gen/egg"
@@ -72,7 +71,7 @@ func (p *Pipeline) detectFeatures(line string, now time.Time) []ws.ServerFeature
 	var matched []ws.ServerFeatureDetectedFeature
 	p.features.pending = slices.DeleteFunc(p.features.pending, func(id ws.ServerFeatureDetectedFeature) bool {
 		for _, pattern := range featurePatterns[id] {
-			if strings.HasPrefix(line, pattern.Prefix) && strings.Contains(line, pattern.Contains) {
+			if pattern.Matches(line) {
 				matched = append(matched, id)
 				return true
 			}
@@ -111,4 +110,5 @@ var featureIDs = map[daemonv1.EggFeature]ws.ServerFeatureDetectedFeature{
 	daemonv1.EggFeature_EGG_FEATURE_GSL_TOKEN:        ws.ServerFeatureDetectedFeatureGslToken,
 	daemonv1.EggFeature_EGG_FEATURE_PID_LIMIT:        ws.ServerFeatureDetectedFeaturePidLimit,
 	daemonv1.EggFeature_EGG_FEATURE_STEAM_DISK_SPACE: ws.ServerFeatureDetectedFeatureSteamDiskSpace,
+	daemonv1.EggFeature_EGG_FEATURE_HYTALE_OAUTH:     ws.ServerFeatureDetectedFeatureHytaleOauth,
 }

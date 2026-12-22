@@ -4,6 +4,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -14,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-from fixture import Fixture
+from fixture import Fixture, get_profile, halvo_only
 
 ROOT = Path(__file__).resolve().parents[2]
 BENCH = ROOT / "test/perf"
@@ -58,11 +59,11 @@ def hardware():
     return f"{os.cpu_count()} CPUs, {model}; {ram_mib} MiB RAM"
 
 
-def preflight(config):
+def preflight(config, profile="gate"):
     if platform.system() != "Linux" or platform.machine() != "x86_64":
         raise RuntimeError("Benchmark requires native Linux amd64")
     args = argparse.Namespace(i_own_this_host=True, root=str(BENCH), work=str(BENCH / "work/preflight"),
-                              output=str(BENCH / "results/preflight/check"), config=str(config), profile="gate")
+                              output=str(BENCH / "results/preflight/check"), config=str(config), profile=profile)
     item = Fixture(args)
     item.lock()
     try:
@@ -92,13 +93,19 @@ def default_config(mode):
 
 
 class Runner:
-    def __init__(self, mode, config):
+    def __init__(self, mode, config, candidate=None):
         self.mode, self.config = mode, config
         self.started = utc()
         self.commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        self.candidate = candidate or self.commit
         # Evidence always names a committed source tree, never unrecorded code.
-        self.evidence_dir, self.private_evidence = evidence_dir(ROOT, "perf-smoke")
-        exclude = [f":(exclude){self.evidence_dir.relative_to(ROOT)}"] if self.evidence_dir.is_relative_to(ROOT) else []
+        exclude = []
+        if mode == "smoke":
+            self.evidence_dir, self.private_evidence = evidence_dir(ROOT, "perf-smoke")
+            if self.evidence_dir.is_relative_to(ROOT):
+                exclude.append(f":(exclude){self.evidence_dir.relative_to(ROOT)}")
+        if mode == "absolute":
+            exclude.append(":(exclude)docs/release/perf.md")
         dirty = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=normal", "--", ".", *exclude], cwd=ROOT, text=True)
         if dirty.strip():
             raise RuntimeError("Commit the source before recording performance evidence")
@@ -109,37 +116,55 @@ class Runner:
         self.report = None
         self.tap = ""
         self.go_results = ""
+        self.docker_version = "unavailable"
+        self.virtualization = "unknown"
+        self.background_load = ", ".join(f"{load:.2f}" for load in os.getloadavg())
 
-    def command(self, args, env=None):
+    def command(self, args, env=None, capture_failure=False):
         self.log.write("$ " + shlex.join([str(arg) for arg in args]) + "\n")
         self.log.flush()
         proc = subprocess.run(args, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
         self.log.write(proc.stdout)
         self.log.write(f"exit code: {proc.returncode}\n")
         self.log.flush()
+        if capture_failure:
+            return proc
         if proc.returncode:
             raise RuntimeError(f"{Path(args[0]).name} exited {proc.returncode}; see {self.log_path}")
         return proc.stdout
 
     def measure(self):
         self.log.write(f"host: {socket.gethostname()} {platform.platform()}\nstart UTC: {self.started}\n")
-        for args in (["uname", "-srvm"], ["uptime"], ["lscpu"], ["docker", "--host", "unix:///var/run/docker.sock", "version", "--format", "{{.Server.Version}}"]):
+        for args in (["uname", "-srvm"], ["uptime"], ["lscpu"]):
             self.command(args)
-        preflight(self.config)
+        if self.mode == "absolute":
+            self.virtualization = self.command(["systemd-detect-virt"], capture_failure=True).stdout.strip() or "unknown"
+            self.docker_version = self.command(["docker", "--version"]).strip()
+            config = json.loads(self.config.read_text())
+            for role in ("halvo", "halvod"):
+                version = self.command([config[role + "_binary"], "version"])
+                if f"(commit {self.candidate}," not in version:
+                    raise RuntimeError(f"{role} binary does not report candidate commit {self.candidate}")
+        preflight(self.config, self.mode)
+        self.docker_version = self.command(["docker", "--host", "unix:///var/run/docker.sock", "version", "--format", "{{.Server.Version}}"]).strip()
         self.log.write("Read-only host preflight: passed (empty Docker host, no production state/bridges/firewall).\n")
         # Current halvod verifies its shipped backup executable even when the
         # fixture creates no backup. Reuse the repository's existing pins.
         self.command(["go", "run", "./tools/binaries", "fetch", "-dir", str(BENCH / "bin/backup")])
         binary = str(BENCH / "bin/halvo-bench")
         self.command([binary, "prepare", "--i-own-this-host", "--profile", self.mode])
-        variant = "halvod-default" if self.mode == "smoke" else "all"
-        output = self.command([binary, "run", "--i-own-this-host", "--profile", self.mode, "--variant", variant, "--config", str(self.config)])
-        match = re.search(r"^Raw benchmark batch: (.+)$", output, re.MULTILINE)
+        variant = "halvod-default" if halvo_only(self.mode) else "all"
+        run = self.command([binary, "run", "--i-own-this-host", "--profile", self.mode, "--variant", variant, "--config", str(self.config)], capture_failure=True)
+        if run.returncode and self.mode != "absolute":
+            raise RuntimeError(f"halvo-bench exited {run.returncode}; see {self.log_path}")
+        match = re.search(r"^Raw benchmark batch: (.+)$", run.stdout, re.MULTILINE)
         if not match:
-            raise RuntimeError("Harness did not name a raw batch")
+            raise RuntimeError(f"No raw benchmark batch (halvo-bench exit {run.returncode}); see {self.log_path}")
         batch = Path(match.group(1)).resolve()
         if batch.parent != BENCH / "results":
             raise RuntimeError("Unexpected benchmark batch location")
+        if run.returncode and not any(batch.glob("*/measurement.json")):
+            raise RuntimeError(f"Fixture exited {run.returncode} before writing a measurement; see {self.log_path}")
         self.command([binary, "report", "--input", str(batch), "--output", self.mode + "-release"])
         self.report = json.loads((BENCH / "results" / (self.mode + "-release.json")).read_text())
         if self.mode == "smoke":
@@ -147,10 +172,31 @@ class Runner:
             self.command(["python3", "test/perf/check-fixtures.py", "--profile", "smoke"])
             self.tap = self.command(["node", "--test", "--test-reporter=tap", "test/perf/smoke.test.mjs"], env=env)
             self.go_results = self.command(["go", "test", "-json", "-count=1", "-run", "^TestSmokeBoundsAndNoGateVerdict$", "./test/perf/harness"], env=env)
-        else:
-            write_gate(ROOT / "docs/release/perf.md", self.report, (BENCH / "results/gate-release.md").read_text(), self.commit)
-            if not self.report["gate_numbers"] or not self.report["d32"]["evaluated"] or not self.report["d32"]["passed"]:
-                raise RuntimeError("Release performance gate failed; docs/release/perf.md records the result")
+        elif self.mode == "absolute":
+            if run.returncode:
+                raise RuntimeError(f"halvo-bench exited {run.returncode}; see {self.log_path}")
+            self.command(["python3", "test/perf/check-fixtures.py", "--profile", "absolute"])
+        elif not self.report["gate_numbers"] or not self.report["d32"]["evaluated"] or not self.report["d32"]["passed"]:
+            raise RuntimeError("Wings comparison failed; test/perf/results/gate-release.md records the result")
+
+    def absolute_evidence(self, error):
+        end = utc()
+        conditions = {
+            "Harness commit": self.commit,
+            "Hardware": hardware(),
+            "Virtualization": self.virtualization,
+            "Kernel": platform.release(),
+            "Docker": self.docker_version,
+            "Start UTC": self.started,
+            "End UTC": end,
+            "Host load at start (1 / 5 / 15 min)": self.background_load,
+        }
+        markdown = (BENCH / "results/absolute-release.md").read_text() if self.report else ""
+        passed = write_absolute(ROOT / "docs/release/perf.md", self.report, markdown,
+                                self.candidate, conditions, error.split("; see ", 1)[0])
+        self.log.write(f"end UTC: {end}\nexit code: {0 if passed else 1}\n{error}\n")
+        self.log.close()
+        return passed
 
     def evidence(self, code, reason):
         self.log.write(f"end UTC: {utc()}\nexit code: {code}\n{reason}\n")
@@ -185,36 +231,72 @@ class Runner:
         print("evidence:", path)
 
 
-def write_gate(path, report, markdown, commit):
-    if report["profile"] != "gate" or not report["gate_numbers"]:
-        raise RuntimeError("Only the gate profile may write the release gate report")
-    template = path.read_text().split(GATE_MARKER)[0]
-    verdict = "PASS" if report["d32"]["evaluated"] and report["d32"]["passed"] else "FAIL / incomplete"
-    template = re.sub(r"(?m)^\*\*Release gate:.*\*\*$", f"**Release gate: {verdict} (dedicated-machine run).**", template)
-    manifest = report["runs"][0]["manifest"]
-    versions = ", ".join(a["id"] + " " + a["version"] for a in manifest["artifacts"] if a["id"] in ("paper", "velocity", "yolks"))
-    metadata = (f"\n\n- Measured commit: {commit}\n- Host: {socket.gethostname()}\n- Hardware: {hardware()}\n"
-                f"- Kernel: {manifest['kernel']}\n- Docker: {manifest['docker']}\n- Builds: {versions}\n- Seed: {manifest['seed']}\n"
-                f"- Container memory: {manifest['container_ram_mib']} MiB; CPU: {manifest['cpu_percent']}%\n"
-                f"- Pass/fail: {verdict}\n\n")
-    path.write_text(template + GATE_MARKER + metadata + markdown)
+def write_absolute(path, report, markdown, candidate, conditions, error=""):
+    template, marker, _ = path.read_text().partition(GATE_MARKER)
+    if not marker:
+        raise RuntimeError("Missing release performance results marker")
+    passed = False
+    fields = {"Candidate commit": candidate}
+    if report is not None:
+        profile = get_profile("absolute")
+        if report["profile"] != profile["name"] or len(report["runs"]) != 1:
+            raise RuntimeError("The release record requires one absolute smoke run")
+        run, = report["runs"]
+        manifest = run["manifest"]
+        if manifest["profile"] != profile or run["variant"] != "halvod-default":
+            raise RuntimeError("Unexpected absolute smoke profile or variant")
+        limits = run["memory_limits"]
+        paper_mib = manifest["container_ram_mib"]
+        velocity_mib = 1024
+        mib = 1024 * 1024
+        memory_ok = all(actual > 0 and abs(actual - target * mib) <= mib for actual, target in
+                        ((limits["paper_bytes"], paper_mib), (limits["velocity_bytes"], velocity_mib)))
+        oom_kills = run["paper_cgroup"]["oom_kills"] + run["velocity_cgroup"]["oom_kills"] + run["docker_oom_kills"]
+        p99 = run["mspt"]["p99_ms"]
+        passed = not error and run["valid"] is True and memory_ok and oom_kills == 0 and math.isfinite(p99) and 0 < p99 <= 50
+        fields = {
+            "Measured commit": candidate,
+            "Variant": run["variant"],
+            "Bots": profile["bots"],
+            "D70 load valid": str(run["valid"]).lower(),
+            "Memory limit matches L": str(memory_ok).lower(),
+            "OOM kills": oom_kills,
+            "MSPT p99": f"{p99} ms",
+            "Healthy / measured ticks": f"{run['healthy_ticks']} / {run['measured_ticks']}",
+            "Container limits": (f"Paper {limits['paper_bytes']} bytes (L {paper_mib} MiB, CPU {manifest['cpu_percent']}%), "
+                                 f"Velocity {limits['velocity_bytes']} bytes (L {velocity_mib} MiB, CPU 100%)"),
+            "Seed": manifest["seed"],
+            "Builds": ", ".join(a["id"] + " " + a["version"] for a in manifest["artifacts"] if a["id"] in ("paper", "velocity")),
+            "Image digests": ", ".join(a["image"] for a in manifest["artifacts"] if a.get("image")),
+        }
+    verdict = "PASS" if passed else "FAIL" if report is not None else "NOT RUN"
+    template = re.sub(r"(?m)^\*\*Release gate:.*\*\*$", f"**Release gate: {verdict} (absolute smoke).**", template)
+    fields.update(conditions)
+    if error:
+        fields["Run error"] = " ".join(error.splitlines())
+    metadata = "".join(f"- {key}: {value}\n" for key, value in fields.items())
+    path.write_text(template + marker + "\n\n" + metadata + ("\n" + markdown.rstrip() + "\n" if markdown else ""))
+    return passed
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("smoke", "gate"))
+    parser.add_argument("mode", choices=("smoke", "absolute", "gate"))
     parser.add_argument("--config", type=Path)
+    parser.add_argument("--candidate", help="full commit reported by both candidate binaries")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--dedicated-host", action="store_true")
     args = parser.parse_args()
+    if args.mode == "absolute" and not re.fullmatch(r"[0-9a-f]{40}", args.candidate or ""):
+        parser.error("absolute requires --candidate with a full commit SHA")
     config = args.config.resolve() if args.config else default_config(args.mode)
     if args.preflight:
-        preflight(config)
+        preflight(config, args.mode)
         print("Host preflight passed; no download, Docker restart or measurement; no gate verdict.")
         return 0
     if args.mode == "gate" and not args.dedicated_host:
-        raise RuntimeError("Binding gate is Jonas/operator-only: confirm the dedicated machine with DEDICATED=true; use PREFLIGHT=true on halvo-test")
-    runner = Runner(args.mode, config)
+        raise RuntimeError("Confirm the dedicated comparison host with DEDICATED=true or use PREFLIGHT=true")
+    runner = Runner(args.mode, config, args.candidate)
     code, reason = 0, "one valid halvod-default smoke run; bounded profile and no gate verdict verified"
     try:
         runner.measure()
@@ -224,6 +306,10 @@ def main():
     finally:
         if args.mode == "smoke":
             runner.evidence(code, reason)
+        elif args.mode == "absolute":
+            if not runner.absolute_evidence(reason if code else ""):
+                code = 1
+                print("Absolute smoke did not pass; see docs/release/perf.md", file=sys.stderr)
         else:
             runner.log.close()
     return code

@@ -626,3 +626,26 @@ WHERE node_id = $1 AND deletion_state = 'forced' ORDER BY id;
 -- D59, D66: executable start and restart commands of a server.
 SELECT count(*)::bigint FROM servers.commands
 WHERE server_id = $1 AND action IN ('start', 'restart') AND status IN ('pending', 'sent', 'accepted');
+
+-- TASK-0533
+-- name: SetStartOnCompletion :exec
+UPDATE servers.servers SET start_on_completion = true WHERE id = $1;
+
+-- name: ConsumeStartOnCompletion :one
+UPDATE servers.servers s SET start_on_completion = false
+WHERE s.id = sqlc.arg(server_id) AND s.start_on_completion
+  AND (NOT sqlc.arg(create_succeeded)::boolean OR s.provisioning = 'failed'
+       OR (s.install_state = 'skipped' AND s.from_backup_id IS NULL))
+  AND (sqlc.narg(restore_id)::text IS NULL OR EXISTS (
+    SELECT 1 FROM backups.restores r
+    WHERE r.id = sqlc.narg(restore_id) AND r.id = s.restore_id
+      AND r.server_id = s.id AND r.backup_id = s.from_backup_id))
+RETURNING s.node_id, s.generation, s.last_command_id, s.provisioning;
+
+-- name: CompletionStartCurrent :one
+SELECT EXISTS (
+    SELECT 1 FROM servers.servers
+    WHERE id = sqlc.arg(server_id) AND node_id = sqlc.arg(node_id)
+      AND generation = sqlc.arg(generation)
+      AND last_command_id IS NOT DISTINCT FROM sqlc.narg(last_command_id)::text
+);

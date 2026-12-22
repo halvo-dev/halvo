@@ -64,16 +64,16 @@ func Run(ctx context.Context, c config.Config) error {
 	if err != nil {
 		return err
 	}
-	rt, err := docker.New(ctx, docker.Config{UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: c.LogMaxSize, LogMaxFile: c.LogMaxFile, Timezone: rp.timezone.Name, Identity: rp.accounts})
-	if err != nil {
-		return err
-	}
-	defer func() { _ = rt.Close() }()
 	db, err := store.Open(ctx, c.StateDir, state.Epoch)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
+	rt, err := docker.New(ctx, docker.Config{UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: c.LogMaxSize, LogMaxFile: c.LogMaxFile, Timezone: rp.timezone.Name, Identity: rp.accounts, NodeSettings: db.NodeSettings})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rt.Close() }()
 	client, err := link.New(state, key, c.Dev, db)
 	if err != nil {
 		return err
@@ -168,6 +168,13 @@ func Run(ctx context.Context, c config.Config) error {
 		OnResolved: func(addrs []netip.Addr) { writePanelAddrs(c.StateDir, addrs) }}
 	if known := readPanelAddrs(c.StateDir); len(known) > 0 {
 		guard.Config.PanelAddrs, guard.PanelKnown = known, true
+	}
+	storedSettings, err := db.NodeSettings(ctx)
+	if err != nil {
+		return err
+	}
+	if runtime.ValidContainerDefaults(storedSettings) {
+		guard.SetBridgeMTU(storedSettings.GetBridgeMtu())
 	}
 	apiPort, sftpPort := listenPort(c.Listen), listenPort(c.SftpListen)
 	// Stored grants stay inactive until a fresh authenticated snapshot arrives.

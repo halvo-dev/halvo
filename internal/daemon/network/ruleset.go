@@ -34,11 +34,12 @@ const (
 	TableName   = "halvo"
 )
 
-// Config is everything the ruleset is generated from; every value comes from
-// daemon configuration (S-12), never from the panel or a tenant.
+// Config describes the bridge and its ruleset. MTU is a validated node
+// setting used by Docker only and is never interpolated into nft commands.
 type Config struct {
 	Bridge     string
 	IPv4, IPv6 netip.Prefix
+	MTU        uint32
 	// PanelAddrs are the non-public addresses of the panel authority
 	// (resolved from node.json, re-resolved hourly); PanelPort is its port.
 	PanelAddrs []netip.Addr

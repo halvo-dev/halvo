@@ -220,6 +220,42 @@ func contains(list []string, s string) bool {
 	return false
 }
 
+func TestClassCResultsWithInternalNotes(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"go.mod":                     "module example.com/fixture\n\ngo 1.27.0\n",
+		"specs/SPEC-0101-fixture.md": "## Acceptance criteria\n\n- **AC-01 (C)** Contract fixture.\n",
+		"tools/gen/contract_test.go": `package gen
+import "testing"
+// AC: SPEC-0101 AC-01
+func TestContract(t *testing.T) {}
+`,
+		"results/ac-results-go-tests-3/go.tsv": "example.com/fixture/tools/gen\tTestContract\tskip\n",
+	})
+	cfg := fixtureConfig(root)
+	cfg.Results = filepath.Join(root, "results")
+	assertVerdict := func(want State) {
+		t.Helper()
+		rep, err := Check(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rep.Verdicts) != 1 || rep.Verdicts[0].State != want {
+			t.Fatalf("want %s, got %+v", want, rep.Verdicts)
+		}
+	}
+	assertVerdict(Missing)
+
+	dir := filepath.Join(cfg.Results, "ac-results-go-tests-3--internal-notes")
+	if err := os.Mkdir(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "spec-contracts.tsv"),
+		[]byte("example.com/fixture/tools/gen\tTestContract\tpass\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	assertVerdict(Covered)
+}
+
 // AC: SPEC-0015 AC-01
 func TestMissingWithoutGapsFails(t *testing.T) {
 	root := fixture(t)

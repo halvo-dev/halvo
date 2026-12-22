@@ -12,7 +12,7 @@ func validSpec() *daemonv1.ServerSpec {
 	return &daemonv1.ServerSpec{ServerId: ids.New(ids.Server), Generation: 1, Runtime: daemonv1.EggRuntime_EGG_RUNTIME_NONE, Cpu: &daemonv1.CpuPlacement{Mode: daemonv1.CpuMode_CPU_MODE_SHARED}, Image: "halvo/test-server:m1", StartupArgv: []string{"/halvo-test-server"}, Environment: map[string]string{"HALVO_TEST_GREETING": "Halvo test server"}, Limits: &daemonv1.ServerLimits{MemoryBytes: 128 << 20, CpuPercent: 100, DiskBytes: 256 << 20, Pids: 512}, Stop: &daemonv1.StopMethod{Method: &daemonv1.StopMethod_StdinCommand{StdinCommand: "stop"}}, StopTimeoutSeconds: 30, StartupTimeoutSeconds: 30, Started: &daemonv1.StartedDetection{Substrings: []string{"Halvo test server ready"}}, ContainerPort: 25565}
 }
 
-func TestTASK0508ServerKnobsRefused(t *testing.T) {
+func TestServerContainerKnobValidation(t *testing.T) {
 	policy := testPolicy("halvo/test-server:m1")
 	for _, tc := range []struct {
 		name string
@@ -23,13 +23,29 @@ func TestTASK0508ServerKnobsRefused(t *testing.T) {
 		{"explicit defaults", func(s *daemonv1.ServerSpec) {
 			s.TmpfsSizeMib, s.TmpfsExec = proto.Uint32(100), proto.Bool(false)
 		}, ""},
-		{"unlimited swap", func(s *daemonv1.ServerSpec) { s.Limits.SwapMib = -1 }, "feature_unavailable"},
-		{"positive swap", func(s *daemonv1.ServerSpec) { s.Limits.SwapMib = 1024 }, "feature_unavailable"},
+		{"unlimited swap", func(s *daemonv1.ServerSpec) { s.Limits.SwapMib = -1 }, ""},
+		{"positive swap", func(s *daemonv1.ServerSpec) { s.Limits.SwapMib = 1024 }, ""},
+		{"negative swap", func(s *daemonv1.ServerSpec) { s.Limits.SwapMib = -2 }, "validation_failed"},
+		{"oversized swap", func(s *daemonv1.ServerSpec) { s.Limits.SwapMib = 65537 }, "validation_failed"},
 		{"inherited pids", func(s *daemonv1.ServerSpec) { s.Limits.Pids = 0 }, ""},
-		{"pids override", func(s *daemonv1.ServerSpec) { s.Limits.Pids = 256 }, "feature_unavailable"},
-		{"labels", func(s *daemonv1.ServerSpec) { s.DockerLabels = map[string]string{"app": "game"} }, "feature_unavailable"},
-		{"tmpfs size", func(s *daemonv1.ServerSpec) { s.TmpfsSizeMib = proto.Uint32(200) }, "feature_unavailable"},
-		{"tmpfs exec", func(s *daemonv1.ServerSpec) { s.TmpfsExec = proto.Bool(true) }, "feature_unavailable"},
+		{"pids override", func(s *daemonv1.ServerSpec) { s.Limits.Pids = 256 }, ""},
+		{"labels", func(s *daemonv1.ServerSpec) { s.DockerLabels = map[string]string{"app": "game"} }, ""},
+		{"Halvo label", func(s *daemonv1.ServerSpec) {
+			s.DockerLabels = map[string]string{"halvo.server_id": s.GetServerId()}
+		}, "validation_failed"},
+		{"Docker label", func(s *daemonv1.ServerSpec) {
+			s.DockerLabels = map[string]string{"com.docker.test": "game"}
+		}, "validation_failed"},
+		{"containerd label", func(s *daemonv1.ServerSpec) {
+			s.DockerLabels = map[string]string{"io.containerd.test": "game"}
+		}, "validation_failed"},
+		{"OCI label", func(s *daemonv1.ServerSpec) {
+			s.DockerLabels = map[string]string{"org.opencontainers.test": "game"}
+		}, "validation_failed"},
+		{"tmpfs size", func(s *daemonv1.ServerSpec) { s.TmpfsSizeMib = proto.Uint32(200) }, ""},
+		{"tmpfs size zero", func(s *daemonv1.ServerSpec) { s.TmpfsSizeMib = proto.Uint32(0) }, "validation_failed"},
+		{"tmpfs size too large", func(s *daemonv1.ServerSpec) { s.TmpfsSizeMib = proto.Uint32(4097) }, "validation_failed"},
+		{"tmpfs exec", func(s *daemonv1.ServerSpec) { s.TmpfsExec = proto.Bool(true) }, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			spec := validSpec()
