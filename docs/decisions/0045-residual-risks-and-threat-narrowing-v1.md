@@ -111,7 +111,7 @@ The GitHub machine user has Write access and no CODEOWNERS assignment. It opens 
 
 T-L03 becomes an `accepted residual`. CODEOWNERS records ownership. CI scope and S-16 checks, cross-agent review and Jonas's own S-16 review remain the controls. Jonas accepts this residual by signing the explicit D28 waiver (`D28-T-L03`; no separate D13 row) in his release checklist. The `D28-T-L03` entry remains open for him. [v1 release criteria](../release/v1-criteria.md#open-d28-waiver).
 
-**Amendment (2026-12-22, Jonas).** Jonas may delegate the S-16 review of named pull requests to the coordinating agent. For v1.0.0-beta.1 he did so for #53, #54, #56 and #58; those reviews are recorded as agent reviews. The remaining controls of T-L03 are therefore CODEOWNERS as a record of ownership, the CI scope and S-16 checks, the attack corpus, cross-agent review and an S-16 review by Jonas or, on his delegation, by the coordinating agent. No independent human review is guaranteed. This is part of the residual he accepts with the `D28-T-L03` waiver.
+**Amendment (2026-12-22, Jonas).** Jonas may delegate the S-16 review of named pull requests to the coordinating agent. For v1.0.0-beta.1 he did so for #53, #54, #56 and #58; those reviews are recorded as agent reviews. For some earlier S-16 pull requests of this beta neither a delegation nor a review by Jonas is recorded. The remaining controls of T-L03 are therefore CODEOWNERS as a record of ownership, the CI scope and S-16 checks, the attack corpus, cross-agent review and an S-16 review by Jonas or, on his delegation, by the coordinating agent. No independent human review is guaranteed. This is part of the residual he accepts with the `D28-T-L03` waiver.
 
 ## 7. T-L02: compromised dependency
 
