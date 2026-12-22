@@ -71,7 +71,7 @@ func TestNodeSettingsPersistOnlyValidatedEntries(t *testing.T) {
 }
 
 func TestNodeContainerKnobSettings(t *testing.T) {
-	want := []string{"chown_on_start", "console_lines_per_second", "console_backlog_lines"}
+	want := []string{"console_lines_per_second", "console_backlog_lines"}
 	for _, locked := range []bool{false, true} {
 		if got := nodeRuntimeReport(locked).GetUnsupportedNodeSettings(); !slices.Equal(got, want) {
 			t.Fatalf("unsupported_node_settings (locked %t) = %v", locked, got)
@@ -96,7 +96,7 @@ func TestNodeContainerKnobSettings(t *testing.T) {
 		{"tmpfs exec", func(s *daemonv1.NodeSettings) { s.TmpfsExec = true }, false},
 		{"pids", func(s *daemonv1.NodeSettings) { s.Pids = 1024 }, false},
 		{"DNS", func(s *daemonv1.NodeSettings) { s.DnsServers = []string{"192.0.2.53"} }, false},
-		{"chown", func(s *daemonv1.NodeSettings) { s.ChownOnStart = true }, true},
+		{"chown", func(s *daemonv1.NodeSettings) { s.ChownOnStart = true }, false},
 		{"throttle", func(s *daemonv1.NodeSettings) { s.ConsoleLinesPerSecond = 1000 }, true},
 		{"backlog", func(s *daemonv1.NodeSettings) { s.ConsoleBacklogLines = 1000 }, true},
 	} {
