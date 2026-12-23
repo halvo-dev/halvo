@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -45,127 +44,12 @@ type imageConfig struct {
 type imageView struct {
 	Config imageConfig
 	Files  map[string]pkgEntry
-	// ManifestDigest is the digest of the image manifest the archive's
-	// index.json names (the registry digest of an exact push, D14).
+	// ManifestDigest is the digest index.json names: the registry digest of
+	// an exact push (D14).
 	ManifestDigest string
 	// SyftDigest is the digest syft names this archive's image by
 	// (syftDigest).
 	SyftDigest string
-}
-
-// readImage reads a `docker save` archive (legacy or OCI layout). Only the
-// config and the layers manifest.json lists are read, each must parse
-// completely (a damaged or oversized layer is an error, never skipped), and
-// the layers are applied in order with their whiteouts, so the result is
-// exactly the file system Docker would run (S-07 bounds apply).
-func readImage(archive string, keep func(string, int64) bool) (*imageView, error) {
-	var manifest []struct {
-		Config string   `json:"Config"`
-		Layers []string `json:"Layers"`
-	}
-	var index struct {
-		Manifests []struct {
-			Digest string `json:"digest"`
-		} `json:"manifests"`
-	}
-	// Pass 1: manifest.json and index.json.
-	if err := walkTar(archive, func(name string, _ int64, r io.Reader) error {
-		switch name {
-		case "manifest.json":
-			data, err := readLimited(r, maxSmallFile)
-			if err != nil {
-				return err
-			}
-			return json.Unmarshal(data, &manifest)
-		case "index.json":
-			data, err := readLimited(r, maxSmallFile)
-			if err != nil {
-				return err
-			}
-			return json.Unmarshal(data, &index)
-		}
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("image: %w", err)
-	}
-	if len(manifest) != 1 || manifest[0].Config == "" || len(manifest[0].Layers) == 0 {
-		return nil, errors.New("image: the archive must hold exactly one image with a config and layers")
-	}
-	layers := map[string]imageLayer{}
-	var cfgData []byte
-	listed := map[string]bool{manifest[0].Config: true}
-	for _, l := range manifest[0].Layers {
-		listed[l] = true
-	}
-	// Pass 2: the config and the listed layers.
-	if err := walkTar(archive, func(name string, size int64, r io.Reader) error {
-		if !listed[name] {
-			return nil
-		}
-		if name == manifest[0].Config {
-			var err error
-			cfgData, err = readLimited(r, maxSmallFile)
-			return err
-		}
-		l, err := readLayer(r, keep)
-		if err != nil {
-			return fmt.Errorf("layer %s: %w", name, err)
-		}
-		l.Size = size
-		layers[name] = l
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("image: %w", err)
-	}
-	v := &imageView{Files: map[string]pkgEntry{}}
-	if cfgData == nil {
-		return nil, errors.New("image: config blob missing")
-	}
-	if err := json.Unmarshal(cfgData, &v.Config); err != nil {
-		return nil, fmt.Errorf("image config: %w", err)
-	}
-	if len(index.Manifests) == 1 {
-		v.ManifestDigest = index.Manifests[0].Digest
-	}
-	var ordered []imageLayer
-	for _, n := range manifest[0].Layers {
-		l, ok := layers[n]
-		if !ok {
-			return nil, fmt.Errorf("image: layer %s missing", n)
-		}
-		applyLayer(v.Files, l.Entries)
-		ordered = append(ordered, l)
-	}
-	var err error
-	v.SyftDigest, err = syftDigest(cfgData, ordered)
-	return v, err
-}
-
-// walkTar calls fn for every regular file of an uncompressed tar.
-func walkTar(p string, fn func(name string, size int64, r io.Reader) error) error {
-	f, err := os.Open(p) //nolint:gosec // release files
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	tr := tar.NewReader(f)
-	for i := 0; ; i++ {
-		if i > maxTarEntries {
-			return errors.New("too many entries")
-		}
-		h, err := tr.Next()
-		if err == io.EOF {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if h.Typeflag == tar.TypeReg {
-			if err := fn(h.Name, h.Size, tr); err != nil {
-				return err
-			}
-		}
-	}
 }
 
 type layerEntry struct {
@@ -175,9 +59,10 @@ type layerEntry struct {
 
 // imageLayer is one layer of an image archive.
 type imageLayer struct {
-	Entries    []layerEntry
-	DiffSHA256 string // of the uncompressed tar (the diff ID)
-	Size       int64  // of the blob in the archive
+	Entries     []layerEntry
+	Compression string // media type suffix: "", "+gzip" or "+zstd"
+	DiffSHA256  string // of the uncompressed tar (the diff ID)
+	Size        int64  // of the blob in the archive
 }
 
 // readLayer reads one layer (plain, gzip or zstd) in order; any error,
@@ -193,14 +78,14 @@ func readLayer(r io.Reader, keep func(string, int64) bool) (imageLayer, error) {
 		if err != nil {
 			return out, err
 		}
-		src = gz
+		src, out.Compression = gz, "+gzip"
 	case bytes.HasPrefix(magic, []byte{0x28, 0xb5, 0x2f, 0xfd}):
 		zr, err := zstd.NewReader(br)
 		if err != nil {
 			return out, err
 		}
 		defer zr.Close()
-		src = zr
+		src, out.Compression = zr, "+zstd"
 	}
 	diff := sha256.New()
 	src = io.TeeReader(src, diff)
@@ -347,8 +232,9 @@ func imageFileBytes(p, file string) ([]byte, error) {
 }
 
 // runDigest prints the registry digest of the image in a release archive:
-// the manifest that the archive's index.json names, which an exact push
-// (containerd image store) creates in the registry. The archive is listed
+// the digest that the archive's index.json names, which an exact push
+// (containerd image store) creates in the registry. readImage has checked
+// that it leads to the image the archive describes. The archive is listed
 // with its SHA-256 in the signed manifest, so this binds the registry
 // digest to Jonas's signature (D14, review F5).
 func runDigest(args []string, stdout io.Writer) error {
@@ -360,9 +246,6 @@ func runDigest(args []string, stdout io.Writer) error {
 	v, err := readImage(*file, keepSmall)
 	if err != nil {
 		return err
-	}
-	if !strings.HasPrefix(v.ManifestDigest, "sha256:") || len(v.ManifestDigest) != len("sha256:")+64 {
-		return fmt.Errorf("digest: %s names no single image manifest (built without the containerd image store?)", *file)
 	}
 	_, err = fmt.Fprintln(stdout, v.ManifestDigest)
 	return err

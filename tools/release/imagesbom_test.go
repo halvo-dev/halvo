@@ -91,7 +91,7 @@ func syftDocument(name, digest string, pkgs []sbomPackage) map[string]any {
 	list = append(list, map[string]any{
 		"name": name, "SPDXID": root, "versionInfo": "sha256:" + digest, "primaryPackagePurpose": "CONTAINER",
 		"checksums":    []any{map[string]any{"algorithm": "SHA256", "checksumValue": digest}},
-		"externalRefs": []any{map[string]any{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:oci/" + url.PathEscape(name) + "@sha256%3A" + digest}},
+		"externalRefs": []any{map[string]any{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:oci/" + url.PathEscape(name) + "@sha256%3A" + digest + "?arch=amd64"}},
 	})
 	return map[string]any{
 		"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT", "name": name,
@@ -146,27 +146,32 @@ func reassemble(t *testing.T, src, out, version string) {
 }
 
 // The digest syft names an image by, checked against syft itself: the
-// constant is the CONTAINER checksum syft v1.57.0 wrote for exactly this
-// archive.
+// constants are the CONTAINER checksums syft v1.57.0 wrote for exactly these
+// archives.
 func TestSyftDigest(t *testing.T) {
-	p := syftReferenceArchive(t)
-	v, err := readImage(p, keepSmall)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const want = "2a04d238aa7470d929e45e3437c53e764ed1a436797d9b76a225f8bf55d06249"
-	if v.SyftDigest != want {
-		t.Fatalf("digest %s, syft wrote %s", v.SyftDigest, want)
+	for padding, want := range map[int]string{
+		0:       "2a04d238aa7470d929e45e3437c53e764ed1a436797d9b76a225f8bf55d06249",
+		9 << 10: "c1686910d854ae677217c0a57b96347bcb3e8b62534478b3cd0b3e728177d4d9",
+	} {
+		v, err := readImage(syftReferenceArchive(t, padding), keepSmall)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.SyftDigest != want {
+			t.Errorf("padding %d: digest %s, syft wrote %s", padding, v.SyftDigest, want)
+		}
 	}
 }
 
-// syftReferenceArchive is a deterministic two-layer archive.
-func syftReferenceArchive(t *testing.T) string {
+// syftReferenceArchive is a deterministic two-layer archive; the first layer
+// has padding extra zero bytes after its end.
+func syftReferenceArchive(t *testing.T, padding int) string {
 	t.Helper()
 	layers := [][]byte{
 		tarBytes(t, []tarFile{{Name: "var/lib/dpkg/status.d/netbase", Mode: 0o644, Body: "Package: netbase\nVersion: 6.5\nArchitecture: all\n"}}),
 		tarBytes(t, []tarFile{{Name: "etc/x", Mode: 0o644, Body: "x"}}),
 	}
+	layers[0] = append(layers[0], make([]byte, padding)...)
 	config := `{"architecture":"amd64","os":"linux","config":{},"rootfs":{"type":"layers","diff_ids":["sha256:` + sha256Hex(layers[0]) + `","sha256:` + sha256Hex(layers[1]) + `"]}}`
 	return imageArchive(t, config, layers, nil)
 }

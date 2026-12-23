@@ -34,7 +34,7 @@ metadata) for each architecture `A` (`amd64`, `arm64`):
 | `halvo-packages_V_linux_A.spdx.json` | `sbom` | SPDX 2.3 of both `.deb` packages: their binaries and the pinned backup executables (restic, rest-server, rclone) with version, license and SHA-256 |
 | `halvo_V_<codename>_A.deb` | `deb` | the panel package, one entry per codename (`noble`, `resolute`, `bookworm`, `trixie`; same bytes) |
 | `halvod_V_<codename>_A.deb` | `deb` | the daemon package, likewise |
-| `halvo-panel_V_linux_A.tar` | `image` | the panel image (`docker save` with the containerd image store), for Compose (D14); its `index.json` names the registry digest (see step 3) |
+| `halvo-panel_V_linux_A.tar` | `image` | the panel image (`docker save` with the containerd image store), for Compose (D14); its `index.json` names the registry digest ([what is checked](#the-image-archive), step 3) |
 | `halvo-panel_V_linux_A.spdx.json` | `sbom` | SPDX 2.3 of the panel image (syft, in `release.yml`; [how it is checked](#the-image-sbom)) |
 | `install.sh`, `node.sh` | `script` | the install scripts (D7), once TASK-0117 adds them |
 
@@ -69,6 +69,32 @@ packages with Go's `archive/tar`, `compress/gzip` and nfpm), so `release
 build` refuses another Go than the source's `toolchain` line; set
 `GOTOOLCHAIN` to the `toolchain` line of the root `go.mod`
 (`GOTOOLCHAIN=$(awk '/^toolchain /{print $2}' go.mod)`) if your Go is newer.
+
+## The image archive
+
+An image archive describes its image twice. `docker load` and `docker push`
+follow `index.json`, which also names the registry digest; syft reads
+`manifest.json`. `release:rebuild`, `release:sign`, `release:verify` and
+`release digest` read an archive only if both lead to the same image:
+
+- `index.json` names one image index, and that index one platform manifest and
+  at most one attestation, which BuildKit writes for exactly this manifest;
+- every descriptor on the way matches its blob in media type, size and
+  SHA-256, including the config and every layer;
+- the platform in the index is the config's, and the config and the ordered
+  layers are those of `manifest.json`. The diff IDs in the config are those of
+  the layers;
+- the tar holds nothing else: a repeated or unknown entry and a blob nothing
+  refers to are refused, and so is an archive without `index.json`. The
+  rebuild therefore needs Docker with the containerd image store, like the
+  workflow.
+
+**Not checked:** what the attestation says. It is BuildKit's provenance
+(in-toto statements with the build's materials, parameters and times), differs
+in every build and is pushed together with the image. The tool checks only that
+it belongs to this image, that no platform selects it, and that it holds
+nothing but in-toto statements. Rely on the cosign signature and the
+provenance `release.yml` attests, not on this one.
 
 ## The image SBOM
 
@@ -382,8 +408,8 @@ and it holds `release-keys/halvo-1.key` and `release-keys/halvo-1.pub`
 #### 2a. Rebuild (not as the signing user)
 
 Run the rebuild as your normal user, better in a throwaway VM or container
-(it needs Go, Node, pnpm, network for the backup executables and Docker for
-the images). It never reads a secret key.
+(it needs Go, Node, pnpm, network for the backup executables and Docker with
+the [containerd image store](#the-image-archive) for the images). It never reads a secret key.
 
 ```sh
 task release:rebuild RELEASE_VERSION=V REPO=<owner>/<repo> \

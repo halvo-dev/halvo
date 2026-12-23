@@ -61,34 +61,9 @@ func gzipBytes(data []byte) []byte {
 
 const testImageConfig = `{"architecture":"amd64","os":"linux","config":{"User":"65532:65532","Env":["HALVO_DEPLOYMENT=compose"],"Entrypoint":["/usr/bin/halvo"],"Cmd":["serve"]}}`
 
-// imageArchive writes a `docker save`-style archive with the given layer
-// blobs (listed in order), config and extra unlisted blobs.
-func imageArchive(t *testing.T, config string, layers [][]byte, extra map[string][]byte) string {
-	t.Helper()
-	var names []string
-	var files []tarFile
-	for i, l := range layers {
-		n := "blobs/sha256/layer" + string(rune('a'+i))
-		names = append(names, n)
-		files = append(files, tarFile{Name: n, Mode: 0o444, Body: string(l)})
-	}
-	files = append(files, tarFile{Name: "blobs/sha256/config", Mode: 0o444, Body: config})
-	for n, b := range extra {
-		files = append(files, tarFile{Name: n, Mode: 0o444, Body: string(b)})
-	}
-	man, _ := json.Marshal([]map[string]any{{"Config": "blobs/sha256/config", "Layers": names}})
-	files = append(files, tarFile{Name: "manifest.json", Mode: 0o644, Body: string(man)},
-		tarFile{Name: "index.json", Mode: 0o644, Body: `{"manifests":[{"digest":"sha256:feed"}]}`})
-	p := filepath.Join(t.TempDir(), "image.tar")
-	if err := os.WriteFile(p, tarBytes(t, files), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
 // Review F3: layers are applied in order with whiteouts, compressed
-// layers are read, unlisted blobs are ignored, and a listed layer that does
-// not parse is an error, never skipped.
+// layers are read, and a listed layer that does not parse is an error, never
+// skipped.
 func TestReadImage(t *testing.T) {
 	base := tarBytes(t, []tarFile{
 		{Name: "usr/", Type: tar.TypeDir, Mode: 0o755}, {Name: "usr/bin/", Type: tar.TypeDir, Mode: 0o755},
@@ -100,7 +75,7 @@ func TestReadImage(t *testing.T) {
 		{Name: "etc/.wh..wh..opq", Mode: 0o644}, {Name: "etc/b", Mode: 0o644, Body: "b"},
 		{Name: "usr/bin/halvo-link", Type: tar.TypeLink, Link: "usr/bin/halvo"},
 	}))
-	p := imageArchive(t, testImageConfig, [][]byte{base, top}, map[string][]byte{"blobs/sha256/unlisted": []byte("not a tar")})
+	p := imageArchive(t, testImageConfig, [][]byte{base, top}, nil)
 	v, err := readImage(p, keepAll)
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +88,7 @@ func TestReadImage(t *testing.T) {
 			t.Errorf("%s survived its whiteout", gone)
 		}
 	}
-	if _, ok := v.Files["/etc/b"]; !ok || v.ManifestDigest != "sha256:feed" || v.Config.Config.User != "65532:65532" {
+	if _, ok := v.Files["/etc/b"]; !ok || v.Config.Config.User != "65532:65532" {
 		t.Fatalf("view %+v", v)
 	}
 	data, err := imageFileBytes(p, "/usr/bin/halvo")
