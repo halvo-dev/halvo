@@ -52,8 +52,9 @@ func isImageSBOM(m *release.Manifest, a release.Artifact) bool {
 //     says nothing about them, so this is what a removed, an added and a
 //     changed package fail.
 //
-// This is the smallest set that covers both. The SBOM's file list, licenses
-// and CPEs are not checked. The image itself is compared by compareImages and
+// This is the smallest set that covers both. The SBOM's file list, licenses,
+// CPEs and the qualifiers of the package URLs (architecture, distribution)
+// are not checked. The image itself is compared by compareImages and
 // checkImageContent.
 func checkImageSBOM(m *release.Manifest, img release.Artifact, dir string) error {
 	name := imageSBOMName(m.Version, img.Arch)
@@ -108,6 +109,17 @@ func compareImageSBOM(doc *spdxDocument, v *imageView) error {
 			got = strings.ToLower(c[0].Algorithm) + ":" + c[0].ChecksumValue
 		}
 		return fmt.Errorf("it describes image %s, the archive is sha256:%s", got, v.SyftDigest)
+	}
+	// The same digest once more, where scanners read it.
+	if got := doc.Packages[i].VersionInfo; got != "sha256:"+v.SyftDigest {
+		return fmt.Errorf("the image package has version %q, the archive is sha256:%s", got, v.SyftDigest)
+	}
+	purl, err := packageURL(doc.Packages[i])
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(purl, "pkg:oci/") || !strings.HasSuffix(purl, "@sha256:"+v.SyftDigest) {
+		return fmt.Errorf("the image package has package URL %s, the archive is sha256:%s", purl, v.SyftDigest)
 	}
 	want, err := imagePackages(v)
 	if err != nil {

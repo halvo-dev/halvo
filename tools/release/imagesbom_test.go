@@ -283,6 +283,15 @@ func TestCompareReleaseImageSBOM(t *testing.T) {
 		{"describes two packages", document(func(d map[string]any) {
 			d["relationships"] = append(d["relationships"].([]any), map[string]any{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": "SPDXRef-Package-0"})
 		}), []string{name, "describe exactly one"}},
+		{"image package with another version", document(func(d map[string]any) {
+			l := d["packages"].([]any)
+			l[len(l)-1].(map[string]any)["versionInfo"] = "sha256:" + strings.Repeat("ab", 32)
+		}), []string{name, "image package has version"}},
+		{"image package URL with another digest", document(func(d map[string]any) {
+			l := d["packages"].([]any)
+			ref := l[len(l)-1].(map[string]any)["externalRefs"].([]any)[0].(map[string]any)
+			ref["referenceLocator"] = "pkg:oci/x@sha256%3A" + strings.Repeat("ab", 32) + "?arch=amd64"
+		}), []string{name, "image package has package URL"}},
 		{"other SPDX version", document(func(d map[string]any) { d["spdxVersion"] = "SPDX-2.2" }), []string{name, `"SPDX-2.2"`}},
 		{"not JSON", text(func(string) string { return "{" }), []string{name, "invalid JSON"}},
 		{"trailing data", text(func(s string) string { return s + "{}" }), []string{name, "data after the JSON value"}},
@@ -325,6 +334,21 @@ func TestCompareReleaseImageSBOM(t *testing.T) {
 			}
 		})
 	}
+	// Only size and SHA-256 of an image entry may differ from the rebuild's.
+	// (With another architecture, its SBOM has no image and is refused first.)
+	for field, change := range map[string]func(*release.Artifact){
+		"os":           func(a *release.Artifact) { a.OS = "windows" },
+		"distribution": func(a *release.Artifact) { a.Distro = "noble" },
+		"url":          func(a *release.Artifact) { a.URL = "x.tar" },
+	} {
+		m := readManifest(t, draft, version)
+		change(&m.Artifacts[slices.IndexFunc(m.Artifacts, func(a release.Artifact) bool { return a.Name == image })])
+		for _, images := range []bool{true, false} {
+			if err := compareRelease(m, releaseDir(local, version), releaseDir(draft, version), images); err == nil || !strings.Contains(err.Error(), image+": the manifest entry differs") {
+				t.Errorf("%s, images %t: error %v", field, images, err)
+			}
+		}
+	}
 	// The bytes checked are the manifest's, not whatever the file holds.
 	out := copyFixtureDir(t, draft)
 	p := filepath.Join(releaseDir(out, version), name)
@@ -338,28 +362,43 @@ func TestCompareReleaseImageSBOM(t *testing.T) {
 
 // The same through the commands: rebuild and verify accept a draft with
 // image SBOMs (TestSignWithTestKeys, TestVerifyWithTestKeys) and refuse one
-// whose image has none.
-func TestImageWithoutSBOMIsRefused(t *testing.T) {
-	remove := func(t *testing.T, src, out, version string) {
-		if err := os.Remove(filepath.Join(releaseDir(out, version), imageSBOMName(version, "arm64"))); err != nil {
-			t.Fatal(err)
-		}
-		reassemble(t, src, out, version)
+// whose image has none, and one whose index.json leads to another image.
+func TestImageRefusedByCommands(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, rel, version string)
+		want   func(version string) string
+	}{
+		{"no SBOM", func(t *testing.T, rel, version string) {
+			if err := os.Remove(filepath.Join(rel, imageSBOMName(version, "arm64"))); err != nil {
+				t.Fatal(err)
+			}
+		}, func(version string) string { return "no SBOM " + imageSBOMName(version, "arm64") }},
+		{"second image", func(t *testing.T, rel, version string) {
+			replaceWithSecondImage(t, filepath.Join(rel, imageName(version, "amd64")))
+		}, func(version string) string {
+			return imageName(version, "amd64") + ": image: manifest.json describes another image than index.json"
+		}},
+	} {
+		t.Run("rebuild/"+tc.name, func(t *testing.T) {
+			parallelFixtureTest(t)
+			const version = "1.4.0"
+			key := newFixtureKey(t)
+			src, out, _, _ := cachedFixtureRelease(t, version, fixtureOptions{KeyIDs: []string{key.KeyIDString()}}, false)
+			tc.change(t, releaseDir(out, version), version)
+			reassemble(t, src, out, version)
+			c := signCaseFor(t, version, key, src, draftFrom(t, out, version, identityFor(testRepo, version)))
+			mustContain(t, c.rebuild(), tc.want(version))
+			assertNoReport(t, c)
+		})
+		t.Run("verify/"+tc.name, func(t *testing.T) {
+			parallelFixtureTest(t)
+			const version = "2.0.0"
+			c := newVerifyCase(t, version)
+			tc.change(t, releaseDir(c.out, version), version)
+			reassemble(t, c.opts.Src, c.out, version)
+			signLayout(t, c.out, version, c.key)
+			mustContain(t, verifyRelease(t.Context(), c.opts), tc.want(version))
+		})
 	}
-	t.Run("rebuild", func(t *testing.T) {
-		parallelFixtureTest(t)
-		key := newFixtureKey(t)
-		src, out, _, _ := cachedFixtureRelease(t, "1.4.0", fixtureOptions{KeyIDs: []string{key.KeyIDString()}}, false)
-		remove(t, src, out, "1.4.0")
-		c := signCaseFor(t, "1.4.0", key, src, draftFrom(t, out, "1.4.0", identityFor(testRepo, "1.4.0")))
-		mustContain(t, c.rebuild(), "no SBOM "+imageSBOMName("1.4.0", "arm64"))
-		assertNoReport(t, c)
-	})
-	t.Run("verify", func(t *testing.T) {
-		parallelFixtureTest(t)
-		c := newVerifyCase(t, "2.0.0")
-		remove(t, c.opts.Src, c.out, "2.0.0")
-		signLayout(t, c.out, "2.0.0", c.key)
-		mustContain(t, verifyRelease(t.Context(), c.opts), "no SBOM "+imageSBOMName("2.0.0", "arm64"))
-	})
 }

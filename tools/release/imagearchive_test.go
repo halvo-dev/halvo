@@ -347,33 +347,20 @@ func TestReadImageFollowsIndex(t *testing.T) {
 	}
 }
 
-// The same through compareRelease with (rebuild) and without (verify) the
-// image comparison and through verify's content check.
-func TestSecondImageIsRefused(t *testing.T) {
-	const version = "2.0.0"
-	src, draft, _, _ := cachedFixtureRelease(t, version, fixtureOptions{Scripts: true}, false)
-	local := copyFixtureDir(t, draft)
-	for _, arch := range []string{"amd64", "arm64"} {
-		if err := os.Remove(filepath.Join(releaseDir(local, version), imageSBOMName(version, arch))); err != nil {
-			t.Fatal(err)
-		}
-	}
-	reassemble(t, src, local, version)
-	rel := releaseDir(draft, version)
-	p := filepath.Join(rel, imageName(version, "amd64"))
+// replaceWithSecondImage turns the archive p into a secondImageArchive of the
+// same image. checkImageContent and digest refuse it too;
+// TestImageRefusedByCommands covers rebuild and verify.
+func replaceWithSecondImage(t *testing.T, p string) {
+	t.Helper()
 	config, layers := archiveParts(t, p)
 	data, err := os.ReadFile(secondImageArchive(t, config, layers))
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, p, string(data))
-	reassemble(t, src, draft, version)
-	m := readManifest(t, draft, version)
-	for _, images := range []bool{true, false} {
-		mustContain(t, compareRelease(m, releaseDir(local, version), rel, images), "manifest.json")
-	}
-	mustContain(t, checkImageContent(p, release.Artifact{Name: filepath.Base(p), Arch: "amd64"}, "", src), "manifest.json")
-	mustContain(t, runDigest([]string{"-file", p}, io.Discard), "manifest.json")
+	const want = "manifest.json describes another image than index.json"
+	mustContain(t, checkImageContent(p, release.Artifact{Name: filepath.Base(p), Arch: "amd64"}, "", repoRoot), want)
+	mustContain(t, runDigest([]string{"-file", p}, io.Discard), want)
 }
 
 // archiveParts returns the config and the layers manifest.json lists.

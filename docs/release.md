@@ -110,7 +110,8 @@ architecture instead. They refuse a release unless:
   is exactly one JSON document in SPDX 2.3 without duplicate keys;
 - it describes one image, with the digest syft computes from the archive: the
   SHA-256 of a Docker manifest generated from the config and the digest and
-  size of every layer. An SBOM of another image fails here;
+  size of every layer. An SBOM of another image fails here. The version and
+  the package URL of the image package name the same digest;
 - its packages are exactly those in the image, by name, version and package
   URL: the Debian packages in `/var/lib/dpkg/status.d`, the Go modules and the
   standard library in the build information of `/usr/bin/halvo`, and `libzstd`
@@ -120,7 +121,8 @@ syft finds only these two of the Debian packages in
 `packaging/image/packages.txt`: the Dockerfile copies files without their dpkg
 entries. The full list ships in the image as
 `/usr/share/doc/halvo/packages.txt`. The file list, licenses and CPEs of the
-SBOM are not checked.
+SBOM and the qualifiers of its package URLs (`arch`, `distro`, `upstream`) are
+not checked.
 
 The digest and the package list follow the syft version in `SYFT_VERSION`. A
 test in `tools/release` fails when the workflows change it. Compare the SBOM
