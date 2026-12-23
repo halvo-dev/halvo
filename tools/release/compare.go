@@ -20,7 +20,9 @@ import (
 // install script. Panel images, which docker build cannot reproduce
 // byte for byte, are compared by their config and flattened file system
 // (compareImages) when compareImg is set; draftDir holds the draft's image
-// archives, each re-hashed against m first.
+// archives, each re-hashed against m first. The rebuild has no image SBOMs
+// (syft writes them in release.yml): every image must have one, and
+// checkImageSBOM compares it with the image, with or without compareImg.
 func compareRelease(m *release.Manifest, local, draftDir string, compareImg bool) error {
 	data, err := os.ReadFile(filepath.Join(local, "manifest.json")) //nolint:gosec // our own rebuild
 	if err != nil {
@@ -44,7 +46,13 @@ func compareRelease(m *release.Manifest, local, draftDir string, compareImg bool
 	for _, a := range m.Artifacts {
 		seen[a.Name] = true
 		l, ok := localArts[a.Name]
+		if isImageSBOM(m, a) {
+			continue // checked with its image
+		}
 		if a.Kind == release.KindImage {
+			if err := checkImageSBOM(m, a, draftDir); err != nil {
+				return err
+			}
 			if !compareImg {
 				continue
 			}

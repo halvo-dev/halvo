@@ -48,6 +48,9 @@ type imageView struct {
 	// ManifestDigest is the digest of the image manifest the archive's
 	// index.json names (the registry digest of an exact push, D14).
 	ManifestDigest string
+	// SyftDigest is the digest syft names this archive's image by
+	// (syftDigest).
+	SyftDigest string
 }
 
 // readImage reads a `docker save` archive (legacy or OCI layout). Only the
@@ -66,7 +69,7 @@ func readImage(archive string, keep func(string, int64) bool) (*imageView, error
 		} `json:"manifests"`
 	}
 	// Pass 1: manifest.json and index.json.
-	if err := walkTar(archive, func(name string, r io.Reader) error {
+	if err := walkTar(archive, func(name string, _ int64, r io.Reader) error {
 		switch name {
 		case "manifest.json":
 			data, err := readLimited(r, maxSmallFile)
@@ -88,14 +91,14 @@ func readImage(archive string, keep func(string, int64) bool) (*imageView, error
 	if len(manifest) != 1 || manifest[0].Config == "" || len(manifest[0].Layers) == 0 {
 		return nil, errors.New("image: the archive must hold exactly one image with a config and layers")
 	}
-	layers := map[string][]layerEntry{}
+	layers := map[string]imageLayer{}
 	var cfgData []byte
 	listed := map[string]bool{manifest[0].Config: true}
 	for _, l := range manifest[0].Layers {
 		listed[l] = true
 	}
 	// Pass 2: the config and the listed layers.
-	if err := walkTar(archive, func(name string, r io.Reader) error {
+	if err := walkTar(archive, func(name string, size int64, r io.Reader) error {
 		if !listed[name] {
 			return nil
 		}
@@ -104,11 +107,12 @@ func readImage(archive string, keep func(string, int64) bool) (*imageView, error
 			cfgData, err = readLimited(r, maxSmallFile)
 			return err
 		}
-		ents, err := readLayer(r, keep)
+		l, err := readLayer(r, keep)
 		if err != nil {
 			return fmt.Errorf("layer %s: %w", name, err)
 		}
-		layers[name] = ents
+		l.Size = size
+		layers[name] = l
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("image: %w", err)
@@ -123,18 +127,22 @@ func readImage(archive string, keep func(string, int64) bool) (*imageView, error
 	if len(index.Manifests) == 1 {
 		v.ManifestDigest = index.Manifests[0].Digest
 	}
-	for _, l := range manifest[0].Layers {
-		ents, ok := layers[l]
+	var ordered []imageLayer
+	for _, n := range manifest[0].Layers {
+		l, ok := layers[n]
 		if !ok {
-			return nil, fmt.Errorf("image: layer %s missing", l)
+			return nil, fmt.Errorf("image: layer %s missing", n)
 		}
-		applyLayer(v.Files, ents)
+		applyLayer(v.Files, l.Entries)
+		ordered = append(ordered, l)
 	}
-	return v, nil
+	var err error
+	v.SyftDigest, err = syftDigest(cfgData, ordered)
+	return v, err
 }
 
 // walkTar calls fn for every regular file of an uncompressed tar.
-func walkTar(p string, fn func(name string, r io.Reader) error) error {
+func walkTar(p string, fn func(name string, size int64, r io.Reader) error) error {
 	f, err := os.Open(p) //nolint:gosec // release files
 	if err != nil {
 		return err
@@ -153,7 +161,7 @@ func walkTar(p string, fn func(name string, r io.Reader) error) error {
 			return err
 		}
 		if h.Typeflag == tar.TypeReg {
-			if err := fn(h.Name, tr); err != nil {
+			if err := fn(h.Name, h.Size, tr); err != nil {
 				return err
 			}
 		}
@@ -165,9 +173,17 @@ type layerEntry struct {
 	pkgEntry
 }
 
+// imageLayer is one layer of an image archive.
+type imageLayer struct {
+	Entries    []layerEntry
+	DiffSHA256 string // of the uncompressed tar (the diff ID)
+	Size       int64  // of the blob in the archive
+}
+
 // readLayer reads one layer (plain, gzip or zstd) in order; any error,
 // including a member or layer over the limits, is returned.
-func readLayer(r io.Reader, keep func(string, int64) bool) ([]layerEntry, error) {
+func readLayer(r io.Reader, keep func(string, int64) bool) (imageLayer, error) {
+	var out imageLayer
 	br := bufio.NewReader(io.LimitReader(r, maxMemberBytes+1))
 	magic, _ := br.Peek(4)
 	var src io.Reader = br
@@ -175,37 +191,47 @@ func readLayer(r io.Reader, keep func(string, int64) bool) ([]layerEntry, error)
 	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
 		gz, err := gzip.NewReader(br)
 		if err != nil {
-			return nil, err
+			return out, err
 		}
 		src = gz
 	case bytes.HasPrefix(magic, []byte{0x28, 0xb5, 0x2f, 0xfd}):
 		zr, err := zstd.NewReader(br)
 		if err != nil {
-			return nil, err
+			return out, err
 		}
 		defer zr.Close()
 		src = zr
 	}
+	diff := sha256.New()
+	src = io.TeeReader(src, diff)
 	tr := tar.NewReader(src)
-	var out []layerEntry
 	var total int64
 	for i := 0; ; i++ {
 		if i > maxTarEntries {
-			return nil, errors.New("too many entries")
+			return out, errors.New("too many entries")
 		}
 		h, err := tr.Next()
 		if err == io.EOF {
+			// The diff ID covers the padding after the last entry too.
+			n, err := io.Copy(io.Discard, io.LimitReader(src, maxSmallFile))
+			if err != nil {
+				return out, err
+			}
+			if n == maxSmallFile {
+				return out, errors.New("data after the end of the layer")
+			}
+			out.DiffSHA256 = hex.EncodeToString(diff.Sum(nil))
 			return out, nil
 		}
 		if err != nil {
-			return nil, err
+			return out, err
 		}
 		p := path.Clean("/" + strings.TrimPrefix(h.Name, "./"))
 		e := pkgEntry{Type: h.Typeflag, Mode: h.Mode, UID: h.Uid, GID: h.Gid, Size: h.Size, Link: h.Linkname}
 		if h.Typeflag == tar.TypeReg {
 			total += h.Size
 			if h.Size > maxMemberBytes || total > 4*maxMemberBytes {
-				return nil, errors.New("layer too large")
+				return out, errors.New("layer too large")
 			}
 			sum := sha256.New()
 			var kept bytes.Buffer
@@ -215,17 +241,17 @@ func readLayer(r io.Reader, keep func(string, int64) bool) ([]layerEntry, error)
 			}
 			n, err := io.CopyN(w, tr, h.Size)
 			if err != nil {
-				return nil, err
+				return out, err
 			}
 			if n != h.Size {
-				return nil, errors.New("short file in layer")
+				return out, errors.New("short file in layer")
 			}
 			e.SHA256 = hex.EncodeToString(sum.Sum(nil))
 			if keep(p, h.Size) {
 				e.Data = kept.Bytes()
 			}
 		}
-		out = append(out, layerEntry{Path: p, pkgEntry: e})
+		out.Entries = append(out.Entries, layerEntry{Path: p, pkgEntry: e})
 	}
 }
 

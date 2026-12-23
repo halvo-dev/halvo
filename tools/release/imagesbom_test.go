@@ -1,0 +1,360 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/halvo/halvo/internal/shared/release"
+)
+
+// fixtureImage is buildImage without Docker: an archive with a layer of
+// distroless package data and a layer with halvo and the notice files. As
+// with docker build, two builds hold the same files in different archives:
+// compressed selects gzip layers.
+func fixtureImage(t *testing.T, compressed bool) imageBuilder {
+	return func(_ context.Context, o buildOptions, bins, arch, dst string) error {
+		t.Helper()
+		read := func(p string) string {
+			data, err := os.ReadFile(p) //nolint:gosec // test file
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(data)
+		}
+		base := tarBytes(t, []tarFile{
+			{Name: "./var/lib/dpkg/status.d/base-files", Mode: 0o644, Body: "Package: base-files\nVersion: 13.8+deb13u7\nArchitecture: " + arch + "\nDescription: base\n Version: 0\n"},
+			{Name: "./var/lib/dpkg/status.d/base-files.md5sums", Mode: 0o644, Body: "776b0aac9b17d49a0ac879da9801f51b  usr/lib/os-release\n"},
+			{Name: "./var/lib/dpkg/status.d/netbase", Mode: 0o644, Body: "Package: netbase\nVersion: 6.5\nArchitecture: all\n"},
+		})
+		top := []tarFile{{Name: "usr/bin/halvo", Mode: 0o755, Body: read(filepath.Join(bins, "halvo"))}}
+		for name, from := range map[string]string{
+			"LICENSE":                 "LICENSE",
+			"packages.txt":            "packaging/image/packages.txt",
+			"third-party-sources.txt": "packaging/image/third-party-sources.txt",
+		} {
+			top = append(top, tarFile{Name: "usr/share/doc/halvo/" + name, Mode: 0o644, Body: read(filepath.Join(o.Src, from))})
+		}
+		layers := [][]byte{base, tarBytes(t, top)}
+		if compressed {
+			for i := range layers {
+				layers[i] = gzipBytes(layers[i])
+			}
+		}
+		config := strings.Replace(testImageConfig, `"amd64"`, `"`+arch+`"`, 1)
+		return os.WriteFile(dst, []byte(read(imageArchive(t, config, layers, nil))), 0o600)
+	}
+}
+
+// sbomPackage is one package of a syft SBOM.
+type sbomPackage struct{ Name, Version, PURL string }
+
+// fixtureImagePackages is what syft lists for fixtureImage: the dpkg
+// entries, the modules of halvo and the two copied Debian libraries it
+// recognizes (packaging/image/packages.txt).
+func fixtureImagePackages(arch string) []sbomPackage {
+	goVersion := runtime.Version()
+	return []sbomPackage{
+		{"base-files", "13.8+deb13u7", "pkg:deb/debian/base-files@13.8%2Bdeb13u7?arch=" + arch + "&distro=debian-13.7"},
+		{"netbase", "6.5", "pkg:deb/debian/netbase@6.5?arch=all&distro=debian-13.7"},
+		{"krb5", "1.21.3", "pkg:generic/krb5@1.21.3"},
+		{"libzstd", "1.5.7+dfsg-1", "pkg:deb/Debian/libzstd@1.5.7%2Bdfsg-1?distro=Debian"},
+		{"github.com/halvo/halvo", "UNKNOWN", "pkg:golang/github.com/halvo/halvo"},
+		{"stdlib", goVersion, "pkg:golang/stdlib@" + strings.TrimPrefix(goVersion, "go")},
+	}
+}
+
+// syftDocument has the shape of syft's spdx-json for a docker-archive,
+// including members the check does not read.
+func syftDocument(name, digest string, pkgs []sbomPackage) map[string]any {
+	root := "SPDXRef-DocumentRoot-Image-" + name
+	list := []any{}
+	for i, p := range pkgs {
+		list = append(list, map[string]any{
+			"name": p.Name, "SPDXID": fmt.Sprintf("SPDXRef-Package-%d", i), "versionInfo": p.Version,
+			"supplier": "NOASSERTION", "downloadLocation": "NOASSERTION", "filesAnalyzed": false,
+			"externalRefs": []any{
+				map[string]any{"referenceCategory": "SECURITY", "referenceType": "cpe23Type", "referenceLocator": "cpe:2.3:a:x:x:*:*:*:*:*:*:*:*"},
+				map[string]any{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": p.PURL},
+			},
+		})
+	}
+	list = append(list, map[string]any{
+		"name": name, "SPDXID": root, "versionInfo": "sha256:" + digest, "primaryPackagePurpose": "CONTAINER",
+		"checksums":    []any{map[string]any{"algorithm": "SHA256", "checksumValue": digest}},
+		"externalRefs": []any{map[string]any{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:oci/" + url.PathEscape(name) + "@sha256%3A" + digest}},
+	})
+	return map[string]any{
+		"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT", "name": name,
+		// Random and time-dependent, so no rebuild can repeat the file.
+		"documentNamespace": fmt.Sprintf("https://anchore.com/syft/image/%s-%d", name, time.Now().UnixNano()),
+		"creationInfo":      map[string]any{"licenseListVersion": "3.29", "creators": []any{"Tool: syft-1.57.0"}, "created": time.Now().UTC().Format(time.RFC3339)},
+		"packages":          list,
+		"files":             []any{map[string]any{"fileName": "usr/bin/halvo", "SPDXID": "SPDXRef-File-1"}},
+		"relationships": []any{
+			map[string]any{"spdxElementId": root, "relationshipType": "CONTAINS", "relatedSpdxElement": "SPDXRef-Package-0"},
+			map[string]any{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": root},
+		},
+	}
+}
+
+func writeSyftDocument(t *testing.T, p, digest string, pkgs []sbomPackage) {
+	t.Helper()
+	data, err := json.Marshal(syftDocument("dist/releases/x/"+strings.TrimSuffix(filepath.Base(p), ".spdx.json")+".tar", digest, pkgs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, p, string(data))
+}
+
+// writeFixtureImageSBOM writes the SBOM syft would write for the image of
+// arch in the release directory rel.
+func writeFixtureImageSBOM(t *testing.T, rel, version, arch string) {
+	t.Helper()
+	writeSyftDocument(t, filepath.Join(rel, imageSBOMName(version, arch)), imageSBOMDigest(t, rel, version, arch), fixtureImagePackages(arch))
+}
+
+func imageSBOMDigest(t *testing.T, rel, version, arch string) string {
+	t.Helper()
+	v, err := readImage(filepath.Join(rel, imageName(version, arch)), keepSmall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v.SyftDigest
+}
+
+// reassemble writes the manifest and index of a changed release directory,
+// as release.yml's assemble job would.
+func reassemble(t *testing.T, src, out, version string) {
+	t.Helper()
+	epoch, err := parseEpochValue(t.Context(), src, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := assemble(assembleOptions{Dir: out, Version: version, Src: src, Epoch: epoch, Validity: release.MaxIndexValidity, Now: time.Now}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The digest syft names an image by, checked against syft itself: the
+// constant is the CONTAINER checksum syft v1.57.0 wrote for exactly this
+// archive.
+func TestSyftDigest(t *testing.T) {
+	p := syftReferenceArchive(t)
+	v, err := readImage(p, keepSmall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "2a04d238aa7470d929e45e3437c53e764ed1a436797d9b76a225f8bf55d06249"
+	if v.SyftDigest != want {
+		t.Fatalf("digest %s, syft wrote %s", v.SyftDigest, want)
+	}
+}
+
+// syftReferenceArchive is a deterministic two-layer archive.
+func syftReferenceArchive(t *testing.T) string {
+	t.Helper()
+	layers := [][]byte{
+		tarBytes(t, []tarFile{{Name: "var/lib/dpkg/status.d/netbase", Mode: 0o644, Body: "Package: netbase\nVersion: 6.5\nArchitecture: all\n"}}),
+		tarBytes(t, []tarFile{{Name: "etc/x", Mode: 0o644, Body: "x"}}),
+	}
+	config := `{"architecture":"amd64","os":"linux","config":{},"rootfs":{"type":"layers","diff_ids":["sha256:` + sha256Hex(layers[0]) + `","sha256:` + sha256Hex(layers[1]) + `"]}}`
+	return imageArchive(t, config, layers, nil)
+}
+
+// The check follows syft's way to name an image and to find packages, so a
+// new syft version needs a look at this check before a tag: compare its SBOM
+// of a release candidate with checkImageSBOM, then change syftVersion.
+func TestImageSBOMSyftVersion(t *testing.T) {
+	for _, w := range []string{"release.yml", "release-candidate.yml"} {
+		data, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", w)) //nolint:gosec // repository file
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), "\n  SYFT_VERSION: "+syftVersion+"\n") {
+			t.Errorf("%s does not use syft %s, which checkImageSBOM follows", w, syftVersion)
+		}
+	}
+}
+
+// A draft of release.yml carries image SBOMs no rebuild can repeat. Both
+// comparisons accept the right one and refuse every other.
+func TestCompareReleaseImageSBOM(t *testing.T) {
+	const version = "2.0.0"
+	src, draft, _, _ := cachedFixtureRelease(t, version, fixtureOptions{Scripts: true}, false)
+	// The local rebuild: the same files without SBOMs of the images.
+	local := copyFixtureDir(t, draft)
+	name, image := imageSBOMName(version, "amd64"), imageName(version, "amd64")
+	for _, arch := range []string{"amd64", "arm64"} {
+		if err := os.Remove(filepath.Join(releaseDir(local, version), imageSBOMName(version, arch))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reassemble(t, src, local, version)
+
+	packages := func(change func([]sbomPackage) []sbomPackage) func(*testing.T, string) {
+		return func(t *testing.T, rel string) {
+			writeSyftDocument(t, filepath.Join(rel, name), imageSBOMDigest(t, rel, version, "amd64"), change(fixtureImagePackages("amd64")))
+		}
+	}
+	without := func(pkg string) func(*testing.T, string) {
+		return packages(func(l []sbomPackage) []sbomPackage {
+			return slices.DeleteFunc(l, func(p sbomPackage) bool { return p.Name == pkg })
+		})
+	}
+	document := func(change func(map[string]any)) func(*testing.T, string) {
+		return func(t *testing.T, rel string) {
+			var doc map[string]any
+			data, err := os.ReadFile(filepath.Join(rel, name)) //nolint:gosec // test file
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(data, &doc); err != nil {
+				t.Fatal(err)
+			}
+			change(doc)
+			if data, err = json.Marshal(doc); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(rel, name), string(data))
+		}
+	}
+	text := func(change func(string) string) func(*testing.T, string) {
+		return func(t *testing.T, rel string) {
+			data, err := os.ReadFile(filepath.Join(rel, name)) //nolint:gosec // test file
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(rel, name), change(string(data)))
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, rel string)
+		want   []string // nil: accepted
+	}{
+		{"as syft writes it", func(*testing.T, string) {}, nil},
+		{"SBOM of the other architecture", func(t *testing.T, rel string) {
+			data, err := os.ReadFile(filepath.Join(rel, imageSBOMName(version, "arm64"))) //nolint:gosec // test file
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(rel, name), string(data))
+		}, []string{name, "describes image sha256:", image}},
+		{"SBOM of another image with the same packages", func(t *testing.T, rel string) {
+			writeSyftDocument(t, filepath.Join(rel, name), strings.Repeat("ab", 32), fixtureImagePackages("amd64"))
+		}, []string{name, "describes image sha256:" + strings.Repeat("ab", 32)}},
+		{"no SBOM", func(t *testing.T, rel string) {
+			if err := os.Remove(filepath.Join(rel, name)); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{image, "no SBOM " + name}},
+		{"missing Debian package", without("base-files"), []string{name, "missing: base-files 13.8+deb13u7"}},
+		{"missing copied library", without("krb5"), []string{name, "missing: krb5 1.21.3"}},
+		{"missing Go standard library", without("stdlib"), []string{name, "missing: stdlib go"}},
+		{"extra package", packages(func(l []sbomPackage) []sbomPackage {
+			return append(l, sbomPackage{"openssl", "3.5.7", "pkg:generic/openssl@3.5.7"})
+		}), []string{name, "not in the image: openssl 3.5.7"}},
+		{"wrong version", packages(func(l []sbomPackage) []sbomPackage {
+			l[1].Version, l[1].PURL = "6.4", strings.Replace(l[1].PURL, "6.5", "6.4", 1)
+			return l
+		}), []string{name, "missing: netbase 6.5", "not in the image: netbase 6.4"}},
+		{"wrong version only in the package URL", packages(func(l []sbomPackage) []sbomPackage {
+			l[1].PURL = strings.Replace(l[1].PURL, "6.5", "6.4", 1)
+			return l
+		}), []string{name, "not in the image: netbase 6.5 (pkg:deb/debian/netbase@6.4)"}},
+		{"package without a package URL", document(func(d map[string]any) {
+			delete(d["packages"].([]any)[1].(map[string]any), "externalRefs")
+		}), []string{name, "netbase", "package URL"}},
+		{"describes two packages", document(func(d map[string]any) {
+			d["relationships"] = append(d["relationships"].([]any), map[string]any{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": "SPDXRef-Package-0"})
+		}), []string{name, "describe exactly one"}},
+		{"other SPDX version", document(func(d map[string]any) { d["spdxVersion"] = "SPDX-2.2" }), []string{name, `"SPDX-2.2"`}},
+		{"not JSON", text(func(string) string { return "{" }), []string{name, "invalid JSON"}},
+		{"trailing data", text(func(s string) string { return s + "{}" }), []string{name, "data after the JSON value"}},
+		{"duplicate member", text(func(s string) string { return `{"packages":[],` + s[1:] }), []string{name, "duplicate"}},
+		{"oversized", text(func(s string) string { return s + strings.Repeat(" ", maxImageSBOMBytes) }), []string{name, "large"}},
+		{"SBOM under another name", func(t *testing.T, rel string) {
+			data, err := os.ReadFile(filepath.Join(rel, name)) //nolint:gosec // test file
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(rel, imageSBOMName(version, "riscv64")), string(data))
+		}, []string{imageSBOMName(version, "riscv64"), "not in the local rebuild"}},
+		{"SBOM without its image", func(t *testing.T, rel string) {
+			if err := os.Remove(filepath.Join(rel, image)); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{name, "not in the local rebuild"}},
+		{"missing tarball SBOM", func(t *testing.T, rel string) {
+			if err := os.Remove(filepath.Join(rel, sbomName(version, "amd64"))); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{sbomName(version, "amd64"), "missing in the draft"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := copyFixtureDir(t, draft)
+			rel := releaseDir(out, version)
+			tc.change(t, rel)
+			reassemble(t, src, out, version)
+			m := readManifest(t, out, version)
+			for _, images := range []bool{true, false} { // rebuild, verify
+				err := compareRelease(m, releaseDir(local, version), rel, images)
+				if tc.want == nil && err != nil {
+					t.Errorf("images %t: %v", images, err)
+				}
+				for _, w := range tc.want {
+					if err == nil || !strings.Contains(err.Error(), w) {
+						t.Errorf("images %t: error %v, want it to contain %q", images, err, w)
+					}
+				}
+			}
+		})
+	}
+	// The bytes checked are the manifest's, not whatever the file holds.
+	out := copyFixtureDir(t, draft)
+	p := filepath.Join(releaseDir(out, version), name)
+	data, err := os.ReadFile(p) //nolint:gosec // test file
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, p, string(data)+" ")
+	mustContain(t, compareRelease(readManifest(t, out, version), releaseDir(local, version), releaseDir(out, version), false), name)
+}
+
+// The same through the commands: rebuild and verify accept a draft with
+// image SBOMs (TestSignWithTestKeys, TestVerifyWithTestKeys) and refuse one
+// whose image has none.
+func TestImageWithoutSBOMIsRefused(t *testing.T) {
+	remove := func(t *testing.T, src, out, version string) {
+		if err := os.Remove(filepath.Join(releaseDir(out, version), imageSBOMName(version, "arm64"))); err != nil {
+			t.Fatal(err)
+		}
+		reassemble(t, src, out, version)
+	}
+	t.Run("rebuild", func(t *testing.T) {
+		parallelFixtureTest(t)
+		key := newFixtureKey(t)
+		src, out, _, _ := cachedFixtureRelease(t, "1.4.0", fixtureOptions{KeyIDs: []string{key.KeyIDString()}}, false)
+		remove(t, src, out, "1.4.0")
+		c := signCaseFor(t, "1.4.0", key, src, draftFrom(t, out, "1.4.0", identityFor(testRepo, "1.4.0")))
+		mustContain(t, c.rebuild(), "no SBOM "+imageSBOMName("1.4.0", "arm64"))
+		assertNoReport(t, c)
+	})
+	t.Run("verify", func(t *testing.T) {
+		parallelFixtureTest(t)
+		c := newVerifyCase(t, "2.0.0")
+		remove(t, c.opts.Src, c.out, "2.0.0")
+		signLayout(t, c.out, "2.0.0", c.key)
+		mustContain(t, verifyRelease(t.Context(), c.opts), "no SBOM "+imageSBOMName("2.0.0", "arm64"))
+	})
+}
