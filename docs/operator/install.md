@@ -47,7 +47,7 @@ Piping `curl` into `bash` trusts TLS to the download host. To check the script's
 HALVO_VERSION='<version>'
 HALVO_CHANNEL=stable
 HALVO_RELEASE_URL="https://get.halvo.dev/releases/$HALVO_VERSION"
-HALVO_RELEASE_KEY='RWQIjmReQLcv+gPVH4b95fePHaZfUPZPcgv7u5q04vXu7uTVfC/cOE39'
+HALVO_RELEASE_KEY='RWSc+2ki6hjjzXhiXUmAf6W/RVmIv8raYLcuok8Ntj66gHMIvLKe/giI'
 curl --proto '=https' --proto-redir '=https' -fsSLo install.sh "$HALVO_RELEASE_URL/install.sh" &&
 curl --proto '=https' --proto-redir '=https' -fsSLo install.sh.minisig "$HALVO_RELEASE_URL/install.sh.minisig" &&
 minisign -Vm install.sh -P "$HALVO_RELEASE_KEY" &&
@@ -58,7 +58,7 @@ Install `minisign` for this optional check (for example
 `sudo apt-get install minisign` on Ubuntu/Debian). Replace `<version>` with
 the release you install and set `HALVO_CHANNEL=beta` for a prerelease.
 `HALVO_RELEASE_KEY` is the Halvo release public key
-with key ID `FA2FB7405E648E08`, the key built into `halvo` and `halvod` and
+with key ID `CDE318EA2269FB9C`, the key built into `halvo` and `halvod` and
 listed in [Release keys](../release/release-keys.md). Before you trust it,
 compare it with a copy from a channel independent of the download host, for
 example `internal/shared/release/keys.go` in the repository on GitHub. When a

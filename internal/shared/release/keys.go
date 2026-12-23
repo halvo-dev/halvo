@@ -1,9 +1,9 @@
 package release
 
 // BuiltinKeys are the two production release key slots (SPEC-0012 D4,
-// ADR-0024), entered by Jonas in a reviewed commit (TASK-0334, release-keys.md
-// §3). Slot 1 holds the minisign public key with key ID FA2FB7405E648E08,
-// generated offline on 2026-12-02; slot 2 stays empty until the second key.
+// ADR-0024), entered in a reviewed commit (release-keys.md §3). Slot 1 holds
+// the minisign public key CDE318EA2269FB9C of 2026-12-23; its predecessor
+// never signed a release. Slot 2 stays empty until the second key.
 // deploy/install/install.sh and node.sh carry the identical list in
 // HALVO_RELEASE_KEYS (`tools/release check` compares them).
 //
@@ -12,7 +12,7 @@ package release
 // linker flag; the slots are not strings, so -ldflags -X cannot set them.
 // Test builds replace them through zz_testkeys.go (see the package doc).
 var BuiltinKeys = [2]PublicKey{
-	mustParsePublicKey("RWQIjmReQLcv+gPVH4b95fePHaZfUPZPcgv7u5q04vXu7uTVfC/cOE39"),
+	mustParsePublicKey("RWSc+2ki6hjjzXhiXUmAf6W/RVmIv8raYLcuok8Ntj66gHMIvLKe/giI"),
 	{},
 }
 

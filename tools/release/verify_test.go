@@ -146,7 +146,7 @@ func TestVerifyRefusals(t *testing.T) {
 }
 
 // D4, D32: the CLI takes the keys compiled in from the source. This source
-// has the production key FA2FB7405E648E08 in slot 1 (TASK-0334), so
+// has the production key CDE318EA2269FB9C in slot 1 (TASK-0334), so
 // release:verify gets past release_keys_missing and refuses an unsigned
 // layout; a tool built with halvo_testkeys refuses test keys.
 // Task: TASK-0334 AC-03

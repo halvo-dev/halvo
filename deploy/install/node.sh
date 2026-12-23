@@ -36,10 +36,10 @@ umask 022
 
 # Minisign public keys of the release signers (SPEC-0012 D3, D4): the same
 # keys as internal/shared/release/keys.go, entered by Jonas in a reviewed
-# commit (slot 1: key ID FA2FB7405E648E08; `tools/release check` compares
+# commit (slot 1: key ID CDE318EA2269FB9C; `tools/release check` compares
 # the lists). Empty slots: the installer refuses, as the binaries do
 # (release_keys_missing).
-HALVO_RELEASE_KEYS=("RWQIjmReQLcv+gPVH4b95fePHaZfUPZPcgv7u5q04vXu7uTVfC/cOE39")
+HALVO_RELEASE_KEYS=("RWSc+2ki6hjjzXhiXUmAf6W/RVmIv8raYLcuok8Ntj66gHMIvLKe/giI")
 
 DEFAULT_RELEASE_URL="https://get.halvo.dev"
 

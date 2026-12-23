@@ -149,7 +149,7 @@ Generate the key as `halvo-sign`, inside the attached key image, so the
 files belong to that user from the start:
 
 ```sh
-hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-OFFLINE.dmg
+hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-RELEASE-KEY.dmg
 umask 077
 mkdir -p ~/halvo-key/catalog-keys
 /usr/local/bin/minisign -G \
@@ -266,7 +266,7 @@ refuses an existing `.sigs` file.
    CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN="go$(awk '/^toolchain /{sub("go","",$2); print $2}' go.mod)" \
      go build -trimpath -o ~/halvo-eggcatalog ./tools/eggcatalog
    codesign --force -s - -o runtime ~/halvo-eggcatalog
-   hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-OFFLINE.dmg
+   hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-RELEASE-KEY.dmg
    ~/halvo-eggcatalog sign \
      -dir "$RUN/sign" \
      -reference "$RUN/reference" \

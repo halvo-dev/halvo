@@ -17,7 +17,7 @@ password or backup location. Operators pass the public key to
 
 | Slot | Public key ID | Public key (`minisign -P`) | Generated | Entered |
 |---|---|---|---|---|
-| 1 | `FA2FB7405E648E08` | `RWQIjmReQLcv+gPVH4b95fePHaZfUPZPcgv7u5q04vXu7uTVfC/cOE39` | 2026-12-02, offline (§1, §2) | TASK-0334: `BuiltinKeys[0]` and both installers' `HALVO_RELEASE_KEYS` |
+| 1 | `CDE318EA2269FB9C` | `RWSc+2ki6hjjzXhiXUmAf6W/RVmIv8raYLcuok8Ntj66gHMIvLKe/giI` | 2026-12-23, see [below](#how-the-current-key-was-made) | `BuiltinKeys[0]` and both installers' `HALVO_RELEASE_KEYS` |
 | 2 | empty | | (second key follows) | |
 
 The key is the same string as `BuiltinKeys[0]` in
@@ -25,6 +25,21 @@ The key is the same string as `BuiltinKeys[0]` in
 `deploy/install/install.sh` and `deploy/install/node.sh`; compare it with
 one of those files in the repository on GitHub, which is served
 independently of the download host, before you trust it.
+
+### How the current key was made
+
+The first key in slot 1, `FA2FB7405E648E08` of 2026-12-02, was replaced on
+2026-12-23 because its passwords were lost. It never signed a release, no
+published version trusts it, and none ever will.
+
+Jonas created the current key on his Mac, not on a separate offline
+machine: minisign ran in a throwaway container without network access, with
+all coding agents stopped. The private key exists only encrypted with its
+password, inside an encrypted disk image with a copy in his cloud storage.
+A test message signed with that copy was verified before the public key was
+entered here. `v1.0.0-beta.1` is signed the same way, in a throwaway
+container under Jonas's own macOS user instead of the separate signing user
+of §4; only that signing step has network access, to upload the signatures.
 
 `tools/release check` (part of `task lint`) refuses when either installer's
 `HALVO_RELEASE_KEYS` differs from the filled slots of `keys.go`;
@@ -57,18 +72,18 @@ reviewed commit that fills slot 1 updates this table and
 On Jonas's trusted offline machine, with minisign installed and trusted,
 choose an encrypted removable volume or another private directory outside
 every source checkout. Disable terminal recording and remote sharing.
-Jonas's storage (2026-12-02) is the encrypted image `~/HALVO-OFFLINE.dmg`
+Jonas's storage is the encrypted image `~/HALVO-RELEASE-KEY.dmg`
 (`hdiutil create -size 50m -fs APFS -encryption AES-256 -volname
-HALVO-OFFLINE ~/HALVO-OFFLINE.dmg`), attached at `/Volumes/HALVO-OFFLINE`.
-He ran the following himself; no agent runs this command or reads the
+HALVO-RELEASE-KEY ~/HALVO-RELEASE-KEY.dmg`), attached at `/Volumes/HALVO-RELEASE-KEY`.
+The commands below do it by hand; no agent runs them or reads the
 resulting key:
 
 ```sh
 umask 077
-mkdir -p /Volumes/HALVO-OFFLINE/release-keys
+mkdir -p /Volumes/HALVO-RELEASE-KEY/release-keys
 minisign -G \
-  -p /Volumes/HALVO-OFFLINE/release-keys/halvo-1.pub \
-  -s /Volumes/HALVO-OFFLINE/release-keys/halvo-1.key
+  -p /Volumes/HALVO-RELEASE-KEY/release-keys/halvo-1.pub \
+  -s /Volumes/HALVO-RELEASE-KEY/release-keys/halvo-1.key
 ```
 
 Enter a strong unique password at minisign's prompt. Never use `-W`
@@ -115,7 +130,7 @@ the signing user. Signing (`release:sign`) runs only in the dedicated
 signing macOS user (or VM), with root-owned `minisign` (and a root-owned or
 static `libsodium`), `cosign`, `gh` and `git` and a `tools/release` binary
 built from the reviewed `main` checkout before the key's encrypted disk
-image is mounted. The signing user gets its own copy of `HALVO-OFFLINE.dmg`
+image is mounted. The signing user gets its own copy of `HALVO-RELEASE-KEY.dmg`
 and attaches it at `~/halvo-key`, so the key is
 `~/halvo-key/release-keys/halvo-1.key` there; the one-time hand-over
 (copy, `-owners on`, `chown`) and whether the copy in the admin user's home
