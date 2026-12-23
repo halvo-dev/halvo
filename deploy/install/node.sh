@@ -35,7 +35,7 @@ umask 022
 # directory; nothing here reads the environment for a path.
 
 # Minisign public keys of the release signers (SPEC-0012 D3, D4): the same
-# keys as internal/shared/release/keys.go, entered by Jonas in a reviewed
+# keys as internal/shared/release/keys.go, entered in a reviewed
 # commit (slot 1: key ID CDE318EA2269FB9C; `tools/release check` compares
 # the lists). Empty slots: the installer refuses, as the binaries do
 # (release_keys_missing).

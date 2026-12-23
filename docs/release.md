@@ -147,7 +147,7 @@ that signs, and `release:sign` runs no build code of the tag at all: no
 #### Signing user (set up once)
 
 Signing happens only in a **separate macOS user** (or a VM) that does
-nothing else. The encrypted disk image with the key is mounted only there.
+nothing else. The encrypted disk image with the key is mounted only there. `v1.0.0-beta.1` is the exception: see the [amendment of ADR-0024](decisions/0024-release-signing-own-key-plus-sigstore.md#amendment-2026-12-23-key-and-signing-step-of-v100-beta1).
 The steps start from this state: your admin user created
 `~/HALVO-RELEASE-KEY.dmg` with
 `hdiutil create -size 50m -fs APFS -encryption AES-256 -volname HALVO-RELEASE-KEY ~/HALVO-RELEASE-KEY.dmg`,

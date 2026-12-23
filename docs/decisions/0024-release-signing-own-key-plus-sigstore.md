@@ -27,3 +27,14 @@ Parity requires self-update for panel and daemon (P-BASE-07, D-SYS-10). Pelican 
 - Loss of the key: the second slot allows a switch via a regular update as long as one of the two keys is still available; an offline backup of the key is needed.
 - The manifest format allows multiple signatures, so that a post-quantum signature (ML-DSA, Go 1.27) can be added later.
 - Release flow: CI builds and signs via Sigstore → Jonas verifies and signs the manifest locally → publication.
+
+## Amendment 2026-12-23: key and signing step of v1.0.0-beta.1
+
+Decided by Jonas. This departs from "kept offline" above:
+
+- The current key was made and is used on Jonas's Mac under his everyday macOS user, not on a separate machine, in a VM or under a separate signing user.
+- minisign and `release:sign` run in a throwaway container with tools from the Debian archive. The container that made the key had no network access. The one that signs the release has it, because `release:sign` fetches and checks the draft before it signs, and uploads the signatures afterwards.
+- Before the key is unlocked, all coding agents on the Mac are stopped. The key stays encrypted with its password outside the signing process.
+- Still in force: no agent and no CI workflow has access to the key, and signing is a manual step.
+
+Accepted risk: malware running as Jonas's user could read the encrypted key or change the signing script. Where other pages call the key or the signing "offline", read it as "outside CI" for this release.

@@ -30,7 +30,7 @@ Panels like Pterodactyl and Pelican made game server hosting accessible. Halvo k
 
 - **Setup.** One script installs the panel with PostgreSQL. Domain, TLS, the first admin, backups and the first node are steps in a wizard in your browser.
 - **Shared hosts.** Every server runs in its own container. On a fresh node, root inside a container is an unprivileged user on the host, and the kernel enforces disk quotas. Where a limit is only measured, the panel says so.
-- **Updates.** Releases are reproducible and signed offline. Panel and nodes check every download against keys built into the binary, and you can roll an update back.
+- **Updates.** Releases are reproducible and signed with a key that CI never holds. Panel and nodes check every download against keys built into the binary, and you can roll an update back.
 - **Backups.** Each server gets an encrypted, deduplicated restic repository, optionally on an append-only target. 24 recovery words open your backups even when the panel and its database are gone.
 
 ## Features

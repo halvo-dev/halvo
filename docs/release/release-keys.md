@@ -35,11 +35,12 @@ published version trusts it, and none ever will.
 Jonas created the current key on his Mac, not on a separate offline
 machine: minisign ran in a throwaway container without network access, with
 all coding agents stopped. The private key exists only encrypted with its
-password, inside an encrypted disk image with a copy in his cloud storage.
-A test message signed with that copy was verified before the public key was
-entered here. `v1.0.0-beta.1` is signed the same way, in a throwaway
-container under Jonas's own macOS user instead of the separate signing user
-of §4; only that signing step has network access, to upload the signatures.
+password, inside an encrypted disk image with a tested backup: a test
+message signed with the backup copy was verified before the public key was
+entered here. `v1.0.0-beta.1` uses the same kind of container instead of the
+signing user of §4. The amendment of
+[ADR-0024](../decisions/0024-release-signing-own-key-plus-sigstore.md#amendment-2026-12-23-key-and-signing-step-of-v100-beta1)
+states what differs and the accepted risk.
 
 `tools/release check` (part of `task lint`) refuses when either installer's
 `HALVO_RELEASE_KEYS` differs from the filled slots of `keys.go`;
@@ -121,6 +122,9 @@ the release workflow intentionally consumes no signing secret, and a secret
 named `HALVO_RELEASE_KEYS` would not configure either verifier.
 
 ## 4. Sign a release
+
+(Except for `v1.0.0-beta.1`, see
+[above](#how-the-current-key-was-made).)
 
 Follow [the complete release procedure](../release.md#2-rebuild-and-sign-jonas-locally-two-contexts).
 Jonas checks the candidate, CI provenance, local reproducible rebuild,
