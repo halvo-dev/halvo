@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -181,4 +183,51 @@ func TestImageDockerfileMatchesExpectation(t *testing.T) {
 			t.Errorf("Dockerfile lacks %q", want)
 		}
 	}
+}
+
+// Docker versions differ in the mode of a directory that COPY --chmod has to
+// create (28 uses 0755, 29 the given mode), and release:rebuild compares
+// directory modes: every target directory must come from an earlier step,
+// here the mkdir -p in /out that COPY --from=pg copies.
+func TestImageDockerfileCreatesCopyTargets(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot, "packaging", "image", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing, copies := missingCopyTargets(string(data)); copies == 0 || len(missing) > 0 {
+		t.Fatalf("%d COPY --chmod, target directories no earlier step creates: %q", copies, missing)
+	}
+	// The Dockerfile without the directory, as it was.
+	old := strings.Replace(string(data), " /out/usr/share/doc/halvo;", ";", 1)
+	if missing, _ := missingCopyTargets(old); !slices.Equal(missing, []string{"/usr/share/doc/halvo", "/usr/share/doc/halvo"}) {
+		t.Fatalf("missing directory not found: %q", missing)
+	}
+}
+
+// missingCopyTargets returns the target directories of the COPY --chmod
+// steps of a Dockerfile that no earlier step creates, and how many such
+// steps there are.
+func missingCopyTargets(dockerfile string) (missing []string, copies int) {
+	staged, created := map[string]bool{}, map[string]bool{"/": true}
+	for line := range strings.Lines(dockerfile) {
+		f := strings.Fields(line)
+		switch {
+		case len(f) > 2 && f[0] == "mkdir" && f[1] == "-p":
+			for _, d := range f[2:] {
+				d, ok := strings.CutPrefix(strings.TrimSuffix(d, ";"), "/out/")
+				for p := "/" + d; ok && p != "/"; p = path.Dir(p) {
+					staged[p] = true
+				}
+			}
+		case slices.Equal(f, []string{"COPY", "--from=pg", "/out/", "/"}):
+			maps.Copy(created, staged)
+		case len(f) > 2 && f[0] == "COPY" && strings.Contains(line, "--chmod"):
+			copies++
+			dir := path.Dir(f[len(f)-1]) // of the file, or the directory itself for "dir/"
+			if !created[dir] {
+				missing = append(missing, dir)
+			}
+		}
+	}
+	return missing, copies
 }
