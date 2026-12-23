@@ -132,7 +132,7 @@ For a node, replace every `install.sh` in the block with `node.sh` and pass
 the node options to `sudo bash node.sh`.
 
 Each release publishes both scripts with `.minisig` (standard minisign) and
-`.sigs` (the index signature format) sidecars, made offline with the same
+`.sigs` (the index signature format) sidecars, made outside CI with the same
 release key as the index. See [the signature layout](../../docs/release/install-script-signatures.md)
 for publication and key rotation.
 

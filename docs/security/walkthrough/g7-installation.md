@@ -45,7 +45,7 @@
 1. **Threat-model text vs. D33.** The T-I03 countermeasure cell and `docs/architecture/09-installation.md:39` still say "download the master key"; D33 decided terminal export. TASK-0160 aligns the threat model; 09 is outside its scope (noted for Jonas in D33).
 2. **Recovery-words log test.** A one-line assertion in `internal/panel/backups/integration_test.go` (the diagnostics buffer does not contain any word) or a non-restic CLI test would turn T-I03's weak evidence into a proof. Not a gap: the code path was read and prints the words to standard output only.
 3. **Fingerprint after setup.** Until TASK-0186 lands, an operator who lost the install output can read the fingerprint only with `openssl x509 -in /var/lib/halvo/tls/self-signed.crt -noout -fingerprint -sha256` (not documented); `halvo doctor` reads the served certificate (`internal/panel/cli/setup.go:244`) but does not print its fingerprint.
-4. **Production keys.** Updated by TASK-0334 (2026-12-02): both installers' `HALVO_RELEASE_KEYS` hold the production key `FA2FB7405E648E08`, identical to slot 1 of `internal/shared/release/keys.go` (`deploy/install/test/common.bats:71`; G6 walk-through Open point 4); an empty list still refuses with `release_keys_missing`.
+4. **Production keys.** Entered by TASK-0334, key replaced on 2026-12-23 ([release keys](../../release/release-keys.md#how-the-current-key-was-made)): both installers' `HALVO_RELEASE_KEYS` hold the production key `CDE318EA2269FB9C`, identical to slot 1 of `internal/shared/release/keys.go` (`deploy/install/test/common.bats:71`; G6 walk-through Open point 4); an empty list still refuses with `release_keys_missing`.
 
 ## Local evidence
 

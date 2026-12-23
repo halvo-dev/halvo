@@ -354,7 +354,10 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
      REPORT=/Users/Shared/halvo-1.0.0-beta.1-rebuild.json
    ```
 
-9. As `halvo-sign`: build the tool from the reviewed `main` commit, attach
+9. `v1.0.0-beta.1` is signed in a throwaway container instead (amendment of
+   [ADR-0024](../decisions/0024-release-signing-own-key-plus-sigstore.md#amendment-2026-12-23-key-and-signing-step-of-v100-beta1)); the container runs the same `release sign` command
+   with Jonas's own GitHub login, so the `halvo-sign` token steps do not apply. With a
+   signing user, as `halvo-sign`: build the tool from the reviewed `main` commit, attach
    the key image, sign, detach. Set `CANDIDATE_SHA` again in this user's
    shell.
 
@@ -366,7 +369,7 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
      go build -trimpath -o ~/halvo-release .
    codesign --force -s - -o runtime ~/halvo-release
 
-   hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-OFFLINE.dmg
+   hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-RELEASE-KEY.dmg
    cd ~/halvo/tools/release
    ~/halvo-release sign -version 1.0.0-beta.1 -repo halvo-dev/halvo \
      -pubkeys ~/halvo-key/release-keys/halvo-1.pub \

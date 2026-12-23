@@ -52,11 +52,11 @@ func gitLsFiles(t *testing.T, root string, paths ...string) []string {
 	return files
 }
 
-// productionKeyID is the key ID of Jonas's first production key (slot 1,
-// generated offline on 2026-12-02, TASK-0334).
-const productionKeyID = "FA2FB7405E648E08"
+// productionKeyID is the key ID of Jonas's production key (slot 1, generated
+// on 2026-12-23).
+const productionKeyID = "CDE318EA2269FB9C"
 
-// TestProductionKeySlots: slot 1 holds exactly Jonas's first production
+// TestProductionKeySlots: slot 1 holds exactly Jonas's production
 // public key and slot 2 is empty (SPEC-0012 D4, ADR-0024). The reviewed
 // commit that fills slot 2 or rotates a key updates this test.
 // Task: TASK-0334 AC-01
@@ -66,7 +66,7 @@ func TestProductionKeySlots(t *testing.T) {
 		t.Fatal("this test runs without the halvo_testkeys tag")
 	}
 	want, err := release.ParsePublicKey("untrusted comment: minisign public key " + productionKeyID + "\n" +
-		"RWQIjmReQLcv+gPVH4b95fePHaZfUPZPcgv7u5q04vXu7uTVfC/cOE39\n")
+		"RWSc+2ki6hjjzXhiXUmAf6W/RVmIv8raYLcuok8Ntj66gHMIvLKe/giI\n")
 	if err != nil {
 		t.Fatal(err)
 	}

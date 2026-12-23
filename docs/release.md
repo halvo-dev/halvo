@@ -147,12 +147,12 @@ that signs, and `release:sign` runs no build code of the tag at all: no
 #### Signing user (set up once)
 
 Signing happens only in a **separate macOS user** (or a VM) that does
-nothing else. The encrypted disk image with the key is mounted only there.
-The steps start from the state of 2026-12-02: your admin user created
-`~/HALVO-OFFLINE.dmg` with
-`hdiutil create -size 50m -fs APFS -encryption AES-256 -volname HALVO-OFFLINE ~/HALVO-OFFLINE.dmg`,
+nothing else. The encrypted disk image with the key is mounted only there. `v1.0.0-beta.1` is the exception: see the [amendment of ADR-0024](decisions/0024-release-signing-own-key-plus-sigstore.md#amendment-2026-12-23-key-and-signing-step-of-v100-beta1).
+The steps start from this state: your admin user created
+`~/HALVO-RELEASE-KEY.dmg` with
+`hdiutil create -size 50m -fs APFS -encryption AES-256 -volname HALVO-RELEASE-KEY ~/HALVO-RELEASE-KEY.dmg`,
 and it holds `release-keys/halvo-1.key` and `release-keys/halvo-1.pub`
-(key ID `FA2FB7405E648E08`).
+(key ID `CDE318EA2269FB9C`).
 
 1. Create a **Standard** (not Administrator) user, for example
    `halvo-sign`, in System Settings → Users & Groups. No Apple ID, no mail,
@@ -262,9 +262,9 @@ and it holds `release-keys/halvo-1.key` and `release-keys/halvo-1.pub`
    terminal:
 
    ```sh
-   sudo cp ~/HALVO-OFFLINE.dmg /Users/halvo-sign/HALVO-OFFLINE.dmg
-   sudo chown halvo-sign:staff /Users/halvo-sign/HALVO-OFFLINE.dmg
-   sudo chmod 600 /Users/halvo-sign/HALVO-OFFLINE.dmg
+   sudo cp ~/HALVO-RELEASE-KEY.dmg /Users/halvo-sign/HALVO-RELEASE-KEY.dmg
+   sudo chown halvo-sign:staff /Users/halvo-sign/HALVO-RELEASE-KEY.dmg
+   sudo chmod 600 /Users/halvo-sign/HALVO-RELEASE-KEY.dmg
    ```
 
    Then, **logged in as `halvo-sign`** (see 2b for how), create the mount
@@ -272,7 +272,7 @@ and it holds `release-keys/halvo-1.key` and `release-keys/halvo-1.pub`
 
    ```sh
    mkdir -m 700 ~/halvo-key
-   hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-OFFLINE.dmg
+   hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-RELEASE-KEY.dmg
    ```
 
    `-owners on` keeps the file owners on the volume, and the key files
@@ -300,9 +300,9 @@ and it holds `release-keys/halvo-1.key` and `release-keys/halvo-1.pub`
    **New images** (a second key, a replacement): create them as
    `halvo-sign` directly, so its files belong to that user from the start:
    `hdiutil create -size 50m -fs APFS -encryption AES-256 -volname
-   HALVO-OFFLINE ~/HALVO-OFFLINE.dmg`.
-7. **Your decision:** remove `~/HALVO-OFFLINE.dmg` from your admin user's
-   home afterwards (`rm ~/HALVO-OFFLINE.dmg`), once the backups of
+   HALVO-RELEASE-KEY ~/HALVO-RELEASE-KEY.dmg`.
+7. **Your decision:** remove `~/HALVO-RELEASE-KEY.dmg` from your admin user's
+   home afterwards (`rm ~/HALVO-RELEASE-KEY.dmg`), once the backups of
    [release keys §2](release/release-keys.md#2-store-and-verify-recovery)
    exist. The image is encrypted, but every program your admin user runs
    (Homebrew, `pnpm`, the rebuild) can copy it and try passphrases offline,
@@ -427,7 +427,7 @@ Then attach the key image inside the signing user's home, sign with the
 binary directly (no `task`, no Homebrew), and detach:
 
 ```sh
-hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-OFFLINE.dmg
+hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-RELEASE-KEY.dmg
 cd ~/halvo/tools/release
 ~/halvo-release sign -version V -repo <owner>/<repo> \
   -pubkeys ~/halvo-key/release-keys/halvo-1.pub \
@@ -499,7 +499,7 @@ the download host layout and runs `task release:verify VERSION=V`, which
 refuses unless:
 
 - the source of the tag has production keys (`release_keys_missing`
-  otherwise; slot 1 is `FA2FB7405E648E08`, see
+  otherwise; slot 1 is `CDE318EA2269FB9C`, see
   [release keys](release/release-keys.md#provisioned-public-keys)), so every
   signed file needs a signature by such a key, and the tool is no test key
   build;

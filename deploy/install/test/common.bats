@@ -70,9 +70,9 @@ common_block() {
 # Task: TASK-0334 AC-02
 @test "the release key lists hold exactly the production keys of keys.go (D4)" {
 	local want go s
-	# Slot 1 is Jonas's first production key (key ID FA2FB7405E648E08); slot
+	# Slot 1 is Jonas's production key (key ID CDE318EA2269FB9C); slot
 	# 2 is empty. The reviewed commit that changes a slot updates this line.
-	want='HALVO_RELEASE_KEYS=("RWQIjmReQLcv+gPVH4b95fePHaZfUPZPcgv7u5q04vXu7uTVfC/cOE39")'
+	want='HALVO_RELEASE_KEYS=("RWSc+2ki6hjjzXhiXUmAf6W/RVmIv8raYLcuok8Ntj66gHMIvLKe/giI")'
 	go=$(grep -oE 'mustParsePublicKey\("[A-Za-z0-9+/=]+"\)' "$REPO_ROOT/internal/shared/release/keys.go" |
 		sed -E 's/^mustParsePublicKey\(("[^"]+")\)$/\1/' | paste -sd ' ' -)
 	[ "HALVO_RELEASE_KEYS=($go)" = "$want" ] || fail "keys.go slots: $go"
