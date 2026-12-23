@@ -319,6 +319,9 @@ func gitCommit(t *testing.T, dir, msg string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
 		run(t, dir, "git", "init", "-q")
+		// No background maintenance: it changes .git while tests copy it.
+		run(t, dir, "git", "config", "maintenance.auto", "false")
+		run(t, dir, "git", "config", "gc.auto", "0")
 	}
 	run(t, dir, "git", "add", "-A")
 	run(t, dir, "git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", msg)
