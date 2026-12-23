@@ -35,7 +35,7 @@ metadata) for each architecture `A` (`amd64`, `arm64`):
 | `halvo_V_<codename>_A.deb` | `deb` | the panel package, one entry per codename (`noble`, `resolute`, `bookworm`, `trixie`; same bytes) |
 | `halvod_V_<codename>_A.deb` | `deb` | the daemon package, likewise |
 | `halvo-panel_V_linux_A.tar` | `image` | the panel image (`docker save` with the containerd image store), for Compose (D14); its `index.json` names the registry digest (see step 3) |
-| `halvo-panel_V_linux_A.spdx.json` | `sbom` | SPDX of the panel image (syft, in `release.yml`) |
+| `halvo-panel_V_linux_A.spdx.json` | `sbom` | SPDX 2.3 of the panel image (syft, in `release.yml`; [how it is checked](#the-image-sbom)) |
 | `install.sh`, `node.sh` | `script` | the install scripts (D7), once TASK-0117 adds them |
 
 There is **no APT repository** (D31): no `Packages`, `Release` or
@@ -69,6 +69,36 @@ packages with Go's `archive/tar`, `compress/gzip` and nfpm), so `release
 build` refuses another Go than the source's `toolchain` line; set
 `GOTOOLCHAIN` to the `toolchain` line of the root `go.mod`
 (`GOTOOLCHAIN=$(awk '/^toolchain /{print $2}' go.mod)`) if your Go is newer.
+
+## The image SBOM
+
+`release.yml` creates `halvo-panel_V_linux_A.spdx.json` with syft from the
+image archive. syft writes a random namespace and the time into the file, so
+no rebuild can repeat it, and the rebuild does not run syft. `release:rebuild`
+and `release:verify` compare the file with the image archive of the same
+architecture instead. They refuse a release unless:
+
+- every image has its SBOM under exactly this name; any other file the
+  rebuild lacks is still refused;
+- the file matches the size and SHA-256 in the manifest, is at most 8 MiB and
+  is exactly one JSON document in SPDX 2.3 without duplicate keys;
+- it describes one image, with the digest syft computes from the archive: the
+  SHA-256 of a Docker manifest generated from the config and the digest and
+  size of every layer. An SBOM of another image fails here;
+- its packages are exactly those in the image, by name, version and package
+  URL: the Debian packages in `/var/lib/dpkg/status.d`, the Go modules and the
+  standard library in the build information of `/usr/bin/halvo`, and `libzstd`
+  and `krb5` with the versions in the image's `packages.txt`.
+
+syft finds only these two of the Debian packages in
+`packaging/image/packages.txt`: the Dockerfile copies files without their dpkg
+entries. The full list ships in the image as
+`/usr/share/doc/halvo/packages.txt`. The file list, licenses and CPEs of the
+SBOM are not checked.
+
+The digest and the package list follow the syft version in `SYFT_VERSION`. A
+test in `tools/release` fails when the workflows change it. Compare the SBOM
+of a release candidate with the new version before you update the test.
 
 ## The process
 
@@ -385,7 +415,8 @@ shadow it.) `tools/release rebuild`:
    image the config (entrypoint, command, user, environment, labels) and the
    whole flattened file system (path, type, mode including setuid bits,
    owner, link target, content). Image layers themselves are not
-   byte-reproducible, so they are compared by what they contain;
+   byte-reproducible, so they are compared by what they contain. The SBOM of
+   each image is checked [against the image](#the-image-sbom);
 6. builds both binaries from the tag for this machine and refuses unless
    `halvo version --json` and `halvod version --json` report exactly the key
    IDs of `PUBKEYS` and no test keys (D32);
@@ -512,7 +543,8 @@ refuses unless:
   runnable ones report the source's key IDs and no test keys;
 - repackaging those binaries with the tagged source's `packaging/`, its
   install scripts and the freshly fetched pinned backup executables
-  reproduces every tarball, `.deb`, SBOM and script **byte for byte**;
+  reproduces every tarball, `.deb`, SBOM and script **byte for byte**, and
+  every image has an SBOM that [describes it](#the-image-sbom);
 - every image runs the tarball's `halvo` with the expected config, holds the
   source's notice files and no setuid or setgid file (the full file system
   comparison happened in step 2a, before Jonas signed the archive's SHA-256).
