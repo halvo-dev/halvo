@@ -33,8 +33,10 @@ Parity requires self-update for panel and daemon (P-BASE-07, D-SYS-10). Pelican 
 Decided by Jonas. This departs from "kept offline" above:
 
 - The current key was made and is used on Jonas's Mac under his everyday macOS user, not on a separate machine, in a VM or under a separate signing user.
-- minisign and `release:sign` run in a throwaway container with tools from the Debian archive. The container that made the key had no network access. The one that signs the release has it, because `release:sign` fetches and checks the draft before it signs, and uploads the signatures afterwards.
-- Before the key is unlocked, all coding agents on the Mac are stopped. The key stays encrypted with its password outside the signing process.
-- Still in force: no agent and no CI workflow has access to the key, and signing is a manual step.
+- minisign and `release:sign` run in a throwaway container. minisign, cosign, `gh` and Git come from the Debian archive, `release:sign` is built from the reviewed release commit. The container that made the key had no network access. The one that signs the release has it, because `release:sign` fetches and checks the draft before it signs, and uploads the signatures afterwards.
+- That container gets Jonas's own GitHub login instead of the narrow token of a signing user.
+- One password protects both the key and the disk image around it. The backup is tested, but it is not the separate offline backup that the key procedure asks for.
+- Orca, Claude and Codex are stopped once, before the key is unlocked.
+- Still in force: no agent and no CI workflow has access to the unlocked key or its password, and signing is a manual step.
 
-Accepted risk: malware running as Jonas's user could read the encrypted key or change the signing script. Where other pages call the key or the signing "offline", read it as "outside CI" for this release.
+Accepted risk: malware running as Jonas's user could capture the password and with it the key, and sign a malicious release. Where other pages call the key or the signing "offline", read it as "outside CI" for this release.

@@ -34,11 +34,12 @@ published version trusts it, and none ever will.
 
 Jonas created the current key on his Mac, not on a separate offline
 machine: minisign ran in a throwaway container without network access, with
-all coding agents stopped. The private key exists only encrypted with its
+Orca, Claude and Codex stopped. The private key exists only encrypted with its
 password, inside an encrypted disk image with a tested backup: a test
 message signed with the backup copy was verified before the public key was
 entered here. `v1.0.0-beta.1` uses the same kind of container instead of the
-signing user of §4. The amendment of
+signing user of §4, and the backup is not yet the separate offline one of
+§2. The amendment of
 [ADR-0024](../decisions/0024-release-signing-own-key-plus-sigstore.md#amendment-2026-12-23-key-and-signing-step-of-v100-beta1)
 states what differs and the accepted risk.
 
