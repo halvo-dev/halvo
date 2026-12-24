@@ -20,7 +20,9 @@ import (
 // install script. Panel images, which docker build cannot reproduce
 // byte for byte, are compared by their config and flattened file system
 // (compareImages) when compareImg is set; draftDir holds the draft's image
-// archives, each re-hashed against m first.
+// archives, each re-hashed against m first. The rebuild has no image SBOMs
+// (syft writes them in release.yml): every image must have one, and
+// checkImageSBOM compares it with the image, with or without compareImg.
 func compareRelease(m *release.Manifest, local, draftDir string, compareImg bool) error {
 	data, err := os.ReadFile(filepath.Join(local, "manifest.json")) //nolint:gosec // our own rebuild
 	if err != nil {
@@ -44,14 +46,23 @@ func compareRelease(m *release.Manifest, local, draftDir string, compareImg bool
 	for _, a := range m.Artifacts {
 		seen[a.Name] = true
 		l, ok := localArts[a.Name]
+		if isImageSBOM(m, a) {
+			continue // checked with its image
+		}
 		if a.Kind == release.KindImage {
+			if err := checkImageEntry(m, a); err != nil {
+				return err
+			}
+			if err := checkImageSBOM(m, a, draftDir); err != nil {
+				return err
+			}
 			if !compareImg {
 				continue
 			}
 			if !ok {
 				return fmt.Errorf("%s: no local image to compare", a.Name)
 			}
-			if err := compareImageArtifact(filepath.Join(draftDir, a.Name), a, filepath.Join(local, l.URL), l); err != nil {
+			if err := compareImageArtifact(filepath.Join(draftDir, a.Name), a, filepath.Join(local, l.URL)); err != nil {
 				return err
 			}
 			continue
@@ -74,14 +85,27 @@ func compareRelease(m *release.Manifest, local, draftDir string, compareImg bool
 	return nil
 }
 
-// compareImageArtifact re-checks the draft image against the manifest and
-// compares it with the local image.
-func compareImageArtifact(draft string, a release.Artifact, local string, la release.Artifact) error {
-	if err := verifyArtifactFile(draft, a); err != nil {
+// checkImageEntry checks the manifest entry of an image: size and SHA-256 are
+// checked with the file, everything else (architecture, OS, distribution,
+// URL) must be what `release assemble` writes for this name, in the draft as
+// in the rebuild.
+func checkImageEntry(m *release.Manifest, a release.Artifact) error {
+	want, err := classify(a.Name, m.Version)
+	if err != nil {
 		return err
 	}
-	if la.Arch != a.Arch {
-		return fmt.Errorf("%s: architecture differs", a.Name)
+	want.Size, want.SHA256 = a.Size, a.SHA256
+	if a != want {
+		return fmt.Errorf("%s: the manifest entry differs from the rebuild's: draft %+v, local %+v", a.Name, a, want)
+	}
+	return nil
+}
+
+// compareImageArtifact re-checks the draft image against the manifest and
+// compares it with the local image.
+func compareImageArtifact(draft string, a release.Artifact, local string) error {
+	if err := verifyArtifactFile(draft, a); err != nil {
+		return err
 	}
 	ci, err := readImage(draft, keepSmall)
 	if err != nil {

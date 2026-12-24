@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -19,6 +21,7 @@ type tarFile struct {
 	Body string
 	Type byte
 	Link string
+	PAX  map[string]string
 }
 
 func tarBytes(t *testing.T, files []tarFile) []byte {
@@ -30,7 +33,7 @@ func tarBytes(t *testing.T, files []tarFile) []byte {
 		if typ == 0 {
 			typ = tar.TypeReg
 		}
-		h := &tar.Header{Name: f.Name, Mode: f.Mode, Typeflag: typ, Linkname: f.Link}
+		h := &tar.Header{Name: f.Name, Mode: f.Mode, Typeflag: typ, Linkname: f.Link, PAXRecords: f.PAX}
 		if typ == tar.TypeReg {
 			h.Size = int64(len(f.Body))
 		}
@@ -49,9 +52,32 @@ func tarBytes(t *testing.T, files []tarFile) []byte {
 	return b.Bytes()
 }
 
-func gzipBytes(data []byte) []byte {
+// layerTar is tarBytes for an image layer: every missing parent directory
+// comes before the first entry below it.
+func layerTar(t *testing.T, files ...tarFile) []byte {
+	t.Helper()
+	var all []tarFile
+	have := map[string]bool{".": true}
+	for _, f := range files {
+		have[path.Clean(f.Name)] = true
+	}
+	for _, f := range files {
+		var parents []tarFile
+		for d := path.Dir(path.Clean(f.Name)); !have[d]; d = path.Dir(d) {
+			have[d] = true
+			parents = append(parents, tarFile{Name: d + "/", Type: tar.TypeDir, Mode: 0o755})
+		}
+		slices.Reverse(parents)
+		all = append(append(all, parents...), f)
+	}
+	return tarBytes(t, all)
+}
+
+func gzipBytes(data []byte) []byte { return gzipLevel(data, gzip.DefaultCompression) }
+
+func gzipLevel(data []byte, level int) []byte {
 	var b bytes.Buffer
-	zw := gzip.NewWriter(&b)
+	zw, _ := gzip.NewWriterLevel(&b, level)
 	_, _ = zw.Write(data)
 	_ = zw.Close()
 	return b.Bytes()
@@ -59,59 +85,26 @@ func gzipBytes(data []byte) []byte {
 
 const testImageConfig = `{"architecture":"amd64","os":"linux","config":{"User":"65532:65532","Env":["HALVO_DEPLOYMENT=compose"],"Entrypoint":["/usr/bin/halvo"],"Cmd":["serve"]}}`
 
-// imageArchive writes a `docker save`-style archive with the given layer
-// blobs (listed in order), config and extra unlisted blobs.
-func imageArchive(t *testing.T, config string, layers [][]byte, extra map[string][]byte) string {
-	t.Helper()
-	var names []string
-	var files []tarFile
-	for i, l := range layers {
-		n := "blobs/sha256/layer" + string(rune('a'+i))
-		names = append(names, n)
-		files = append(files, tarFile{Name: n, Mode: 0o444, Body: string(l)})
-	}
-	files = append(files, tarFile{Name: "blobs/sha256/config", Mode: 0o444, Body: config})
-	for n, b := range extra {
-		files = append(files, tarFile{Name: n, Mode: 0o444, Body: string(b)})
-	}
-	man, _ := json.Marshal([]map[string]any{{"Config": "blobs/sha256/config", "Layers": names}})
-	files = append(files, tarFile{Name: "manifest.json", Mode: 0o644, Body: string(man)},
-		tarFile{Name: "index.json", Mode: 0o644, Body: `{"manifests":[{"digest":"sha256:feed"}]}`})
-	p := filepath.Join(t.TempDir(), "image.tar")
-	if err := os.WriteFile(p, tarBytes(t, files), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
-// Review F3: layers are applied in order with whiteouts, compressed
-// layers are read, unlisted blobs are ignored, and a listed layer that does
-// not parse is an error, never skipped.
+// Review F3: layers are applied in order, and a layer that does not parse is
+// an error, never skipped.
 func TestReadImage(t *testing.T) {
-	base := tarBytes(t, []tarFile{
-		{Name: "usr/", Type: tar.TypeDir, Mode: 0o755}, {Name: "usr/bin/", Type: tar.TypeDir, Mode: 0o755},
-		{Name: "usr/bin/halvo", Mode: 0o755, Body: "old"}, {Name: "usr/bin/tool", Mode: 0o755, Body: "t"},
-		{Name: "etc/", Type: tar.TypeDir, Mode: 0o755}, {Name: "etc/a", Mode: 0o644, Body: "a"},
-	})
-	top := gzipBytes(tarBytes(t, []tarFile{
-		{Name: "usr/bin/halvo", Mode: 0o755, Body: "new"}, {Name: "usr/bin/.wh.tool", Mode: 0o644},
-		{Name: "etc/.wh..wh..opq", Mode: 0o644}, {Name: "etc/b", Mode: 0o644, Body: "b"},
-		{Name: "usr/bin/halvo-link", Type: tar.TypeLink, Link: "usr/bin/halvo"},
-	}))
-	p := imageArchive(t, testImageConfig, [][]byte{base, top}, map[string][]byte{"blobs/sha256/unlisted": []byte("not a tar")})
+	base := layerTar(t, tarFile{Name: "./", Type: tar.TypeDir, Mode: 0o755},
+		tarFile{Name: "usr/bin/halvo", Mode: 0o755, Body: "old"}, tarFile{Name: "etc/a", Mode: 0o644, Body: "a"},
+		tarFile{Name: "bin", Type: tar.TypeSymlink, Mode: 0o777, Link: "usr/bin"})
+	top := layerTar(t, tarFile{Name: "./usr/bin/halvo", Mode: 0o700, Body: "new"}, tarFile{Name: "etc/b", Mode: 0o644, Body: "b"})
+	p := imageArchive(t, testImageConfig, [][]byte{base, top}, nil)
 	v, err := readImage(p, keepAll)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(v.Files["/usr/bin/halvo"].Data) != "new" || v.Files["/usr/bin/halvo-link"].SHA256 != v.Files["/usr/bin/halvo"].SHA256 {
-		t.Fatalf("halvo %+v", v.Files["/usr/bin/halvo"])
+	if h := v.Files["/usr/bin/halvo"]; string(h.Data) != "new" || h.Mode != 0o700 || h.SHA256 != sha256Hex([]byte("new")) {
+		t.Fatalf("halvo %+v", h)
 	}
-	for _, gone := range []string{"/usr/bin/tool", "/etc/a"} {
-		if _, ok := v.Files[gone]; ok {
-			t.Errorf("%s survived its whiteout", gone)
-		}
+	paths := slices.Sorted(maps.Keys(v.Files))
+	if want := []string{"/", "/bin", "/etc", "/etc/a", "/etc/b", "/usr", "/usr/bin", "/usr/bin/halvo"}; !slices.Equal(paths, want) {
+		t.Fatalf("paths %q, want %q", paths, want)
 	}
-	if _, ok := v.Files["/etc/b"]; !ok || v.ManifestDigest != "sha256:feed" || v.Config.Config.User != "65532:65532" {
+	if v.Files["/bin"].Link != "usr/bin" || v.Config.Config.User != "65532:65532" {
 		t.Fatalf("view %+v", v)
 	}
 	data, err := imageFileBytes(p, "/usr/bin/halvo")
@@ -120,13 +113,19 @@ func TestReadImage(t *testing.T) {
 	}
 	// A listed top layer that cannot be read fails the whole image, so a
 	// lower layer's halvo is never taken for the one Docker runs.
-	broken := imageArchive(t, testImageConfig, [][]byte{base, append([]byte{0x1f, 0x8b}, bytes.Repeat([]byte{0}, 64)...)}, nil)
-	if _, err := readImage(broken, keepSmall); err == nil {
-		t.Fatal("unreadable top layer accepted")
-	}
-	truncated := imageArchive(t, testImageConfig, [][]byte{base, top[:len(top)/2]}, nil)
-	if _, err := readImage(truncated, keepSmall); err == nil {
-		t.Fatal("truncated top layer accepted")
+	for name, change := range map[string]func([]byte) []byte{
+		"unreadable": func([]byte) []byte { return append([]byte{0x1f, 0x8b}, make([]byte, 64)...) },
+		"truncated":  func(b []byte) []byte { return b[:len(b)/2] },
+	} {
+		p := imageArchive(t, testImageConfig, [][]byte{base, top}, &archiveChanges{Blob: func(i int, b []byte) []byte {
+			if i == 1 {
+				return change(b)
+			}
+			return b
+		}})
+		if _, err := readImage(p, keepSmall); err == nil {
+			t.Errorf("%s top layer accepted", name)
+		}
 	}
 }
 
@@ -135,7 +134,7 @@ func TestReadImage(t *testing.T) {
 func TestCompareImages(t *testing.T) {
 	files := []tarFile{{Name: "usr/bin/halvo", Mode: 0o755, Body: "h"}, {Name: "etc/x", Mode: 0o644, Body: "x"}}
 	view := func(cfg string, fs []tarFile) *imageView {
-		v, err := readImage(imageArchive(t, cfg, [][]byte{tarBytes(t, fs)}, nil), keepSmall)
+		v, err := readImage(imageArchive(t, cfg, [][]byte{layerTar(t, fs...)}, nil), keepSmall)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,7 +142,7 @@ func TestCompareImages(t *testing.T) {
 	}
 	ref := view(testImageConfig, files)
 	// The same files split over other layers compare equal.
-	split, err := readImage(imageArchive(t, testImageConfig, [][]byte{tarBytes(t, files[:1]), gzipBytes(tarBytes(t, files[1:]))}, nil), keepSmall)
+	split, err := readImage(imageArchive(t, testImageConfig, [][]byte{layerTar(t, files[:1]...), layerTar(t, files[1:]...)}, nil), keepSmall)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,4 +180,51 @@ func TestImageDockerfileMatchesExpectation(t *testing.T) {
 			t.Errorf("Dockerfile lacks %q", want)
 		}
 	}
+}
+
+// Docker versions differ in the mode of a directory that COPY --chmod has to
+// create (28 uses 0755, 29 the given mode), and release:rebuild compares
+// directory modes: every target directory must come from an earlier step,
+// here the mkdir -p in /out that COPY --from=pg copies.
+func TestImageDockerfileCreatesCopyTargets(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot, "packaging", "image", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing, copies := missingCopyTargets(string(data)); copies == 0 || len(missing) > 0 {
+		t.Fatalf("%d COPY --chmod, target directories no earlier step creates: %q", copies, missing)
+	}
+	// The Dockerfile without the directory, as it was.
+	old := strings.Replace(string(data), " /out/usr/share/doc/halvo;", ";", 1)
+	if missing, _ := missingCopyTargets(old); !slices.Equal(missing, []string{"/usr/share/doc/halvo", "/usr/share/doc/halvo"}) {
+		t.Fatalf("missing directory not found: %q", missing)
+	}
+}
+
+// missingCopyTargets returns the target directories of the COPY --chmod
+// steps of a Dockerfile that no earlier step creates, and how many such
+// steps there are.
+func missingCopyTargets(dockerfile string) (missing []string, copies int) {
+	staged, created := map[string]bool{}, map[string]bool{"/": true}
+	for line := range strings.Lines(dockerfile) {
+		f := strings.Fields(line)
+		switch {
+		case len(f) > 2 && f[0] == "mkdir" && f[1] == "-p":
+			for _, d := range f[2:] {
+				d, ok := strings.CutPrefix(strings.TrimSuffix(d, ";"), "/out/")
+				for p := "/" + d; ok && p != "/"; p = path.Dir(p) {
+					staged[p] = true
+				}
+			}
+		case slices.Equal(f, []string{"COPY", "--from=pg", "/out/", "/"}):
+			maps.Copy(created, staged)
+		case len(f) > 2 && f[0] == "COPY" && strings.Contains(line, "--chmod"):
+			copies++
+			dir := path.Dir(f[len(f)-1]) // of the file, or the directory itself for "dir/"
+			if !created[dir] {
+				missing = append(missing, dir)
+			}
+		}
+	}
+	return missing, copies
 }

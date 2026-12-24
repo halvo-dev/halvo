@@ -34,8 +34,8 @@ metadata) for each architecture `A` (`amd64`, `arm64`):
 | `halvo-packages_V_linux_A.spdx.json` | `sbom` | SPDX 2.3 of both `.deb` packages: their binaries and the pinned backup executables (restic, rest-server, rclone) with version, license and SHA-256 |
 | `halvo_V_<codename>_A.deb` | `deb` | the panel package, one entry per codename (`noble`, `resolute`, `bookworm`, `trixie`; same bytes) |
 | `halvod_V_<codename>_A.deb` | `deb` | the daemon package, likewise |
-| `halvo-panel_V_linux_A.tar` | `image` | the panel image (`docker save` with the containerd image store), for Compose (D14); its `index.json` names the registry digest (see step 3) |
-| `halvo-panel_V_linux_A.spdx.json` | `sbom` | SPDX of the panel image (syft, in `release.yml`) |
+| `halvo-panel_V_linux_A.tar` | `image` | the panel image (`docker save` with the containerd image store), for Compose (D14); its `index.json` names the registry digest ([what is checked](#the-image-archive), step 3) |
+| `halvo-panel_V_linux_A.spdx.json` | `sbom` | SPDX 2.3 of the panel image (syft, in `release.yml`; [how it is checked](#the-image-sbom)) |
 | `install.sh`, `node.sh` | `script` | the install scripts (D7), once TASK-0117 adds them |
 
 There is **no APT repository** (D31): no `Packages`, `Release` or
@@ -69,6 +69,88 @@ packages with Go's `archive/tar`, `compress/gzip` and nfpm), so `release
 build` refuses another Go than the source's `toolchain` line; set
 `GOTOOLCHAIN` to the `toolchain` line of the root `go.mod`
 (`GOTOOLCHAIN=$(awk '/^toolchain /{print $2}' go.mod)`) if your Go is newer.
+
+## The image archive
+
+An image archive describes its image twice. `docker load` and `docker push`
+follow `index.json`, which also names the registry digest; syft reads
+`manifest.json`. Docker also accepts many forms of archive and layer, and not
+every reader understands them the same way. So `release:rebuild`,
+`release:sign`, `release:verify` and `release digest` accept only the form
+BuildKit and `docker save` give the panel image. They refuse everything else
+and name the entry. Every rule holds for the images of Docker 28 and 29:
+
+- **Name:** the file is called `halvo-panel_V_linux_A.tar`. `index.json` and
+  `manifest.json` give the image exactly the name `halvo-panel:V-A`, and the
+  platform is `linux/A` everywhere.
+- **Tar**, for the archive and every layer: plain `ustar` or old GNU headers
+  of files, directories and symlinks. No PAX or GNU extension (long names,
+  extended attributes such as file capabilities, sparse files), no hard link
+  and no device. After the end only zero bytes, at most 1 MiB.
+- **Archive:** `index.json`, `manifest.json`, `oci-layout` and the blobs they
+  lead to, each once. An archive without `index.json` is refused, so the
+  rebuild needs Docker with the containerd image store, like the workflow.
+- **Documents:** `index.json` names one image index, and that index one
+  platform manifest and at most one attestation, which BuildKit writes for
+  exactly this manifest. Every descriptor matches its blob in media type, size
+  and SHA-256. `manifest.json` lists the same config and layers in the same
+  order, and the config has the diff IDs of the layers. A member the tool does
+  not know is refused.
+- **Layers:** one gzip member each. An entry has a clean relative path, occurs
+  once per layer, lies in a directory that already exists and does not change
+  the type of an existing path. There are no whiteouts, so a layer only adds
+  or replaces.
+- **Limits:** 128 blobs, 64 layers, 20,000 layer entries, 512 MiB unpacked and
+  256 MiB of file contents in memory. The image of `v1.0.0-beta.1` has 24
+  blobs, 17 layers, about 1,500 entries and 66 MB unpacked.
+
+A change to the Dockerfile can leave this form: a `HEALTHCHECK` or `VOLUME`, a
+step that deletes or moves files of an earlier layer, a hard link, a file
+capability, or a path longer than 100 bytes. Then the build itself still
+works, but the rebuild refuses the image. Change the Dockerfile, or add the
+form to `tools/release/imagearchive.go` with a test and a review of what Docker
+does with it.
+
+**Not checked:** what the attestation says. It is BuildKit's provenance
+(in-toto statements with the build's materials, parameters and times), differs
+in every build and is pushed together with the image. The tool checks only that
+it belongs to this image, that no platform selects it, and that it holds one
+in-toto statement of BuildKit's provenance type. The creation time and the
+build history in the config and the file times in the layers are not compared
+either; the history differs between Docker versions. Rely on the cosign
+signature and the provenance `release.yml` attests, not on this one.
+
+## The image SBOM
+
+`release.yml` creates `halvo-panel_V_linux_A.spdx.json` with syft from the
+image archive. syft writes a random namespace and the time into the file, so
+no rebuild can repeat it, and the rebuild does not run syft. `release:rebuild`
+and `release:verify` compare the file with the image archive of the same
+architecture instead. They refuse a release unless:
+
+- every image has its SBOM under exactly this name; any other file the
+  rebuild lacks is still refused;
+- the file matches the size and SHA-256 in the manifest, is at most 8 MiB and
+  is exactly one JSON document in SPDX 2.3 without duplicate keys;
+- it describes one image, with the digest syft computes from the archive: the
+  SHA-256 of a Docker manifest generated from the config and the digest and
+  size of every layer. An SBOM of another image fails here. The version and
+  the package URL of the image package name the same digest;
+- its packages are exactly those in the image, by name, version and package
+  URL: the Debian packages in `/var/lib/dpkg/status.d`, the Go modules and the
+  standard library in the build information of `/usr/bin/halvo`, and `libzstd`
+  and `krb5` with the versions in the image's `packages.txt`.
+
+syft finds only these two of the Debian packages in
+`packaging/image/packages.txt`: the Dockerfile copies files without their dpkg
+entries. The full list ships in the image as
+`/usr/share/doc/halvo/packages.txt`. The file list, licenses and CPEs of the
+SBOM and the qualifiers of its package URLs (`arch`, `distro`, `upstream`) are
+not checked.
+
+The digest and the package list follow the syft version in `SYFT_VERSION`. A
+test in `tools/release` fails when the workflows change it. Compare the SBOM
+of a release candidate with the new version before you update the test.
 
 ## The process
 
@@ -352,8 +434,8 @@ and it holds `release-keys/halvo-1.key` and `release-keys/halvo-1.pub`
 #### 2a. Rebuild (not as the signing user)
 
 Run the rebuild as your normal user, better in a throwaway VM or container
-(it needs Go, Node, pnpm, network for the backup executables and Docker for
-the images). It never reads a secret key.
+(it needs Go, Node, pnpm, network for the backup executables and Docker with
+the [containerd image store](#the-image-archive) for the images). It never reads a secret key.
 
 ```sh
 task release:rebuild RELEASE_VERSION=V REPO=<owner>/<repo> \
@@ -385,7 +467,9 @@ shadow it.) `tools/release rebuild`:
    image the config (entrypoint, command, user, environment, labels) and the
    whole flattened file system (path, type, mode including setuid bits,
    owner, link target, content). Image layers themselves are not
-   byte-reproducible, so they are compared by what they contain;
+   byte-reproducible, so they are compared by what they contain; an archive
+   in [another form](#the-image-archive) is refused before that. The SBOM of
+   each image is checked [against the image](#the-image-sbom);
 6. builds both binaries from the tag for this machine and refuses unless
    `halvo version --json` and `halvod version --json` report exactly the key
    IDs of `PUBKEYS` and no test keys (D32);
@@ -512,7 +596,8 @@ refuses unless:
   runnable ones report the source's key IDs and no test keys;
 - repackaging those binaries with the tagged source's `packaging/`, its
   install scripts and the freshly fetched pinned backup executables
-  reproduces every tarball, `.deb`, SBOM and script **byte for byte**;
+  reproduces every tarball, `.deb`, SBOM and script **byte for byte**, and
+  every image has an SBOM that [describes it](#the-image-sbom);
 - every image runs the tarball's `halvo` with the expected config, holds the
   source's notice files and no setuid or setgid file (the full file system
   comparison happened in step 2a, before Jonas signed the archive's SHA-256).
