@@ -18,6 +18,7 @@ SPEC-0012 defines the release layout (`channels/`, `releases/<version>/`, `advis
    |---|---|
    | `releases/<V>/<file>` | `<R>/download/v<V>/<file>` |
    | `channels/<channel>.json` and `.json.sigs` | `<R>/download/channels/<channel>.json` (`.sigs`) |
+   | `channels/install.sh`, `channels/node.sh` (and `.sigs`, `.minisig`) | `<R>/download/channels/<file>` (the newest release of any channel; added 2026-12-24) |
    | `advisories/runtime.json` and `.json.sigs` | `<R>/download/channels/advisories-runtime.json` (`.sigs`) |
    | `install.sh`, `node.sh` (and `.sigs`, `.minisig`) | `<R>/latest/download/<file>` (the newest stable release) |
 

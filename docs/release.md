@@ -640,13 +640,18 @@ required; the command validates the file like `release notes` before any
    again, compares them byte for byte with the selected pair and verifies
    the signature. Kept pairs are also downloaded and checked again. Any
    upload or readback failure stops the job and prints repair instructions.
+5. Uploads `install.sh` and `node.sh` with their `.sigs` and `.minisig`,
+   unless a newer version of either channel is published, and checks them
+   again after the download. When only this step fails, the release and its
+   index are already public; run the job again.
 
-The shared assets are `<channel>.json`, `advisories-runtime.json` and their
-`.sigs`, where
+The shared assets are `<channel>.json`, `advisories-runtime.json`, their
+`.sigs`, and the two scripts with their signatures, where
 `get.halvo.dev/channels/` and `/advisories/` redirect (ADR-0041). The
 release's own files are already the assets of release `vV`, which
-`get.halvo.dev/releases/V/` redirects to; `install.sh` and `node.sh` come
-from the release GitHub marks "Latest" (the newest stable).
+`get.halvo.dev/releases/V/` redirects to; the short addresses
+`get.halvo.dev/install.sh` and `node.sh` come from the release GitHub marks
+"Latest" (the newest stable).
 
 An older signed draft can become stale while waiting for approval. Publishing
 a v1.1.0 draft after v1.2.0 therefore fails before changing Latest or either

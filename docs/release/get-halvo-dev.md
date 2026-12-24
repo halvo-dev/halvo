@@ -36,11 +36,15 @@ In the Cloudflare zone `halvo.dev`:
 | 4 | panel installer | `https://get.halvo.dev/install.sh*` | `https://github.com/halvo-dev/halvo/releases/latest/download/install.sh${1}` |
 | 5 | node installer | `https://get.halvo.dev/node.sh*` | `https://github.com/halvo-dev/halvo/releases/latest/download/node.sh${1}` |
 
+Rule 2 also serves the install scripts of the newest release of any channel (`channels/install.sh`, `channels/node.sh` with `.sigs` and `.minisig`). `channels/install.sh --channel beta` takes the newest beta from the signed index, so this address needs no version and works before the first stable release, when rules 4 and 5 still answer 404.
+
 `${1}` in rules 3 to 5 carries the suffix `.sigs` or `.minisig` (or nothing). The mapping is the same as `githubAssetURL` in `tools/release/downloadhost.go`, which the tests check.
 
 **No caching longer than 5 minutes for channels.** Cloudflare adds no `Cache-Control` header to a Single Redirect and answers it before the cache, so the redirects themselves are not cached by Cloudflare. Do not add a Cache Rule, Page Rule or Worker for `get.halvo.dev`. If one is ever needed for other paths, add first a Cache Rule "Bypass cache" for `URI Path starts with /channels/` and `URI Path starts with /advisories/`. The 302 is never cached by clients either (it is not 301 or 308).
 
 **Upload order.** The publish job uploads the channel index (and, when it is newer, the advisory list) first and their `.sigs` after them. For the seconds between the two uploads a client can see the new file with the old signature; it refuses it as a signature error, keeps its last verified state and succeeds on the next check. It never accepts the pair.
+
+**Scripts of the newest release.** After the index, `publish-channel` replaces the two scripts and their signatures in the `channels` release and reads them back. It skips them when a newer version of either channel is published. If only this step fails, the release and its index are already public: run the job again.
 
 **Never backwards.** The previous-index lookup ignores the `channels` release (only `v*` tags), the advisory list is replaced only when the published one is missing, does not verify or is older (`release advisories`), and GitHub's "Latest" (which serves `install.sh` and `node.sh`) moves only to a stable version at least as new as the current one (`release latest`); `tools/release check` enforces all three in `release.yml`.
 
@@ -82,6 +86,9 @@ task release:verify:published RELEASE_VERSION=1.2.3 FROM=github:halvo-dev/halvo 
 ```sh
 # One command (trusts TLS to get.halvo.dev and GitHub for the script itself):
 curl -fsSL https://get.halvo.dev/install.sh | sudo bash
+
+# The newest beta or release candidate:
+curl -fsSL https://get.halvo.dev/channels/install.sh | sudo bash -s -- --channel beta
 
 # Verified first (minisign, the release key from the release announcement):
 curl -fsSLO https://get.halvo.dev/install.sh
