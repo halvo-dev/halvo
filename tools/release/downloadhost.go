@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,7 +22,8 @@ import (
 // layout path to a GitHub Release asset of the public repository. Release
 // files are assets of release v<V>; the channel indexes and the runtime
 // advisory list are assets of the fixed pre-release "channels", replaced on
-// every publish; the install scripts of the newest stable release come from
+// every publish, together with the install scripts of the newest release of
+// any channel; the install scripts of the newest stable release come from
 // GitHub's "latest" release. The redirect host and GitHub are untrusted
 // transport: everything is verified with the minisign release keys.
 const (
@@ -48,6 +50,7 @@ var (
 //
 //	releases/<V>/<file>          → releases/download/v<V>/<file>
 //	channels/<channel>.json[.sigs] → releases/download/channels/<channel>.json[.sigs]
+//	channels/install.sh, channels/node.sh[.sigs|.minisig] → releases/download/channels/<file>
 //	advisories/runtime.json[.sigs] → releases/download/channels/advisories-runtime.json[.sigs]
 //	install.sh, node.sh[.sigs|.minisig] → releases/latest/download/<file>
 func githubAssetURL(repo, p string) (string, error) {
@@ -68,6 +71,11 @@ func githubAssetURL(repo, p string) (string, error) {
 		}
 		return base + "download/v" + parts[1] + "/" + parts[2], nil
 	case len(parts) == 2 && parts[0] == "channels":
+		for _, s := range channelScripts {
+			if slices.Contains(channelScriptFiles(s), parts[1]) {
+				return base + "download/" + ChannelsTag + "/" + parts[1], nil
+			}
+		}
 		ch := strings.TrimSuffix(strings.TrimSuffix(parts[1], ".sigs"), ".json")
 		if (ch != "stable" && ch != "beta") || (parts[1] != ch+".json" && parts[1] != ch+".json.sigs") {
 			return "", fmt.Errorf("download host: unknown channel file %q", p)
@@ -76,8 +84,8 @@ func githubAssetURL(repo, p string) (string, error) {
 	case p == release.AdvisoriesPath || p == release.AdvisoriesPath+".sigs":
 		return base + "download/" + ChannelsTag + "/" + advisoriesAsset + strings.TrimPrefix(p, release.AdvisoriesPath), nil
 	case len(parts) == 1:
-		for _, s := range []string{"install.sh", "node.sh"} {
-			if p == s || p == s+".sigs" || p == s+".minisig" {
+		for _, s := range channelScripts {
+			if slices.Contains(channelScriptFiles(s), p) {
 				return base + "latest/download/" + p, nil
 			}
 		}
