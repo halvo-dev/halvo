@@ -74,27 +74,51 @@ build` refuses another Go than the source's `toolchain` line; set
 
 An image archive describes its image twice. `docker load` and `docker push`
 follow `index.json`, which also names the registry digest; syft reads
-`manifest.json`. `release:rebuild`, `release:sign`, `release:verify` and
-`release digest` read an archive only if both lead to the same image:
+`manifest.json`. Docker also accepts many forms of archive and layer, and not
+every reader understands them the same way. So `release:rebuild`,
+`release:sign`, `release:verify` and `release digest` accept only the form
+BuildKit and `docker save` give the panel image. They refuse everything else
+and name the entry. Every rule holds for the images of Docker 28 and 29:
 
-- `index.json` names one image index, and that index one platform manifest and
-  at most one attestation, which BuildKit writes for exactly this manifest;
-- every descriptor on the way matches its blob in media type, size and
-  SHA-256, including the config and every layer;
-- the platform in the index is the config's, and the config and the ordered
-  layers are those of `manifest.json`. The diff IDs in the config are those of
-  the layers;
-- the tar holds nothing else: a repeated or unknown entry and a blob nothing
-  refers to are refused, and so is an archive without `index.json`. The
-  rebuild therefore needs Docker with the containerd image store, like the
-  workflow.
+- **Name:** the file is called `halvo-panel_V_linux_A.tar`. `index.json` and
+  `manifest.json` give the image exactly the name `halvo-panel:V-A`, and the
+  platform is `linux/A` everywhere.
+- **Tar**, for the archive and every layer: plain `ustar` or old GNU headers
+  of files, directories and symlinks. No PAX or GNU extension (long names,
+  extended attributes such as file capabilities, sparse files), no hard link
+  and no device. After the end only zero bytes, at most 1 MiB.
+- **Archive:** `index.json`, `manifest.json`, `oci-layout` and the blobs they
+  lead to, each once. An archive without `index.json` is refused, so the
+  rebuild needs Docker with the containerd image store, like the workflow.
+- **Documents:** `index.json` names one image index, and that index one
+  platform manifest and at most one attestation, which BuildKit writes for
+  exactly this manifest. Every descriptor matches its blob in media type, size
+  and SHA-256. `manifest.json` lists the same config and layers in the same
+  order, and the config has the diff IDs of the layers. A member the tool does
+  not know is refused.
+- **Layers:** one gzip member each. An entry has a clean relative path, occurs
+  once per layer, lies in a directory that already exists and does not change
+  the type of an existing path. There are no whiteouts, so a layer only adds
+  or replaces.
+- **Limits:** 128 blobs, 64 layers, 20,000 layer entries, 512 MiB unpacked and
+  256 MiB of file contents in memory. The image of `v1.0.0-beta.1` has 24
+  blobs, 17 layers, about 1,500 entries and 66 MB unpacked.
+
+A change to the Dockerfile can leave this form: a `HEALTHCHECK` or `VOLUME`, a
+step that deletes or moves files of an earlier layer, a hard link, a file
+capability, or a path longer than 100 bytes. Then the build itself still
+works, but the rebuild refuses the image. Change the Dockerfile, or add the
+form to `tools/release/imagearchive.go` with a test and a review of what Docker
+does with it.
 
 **Not checked:** what the attestation says. It is BuildKit's provenance
 (in-toto statements with the build's materials, parameters and times), differs
 in every build and is pushed together with the image. The tool checks only that
-it belongs to this image, that no platform selects it, and that it holds
-nothing but in-toto statements. Rely on the cosign signature and the
-provenance `release.yml` attests, not on this one.
+it belongs to this image, that no platform selects it, and that it holds one
+in-toto statement of BuildKit's provenance type. The creation time and the
+build history in the config and the file times in the layers are not compared
+either; the history differs between Docker versions. Rely on the cosign
+signature and the provenance `release.yml` attests, not on this one.
 
 ## The image SBOM
 
@@ -443,7 +467,8 @@ shadow it.) `tools/release rebuild`:
    image the config (entrypoint, command, user, environment, labels) and the
    whole flattened file system (path, type, mode including setuid bits,
    owner, link target, content). Image layers themselves are not
-   byte-reproducible, so they are compared by what they contain. The SBOM of
+   byte-reproducible, so they are compared by what they contain; an archive
+   in [another form](#the-image-archive) is refused before that. The SBOM of
    each image is checked [against the image](#the-image-sbom);
 6. builds both binaries from the tag for this machine and refuses unless
    `halvo version --json` and `halvod version --json` report exactly the key
