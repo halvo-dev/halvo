@@ -102,7 +102,7 @@ func TestUploadScripts(t *testing.T) {
 				switch args[1] {
 				case "upload":
 					for _, p := range args[slices.Index(args, "--")+1:] {
-						data, err := os.ReadFile(p)
+						data, err := readLimitedFile(p, maxScriptBytes)
 						if err != nil {
 							return nil, err
 						}
@@ -116,7 +116,7 @@ func TestUploadScripts(t *testing.T) {
 						data := assets[args[i+1]]
 						if tc.served != "" {
 							var err error
-							if data, err = os.ReadFile(filepath.Join(tc.served, args[i+1])); err != nil {
+							if data, err = readLimitedFile(filepath.Join(tc.served, args[i+1]), maxScriptBytes); err != nil {
 								return nil, err
 							}
 						}
