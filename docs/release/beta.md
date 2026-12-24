@@ -192,7 +192,8 @@ task release:check RELEASE_VERSION=1.0.0-beta.1 RESULTS="$RESULTS" FRESH_VM="$FR
 
 The short `https://get.halvo.dev/install.sh` keeps answering 404 at GitHub
 after beta.1: it follows GitHub's "Latest", which only a stable release
-moves. Beta installs use the versioned script.
+moves. Beta installs use `https://get.halvo.dev/channels/install.sh` with
+`--channel beta`, an asset of the `channels` release, or the versioned script.
 
 ## Beta index re-issue date
 
