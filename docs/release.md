@@ -643,7 +643,9 @@ required; the command validates the file like `release notes` before any
 5. Uploads `install.sh` and `node.sh` with their `.sigs` and `.minisig`,
    unless a newer version of either channel is published, and checks them
    again after the download. When only this step fails, the release and its
-   index are already public; run the job again.
+   index are already public; run the job again. If the job can no longer
+   pass (the index was re-issued since), see
+   [Repairing the channel scripts](#repairing-the-channel-scripts).
 
 The shared assets are `<channel>.json`, `advisories-runtime.json`, their
 `.sigs`, and the two scripts with their signatures, where
@@ -661,6 +663,23 @@ later timestamp and sign it again offline. Replacing only the timestamp or
 retrying the old signatures cannot pass verification. Use the index
 re-issuing procedure below; the draft's index and signatures must match that
 fresh index before retrying verification and publication.
+
+### Repairing the channel scripts
+
+Use this when `channels/install.sh` or `channels/node.sh` does not match its
+signatures and the publish job of that release cannot run again. Make sure
+that no publish job runs meanwhile. `V` is the newest published version of
+either channel, `KEY` the public release key:
+
+```sh
+mkdir repair-scripts
+gh release download "v$V" --repo halvo-dev/halvo --dir repair-scripts \
+  --pattern install.sh --pattern install.sh.sigs --pattern install.sh.minisig \
+  --pattern node.sh --pattern node.sh.sigs --pattern node.sh.minisig
+minisign -Vm repair-scripts/install.sh -P "$KEY" &&
+minisign -Vm repair-scripts/node.sh -P "$KEY" &&
+gh release upload channels --repo halvo-dev/halvo --clobber -- repair-scripts/*
+```
 
 ### Repairing an interrupted publication
 
