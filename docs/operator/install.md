@@ -18,7 +18,13 @@ The script sources and their tests live in `deploy/install/` ([details](../../de
 
 The operator installs nothing beforehand. Both scripts need root.
 
-The panel in one command (the browser wizard does the rest):
+The panel in one command (the browser wizard does the rest). Until the first stable release, install the public beta:
+
+```sh
+curl -fsSL https://get.halvo.dev/releases/1.0.0-beta.1/install.sh | sudo bash -s -- --channel beta --version 1.0.0-beta.1
+```
+
+From the first stable release on, the short form installs the latest stable version. Before that its address answers 404:
 
 ```sh
 curl -fsSL https://get.halvo.dev/install.sh | sudo bash
