@@ -1,6 +1,7 @@
 package main
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -20,7 +21,7 @@ import (
 // fixtureImage is buildImage without Docker: an archive with a layer of
 // distroless package data and a layer with halvo and the notice files. As
 // with docker build, two builds hold the same files in different archives:
-// compressed selects gzip layers.
+// compressed selects compressed gzip layers instead of stored ones.
 func fixtureImage(t *testing.T, compressed bool) imageBuilder {
 	return func(_ context.Context, o buildOptions, bins, arch, dst string) error {
 		t.Helper()
@@ -31,11 +32,11 @@ func fixtureImage(t *testing.T, compressed bool) imageBuilder {
 			}
 			return string(data)
 		}
-		base := tarBytes(t, []tarFile{
+		base := layerTar(t, []tarFile{
 			{Name: "./var/lib/dpkg/status.d/base-files", Mode: 0o644, Body: "Package: base-files\nVersion: 13.8+deb13u7\nArchitecture: " + arch + "\nDescription: base\n Version: 0\n"},
 			{Name: "./var/lib/dpkg/status.d/base-files.md5sums", Mode: 0o644, Body: "776b0aac9b17d49a0ac879da9801f51b  usr/lib/os-release\n"},
 			{Name: "./var/lib/dpkg/status.d/netbase", Mode: 0o644, Body: "Package: netbase\nVersion: 6.5\nArchitecture: all\n"},
-		})
+		}...)
 		top := []tarFile{{Name: "usr/bin/halvo", Mode: 0o755, Body: read(filepath.Join(bins, "halvo"))}}
 		for name, from := range map[string]string{
 			"LICENSE":                 "LICENSE",
@@ -44,14 +45,13 @@ func fixtureImage(t *testing.T, compressed bool) imageBuilder {
 		} {
 			top = append(top, tarFile{Name: "usr/share/doc/halvo/" + name, Mode: 0o644, Body: read(filepath.Join(o.Src, from))})
 		}
-		layers := [][]byte{base, tarBytes(t, top)}
-		if compressed {
-			for i := range layers {
-				layers[i] = gzipBytes(layers[i])
-			}
+		topLayer := layerTar(t, top...)
+		change := &archiveChanges{Version: o.Version}
+		if !compressed {
+			change.Blob = func(i int, _ []byte) []byte { return gzipLevel([][]byte{base, topLayer}[i], gzip.NoCompression) }
 		}
 		config := strings.Replace(testImageConfig, `"amd64"`, `"`+arch+`"`, 1)
-		return os.WriteFile(dst, []byte(read(imageArchive(t, config, layers, nil))), 0o600)
+		return os.WriteFile(dst, []byte(read(imageArchive(t, config, [][]byte{base, topLayer}, change))), 0o600)
 	}
 }
 
@@ -150,8 +150,8 @@ func reassemble(t *testing.T, src, out, version string) {
 // archives.
 func TestSyftDigest(t *testing.T) {
 	for padding, want := range map[int]string{
-		0:       "2a04d238aa7470d929e45e3437c53e764ed1a436797d9b76a225f8bf55d06249",
-		9 << 10: "c1686910d854ae677217c0a57b96347bcb3e8b62534478b3cd0b3e728177d4d9",
+		0:       "4189aaef9c95f64ff635fcfc5372d2159943a17f7d613aa18d512cf679189940",
+		9 << 10: "c41c2d646e96e0f093ee14247861a9138a833eacaf46645e4754f41e64217a0f",
 	} {
 		v, err := readImage(syftReferenceArchive(t, padding), keepSmall)
 		if err != nil {
@@ -168,12 +168,13 @@ func TestSyftDigest(t *testing.T) {
 func syftReferenceArchive(t *testing.T, padding int) string {
 	t.Helper()
 	layers := [][]byte{
-		tarBytes(t, []tarFile{{Name: "var/lib/dpkg/status.d/netbase", Mode: 0o644, Body: "Package: netbase\nVersion: 6.5\nArchitecture: all\n"}}),
-		tarBytes(t, []tarFile{{Name: "etc/x", Mode: 0o644, Body: "x"}}),
+		layerTar(t, tarFile{Name: "var/lib/dpkg/status.d/netbase", Mode: 0o644, Body: "Package: netbase\nVersion: 6.5\nArchitecture: all\n"}),
+		layerTar(t, tarFile{Name: "etc/x", Mode: 0o644, Body: "x"}),
 	}
 	layers[0] = append(layers[0], make([]byte, padding)...)
 	config := `{"architecture":"amd64","os":"linux","config":{},"rootfs":{"type":"layers","diff_ids":["sha256:` + sha256Hex(layers[0]) + `","sha256:` + sha256Hex(layers[1]) + `"]}}`
-	return imageArchive(t, config, layers, nil)
+	// Stored, so the blobs do not depend on Go's compression.
+	return imageArchive(t, config, layers, &archiveChanges{Blob: func(i int, _ []byte) []byte { return gzipLevel(layers[i], gzip.NoCompression) }})
 }
 
 // The check follows syft's way to name an image and to find packages, so a
@@ -375,7 +376,7 @@ func TestImageRefusedByCommands(t *testing.T) {
 			}
 		}, func(version string) string { return "no SBOM " + imageSBOMName(version, "arm64") }},
 		{"second image", func(t *testing.T, rel, version string) {
-			replaceWithSecondImage(t, filepath.Join(rel, imageName(version, "amd64")))
+			replaceWithSecondImage(t, version, filepath.Join(rel, imageName(version, "amd64")))
 		}, func(version string) string {
 			return imageName(version, "amd64") + ": image: manifest.json describes another image than index.json"
 		}},

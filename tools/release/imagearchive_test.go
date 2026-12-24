@@ -52,6 +52,9 @@ func marshal(t *testing.T, v any) []byte {
 // archiveChanges change one document of the archive before it is stored, so
 // every digest above it fits, and at the end the tar entries themselves.
 type archiveChanges struct {
+	Version     string // of the release, testVersion if empty
+	Docker29    bool   // the attestation as Docker 29 writes it, not 28
+	Blob        func(i int, gz []byte) []byte
 	Config      func(object)
 	Manifest    func(*archiveImage, object)
 	Attestation func(*archiveImage, object)
@@ -59,40 +62,47 @@ type archiveChanges struct {
 	Index       func(*archiveImage, object)
 	Docker      func(object) // the entry of manifest.json
 	Files       func([]tarFile) []tarFile
+	Tar         func([]byte) []byte
 }
+
+const testVersion = "1.2.3"
 
 // imageArchive writes an archive as `docker save` does with the containerd
 // image store: index.json names the image index BuildKit wrote, that names
 // the platform manifest and its attestation, and manifest.json describes the
-// same image in Docker's older format. The layers are listed in order; the
-// config gets their diff IDs unless it has some.
+// same image in Docker's older format. The layers are uncompressed tars in
+// their order; the config gets their diff IDs unless it has some. The file
+// has the name of a release image.
 func imageArchive(t *testing.T, config string, layers [][]byte, c *archiveChanges) string {
 	t.Helper()
 	if c == nil {
 		c = &archiveChanges{}
 	}
+	version := c.Version
+	if version == "" {
+		version = testVersion
+	}
 	a := &archiveImage{t: t}
 	var diffIDs []any
 	var layerDescs []any
 	var names []any
-	for _, l := range layers {
-		mediaType, diff := "application/vnd.oci.image.layer.v1.tar", l
-		if bytes.HasPrefix(l, []byte{0x1f, 0x8b}) {
-			mediaType += "+gzip"
-			if zr, err := gzip.NewReader(bytes.NewReader(l)); err == nil {
-				diff, _ = io.ReadAll(zr) // broken layers get any diff ID
-			}
+	for i, l := range layers {
+		blob := gzipBytes(l)
+		if c.Blob != nil {
+			blob = c.Blob(i, blob)
 		}
-		d := a.add(mediaType, l)
+		d := a.add("application/vnd.oci.image.layer.v1.tar+gzip", blob)
 		layerDescs = append(layerDescs, d)
 		names = append(names, blobPath(d))
-		diffIDs = append(diffIDs, "sha256:"+sha256Hex(diff))
+		diffIDs = append(diffIDs, "sha256:"+sha256Hex(l))
 	}
 	var cfg object
 	if err := json.Unmarshal([]byte(config), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	platform := object{"architecture": cfg["architecture"], "os": cfg["os"]}
+	arch := cfg["architecture"].(string)
+	tag := version + "-" + arch
 	if cfg["rootfs"] == nil {
 		cfg["rootfs"] = object{"type": "layers", "diff_ids": diffIDs}
 		config = string(marshal(t, cfg))
@@ -111,10 +121,20 @@ func imageArchive(t *testing.T, config string, layers [][]byte, c *archiveChange
 	}
 	image := a.addJSON("application/vnd.oci.image.manifest.v1+json", manifest)
 	image["platform"] = platform
-	attestation := object{
-		"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
-		"config": a.addJSON("application/vnd.oci.image.config.v1+json", object{"architecture": "unknown", "os": "unknown"}),
-		"layers": []any{a.addJSON("application/vnd.in-toto+json", object{"_type": "https://in-toto.io/Statement/v0.1"})},
+	statement := a.addJSON("application/vnd.in-toto+json", object{"_type": "https://in-toto.io/Statement/v0.1"})
+	attestation := object{"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json", "layers": []any{statement}}
+	if c.Docker29 {
+		statement["annotations"] = object{"in-toto.io/predicate-type": "https://slsa.dev/provenance/v1"}
+		empty := a.add("application/vnd.oci.empty.v1+json", []byte("{}"))
+		empty["data"] = []byte("{}")
+		attestation["config"], attestation["artifactType"] = empty, "application/vnd.docker.attestation.manifest.v1+json"
+		attestation["subject"] = object{"mediaType": image["mediaType"], "digest": image["digest"], "size": image["size"]}
+	} else {
+		statement["annotations"] = object{"in-toto.io/predicate-type": "https://slsa.dev/provenance/v0.2"}
+		attestation["config"] = a.addJSON("application/vnd.oci.image.config.v1+json", object{
+			"architecture": "unknown", "os": "unknown", "config": object{},
+			"rootfs": object{"type": "layers", "diff_ids": []any{statement["digest"]}},
+		})
 	}
 	if c.Attestation != nil {
 		c.Attestation(a, attestation)
@@ -127,12 +147,12 @@ func imageArchive(t *testing.T, config string, layers [][]byte, c *archiveChange
 		c.Nested(a, nested)
 	}
 	root := a.addJSON("application/vnd.oci.image.index.v1+json", nested)
-	root["annotations"] = object{"io.containerd.image.name": "docker.io/library/halvo-panel:test"}
+	root["annotations"] = object{"io.containerd.image.name": "docker.io/library/halvo-panel:" + tag, "org.opencontainers.image.ref.name": tag}
 	index := object{"schemaVersion": 2, "mediaType": "application/vnd.oci.image.index.v1+json", "manifests": []any{root}}
 	if c.Index != nil {
 		c.Index(a, index)
 	}
-	docker := object{"Config": blobPath(configDesc), "RepoTags": []any{"halvo-panel:test"}, "Layers": names}
+	docker := object{"Config": blobPath(configDesc), "RepoTags": []any{"halvo-panel:" + tag}, "Layers": names}
 	if c.Docker != nil {
 		c.Docker(docker)
 	}
@@ -146,8 +166,12 @@ func imageArchive(t *testing.T, config string, layers [][]byte, c *archiveChange
 	if c.Files != nil {
 		files = c.Files(files)
 	}
-	p := filepath.Join(t.TempDir(), "image.tar")
-	if err := os.WriteFile(p, tarBytes(t, files), 0o600); err != nil {
+	data := tarBytes(t, files)
+	if c.Tar != nil {
+		data = c.Tar(data)
+	}
+	p := filepath.Join(t.TempDir(), imageName(version, arch))
+	if err := os.WriteFile(p, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -191,12 +215,19 @@ func secondImage(a *archiveImage) object {
 	return d
 }
 
+// asRoot makes d, a descriptor of a manifest, the only one of index.json.
+func asRoot(o, d object) {
+	delete(d, "platform")
+	d["annotations"] = entry(o, 0)["annotations"]
+	o["manifests"] = []any{d}
+}
+
 // secondImageArchive is the attack a review reproduced: manifest.json, which
 // syft and older Docker versions read, describes the good image, and
 // index.json, which docker load and the registry digest follow, another one.
-func secondImageArchive(t *testing.T, config string, layers [][]byte) string {
+func secondImageArchive(t *testing.T, version, config string, layers [][]byte) string {
 	t.Helper()
-	return imageArchive(t, config, layers, &archiveChanges{Index: func(a *archiveImage, o object) { o["manifests"] = []any{secondImage(a)} }})
+	return imageArchive(t, config, layers, &archiveChanges{Version: version, Index: func(a *archiveImage, o object) { asRoot(o, secondImage(a)) }})
 }
 
 func entries(o object) []any { return o["manifests"].([]any) }
@@ -206,8 +237,10 @@ func entry(o object, i int) object { return entries(o)[i].(object) }
 // docker load runs and docker push publishes the image index.json leads to.
 // The tool checks exactly this image or refuses the archive.
 func TestReadImageFollowsIndex(t *testing.T) {
-	plain := tarBytes(t, []tarFile{{Name: "usr/bin/halvo", Mode: 0o755, Body: "h"}})
-	layers := [][]byte{plain, gzipBytes(tarBytes(t, []tarFile{{Name: "etc/x", Mode: 0o644, Body: "x"}}))}
+	layers := [][]byte{
+		layerTar(t, tarFile{Name: "usr/bin/halvo", Mode: 0o755, Body: "h"}),
+		layerTar(t, tarFile{Name: "etc/x", Mode: 0o644, Body: "x"}),
+	}
 
 	var rootDigest string
 	good := imageArchive(t, testImageConfig, layers, &archiveChanges{Index: func(_ *archiveImage, o object) { rootDigest = entry(o, 0)["digest"].(string) }})
@@ -215,7 +248,7 @@ func TestReadImageFollowsIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.ManifestDigest != rootDigest || !slices.Equal(v.Config.Config.Cmd, []string{"serve"}) || len(v.Files) != 2 {
+	if v.ManifestDigest != rootDigest || !slices.Equal(v.Config.Config.Cmd, []string{"serve"}) || len(v.Files) != 5 {
 		t.Fatalf("view %+v", v)
 	}
 	var out bytes.Buffer
@@ -245,10 +278,7 @@ func TestReadImageFollowsIndex(t *testing.T) {
 		c    archiveChanges
 		want string // "": accepted
 	}{
-		{"newer attestation form", archiveChanges{Attestation: func(a *archiveImage, o object) {
-			o["artifactType"] = "application/vnd.docker.attestation.manifest.v1+json"
-			o["config"] = a.add("application/vnd.oci.empty.v1+json", []byte("{}"))
-		}}, ""},
+		{"attestation of Docker 29", archiveChanges{Docker29: true}, ""},
 		{"image without attestation", archiveChanges{Nested: func(_ *archiveImage, o object) { o["manifests"] = entries(o)[:1] }}, ""},
 		{"manifest directly in index.json", archiveChanges{Index: func(a *archiveImage, o object) {
 			var nested object
@@ -256,11 +286,9 @@ func TestReadImageFollowsIndex(t *testing.T) {
 			if err := json.Unmarshal([]byte(a.blobs[i].Body), &nested); err != nil {
 				t.Fatal(err)
 			}
-			d := entry(nested, 0)
-			delete(d, "platform")
-			o["manifests"] = []any{d}
+			asRoot(o, entry(nested, 0))
 		}}, ""},
-		{"index.json names another image", archiveChanges{Index: func(a *archiveImage, o object) { o["manifests"] = []any{secondImage(a)} }}, "manifest.json"},
+		{"index.json names another image", archiveChanges{Index: func(a *archiveImage, o object) { asRoot(o, secondImage(a)) }}, "manifest.json describes another image"},
 		{"index.json names two images", archiveChanges{Index: func(a *archiveImage, o object) { o["manifests"] = append(entries(o), secondImage(a)) }}, "index.json names 2 images"},
 		{"index.json names no image", archiveChanges{Index: func(_ *archiveImage, o object) { o["manifests"] = []any{} }}, "index.json names 0 images"},
 		{"second image in the image index", archiveChanges{Nested: func(a *archiveImage, o object) { o["manifests"] = append(entries(o), secondImage(a)) }}, "2 images"},
@@ -282,7 +310,7 @@ func TestReadImageFollowsIndex(t *testing.T) {
 		}}, "platform"},
 		{"architecture variant", archiveChanges{Nested: func(_ *archiveImage, o object) {
 			entry(o, 0)["platform"] = object{"architecture": "amd64", "os": "linux", "variant": "v4"}
-		}}, "platform"},
+		}}, "variant"},
 		{"no platform", archiveChanges{Nested: func(_ *archiveImage, o object) { delete(entry(o, 0), "platform") }}, "platform"},
 		{"two attestations", archiveChanges{Nested: func(_ *archiveImage, o object) { o["manifests"] = append(entries(o), entries(o)[1]) }}, "attestation"},
 		{"attestation of another image", archiveChanges{Nested: func(_ *archiveImage, o object) {
@@ -302,26 +330,106 @@ func TestReadImageFollowsIndex(t *testing.T) {
 		{"layer order in the manifest", archiveChanges{Manifest: func(_ *archiveImage, o object) { swap(o["layers"].([]any)) }}, "manifest.json"},
 		{"layer order in manifest.json", archiveChanges{Docker: func(o object) { swap(o["Layers"].([]any)) }}, "manifest.json"},
 		{"layer missing in manifest.json", archiveChanges{Docker: func(o object) { o["Layers"] = o["Layers"].([]any)[:1] }}, "manifest.json"},
-		{"config member in another case", archiveChanges{Config: func(o object) { o["config"].(object)["user"] = "0:0" }}, "case"},
+		{"config member in another case", archiveChanges{Config: func(o object) { o["config"].(object)["user"] = "0:0" }}, `unknown object member name "user"`},
 		{"diff IDs", archiveChanges{Config: func(o object) { swap(o["rootfs"].(object)["diff_ids"].([]any)) }}, "diff IDs"},
 		{"layer media type", archiveChanges{Manifest: func(_ *archiveImage, o object) {
 			o["layers"].([]any)[1].(object)["mediaType"] = "application/vnd.oci.image.layer.v1.tar"
 		}}, "media type"},
 		{"manifest that is also an index", archiveChanges{Manifest: func(_ *archiveImage, o object) { o["manifests"] = []any{} }}, "both"},
-		{"descriptor size", archiveChanges{Manifest: func(_ *archiveImage, o object) { o["layers"].([]any)[0].(object)["size"] = len(plain) + 1 }}, "size"},
+		{"descriptor size", archiveChanges{Manifest: func(_ *archiveImage, o object) { o["layers"].([]any)[0].(object)["size"] = 1 }}, "size"},
 		{"descriptor digest", archiveChanges{Manifest: func(_ *archiveImage, o object) {
 			o["layers"].([]any)[0].(object)["digest"] = "sha256:" + strings.Repeat("ab", 32)
 		}}, "missing"},
-		{"layer content", archiveChanges{Files: edit("blobs/sha256/", func(f *tarFile) { f.Body = f.Body[:512] + "x" + f.Body[513:] })}, "does not match its name"},
+		{"layer content", archiveChanges{Files: edit("blobs/sha256/", func(f *tarFile) { f.Body = f.Body[:20] + "x" + f.Body[21:] })}, "does not match its name"},
 		{"duplicate index.json", archiveChanges{Files: func(l []tarFile) []tarFile {
 			return append(l, l[slices.IndexFunc(l, func(f tarFile) bool { return f.Name == "index.json" })])
-		}}, "duplicate entry index.json"},
-		{"duplicate blob", archiveChanges{Files: func(l []tarFile) []tarFile { return append(l, l[2]) }}, "duplicate entry blobs/sha256/"},
+		}}, `duplicate entry "index.json"`},
+		{"duplicate blob", archiveChanges{Files: func(l []tarFile) []tarFile { return append(l, l[2]) }}, `duplicate entry "blobs/sha256/`},
 		{"index.json under a second spelling", archiveChanges{Files: addFile(tarFile{Name: "./index.json", Mode: 0o644, Body: "{}"})}, "unexpected entry"},
 		{"symlink", archiveChanges{Files: addFile(tarFile{Name: "blobs/sha256/" + strings.Repeat("ab", 32), Type: tar.TypeSymlink, Link: "/etc/passwd"})}, "unexpected entry"},
 		{"unknown file", archiveChanges{Files: addFile(tarFile{Name: "repositories", Mode: 0o644, Body: "{}"})}, "unexpected entry"},
+		{"many blobs", archiveChanges{Files: func(l []tarFile) []tarFile {
+			for i := range maxArchiveBlobs {
+				body := strings.Repeat("x", i)
+				l = append(l, tarFile{Name: "blobs/sha256/" + sha256Hex([]byte(body)), Mode: 0o444, Body: body})
+			}
+			return l
+		}}, "more than 128 blobs"},
 		{"unreferenced blob", archiveChanges{Files: addFile(tarFile{Name: "blobs/sha256/" + sha256Hex([]byte("x")), Mode: 0o444, Body: "x"})}, "unreferenced"},
-		{"no index.json (legacy docker save)", archiveChanges{Files: drop("index.json")}, "no index.json"},
+		{"annotated image", archiveChanges{Nested: func(_ *archiveImage, o object) {
+			entry(o, 0)["annotations"] = object{"a": "b"}
+		}}, "annotates the image"},
+		{"platform in index.json", archiveChanges{Index: func(_ *archiveImage, o object) {
+			entry(o, 0)["platform"] = object{"architecture": "amd64", "os": "linux"}
+		}}, "gives an image index the platform"},
+		{"descriptor data", archiveChanges{Manifest: func(_ *archiveImage, o object) { o["config"].(object)["data"] = []byte("{}") }}, "is not the blob"},
+		{"annotated config", archiveChanges{Manifest: func(_ *archiveImage, o object) {
+			o["config"].(object)["annotations"] = object{"a": "b"}
+		}}, "platform or annotations"},
+		{"annotated layer", archiveChanges{Manifest: func(_ *archiveImage, o object) {
+			o["layers"].([]any)[0].(object)["annotations"] = object{"a": "b"}
+		}}, "platform or annotations"},
+		{"descriptor with download URLs", archiveChanges{Manifest: func(_ *archiveImage, o object) {
+			o["layers"].([]any)[0].(object)["urls"] = []any{"https://example.com"}
+		}}, `"urls"`},
+		{"digest in upper case", archiveChanges{Manifest: func(_ *archiveImage, o object) {
+			o["layers"].([]any)[0].(object)["digest"] = "sha256:" + strings.Repeat("AB", 32)
+		}}, "malformed digest"},
+		{"digest of another algorithm", archiveChanges{Manifest: func(_ *archiveImage, o object) {
+			o["config"].(object)["digest"] = "sha512:" + strings.Repeat("ab", 64)
+		}}, "malformed digest"},
+		{"manifest with an artifact type", archiveChanges{Manifest: func(_ *archiveImage, o object) { o["artifactType"] = "a/b" }}, "artifact type"},
+		{"manifest without layers", archiveChanges{Manifest: func(_ *archiveImage, o object) { o["layers"] = []any{} }}, "without config or layers"},
+		{"schema version", archiveChanges{Manifest: func(_ *archiveImage, o object) { o["schemaVersion"] = 1 }}, "schema version 1"},
+		{"config media type", archiveChanges{Manifest: func(_ *archiveImage, o object) {
+			o["config"].(object)["mediaType"] = "application/vnd.docker.container.image.v1+json"
+		}}, "media type"},
+		{"config of another architecture", archiveChanges{Config: func(o object) { o["architecture"] = "arm64" }}, "the config is for platform linux/arm64"},
+		{"config with a health check", archiveChanges{Config: func(o object) { o["config"].(object)["Healthcheck"] = object{} }}, `"Healthcheck"`},
+		{"root file system type", archiveChanges{Config: func(o object) { o["rootfs"].(object)["type"] = "other" }}, "diff IDs"},
+		{"other version in the image name", archiveChanges{Index: func(_ *archiveImage, o object) {
+			entry(o, 0)["annotations"].(object)["org.opencontainers.image.ref.name"] = "1.2.4-amd64"
+		}}, "index.json: image name"},
+		{"no image name", archiveChanges{Index: func(_ *archiveImage, o object) { delete(entry(o, 0), "annotations") }}, "index.json: image name"},
+		{"second image name", archiveChanges{Docker: func(o object) { o["RepoTags"] = append(o["RepoTags"].([]any), "halvo-panel:latest") }}, "manifest.json: image name"},
+		{"unknown member in manifest.json", archiveChanges{Docker: func(o object) { o["Parent"] = "x" }}, `"Parent"`},
+		{"attestation without a subject", archiveChanges{Docker29: true, Attestation: func(a *archiveImage, o object) {
+			delete(o, "subject")
+		}}, "no subject"},
+		{"attestation subject of another size", archiveChanges{Docker29: true, Attestation: func(a *archiveImage, o object) {
+			o["subject"].(object)["size"] = 1
+		}}, "attestation"},
+		{"attestation for another subject", archiveChanges{Docker29: true, Attestation: func(a *archiveImage, o object) {
+			o["subject"].(object)["digest"] = "sha256:" + strings.Repeat("ab", 32)
+		}}, "its subject is"},
+		{"attestation config with content", archiveChanges{Docker29: true, Attestation: func(a *archiveImage, o object) {
+			o["config"] = a.add("application/vnd.oci.empty.v1+json", []byte(`{"a":1}`))
+		}}, "its config is not empty"},
+		{"attestation config media type", archiveChanges{Docker29: true, Attestation: func(a *archiveImage, o object) {
+			o["config"].(object)["mediaType"] = "application/json"
+		}}, "media type"},
+		{"annotated attestation config", archiveChanges{Docker29: true, Attestation: func(a *archiveImage, o object) {
+			o["config"].(object)["annotations"] = object{"a": "b"}
+		}}, "platform or annotations"},
+		{"other artifact type", archiveChanges{Docker29: true, Attestation: func(a *archiveImage, o object) {
+			o["artifactType"] = "a/b"
+		}}, `artifact type "a/b"`},
+		{"attestation with two statements", archiveChanges{Docker29: true, Attestation: func(a *archiveImage, o object) {
+			o["layers"] = append(o["layers"].([]any), o["layers"].([]any)[0])
+		}}, "want one application/vnd.in-toto+json"},
+		{"attestation with an image layer", archiveChanges{Docker29: true, Attestation: func(a *archiveImage, o object) {
+			o["layers"].([]any)[0].(object)["mediaType"] = "application/vnd.oci.image.layer.v1.tar+gzip"
+		}}, "want one application/vnd.in-toto+json"},
+		{"other statement", archiveChanges{Docker29: true, Attestation: func(a *archiveImage, o object) {
+			o["layers"].([]any)[0].(object)["annotations"] = object{"in-toto.io/predicate-type": "https://spdx.dev/Document"}
+		}}, "want a predicate type"},
+		{"attestation config with a platform", archiveChanges{Attestation: func(a *archiveImage, o object) {
+			o["config"] = a.addJSON("application/vnd.oci.image.config.v1+json", object{"architecture": "amd64", "os": "linux"})
+		}}, "config for platform"},
+		{"attestation config with a command", archiveChanges{Attestation: func(a *archiveImage, o object) {
+			o["config"] = a.addJSON("application/vnd.oci.image.config.v1+json", object{"architecture": "unknown", "os": "unknown", "config": object{"Cmd": []any{"x"}}})
+		}}, `"Cmd"`},
+		{"no index.json", archiveChanges{Files: drop("index.json")}, "no index.json"},
 		{"no manifest.json", archiveChanges{Files: drop("manifest.json")}, "no manifest.json"},
 		{"no oci-layout", archiveChanges{Files: drop("oci-layout")}, "no oci-layout"},
 		{"other layout version", archiveChanges{Files: edit("oci-layout", func(f *tarFile) { f.Body = `{"imageLayoutVersion":"2.0.0"}` })}, "layout version"},
@@ -347,13 +455,46 @@ func TestReadImageFollowsIndex(t *testing.T) {
 	}
 }
 
+// The name of the archive gives the version and the architecture, and the
+// size and the number of layers are limited before anything is unpacked.
+func TestReadImageLimits(t *testing.T) {
+	layer := layerTar(t, tarFile{Name: "a", Mode: 0o644, Body: "a"})
+	p := imageArchive(t, testImageConfig, [][]byte{layer}, nil)
+	for name, want := range map[string]string{
+		"image.tar":                          "is not the name of a release image",
+		imageName(testVersion, "arm64"):      "image name",
+		imageName("1.2.4", "amd64"):          "image name",
+		imageName(testVersion+"-x", "amd64"): "image name",
+	} {
+		other := filepath.Join(t.TempDir(), name)
+		if err := os.Link(p, other); err != nil {
+			t.Fatal(err)
+		}
+		_, err := readImage(other, keepSmall)
+		mustContain(t, err, want)
+	}
+
+	layers := slices.Repeat([][]byte{layer}, maxLayers+1)
+	if _, err := readImage(imageArchive(t, testImageConfig, layers[1:], nil), keepSmall); err != nil {
+		t.Error(err)
+	}
+	_, err := readImage(imageArchive(t, testImageConfig, layers, nil), keepSmall)
+	mustContain(t, err, "65 layers, at most 64")
+
+	if err := os.Truncate(p, release.MaxArtifactBytes+1); err != nil { // sparse on disk
+		t.Fatal(err)
+	}
+	_, err = readImage(p, keepSmall)
+	mustContain(t, err, "the archive is larger than")
+}
+
 // replaceWithSecondImage turns the archive p into a secondImageArchive of the
 // same image. checkImageContent and digest refuse it too;
 // TestImageRefusedByCommands covers rebuild and verify.
-func replaceWithSecondImage(t *testing.T, p string) {
+func replaceWithSecondImage(t *testing.T, version, p string) {
 	t.Helper()
 	config, layers := archiveParts(t, p)
-	data, err := os.ReadFile(secondImageArchive(t, config, layers))
+	data, err := os.ReadFile(secondImageArchive(t, version, config, layers))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +504,8 @@ func replaceWithSecondImage(t *testing.T, p string) {
 	mustContain(t, runDigest([]string{"-file", p}, io.Discard), want)
 }
 
-// archiveParts returns the config and the layers manifest.json lists.
+// archiveParts returns the config and the uncompressed layers manifest.json
+// lists.
 func archiveParts(t *testing.T, p string) (string, [][]byte) {
 	t.Helper()
 	f, err := os.Open(p) //nolint:gosec // test file
@@ -393,25 +535,31 @@ func archiveParts(t *testing.T, p string) (string, [][]byte) {
 	}
 	var layers [][]byte
 	for _, l := range docker[0].Layers {
-		layers = append(layers, files[l])
+		zr, err := gzip.NewReader(bytes.NewReader(files[l]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(zr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		layers = append(layers, data)
 	}
 	return string(files[docker[0].Config]), layers
 }
 
 // The whole uncompressed layer belongs to its diff ID, also padding after the
 // end of the tar, but only up to a limit.
-func TestReadLayerPadding(t *testing.T) {
-	layer := tarBytes(t, []tarFile{{Name: "a", Mode: 0o644, Body: "a"}})
+func TestLayerPadding(t *testing.T) {
+	layer := layerTar(t, tarFile{Name: "a", Mode: 0o644, Body: "a"})
+	add := func(layer []byte) (string, error) {
+		b := &layerBuilder{files: map[string]pkgEntry{}, keep: keepSmall}
+		return b.addLayer(bytes.NewReader(gzipBytes(layer)))
+	}
 	padded := slices.Concat(layer, make([]byte, 9<<10))
-	for name, blob := range map[string][]byte{"plain": padded, "gzip": gzipBytes(padded)} {
-		l, err := readLayer(bytes.NewReader(blob), keepSmall)
-		if err != nil || l.DiffSHA256 != sha256Hex(padded) {
-			t.Errorf("%s: diff ID %s %v, want %s", name, l.DiffSHA256, err, sha256Hex(padded))
-		}
+	if diff, err := add(padded); err != nil || diff != sha256Hex(padded) {
+		t.Errorf("diff ID %s %v, want %s", diff, err, sha256Hex(padded))
 	}
-	long := slices.Concat(layer, make([]byte, maxSmallFile+(64<<10)))
-	for _, blob := range [][]byte{long, gzipBytes(long)} {
-		_, err := readLayer(bytes.NewReader(blob), keepSmall)
-		mustContain(t, err, "data after the end of the layer")
-	}
+	_, err := add(slices.Concat(layer, make([]byte, maxSmallFile+(64<<10))))
+	mustContain(t, err, "data after the end of the tar")
 }

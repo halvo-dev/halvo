@@ -2,24 +2,18 @@ package main
 
 import (
 	"archive/tar"
-	"bufio"
 	"bytes"
-	"compress/gzip"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"path"
 	"slices"
 	"strings"
-
-	"github.com/klauspost/compress/zstd"
 )
 
-// imageConfig is the part of an OCI/Docker image config that decides how
-// the image runs; release:sign compares it with the local rebuild.
+// imageConfig is the part of an OCI image config that decides how the image
+// runs; release:sign compares it with the local rebuild. It has the members
+// the panel image has. Any other (a volume, a health check, a stop signal) is
+// refused, so an addition to the Dockerfile needs one here.
 type imageConfig struct {
 	Architecture string `json:"architecture"`
 	OS           string `json:"os"`
@@ -30,12 +24,8 @@ type imageConfig struct {
 		Cmd          []string            `json:"Cmd"`
 		WorkingDir   string              `json:"WorkingDir"`
 		ExposedPorts map[string]struct{} `json:"ExposedPorts"`
-		Volumes      map[string]struct{} `json:"Volumes"`
 		Labels       map[string]string   `json:"Labels"`
-		StopSignal   string              `json:"StopSignal"`
-		Healthcheck  json.RawMessage     `json:"Healthcheck"`
-		OnBuild      []string            `json:"OnBuild"`
-		Shell        []string            `json:"Shell"`
+		ArgsEscaped  bool                `json:"ArgsEscaped"`
 	} `json:"config"`
 }
 
@@ -50,135 +40,6 @@ type imageView struct {
 	// SyftDigest is the digest syft names this archive's image by
 	// (syftDigest).
 	SyftDigest string
-}
-
-type layerEntry struct {
-	Path string
-	pkgEntry
-}
-
-// imageLayer is one layer of an image archive.
-type imageLayer struct {
-	Entries     []layerEntry
-	Compression string // media type suffix: "", "+gzip" or "+zstd"
-	DiffSHA256  string // of the uncompressed tar (the diff ID)
-	Size        int64  // of the blob in the archive
-}
-
-// readLayer reads one layer (plain, gzip or zstd) in order; any error,
-// including a member or layer over the limits, is returned.
-func readLayer(r io.Reader, keep func(string, int64) bool) (imageLayer, error) {
-	var out imageLayer
-	br := bufio.NewReader(io.LimitReader(r, maxMemberBytes+1))
-	magic, _ := br.Peek(4)
-	var src io.Reader = br
-	switch {
-	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
-		gz, err := gzip.NewReader(br)
-		if err != nil {
-			return out, err
-		}
-		src, out.Compression = gz, "+gzip"
-	case bytes.HasPrefix(magic, []byte{0x28, 0xb5, 0x2f, 0xfd}):
-		zr, err := zstd.NewReader(br)
-		if err != nil {
-			return out, err
-		}
-		defer zr.Close()
-		src, out.Compression = zr, "+zstd"
-	}
-	diff := sha256.New()
-	src = io.TeeReader(src, diff)
-	tr := tar.NewReader(src)
-	var total int64
-	for i := 0; ; i++ {
-		if i > maxTarEntries {
-			return out, errors.New("too many entries")
-		}
-		h, err := tr.Next()
-		if err == io.EOF {
-			// The diff ID covers the padding after the last entry too.
-			n, err := io.Copy(io.Discard, io.LimitReader(src, maxSmallFile))
-			if err != nil {
-				return out, err
-			}
-			if n == maxSmallFile {
-				return out, errors.New("data after the end of the layer")
-			}
-			out.DiffSHA256 = hex.EncodeToString(diff.Sum(nil))
-			return out, nil
-		}
-		if err != nil {
-			return out, err
-		}
-		p := path.Clean("/" + strings.TrimPrefix(h.Name, "./"))
-		e := pkgEntry{Type: h.Typeflag, Mode: h.Mode, UID: h.Uid, GID: h.Gid, Size: h.Size, Link: h.Linkname}
-		if h.Typeflag == tar.TypeReg {
-			total += h.Size
-			if h.Size > maxMemberBytes || total > 4*maxMemberBytes {
-				return out, errors.New("layer too large")
-			}
-			sum := sha256.New()
-			var kept bytes.Buffer
-			w := io.Writer(sum)
-			if keep(p, h.Size) {
-				w = io.MultiWriter(sum, &kept)
-			}
-			n, err := io.CopyN(w, tr, h.Size)
-			if err != nil {
-				return out, err
-			}
-			if n != h.Size {
-				return out, errors.New("short file in layer")
-			}
-			e.SHA256 = hex.EncodeToString(sum.Sum(nil))
-			if keep(p, h.Size) {
-				e.Data = kept.Bytes()
-			}
-		}
-		out.Entries = append(out.Entries, layerEntry{Path: p, pkgEntry: e})
-	}
-}
-
-// applyLayer applies one layer to the flattened view: whiteouts remove a
-// path and everything below it, an opaque whiteout empties a directory of
-// what lower layers put there, hard links take their target's content.
-func applyLayer(files map[string]pkgEntry, ents []layerEntry) {
-	removeTree := func(p string) {
-		for k := range files {
-			if k == p || strings.HasPrefix(k, p+"/") {
-				delete(files, k)
-			}
-		}
-	}
-	for _, e := range ents {
-		dir, base := path.Split(e.Path)
-		dir = path.Clean(dir)
-		switch {
-		case base == ".wh..wh..opq":
-			for k := range files {
-				if strings.HasPrefix(k, strings.TrimSuffix(dir, "/")+"/") {
-					delete(files, k)
-				}
-			}
-			continue
-		case strings.HasPrefix(base, ".wh."):
-			removeTree(path.Join(dir, strings.TrimPrefix(base, ".wh.")))
-			continue
-		}
-		if e.Type == tar.TypeLink {
-			target := path.Clean("/" + strings.TrimPrefix(e.Link, "./"))
-			if t, ok := files[target]; ok {
-				t.Link = ""
-				files[e.Path] = t
-				continue
-			}
-		}
-		if e.Type != tar.TypeDir {
-			removeTree(e.Path)
-		}
-		files[e.Path] = e.pkgEntry
-	}
 }
 
 // compareImages refuses any difference between the CI image and the local
