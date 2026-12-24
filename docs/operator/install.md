@@ -110,7 +110,7 @@ Settings. For the first stable update, follow [Moving from beta or RC to stable]
 ### Installer options
 
 ```sh
-curl -fsSL https://get.halvo.dev/install.sh | sudo bash -s -- [--https-port 443] [--http-port 80] [--public-url https://panel.example.com] [--acme-email ops@example.com]
+curl -fsSL https://get.halvo.dev/channels/install.sh | sudo bash -s -- --channel beta [--https-port 443] [--http-port 80] [--public-url https://panel.example.com] [--acme-email ops@example.com]
 ```
 
 `--help` lists every option (`--release-url`, `--channel stable|beta`, `--version`, `--verify-sigstore`, `--open-firewall`). The script:
@@ -170,11 +170,13 @@ Put the token into a file only root can read and run the script on the node:
 
 ```sh
 sudo sh -c 'umask 077; cat > /root/halvo-token'    # paste the token, then press Ctrl-D
-curl -fsSL https://get.halvo.dev/node.sh | sudo bash -s -- --panel https://panel.example.com --token-file /root/halvo-token \
+HALVO_VERSION='<version>'    # the panel's version, for example 1.0.0-beta.1
+curl -fsSL "https://get.halvo.dev/releases/$HALVO_VERSION/node.sh" | sudo bash -s -- --channel beta --version "$HALVO_VERSION" \
+  --panel https://panel.example.com --token-file /root/halvo-token \
   [--fingerprint <sha256>] [--public-host node1.example.com] [--tls-acme-domain node1.example.com | --tls-cert FILE --tls-key FILE] [--local] [--open-firewall]
 ```
 
-Without `--token-file` the script asks for the token on the terminal. `--token TOKEN` still works but shows the token to other users in `ps` for the whole run; the script warns.
+For a stable panel version pass `--channel stable`. Without `--token-file` the script asks for the token on the terminal. `--token TOKEN` still works but shows the token to other users in `ps` for the whole run; the script warns.
 
 | Option | Use |
 |---|---|
