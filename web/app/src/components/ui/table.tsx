@@ -4,7 +4,8 @@ import { cn } from "@/lib/utils"
 
 // The one table. A framed sheet on the panel surface; quiet 13 px column
 // heads on a faint band; hairline rows; numbers right-aligned in tabular
-// figures (`numeric`); the row hover is the soft surface, never a colour.
+// figures (`numeric`; names and free text keep Inter's normal figures, whose
+// hyphen is narrow); the row hover is the soft surface, never a colour.
 // Density rule 4: 40 px rows with one line of text, 44 px on a coarse
 // pointer; the first and last column keep the panel's inset (`table-inset`);
 // `<TableHeader sticky>` keeps the column heads under the app header while the
@@ -82,7 +83,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <table
       data-slot="table"
-      className={cn("w-full border-collapse text-sm tabular-nums", className)}
+      className={cn("w-full border-collapse text-sm", className)}
       {...props}
     />
   )
@@ -152,7 +153,7 @@ function TableHead({
       data-slot="table-head"
       className={cn(
         "table-inset py-2.5 text-left align-middle text-[13px] leading-5 font-medium whitespace-nowrap text-muted-foreground",
-        numeric && "text-right",
+        numeric && "text-right tabular-nums",
         className
       )}
       {...props}
@@ -171,7 +172,7 @@ function TableCell({
       data-slot="table-cell"
       className={cn(
         "table-inset py-2.5 align-middle pointer-coarse:py-3",
-        numeric && "text-right whitespace-nowrap",
+        numeric && "text-right whitespace-nowrap tabular-nums",
         className
       )}
       {...props}

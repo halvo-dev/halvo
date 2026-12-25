@@ -113,8 +113,11 @@ the tinted surface of tags and alerts, `-foreground` the text on it.
   labels, 12 px for metadata.
 - Weights: buttons 530, primary and confirm buttons 620, values and names 500
   to 600. Nothing is bold for decoration.
-- Figures are tabular in `table`, `dd`, `output`, `time` and `kbd`. Identifiers
-  never hyphenate; body text does.
+- Figures are tabular in `output`, `time`, `kbd`, numeric table cells
+  (`TableCell numeric`), usage values and other live numbers (`tabular-nums`).
+  Names, addresses and free text use normal figures: Inter's tabular set also
+  widens the hyphen, so a name would read "node - 1". Identifiers never
+  hyphenate; body text does.
 
 ### Space, radius, elevation, motion
 

@@ -804,9 +804,9 @@
     text-wrap: pretty;
   }
 
-  /* Numbers in tables, fact lists and metrics line up (tabular figures). */
-  table,
-  dd,
+  /* Live values, times and shortcuts keep their width (tabular figures);
+     numeric table cells ask for it themselves (`TableCell numeric`). Not whole
+     tables: Inter's tabular hyphen is as wide as a digit ("node - 1"). */
   output,
   time,
   kbd {
