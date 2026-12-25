@@ -119,6 +119,26 @@ test.describe("the dashboard while it loads", () => {
               location.href,
             );
             const response = await real(input, init);
+            // Without a silent node there is no incident above the panels.
+            if (url.pathname === "/api/application/nodes" && response.ok) {
+              const list = await response.json();
+              for (const node of list.data) {
+                Object.assign(node, {
+                  status: "online",
+                  last_outage_started_at: null,
+                  last_outage_ended_at: null,
+                });
+              }
+              return Response.json(list);
+            }
+            // One line per event: a very long name wraps and makes its row higher.
+            if (url.pathname === "/api/application/activity" && response.ok) {
+              const list = await response.json();
+              for (const event of list.data) {
+                for (const subject of event.subjects) subject.name = "Lobby";
+              }
+              return Response.json(list);
+            }
             if (url.pathname !== "/api/application/dashboard") return response;
             await answer;
             if (!response.ok) return response;
