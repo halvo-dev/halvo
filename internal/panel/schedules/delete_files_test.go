@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
@@ -87,6 +88,30 @@ func (w *world) startDelete(paths ...string) (schedules.Schedule, string, string
 	r := w.run(v)
 	w.advance(r.ID)
 	return v, r.ID, w.effect(r.ID, 1)
+}
+
+// stopCommand queues a stop, which every node speaks.
+func (w *world) stopCommand() string {
+	w.t.Helper()
+	id := ids.New(ids.Command)
+	w.exec(`INSERT INTO servers.commands (id, server_id, node_id, action, generation, status, expires_at, created_at) VALUES ($1,$2,$3,'stop',1,'pending',$4,$5)`,
+		id, w.server, w.d.NodeID, w.p.Clock.Now().Add(time.Minute), w.p.Clock.Now())
+	return id
+}
+
+// deliver hands a command to the node's stream, once that is attached.
+func (w *world) deliver(id string) {
+	w.t.Helper()
+	for w.text(`SELECT status FROM servers.commands WHERE id=$1`, id) != "sent" {
+		if _, err := w.p.App.Servers.Deliver(w.t.Context(), id); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+}
+
+func (w *world) deletions() int {
+	w.t.Helper()
+	return w.count(`SELECT count(*) FROM servers.commands WHERE action='delete_files'`)
 }
 
 // AC-04: while the server's node does not speak v1.13, create, update and
@@ -181,23 +206,9 @@ func TestDeleteFilesIsNotSentToADowngradedNode(t *testing.T) {
 	}
 	// A stop before and after it shows that the stream works and what it
 	// carried in between.
-	stop := func() string {
-		id := ids.New(ids.Command)
-		w.exec(`INSERT INTO servers.commands (id, server_id, node_id, action, generation, status, expires_at, created_at) VALUES ($1,$2,$3,'stop',1,'pending',$4,$5)`,
-			id, w.server, w.d.NodeID, w.p.Clock.Now().Add(time.Minute), w.p.Clock.Now())
-		return id
-	}
-	deliver := func(id string) {
-		t.Helper()
-		for w.text(`SELECT status FROM servers.commands WHERE id=$1`, id) != "sent" { // until the stream is attached
-			if _, err := w.p.App.Servers.Deliver(t.Context(), id); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	first, second := stop(), stop()
+	first, second := w.stopCommand(), w.stopCommand()
 	for _, id := range []string{first, effect, second} {
-		deliver(id)
+		w.deliver(id)
 	}
 	for _, want := range []string{first, second} {
 		if msg, err := stream.Next(t); err != nil || msg.GetCommand().GetCommandId() != want {
@@ -590,5 +601,175 @@ func TestAttackDeleteFilesResults(t *testing.T) {
 	}
 	if got := w.text(`SELECT delete_results::text FROM servers.commands WHERE id=$1`, effect); !strings.Contains(got, `"kept_entries": 2`) || !strings.Contains(got, `"deleted_entries": 4`) {
 		t.Errorf("stored %s", got)
+	}
+}
+
+// After a rollback the older daemon reports a deletion that the newer one
+// finished as interrupted. The panel takes the report: the stream stays, a
+// settled command keeps its success and an open one fails.
+//
+// Task: TASK-0622 AC-06
+func TestDeleteFilesInterruptedReportKeepsTheStream(t *testing.T) {
+	for _, tc := range []struct {
+		name, step, code string
+		settled          bool
+	}{
+		{"result applied before the rollback", "succeeded", "", true},
+		{"result lost before the rollback", "failed", "operation_interrupted", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := setupV113(t)
+			_, run, effect := w.startDelete("logs")
+			w.exec(`UPDATE servers.commands SET status='accepted',execution_deadline=$2 WHERE id=$1`, effect, w.p.Clock.Now().Add(time.Minute))
+			if tc.settled {
+				if ok, err := w.deleteResult(w.d.NodeID, effect, "", outcome("")); err != nil || !ok {
+					t.Fatal(ok, err)
+				}
+			}
+			w.d.Contract = "v1.12"
+			w.d.MustHello(t)
+			stream := w.d.Connect(t)
+			defer stream.Close()
+			stop := w.stopCommand()
+			if err := stream.Send(&daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_Heartbeat{Heartbeat: &daemonv1.Heartbeat{SentAt: timestamppb.New(w.p.Clock.Now())}}}); err != nil {
+				t.Fatal(err)
+			}
+			w.deliver(stop)
+			// The panel reads the stream in order: it takes the result of the
+			// stop only if the report before it did not close the stream.
+			for _, r := range []*daemonv1.CommandResult{paneltest.ResultMsg(effect, "operation_interrupted"), paneltest.ResultMsg(stop, "")} {
+				r.CompletedAt = timestamppb.New(w.p.Clock.Now())
+				if err := stream.Send(&daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: r}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for end := time.Now().Add(20 * time.Second); w.text(`SELECT status FROM servers.commands WHERE id=$1`, stop) != "succeeded"; {
+				if time.Now().After(end) {
+					t.Fatal("the report closed the stream")
+				}
+			}
+			w.advance(run)
+			if w.step(run, 1) != tc.step || w.stepCode(run, 1) != tc.code {
+				t.Errorf("step %s %q, want %s %q", w.step(run, 1), w.stepCode(run, 1), tc.step, tc.code)
+			}
+		})
+	}
+}
+
+// A succeeded command that a rolled back panel settled has no stored outcome.
+// What happened to the paths is unknown: the step fails at once instead of
+// failing its job until the step deadline.
+//
+// Task: TASK-0622 AC-06
+func TestAttackDeleteFilesSucceededWithoutOutcome(t *testing.T) {
+	w := setupV113(t)
+	_, run, effect := w.startDelete("logs")
+	w.exec(`UPDATE servers.commands SET status='succeeded',completed_at=now() WHERE id=$1`, effect)
+	if _, err := w.s.Advance(t.Context(), run); err != nil {
+		t.Fatal(err)
+	}
+	if w.step(run, 1) != "failed" || w.stepCode(run, 1) != "operation_interrupted" || w.state(run) != "failed" {
+		t.Errorf("step %s %q, run %s", w.step(run, 1), w.stepCode(run, 1), w.state(run))
+	}
+}
+
+// AC-05: every write of a schedule with a delete_files task, or of one of its
+// tasks, is refused to a member without server.files.delete, by session and by
+// account API key.
+//
+// Task: TASK-0622 AC-05
+func TestAttackDeleteFilesTaskWrites(t *testing.T) {
+	w := setupV113(t)
+	user := w.p.CreateUser("sub", false)
+	cookie := w.p.Login(user)
+	base := []string{"server.schedules.create", "server.schedules.update", "server.schedules.read", "server.schedules.delete", "server.power.stop"}
+	key := w.p.Do(paneltest.Request{Method: "POST", Path: "/api/client/account/api-keys", Cookie: w.p.SudoLogin(user), Body: map[string]any{"description": "x"}})
+	var out struct {
+		Key string `json:"key"`
+	}
+	key.JSON(t, &out)
+	bearer := map[string]string{"Authorization": "Bearer " + out.Key}
+	v := w.save("@daily", []any{deleteFiles(1, false, "logs"), power(2, "stop", 0, false)})
+	del, stop := v.Tasks[0].ID, v.Tasks[1].ID
+	before := w.text(`SELECT string_agg(to_jsonb(t)::text, '|' ORDER BY id) FROM schedules.tasks t WHERE schedule_id=$1`, v.ID)
+	// An incomplete task is refused before the permission is looked at.
+	incomplete := map[string]bool{"action alone": true, "payload of a stop": true}
+	for _, req := range []struct {
+		name, method, suffix string
+		body                 any
+	}{
+		{"other paths", "PATCH", "/" + v.ID + "/tasks/" + del, map[string]any{"payload": map[string]any{"delete_files": []string{"world"}}}},
+		{"offset", "PATCH", "/" + v.ID + "/tasks/" + del, map[string]any{"offset_seconds": 5}},
+		{"continue", "PATCH", "/" + v.ID + "/tasks/" + del, map[string]any{"continue_on_failure": true}},
+		{"action to delete_files", "PATCH", "/" + v.ID + "/tasks/" + stop, map[string]any{"action": "delete_files", "payload": map[string]any{"delete_files": []string{"world"}}}},
+		{"action alone", "PATCH", "/" + v.ID + "/tasks/" + stop, map[string]any{"action": "delete_files"}},
+		{"payload of a stop", "PATCH", "/" + v.ID + "/tasks/" + stop, map[string]any{"payload": map[string]any{"delete_files": []string{"world"}}}},
+		{"the stop next to it", "PATCH", "/" + v.ID + "/tasks/" + stop, map[string]any{"offset_seconds": 1}},
+		{"add a stop", "POST", "/" + v.ID + "/tasks", power(3, "stop", 0, false)},
+		{"cron", "PATCH", "/" + v.ID, map[string]any{"cron": "* * * * *"}},
+		{"activate", "PATCH", "/" + v.ID, map[string]any{"active": true}},
+		{"execute", "POST", "/" + v.ID + "/execute", nil},
+	} {
+		w.exec(`DELETE FROM platform.rate_counters`)
+		w.member(user, base...)
+		a := w.request(cookie, req.method, req.suffix, req.body)
+		b := w.p.Do(paneltest.Request{Method: req.method, Path: "/api/client/servers/" + w.server + "/schedules" + req.suffix, Headers: bearer, Body: req.body})
+		want := 403
+		if incomplete[req.name] {
+			want = 422
+		}
+		if a.Status != want || b.Status != want {
+			t.Errorf("%s: session %d %s, account key %d %s, want %d", req.name, a.Status, a.Body, b.Status, b.Body, want)
+		}
+	}
+	if after := w.text(`SELECT string_agg(to_jsonb(t)::text, '|' ORDER BY id) FROM schedules.tasks t WHERE schedule_id=$1`, v.ID); after != before {
+		t.Errorf("tasks changed:\n%s\n%s", before, after)
+	}
+	if w.count(`SELECT count(*) FROM schedules.runs`) != 0 {
+		t.Error("a run exists")
+	}
+	// The key of a member with the permission works like the session.
+	w.member(user, append(slices.Clone(base), "server.files.delete")...)
+	w.exec(`DELETE FROM platform.rate_counters`)
+	if r := w.p.Do(paneltest.Request{Method: "POST", Path: "/api/client/servers/" + w.server + "/schedules/" + v.ID + "/execute", Headers: bearer}); r.Status != 202 {
+		t.Errorf("execute with the permission: %d %s", r.Status, r.Body)
+	}
+}
+
+// The owner of another server reaches neither the schedule nor its task, also
+// not through their own server.
+//
+// Task: TASK-0622 AC-05
+func TestAttackDeleteFilesOtherServer(t *testing.T) {
+	w := setupV113(t)
+	v := w.save("@daily", []any{deleteFiles(1, false, "logs")})
+	mallory := w.p.CreateUser("mallory", false)
+	own, _ := w.p.CreateServer(w.p.Login(w.root), w.d.NodeID, mallory.ID)
+	w.exec(`UPDATE servers.servers SET provisioning='ready',install_state='skipped',runtime_state='running' WHERE id=$1`, own)
+	cookie := w.p.Login(mallory)
+	for _, server := range []string{own, w.server} {
+		for _, req := range []struct {
+			method, suffix string
+			body           any
+		}{
+			{"GET", "/" + v.ID, nil}, {"GET", "/" + v.ID + "/export", nil}, {"GET", "/" + v.ID + "/runs", nil},
+			{"POST", "/" + v.ID + "/execute", nil},
+			{"PATCH", "/" + v.ID, map[string]any{"name": "x"}},
+			{"PATCH", "/" + v.ID + "/tasks/" + v.Tasks[0].ID, map[string]any{"payload": map[string]any{"delete_files": []string{"world"}}}},
+			{"POST", "/" + v.ID + "/tasks", deleteFiles(2, false, "world")},
+			{"DELETE", "/" + v.ID, nil},
+		} {
+			w.exec(`DELETE FROM platform.rate_counters`)
+			res := w.p.Do(paneltest.Request{Method: req.method, Path: "/api/client/servers/" + server + "/schedules" + req.suffix, Cookie: cookie, Body: req.body})
+			if res.Status != 404 {
+				t.Errorf("%s %s: %d %s", req.method, req.suffix, res.Status, res.Body)
+			}
+		}
+	}
+	if _, err := w.s.Execute(t.Context(), authz.Subject{UserID: mallory.ID}, own, v.ID); err == nil {
+		t.Error("executed through another server")
+	}
+	if w.deletions() != 0 || w.count(`SELECT count(*) FROM schedules.runs`) != 0 {
+		t.Error("something ran")
 	}
 }

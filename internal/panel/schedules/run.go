@@ -832,7 +832,11 @@ func (s *Service) effectState(ctx context.Context, tx pgx.Tx, step Step) (string
 	}
 	if state == "succeeded" && step.task.Action == servers.ActionDeleteFiles {
 		// The command succeeds once every path was handled; the step only
-		// when none of them was refused.
+		// when none of them was refused. Without a stored outcome (a rolled
+		// back panel took the result) nobody knows what was deleted.
+		if deleted == nil {
+			return "failed", apierrors.OperationInterrupted, true, nil
+		}
 		var results []servers.DeletedPath
 		if err := json.Unmarshal(deleted, &results); err != nil {
 			return "", "", false, err
