@@ -10,13 +10,54 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import type { MapState } from "@/components/ui/state-mark";
 import { Pill, useRestartFieldLabel } from "@/features/resources/resource-ui";
+import { useInstallStateLabel } from "@/features/servers/install-state-badge";
+import { serverTone } from "@/features/servers/server-overview-model";
 import type { DeletionState, Server } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 /** `ip:port`, with IPv6 addresses in brackets (`[2001:db8::5]:25565`). */
 export function formatAddress(ip: string, port: number): string {
   return ip.includes(":") ? `[${ip}]:${port}` : `${ip}:${port}`;
+}
+
+/**
+ * The state of a server from the client API as display values for
+ * `ServerStateCell`: install and provisioning first, then the runtime.
+ */
+export function useServerState(): (server: Server) => {
+  state: MapState;
+  label: string;
+  value: string;
+} {
+  const { t } = useLingui();
+  const installLabel = useInstallStateLabel();
+  const label = (server: Server): string => {
+    if (server.provisioning === "pending") return t`Setting up`;
+    if (server.provisioning === "failed") return t`Setup failed`;
+    if (server.install_state === "pending" || server.install_state === "running") {
+      return installLabel(server.install_state);
+    }
+    if (server.install_state === "failed") return installLabel("failed");
+    switch (server.runtime_state) {
+      case "running":
+        return t`Running`;
+      case "starting":
+        return t`Starting`;
+      case "stopping":
+        return t`Stopping`;
+      case "offline":
+        return t`Offline`;
+      case "unknown":
+        return t`State unknown`;
+    }
+  };
+  return (server) => ({
+    state: serverTone(server),
+    label: label(server),
+    value: server.provisioning === "ready" ? server.runtime_state : server.provisioning,
+  });
 }
 
 /**

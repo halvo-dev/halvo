@@ -13,7 +13,6 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type MapState, StateLabel } from "@/components/ui/state-mark";
 import {
   Table,
   TableBody,
@@ -27,7 +26,6 @@ import { UsageText } from "@/components/ui/usage-meter";
 import { dropStart } from "@/features/console/power-intent";
 import { eggOptionsQueryOptions } from "@/features/eggs/egg-queries";
 import { useAllNodes } from "@/features/nodes/node-queries";
-import { useInstallStateLabel } from "@/features/servers/install-state-badge";
 import {
   type CardMeter,
   ServerCard,
@@ -50,7 +48,6 @@ import {
   formatUptime,
   ROOMY_LIMIT,
   runningSince,
-  serverTone,
   setsLimits,
   summarize,
 } from "@/features/servers/server-overview-model";
@@ -62,6 +59,7 @@ import {
   startCommandId,
   useQuickPower,
 } from "@/features/servers/server-quick-actions";
+import { ServerStateCell } from "@/features/servers/server-row-cells";
 import { ServerSummaryStrip } from "@/features/servers/server-summary-strip";
 import {
   AdvisoryLine,
@@ -69,6 +67,7 @@ import {
   type ServerAdvisory,
   useAccessText,
   useServerAdvisories,
+  useServerState,
 } from "@/features/servers/server-ui";
 import { Meter, type UsageValue, useServerUsage } from "@/features/servers/server-usage";
 import { ServersRail } from "@/features/servers/servers-rail";
@@ -981,46 +980,10 @@ export function ServerListLayout({ rail, children }: { rail: ReactNode; children
   );
 }
 
-/** The map state of a server row: install and provisioning first, then the runtime. */
+/** The state of a server row as a pill. */
 function ClientState({ server }: { server: Server }) {
-  const { t } = useLingui();
-  const installLabel = useInstallStateLabel();
-  const tone: MapState = serverTone(server);
-  let label: string;
-  if (server.provisioning === "pending") label = t`Setting up`;
-  else if (server.provisioning === "failed") label = t`Setup failed`;
-  else if (server.install_state === "pending" || server.install_state === "running") {
-    label = installLabel(server.install_state);
-  } else if (server.install_state === "failed") label = installLabel("failed");
-  else {
-    switch (server.runtime_state) {
-      case "running":
-        label = t`Running`;
-        break;
-      case "starting":
-        label = t`Starting`;
-        break;
-      case "stopping":
-        label = t`Stopping`;
-        break;
-      case "offline":
-        label = t`Offline`;
-        break;
-      case "unknown":
-        label = t`State unknown`;
-        break;
-    }
-  }
-  return (
-    // The mark settles in when its state changes on screen, never on the
-    // first render (StateMark, DESIGN.md motion; TASK-0442 AC-01).
-    <StateLabel
-      state={tone}
-      data-state={server.provisioning === "ready" ? server.runtime_state : server.provisioning}
-    >
-      {label}
-    </StateLabel>
-  );
+  const { state, label, value } = useServerState()(server);
+  return <ServerStateCell state={state} label={label} value={value} />;
 }
 
 function ClientServerRow({
