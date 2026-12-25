@@ -114,17 +114,28 @@ test.describe("focus", () => {
     const limit = await headerBottom(page);
     for (let step = 0; step < 40; step += 1) {
       await page.keyboard.press("Tab");
-      // The header's own controls, the skip link and the sticky sidebar are
-      // never under the header; the page body is no stop.
+      // The header's own controls and the skip link are never under the
+      // header; the page body is no stop. The sidebar stands beside the
+      // header, so there the focused element itself must be on top.
       const box = await page.evaluate(() => {
         const element = document.activeElement;
         if (element === null || element === document.body) return null;
+        if (element.closest("aside") !== null) {
+          const { left, right, top, bottom } = element.getBoundingClientRect();
+          const x = (Math.max(left, 0) + Math.min(right, innerWidth)) / 2;
+          const y = (Math.max(top, 0) + Math.min(bottom, innerHeight)) / 2;
+          return { onTop: element.contains(document.elementFromPoint(x, y)) };
+        }
         if (element.closest("header, nav[aria-label]") !== null) return null;
         if (getComputedStyle(element).position === "fixed") return null;
         const rect = element.getBoundingClientRect();
         return { y: rect.y, height: rect.height };
       });
       if (box === null) continue;
+      if ("onTop" in box) {
+        expect(box.onTop, `step ${step}`).toBe(true);
+        continue;
+      }
       // Entirely behind the header would fail 2.4.11; partly is allowed, so
       // the bottom edge must be below it.
       expect(box.y + box.height, `step ${step}`).toBeGreaterThan(limit);
