@@ -112,7 +112,7 @@ describe("account page (AC-41, § 7.9)", () => {
     signIn();
     server.use(onPost("/api/client/account/password", () => new Response(null, { status: 204 })));
     const { user, router } = renderApp("/servers");
-    await user.click(await screen.findByRole("button", { name: "User menu" }));
+    await user.click(await screen.findByRole("button", { name: /^User menu/ }));
     await user.click(await screen.findByRole("menuitem", { name: "Account and password" }));
     await screen.findByRole("heading", { level: 1, name: "Account" });
     expect(router.state.location.pathname).toBe("/account");

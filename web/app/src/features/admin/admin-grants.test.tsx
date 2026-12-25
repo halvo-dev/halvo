@@ -151,7 +151,7 @@ describe("the grants query (D53)", () => {
       expect(queryClient.getQueryData(["admin-grants", holder.id])).toBeDefined(),
     );
     await user.click(
-      (await screen.findAllByRole("button", { name: "User menu" }))[0] as HTMLElement,
+      (await screen.findAllByRole("button", { name: /^User menu/ }))[0] as HTMLElement,
     );
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
     await waitFor(() =>

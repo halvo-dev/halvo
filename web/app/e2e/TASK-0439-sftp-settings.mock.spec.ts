@@ -66,6 +66,7 @@ for (const scheme of ["dark", "light"] as const) {
     });
 
     // Long German labels and verification instructions also reflow at 320 CSS px.
+    await page.getByRole("button", { name: "Open navigation" }).click();
     await page.getByRole("button", { name: "User menu" }).click();
     await page.getByRole("menuitemradio", { name: "Deutsch" }).click();
     await page.keyboard.press("Escape");
