@@ -23,6 +23,9 @@ export const CONSOLE_MIN_HEIGHT = 320;
 export const CONSOLE_MAX_HEIGHT = 2400;
 const STEP = 40;
 const LARGE_STEP = 200;
+/** On a phone the tiles come first: the console then gets this share of the screen. */
+const PHONE_SHARE = 0.6;
+const PHONE_WIDTH = 768;
 /** Room under the console for the page's bottom padding, in CSS px. */
 const BOTTOM_GAP = 24;
 
@@ -55,12 +58,17 @@ function writeStored(value: number | undefined): void {
  * viewport (`100svh`, so the console does not jump while a phone's address bar
  * shows and hides), minus what sits under the console inside its section and
  * the page's bottom padding. Measured with a fixed `h-svh` probe, because
- * `innerHeight` follows the dynamic viewport.
+ * `innerHeight` follows the dynamic viewport. On a phone the console starts low
+ * on the first screen, so what is left there would be a few lines only: it gets
+ * PHONE_SHARE of the screen and is read after a short scroll.
  */
 function fittedHeight(box: HTMLElement, below: number, probe: HTMLElement): number {
   const top = box.getBoundingClientRect().top + window.scrollY;
   const viewport = probe.getBoundingClientRect().height || window.innerHeight;
-  return clampConsoleHeight(viewport - top - below - BOTTOM_GAP);
+  const left = viewport - top - below - BOTTOM_GAP;
+  return clampConsoleHeight(
+    window.innerWidth < PHONE_WIDTH ? Math.max(left, viewport * PHONE_SHARE) : left,
+  );
 }
 
 /**

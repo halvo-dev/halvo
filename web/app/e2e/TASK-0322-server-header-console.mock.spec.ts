@@ -1,6 +1,6 @@
-// TASK-0322 (Jonas, 2026-12-01): the server page without the header block
-// (the breadcrumb's current item is the h1, the tab bar stays below it), the
-// console from right under the tabs down to the bottom of the viewport with a
+// TASK-0322 (Jonas, 2026-12-01), Alpenglow: the server header (way back, name
+// as the h1, state, address, power), the tab bar below it, then the usage
+// tiles and the console down to the bottom of the viewport with a
 // resize edge (pointer and keys, stored per browser), the node trust hint
 // above the console without pushing it out of view at 1280x800, and the SFTP
 // connection and the server ID in Settings > About this server. Axe in both
@@ -39,15 +39,19 @@ for (const viewport of [
 
     // Task: TASK-0322 AC-01
     // Task: TASK-0322 AC-02
-    test("breadcrumb h1, tabs, then the console down to the viewport bottom", async ({ page }) => {
+    test("header h1, tabs, tiles, then the console down to the viewport bottom", async ({
+      page,
+    }) => {
       const violations = await recordCspViolations(page);
       await openOverview(page);
       const heading = page.getByRole("heading", { level: 1 });
       await expect(heading).toHaveCount(1);
       await expect(heading).toHaveText("Lobby");
-      await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(
-        "Servers/Lobby",
-      );
+      await expect(
+        page
+          .getByRole("navigation", { name: "Breadcrumb" })
+          .getByRole("link", { name: "Back to servers" }),
+      ).toHaveAttribute("href", "/servers");
       await expect(page).toHaveTitle(/^Lobby · /);
       const tabs = page.getByRole("navigation", { name: "Server sections" });
       const tabsBox = await tabs.boundingBox();
@@ -55,14 +59,17 @@ for (const viewport of [
       expect(tabsBox).not.toBeNull();
       expect(consoleBox).not.toBeNull();
       if (tabsBox === null || consoleBox === null) return;
-      // The console follows the tab bar with one section gap.
-      expect(consoleBox.y - (tabsBox.y + tabsBox.height)).toBeLessThanOrEqual(28);
+      // The tiles follow the tab bar with one section gap, the console follows
+      // them with the history line at most in between.
+      const meters = await page.locator("[data-live-charts]").boundingBox();
+      expect(meters).not.toBeNull();
+      if (meters === null) return;
+      expect(meters.y - (tabsBox.y + tabsBox.height)).toBeLessThanOrEqual(28);
+      expect(consoleBox.y).toBeGreaterThan(meters.y + meters.height - 1);
+      expect(consoleBox.y - (meters.y + meters.height)).toBeLessThanOrEqual(80);
       // Its section ends one bottom padding above the viewport's bottom.
       const bottom = await consoleBottom(page);
       expect(Math.abs(viewport.height - 24 - bottom)).toBeLessThanOrEqual(2);
-      // The rail stays beside it.
-      const meters = await page.locator("[data-live-charts]").boundingBox();
-      expect(meters?.x ?? 0).toBeGreaterThan(consoleBox.x + consoleBox.width - 1);
       expect(unexpectedCspViolations(await violations())).toEqual([]);
     });
   });
@@ -224,7 +231,11 @@ test.describe("node trust hint", () => {
     // The console's header, output and command field stay above the fold.
     expect(consoleBox.y + consoleBox.height).toBeLessThanOrEqual(800);
     expect(consoleBox.height).toBeGreaterThanOrEqual(320);
-    await expect(page.getByRole("textbox", { name: "Console command" })).toBeInViewport();
+    // Not connected: the reason stands in the command field's place.
+    await expect(page.getByRole("textbox", { name: "Console command" })).toBeDisabled();
+    await expect(
+      page.getByText("Commands can be sent once the console is connected."),
+    ).toBeInViewport();
     await expectNoAxeViolations(page);
     await page.screenshot({ path: "test-results/TASK-0322-trust-1280x800.png" });
   });
@@ -279,7 +290,7 @@ test.describe("phone", () => {
 
   // Task: TASK-0322 AC-01
   // Task: TASK-0322 AC-02
-  test("no sideways scroll; the console fits under the rail's first block", async ({ page }) => {
+  test("no sideways scroll; the console is tall enough to read", async ({ page }) => {
     await openOverview(page);
     await expectNoHorizontalScroll(page);
     const edge = page.getByRole("separator", { name: "Console height" });

@@ -74,6 +74,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   const heldOverflowRef = useRef(false);
   const filterRef = useRef<ConsoleFilter>("all");
   const pausedRef = useRef(false);
+  const topRef = useRef<number | undefined>(undefined);
   const matchesRef = useRef<FindMatch[]>([]);
   const findRef = useRef<FindState>(NO_FIND);
   const refindQueued = useRef(false);
@@ -237,8 +238,19 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
         return () => undefined;
       }
       terminalRef.current = terminal;
+      let cols = terminal.cols;
+      let frame = 0;
+      let restoring = false;
+      // The reading position: the top row while the reader is paused or
+      // scrolled up, undefined while the output is followed.
+      const place = () => {
+        if (restoring) return;
+        const top = terminal.buffer.active.viewportY;
+        topRef.current = pausedRef.current || !atBottom() ? top : undefined;
+      };
       const update = () => {
         setViewportY(terminal.buffer.active.viewportY);
+        place();
         const bottom = atBottom();
         setScrolledUp(!bottom);
         if (bottom && !pausedRef.current) setNewLines(0);
@@ -246,7 +258,33 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       const scroll = terminal.onScroll(update);
       const resize = terminal.onResize(() => {
         setLayout((value) => value + 1);
-        update();
+        // xterm keeps the last row in place when the height changes (a message
+        // under the output appears); a reader's first row has to stay instead.
+        // Another width wraps the rows anew, so the old row number means nothing.
+        const top = topRef.current;
+        const sameWidth = terminal.cols === cols;
+        cols = terminal.cols;
+        if (top === undefined || !sameWidth) {
+          update();
+          return;
+        }
+        // xterm scrolls relative to a position it brings up to date in a later
+        // frame, so the first try can land beside the row: look and try again.
+        cancelAnimationFrame(frame);
+        restoring = true;
+        let tries = 0;
+        const restore = () => {
+          terminal.scrollToLine(top);
+          tries += 1;
+          const { viewportY: at, baseY } = terminal.buffer.active;
+          if (at !== Math.min(top, baseY) && tries < 6) {
+            frame = requestAnimationFrame(restore);
+            return;
+          }
+          restoring = false;
+          update();
+        };
+        frame = requestAnimationFrame(restore);
       });
       const selection = terminal.onSelectionChange(() => setSelectionText(terminal.getSelection()));
       const links = terminal.registerLinkProvider(webLinkProvider(terminal));
@@ -258,6 +296,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       element?.addEventListener("keyup", onViewport);
       attachStream(streamSink);
       return () => {
+        cancelAnimationFrame(frame);
         scroll.dispose();
         resize.dispose();
         selection.dispose();
@@ -286,6 +325,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
     (on: boolean) => {
       if (!on) {
         pausedRef.current = true;
+        topRef.current = terminalRef.current?.buffer.active.viewportY;
         setPaused(true);
         return;
       }

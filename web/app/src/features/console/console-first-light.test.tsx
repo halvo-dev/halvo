@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { dropStart, noteStart, peekStart } from "@/features/console/power-intent";
 import { serverKeys } from "@/features/servers/server-queries";
 import type { Server } from "@/lib/api";
-import { makeConsoleToken, makeServer } from "@/mocks/fixtures";
+import { makeConsoleToken, makeResourceServer, makeServer } from "@/mocks/fixtures";
 import { json, onGet, onPost } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { FakeWebSocket } from "@/test/fake-websocket";
@@ -14,13 +14,16 @@ import { server } from "@/test/msw";
 
 const SERVER_ID = "srv_01jd0000000000000000000001";
 
+let current: Server;
+
 async function openConsole() {
   signIn();
+  current = makeServer({ runtime_state: "offline" });
   server.use(
-    onGet("/api/client/servers/{server_id}", () => json(makeServer({ runtime_state: "offline" }))),
+    onGet("/api/client/servers/{server_id}", () => json(current)),
     onPost("/api/client/servers/{server_id}/console-token", () => json(makeConsoleToken())),
   );
-  renderApp(`/servers/${SERVER_ID}`);
+  const { queryClient } = renderApp(`/servers/${SERVER_ID}`);
   await screen.findByRole("heading", { name: "Console" });
   await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(0));
   const ws = FakeWebSocket.latest();
@@ -33,7 +36,7 @@ async function openConsole() {
     });
     ws.receive({ type: "status", state: "starting" });
   });
-  return ws;
+  return { ws, queryClient };
 }
 
 function head(): HTMLElement {
@@ -51,21 +54,38 @@ describe("console head first light (TASK-0442)", () => {
   // Task: TASK-0442 AC-02
   // Task: TASK-0442 AC-03
   it("lights once after this viewer's start and says it once", async () => {
-    const ws = await openConsole();
+    const { ws, queryClient } = await openConsole();
     noteStart(SERVER_ID);
     act(() => {
       ws.receive({ type: "status", state: "running" });
     });
     await waitFor(() => expect(head().querySelector("[data-first-light]")).not.toBeNull());
-    // The words, with or without motion.
-    expect(screen.getByText("Connected. Running since just now")).toHaveAttribute(
-      "data-first-light-fresh",
-    );
-    // One live line, unchanged text, only read.
+    // The stream has one live line before, during and after the animation.
     const status = head().querySelector('[role="status"]');
-    expect(status).toHaveTextContent("Connected. Server state: Running");
-    expect(status).toHaveClass("sr-only");
-    expect(head().querySelector("[data-first-light-fresh]")?.closest("[role=status]")).toBeNull();
+    expect(status).toHaveTextContent("Connected");
+    expect(status).toHaveAttribute("data-first-light-fresh");
+    expect(head().querySelectorAll('[role="status"]')).toHaveLength(1);
+    // The words of the start, with or without motion: the pill in the page's
+    // header announces the state and the uptime beside it says since when.
+    const base = makeResourceServer().applied_resources;
+    if (base == null) throw new Error("Missing applied resources fixture");
+    current = {
+      ...current,
+      runtime_state: "running",
+      applied_resources: {
+        ...base,
+        container: { id: "c0ffee0123456789", started_at: new Date().toISOString() },
+      },
+    };
+    await act(() => queryClient.invalidateQueries({ queryKey: serverKeys.detail(SERVER_ID) }));
+    const badges = document.querySelector<HTMLElement>("[data-header-badges]");
+    expect(badges).not.toBeNull();
+    await waitFor(() =>
+      expect(badges?.querySelector("[data-process-state][aria-live=polite]")).toHaveTextContent(
+        "Running",
+      ),
+    );
+    expect(badges?.querySelector("[data-fact=uptime]")).toHaveTextContent("since just now");
     // The note is used up: a later restart by someone else stays still.
     act(() => {
       ws.receive({ type: "status", state: "offline" });
@@ -74,16 +94,16 @@ describe("console head first light (TASK-0442)", () => {
       ws.receive({ type: "status", state: "running" });
     });
     expect(head().querySelectorAll("[data-first-light]")).toHaveLength(1);
-    expect(screen.queryByText("Connected. Running since just now")).toBeNull();
+    expect(head().querySelector("[data-first-light-fresh]")).toBeNull();
   });
 
   // Task: TASK-0442 AC-01
   it("stays still for a start nobody here asked for", async () => {
-    const ws = await openConsole();
+    const { ws } = await openConsole();
     act(() => {
       ws.receive({ type: "status", state: "running" });
     });
-    expect(await screen.findByText("Connected. Server state: Running")).not.toHaveClass("sr-only");
+    expect(await screen.findByText("Connected")).not.toHaveClass("sr-only");
     expect(head().querySelector("[data-first-light]")).toBeNull();
   });
 });
@@ -142,7 +162,7 @@ describe("console head after a failed start (TASK-0442 review B1)", () => {
     act(() => {
       ws.receive({ type: "status", state: "running" });
     });
-    expect(await screen.findByText("Connected. Server state: Running")).not.toHaveClass("sr-only");
+    expect(await screen.findByText("Connected")).not.toHaveClass("sr-only");
     expect(head().querySelector("[data-first-light]")).toBeNull();
   });
 });

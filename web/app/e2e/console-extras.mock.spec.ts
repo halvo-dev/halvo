@@ -226,3 +226,33 @@ test("negative 2: an entry at a password prompt is masked, never stored, and the
   expect(stored).toContain("login");
   expect(stored).not.toContain("hunter2");
 });
+
+// Alpenglow, rule 5: the reading position holds while lines arrive, and the
+// command field keeps the focus through the view controls.
+test("a paused console holds its place and the command field keeps the focus", async ({ page }) => {
+  await openConsole(page);
+  for (let round = 0; round < 3; round += 1) await send(page, "flood");
+  const field = page.getByRole("textbox", { name: "Console command" });
+  const follow = page.getByRole("button", { name: "Follow" });
+  await follow.click();
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
+  await expect(field).toBeFocused();
+  const firstRow = () =>
+    page.locator(".halvo-terminal .xterm-rows > div").evaluateAll((rows) =>
+      rows
+        .slice(0, 5)
+        .map((row) => row.textContent)
+        .join("|"),
+    );
+  const before = await firstRow();
+  // Every flood adds a "held back" message under the output, which gets shorter.
+  for (const held of ["20", "40", "60"]) {
+    await send(page, "flood");
+    await expect(page.getByRole("button", { name: `${held} new lines` })).toBeVisible();
+    await expect.poll(firstRow).toBe(before);
+  }
+  await page.getByRole("button", { name: "Errors" }).click();
+  await expect(field).toBeFocused();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(field).toBeFocused();
+});

@@ -7,7 +7,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useState } from "react";
+import { ArrowLeftIcon } from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import {
   INCIDENT_POLL_MS,
   IncidentCallout,
@@ -20,6 +21,7 @@ import {
 } from "@/components/incident-callout";
 import { LoadError } from "@/components/load-error";
 import { buttonVariants } from "@/components/ui/button";
+import { ServerThumb } from "@/components/ui/server-thumb";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RestoreBanner } from "@/features/backups/backup-ui";
 import { NodeTroubleshootingSteps } from "@/features/nodes/node-card";
@@ -27,7 +29,10 @@ import { nodeQueryOptions } from "@/features/nodes/node-queries";
 import { RestartRequiredBadge } from "@/features/resources/resource-ui";
 import { InstallStateBadge } from "@/features/servers/install-state-badge";
 import { NodeMaintenanceBanner } from "@/features/servers/node-maintenance-banner";
+import { PowerControls } from "@/features/servers/power-controls";
 import { RuntimeNotices } from "@/features/servers/runtime-notices";
+import { ServerAddress } from "@/features/servers/server-address";
+import { formatUptime, runningSince } from "@/features/servers/server-overview-model";
 import {
   serverKeys,
   serverPollInterval,
@@ -41,6 +46,7 @@ import { TransferringBadge } from "@/features/transfers/transfer-ui";
 import { api, isApiError, type Server, unwrap } from "@/lib/api";
 import { BRAND_NAME } from "@/lib/brand";
 import { headingFocusClass } from "@/lib/focus";
+import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -48,17 +54,13 @@ import { cn } from "@/lib/utils";
 export function ServerFrame({
   serverId,
   action,
-  factsInPage: factsInPageProp,
   children,
 }: {
   serverId: string;
   /** Header action, at the end of the breadcrumb row. */
   action?: (server: Server) => ReactNode;
-  /** TASK-0292: the overview shows the state in its rail (with uptime), so the header leaves it out. */
-  factsInPage?: boolean;
   children: (server: Server) => ReactNode;
 }) {
-  const factsInPage = factsInPageProp ?? false;
   const { t } = useLingui();
   const query = useFrameServer(serverId);
   // 404 covers both "does not exist" and "not yours" (P-PERM-04, D21).
@@ -72,15 +74,11 @@ export function ServerFrame({
         <p role="status" className="sr-only">
           {t`Loading the server…`}
         </p>
-        {/* The overview's console and rail (TASK-0292), so the page does not jump. */}
-        <div
-          aria-hidden="true"
-          className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)] xl:grid-rows-[auto_auto_1fr] xl:gap-y-4"
-        >
-          <Skeleton className="h-40 rounded-xl xl:col-start-2 xl:row-start-1" />
-          <Skeleton className="h-96 rounded-xl xl:col-start-1 xl:row-span-3 xl:row-start-1 xl:h-[60svh]" />
-          <Skeleton className="h-52 rounded-xl xl:col-start-2 xl:row-start-2" />
-          <Skeleton className="h-32 rounded-xl xl:col-start-2 xl:row-start-3" />
+        <div aria-hidden="true" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[0, 1, 2, 3].map((tile) => (
+            <Skeleton key={tile} className="h-20 rounded-xl" />
+          ))}
+          <Skeleton className="col-span-full h-96 rounded-xl" />
         </div>
       </div>
     );
@@ -117,7 +115,7 @@ export function ServerFrame({
 
   return (
     <>
-      <ServerHeader title={title} server={query.data} action={action} factsInPage={factsInPage} />
+      <ServerHeader title={title} server={query.data} pending={query.isPending} action={action} />
       {/* Review B1: keyed by server and node, so an earlier server's recovery
           never shows on the next one. */}
       {query.data !== undefined && (
@@ -265,43 +263,41 @@ export interface ServerCrumb {
 }
 
 /**
- * TASK-0292/0298 (P-02): the header of every server page, the frame's tabs and
- * the files tab and editor alike. TASK-0322 (Jonas, 2026-12-01): no header
- * block under the breadcrumb any more; the breadcrumb is the header and its
- * current item (the server's name, or the page's own title) is the page's one
- * `<h1>`, styled like the breadcrumb. Badges follow it only for what needs
- * attention (setup not finished, suspended, transferring, a restart pending)
- * and, outside the overview (whose rail shows it), the state. The address,
- * image and access level are on the overview's rail and in Settings.
+ * The header of every server page, the frame's tabs and the files tab and
+ * editor alike. Alpenglow: the server's picture, its name as the page's one
+ * `<h1>` (or the page's own title after a trail), the process state with the
+ * uptime, what else needs attention (setup not finished, suspended,
+ * transferring, a restart pending) and the copyable address; on the right the
+ * power actions the viewer may use and a menu for the rarer ones.
  */
 export function ServerHeader({
   title,
   server,
   serverName: serverNameProp,
   trail: trailProp,
+  pending,
   action,
-  factsInPage: factsInPageProp,
 }: {
   title: string;
   server: Server | undefined;
+  /** The server is still loading: its picture's place is held. */
+  pending?: boolean | undefined;
   /** The name in the breadcrumb; the title by default. */
   serverName?: string;
   /** Steps after the server's name; the last one is the current page. */
   trail?: readonly ServerCrumb[];
   action?: ((server: Server) => ReactNode) | undefined;
-  /** The overview shows the state in its rail, so the header leaves it out there. */
-  factsInPage?: boolean;
 }) {
   const serverName = serverNameProp ?? server?.name ?? title;
   const trail = trailProp ?? [];
-  const factsInPage = factsInPageProp ?? false;
   const { t } = useLingui();
+  const startedAt = server !== undefined ? runningSince(server) : undefined;
   const heading = (label: string) => (
     <h1
       tabIndex={-1}
       title={label}
       className={cn(
-        "min-w-0 text-sm font-medium break-words text-foreground sm:truncate",
+        "min-w-0 text-[1.625rem]/tight font-[650] tracking-tight [overflow-wrap:anywhere] md:text-[1.875rem]/tight",
         headingFocusClass,
       )}
     >
@@ -309,76 +305,118 @@ export function ServerHeader({
     </h1>
   );
   return (
-    <div className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+    <div className="mb-3 min-w-0">
       <title>{`${title} · ${BRAND_NAME}`}</title>
-      {/* Mockup C: a quiet trail back to the list; the last step is the page. */}
-      <nav aria-label={t`Breadcrumb`} className="min-w-0 text-sm text-muted-foreground">
-        <ol className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-          <li>
-            <Link
-              to="/servers"
-              className="rounded-sm hover:text-foreground hover:underline hover:underline-offset-4"
+      <section
+        aria-label={t`State and controls`}
+        className="relative flex min-w-0 flex-wrap items-start justify-between gap-x-5 gap-y-3 lg:flex-nowrap"
+        data-state-panel=""
+      >
+        <div className="min-w-0 flex-1 basis-full lg:basis-auto">
+          <div className="flex min-w-0 items-start gap-2.5 sm:gap-3">
+            {/* From xl on the way back sits in the page gutter, so the tile starts
+                on the same edge as the tabs and the tiles below. */}
+            <nav
+              aria-label={t`Breadcrumb`}
+              className="mt-3 -ml-1 shrink-0 xl:absolute xl:mt-0 xl:top-3 xl:-left-7 xl:ml-0"
             >
-              <Trans>Servers</Trans>
-            </Link>
-          </li>
-          <li aria-hidden="true" className="text-faint-foreground">
-            /
-          </li>
-          {trail.length === 0 ? (
-            <li aria-current="page" className="min-w-0">
-              {heading(title)}
-            </li>
-          ) : (
-            <>
-              <li className="min-w-0 break-words">
-                {server !== undefined ? (
-                  <Link
-                    to="/servers/$serverId"
-                    params={{ serverId: server.id }}
-                    className="rounded-sm hover:text-foreground hover:underline hover:underline-offset-4"
-                  >
-                    {serverName}
-                  </Link>
-                ) : (
-                  serverName
-                )}
-              </li>
-              {trail.map((crumb, index) => (
-                <Fragment key={crumb.label}>
-                  <li aria-hidden="true" className="text-faint-foreground">
-                    /
-                  </li>
-                  {index === trail.length - 1 ? (
-                    <li aria-current="page" className="min-w-0">
-                      {heading(crumb.label)}
+              <Link
+                to="/servers"
+                aria-label={t`Back to servers`}
+                title={t`Back to servers`}
+                className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground pointer-coarse:size-11"
+              >
+                <ArrowLeftIcon aria-hidden="true" className="size-4" />
+              </Link>
+            </nav>
+            {server !== undefined ? (
+              <ServerThumb serverId={server.id} size="lg" className="mt-1.5" />
+            ) : (
+              pending === true && (
+                <Skeleton aria-hidden="true" className="mt-1.5 size-12 rounded-lg" />
+              )
+            )}
+            <div className="min-w-0">
+              {trail.length > 0 && (
+                <nav aria-label={t`Server path`} className="text-sm text-muted-foreground">
+                  <ol className="flex flex-wrap gap-x-1.5 [overflow-wrap:anywhere]">
+                    <li>
+                      {server !== undefined ? (
+                        <Link to="/servers/$serverId" params={{ serverId: server.id }}>
+                          {serverName}
+                        </Link>
+                      ) : (
+                        serverName
+                      )}
                     </li>
-                  ) : (
-                    <li className="min-w-0 break-words">{crumb.link ?? crumb.label}</li>
-                  )}
-                </Fragment>
-              ))}
-            </>
-          )}
-        </ol>
-      </nav>
-      {server !== undefined && (
-        <span className="flex flex-wrap items-center gap-1.5 empty:hidden" data-header-badges="">
-          {!factsInPage && <ServerStateBadge server={server} />}
-          {/* Absent on an M1 panel; such servers are treated as installed.
-              "Installed" is the normal case and says nothing new here. */}
-          {server.install_state !== undefined && server.install_state !== "succeeded" && (
-            <InstallStateBadge state={server.install_state} />
-          )}
-          <SuspendedBadge suspended={server.suspended} />
-          <TransferringBadge transferring={server.transferring} />
-          <ConfigPendingBadge server={server} />
-          <RestartRequiredBadge server={server} />
-        </span>
-      )}
-      {server !== undefined && action !== undefined && (
-        <div className="ms-auto shrink-0">{action(server)}</div>
-      )}
+                    {trail.slice(0, -1).map((crumb) => (
+                      <Fragment key={crumb.label}>
+                        <li aria-hidden="true">/</li>
+                        <li>{crumb.link ?? crumb.label}</li>
+                      </Fragment>
+                    ))}
+                  </ol>
+                </nav>
+              )}
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                {heading(trail.at(-1)?.label ?? title)}
+                {server !== undefined && (
+                  <span
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1.5"
+                    data-header-badges=""
+                  >
+                    <ServerStateBadge server={server} />
+                    {startedAt !== undefined && <Uptime key={startedAt} since={startedAt} />}
+                    {server.install_state !== undefined && server.install_state !== "succeeded" && (
+                      <InstallStateBadge state={server.install_state} />
+                    )}
+                    <SuspendedBadge suspended={server.suspended} />
+                    <TransferringBadge transferring={server.transferring} />
+                    <ConfigPendingBadge server={server} />
+                    <RestartRequiredBadge server={server} />
+                  </span>
+                )}
+              </div>
+              {server !== undefined && (
+                <div className="mt-0.5 min-w-0" data-fact="game-address">
+                  <ServerAddress allocation={server.primary_allocation} className="text-sm" />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+        {server !== undefined && (
+          <div className="flex min-w-0 flex-wrap items-start gap-2 lg:justify-end">
+            <h2 className="sr-only">
+              <Trans>State and controls</Trans>
+            </h2>
+            <PowerControls key={server.id} server={server} header />
+            {action?.(server)}
+          </div>
+        )}
+      </section>
     </div>
+  );
+}
+
+function Uptime({ since }: { since: string }) {
+  const { t, i18n } = useLingui();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const span = formatUptime(since, now, i18n.locale);
+  if (span === undefined) return null;
+  const fresh = now - Date.parse(since) < 60_000;
+  return (
+    <time
+      className="text-[13px] whitespace-nowrap text-muted-foreground max-md:sr-only"
+      data-fact="uptime"
+      dateTime={since}
+      title={formatDateTime(since, i18n.locale)}
+    >
+      {fresh ? t`since just now` : t`for ${span}`}
+    </time>
   );
 }

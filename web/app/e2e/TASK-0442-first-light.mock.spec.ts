@@ -256,18 +256,22 @@ for (const motion of ["no-preference", "reduce"] as const) {
     await expect(head.getByRole("heading", { name: "Console" })).toBeVisible({
       timeout: STATE_TIMEOUT,
     });
-    await expect(head.getByRole("status")).toHaveText(/Server state: Offline/, {
-      timeout: STATE_TIMEOUT,
-    });
+    await expect(head.getByRole("status")).toHaveText("Connected", { timeout: STATE_TIMEOUT });
+    // Alpenglow: the page's header names the process state, once and announced.
+    const badges = page.locator("[data-header-badges]");
+    await expect(badges.locator("[data-process-state][aria-live=polite]")).toHaveText("Offline");
     await expect(head.locator("[data-first-light]")).toHaveCount(0);
     await page
       .getByRole("region", { name: "State and controls" })
       .getByRole("button", { name: "Start", exact: true })
       .click();
     const fresh = head.locator("[data-first-light-fresh]");
-    await expect(fresh).toHaveText("Connected. Running since just now", { timeout: STATE_TIMEOUT });
-    // The status line keeps its words and is the one announcement.
-    await expect(head.getByRole("status")).toHaveText("Connected. Server state: Running");
+    await expect(fresh).toHaveText("Connected", { timeout: STATE_TIMEOUT });
+    // The head's status line keeps its words; the header's pill is the one announcement.
+    await expect(head.getByRole("status")).toHaveText("Connected");
+    await expect(badges.locator("[data-process-state][aria-live=polite]")).toHaveText("Running", {
+      timeout: STATE_TIMEOUT,
+    });
     if (motion === "reduce") {
       await expect(head.locator("[data-first-light]")).toBeHidden();
       expect(await beams(page)).toEqual([]);
