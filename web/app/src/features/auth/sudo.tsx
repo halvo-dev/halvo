@@ -14,6 +14,7 @@ import {
   useCallback,
   useContext,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -303,6 +304,7 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
             key={methodKey(method)}
             method={method}
             alternatives={methods.length > 1}
+            focusFirst={chosen === undefined}
             onEnter={enter}
             onConfirmed={onConfirmed}
           />
@@ -335,12 +337,15 @@ async function enterSudo(body: SudoBody): Promise<void> {
 function SudoMethodForm({
   method,
   alternatives,
+  focusFirst,
   onEnter,
   onConfirmed,
 }: {
   method: Method;
   /** The account has other sudo methods than this one (D92 hint). */
   alternatives: boolean;
+  /** The dialog opened with this method (not picked with the radio buttons). */
+  focusFirst: boolean;
   onEnter: (body: SudoBody) => Promise<void>;
   onConfirmed: () => void;
 }) {
@@ -348,7 +353,9 @@ function SudoMethodForm({
   const [emailSent, setEmailSent] = useState(false);
   switch (method.kind) {
     case "password":
-      return <SudoPasswordForm onEnter={onEnter} alternatives={alternatives} />;
+      return (
+        <SudoPasswordForm onEnter={onEnter} alternatives={alternatives} focusFirst={focusFirst} />
+      );
     case "totp":
       return (
         <CodeForm
@@ -447,15 +454,24 @@ function SudoMethodForm({
 function SudoPasswordForm({
   onEnter,
   alternatives,
+  focusFirst,
 }: {
   onEnter: (body: SudoBody) => Promise<void>;
   alternatives: boolean;
+  focusFirst: boolean;
 }) {
   const { t, i18n } = useLingui();
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+
+  // While the methods load, the focus is on Cancel of a footer that this form
+  // replaces. A layout effect takes it over before the dialog sees it lost;
+  // later, the dialog would pull it out of a field the user already types in.
+  useLayoutEffect(() => {
+    if (focusFirst) inputRef.current?.focus();
+  }, [focusFirst]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

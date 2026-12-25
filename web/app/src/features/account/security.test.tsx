@@ -77,6 +77,27 @@ describe("sudo dialog (SPEC-0009 D9, D64)", () => {
     await waitFor(() => expect(bodies).toEqual([{ method: "totp", code: "123456" }]));
   });
 
+  it("puts the focus into the password field once the methods are loaded", async () => {
+    serveSecurity({ mfa: makeMfaStatus({ factors: ["totp"] }) });
+    serveAuthState(makeAuthState());
+    const bodies: unknown[] = [];
+    server.use(
+      onPost("/api/client/auth/sudo", async ({ request }) => {
+        bodies.push(await request.json());
+        return problem("invalid_credentials");
+      }),
+    );
+    const { user } = renderApp("/account/security");
+    await user.click(await screen.findByRole("button", { name: "Create new codes" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm it is you" });
+    const password = await within(dialog).findByLabelText("Password", {
+      selector: "input[type=password]",
+    });
+    expect(password).toHaveFocus();
+    await user.keyboard("typed blind{Enter}");
+    await waitFor(() => expect(bodies).toEqual([{ method: "password", password: "typed blind" }]));
+  });
+
   // AC: SPEC-0009 AC-15
   it("asks for a confirmation before TOTP setup, then shows the QR code and the codes once", async () => {
     serveSecurity({ mfa: makeMfaStatus({ factors: [] }) });
