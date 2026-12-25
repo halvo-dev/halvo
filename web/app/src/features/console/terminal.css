@@ -13,9 +13,6 @@
 .halvo-terminal {
   --halvo-terminal-background: #070b0e;
   background-color: var(--halvo-terminal-background);
-  /* xterm measures its characters inside this element but sets the letter
-     spacing of the rows itself: the page's own spacing must not reach it. */
-  letter-spacing: normal;
   --halvo-terminal-font:
     ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
@@ -38,6 +35,12 @@
 .halvo-terminal[data-console-font="ibm_plex_mono"] {
   --halvo-terminal-font:
     "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* xterm measures its characters inside this element but sets the letter
+   spacing of the rows itself: the page's own spacing must not reach it. */
+.halvo-terminal .xterm {
+  letter-spacing: normal;
 }
 
 .halvo-terminal .xterm .xterm-rows {
