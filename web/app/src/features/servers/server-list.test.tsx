@@ -246,6 +246,8 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
     expect(screen.queryByRole("menuitem", { name: "Copy address" })).toBeNull();
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "More actions for Six" }));
+    // The menu also names the address, for the rows that are too narrow for it.
+    expect(await screen.findByRole("group", { name: "[2001:db8::5]:25565" })).toBeVisible();
     await user.click(await screen.findByRole("menuitem", { name: "Copy address" }));
     expect(await window.navigator.clipboard.readText()).toBe("[2001:db8::5]:25565");
   });

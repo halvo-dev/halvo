@@ -145,7 +145,7 @@ export interface ServerRowParts {
 }
 
 const cellY = {
-  compact: "py-[5px] pointer-coarse:py-[5px] @max-[40rem]/servers:py-2.5",
+  compact: "py-[3px] pointer-coarse:py-[3px] @max-[40rem]/servers:py-2.5",
   roomy: "py-3 @max-[40rem]/servers:py-2.5",
   admin: "py-2.5",
 } as const;
@@ -160,18 +160,18 @@ type RowDensity = keyof typeof cellY;
 const col = {
   server: "pl-[22px] @max-[40rem]/servers:pr-1.5 @max-[40rem]/servers:pl-3",
   state:
-    "w-[8.75rem] px-2.5 @max-[54rem]/servers:w-32 @max-[28rem]/servers:w-[6.5rem] @max-[28rem]/servers:px-1.5",
+    "w-40 px-2.5 @max-[54rem]/servers:w-32 @max-[28rem]/servers:w-[6.5rem] @max-[28rem]/servers:px-1.5",
   critical: "w-[5.25rem] px-1.5 @min-[40rem]/servers:hidden @max-[21.5rem]/servers:hidden",
   actions: "w-14 pr-3 pl-1 @max-[40rem]/servers:w-11 @max-[40rem]/servers:pr-1",
 } as const;
 
 /** The widths of the shared usage, node and uptime columns. */
 const usageCol =
-  "w-[9.25rem] @min-[80rem]/servers:w-44 @max-[54rem]/servers:w-[6.5rem] @max-[54rem]/servers:px-2 @max-[40rem]/servers:hidden";
+  "w-[8.75rem] px-2.5 @min-[96rem]/servers:w-44 @max-[54rem]/servers:w-[6.5rem] @max-[54rem]/servers:px-2 @max-[40rem]/servers:hidden";
 const cpuCol =
-  "w-[8.75rem] @min-[80rem]/servers:w-40 @max-[54rem]/servers:w-[5.5rem] @max-[54rem]/servers:px-2 @max-[40rem]/servers:hidden";
-const uptimeCol = "w-24 px-2.5 @min-[80rem]/servers:w-36 @max-[60rem]/servers:hidden";
-const nodeCol = "w-28 px-2.5 @min-[80rem]/servers:w-44 @max-[70rem]/servers:hidden";
+  "w-[8.25rem] px-2.5 @min-[96rem]/servers:w-40 @max-[54rem]/servers:w-[5.5rem] @max-[54rem]/servers:px-2 @max-[40rem]/servers:hidden";
+const uptimeCol = "w-[5.5rem] px-2.5 @min-[96rem]/servers:w-36 @max-[66rem]/servers:hidden";
+const nodeCol = "w-[6.5rem] px-2.5 @min-[96rem]/servers:w-44 @max-[70rem]/servers:hidden";
 
 /** True on a touch screen (`pointer: coarse`), where nothing hides behind hover. */
 function useCoarsePointer(): boolean {
@@ -344,14 +344,26 @@ export function ServerTableRow<T>({
                 ? { secondary: facts }
                 : {
                     secondary: (
-                      <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+                      // One line: the alias shows where it fits and is in the row menu.
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 @max-[78rem]/servers:[&_[data-address-alias]]:hidden">
                         {facts}
                         {address}
                       </span>
                     ),
                   })}
             >
-              {(roomy || admin) && address}
+              {(roomy || admin) && (
+                <span
+                  className={cn(
+                    "contents",
+                    // The alias on its own line, as the skeleton draws it.
+                    roomy &&
+                      "[&_[data-server-address]]:flex-col [&_[data-server-address]]:items-start",
+                  )}
+                >
+                  {address}
+                </span>
+              )}
               <AdvisoryLine advisories={parts.advisories ?? []} />
               {parts.note}
               {/* Touch screens: the quick actions stay visible, as a line of the row. */}
@@ -416,11 +428,17 @@ function ServerTableSkeletonRow<T>({
   roomy,
   index,
   variant,
+  alias,
+  access,
 }: {
   columns: readonly ServerTableColumn<T>[];
   roomy: boolean;
   index: number;
   variant: SkeletonVariant;
+  /** The row had an address alias on its own line (roomy rows). */
+  alias: boolean;
+  /** The rows name the viewer's access, a second line of the facts on a phone. */
+  access: boolean;
 }) {
   const admin = variant === "admin";
   const coarse = useCoarsePointer();
@@ -439,7 +457,7 @@ function ServerTableSkeletonRow<T>({
           <div className="flex min-w-0 items-start gap-3">
             <Skeleton className="size-[38px] shrink-0 rounded-lg @max-[46rem]/servers:hidden" />
             <div className="flex min-w-0 flex-1 flex-col">
-              <Bar line="h-5" width={["w-40", "w-52", "w-32", "w-44"][index % 4] ?? "w-40"} />
+              <Bar line="h-6" width={["w-40", "w-52", "w-32", "w-44"][index % 4] ?? "w-40"} />
               {roomy || admin ? (
                 <>
                   <Bar line="h-[1.125rem]" width="w-28" />
@@ -450,6 +468,7 @@ function ServerTableSkeletonRow<T>({
                     )}
                     width="w-32"
                   />
+                  {alias && <Bar line="h-4 @max-[40rem]/servers:hidden" width="w-24" />}
                 </>
               ) : (
                 <Bar
@@ -457,6 +476,8 @@ function ServerTableSkeletonRow<T>({
                   width="w-40"
                 />
               )}
+              {/* On a phone the access word wraps to a second line of the facts. */}
+              {access && <Bar line="hidden h-[1.125rem] @max-[26rem]/servers:flex" width="w-20" />}
               {coarse && !admin && (
                 <span className="mt-1 flex h-11 items-center">
                   <Skeleton className="h-6 w-28" />
@@ -486,15 +507,14 @@ export type SkeletonVariant = "client" | "admin";
 /** The loading table: `ServerTable` with placeholder rows (AC-01). */
 export function ServerTableSkeleton<T>({
   columns,
-  rows,
-  roomy,
+  shape,
   variant,
 }: {
   columns: readonly ServerTableColumn<T>[];
-  rows: number;
-  roomy: boolean;
+  shape: ListShape;
   variant: SkeletonVariant;
 }) {
+  const { rows, roomy } = shape;
   return (
     <ServerTable columns={columns} roomy={roomy} usage={variant === "client"} loading>
       {Array.from({ length: rows }, (_, index) => `row-${index}`).map((key, index) => (
@@ -504,6 +524,8 @@ export function ServerTableSkeleton<T>({
           roomy={roomy}
           index={index}
           variant={variant}
+          alias={shape.aliases?.[index] === true}
+          access={shape.access === true}
         />
       ))}
     </ServerTable>
@@ -771,7 +793,13 @@ export function ServerList({
       >
         <RememberListShape
           storeKey={shapeKey}
-          shape={{ rows: Math.max(servers.length, 1), roomy, usage: limits }}
+          shape={{
+            rows: Math.max(servers.length, 1),
+            roomy,
+            usage: limits,
+            access: showAccess,
+            ...(roomy ? { aliases: servers.map(hasAlias) } : {}),
+          }}
         />
         {servers.length === 0 ? (
           <>
@@ -974,6 +1002,10 @@ export function ServerListLayout({
   );
 }
 
+function hasAlias(server: Server): boolean {
+  return (server.primary_allocation?.alias ?? "") !== "";
+}
+
 /** The state of a server row as a pill. */
 function ClientState({ server }: { server: Server }) {
   const { state, label, value } = useServerState()(server);
@@ -1106,6 +1138,10 @@ export interface ListShape {
   rows: number;
   roomy: boolean;
   usage: boolean;
+  /** Roomy rows only: which of them have an address alias line. */
+  aliases?: readonly boolean[] | undefined;
+  /** The rows name the viewer's access. */
+  access?: boolean | undefined;
 }
 
 const SHAPE_KEY = "halvo.list-shape";
@@ -1130,10 +1166,16 @@ export function readListShape(key: string, usageByDefault: boolean): ListShape {
         ? (all as Record<string, unknown>)[key]
         : undefined;
     if (entry === null || typeof entry !== "object") return fallback;
-    const { rows, roomy, usage } = entry as Record<string, unknown>;
+    const { rows, roomy, usage, aliases, access } = entry as Record<string, unknown>;
     if (typeof rows !== "number" || !Number.isInteger(rows) || rows < 1) return fallback;
     if (typeof roomy !== "boolean" || typeof usage !== "boolean") return fallback;
-    return { rows: Math.min(rows, MAX_SKELETON_ROWS), roomy, usage };
+    return {
+      rows: Math.min(rows, MAX_SKELETON_ROWS),
+      roomy,
+      usage,
+      aliases: Array.isArray(aliases) ? aliases.map((alias) => alias === true) : undefined,
+      access: access === true,
+    };
   } catch {
     return fallback;
   }
@@ -1160,10 +1202,10 @@ function storeListShape(key: string, shape: ListShape) {
 
 /** Remembers the loaded list's shape for the next skeleton. Renders nothing. */
 export function RememberListShape({ storeKey, shape }: { storeKey: string; shape: ListShape }) {
-  const { rows, roomy, usage } = shape;
+  const value = JSON.stringify(shape);
   useEffect(() => {
-    storeListShape(storeKey, { rows, roomy, usage });
-  }, [storeKey, rows, roomy, usage]);
+    storeListShape(storeKey, JSON.parse(value) as ListShape);
+  }, [storeKey, value]);
   return null;
 }
 
@@ -1204,12 +1246,7 @@ export function ServerListSkeleton<T>({
         {cards === true ? (
           <ServerCardGridSkeleton rows={shape.rows} />
         ) : (
-          <ServerTableSkeleton
-            columns={columns}
-            rows={shape.rows}
-            roomy={shape.roomy}
-            variant={variant ?? "client"}
-          />
+          <ServerTableSkeleton columns={columns} shape={shape} variant={variant ?? "client"} />
         )}
       </ServerListLayout>
     </div>

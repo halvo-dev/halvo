@@ -5,7 +5,12 @@ import { CopyIcon, FolderIcon, PlayIcon, SquareIcon, TerminalIcon } from "lucide
 import { type ReactNode, useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useMenuCopy } from "@/components/ui/copy-button";
-import { DropdownMenuItem, DropdownMenuLinkItem } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuLinkItem,
+} from "@/components/ui/dropdown-menu";
 import { RowMenu } from "@/components/ui/row-menu";
 import { dropStart, noteStart, peekStart } from "@/features/console/power-intent";
 import { LastCommandStatus } from "@/features/servers/power-controls";
@@ -456,10 +461,16 @@ export function useCopyAddressItem(allocation: AddressAllocation | null | undefi
   if (address.kind !== "address") return { item: undefined, status: undefined };
   return {
     item: (
-      <DropdownMenuItem onClick={() => copy(address.text)}>
-        <CopyIcon aria-hidden="true" />
-        {t`Copy address`}
-      </DropdownMenuItem>
+      // The group names the address (and its alias), which a narrow row hides.
+      <DropdownMenuGroup>
+        <DropdownMenuLabel translate="no" className="max-w-60 break-all" data-menu-address="">
+          {[address.text, allocation?.alias ?? ""].filter((text) => text !== "").join(" · ")}
+        </DropdownMenuLabel>
+        <DropdownMenuItem onClick={() => copy(address.text)}>
+          <CopyIcon aria-hidden="true" />
+          {t`Copy address`}
+        </DropdownMenuItem>
+      </DropdownMenuGroup>
     ),
     status: (
       <span className="absolute top-1/2 right-full z-10 mr-1 w-max max-w-40 -translate-y-1/2 rounded-md bg-card text-right has-[>span:empty]:sr-only">

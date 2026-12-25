@@ -13374,6 +13374,10 @@ msgstr "Besitzer kann sehen"
 msgid "Owner: {label}"
 msgstr "Besitzer: {label}"
 
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Owner: <0/>"
+msgstr "Besitzer: <0/>"
+
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "Owners and subusers with permission can add ports themselves from this range, up to their server's port limit. Turning it off keeps the ports already assigned."
 msgstr "Besitzer und Unterbenutzer mit dem Recht können selbst Ports aus diesem Bereich hinzufügen, bis zum Port-Limit ihres Servers. Ausschalten behält die bereits zugewiesenen Ports."

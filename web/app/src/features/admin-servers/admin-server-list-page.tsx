@@ -831,7 +831,9 @@ function AdminServerRow({
                   {" · "}
                 </span>
               )}
-              <OwnerName ownerId={server.owner_id} />
+              <Trans>
+                Owner: <OwnerName ownerId={server.owner_id} />
+              </Trans>
             </span>
             {server.external_id !== null && (
               <span className="text-xs break-all text-muted-foreground">
