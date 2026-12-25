@@ -56,7 +56,10 @@ describe("file browser listing (AC-41, § 7.2)", () => {
       "href",
       `${FILES_URL}/edit?path=server.properties`,
     );
-    expect(screen.getByText(/Disk usage: 512 MiB of 10 GiB/)).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: "Disk usage" })).toHaveAttribute(
+      "aria-valuetext",
+      "512 MiB / 10 GiB",
+    );
     expect(screen.getByRole("navigation", { name: "Folder path" })).toHaveTextContent(
       "Server files",
     );

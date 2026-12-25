@@ -9,6 +9,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { selectClass } from "@/components/ui/control";
 import {
   Dialog,
   DialogClose,
@@ -22,9 +23,6 @@ import { Label } from "@/components/ui/label";
 import type { ArchiveFormat } from "@/features/files/daemon";
 import { fileErrorMessage } from "@/features/files/file-messages";
 import type { NameProblem } from "@/features/files/paths";
-
-const selectClass =
-  "h-10 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 
 export function useNameProblemText() {
   const { t } = useLingui();
