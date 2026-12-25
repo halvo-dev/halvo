@@ -15,6 +15,7 @@ import (
 )
 
 type limitedStep struct {
+	ID      string
 	Name    string
 	Uses    string
 	Run     string
@@ -26,6 +27,7 @@ type limitedStep struct {
 }
 
 type limitedWorkflow struct {
+	On          map[string]yaml.Node
 	Env         map[string]string
 	Concurrency yaml.Node
 	Jobs        map[string]struct {
@@ -347,6 +349,62 @@ func TestChecksThatRunOnceAlwaysCount(t *testing.T) {
 	want := "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft))"
 	if got := readLimitedWorkflow(t, "ci.yml").Jobs["ac-coverage"].If; got != want {
 		t.Errorf("ac-coverage runs if %q, want %q", got, want)
+	}
+}
+
+// Task: TASK-0627 AC-01
+// Task: TASK-0627 AC-07
+//
+// Both workflows make their own plan and have a manual run for any branch. An
+// error in the plan fails the run: no tolerated failure, no condition and no
+// other command in that step.
+func TestPlanStepBlocks(t *testing.T) {
+	for _, name := range []string{"ci.yml", "release-gates.yml"} {
+		workflow := readLimitedWorkflow(t, name)
+		if _, ok := workflow.On["workflow_dispatch"]; !ok {
+			t.Errorf("%s has no manual run", name)
+		}
+		found := 0
+		for _, step := range workflow.Jobs["changes"].Steps {
+			if step.ContinueOnError.Kind != 0 || step.If.Kind != 0 {
+				t.Errorf("%s: a step of the CI plan has an if or a continue-on-error: %q", name, step.Name)
+			}
+			if strings.Contains(step.Run, "testselect") {
+				found++
+				if step.Run != "go run ./tools/ci/testselect plan" {
+					t.Errorf("%s: the plan step runs %q", name, step.Run)
+				}
+			}
+		}
+		if found != 1 {
+			t.Errorf("%s has %d plan steps, want 1", name, found)
+		}
+	}
+}
+
+// Task: TASK-0627 AC-08
+//
+// The two evidence gates block wherever HALVO_EVIDENCE_BLOCKING is true and
+// the run is full. A reduced run lacks results by design and only reports.
+func TestEvidenceGatesBlockOnFullRuns(t *testing.T) {
+	jobs := readLimitedWorkflow(t, "ci.yml").Jobs
+	for _, tc := range []struct{ job, id, condition, tolerated string }{
+		{"ac-coverage", "coverage", "needs.changes.outputs.full == 'true'", "${{ env.HALVO_EVIDENCE_BLOCKING != 'true' }}"},
+		{"release-evidence", "evidence", "", "${{ env.HALVO_EVIDENCE_BLOCKING != 'true' || needs.changes.outputs.full != 'true' }}"},
+	} {
+		found := false
+		for _, step := range jobs[tc.job].Steps {
+			if step.ID != tc.id {
+				continue
+			}
+			found = true
+			if step.If.Value != tc.condition || step.ContinueOnError.Value != tc.tolerated {
+				t.Errorf("%s runs if %q and tolerates a failure if %q, want %q and %q", tc.job, step.If.Value, step.ContinueOnError.Value, tc.condition, tc.tolerated)
+			}
+		}
+		if !found {
+			t.Errorf("%s has no step %s", tc.job, tc.id)
+		}
 	}
 }
 

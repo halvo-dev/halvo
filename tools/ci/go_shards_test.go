@@ -336,13 +336,19 @@ func TestRequiredGatesFollowThePlan(t *testing.T) {
 					t.Errorf("the plan has no decision about %s, but the gate is green", name)
 				}
 			}
+			nothing, err := json.Marshal(nonePlanned(want))
+			if err != nil {
+				t.Fatal(err)
+			}
 			for name, changes := range map[string]gateNeed{
-				"failed plan":     {Result: "failure"},
-				"cancelled plan":  {Result: "cancelled"},
-				"no plan":         {Result: "success"},
-				"empty plan":      {Result: "success", Outputs: map[string]string{"jobs": "{}"}},
-				"unreadable plan": {Result: "success", Outputs: map[string]string{"jobs": "{"}},
-				"other type":      {Result: "success", Outputs: map[string]string{"jobs": "false"}},
+				"failed plan": {Result: "failure"},
+				// A job keeps the outputs it wrote before it failed.
+				"failed after the plan": {Result: "failure", Outputs: map[string]string{"jobs": string(nothing)}},
+				"cancelled plan":        {Result: "cancelled"},
+				"no plan":               {Result: "success"},
+				"empty plan":            {Result: "success", Outputs: map[string]string{"jobs": "{}"}},
+				"unreadable plan":       {Result: "success", Outputs: map[string]string{"jobs": "{"}},
+				"other type":            {Result: "success", Outputs: map[string]string{"jobs": "false"}},
 			} {
 				// What GitHub does without a plan: every planned job is skipped.
 				if check(nil, func(n map[string]gateNeed) {
@@ -359,6 +365,15 @@ func TestRequiredGatesFollowThePlan(t *testing.T) {
 			}
 		})
 	}
+}
+
+// nonePlanned is a plan that leaves every one of the jobs out.
+func nonePlanned(jobs []string) map[string]bool {
+	plan := map[string]bool{}
+	for _, name := range jobs {
+		plan[name] = false
+	}
+	return plan
 }
 
 func readGates(t *testing.T) map[string]goJob {
