@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type MapState, StateLabel, StateMark } from "@/components/ui/state-mark";
 import { SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
-import { AdminQueryFrame, isForbidden } from "@/features/admin/admin-ui";
+import { AdminQueryFrame, Disclosure, isForbidden } from "@/features/admin/admin-ui";
 import {
   checkLines,
   checkLink,
@@ -141,8 +141,8 @@ export function HealthPage() {
         title={t`Health`}
         description={<Trans>The state of the panel, its nodes and its background work.</Trans>}
       />
-      <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)] xl:items-start">
-        <div className="flex min-w-0 flex-col gap-6">
+      <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)] xl:items-start">
+        <div className="flex min-w-0 flex-col gap-5">
           {/* One polite live region for the page (MWG accessible-error-announcement, progress). */}
           <p role="status" className="text-sm break-words empty:sr-only" data-run-status="">
             {status}
@@ -163,7 +163,7 @@ export function HealthPage() {
           </AdminQueryFrame>
         </div>
         {!forbidden && (
-          <aside aria-label={t`About the checks`} className="flex min-w-0 flex-col gap-6">
+          <aside aria-label={t`About the checks`} className="flex min-w-0 flex-col gap-5">
             {user?.root_admin === true && <MonitoringToken />}
             <AboutChecks />
           </aside>
@@ -176,8 +176,8 @@ export function HealthPage() {
 /** The loading state in the page's shape: the hero and two groups. */
 function HealthSkeleton() {
   return (
-    <div className="flex min-w-0 flex-col gap-6" data-health="loading">
-      <div className="flex items-start gap-4 rounded-xl border bg-panel p-5 sm:p-6">
+    <div className="flex min-w-0 flex-col gap-5" data-health="loading">
+      <div className="flex items-start gap-4 rounded-xl border bg-panel px-4 py-4 sm:px-[23px] sm:py-5">
         <Skeleton className="size-9 shrink-0 rounded-md" />
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <Skeleton className="h-6 w-64 max-w-full" />
@@ -189,7 +189,10 @@ function HealthSkeleton() {
           <Skeleton className="h-5 w-36" />
           <div className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
             {rows.map((key) => (
-              <div key={key} className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:gap-6">
+              <div
+                key={key}
+                className="flex flex-col gap-2 px-4 py-3.5 sm:px-[23px] sm:flex-row sm:gap-6"
+              >
                 <div className="flex w-52 flex-col gap-1.5">
                   <Skeleton className="h-4 w-32" />
                   <Skeleton className="h-3.5 w-16" />
@@ -248,7 +251,7 @@ function Summary({ report, runButton }: { report: HealthReport; runButton: React
     <section
       aria-labelledby={`${id}-title`}
       className={cn(
-        "flex min-w-0 flex-col gap-5 rounded-xl border bg-panel p-5 sm:p-6",
+        "flex min-w-0 flex-col gap-5 rounded-xl border bg-panel px-4 py-4 sm:px-[23px] sm:py-5",
         report.status === "failed" && "border-destructive/40",
       )}
       data-fact="summary"
@@ -363,7 +366,7 @@ function PassedChecks({ checks }: { checks: HealthCheck[] }) {
       <summary
         className={cn(
           summaryClass,
-          "rounded-none px-4 py-2 hover:bg-accent/50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+          "rounded-none px-4 py-2 sm:px-[23px] hover:bg-accent/50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         )}
       >
         <DisclosureChevron />
@@ -398,7 +401,7 @@ function CheckRow({ check }: { check: HealthCheck }) {
   const showLink = link !== undefined && canPerform(user, link.permission);
   return (
     <li
-      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-1.5 px-4 py-3.5 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]"
+      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-1.5 px-4 py-3.5 sm:px-[23px] sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]"
       data-check={check.id}
     >
       <div className="flex min-w-0 flex-col gap-1">
@@ -419,9 +422,9 @@ function CheckRow({ check }: { check: HealthCheck }) {
             {sentence}
           </p>
         ))}
-        <div className="-mb-2 flex min-w-0 flex-col items-start">
+        <div className="flex min-w-0 flex-wrap items-start gap-x-5 gap-y-1">
           {showLink && (
-            <Link to={link.to} className={cn(actionLinkClass, "min-h-10")}>
+            <Link to={link.to} className={cn(actionLinkClass, "min-h-8 pointer-coarse:min-h-11")}>
               {i18n._(link.label)}
               <ChevronRightIcon
                 aria-hidden="true"
@@ -459,16 +462,8 @@ function RawDetails({ check }: { check: HealthCheck }) {
     })),
   ];
   return (
-    <details className="group/disclosure min-w-0 basis-full" data-raw="">
-      <summary
-        className={cn(
-          summaryClass,
-          "w-fit text-muted-foreground hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-        )}
-      >
-        <DisclosureChevron />
-        <Trans>Raw data</Trans>
-      </summary>
+    // Beside the link while closed; open, the values take the whole row.
+    <Disclosure className="open:basis-full" data-raw="" label={<Trans>Raw data</Trans>}>
       <dl className="mt-1 grid grid-cols-1 gap-x-4 [font-variant-ligatures:none] gap-y-0.5 rounded-md bg-subtle px-3 py-2 text-sm sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
         {rows.map((row) => (
           <div key={row.key} className="contents">
@@ -490,7 +485,7 @@ function RawDetails({ check }: { check: HealthCheck }) {
           </div>
         ))}
       </dl>
-    </details>
+    </Disclosure>
   );
 }
 

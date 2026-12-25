@@ -402,7 +402,12 @@ export function AllocationsEditor({
           </p>
         )}
         <AdminServerSaveRow dirty={dirty}>
-          <Button type="submit" aria-busy={pending} disabled={pending}>
+          <Button
+            type="submit"
+            variant={dirty ? "default" : "outline"}
+            aria-busy={pending}
+            disabled={pending}
+          >
             {pending ? <Trans>Saving…</Trans> : <Trans>Save allocations</Trans>}
           </Button>
           {running && (

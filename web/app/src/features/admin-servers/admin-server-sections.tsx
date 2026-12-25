@@ -53,7 +53,8 @@ export function useDirtySections(): { dirty: ReadonlySet<string>; report: Report
 
 /**
  * One nav target of the page. `danger` draws the separated danger zone
- * (lifecycle: suspend, transfer, delete).
+ * (lifecycle: suspend, transfer, delete): its panels carry the red border
+ * themselves, so no frame stands around frames.
  */
 export function AdminServerSection({
   id,
@@ -81,7 +82,7 @@ export function AdminServerSection({
           <section
             aria-labelledby={headingId}
             data-danger-zone=""
-            className="flex min-w-0 flex-col gap-6 rounded-xl border border-destructive/40 p-4 sm:p-5"
+            className="flex min-w-0 flex-col gap-5 **:data-[slot=card]:border-destructive/40"
           >
             {title !== undefined && (
               <div className="flex max-w-prose flex-col gap-1">
