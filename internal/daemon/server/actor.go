@@ -458,6 +458,9 @@ func (a *actor) resume() error {
 			if j == nil {
 				err = a.finish(c, "backup_interrupted")
 			}
+		case store.ActionDeleteFiles:
+			// Without a worker its progress is unknown: it never runs again.
+			err = a.finish(c, "operation_interrupted")
 		default:
 			err = runtime.Failure("validation_failed")
 		}
@@ -640,11 +643,8 @@ func (a *actor) accept(req request) error {
 	if old != nil {
 		// Repeat the binding check inside the actor: a concurrent Submit may
 		// have accepted this ID after the manager's initial journal lookup.
-		if action == "console" && old.ServerID != id {
-			return reject(req, runtime.Failure("not_found"))
-		}
-		if action == "console" && old.Action != "console" {
-			return reject(req, runtime.Failure("validation_failed"))
+		if err = replayRefusal(old, id, action); err != nil {
+			return reject(req, err)
 		}
 		req.reply <- response{message: report(old)}
 		return nil
@@ -681,7 +681,10 @@ func (a *actor) accept(req request) error {
 	if err = a.restoreRefusal(action); err != nil {
 		return reject(req, err)
 	}
-	if action == "install" && len(a.open("backup")) > 0 {
+	if action == store.ActionDeleteFiles {
+		return a.acceptDeleteFiles(req)
+	}
+	if action == "install" && (len(a.open("backup")) > 0 || len(a.open(store.ActionDeleteFiles)) > 0) {
 		return reject(req, runtime.Failure("server_busy"))
 	}
 	if action == "delete" {

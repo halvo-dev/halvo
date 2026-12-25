@@ -14,16 +14,15 @@ import (
 )
 
 // A daemon refuses the new commands and never treats them as another one:
-// both this build, which knows the messages but has no handler until TASK-0622
-// (DeleteServerFiles) and TASK-0553 (shared storage), and an older build, which
-// sees an unknown field and no action.
+// both this build, which knows the messages but has no handler until TASK-0553
+// (shared storage), and an older build, which sees an unknown field and no
+// action. DeleteServerFiles has its handler since TASK-0622.
 //
 // Task: TASK-0511 AC-01 AC-03
 func TestTASK0511CommandsAreRefusedWithoutAHandler(t *testing.T) {
 	serverID, transferID := ids.New(ids.Server), ids.New(ids.Transfer)
 	remove := &daemonv1.DeleteServerFiles{ServerId: serverID, Paths: []string{"logs/latest.log"}}
 	for name, command := range map[string]*daemonv1.Command{
-		"delete server files": {Action: &daemonv1.Command_DeleteServerFiles{DeleteServerFiles: remove}},
 		"release shared server": {Action: &daemonv1.Command_ReleaseSharedServer{
 			ReleaseSharedServer: &daemonv1.ReleaseSharedServer{TransferId: transferID, Attempt: 1, ServerId: serverID}}},
 		"adopt shared server": {Action: &daemonv1.Command_AdoptSharedServer{
