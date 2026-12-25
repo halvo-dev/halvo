@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -28,11 +29,60 @@ const (
 	releaseNotesSecurity       = "## Security"
 	// maxReleaseNotesBytes stays below GitHub's release body limit.
 	maxReleaseNotesBytes = 100 << 10
+	// maxReleaseBody is GitHub's limit for a release body, in characters.
+	maxReleaseBody = 125000
 )
 
 // releaseNotesPlaceholder matches a template placeholder such as <version>
 // or <One paragraph: …>.
 var releaseNotesPlaceholder = regexp.MustCompile(`<[^<>\n]+>`)
+
+// releaseNotesLink matches the target of an inline link or image and of a
+// link reference definition.
+var releaseNotesLink = regexp.MustCompile(`(?m)(\]\(|^ {0,3}\[[^\]\n]+\]:[ \t]+)([^()\s<>]+)`)
+
+// absoluteURL matches a target that does not depend on the page it is on.
+var absoluteURL = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)`)
+
+// releaseBody returns the notes text with every relative link replaced by its
+// absolute address at the release's tag. The notes link relative to
+// docs/release/notes, which works in the repository but not on the release
+// page. A link that leaves the repository is refused.
+func releaseBody(text, repo, version string) (string, error) {
+	base := "https://github.com/" + repo + "/blob/v" + version + "/"
+	var bad []string
+	body := releaseNotesLink.ReplaceAllStringFunc(text, func(m string) string {
+		sub := releaseNotesLink.FindStringSubmatch(m)
+		prefix, target := sub[1], sub[2]
+		if absoluteURL.MatchString(target) {
+			return m
+		}
+		file, fragment, hasFragment := strings.Cut(target, "#")
+		switch {
+		case file == "":
+			file = releaseNotesDir + "/" + version + ".md"
+		case strings.HasPrefix(file, "/"):
+			file = path.Clean(file)[1:]
+		default:
+			file = path.Join(releaseNotesDir, file)
+		}
+		if file == "" || file == "." || file == ".." || strings.HasPrefix(file, "../") {
+			bad = append(bad, target)
+			return m
+		}
+		if hasFragment {
+			file += "#" + fragment
+		}
+		return prefix + base + file
+	})
+	if len(bad) > 0 {
+		return "", fmt.Errorf("release notes: links outside the repository: %s", strings.Join(bad, ", "))
+	}
+	if n := len([]rune(body)); n > maxReleaseBody {
+		return "", fmt.Errorf("release notes: %d characters with absolute links, the GitHub release body limit is %d", n, maxReleaseBody)
+	}
+	return body, nil
+}
 
 // readReleaseNotes reads the notes file at path and validates it against
 // TEMPLATE.md in the same directory.

@@ -1208,6 +1208,13 @@ export const operationRules: readonly OperationRule[] = [
     permission: "admin.nodes.manage",
   },
   {
+    operationId: "cancelBackupDownload",
+    method: "DELETE",
+    path: "/api/client/servers/{server_id}/backups/{backup_id}/downloads/{download_id}",
+    authenticated: true,
+    permission: "server.backups.download",
+  },
+  {
     operationId: "cancelServerTransfer",
     method: "POST",
     path: "/api/application/servers/{server_id}/transfer/cancel",
@@ -3513,6 +3520,7 @@ export const operationAccess: { readonly [operationId: string]: RouteClass } = {
   "beginTotpSetup": "account_mutation",
   "bulkDeleteNodeAllocations": "application",
   "bulkUpdateNodeAllocationIP": "application",
+  "cancelBackupDownload": "client",
   "cancelServerTransfer": "application",
   "cancelTransferBatch": "application",
   "changePassword": "account_mutation",

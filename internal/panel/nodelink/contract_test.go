@@ -3,6 +3,7 @@ package nodelink
 import (
 	"bufio"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -486,5 +487,355 @@ func TestTASK0510V113FieldsNeverReachOlderNodes(t *testing.T) {
 	}
 	if SupportedContract("v1.13") {
 		t.Fatal("v1.13 is negotiated before its implementation")
+	}
+}
+
+// Task: TASK-0511 AC-01 AC-03 (DeleteServerFiles, TASK-0622)
+func TestTASK0511DeleteServerFilesNeverReachesOlderNodes(t *testing.T) {
+	command := &daemonv1.Command{CommandId: "cmd_x", Action: &daemonv1.Command_DeleteServerFiles{
+		DeleteServerFiles: &daemonv1.DeleteServerFiles{ServerId: "srv_x", Paths: []string{"logs/latest.log", "cache"}}}}
+	result := &daemonv1.CommandResult{CommandId: "cmd_x", DeleteServerFiles: &daemonv1.DeleteServerFilesOutcome{
+		Results: []*daemonv1.DeletedServerPath{{DeletedEntries: 1}, {ErrorCode: "file_denied", Partial: true, KeptEntries: 2}}}}
+	for _, version := range SupportedContractVersions {
+		if got, ok := commandFor(command, version); ok || got != nil {
+			t.Errorf("a %s node received DeleteServerFiles: %v", version, got)
+		}
+		if got, ok := ForContract(result, version); ok || got != nil {
+			t.Errorf("a %s peer received the result: %v", version, got)
+		}
+	}
+}
+
+// Task: TASK-0511 AC-01 AC-03 (SPEC-0011 D52, SPEC-0006 D124 and D125)
+func TestTASK0511V113MessagesNeverReachOlderNodes(t *testing.T) {
+	command := func(action any) *daemonv1.Command {
+		c := &daemonv1.Command{CommandId: "cmd_x"}
+		switch a := action.(type) {
+		case *daemonv1.ReleaseSharedServer:
+			c.Action = &daemonv1.Command_ReleaseSharedServer{ReleaseSharedServer: a}
+		case *daemonv1.AdoptSharedServer:
+			c.Action = &daemonv1.Command_AdoptSharedServer{AdoptSharedServer: a}
+		case *daemonv1.UnreleaseSharedServer:
+			c.Action = &daemonv1.Command_UnreleaseSharedServer{UnreleaseSharedServer: a}
+		}
+		return c
+	}
+	for name, msg := range map[string]proto.Message{
+		"release":                 command(&daemonv1.ReleaseSharedServer{TransferId: "trf_x", Attempt: 1}),
+		"adopt":                   command(&daemonv1.AdoptSharedServer{TransferId: "trf_x", Attempt: 1}),
+		"unrelease":               command(&daemonv1.UnreleaseSharedServer{TransferId: "trf_x", Attempt: 1}),
+		"release outcome":         &daemonv1.CommandResult{ReleaseSharedServer: &daemonv1.ReleaseSharedServerOutcome{Attempt: 1}},
+		"adopt outcome":           &daemonv1.CommandResult{AdoptSharedServer: &daemonv1.AdoptSharedServerOutcome{Attempt: 1}},
+		"unrelease outcome":       &daemonv1.CommandResult{UnreleaseSharedServer: &daemonv1.UnreleaseSharedServerOutcome{Attempt: 1}},
+		"pool project ID":         &daemonv1.GetServerResponse{Server: &daemonv1.ServerSpec{ServerId: "srv_x", PoolProjectId: 7}},
+		"storage pool report":     &daemonv1.HelloRequest{StoragePool: &daemonv1.StoragePoolReport{PoolId: "p"}},
+		"supports backup exports": &daemonv1.HelloRequest{SupportsBackupExports: true},
+		"export progress":         &daemonv1.OperationEvent{Event: &daemonv1.OperationEvent_ExportProgress{ExportProgress: &daemonv1.BackupExportProgress{DownloadId: "bdl_x"}}},
+		"export ready":            &daemonv1.OperationEvent{Event: &daemonv1.OperationEvent_ExportReady{ExportReady: &daemonv1.BackupExportReady{DownloadId: "bdl_x"}}},
+	} {
+		original := proto.Clone(msg)
+		for _, version := range SupportedContractVersions {
+			if got, ok := ForContract(msg, version); ok || got != nil {
+				t.Errorf("%s passed the %s filter: %v", name, version, got)
+			}
+			if c, isCommand := msg.(*daemonv1.Command); isCommand {
+				if got, ok := commandFor(c, version); ok || got != nil {
+					t.Errorf("a %s node received %s: %v", version, name, got)
+				}
+			}
+		}
+		if !proto.Equal(msg, original) {
+			t.Errorf("ForContract changed %s", name)
+		}
+	}
+}
+
+// A new node setting never refuses the snapshot that carries it, and a
+// resumable download falls back to the stream. The tree_id of a daemon rolled
+// back from v1.13 never costs the result that carries it. All of them are
+// stripped, with any value, and everything else stays.
+//
+// Task: TASK-0511 AC-01 AC-03 (SPEC-0014 D78, SPEC-0006 D124 and D125)
+func TestTASK0511V113SettingsAreStrippedForOlderNodes(t *testing.T) {
+	legacy := &daemonv1.NodeSettings{SettingsRevision: 7, SftpReadOnly: true}
+	settings := proto.CloneOf(legacy)
+	settings.PullPrivateAllowlist = []*daemonv1.PullAllowEntry{{Host: "git.example.com", Ports: []uint32{443}}}
+	settings.PullPlainHttp = daemonv1.PullPlainHttp_PULL_PLAIN_HTTP_ALL
+	settings.PullMaxRedirects = proto.Uint32(0)
+	settings.BackupExportMaxBytes = proto.Uint64(0)
+	settings.BackupArchiveDigest = daemonv1.BackupArchiveDigest_BACKUP_ARCHIVE_DIGEST_AFTER_BACKUP
+	apply := func(s *daemonv1.NodeSettings) proto.Message {
+		return &daemonv1.Command{CommandId: "cmd_x", Action: &daemonv1.Command_ApplyNodeSettings{ApplyNodeSettings: &daemonv1.ApplyNodeSettings{NodeSettings: s}}}
+	}
+	prepare := func(resumable bool) proto.Message {
+		return &daemonv1.Command{CommandId: "cmd_x", Action: &daemonv1.Command_PrepareBackupDownload{
+			PrepareBackupDownload: &daemonv1.PrepareBackupDownload{DownloadId: "bdl_x", TokenJti: "jti", ResumableExport: resumable}}}
+	}
+	backup := func(tree string) proto.Message {
+		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: &daemonv1.CommandResult{
+			CommandId: "cmd_x", Backup: &daemonv1.BackupOutcome{SnapshotId: "ab", Files: 2, TreeId: tree}}}}
+	}
+	listing := func(tree string) proto.Message {
+		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: &daemonv1.CommandResult{
+			CommandId: "cmd_x", Snapshots: &daemonv1.SnapshotList{Snapshots: []*daemonv1.SnapshotInfo{{Id: "a", TreeId: tree}, {Id: "b", TotalBytes: 3, TreeId: tree}}}}}}
+	}
+	for name, c := range map[string]struct{ sent, want proto.Message }{
+		"backup tree":     {backup("ab"), backup("")},
+		"snapshot trees":  {listing("ab"), listing("")},
+		"hello response":  {&daemonv1.HelloResponse{NodeSettings: settings}, &daemonv1.HelloResponse{NodeSettings: legacy}},
+		"apply settings":  {apply(settings), apply(legacy)},
+		"backup download": {prepare(true), prepare(false)},
+	} {
+		original := proto.Clone(c.sent)
+		for _, version := range SupportedContractVersions {
+			got, ok := ForContract(c.sent, version)
+			if !ok || !proto.Equal(got, c.want) {
+				t.Errorf("%s for %s = %v, %v; want %v", name, version, got, ok, c.want)
+			}
+		}
+		if !proto.Equal(c.sent, original) {
+			t.Errorf("ForContract changed %s", name)
+		}
+	}
+}
+
+// beta1NewerFields are what v1.11 and v1.12, both known to v1.0.0-beta.1, add
+// to the v1.10 baseline; every other field of newerFields is reserved for
+// v1.13.
+var beta1NewerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
+	"halvo.daemon.v1.ServerLimits":      {7},
+	"halvo.daemon.v1.ServerSpec":        {30, 31, 32},
+	"halvo.daemon.v1.NodeSettings":      {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28},
+	"halvo.daemon.v1.NodeRuntimeReport": {9},
+}
+
+// v113Shapes lists the v1.13 fields from the descriptor and the version
+// table, not from the gate under test.
+func v113Shapes() map[protoreflect.FullName]bool {
+	out := map[protoreflect.FullName]bool{}
+	for message, numbers := range newerFields {
+		fields := daemonv1.File_halvo_daemon_v1_node_link_proto.Messages().ByName(message.Name()).Fields()
+		for _, n := range numbers {
+			if !slices.Contains(beta1NewerFields[message], n) {
+				out[fields.ByNumber(n).FullName()] = true
+			}
+		}
+	}
+	return out
+}
+
+// Every v1.13 field is in exactly one gate, and the gates hold nothing else.
+// With TestNewerFieldsMatchTheV110Baseline this covers every new field.
+//
+// Task: TASK-0511 AC-01
+func TestTASK0511GateIsComplete(t *testing.T) {
+	file := daemonv1.File_halvo_daemon_v1_node_link_proto
+	shapes := v113Shapes()
+	for name := range shapes {
+		fd := file.Messages().ByName(name.Parent().Name()).Fields().ByName(name.Name())
+		_, refused := v113Fields[name.Parent()][fd.Number()]
+		if dropped := slices.Contains(v113Dropped[name.Parent()], fd.Number()); refused == dropped {
+			t.Errorf("%s: refused %v, dropped %v; want exactly one", name, refused, dropped)
+		}
+	}
+	gated := map[protoreflect.FullName][]protoreflect.FieldNumber{}
+	for message, numbers := range v113Fields {
+		gated[message] = slices.Collect(maps.Keys(numbers))
+	}
+	for message, numbers := range v113Dropped {
+		gated[message] = append(gated[message], numbers...)
+	}
+	for message, numbers := range gated {
+		for _, n := range numbers {
+			if fd := file.Messages().ByName(message.Name()).Fields().ByNumber(n); fd == nil || !shapes[fd.FullName()] {
+				t.Errorf("%s.%d is gated but is not a v1.13 field", message, n)
+			}
+		}
+	}
+}
+
+// newShape returns the first v1.13 field or enum value in m, or "".
+func newShape(m protoreflect.Message, shapes map[protoreflect.FullName]bool) string {
+	found := ""
+	check := func(fd protoreflect.FieldDescriptor, v protoreflect.Value) {
+		if fd.Message() != nil {
+			found = newShape(v.Message(), shapes)
+		} else if fd.Enum() != nil && slices.Contains(v113Values[fd.Enum().FullName()], v.Enum()) {
+			found = fmt.Sprintf("%s = %d", fd.FullName(), v.Enum())
+		}
+	}
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		switch {
+		case shapes[fd.FullName()]:
+			found = string(fd.FullName())
+		case fd.IsMap():
+			v.Map().Range(func(_ protoreflect.MapKey, mv protoreflect.Value) bool {
+				check(fd.MapValue(), mv)
+				return found == ""
+			})
+		case fd.IsList():
+			for i := 0; i < v.List().Len() && found == ""; i++ {
+				check(fd, v.List().Get(i))
+			}
+		default:
+			check(fd, v)
+		}
+		return found == ""
+	})
+	return found
+}
+
+// eachNewShape puts every v1.13 field and enum value reachable from root into
+// it, one at a time and at every path, and calls probe for each. It returns
+// the number of probes.
+func eachNewShape(root proto.Message, shapes map[protoreflect.FullName]bool, probe func(path string)) int {
+	probes := 0
+	hit := func(path string) { probes++; probe(path) }
+	var visit func(m protoreflect.Message, seen []protoreflect.FullName, path string)
+	visit = func(m protoreflect.Message, seen []protoreflect.FullName, path string) {
+		if slices.Contains(seen, m.Descriptor().FullName()) {
+			return
+		}
+		seen = append(slices.Clone(seen), m.Descriptor().FullName())
+		for i := range m.Descriptor().Fields().Len() {
+			fd := m.Descriptor().Fields().Get(i)
+			p := path + "." + string(fd.Name())
+			switch {
+			case shapes[fd.FullName()]:
+				for _, v := range presentValues(m, fd) {
+					m.Set(fd, v)
+					hit(p)
+				}
+			case fd.Enum() != nil:
+				for _, n := range v113Values[fd.Enum().FullName()] {
+					if fd.IsList() {
+						l := m.Mutable(fd).List()
+						l.Append(protoreflect.ValueOfEnum(1))
+						l.Append(protoreflect.ValueOfEnum(n))
+					} else {
+						m.Set(fd, protoreflect.ValueOfEnum(n))
+					}
+					hit(p)
+					m.Clear(fd)
+				}
+			case fd.IsMap() && fd.MapValue().Message() != nil:
+				values := m.Mutable(fd).Map()
+				v := values.NewValue()
+				values.Set(protoreflect.ValueOfString("k").MapKey(), v)
+				visit(v.Message(), seen, p)
+			case fd.IsList() && fd.Message() != nil:
+				l := m.Mutable(fd).List()
+				l.Append(l.NewElement())
+				l.Append(l.NewElement())
+				visit(l.Get(1).Message(), seen, p+"[1]")
+			case fd.Message() != nil && !fd.IsMap():
+				visit(m.Mutable(fd).Message(), seen, p)
+			}
+			m.Clear(fd)
+		}
+	}
+	visit(root.ProtoReflect(), nil, string(root.ProtoReflect().Descriptor().Name()))
+	return probes
+}
+
+// presentValues are the values that make fd present in m: an empty message or
+// list element, every enum value, and a zero (only with presence) and a
+// non-zero scalar.
+func presentValues(m protoreflect.Message, fd protoreflect.FieldDescriptor) []protoreflect.Value {
+	switch {
+	case fd.IsList():
+		v := m.NewField(fd)
+		v.List().Append(v.List().NewElement())
+		return []protoreflect.Value{v}
+	case fd.Message() != nil:
+		return []protoreflect.Value{m.NewField(fd)}
+	case fd.Enum() != nil:
+		var out []protoreflect.Value
+		for i := 1; i < fd.Enum().Values().Len(); i++ {
+			out = append(out, protoreflect.ValueOfEnum(fd.Enum().Values().Get(i).Number()))
+		}
+		return out
+	}
+	var out []protoreflect.Value
+	if fd.HasPresence() {
+		out = append(out, fd.Default())
+	}
+	switch fd.Kind() {
+	case protoreflect.BoolKind:
+		return append(out, protoreflect.ValueOfBool(true))
+	case protoreflect.Uint32Kind:
+		return append(out, protoreflect.ValueOfUint32(1))
+	case protoreflect.Uint64Kind:
+		return append(out, protoreflect.ValueOfUint64(1))
+	case protoreflect.StringKind:
+		return append(out, protoreflect.ValueOfString("x"))
+	default:
+		panic("no sample value for " + string(fd.FullName()))
+	}
+}
+
+// Exhaustive: no message the panel writes to a node carries a v1.13 shape,
+// whatever path it sits at.
+//
+// Task: TASK-0511 AC-01 AC-03
+func TestTASK0511EveryPathToEveryNewShape(t *testing.T) {
+	shapes := v113Shapes()
+	probes := 0
+	for _, root := range []proto.Message{&daemonv1.HelloResponse{}, &daemonv1.ConnectResponse{}, &daemonv1.Command{}, &daemonv1.GetServerResponse{},
+		&daemonv1.NodeSettings{}, &daemonv1.ServerSpec{}, &daemonv1.EnrollResponse{}, &daemonv1.AuthenticateSftpResponse{},
+		&daemonv1.AuthenticateSftpKeyResponse{}, &daemonv1.RenewSftpSessionsResponse{}, &daemonv1.GetRevocationSnapshotResponse{}} {
+		probes += eachNewShape(root, shapes, func(path string) {
+			if newShape(root.ProtoReflect(), shapes) == "" {
+				t.Fatalf("%s: the probe carries no new shape", path)
+			}
+			for _, version := range SupportedContractVersions {
+				if got, ok := ForContract(root, version); ok && newShape(got.ProtoReflect(), shapes) != "" {
+					t.Errorf("%s reaches a %s node: %s", path, version, newShape(got.ProtoReflect(), shapes))
+				}
+			}
+		})
+	}
+	if probes < 50 {
+		t.Fatalf("the walk found only %d paths", probes)
+	}
+}
+
+// Whatever new shape a Hello carries, it is dropped and the rest is still
+// processed: a node with a supported version is never locked out by it. An
+// entry whose only new field is tree_id stays, without the field.
+//
+// Task: TASK-0511 AC-01 (review finding 3)
+func TestTASK0511HelloDropsEveryNewShape(t *testing.T) {
+	shapes := v113Shapes()
+	hello, trees := &daemonv1.HelloRequest{}, 0
+	probes := eachNewShape(hello, shapes, func(path string) {
+		original := proto.CloneOf(hello)
+		for _, version := range SupportedContractVersions {
+			got, newer, ok := helloForContract(hello, version)
+			if !ok {
+				t.Errorf("%s locks a %s node out", path, version)
+				continue
+			}
+			dropped := 1
+			if strings.HasSuffix(path, ".tree_id") {
+				dropped = 0
+				trees++
+			}
+			if shape := newShape(got.ProtoReflect(), shapes); shape != "" || len(newer.fields)+newer.entries.count != dropped {
+				t.Errorf("%s for %s: %q left, dropped %+v", path, version, shape, newer)
+			}
+			if want := len(original.GetCommands()) - newer.entries.count; len(got.GetCommands()) != want {
+				t.Errorf("%s for %s: %d entries, want %d", path, version, len(got.GetCommands()), want)
+			}
+		}
+		if !proto.Equal(hello, original) {
+			t.Fatalf("%s: helloForContract changed its input", path)
+		}
+	})
+	if probes < 8 || trees != 2*len(SupportedContractVersions) {
+		t.Fatalf("the walk found only %d paths and %d checks of a tree_id", probes, trees)
+	}
+	if _, _, ok := helloForContract(&daemonv1.HelloRequest{}, "v1.13"); ok {
+		t.Error("v1.13 is negotiated before its implementation")
 	}
 }

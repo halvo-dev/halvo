@@ -20,6 +20,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/infra/nodemaint"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/servers"
 	"github.com/halvo/halvo/internal/panel/servers/transferstate"
 	"github.com/halvo/halvo/internal/shared/cron"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -553,6 +554,7 @@ func (s *Service) Advance(ctx context.Context, id string) (time.Duration, error)
 			Backup  struct {
 				Ignored []string `json:"ignored"`
 			} `json:"backup"`
+			DeleteFiles []string `json:"delete_files"`
 		}
 		if err = json.Unmarshal(step.task.Payload, &payload); err != nil {
 			return 0, err
@@ -564,6 +566,8 @@ func (s *Service) Advance(ctx context.Context, id string) (time.Duration, error)
 			err = s.Servers.ScheduledConsole(ctx, sub, run.server, payload.Command, step.effect, link)
 		case "backup":
 			_, err = s.Backups.CreateScheduled(ctx, sub, run.server, step.effect, backups.CreateInput{Ignored: payload.Backup.Ignored}, link)
+		case servers.ActionDeleteFiles:
+			err = s.Servers.ScheduledDeleteFiles(ctx, sub, run.server, payload.DeleteFiles, step.effect, link)
 		}
 	}
 	if errors.Is(err, errSettled) {
@@ -785,6 +789,7 @@ func (s *Service) effectState(ctx context.Context, tx pgx.Tx, step Step) (string
 	var state string
 	var code *string
 	var console *string
+	var deleted []byte
 	if step.task.Action == "backup" {
 		err := tx.QueryRow(ctx, `SELECT state,error_code FROM backups.backups WHERE id=$1`, step.effect).Scan(&state, &code)
 		if err != nil {
@@ -802,7 +807,7 @@ func (s *Service) effectState(ctx context.Context, tx pgx.Tx, step Step) (string
 		}
 		return "", "", false, nil
 	}
-	err := tx.QueryRow(ctx, `SELECT status,error_code,console_state FROM servers.commands WHERE id=$1`, step.effect).Scan(&state, &code, &console)
+	err := tx.QueryRow(ctx, `SELECT status,error_code,console_state,delete_results FROM servers.commands WHERE id=$1`, step.effect).Scan(&state, &code, &console, &deleted)
 	if err != nil {
 		return "", "", false, err
 	}
@@ -823,6 +828,21 @@ func (s *Service) effectState(ctx context.Context, tx pgx.Tx, step Step) (string
 		}
 		if code != nil && *code == "command_lost" {
 			return "uncertain", apierrors.CommandLost, true, nil
+		}
+	}
+	if state == "succeeded" && step.task.Action == servers.ActionDeleteFiles {
+		// The command succeeds once every path was handled; the step only
+		// when none of them was refused. Without a stored outcome (a rolled
+		// back panel took the result) nobody knows what was deleted.
+		if deleted == nil {
+			return "failed", apierrors.OperationInterrupted, true, nil
+		}
+		var results []servers.DeletedPath
+		if err := json.Unmarshal(deleted, &results); err != nil {
+			return "", "", false, err
+		}
+		if code := servers.DeleteFilesFailure(results); code != "" {
+			return "failed", code, true, nil
 		}
 	}
 	if state == "succeeded" {

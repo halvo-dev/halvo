@@ -364,13 +364,26 @@ paths:
         - dataPathToken: []
       summary: Extract an archive into a new directory (file operation)
       description: >-
-        zip, tar, tar.gz and tar.bz2, detected by magic bytes (D9); the
-        destination must not exist (409 file_exists); the extraction is
-        published atomically (D10).
+        zip, tar, tar.gz and tar.bz2, detected by magic bytes (D9). With mode
+        new (default) the destination must not exist (409 file_exists) and the
+        extraction is published atomically (D10). TASK-0576 and TASK-0577
+        implement the SPEC-0003 D58 to D60 additions; until then the daemon
+        refuses them. With mode merge the destination is an existing directory
+        (else not_found, file_type_unsupported or file_denied) and the staged
+        tree is published entry by entry. Missing entries are created, and
+        existing regular files are replaced atomically. Conflicts and denied
+        targets are skipped and counted in skipped_by_reason. A stopped merge
+        keeps what it published (partial). Further formats are tar.xz,
+        tar.zst, 7z and rar. A gzip, bzip2, xz or zstd stream without a tar
+        inside is decompressed to one file inside destination, named after the
+        archive without its last extension when that is .gz, .bz2, .xz or .zst
+        (case-insensitive), otherwise the archive name plus .out. The gzip
+        header name is ignored, and the output name passes the fs name rules
+        and the denylist.
       x-halvo-scope: files.write
       x-halvo-data-perms: [files.archive, files.create]
       x-halvo-route-class: rest
-      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, file_exists, file_type_unsupported, forbidden, internal, not_found, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
+      x-halvo-errors: [authorization_unavailable, bad_request, cross_origin_rejected, file_denied, file_exists, file_type_unsupported, forbidden, internal, not_found, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, session_revoked, storage_failed, storage_migration_required, token_expired, token_invalid, validation_failed]
       parameters:
         - $ref: '#/components/parameters/ServerID'
       requestBody:
@@ -896,7 +909,7 @@ paths:
       tags: ["backups"]
       security: []
       summary: "Stream a prepared backup as gzip tar"
-      description: "D57/D82: token is a form field, never in the URL; exact backup.download scope, server, backup, jti and prepared grant must match. No Range support. Cache-Control no-store; sanitized RFC 6266 filename. No extra data-permission bit is required: the exact-scope grant is issued only after server.backups.download authorization and expires within 10 min; av/gg revocation and the 60 s authorization lease remain mandatory (TASK-0055). Origin null remains refused until TASK-0055 implements form navigation."
+      description: "D57/D82: token is a form field, never in the URL; exact backup.download scope, server, backup, jti and prepared grant must match. No Range support on this route; a resumable grant (SPEC-0006 D124) is answered with 303 to getBackupDownloadSession instead of the stream. Cache-Control no-store; sanitized RFC 6266 filename. No extra data-permission bit is required: the exact-scope grant is issued only after server.backups.download authorization and expires within 10 min; av/gg revocation and the 60 s authorization lease remain mandatory (TASK-0055). Origin null remains refused until TASK-0055 implements form navigation."
       x-halvo-scope: "backup.download"
       x-halvo-data-perms: []
       x-halvo-route-class: "transfer"
@@ -938,8 +951,150 @@ paths:
               schema:
                 type: "string"
                 format: "binary"
+        "303":
+          description: SPEC-0006 D124 (TASK-0511, implemented by TASK-0551); the grant is resumable and a download session was created. Location is its URL and the answer sets the __Secure-halvo_dl cookie (Secure, HttpOnly, SameSite=Lax, no Domain, Path = the session's URL; SPEC-0014 D61). Set-Cookie is deliberately not a generated header, so its value stays a secret.Secret (S-13). The token's jti is consumed as for the stream.
+          headers:
+            Location:
+              $ref: "#/components/headers/BackupDownloadSessionLocation"
         default:
           $ref: "#/components/responses/Problem"
+  /api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id}:
+    get:
+      operationId: getBackupDownloadSession
+      tags: [backups]
+      security:
+        - downloadSession: []
+      summary: Download the session's backup export, in full or one byte range
+      description: >-
+        TASK-0551 implements this SPEC-0006 operation (D124); until then every
+        request answers 404 download_session_invalid. Authorized only by the
+        session cookie __Secure-halvo_dl of downloadBackup, never by a token.
+        The session is bound to the user, server, backup, export and the jti of
+        the exchange, accepts new requests for 10 minutes after it and is
+        revocable (S-03). Every refusal (no or another user's cookie, another
+        session or backup, a rebuilt export, expiry, a revocation, the
+        server's deletion) answers the same 404 download_session_invalid
+        without a reason, before any server state is read. One bytes= range
+        answers 206 with Content-Range; several ranges answer 200 with the
+        full body; an unsatisfiable range answers 416 with Content-Range bytes
+        */<size>; If-Range with the current ETag keeps the range, any other
+        value answers 200 with the full body. Records server:backup.download
+        once per session at its first byte, never per Range request.
+      x-halvo-scope: backup.download
+      x-halvo-data-perms: []
+      x-halvo-route-class: transfer
+      x-halvo-errors: [bad_request, cross_origin_rejected, download_session_invalid, internal, not_implemented, rate_limited, server_not_ready, storage_failed, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - name: backup_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^bkp_[0-9a-z]{26}$'
+        - $ref: '#/components/parameters/DownloadSessionID'
+        - $ref: '#/components/parameters/Range'
+        - $ref: '#/components/parameters/IfRange'
+      responses:
+        '200':
+          description: The whole export as an attachment.
+          headers:
+            Accept-Ranges:
+              $ref: '#/components/headers/AcceptRanges'
+            ETag:
+              $ref: '#/components/headers/BackupExportETag'
+            Repr-Digest:
+              $ref: '#/components/headers/ReprDigest'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: One byte range of the export.
+          headers:
+            Accept-Ranges:
+              $ref: '#/components/headers/AcceptRanges'
+            ETag:
+              $ref: '#/components/headers/BackupExportETag'
+            Repr-Digest:
+              $ref: '#/components/headers/ReprDigest'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+            Content-Range:
+              $ref: '#/components/headers/ContentRange'
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        '416':
+          description: The range cannot be satisfied; Content-Range is bytes */<size> and there is no body.
+          headers:
+            Content-Range:
+              $ref: '#/components/headers/ContentRange'
+        default:
+          $ref: '#/components/responses/Problem'
+    head:
+      operationId: headBackupDownloadSession
+      tags: [backups]
+      security:
+        - downloadSession: []
+      summary: Read the headers of the session's backup export
+      description: >-
+        TASK-0551 implements this SPEC-0006 operation (D124); until then every
+        request answers 404 download_session_invalid. The headers of
+        getBackupDownloadSession without a body, under the same cookie binding,
+        the same range rules and the same uniform 404; not recorded.
+      x-halvo-scope: backup.download
+      x-halvo-data-perms: []
+      x-halvo-route-class: rest
+      x-halvo-errors: [bad_request, cross_origin_rejected, download_session_invalid, internal, not_implemented, rate_limited, server_not_ready, storage_failed, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - name: backup_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^bkp_[0-9a-z]{26}$'
+        - $ref: '#/components/parameters/DownloadSessionID'
+        - $ref: '#/components/parameters/Range'
+        - $ref: '#/components/parameters/IfRange'
+      responses:
+        '200':
+          description: The export's headers (Content-Length is its size).
+          headers:
+            Accept-Ranges:
+              $ref: '#/components/headers/AcceptRanges'
+            ETag:
+              $ref: '#/components/headers/BackupExportETag'
+            Repr-Digest:
+              $ref: '#/components/headers/ReprDigest'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+        '206':
+          description: The headers of one byte range (Content-Length is the range's size).
+          headers:
+            Accept-Ranges:
+              $ref: '#/components/headers/AcceptRanges'
+            ETag:
+              $ref: '#/components/headers/BackupExportETag'
+            Repr-Digest:
+              $ref: '#/components/headers/ReprDigest'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+            Content-Range:
+              $ref: '#/components/headers/ContentRange'
+        '416':
+          description: The range cannot be satisfied; Content-Range is bytes */<size>.
+          headers:
+            Content-Range:
+              $ref: '#/components/headers/ContentRange'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/transfers/{transfer_id}/stream:
     post:
       operationId: streamTransfer
@@ -1028,8 +1183,11 @@ components:
       description: >-
         SPEC-0014 D34, D61: the download-session cookie __Secure-halvo_dl
         (Secure, HttpOnly, SameSite=Lax, no Domain, Path = the session's URL)
-        set by createDownloadSession; only getDownloadSession and
-        headDownloadSession accept it. Its value is an opaque random secret of
+        set by createDownloadSession and, for a resumable backup download
+        (SPEC-0006 D124), by downloadBackup; only getDownloadSession,
+        headDownloadSession, getBackupDownloadSession and
+        headBackupDownloadSession accept it, each only for its own kind of
+        session. Its value is an opaque random secret of
         at least 128 bits, distinct from and not derivable from session_id
         (which appears in the URL and so in browser history, T-R03); the
         daemon stores only its hash, compares it in constant time and never
@@ -1088,6 +1246,21 @@ components:
       schema:
         type: string
         maxLength: 128
+    BackupDownloadSessionLocation:
+      description: The session's path, /api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id}, relative to the node's public_url (SPEC-0006 D124).
+      schema:
+        type: string
+        maxLength: 256
+    BackupExportETag:
+      description: The strong validator of the export, "sha256-<64 hex>" with its quotes (SPEC-0006 D124).
+      schema:
+        type: string
+        pattern: '^"sha256-[0-9a-f]{64}"$'
+    ReprDigest:
+      description: 'The SHA-256 of the whole export, sha-256=:<base64>: (RFC 9530, SPEC-0006 D124).'
+      schema:
+        type: string
+        pattern: '^sha-256=:[A-Za-z0-9+/]{43}=:$'
   parameters:
     ServerID:
       name: server_id
@@ -1402,6 +1575,8 @@ components:
             - urn:halvo:problem:node_maintenance
             - urn:halvo:problem:icon_invalid
             - urn:halvo:problem:icon_fetch_failed
+            - urn:halvo:problem:transfer_shared_unavailable
+            - urn:halvo:problem:storage_pool_capacity_exceeded
         title:
           type: string
         status:
@@ -1416,7 +1591,7 @@ components:
         code:
           description: Stable extension member from contracts/errors.yaml.
           type: string
-          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing, icon_invalid, icon_fetch_failed]
+          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing, icon_invalid, icon_fetch_failed, transfer_shared_unavailable, storage_pool_capacity_exceeded]
           x-go-type: apierrors.Code
           x-go-type-import:
             path: github.com/halvo/halvo/gen/errors
@@ -1593,12 +1768,17 @@ components:
         path:
           $ref: '#/components/schemas/Path'
         error:
-          description: null, or one of not_found, file_limit_exceeded, file_type_unsupported, internal.
+          description: null, or one of not_found, file_denied, file_limit_exceeded, file_type_unsupported, internal.
           $ref: '#/components/schemas/ItemError'
         partial:
-          description: true with file_limit_exceeded when the deadline ended a directory removal before it was gone.
+          description: true with file_limit_exceeded when the deadline ended a directory removal before it was gone; true with file_denied when denied descendants were kept (SPEC-0014 D77).
           type: boolean
         deleted_entries:
+          type: integer
+          format: int64
+          minimum: 0
+        kept_entries:
+          description: SPEC-0014 D77 (TASK-0511, implemented by TASK-0578); denied entries kept, without their ancestor directories. Absent from a daemon that refuses the whole removal.
           type: integer
           format: int64
           minimum: 0
@@ -1632,8 +1812,9 @@ components:
           pattern: '^0?[0-7]{3}$'
     ArchiveFormat:
       type: string
-      enum: [zip, tar.gz]
-      x-enum-varnames: [ArchiveFormatZip, ArchiveFormatTarGz]
+      description: tar.bz2 and tar.xz are SPEC-0003 D59 (TASK-0511); a daemon that does not write them yet refuses them with 422 validation_failed (/format).
+      enum: [zip, tar.gz, tar.bz2, tar.xz]
+      x-enum-varnames: [ArchiveFormatZip, ArchiveFormatTarGz, ArchiveFormatTarBz2, ArchiveFormatTarXz]
     ArchiveRequest:
       type: object
       additionalProperties: false
@@ -1657,7 +1838,47 @@ components:
         path:
           $ref: '#/components/schemas/Path'
         destination:
+          description: With mode new, a directory that must not exist (409 file_exists). With mode merge, an existing directory, neither a link (file_type_unsupported), nor missing (not_found), nor denied (file_denied).
           $ref: '#/components/schemas/Path'
+        mode:
+          description: SPEC-0003 D58 (TASK-0511); absent means new. A daemon that does not merge yet refuses merge with 422 validation_failed.
+          $ref: '#/components/schemas/ExtractionMode'
+    ExtractionMode:
+      description: SPEC-0003 D58. new publishes atomically into a new directory; merge publishes entry by entry into an existing one and is not atomic.
+      type: string
+      enum: [new, merge]
+      x-enum-varnames: [ExtractionModeNew, ExtractionModeMerge]
+    ExtractionPhase:
+      description: SPEC-0003 D58; the state stays running in both phases.
+      type: string
+      enum: [extracting, publishing]
+      x-enum-varnames: [ExtractionPhaseExtracting, ExtractionPhasePublishing]
+    SkippedByReason:
+      description: SPEC-0003 D58; skipped entries by reason. FileOperation.skipped_entries stays the total.
+      type: object
+      additionalProperties: false
+      required: [links, specials, conflicts, denied]
+      properties:
+        links:
+          description: Link entries of the archive (D10).
+          type: integer
+          format: int64
+          minimum: 0
+        specials:
+          description: Device, FIFO and other special entries of the archive (D10).
+          type: integer
+          format: int64
+          minimum: 0
+        conflicts:
+          description: merge only; a directory and file mismatch, a link, special or multiply linked file at the target, or the archive itself.
+          type: integer
+          format: int64
+          minimum: 0
+        denied:
+          description: merge only; targets on the egg's file denylist (SPEC-0014 D15).
+          type: integer
+          format: int64
+          minimum: 0
     FileOperationKind:
       type: string
       description: pull is SPEC-0014 D13 (createPull).
@@ -1716,6 +1937,18 @@ components:
           type: [string, 'null']
           minLength: 1
           maxLength: 4096
+        mode:
+          description: SPEC-0003 D58; extract only, absent for compress and pull.
+          $ref: '#/components/schemas/ExtractionMode'
+        phase:
+          description: SPEC-0003 D58; extract only, absent for compress and pull.
+          $ref: '#/components/schemas/ExtractionPhase'
+        partial:
+          description: SPEC-0003 D58; true when a merge ended failed or canceled after it had published entries. Those entries stay, and a merge is never resumed.
+          type: boolean
+        skipped_by_reason:
+          description: SPEC-0003 D58; extract only.
+          $ref: '#/components/schemas/SkippedByReason'
     FileOperationList:
       type: object
       additionalProperties: false

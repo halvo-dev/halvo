@@ -120,6 +120,12 @@ const PreviousContractVersion = "v1.10"
 // and SFTP overrides. Accept it alongside the two established minors.
 const UploadSFTPContractVersion = "v1.12"
 
+// DeleteFilesContractVersion is the first minor with DeleteServerFiles
+// (TASK-0511, TASK-0622). It is not negotiated yet: v1.13 joins
+// SupportedContractVersions when all of its features are built, so no node
+// supports the command until then.
+const DeleteFilesContractVersion = "v1.13"
+
 // SupportedContractVersions lists the negotiated minors from newest to oldest.
 var SupportedContractVersions = []string{UploadSFTPContractVersion, ContractVersion, PreviousContractVersion}
 
@@ -142,6 +148,13 @@ func (n Node) Current() bool {
 // minor that carries the upload and SFTP settings. Enrollment alone does not.
 func (n Node) SupportsUploadSFTP() bool {
 	return n.LastSeenAt != nil && n.knowsContract(UploadSFTPContractVersion)
+}
+
+// SupportsDeleteFiles reports whether the current enrollment negotiated a
+// minor with DeleteServerFiles. It is false for every node while
+// SupportedContractVersions does not list DeleteFilesContractVersion.
+func (n Node) SupportsDeleteFiles() bool {
+	return n.LastSeenAt != nil && n.knowsContract(DeleteFilesContractVersion)
 }
 
 func (n Node) knowsContract(minimum string) bool {

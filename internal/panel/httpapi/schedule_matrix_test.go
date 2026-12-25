@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
+	"github.com/halvo/halvo/internal/panel/infra"
+	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/schedules"
+	"github.com/halvo/halvo/internal/panel/servers"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -98,6 +102,57 @@ func TestScheduleDocumentRoundTripAndValidation(t *testing.T) {
 				t.Fatalf("import: %d %s, want %s", res.Status, res.Body, tc.code)
 			}
 		})
+	}
+}
+
+// With a node that negotiated v1.13 a delete_files task is created, exported
+// and imported; the bounds of the contract are checked on every way in. The
+// product versions do not contain v1.13 yet, so the test adds it.
+//
+// Task: TASK-0622 AC-01 AC-04
+func TestScheduleDeleteFilesRoundTripWithV113(t *testing.T) {
+	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
+	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
+	nodelink.SupportedContractVersions = infra.SupportedContractVersions
+	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
+	p := paneltest.New(t, paneltest.Options{})
+	root, owner := p.CreateUser("root", true), p.CreateUser("owner", false)
+	daemon := p.EnrollNode("delete-files")
+	daemon.Contract = infra.DeleteFilesContractVersion
+	daemon.MustHello(t)
+	server, _ := p.CreateServer(p.Login(root), daemon.NodeID, owner.ID)
+	base, cookie := "/api/client/servers/"+server+"/schedules", p.Login(owner)
+	document := func(paths ...string) map[string]any {
+		return map[string]any{"name": "clean", "cron": "@daily", "tasks": []any{map[string]any{"sequence": 1, "action": "delete_files", "payload": map[string]any{"delete_files": paths}}}}
+	}
+	create := p.Do(paneltest.Request{Method: "POST", Path: base, Cookie: cookie, Body: document("logs", "world/session.lock")})
+	if create.Status != http.StatusCreated {
+		t.Fatalf("create: %d %s", create.Status, create.Body)
+	}
+	var created, copied schedules.Schedule
+	create.JSON(t, &created)
+	exported := p.Do(paneltest.Request{Method: "GET", Path: base + "/" + created.ID + "/export", Cookie: cookie})
+	imported := p.Do(paneltest.Request{Method: "POST", Path: base + "/import", Cookie: cookie, Body: exported.Body})
+	if exported.Status != http.StatusOK || imported.Status != http.StatusCreated {
+		t.Fatalf("export %d, import %d %s", exported.Status, imported.Status, imported.Body)
+	}
+	imported.JSON(t, &copied)
+	if len(copied.Tasks) != 1 || !reflect.DeepEqual(copied.Tasks[0].Payload, created.Tasks[0].Payload) || copied.Tasks[0].Action != "delete_files" {
+		t.Fatalf("imported %+v", copied.Tasks)
+	}
+	many := make([]string, servers.MaxDeletePaths+1)
+	for i := range many {
+		many[i] = "logs"
+	}
+	for name, paths := range map[string][]string{"no path": {}, "21 paths": many, "root": {"."}, "outside": {"../x"}, "absolute": {"/etc"}, "NUL": {"a\x00b"}, "over-long": {strings.Repeat("a", 2049)}} {
+		if _, err := p.Pool.Exec(t.Context(), "DELETE FROM platform.rate_counters"); err != nil {
+			t.Fatal(err)
+		}
+		for suffix, body := range map[string]any{"": document(paths...), "/import": map[string]any{"format": "halvo.schedule.v1", "schedule": document(paths...)}} {
+			if res := p.Do(paneltest.Request{Method: "POST", Path: base + suffix, Cookie: cookie, Body: body}); res.Code() != string(apierrors.ValidationFailed) {
+				t.Errorf("%s%s: %d %s", name, suffix, res.Status, res.Body)
+			}
+		}
 	}
 }
 

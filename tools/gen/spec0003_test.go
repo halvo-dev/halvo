@@ -164,7 +164,7 @@ func TestOpenAPISPEC0003Operations(t *testing.T) {
 		delete(frozen, op.ID)
 	}
 	delete(frozen, task0491Operation.ID)
-	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations) {
+	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations) {
 		delete(frozen, op.ID)
 	}
 	if len(frozen) != 24 { // M1 (13) + SPEC-0002 (11) operation IDs
@@ -602,7 +602,7 @@ func TestDatapathEndpointsGolden(t *testing.T) {
 		"createDirectory": {"forbidden", "file_exists", "quota_exceeded", "disk_reserve_exceeded", "disk_usage_unknown"},
 		"changeMode":      {"forbidden", "file_type_unsupported", "disk_reserve_exceeded"},
 		"createArchive":   {"forbidden", "file_exists", "file_type_unsupported"},
-		"extractArchive":  {"forbidden", "file_exists", "file_type_unsupported"},
+		"extractArchive":  {"forbidden", "file_denied", "file_exists", "file_type_unsupported"}, // file_denied: D58 (TASK-0511)
 		"listOperations":  {"forbidden"},
 		"getOperation":    {"forbidden"},
 		"cancelOperation": {"forbidden"},

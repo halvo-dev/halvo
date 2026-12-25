@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -271,5 +272,72 @@ func TestPublishChannelPublishesNotes(t *testing.T) {
 	err := runPublishChannel(t.Context(), []string{"-version", notesVersion, "-notes", "notes/1.0.0.md"}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "is not named 1.0.0-rc.1.md") {
 		t.Fatalf("notes of another version accepted: %v", err)
+	}
+}
+
+// The release page is not in docs/release/notes, so the published body needs
+// absolute links to the files of the tag.
+func TestReleaseBodyLinks(t *testing.T) {
+	const blob = "https://github.com/halvo-dev/halvo/blob/v1.0.0-rc.1/"
+	for _, tc := range []struct{ name, in, want string }{
+		{"up two levels", "[p](../../parity/list.md)", "[p](" + blob + "docs/parity/list.md)"},
+		{"sibling folder with fragment", "[k](../keys.md#rotate)", "[k](" + blob + "docs/release/keys.md#rotate)"},
+		{"repository root", "[s](../../../SECURITY.md).", "[s](" + blob + "SECURITY.md)."},
+		{"root-relative", "[s](/SECURITY.md)", "[s](" + blob + "SECURITY.md)"},
+		{"own heading", "[s](#security)", "[s](" + blob + "docs/release/notes/1.0.0-rc.1.md#security)"},
+		{"title and image", `![i](../a.png "A")`, `![i](` + blob + `docs/release/a.png "A")`},
+		{"reference definition", "[x][k]\n\n[k]: ../keys.md\n", "[x][k]\n\n[k]: " + blob + "docs/release/keys.md\n"},
+		{"absolute stays", "[a](https://halvo.dev/x) [m](mailto:a@example.com)", "[a](https://halvo.dev/x) [m](mailto:a@example.com)"},
+		{"plain text stays", "see docs/release (../x) [y]", "see docs/release (../x) [y]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := releaseBody(tc.in, "halvo-dev/halvo", notesVersion)
+			if err != nil || got != tc.want {
+				t.Fatalf("got %q (%v), want %q", got, err, tc.want)
+			}
+		})
+	}
+	for _, in := range []string{"[o](../../../../other/README.md)", "[r](../../..)"} {
+		if got, err := releaseBody(in, "halvo-dev/halvo", notesVersion); err == nil {
+			t.Errorf("%s accepted: %q", in, got)
+		}
+	}
+	if _, err := releaseBody(strings.Repeat("a", maxReleaseBody+1), "halvo-dev/halvo", notesVersion); err == nil {
+		t.Error("a body above the GitHub limit was accepted")
+	}
+}
+
+// Every relative link of the committed notes and of the template names a file
+// of the repository, so the published links work.
+func TestCommittedNotesLinksExist(t *testing.T) {
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	files, err := fs.Glob(root.FS(), releaseNotesDir+"/*.md")
+	if err != nil || len(files) < 2 {
+		t.Fatalf("notes: %v (%d files)", err, len(files))
+	}
+	const base = "https://github.com/o/r/blob/v1.0.0/"
+	for _, f := range files {
+		text, err := root.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := releaseBody(string(text), "o/r", "1.0.0")
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		for _, m := range releaseNotesLink.FindAllStringSubmatch(body, -1) {
+			file, ok := strings.CutPrefix(m[2], base)
+			if !ok {
+				continue
+			}
+			file, _, _ = strings.Cut(file, "#")
+			if _, err := root.Stat(file); err != nil {
+				t.Errorf("%s links to a missing file: %v", f, err)
+			}
+		}
 	}
 }

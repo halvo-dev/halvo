@@ -191,6 +191,7 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `storage_failed` | 500 | Storage failed |
 | `storage_migration_required` | 409 | Storage migration required |
 | `storage_migration_timeout` | 504 | Storage migration timed out |
+| `storage_pool_capacity_exceeded` | 409 | Storage pool capacity exceeded |
 | `subuser_limit_reached` | 409 | Subuser limit reached |
 | `sudo_required` | 403 | Sudo mode required |
 | `target_not_dominated` | 403 | Target user has rights the actor lacks |
@@ -199,6 +200,7 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `token_invalid` | 401 | Token invalid |
 | `transfer_committing` | 409 | Transfer is committing |
 | `transfer_exists` | 409 | Server already has an active transfer |
+| `transfer_shared_unavailable` | 409 | Shared-storage transfer unavailable |
 | `transfer_target_conflict` | 409 | Transfer target already has the server |
 | `transfer_target_insufficient` | 507 | Transfer target has insufficient space |
 | `transfer_target_stale_data` | 409 | Transfer target has stale server data |
@@ -223,4 +225,4 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `webhook_limit_reached` | 409 | Webhook limit reached |
 | `webhook_template_invalid` | 422 | Webhook template invalid |
 
-214 codes.
+216 codes.
