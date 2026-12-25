@@ -36,7 +36,7 @@ export function PaletteTrigger({ pages }: { pages: NavEntry[] }) {
     openRef.current = open;
   }, [open]);
   const apple = isApplePlatform(platformName());
-  const shortcut = apple ? "⌘K" : t({ message: "Ctrl K", context: "keyboard shortcut" });
+  const shortcut = apple ? "⌘ K" : t({ message: "Ctrl K", context: "keyboard shortcut" });
 
   function show() {
     const active = document.activeElement;
@@ -75,16 +75,17 @@ export function PaletteTrigger({ pages }: { pages: NavEntry[] }) {
         aria-keyshortcuts="Control+K Meta+K"
         data-palette-trigger=""
         className={cn(
-          buttonVariants({ variant: "ghost", size: "icon" }),
+          buttonVariants({ variant: "ghost", size: "icon-lg" }),
           "text-muted-foreground",
-          "md:mr-1.5 md:h-9 md:w-auto md:gap-2 md:border md:border-border-strong md:bg-card/70 md:pr-1.5 md:pl-2.5 md:font-normal md:hover:border-input md:hover:bg-card/70 md:hover:text-foreground",
+          // Alpenglow `.jump`: a quiet field on the page colour, up to 300 px wide.
+          "md:w-[min(27vw,18.75rem)] md:justify-start md:gap-2 md:border-border md:bg-background md:pr-2 md:pl-3 md:font-normal",
         )}
       >
-        <SearchIcon aria-hidden="true" className="size-3.5" />
+        <SearchIcon aria-hidden="true" className="size-4.5 md:size-4" />
         {/* TASK-0442 (WCAG 2.5.3, seen on integration/m6): the button is named
             by this text, read on phones too, never by an aria-label that the
             visible content would contradict; the kbd hint stays aria-hidden. */}
-        <span className="sr-only text-left text-[0.84375rem] md:not-sr-only md:min-w-35">
+        <span className="sr-only text-left md:not-sr-only md:min-w-0 md:flex-1 md:truncate">
           {t`Jump to …`}
         </span>
         <Kbd className="hidden md:inline-grid" aria-hidden="true">
