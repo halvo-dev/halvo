@@ -50,8 +50,8 @@ describe("theme preference", () => {
   // Task: TASK-0282 AC-03
   it("gives the browser chrome the chosen page colour and restores it for system", async () => {
     for (const [content, scheme] of [
-      ["#0a0f13", "dark"],
-      ["#f3f1ec", "light"],
+      ["#0b1016", "dark"],
+      ["#ecf0f5", "light"],
     ] as const) {
       const meta = document.createElement("meta");
       meta.name = "theme-color";
@@ -66,11 +66,11 @@ describe("theme preference", () => {
     try {
       const theme = await freshTheme();
       theme.initTheme();
-      expect(metas()).toEqual(["#0a0f13", "#0a0f13"]);
+      expect(metas()).toEqual(["#0b1016", "#0b1016"]);
       theme.setThemePreference("light");
-      expect(metas()).toEqual(["#f3f1ec", "#f3f1ec"]);
+      expect(metas()).toEqual(["#ecf0f5", "#ecf0f5"]);
       theme.setThemePreference("system");
-      expect(metas()).toEqual(["#0a0f13", "#f3f1ec"]);
+      expect(metas()).toEqual(["#0b1016", "#ecf0f5"]);
     } finally {
       for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.remove();
     }
@@ -207,7 +207,7 @@ describe("Klarsicht contrast preference", () => {
       theme.setThemePreference("light");
       expect(meta.content).toBe("#f7f5f0");
       theme.setHighContrast(false);
-      expect(meta.content).toBe("#f3f1ec");
+      expect(meta.content).toBe("#ecf0f5");
     } finally {
       meta.remove();
     }
