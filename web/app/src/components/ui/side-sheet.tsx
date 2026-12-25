@@ -110,7 +110,7 @@ function SideSheetContent({
     <DialogPrimitive.Portal keepMounted={keepMounted}>
       <DialogPrimitive.Backdrop
         data-slot="side-sheet-backdrop"
-        className="fixed inset-0 z-50 overflow-hidden overscroll-contain bg-[rgb(4_7_9/0.45)] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none"
+        className="fixed inset-0 z-50 overflow-hidden overscroll-contain bg-scrim/55 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none"
       />
       <DialogPrimitive.Popup
         onInputCapture={touch}
@@ -118,7 +118,7 @@ function SideSheetContent({
         data-slot="side-sheet-content"
         data-size={size}
         className={cn(
-          "fixed inset-y-0 right-0 z-50 flex h-dvh w-full flex-col border-border-strong bg-popover text-sm text-popover-foreground shadow-lg outline-none sm:border-l",
+          "fixed inset-y-0 right-0 z-50 flex h-dvh w-full flex-col bg-popover klarsicht:border-border-strong text-sm text-popover-foreground shadow-lg outline-none sm:border-l",
           sizeClass[size],
           "data-open:animate-in data-open:slide-in-from-right-8 data-open:fade-in-0 data-closed:animate-out data-closed:slide-out-to-right-8 data-closed:fade-out-0 motion-reduce:animate-none",
           className
@@ -137,7 +137,7 @@ function SideSheetHeader({ className, children, ...props }: React.ComponentProps
   return (
     <div
       data-slot="side-sheet-header"
-      className={cn("flex shrink-0 items-start gap-3 border-b px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-4", className)}
+      className={cn("flex shrink-0 items-start gap-3 border-b px-[22px] pt-[max(1rem,env(safe-area-inset-top))] pb-4", className)}
       {...props}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div>
@@ -156,7 +156,7 @@ function SideSheetTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
       data-slot="side-sheet-title"
-      className={cn("text-base font-semibold tracking-[-0.01em] break-words", className)}
+      className={cn("text-section break-words", className)}
       {...props}
     />
   )
@@ -184,7 +184,7 @@ function SideSheetBody({ className, tabIndex, ...props }: React.ComponentProps<"
       data-slot="side-sheet-body"
       tabIndex={tabIndex ?? (overflowing ? 0 : undefined)}
       className={cn(
-        "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+        "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-[22px] py-5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         className
       )}
       {...props}
@@ -197,7 +197,7 @@ function SideSheetFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="side-sheet-footer"
       className={cn(
-        "flex shrink-0 flex-col-reverse gap-2 border-t px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end",
+        "flex shrink-0 flex-col-reverse gap-2 border-t px-[22px] pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end",
         className
       )}
       {...props}

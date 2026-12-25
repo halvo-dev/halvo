@@ -3,9 +3,9 @@ import { EmptyStateArt, type VignetteKind } from "@/components/illustrations/rel
 import { cn } from "@/lib/utils"
 
 // TASK-0254: the one empty state of the app. It says what will appear here
-// and offers the next step. TASK-0262 (Nachtrelief): an unmapped area, a
-// dashed sunken field with the text set from the left like the rest of the
-// page; the icon sits small and quiet on the heading line. TASK-0272: with a
+// and offers the next step. Alpenglow: a panel like the list it stands in
+// for, with the text set from the left like the rest of the page; the icon
+// sits in a quiet tile beside the text. TASK-0272: with a
 // `vignette`, a small contour island with a map symbol sits beside the text
 // (above it on phones) instead of the icon; it is decorative, the heading and
 // the text stay the message.
@@ -30,18 +30,8 @@ function EmptyState({
 }) {
   const Title = titleAsProp ?? "h2";
   const text = (
-    <div className="flex min-w-0 flex-col items-start gap-2">
-      <div className="flex min-w-0 items-center gap-2.5">
-        {icon !== undefined && vignette === undefined && (
-          <span
-            aria-hidden="true"
-            className="flex shrink-0 text-muted-foreground [&_svg:not([class*='size-'])]:size-[1.125rem]"
-          >
-            {icon}
-          </span>
-        )}
-        <Title className="text-section break-words">{title}</Title>
-      </div>
+    <div className="flex min-w-0 flex-col items-start gap-1.5">
+      <Title className="text-section break-words">{title}</Title>
       {description !== undefined && (
         <p className="max-w-[52ch] text-sm hyphens-manual text-muted-foreground">{description}</p>
       )}
@@ -53,15 +43,23 @@ function EmptyState({
       data-slot="empty-state"
       data-vignette-kind={vignette}
       className={cn(
-        "flex rounded-xl border border-dashed border-border-strong bg-subtle px-5 py-6 sm:px-6",
+        "flex rounded-xl border bg-card px-5 py-6 sm:px-6 sm:py-7",
         vignette === undefined
-          ? "flex-col items-start gap-2"
+          ? "items-start gap-4"
           : "flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-6",
         className
       )}
       {...props}
     >
       {vignette !== undefined && <EmptyStateArt kind={vignette} />}
+      {icon !== undefined && vignette === undefined && (
+        <span
+          aria-hidden="true"
+          className="grid size-10 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground [&_svg:not([class*='size-'])]:size-5"
+        >
+          {icon}
+        </span>
+      )}
       {text}
     </div>
   )

@@ -8,19 +8,20 @@ import { cn } from "@/lib/utils"
 // colours. The text always names the state; colour and the symbol only repeat
 // it (WCAG 1.4.1). Long German labels wrap instead of overflowing at 320 px.
 //
-// Nachtrelief: a badge with `dot` is a state and is drawn the map way, a
-// symbol plus its label on the bare surface (no pill). A badge without `dot`
-// is a quiet tag (roles, counts, kinds).
+// A badge with `dot` is a state and is drawn the map way, a symbol plus its
+// label on the bare surface; the tinted capsule of a server's state is
+// `StateLabel variant="pill"`. A badge without `dot` is a quiet tag (roles,
+// counts, kinds).
 const badgeVariants = cva(
-  "inline-flex max-w-full items-center gap-1.5 rounded-sm border px-1.5 py-px text-xs leading-5 font-medium break-words [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3",
+  "inline-flex max-w-full items-center gap-1.5 rounded-md border px-[7px] py-px text-xs leading-5 font-medium break-words [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3",
   {
     variants: {
       tone: {
-        neutral: "border-border-strong bg-subtle text-foreground",
-        success: "border-success-solid/35 bg-success-soft text-success",
-        warning: "border-warning-solid/45 bg-warning-soft text-warning",
-        danger: "border-danger-line bg-danger-soft text-destructive",
-        info: "border-info-solid/35 bg-info-soft text-info",
+        neutral: "bg-secondary text-muted-foreground klarsicht:border-border-strong",
+        success: "border-success-solid/25 bg-success-soft text-success",
+        warning: "border-warning-solid/25 bg-warning-soft text-warning",
+        danger: "border-danger-solid/25 bg-danger-soft text-destructive",
+        info: "border-info-solid/25 bg-info-soft text-info",
       },
     },
     defaultVariants: { tone: "neutral" },
@@ -87,7 +88,7 @@ function Badge({
         data-slot="badge"
         data-tone={resolved}
         className={cn(
-          "inline-flex max-w-full items-center gap-[7px] text-[0.84375rem] leading-5 font-medium break-words",
+          "inline-flex max-w-full items-center gap-[7px] text-[13px] leading-5 font-medium break-words",
           stateText[resolved],
           className
         )}

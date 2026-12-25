@@ -26,9 +26,9 @@ const sizeClass: Record<DialogSize, string> = {
  */
 export function dialogPopupClass(size: DialogSize, className?: ClassValue): string {
   return cn(
-    "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(85dvh,720px)] w-full flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-xl border border-b-0 border-border-strong bg-popover text-sm text-popover-foreground shadow-lg outline-none",
+    "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(85dvh,720px)] w-full flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-xl border border-b-0 bg-popover klarsicht:border-border-strong text-sm text-popover-foreground shadow-lg outline-none",
     "[--dialog-pad:1rem] [--dialog-pad-end:max(1rem,env(safe-area-inset-bottom))] px-(--dialog-pad) pt-(--dialog-pad) pb-(--dialog-pad-end) scroll-pt-16 scroll-pb-24",
-    "sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border-b sm:[--dialog-pad-end:1.5rem] sm:[--dialog-pad:1.5rem]",
+    "sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border-b sm:[--dialog-pad-end:22px] sm:[--dialog-pad:22px]",
     sizeClass[size],
     "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 max-sm:data-open:slide-in-from-bottom-8 max-sm:data-closed:slide-out-to-bottom-8 sm:data-open:zoom-in-95 sm:data-closed:zoom-out-95 motion-reduce:animate-none",
     className
@@ -36,7 +36,7 @@ export function dialogPopupClass(size: DialogSize, className?: ClassValue): stri
 }
 
 export const dialogBackdropClass =
-  "fixed inset-0 z-50 overflow-hidden overscroll-contain bg-[rgb(4_7_9/0.6)] backdrop-blur-[2px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none"
+  "fixed inset-0 z-50 overflow-hidden overscroll-contain bg-scrim/67 backdrop-blur-[4px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none"
 
 /**
  * The title row sticks to the top of the popup. It reaches into the popup's
@@ -45,7 +45,7 @@ export const dialogBackdropClass =
  * negative `top`. One line where it fits; long German titles wrap.
  */
 export const dialogTitleClass =
-  "sticky -top-(--dialog-pad) z-10 -mt-(--dialog-pad) bg-popover pt-(--dialog-pad) pb-1 text-base font-semibold tracking-[-0.01em] break-words"
+  "sticky -top-(--dialog-pad) z-10 -mt-(--dialog-pad) bg-popover pt-(--dialog-pad) pb-1 text-section break-words"
 
 export const dialogDescriptionClass = "max-w-[70ch] text-sm break-words text-muted-foreground"
 

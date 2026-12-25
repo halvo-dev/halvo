@@ -5,15 +5,17 @@
    (system preference by default, manual override from the theme toggle). */
 @custom-variant dark (&:is(.dark *));
 
+/* The high-contrast theme ("Klarsicht"), light or dark. Only colours may
+   depend on it: switching must not move a box (e2e TASK-0445). */
+@custom-variant klarsicht (&:is(.klarsicht *));
+
 /*
- * Halvo design tokens: "Alpenglow" (chosen by Jonas on 2026-12-25; it
- * replaces "Nachtrelief", documented in web/app/DESIGN.md).
+ * Halvo design tokens: "Alpenglow" (web/app/DESIGN.md).
  *
- * The network as terrain at night: blue-black night surfaces, terrain
- * neutrals, one alpenglow accent (the pink-orange light on mountains after
- * sunset) for action, selection and focus, and states drawn as map symbols
- * (components/ui/state-mark.tsx). Dark is the designed theme; the light
- * variant "Tageskarte" is the same world as a paper topo map by day.
+ * Ink-blue work surfaces, one apricot light for action, selection and focus,
+ * and states drawn as map symbols (components/ui/state-mark.tsx). Dark is the
+ * designed theme; light is the same system on cool paper, "Klarsicht" the same
+ * system at 7:1.
  *
  * Every text/background pair used in the app is checked for WCAG AA by
  * src/components/ui/tokens-contrast.test.ts, which parses this file (hex and
@@ -109,9 +111,6 @@
   unicode-range: U+2190, U+2192, U+2264-2265, U+2318, U+27E8-27E9;
 }
 
-/* Overpass (400) is 100.3 % of Arial's advance width, measured in Chromium
-   over the first 800 German UI strings of src/locales/de/messages.po; the
-   fallback takes the same overridden vertical metrics as the web font. */
 /* Overpass Mono advances 0.616 em (1232/2000), Courier New 0.600 em. */
 @font-face {
   font-family: "Overpass Mono Fallback";
@@ -180,6 +179,8 @@
   --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  /* The shade behind dialogs and side sheets, the same night in every theme. */
+  --color-scrim: var(--scrim);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
@@ -260,27 +261,23 @@
     }
   }
 
-  /* Motion: 200 ms ease-out, state changes only (mockup C). */
+  /* Motion: 200 ms ease-out, state changes only. */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --default-transition-duration: 200ms;
   --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Light: "Tageskarte", the same terrain as a paper topo map by day. Paper and
-   stone neutrals with the night ink as text; the alpenglow deepens to a burnt
-   orange so it carries white text and reads as a link on paper (4.5:1). */
+/* Light: cool paper with ink text. The accent deepens to a burnt orange, so it
+   carries white text and reads as a link on every surface (4.5:1). */
 :root {
   color-scheme: light;
   --radius: 8px;
+  --scrim: #03070c;
 
   --background: #ecf0f5;
-  /* The top of the page under the dusk wash (see body below), for contrast checks. */
-  --horizon: #ecf0f5;
   --foreground: #182733;
   --card: #ffffff;
   --card-foreground: #182733;
-  /* Panels are lit from the top: they start here and fade into --card. */
-  --card-top: #ffffff;
   --popover: #ffffff;
   --popover-foreground: #182733;
   --secondary: #e6edf2;
@@ -363,16 +360,14 @@
   --chart-3: #097354;
 }
 
-/* Dark: "Nachtrelief", the mockup's own values (Nachtrelief mockup stylesheet). */
+/* Dark: the designed theme. */
 .dark {
   color-scheme: dark;
 
   --background: #0b1016;
-  --horizon: #0b1016;
   --foreground: #eff4fa;
   --card: #121b24;
   --card-foreground: #eff4fa;
-  --card-top: #121b24;
   --popover: #121b24;
   --popover-foreground: #eff4fa;
   --secondary: #1a2530;
@@ -447,35 +442,33 @@
   --chart-3: #56dfb2;
 }
 
-/* TASK-0445: Klarsicht keeps Nachtrelief geometry and hues. Contrast is
-   independent of light/dark. Only tokens and their typography/focus mapping
-   change; TASK-0442 owns the motion keyframes elsewhere in this file. */
+/* TASK-0445: Klarsicht keeps the Alpenglow geometry and hues. Contrast is
+   independent of light/dark. Only colours, the text stroke and the focus
+   outline change. */
 .klarsicht {
-  --background: #f7f5f0;
-  --horizon: #f7efe6;
+  --background: #f4f7fa;
   --foreground: #05090c;
   --card: #ffffff;
-  --card-top: #ffffff;
   --card-foreground: #05090c;
   --popover: #ffffff;
   --popover-foreground: #05090c;
-  --secondary: #e4e0d7;
+  --secondary: #dfe6ec;
   --secondary-foreground: #05090c;
-  --muted: #e4e0d7;
-  --muted-foreground: #2c383f;
-  --faint-foreground: #37444b;
-  --subtle: #ebe7df;
-  --track: #c9c2b5;
-  --accent: #ddd8cd;
+  --muted: #dfe6ec;
+  --muted-foreground: #2a3947;
+  --faint-foreground: #33424f;
+  --subtle: #e9eef3;
+  --track: #bcc8d3;
+  --accent: #d3dde6;
   --accent-foreground: #05090c;
-  --border: #a59d8f;
-  --border-strong: #655d50;
-  --input: #4f493f;
-  --sidebar: #f7f5f0;
+  --border: #90a0af;
+  --border-strong: #4e5e6d;
+  --input: #3d4b58;
+  --sidebar: #f4f7fa;
   --sidebar-foreground: #0f161c;
   --sidebar-accent: #ffffff;
   --sidebar-accent-foreground: #05090c;
-  --sidebar-border: #a59d8f;
+  --sidebar-border: #90a0af;
   --primary: #7c2200;
   --primary-hover: #5a1800;
   --primary-foreground: #ffffff;
@@ -490,7 +483,7 @@
   --warning-solid: #7d5c00;
   --info-foreground: #1c4a8c;
   --info-solid: #2a5fae;
-  --neutral-solid: #4d585e;
+  --neutral-solid: #4a5967;
   --chart-1: #8f3510;
   --chart-2: #1c4a8c;
   --syntax-keyword: #5c297d;
@@ -498,7 +491,7 @@
   --syntax-number: #66350c;
   --syntax-atom: #1a417b;
   --syntax-property: #104761;
-  --syntax-comment: #37444b;
+  --syntax-comment: #33424f;
   --editor-focus-outline: 3px solid var(--ring);
   --editor-control-focus-offset: 2px;
   --editor-selection-background: var(--accent);
@@ -515,10 +508,8 @@
 
 .dark.klarsicht {
   --background: #05080a;
-  --horizon: #141313;
   --foreground: #f5f9fb;
   --card: #0b1116;
-  --card-top: #0d151b;
   --card-foreground: #f5f9fb;
   --popover: #111b23;
   --popover-foreground: #f5f9fb;
@@ -569,8 +560,7 @@
   --chart-3: var(--success-solid);
 }
 
-/* Heavier text without new geometry (TASK-0464, Jonas 2026-12-06). Overpass
-   is a variable font whose advances grow with wght, so a weight step re-wraps
+/* Heavier text without new geometry (TASK-0464, Jonas 2026-12-06). Inter is a variable font whose advances grow with wght, so a weight step re-wraps
    text and resizes content-sized tracks at some widths on every page. A thin
    currentColor stroke paints the glyphs heavier and leaves every advance, line
    and box as it is. Per element in em, so titles get a stroke in proportion:
@@ -603,8 +593,8 @@
 /* The extra inner edge makes hover perceivable without changing geometry.
    Keyboard focus retains the stronger outer ring. */
 .klarsicht
-  .action-button.bg-primary:hover:not(:disabled):not([aria-disabled="true"]):not(:focus-visible) {
-  outline: 2px solid var(--primary-foreground);
+  .action-button.bg-cta:hover:not(:disabled):not([aria-disabled="true"]):not(:focus-visible) {
+  outline: 2px solid var(--cta-foreground);
   outline-offset: -3px;
 }
 
@@ -718,10 +708,51 @@
   }
 }
 
-/* A panel lit from the top (mockup C): --card-top fades into --card. */
+/* The panel surface (settings groups, summaries). */
 @utility bg-panel {
   background-color: var(--card);
-  background-image: linear-gradient(180deg, var(--card-top), var(--card) 9rem);
+}
+
+/* The padding of a table cell. The first and the last column keep the inset of
+   a panel header, so the table lines up with the title above it. `:where` keeps
+   one class of specificity: a stacked table or a caller's own `px-*` wins. */
+@utility table-inset {
+  padding-inline: 0.75rem;
+  &:where(:first-child) {
+    padding-left: 1rem;
+  }
+  &:where(:last-child) {
+    padding-right: 1rem;
+  }
+  @media (width >= 80rem) {
+    padding-inline: 0.9375rem;
+    &:where(:first-child) {
+      padding-left: 1.4375rem;
+    }
+    &:where(:last-child) {
+      padding-right: 1.125rem;
+    }
+  }
+}
+
+/* The arrow of a native select, drawn with two gradients so it takes the
+   theme's colour (an image file could not). A caller that draws its own arrow
+   says `appearance-none`; forced colours keep the system's arrow. */
+@utility select-chevron {
+  @media (forced-colors: none) {
+    &:is(select):not(.appearance-none) {
+      appearance: none;
+      padding-right: 2.25rem;
+      background-image:
+        linear-gradient(45deg, transparent 50%, var(--muted-foreground) 50%),
+        linear-gradient(135deg, var(--muted-foreground) 50%, transparent 50%);
+      background-position:
+        right 17px center,
+        right 12px center;
+      background-size: 5px 5px;
+      background-repeat: no-repeat;
+    }
+  }
 }
 
 /* TASK-0436: unavailable primary and destructive actions use neutral terrain,
@@ -776,10 +807,6 @@
     caret-color: var(--primary);
   }
 
-  /* The dusk: a faint alpenglow horizon at the top of the page that fades
-     into the night within 360 px. It scrolls with the page (no fixed
-     attachment, no repaint on scroll) and never animates. --horizon is its
-     brightest point and is contrast-checked like a surface. */
   body {
     @apply font-sans text-foreground antialiased;
     background-color: var(--background);
@@ -839,7 +866,7 @@
   }
 
   /* Visible focus for every interactive element: one solid ring in the
-     alpenglow, 2 px, offset from the control (≥ 3:1 on every surface). */
+     accent, 2 px, offset from the control (≥ 3:1 on every surface). */
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;

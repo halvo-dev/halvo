@@ -20,7 +20,7 @@ test.describe("fresh visit", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
     // The page ground is the night, not the paper.
-    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(10, 15, 19)");
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(11, 16, 22)");
     expect(unexpectedCspViolations(await violations())).toEqual([]);
   });
 
@@ -29,6 +29,6 @@ test.describe("fresh visit", () => {
     await page.goto("/login?mock=fresh");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
-    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(243, 241, 236)");
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(236, 240, 245)");
   });
 });

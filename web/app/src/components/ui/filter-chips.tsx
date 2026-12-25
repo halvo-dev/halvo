@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const chipClass =
-  "inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-sm text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11 aria-pressed:border-primary aria-pressed:bg-info-soft aria-pressed:font-medium aria-pressed:text-foreground motion-reduce:transition-none";
+  "inline-flex min-h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1 text-sm font-medium text-muted-foreground klarsicht:border-border-strong transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11 aria-pressed:border-primary/60 aria-pressed:bg-primary/12 aria-pressed:text-foreground klarsicht:aria-pressed:border-primary [&[aria-pressed=true]>svg]:text-primary motion-reduce:transition-none";
 
 export function FilterChip({
   pressed,

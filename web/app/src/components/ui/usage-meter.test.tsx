@@ -6,10 +6,10 @@ import { USAGE_FULL, USAGE_NEAR, UsageBar, UsageMeter, UsageText, usageLevel } f
 import { renderWithProviders } from "@/test/render";
 
 describe("usageLevel (Task: TASK-0342 AC-08)", () => {
-  it("warns from 90 % and is at the limit from 95 %", () => {
-    expect([USAGE_NEAR, USAGE_FULL]).toEqual([90, 95]);
-    expect(usageLevel(89.9)).toBe("ok");
-    expect(usageLevel(90)).toBe("near");
+  it("turns amber from 85 % and red from 95 %", () => {
+    expect([USAGE_NEAR, USAGE_FULL]).toEqual([85, 95]);
+    expect(usageLevel(84.9)).toBe("ok");
+    expect(usageLevel(85)).toBe("near");
     expect(usageLevel(94.9)).toBe("near");
     expect(usageLevel(95)).toBe("full");
     expect(usageLevel(140)).toBe("full");
@@ -42,13 +42,13 @@ describe("UsageMeter (Task: TASK-0342 AC-06)", () => {
   it("says the German reading in German", () => {
     renderWithProviders(
       <dl>
-        <UsageMeter term="Arbeitsspeicher" usage={{ value: "7,3 GiB", limit: "/ 8 GiB", share: 91 }} />
+        <UsageMeter term="Arbeitsspeicher" usage={{ value: "7,1 GiB", limit: "/ 8 GiB", share: 88 }} />
       </dl>,
       { locale: "de" },
     );
     expect(screen.getByRole("meter", { name: "Arbeitsspeicher" })).toHaveAttribute(
       "aria-valuetext",
-      "7,3 GiB / 8 GiB, nahe am Limit",
+      "7,1 GiB / 8 GiB, nahe am Limit",
     );
   });
 
@@ -73,7 +73,7 @@ describe("UsageMeter (Task: TASK-0342 AC-06)", () => {
   });
 });
 
-// Alpenglow: CPU warm, memory blue, disk green; from 90 % the warning wins.
+// Alpenglow: CPU warm, memory blue, disk green; the warning colours win from 85 %.
 describe("usage metric colours", () => {
   function fill(container: HTMLElement): string {
     return container.querySelector("svg rect:nth-child(2)")?.getAttribute("class") ?? "";
@@ -89,16 +89,19 @@ describe("usage metric colours", () => {
     expect(fills).toEqual(["fill-chart-1", "fill-chart-2", "fill-chart-3", "fill-foreground/55"]);
   });
 
-  it("warns in colour, with a triangle and in words from 90 %", () => {
+  it.each([
+    [85, "near the limit", "fill-warning-solid", "text-warning-foreground"],
+    [95, "at the limit", "fill-danger-solid", "text-destructive"],
+  ] as const)("warns at %i %% in colour, with a triangle and in words", (share, words, bar, text) => {
     const { container } = renderWithProviders(
       <>
-        <UsageBar share={90} metric="memory" />
-        <UsageText usage={{ value: "1.8 GiB", limit: "/ 2 GiB", share: 90 }} />
+        <UsageBar share={share} metric="memory" />
+        <UsageText usage={{ value: "1.8 GiB", limit: "/ 2 GiB", share }} />
       </>,
     );
-    expect(fill(container)).toBe("fill-warning-solid");
-    expect(screen.getByText("1.8 GiB").className).toContain("text-warning-foreground");
-    expect(screen.getByText("near the limit")).toBeInTheDocument();
+    expect(fill(container)).toBe(bar);
+    expect(screen.getByText("1.8 GiB").className).toContain(text);
+    expect(screen.getByText(words)).toBeInTheDocument();
     expect(container.querySelectorAll("svg")).toHaveLength(2);
   });
 });

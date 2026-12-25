@@ -1,12 +1,12 @@
 // The row menu of a table or list (TASK-0314, docs/design/patterns.md "Table
-// row and row actions"): a 40 px ghost button (`dense`: 32 px, 44 px on a
-// coarse pointer, for the file list's 36 px rows) with the vertical ellipsis at the
-// end of the row, named "Actions for {row}" (or "More actions for {row}" next
+// row and row actions"): a 34 px ghost button (`dense`: 32 px, for
+// the file list; both 44 px on a coarse pointer) with an ellipsis at the end
+// of the row, named "Actions for {row}" (or "More actions for {row}" next
 // to a visible primary row action), and the menu aligned to its end. Base UI
 // Menu: Enter, Space and ArrowDown open it, arrows move, Escape closes and
 // returns the focus to the button. A dialog opened from an item passes
 // `triggerRef` as its `finalFocus`, so the focus comes back here.
-import { EllipsisVerticalIcon } from "lucide-react";
+import { EllipsisIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -28,7 +28,7 @@ export function RowMenu({
   triggerRef?: Ref<HTMLButtonElement>;
   /** Width limits for long item labels. */
   contentClassName?: string;
-  /** For dense lists with 36 px rows (the file browser). */
+  /** For dense lists (the file browser). */
   dense?: boolean;
   children: ReactNode;
 }) {
@@ -36,11 +36,11 @@ export function RowMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         ref={triggerRef}
-        className={cn(buttonVariants({ variant: "ghost", size: "icon" }), dense === true ? "pointer-coarse:size-11" : "size-10")}
+        className={cn(buttonVariants({ variant: "ghost", size: "icon" }), dense === true && "size-8")}
         aria-label={label}
         data-row-menu=""
       >
-        <EllipsisVerticalIcon aria-hidden="true" />
+        <EllipsisIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className={cn("w-auto min-w-52", contentClassName)}>
         {children}

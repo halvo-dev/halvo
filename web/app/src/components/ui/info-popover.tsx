@@ -43,7 +43,7 @@ function InfoPopover({
         <PopoverPrimitive.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
           <PopoverPrimitive.Popup
             data-slot="info-popover-content"
-            className="max-w-[min(24rem,calc(100vw-2rem))] origin-(--transform-origin) rounded-xl border border-border-strong bg-popover p-4 text-sm text-popover-foreground shadow-md outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:animate-none"
+            className="max-w-[min(24rem,calc(100vw-2rem))] origin-(--transform-origin) rounded-lg border border-border-strong bg-popover p-4 text-sm text-popover-foreground shadow-md outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:animate-none"
           >
             {children}
           </PopoverPrimitive.Popup>

@@ -1,11 +1,10 @@
 // TASK-0342: the one usage meter of the app (docs/design/patterns.md "Usage
 // meter"). A reading against its limit reads as "value / limit" in tabular
 // figures with a thin bar under it. Alpenglow: the bar carries the colour of its
-// `metric` (CPU warm, memory blue, disk green; neutral without one). From 90 %
-// of the limit value and bar turn to the warning colour with a triangle in
-// front and the words for screen readers ("near the limit", from 95 % "at the
-// limit"). "no limit" and no bar without a limit, an optional tick at the
-// period's peak. In a
+// `metric` (CPU warm, memory blue, disk green; neutral without one) below 85 %
+// of the limit, amber from 85 %, red from 95 %. Amber and red also colour the
+// value and add a warning triangle and the words for screen readers. "no
+// limit" and no bar without a limit, an optional tick at the period's peak. In a
 // `UsageMeter` row a visually hidden native `<meter>` (name, value 0–100, the
 // reading as value text) speaks for the bar; alone (`UsageBar`, table cells) it is decorative next to its
 // text. Non-finite numbers count as "no value". SVG attributes only, no
@@ -15,9 +14,9 @@ import { TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { cn } from "@/lib/utils";
 
-/** From this share of the limit on, a meter warns: colour, triangle and words. */
-export const USAGE_NEAR = 90;
-/** From this share on, the words say "at the limit" instead of "near the limit". */
+/** From this share of the limit on, a meter turns amber. */
+export const USAGE_NEAR = 85;
+/** From this share on, it turns red. */
 export const USAGE_FULL = 95;
 
 /** What a meter measures; it picks the bar's colour, the same as in the charts. */
@@ -57,8 +56,15 @@ const METRIC_FILL: Record<UsageMetric, string> = {
   disk: "fill-chart-3",
 };
 
+const VALUE_TEXT: Record<UsageLevel, string | undefined> = {
+  ok: undefined,
+  near: "text-warning-foreground",
+  full: "text-destructive",
+};
+
 function fillClass(level: UsageLevel, metric: UsageMetric | undefined): string {
-  if (level !== "ok") return "fill-warning-solid";
+  if (level === "full") return "fill-danger-solid";
+  if (level === "near") return "fill-warning-solid";
   return metric === undefined ? "fill-foreground/55" : METRIC_FILL[metric];
 }
 
@@ -119,14 +125,14 @@ export function UsageBar({
   );
 }
 
-/** Readings from 90 %: a warning triangle, and the state in words for screen readers. */
+/** Amber or red readings: a warning icon, and the state in words for screen readers. */
 export function UsageLevelIcon({ level }: { level: UsageLevel }) {
   if (level === "ok") return null;
   return (
     <>
       <TriangleAlertIcon
         aria-hidden="true"
-        className="-my-0.5 size-3.5 shrink-0 text-warning-foreground"
+        className={cn("-my-0.5 size-3.5 shrink-0", VALUE_TEXT[level])}
       />
       <span className="sr-only">
         {level === "full" ? <Trans>at the limit</Trans> : <Trans>near the limit</Trans>}
@@ -158,7 +164,7 @@ export function UsageText({
         <span
           className={cn(
             "font-medium",
-            dim === true ? "text-muted-foreground" : level !== "ok" && "text-warning-foreground",
+            dim === true ? "text-muted-foreground" : VALUE_TEXT[level],
           )}
         >
           {usage.value}
