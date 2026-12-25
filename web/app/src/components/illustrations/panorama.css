@@ -1,0 +1,264 @@
+/*
+ * The Alpenglow panorama (panorama.tsx): the valley picture under a scrim.
+ *
+ * The colours below belong to the picture, not to the theme: the scrim is the
+ * night of the artwork, so the text on it stays light in the light theme too.
+ * That is why they are not tokens in styles.css. The crop per width keeps the
+ * fox (ears and body) and the sun in view; the numbers are measured, see
+ * docs/design/illustrations.md.
+ */
+/* Tailwind's order, stated here too: this file may load before styles.css. */
+@layer theme, base, components, utilities;
+
+@layer components {
+  .panorama-banner,
+  .panorama-scene {
+    --night: #07141f;
+    --night-soft: #081723;
+    background-color: var(--night);
+  }
+
+  .panorama-image,
+  .panorama-scrim {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .panorama-image {
+    object-fit: cover;
+  }
+
+  /* --- Banner: the dashboard's panel --------------------------------------- */
+
+  .panorama-banner {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    min-height: clamp(196px, 15.2vw, 260px);
+    overflow: hidden;
+    padding: 26px 32px;
+    border: 1px solid rgb(255 255 255 / 0.125);
+    border-radius: var(--radius-xl, 15px);
+  }
+
+  .panorama-banner > .panorama-image {
+    z-index: -2;
+    object-position: right 52%;
+  }
+
+  .panorama-banner > .panorama-scrim {
+    z-index: -1;
+    background: linear-gradient(
+      90deg,
+      rgb(from var(--night) r g b / 0.92),
+      rgb(from var(--night-soft) r g b / 0.65) 27%,
+      transparent 63%
+    );
+  }
+
+  /* The text stays on the scrimmed side. */
+  .panorama-content {
+    min-width: 0;
+    max-width: 58%;
+  }
+
+  @media (width >= 1650px) {
+    /* The picture stops short of the left edge; the ground takes over there. */
+    .panorama-banner > .panorama-image {
+      left: auto;
+      right: 0;
+      width: 93%;
+    }
+
+    .panorama-banner > .panorama-scrim {
+      background: linear-gradient(
+        90deg,
+        var(--night) 7%,
+        rgb(from var(--night-soft) r g b / 0.65) 30%,
+        transparent 63%
+      );
+    }
+  }
+
+  @media (width <= 1250px) {
+    .panorama-banner {
+      padding: 24px;
+    }
+  }
+
+  @media (width <= 1080px) {
+    .panorama-banner > .panorama-image {
+      object-position: 76% 50%;
+    }
+
+    /* Narrower panel, same text: the scrim reaches further to the right. */
+    .panorama-banner > .panorama-scrim {
+      background: linear-gradient(
+        90deg,
+        rgb(from var(--night) r g b / 0.92),
+        rgb(from var(--night-soft) r g b / 0.7) 42%,
+        transparent 72%
+      );
+    }
+  }
+
+  @media (width <= 780px) {
+    .panorama-banner {
+      min-height: 180px;
+    }
+  }
+
+  @media (width <= 580px) {
+    .panorama-banner {
+      min-height: 186px;
+      padding: 17px;
+    }
+
+    .panorama-banner > .panorama-image {
+      object-position: 86% 50%;
+    }
+
+    .panorama-banner > .panorama-scrim {
+      background: linear-gradient(
+        90deg,
+        rgb(from var(--night) r g b / 0.92),
+        rgb(from var(--night) r g b / 0.74) 52%,
+        transparent 88%
+      );
+    }
+
+    .panorama-content {
+      max-width: 75%;
+    }
+  }
+
+  /* --- Scene: the ground of sign-in and setup ------------------------------ */
+
+  /* Fixed and as high as the large viewport: neither the browser bars nor the
+     on-screen keyboard nor a long card resize or move the picture. */
+  .panorama-scene {
+    --night: #081019;
+    --night-soft: #09101b;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: -10;
+    height: 100lvh;
+    overflow: hidden;
+    pointer-events: none;
+    /* The ground goes on below the picture (overscroll, printed long pages). */
+    box-shadow: 0 100lvh 0 100lvh var(--night-soft);
+  }
+
+  .panorama-scene > .panorama-image {
+    object-position: 79% center;
+  }
+
+  .panorama-scene > .panorama-scrim {
+    background: linear-gradient(
+      90deg,
+      rgb(from var(--night) r g b / 0.97),
+      rgb(from var(--night-soft) r g b / 0.85) 28%,
+      transparent 65%
+    );
+  }
+
+  /* The calmer crop (setup, small auth pages): mountains and mist without the
+     fox, one step further back. */
+  .panorama-scene[data-crop="calm"] > .panorama-image {
+    object-position: 24% center;
+  }
+
+  .panorama-scene[data-crop="calm"] > .panorama-scrim {
+    background: linear-gradient(
+      90deg,
+      rgb(from var(--night) r g b / 0.94),
+      rgb(from var(--night-soft) r g b / 0.72) 40%,
+      rgb(from var(--night-soft) r g b / 0.3)
+    );
+  }
+
+  @media (width <= 580px) {
+    .panorama-scene > .panorama-image {
+      height: 45lvh;
+      object-position: 83% top;
+    }
+
+    .panorama-scene > .panorama-scrim,
+    .panorama-scene[data-crop="calm"] > .panorama-scrim {
+      background: linear-gradient(180deg, transparent 15%, var(--night-soft) 45%);
+    }
+
+    /* Above the tall sign-in card there is only a fifth of the screen: the
+       whole picture gets smaller, so fox and sun still fit in. */
+    .panorama-scene[data-crop="sign-in"] > .panorama-image {
+      height: 27lvh;
+    }
+
+    .panorama-scene[data-crop="sign-in"] > .panorama-scrim {
+      background: linear-gradient(180deg, transparent 17%, var(--night-soft) 27%);
+    }
+  }
+
+  /* The card on the scene: a dark glass plate at night, plain paper by day. */
+  .panorama-card {
+    min-width: 0;
+    padding: 30px;
+    border: 1px solid rgb(255 255 255 / 0.125);
+    border-radius: 20px;
+    background-color: var(--card);
+    color: var(--card-foreground);
+    box-shadow: 0 20px 70px rgb(0 0 0 / 0.27);
+  }
+
+  .dark .panorama-card {
+    background-color: rgb(from var(--card) r g b / 0.94);
+  }
+
+  .klarsicht .panorama-card {
+    border-color: var(--border-strong);
+    background-color: var(--card);
+  }
+
+  @media (width <= 580px) {
+    .panorama-card {
+      padding: 24px;
+    }
+  }
+
+  /* --- High contrast ------------------------------------------------------- */
+
+  /* Klarsicht: solid ground under the text, the picture only beside it. */
+  .klarsicht .panorama-banner > .panorama-scrim {
+    background: linear-gradient(90deg, var(--night) 62%, rgb(from var(--night) r g b / 0.45) 74%);
+  }
+
+  .klarsicht .panorama-scene > .panorama-scrim,
+  .klarsicht .panorama-scene[data-crop="calm"] > .panorama-scrim {
+    background: rgb(from var(--night) r g b / 0.8);
+  }
+
+  @media (width <= 580px) {
+    .klarsicht .panorama-banner > .panorama-scrim {
+      background: var(--night);
+    }
+  }
+
+  /* Forced colours: system ground and system text, no picture. */
+  @media (forced-colors: active) {
+    .panorama-banner,
+    .panorama-scene {
+      background-color: Canvas;
+    }
+
+    .panorama-image,
+    .panorama-scrim {
+      display: none;
+    }
+  }
+}

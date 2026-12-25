@@ -17,8 +17,8 @@ import {
   ShieldAlertIcon,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { ContourBackdrop } from "@/components/illustrations/contour-backdrop";
 import { Illustration } from "@/components/illustrations/illustration";
+import { PanoramaScene } from "@/components/illustrations/panorama";
 import { ReliefVignette } from "@/components/illustrations/relief-vignette";
 import { BrandLockup } from "@/components/layout/brand-mark";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
@@ -26,7 +26,6 @@ import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -76,28 +75,50 @@ import { cn } from "@/lib/utils";
 // the code view reused the loading grid (TASK-0298).
 const SKELETON_STEPS = ["w-28", "w-20", "w-32", "w-24", "w-26", "w-36", "w-30"] as const;
 
+/**
+ * The wizard's page: the calm panorama and one wide card with the brand, the
+ * theme menu, the title and the step. Long steps scroll with the page; the
+ * picture stays where it is.
+ */
 function SetupFrame({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-svh flex-col">
-      <ContourBackdrop seed="setup" />
-      <header className="flex min-h-14 items-center justify-between gap-2 border-b bg-background/92 pr-4 pl-3.5">
-        <p className="flex">
-          <BrandLockup />
-        </p>
-        <ThemeToggle />
-      </header>
-      <main id="main" className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6 p-4 md:p-8">
-        <title>{`${title} · ${BRAND_NAME}`}</title>
-        <h1 tabIndex={-1} className={cn("text-title break-words", headingFocusClass)}>
-          {title}
-        </h1>
-        {children}
-      </main>
+    <div className="flex min-h-svh flex-col items-center px-[4.5vw] pt-[16svh] pb-8 min-[581px]:py-[clamp(1rem,7svh,5rem)]">
+      <PanoramaScene crop="calm" />
+      <div data-slot="setup-card" className="panorama-card w-full max-w-4xl">
+        <header className="flex items-center justify-between gap-2">
+          <p className="flex min-w-0">
+            <BrandLockup size="lg" />
+          </p>
+          <ThemeToggle />
+        </header>
+        <main
+          id="main"
+          className="mt-5 flex min-w-0 flex-col gap-6 min-[581px]:mt-7 [&_[data-slot=input]]:h-11"
+        >
+          <title>{`${title} · ${BRAND_NAME}`}</title>
+          <h1
+            tabIndex={-1}
+            className={cn(
+              "text-[1.6875rem] leading-tight font-[650] tracking-[-0.04em] break-words",
+              headingFocusClass,
+            )}
+          >
+            {title}
+          </h1>
+          {children}
+        </main>
+      </div>
     </div>
   );
 }
 
-function SimpleCard({
+/** Steps on the left, the current one on the right behind a hairline; one column on phones. */
+const setupGridClass = "grid min-w-0 gap-6 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] md:gap-7";
+const setupStepClass =
+  "flex min-w-0 flex-col gap-4 border-t pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-7";
+
+/** One titled part of the setup card; no box of its own, the card is the box. */
+function SetupPart({
   title,
   description,
   children,
@@ -107,19 +128,15 @@ function SimpleCard({
   children?: ReactNode;
 }) {
   return (
-    <Card className="max-w-xl min-w-0">
-      <CardHeader>
-        <CardTitle>
-          <h2 className="text-section break-words">{title}</h2>
-        </CardTitle>
+    <div className="flex max-w-xl min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 className="text-section break-words">{title}</h2>
         {description !== undefined && (
-          <CardDescription className="break-words">{description}</CardDescription>
+          <div className="text-sm break-words text-muted-foreground">{description}</div>
         )}
-      </CardHeader>
-      {children !== undefined && (
-        <CardContent className="flex flex-col gap-4">{children}</CardContent>
-      )}
-    </Card>
+      </div>
+      {children}
+    </div>
   );
 }
 
@@ -191,7 +208,8 @@ export function SetupPage() {
 
   const notices = (
     <>
-      <div aria-live="polite">
+      {/* Always there for screen readers; empty, it takes no gap. */}
+      <div aria-live="polite" className="empty:-mb-6">
         {staleNotice !== undefined && (
           <Alert data-notice="setup-stale">
             <ShieldAlertIcon aria-hidden="true" />
@@ -247,10 +265,7 @@ export function SetupPage() {
     return (
       <SetupFrame title={t`Set up Halvo`}>
         {notices}
-        <div
-          aria-busy="true"
-          className="grid min-w-0 gap-6 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]"
-        >
+        <div aria-busy="true" className={setupGridClass}>
           <p role="status" className="sr-only">
             {t`Loading the setup…`}
           </p>
@@ -262,7 +277,7 @@ export function SetupPage() {
               </div>
             ))}
           </div>
-          <div className="flex flex-col gap-4 rounded-xl border bg-panel p-5">
+          <div className={setupStepClass}>
             <Skeleton className="h-5 w-1/3" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-10 w-full" />
@@ -287,19 +302,12 @@ export function SetupPage() {
         <NotInitialized onRetry={() => void state.refetch()} />
       ) : !data.session ? (
         // P-12 (TASK-0298): the first screen an operator sees shows the whole
-        // way (the steps greyed, the code as the current one) and the hero.
-        <div key="code" className="grid min-w-0 gap-6 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+        // way (the steps greyed, the code as the current one).
+        <div key="code" className={setupGridClass}>
           <div className="hidden min-w-0 md:block">
             <StepList state={codeOverview(data)} codeCurrent />
           </div>
-          <div className="flex min-w-0 flex-col gap-4">
-            <Illustration
-              name="hero-signin"
-              fallback={<ReliefVignette kind="summit" className="w-24 sm:w-28" />}
-              // A banner strip, not a 2:1 hero: the code form is the task and
-              // stays on the first screen at 1280×800 (density rule 1).
-              className="aspect-[4/1] w-full max-w-xl overflow-hidden rounded-xl border object-cover object-[50%_40%]"
-            />
+          <div className={cn(setupStepClass, "max-md:border-t-0 max-md:pt-0")}>
             <CodeStepCount total={codeOverview(data).steps.length + 2} />
             <CodeForm
               focusOnMount={cameFrom === "wizard"}
@@ -318,7 +326,7 @@ function SetupError({ error, onRetry }: { error: unknown; onRetry: () => void })
   const { t } = useLingui();
   if (isApiError(error, "setup_completed")) {
     return (
-      <SimpleCard
+      <SetupPart
         title={t`The setup is complete`}
         description={<Trans>Sign in with the admin account to manage this panel.</Trans>}
       >
@@ -335,12 +343,12 @@ function SetupError({ error, onRetry }: { error: unknown; onRetry: () => void })
         >
           <Trans>Sign in</Trans>
         </Link>
-      </SimpleCard>
+      </SetupPart>
     );
   }
   if (isApiError(error, "forbidden")) {
     return (
-      <SimpleCard
+      <SetupPart
         title={t`Open the setup over HTTPS`}
         description={
           <Trans>
@@ -350,7 +358,7 @@ function SetupError({ error, onRetry }: { error: unknown; onRetry: () => void })
         }
       >
         <span data-setup="https-required" />
-      </SimpleCard>
+      </SetupPart>
     );
   }
   return (
@@ -366,7 +374,7 @@ function SetupError({ error, onRetry }: { error: unknown; onRetry: () => void })
 function NotInitialized({ onRetry }: { onRetry: () => void }) {
   const { t } = useLingui();
   return (
-    <SimpleCard
+    <SetupPart
       title={t`Create a setup code first`}
       description={
         <Trans>
@@ -385,7 +393,7 @@ function NotInitialized({ onRetry }: { onRetry: () => void }) {
       <Button variant="outline" className="self-start" onClick={onRetry}>
         <Trans>Check again</Trans>
       </Button>
-    </SimpleCard>
+    </SetupPart>
   );
 }
 
@@ -477,7 +485,7 @@ function CodeForm({ focusOnMount, onStarted }: { focusOnMount: boolean; onStarte
           </p>
         }
       />
-      <SimpleCard
+      <SetupPart
         title={t`Enter the setup code`}
         description={
           <Trans>
@@ -518,7 +526,7 @@ function CodeForm({ focusOnMount, onStarted }: { focusOnMount: boolean; onStarte
             {pending ? t`Checking…` : t`Start the setup`}
           </Button>
         </form>
-      </SimpleCard>
+      </SetupPart>
     </div>
   );
 }
@@ -719,19 +727,19 @@ function Wizard({
   if (handover !== undefined) {
     const origin = handover.origin;
     return (
-      <SimpleCard
+      <SetupPart
         title={t`Moving to your domain`}
         description={<Trans>The setup continues at {origin}. This takes a moment.</Trans>}
       >
         <p role="status" className="text-sm" data-setup="handover">
           {t`Continuing at ${origin}…`}
         </p>
-      </SimpleCard>
+      </SetupPart>
     );
   }
 
   return (
-    <div className="grid min-w-0 gap-6 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+    <div className={setupGridClass}>
       <div className="flex min-w-0 flex-col gap-4">
         <StepList state={state} />
         {expires !== undefined && (
@@ -740,50 +748,44 @@ function Wizard({
           </p>
         )}
       </div>
-      <section aria-labelledby="setup-step-title" className="flex min-w-0 flex-col gap-4">
-        <Card className="min-w-0">
-          <CardHeader>
-            <p className="text-xs font-medium text-muted-foreground tabular-nums">
-              <Trans>
-                Step {stepNumber} of {stepTotal}
-              </Trans>
-            </p>
-            <CardTitle>
-              <h2
-                id="setup-step-title"
-                ref={headingRef}
-                tabIndex={-1}
-                className={cn("text-section break-words", headingFocusClass)}
-                data-current-step={current ?? "finish"}
-              >
-                {title}
-              </h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex min-w-0 flex-col gap-4">
-            {props === undefined ? (
-              <FinishStep state={state} />
-            ) : current === "language" ? (
-              <LanguageStep {...props} />
-            ) : current === "instance" ? (
-              <InstanceStep {...props} onHandover={setHandover} />
-            ) : current === "admin" ? (
-              <AdminStep {...props} />
-            ) : current === "mail" ? (
-              <MailStep {...props} />
-            ) : current === "recovery" ? (
-              <RecoveryStep {...props} />
-            ) : current === "master_key" ? (
-              <MasterKeyStep {...props} />
-            ) : current === "backup_target" ? (
-              <BackupTargetStep {...props} />
-            ) : current === "node" ? (
-              <NodeStep {...props} />
-            ) : (
-              <EggsStep {...props} />
-            )}
-          </CardContent>
-        </Card>
+      <section aria-labelledby="setup-step-title" className={setupStepClass}>
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="text-xs font-medium text-muted-foreground tabular-nums">
+            <Trans>
+              Step {stepNumber} of {stepTotal}
+            </Trans>
+          </p>
+          <h2
+            id="setup-step-title"
+            ref={headingRef}
+            tabIndex={-1}
+            className={cn("text-section break-words", headingFocusClass)}
+            data-current-step={current ?? "finish"}
+          >
+            {title}
+          </h2>
+        </div>
+        {props === undefined ? (
+          <FinishStep state={state} />
+        ) : current === "language" ? (
+          <LanguageStep {...props} />
+        ) : current === "instance" ? (
+          <InstanceStep {...props} onHandover={setHandover} />
+        ) : current === "admin" ? (
+          <AdminStep {...props} />
+        ) : current === "mail" ? (
+          <MailStep {...props} />
+        ) : current === "recovery" ? (
+          <RecoveryStep {...props} />
+        ) : current === "master_key" ? (
+          <MasterKeyStep {...props} />
+        ) : current === "backup_target" ? (
+          <BackupTargetStep {...props} />
+        ) : current === "node" ? (
+          <NodeStep {...props} />
+        ) : (
+          <EggsStep {...props} />
+        )}
         {(current === "recovery" || current === "master_key" || current === "node") && (
           <TerminalOnlyNotice />
         )}
