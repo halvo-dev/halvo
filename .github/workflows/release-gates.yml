@@ -7,13 +7,17 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  # TASK-0627: the full gates of any branch by hand, like ci.yml.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# TASK-0627: as in ci.yml, a run on main always finishes and GitHub keeps
+# only the newest waiting one; a push cancels the run of its pull request.
 concurrency:
   group: release-gates-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # TASK-0325: a job that can run on a self-hosted runner (HALVO_LINUX_RUNNER,
 # HALVO_ROOT_RUNNER) starts with this condition, so a pull request from a fork
@@ -21,8 +25,33 @@ concurrency:
 # maintainer pushes the branch into this repository. `task lint` (tools/release
 # check) refuses a job without it. docs/release/branch-protection.md.
 jobs:
-  release-gates:
+  changes:
+    name: CI plan
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    outputs:
+      jobs: ${{ steps.jobs.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # No cache: the plan compiles little, and restoring one takes longer.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
+        with:
+          go-version-file: go.mod
+          cache: false
+      # The same plan as in ci.yml (docs/dev/ci-selection.md). Without one no
+      # job below starts and this job is red.
+      - name: Plan the jobs
+        id: jobs
+        run: go run ./tools/ci/testselect plan
+
+  release-gates:
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['release-gates'])
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     steps:
@@ -66,7 +95,8 @@ jobs:
   # splits the same test list, so no test can fall between them.
   a11y:
     name: accessibility (part ${{ matrix.shard }})
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['a11y'])
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     strategy:

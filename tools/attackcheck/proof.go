@@ -98,15 +98,17 @@ func (r goProofRun) covers(t target) bool {
 	if r.run != nil && !r.run.MatchString(t.Name) {
 		return false
 	}
+	// As in tools/ci/testselect matchPackages: "!" excludes, the last
+	// matching pattern decides.
+	covered := false
 	for _, pattern := range r.packages {
-		if pattern == "./..." || pattern == t.Package {
-			return true
-		}
-		if base, recursive := strings.CutSuffix(pattern, "/..."); recursive && (t.Package == base || strings.HasPrefix(t.Package, base+"/")) {
-			return true
+		pattern, exclude := strings.CutPrefix(pattern, "!")
+		base, recursive := strings.CutSuffix(pattern, "/...")
+		if pattern == "./..." || pattern == t.Package || recursive && (t.Package == base || strings.HasPrefix(t.Package, base+"/")) {
+			covered = !exclude
 		}
 	}
-	return false
+	return covered
 }
 
 // ciRuns returns the blocking runs that execute t with their build
@@ -629,11 +631,11 @@ func loadProofMapping(root string) (proofMapping, error) {
 	if err := yaml.Load(b, &workflow); err != nil {
 		return m, err
 	}
-	blocking := func(g gate, offLeg bool) bool {
-		return proofCondition(g.If, offLeg) && (g.ContinueOnError == "" || g.ContinueOnError == "false")
+	blocking := func(g gate, job string, offLeg bool) bool {
+		return proofCondition(g.If, job, offLeg) && (g.ContinueOnError == "" || g.ContinueOnError == "false")
 	}
 	for name, job := range workflow.Jobs {
-		if !blocking(job.gate, false) {
+		if !blocking(job.gate, name, false) {
 			continue
 		}
 		var mapped proofJob
@@ -671,7 +673,7 @@ func loadProofMapping(root string) (proofMapping, error) {
 				dir = step.Dir
 			}
 			tainted = tainted || stepWritesEnvFile(dir, step.Run) || !setupAction(step.Uses, step.With)
-			if !blocking(step.gate, offLeg) || (dir != "" && dir != ".") {
+			if !blocking(step.gate, "", offLeg) || (dir != "" && dir != ".") {
 				continue
 			}
 			env := []envLayer{decodeEnv(workflow.Env), decodeEnv(job.Env), decodeEnv(step.Env)}
@@ -704,7 +706,10 @@ func loadProofMapping(root string) (proofMapping, error) {
 // Static eligibility follows only the reviewed full-matrix guards in ci.yml.
 // Arbitrary expressions may restrict execution to another event/ref or a
 // failure path, so recognizing a safe substring would overstate coverage.
-func proofCondition(condition string, offLeg bool) bool {
+// TASK-0627: a job may follow the CI plan, but only its own entry; the
+// results of a run count for a release only when that plan was a full one
+// (verdict.go). job is empty for a step, which has no entry.
+func proofCondition(condition, job string, offLeg bool) bool {
 	condition = strings.TrimSpace(condition)
 	if strings.HasPrefix(condition, "${{") && strings.HasSuffix(condition, "}}") {
 		condition = strings.TrimSpace(condition[3 : len(condition)-2])
@@ -715,11 +720,10 @@ func proofCondition(condition string, offLeg bool) bool {
 	condition = strings.Join(strings.Fields(condition), " ")
 	const forkGuard = "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
 	switch condition {
-	case "", "!cancelled()", forkGuard,
-		forkGuard + " && (needs.changes.outputs.daemon_root == 'true')",
-		forkGuard + " && (needs.changes.outputs.e2e == 'true')",
-		forkGuard + " && (needs.changes.outputs.install_scripts == 'true')":
+	case "", "!cancelled()", forkGuard:
 		return true
+	case forkGuard + " && (fromJSON(needs.changes.outputs.jobs)['" + job + "'])":
+		return job != ""
 	case "matrix.userns == 'off'":
 		return offLeg
 	default:
@@ -830,12 +834,16 @@ func selectorProofRun(command string) (goProofRun, bool) {
 		r.packages = []string{"./..."}
 	}
 	for i, pkg := range r.packages {
+		pkg, exclude := strings.CutPrefix(pkg, "!")
 		if !strings.HasSuffix(pkg, "/.../") {
 			pkg = strings.TrimSuffix(pkg, "/")
 		}
 		base := strings.TrimSuffix(pkg, "/...")
 		if pkg != "./..." && (!strings.HasPrefix(pkg, "./") || path.Clean(base) != strings.TrimPrefix(base, "./") || strings.Contains(base, "...")) {
 			return goProofRun{}, false
+		}
+		if exclude {
+			pkg = "!" + pkg
 		}
 		r.packages[i] = pkg
 	}

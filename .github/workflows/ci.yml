@@ -1,6 +1,10 @@
 # CI quality gates for Halvo. See AGENTS.md §3 and §4.
 name: ci
 
+# pull-request.yml reads the base branch of the newest run from this title:
+# a pull request whose base branch changed since then cannot be merged.
+run-name: "${{ github.event_name == 'pull_request' && format('#{0} into {1}: {2}', github.event.pull_request.number, github.event.pull_request.base.ref, github.event.pull_request.title) || '' }}"
+
 on:
   push:
     branches: [main]
@@ -8,13 +12,12 @@ on:
     # including the fresh-VM job below.
     tags: ["v*-rc.*"]
   pull_request:
-    # TASK-0349: drafts run a reduced matrix. TASK-0350: ready_for_review and
-    # edited (a base-branch change, changes.base.ref) start a run in which the
-    # release-evidence gates block a PR that now targets main (SPEC-0015 D35).
-    # An edit without a base change runs the full workflow again: skipping
-    # the jobs instead would report them as passed over an earlier failure.
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
-  # TASK-0238: manual runs, e.g. the fresh-VM job on demand.
+    # TASK-0349: drafts run a reduced matrix. TASK-0627: an edited title or
+    # description starts nothing here. After a changed base branch the
+    # required check "task scope" (pull-request.yml) stays red until a run
+    # for the new base exists.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  # TASK-0238, TASK-0627: a full run of any branch, with the fresh-VM job.
   workflow_dispatch:
     inputs:
       evidence:
@@ -27,16 +30,21 @@ on:
 permissions:
   contents: read
 
+# TASK-0627: a push cancels the outdated run of its pull request. A full run
+# on main always finishes; of the waiting ones GitHub keeps only the newest,
+# so every merge is covered by a full run of its commit or a later one.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # SPEC-0015 D35 (TASK-0350): the release-evidence gates (ac-coverage,
   # release-evidence) block only for a release candidate tag, a manual run
-  # with the evidence input and a non-draft PR to main; elsewhere they report.
+  # with the evidence input, a push to main and a non-draft PR to main;
+  # elsewhere they report. TASK-0627: and only when the plan of the run is a
+  # full one; a reduced run says so and proves nothing.
   # Trigger matrix: docs/dev/release-evidence.md.
-  HALVO_EVIDENCE_BLOCKING: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.evidence) || (github.event_name == 'pull_request' && github.base_ref == 'main' && !github.event.pull_request.draft) }}
+  HALVO_EVIDENCE_BLOCKING: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.evidence) || (github.event_name == 'pull_request' && github.base_ref == 'main' && !github.event.pull_request.draft) }}
   GOLANGCI_LINT_VERSION: v2.15.0
   # SPEC-0012 D37 (docs/licenses.md): CI-lint-only exception, exact version.
   SHELLCHECK_VERSION: v0.11.0
@@ -62,44 +70,64 @@ jobs:
     name: CI plan
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
-      install_scripts: ${{ steps.plan.outputs.install_scripts }}
-      daemon_root: ${{ steps.plan.outputs.daemon_root }}
-      e2e: ${{ steps.plan.outputs.e2e }}
+      full: ${{ steps.jobs.outputs.full }}
+      jobs: ${{ steps.jobs.outputs.jobs }}
       distro: ${{ steps.plan.outputs.distro }}
       root_matrix: ${{ steps.plan.outputs.root_matrix }}
       tier_matrix: ${{ steps.plan.outputs.tier_matrix }}
-      egg_userns: ${{ steps.plan.outputs.egg_userns }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Plan matrices and draft path filters
+      - name: Plan the matrices
         id: plan
         run: bash tools/release/ci-plan.sh >> "$GITHUB_OUTPUT"
+      # No cache: the plan compiles little, and restoring one takes longer.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
+        with:
+          go-version-file: go.mod
+          cache: false
+      # TASK-0627: the jobs this change needs (docs/dev/ci-selection.md). A
+      # step that fails leaves no plan; then no planned job starts and the
+      # required checks fail.
+      - name: Plan the jobs
+        id: jobs
+        run: go run ./tools/ci/testselect plan
 
   # TASK-0626: !cancelled() instead of always(). A cancelled run ends at once,
   # so its successor does not wait until this job has a runner. The table of
   # what each required check reports is in docs/dev/ci.md.
   go:
     name: lint and test
-    needs: [go-lint, go-tests-1, go-tests-2, go-tests-3, go-attack]
+    needs: [changes, go-lint, go-tests-1, go-tests-2, go-tests-3, go-release, go-attack]
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!cancelled())
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 5
     steps:
-      - name: Require all Go jobs to succeed
+      # TASK-0627: a job counts when it succeeded, or when it was skipped and
+      # the plan of this run left it out. Every other result, a job without a
+      # decision and a missing plan fail the check.
+      - name: Compare every job with the CI plan
         env:
-          GO_RESULTS: ${{ toJSON(needs) }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          jq 'map_values(.result)' <<< "$GO_RESULTS"
-          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$GO_RESULTS"
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e '
+            .changes.result == "success" and
+            ((.changes.outputs.jobs | fromjson) as $plan | del(.changes) |
+              length > 0 and all(to_entries[];
+                ($plan[.key] == true and .value.result == "success") or
+                ($plan[.key] == false and .value.result == "skipped")))
+          ' <<< "$NEEDS"
 
   go-lint:
     name: go lint
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['go-lint'])
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 40
     steps:
@@ -171,17 +199,16 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-  # Run all three shards on in-repository drafts too. testselect still makes
-  # the affected-package decision. Literal package patterns also let the
-  # release evidence checker resolve the build behind each artifact.
-  # Baseline: run 49174635859, task test 33.9 min. The longer packages fell
-  # on separate shards: daemon/store (430 s), panel/httpapi (304 s) and the
-  # separate release module (558 s).
+  # The shards split the packages by measured time
+  # (tools/ci/testselect/times.json, TestShardsAreBalanced), and testselect
+  # runs the affected packages of its shard. Literal package patterns also
+  # let the release evidence checker resolve the build behind each artifact.
   # TASK-0225: keep -p=2 so race binaries and their PostgreSQL containers
   # fit the self-hosted runner's memory.
   go-tests-1:
     name: go tests (shard 1/3)
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['go-tests-1'])
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 50
     # Match the Taskfile defaults for testcontainers (TASK-0188).
@@ -239,7 +266,8 @@ jobs:
 
   go-tests-2:
     name: go tests (shard 2/3)
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['go-tests-2'])
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 50
     # Match the Taskfile defaults for testcontainers (TASK-0188).
@@ -274,7 +302,7 @@ jobs:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 5
-      - run: go run ./tools/ci/testselect go -- ./internal/panel/...
+      - run: go run ./tools/ci/testselect go -- ./internal/panel/... '!./internal/panel/auth/...' '!./internal/panel/httpapi/...'
         env:
           GOFLAGS: -p=2
       - name: Validate quarantine policy
@@ -283,7 +311,7 @@ jobs:
       - name: Report quarantined tests (one attempt)
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: go run ./tools/ci/testselect quarantine -- ./internal/panel/...
+        run: go run ./tools/ci/testselect quarantine -- ./internal/panel/... '!./internal/panel/auth/...' '!./internal/panel/httpapi/...'
         env:
           GOFLAGS: -p=2
       - name: Upload AC results
@@ -297,7 +325,8 @@ jobs:
 
   go-tests-3:
     name: go tests (shard 3/3)
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['go-tests-3'])
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 50
     # Match the Taskfile defaults for testcontainers (TASK-0188).
@@ -335,12 +364,7 @@ jobs:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 5
-      - run: go run ./tools/ci/testselect go -- ./gen/... ./tools/...
-        env:
-          GOFLAGS: -p=2
-      # SPEC-0012 AC-03: tools/release is a separate module. Keep task test's
-      # race/shuffle flags and package timeout for its reproducibility tests.
-      - run: go run ./tools/accheck run -name go-release -format gotest -C tools/release -- go test -race -shuffle=on -timeout 90m ./...
+      - run: go run ./tools/ci/testselect go -- ./gen/... ./tools/... ./internal/panel/auth/... ./internal/panel/httpapi/...
         env:
           GOFLAGS: -p=2
       - name: Validate quarantine policy
@@ -349,7 +373,7 @@ jobs:
       - name: Report quarantined tests (one attempt)
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: go run ./tools/ci/testselect quarantine -- ./gen/... ./tools/...
+        run: go run ./tools/ci/testselect quarantine -- ./gen/... ./tools/... ./internal/panel/auth/... ./internal/panel/httpapi/...
         env:
           GOFLAGS: -p=2
       - name: Upload AC results
@@ -361,9 +385,65 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+  go-release:
+    name: go tests (release tool)
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['go-release'])
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 50
+    # Match the Taskfile defaults for testcontainers (TASK-0188).
+    env:
+      RYUK_CONNECTION_TIMEOUT: 5m
+      RYUK_RECONNECTION_TIMEOUT: 30s
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        timeout-minutes: 12
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/go-release
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
+        with:
+          version: ${{ env.TASK_VERSION }}
+      # pnpm's version comes from packageManager in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 5
+      # SPEC-0012 AC-03: tools/release is a separate module. Keep task test's
+      # race/shuffle flags and package timeout for its reproducibility tests.
+      - run: go run ./tools/accheck run -name go-release -format gotest -C tools/release -- go test -race -shuffle=on -timeout 90m ./...
+        env:
+          GOFLAGS: -p=2
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-go-release
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
   go-attack:
     name: go attack
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['go-attack'])
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     steps:
@@ -408,7 +488,8 @@ jobs:
   # daemon evidence distinct. Fetch verifies the lock's hashes before tests.
   restic-shared:
     name: restic shared tests
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['restic-shared'])
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
@@ -445,7 +526,8 @@ jobs:
 
   restic-panel:
     name: restic panel tests
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['restic-panel'])
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
@@ -487,7 +569,8 @@ jobs:
     name: restic daemon root tests
     # TASK-0247: loop-backed root suites need host block devices, absent in
     # halvo-ci; HALVO_ROOT_RUNNER routes them to halvo-root (maintainer runner notes).
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['restic-daemon-root'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     # TASK-0418: allow setup/compilation before the 25m package alarm,
     # then retain time for diagnostics and the !cancelled() AC upload.
@@ -532,7 +615,8 @@ jobs:
   dbhost:
     name: database host tests
     # TASK-0247: MySQL 8.0.15 is pinned to linux/amd64; it runs under Rosetta in halvo-root.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['dbhost'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     steps:
@@ -578,9 +662,33 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-  web:
+  web-gate:
     name: web checks
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [changes, web]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!cancelled())
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    steps:
+      # TASK-0627: a job counts when it succeeded, or when it was skipped and
+      # the plan of this run left it out. Every other result, a job without a
+      # decision and a missing plan fail the check.
+      - name: Compare every job with the CI plan
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e '
+            .changes.result == "success" and
+            ((.changes.outputs.jobs | fromjson) as $plan | del(.changes) |
+              length > 0 and all(to_entries[];
+                ($plan[.key] == true and .value.result == "success") or
+                ($plan[.key] == false and .value.result == "skipped")))
+          ' <<< "$NEEDS"
+
+  web:
+    name: web tests
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['web'])
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 25
     steps:
@@ -634,9 +742,9 @@ jobs:
   # value of each setting is covered once; the pairing keeps two jobs.
   daemon-root:
     name: daemon root tests (userns-remap ${{ matrix.userns }}, userland proxy ${{ matrix.userland_proxy }})
-    needs: changes
+    needs: [changes]
     # TASK-0247: loop devices and project quotas need a full VM (halvo-root).
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.daemon_root == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['daemon-root'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     strategy:
@@ -768,7 +876,7 @@ jobs:
     # suite deletes the servers each project no longer needs
     # (test/e2e/harness/cleanup.ts), so it fits the VM's 6 GiB at the node's
     # default memory admission (maintainer runner notes).
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['e2e'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     steps:
@@ -839,7 +947,7 @@ jobs:
     name: end-to-end (backups)
     needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['e2e-backups'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     steps:
@@ -911,7 +1019,7 @@ jobs:
     # TASK-0247: the MariaDB fixture requests linux/amd64 (Rosetta in halvo-root).
     needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['e2e-sched-db'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     steps:
@@ -979,7 +1087,7 @@ jobs:
     name: end-to-end (activity, mail and webhooks)
     needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['e2e-activity'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     steps:
@@ -1048,7 +1156,7 @@ jobs:
     name: end-to-end (authentication and account)
     needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['e2e-auth'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     steps:
@@ -1113,7 +1221,7 @@ jobs:
     name: end-to-end (administration)
     needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['e2e-admin'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     steps:
@@ -1180,7 +1288,7 @@ jobs:
     name: end-to-end (transfers)
     needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['e2e-transfers'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 90
     steps:
@@ -1248,7 +1356,7 @@ jobs:
     name: end-to-end (macvlan network)
     needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['e2e-network'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     steps:
@@ -1316,7 +1424,7 @@ jobs:
     name: end-to-end (parity remainder)
     needs: [changes]
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['e2e-parity'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 90
     steps:
@@ -1387,7 +1495,7 @@ jobs:
     # suite deletes the servers each project no longer needs
     # (test/e2e/harness/cleanup.ts), so it fits the VM's 6 GiB at the node's
     # default memory admission (maintainer runner notes).
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['e2e-tiers'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     strategy:
@@ -1468,9 +1576,9 @@ jobs:
   # runs in its own disposable container (deploy/install/README.md).
   install-scripts:
     name: install scripts (${{ matrix.distro }})
-    needs: changes
+    needs: [changes]
     # TASK-0247: the approved ShellCheck archive is x86_64; Rosetta runs it in halvo-root.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.install_scripts == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['install-scripts'])
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     strategy:
@@ -1625,36 +1733,6 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-  scope:
-    name: task scope
-    # Staging evidence PRs aggregate already scoped task branches; one task's
-    # allowlist cannot describe their combined diff. Task PRs keep this gate.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integration/'))
-    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        timeout-minutes: 5
-        with:
-          go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
-      - name: Changed files stay inside the task's allowed_paths
-        env:
-          # Passed through env, never interpolated into the script (script injection).
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          git show "${BASE_SHA}:go.mod" > "${RUNNER_TEMP}/base-go.mod" 2>/dev/null || cp go.mod "${RUNNER_TEMP}/base-go.mod"
-          git show "${BASE_SHA}:tools/gen/toolchain.mod" > "${RUNNER_TEMP}/base-toolchain.mod" 2>/dev/null \
-            || cp tools/gen/toolchain.mod "${RUNNER_TEMP}/base-toolchain.mod"
-          git diff --name-only "${BASE_SHA}...HEAD" \
-            | go run ./tools/repocheck scope -title "${PR_TITLE}" \
-              -base-gomod "${RUNNER_TEMP}/base-go.mod" -base-toolchain-mod "${RUNNER_TEMP}/base-toolchain.mod"
-
   # SPEC-0015 D15, D22, D24 (TASK-0139): after every test job, every spec AC
   # must be covered by a referencing test that passed in a job of its class
   # (the ac-results-* artifacts), by a D24 evidence file of this tree, or by
@@ -1663,11 +1741,13 @@ jobs:
   # commit with HEAD.
   ac-coverage:
     name: acceptance-criteria coverage
-    needs: [go, go-lint, go-tests-1, go-tests-2, go-tests-3, go-attack, restic-shared, restic-panel, restic-daemon-root, dbhost, web, daemon-root, install-scripts, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers]
+    needs: [changes, go, go-lint, go-tests-1, go-tests-2, go-tests-3, go-release, go-attack, restic-shared, restic-panel, restic-daemon-root, dbhost, bot-licenses, web-gate, web, release-evidence, daemon-root, install-scripts, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers]
     # Reduced draft runs cannot provide full D15/D24 evidence. TASK-0350: it
     # also runs when a test job failed or was skipped (!cancelled()), so a
     # required check never passes as "skipped" because evidence is missing;
     # missing results then fail it where it blocks (SPEC-0015 D35).
+    # TASK-0627: a reduced run has no complete results. The job says so and
+    # checks nothing; it writes a verdict for a green full run only.
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft))
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     # TASK-0431: reads the AC artifacts of the e2e-eggs run of the same commit.
@@ -1677,16 +1757,24 @@ jobs:
     # The wait for that run (at most 40 minutes) included.
     timeout-minutes: 60
     steps:
+      - name: Reduced run
+        if: needs.changes.outputs.full != 'true'
+        run: |
+          echo "::notice title=AC coverage::Reduced run: this pull request ran only the tests its change can affect. The full run on main checks the coverage (docs/dev/ci-selection.md)."
+          echo "Reduced run: no AC coverage and no release evidence. The full run on main checks it." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.full == 'true'
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         timeout-minutes: 5
+        if: needs.changes.outputs.full == 'true'
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.full == 'true'
         # No artifact (every test job failed) leaves accheck to report the gap.
         continue-on-error: true
         with:
@@ -1699,7 +1787,7 @@ jobs:
       # evidence file of this tree still counts).
       - name: Same-commit e2e-eggs run
         id: online
-        if: env.HALVO_EVIDENCE_BLOCKING == 'true'
+        if: env.HALVO_EVIDENCE_BLOCKING == 'true' && needs.changes.outputs.full == 'true'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -1721,24 +1809,44 @@ jobs:
           run-id: ${{ steps.online.outputs.run_id }}
       - name: AC coverage of this run
         id: coverage
+        if: needs.changes.outputs.full == 'true'
         # SPEC-0015 D35: reports on other runs, blocks on release contexts.
         continue-on-error: ${{ env.HALVO_EVIDENCE_BLOCKING != 'true' }}
         run: go run ./tools/accheck -results "${RUNNER_TEMP}/ac-results" -report "${RUNNER_TEMP}/ac-report.md"
       - name: Job summary
-        if: always()
+        if: always() && needs.changes.outputs.full == 'true'
         run: cat "${RUNNER_TEMP}/ac-report.md" >> "$GITHUB_STEP_SUMMARY" || true
       - name: Non-blocking result
         if: steps.coverage.outcome == 'failure'
-        run: echo "::warning title=AC coverage (non-blocking)::AC coverage has findings; they block a release candidate, a manual evidence run and the PR to main (SPEC-0015 D35)."
+        run: echo "::warning title=AC coverage (non-blocking)::AC coverage has findings; they block a release candidate, a manual evidence run, main and a full run of a PR to main (SPEC-0015 D35)."
+      # TASK-0627 AC-06: the only proof that a full run passed. It names the
+      # tested commit, the event and the digest of every result file;
+      # attackcheck -release accepts no results without it. The job does not
+      # reach this step when a gate above blocked.
+      - name: Verdict of the full run
+        if: needs.changes.outputs.full == 'true'
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: go run ./tools/attackcheck verdict -needs-env NEEDS -results "${RUNNER_TEMP}/ac-results" -out "${RUNNER_TEMP}/ci-verdict/verdict.json"
+      - name: Upload the verdict
+        if: needs.changes.outputs.full == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-verdict
+          path: ${{ runner.temp }}/ci-verdict/
+          retention-days: 7
+          if-no-files-found: error
 
   # SPEC-0015 D3, D5, D12, D25, D35 (TASK-0350): threat-model and walk-through
   # completeness, threat ownership and S-rule coverage (tools/attackcheck
-  # check). On pull requests it runs only when its inputs change and only
-  # reports; it blocks for a release candidate tag, a manual run with the
-  # evidence input and a non-draft PR to main (HALVO_EVIDENCE_BLOCKING).
+  # check). On pull requests it runs only when the CI plan finds a changed
+  # input. It blocks in a full run for a release candidate tag, a manual run
+  # with the evidence input, main and a non-draft PR to main
+  # (HALVO_EVIDENCE_BLOCKING); a reduced run only reports.
   release-evidence:
     name: release evidence
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['release-evidence'])
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     steps:
@@ -1746,44 +1854,26 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Inputs changed
-        id: inputs
-        env:
-          # Passed through env, never interpolated into the script.
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$HALVO_EVIDENCE_BLOCKING" = true ] || [ "$EVENT_NAME" != pull_request ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          changed="$(git diff --name-only "${BASE_SHA}...HEAD")"
-          if grep -qE '^(specs/|docs/architecture/threat-model\.md$|docs/security/|test/ac-[a-z-]+\.yaml$|tools/(accheck|attackcheck|internal)/|Taskfile\.yml$|taskfiles/|AGENTS\.md$|\.github/workflows/ci\.yml$)|_test\.go$' <<< "$changed"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "No release-evidence input changed; skipped (SPEC-0015 D35)." >> "$GITHUB_STEP_SUMMARY"
-          fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         timeout-minutes: 5
-        if: steps.inputs.outputs.run == 'true'
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
       - name: Threat model, walk-through and S-rule evidence
         id: evidence
-        if: steps.inputs.outputs.run == 'true'
-        continue-on-error: ${{ env.HALVO_EVIDENCE_BLOCKING != 'true' }}
+        continue-on-error: ${{ env.HALVO_EVIDENCE_BLOCKING != 'true' || needs.changes.outputs.full != 'true' }}
         run: |
           set -o pipefail
           go run ./tools/attackcheck check | tee "${RUNNER_TEMP}/release-evidence.txt"
       - name: Job summary
-        if: always() && steps.inputs.outputs.run == 'true'
+        if: always()
         run: |
           { echo '```'; tail -n 200 "${RUNNER_TEMP}/release-evidence.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
       - name: Non-blocking result
         if: steps.evidence.outcome == 'failure'
-        run: echo "::warning title=Release evidence (non-blocking)::attackcheck has findings; they block a release candidate, a manual evidence run and the PR to main (SPEC-0015 D35)."
+        env:
+          RUN_KIND: ${{ needs.changes.outputs.full == 'true' && 'full run' || 'reduced run' }}
+        run: echo "::warning title=Release evidence (${RUN_KIND}, non-blocking)::attackcheck has findings; they block a release candidate, a manual evidence run, main and a full run of a PR to main (SPEC-0015 D35)."
 
   # TASK-0325: the self-hosted jobs above skip a pull request from a fork, and
   # GitHub counts a skipped required check as passed. This GitHub-hosted

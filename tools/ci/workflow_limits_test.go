@@ -68,21 +68,18 @@ var (
 // Task: TASK-0626 AC-02
 //
 // A mirror that stopped answering held a job until its 90-minute limit, and
-// a job without a limit until GitHub's six hours. release.yml only a
-// maintainer may change; release-candidate.yml has limits per job only,
-// because tools/release allows no other step fields (checks.go).
+// a job without a limit until GitHub's six hours. release-candidate.yml has
+// limits per job only, because tools/release allows no other step fields
+// (checks.go), and release.yml shares its build steps (TASK-0627).
 func TestJobsAndNetworkStepsHaveTimeLimits(t *testing.T) {
 	steps := 0
 	for _, file := range workflowFiles(t) {
 		name := filepath.Base(file)
-		if name == "release.yml" {
-			continue
-		}
 		for jobName, job := range readLimitedWorkflow(t, name).Jobs {
 			if job.Timeout < 1 || job.Timeout > 180 {
 				t.Errorf("%s: job %s needs timeout-minutes between 1 and 180, has %d", name, jobName, job.Timeout)
 			}
-			if name == "release-candidate.yml" {
+			if name == "release-candidate.yml" || name == "release.yml" {
 				continue
 			}
 			for i, step := range job.Steps {
@@ -127,8 +124,8 @@ func TestCancelledRunsLeaveTheirConcurrencyGroup(t *testing.T) {
 			}
 		}
 	}
-	if groups < 4 {
-		t.Errorf("found %d workflows with a concurrency group, want ci, e2e-eggs, release-gates and release-candidate", groups)
+	if groups < 5 {
+		t.Errorf("found %d workflows with a concurrency group, want ci, e2e-eggs, pull-request, release-gates and release-candidate", groups)
 	}
 }
 
@@ -205,6 +202,11 @@ func TestHarnessUnitTestsRunInOneJob(t *testing.T) {
 	if !slices.ContainsFunc(job.Steps, func(s limitedStep) bool { return s.Run == "task e2e" }) {
 		t.Errorf("job %s does not run `task e2e`", owner)
 	}
+	if job.If != planned(owner) {
+		t.Errorf("job %s does not follow the CI plan: %q", owner, job.If)
+	}
+	// TASK-0627: the plan never names another e2e job without this one
+	// (tools/ci/testselect TestPlanInvariants).
 	others := 0
 	for name, other := range workflow.Jobs {
 		for _, step := range other.Steps {
@@ -212,8 +214,8 @@ func TestHarnessUnitTestsRunInOneJob(t *testing.T) {
 				continue
 			}
 			others++
-			if other.If != job.If {
-				t.Errorf("job %s can run without %s, and then nothing runs the harness unit tests: %q, %q", name, owner, other.If, job.If)
+			if other.If != planned(name) {
+				t.Errorf("job %s can run without %s, and then nothing runs the harness unit tests: %q", name, owner, other.If)
 			}
 		}
 	}
@@ -223,6 +225,47 @@ func TestHarnessUnitTestsRunInOneJob(t *testing.T) {
 	eggs := readLimitedWorkflow(t, "e2e-eggs.yml").Env["HALVO_CI_HARNESS_JOB"]
 	if eggs != "${{ github.event_name == 'pull_request' && 'none' || '' }}" {
 		t.Errorf("e2e-eggs.yml may leave the harness unit tests to ci.yml on pull requests only, has %q", eggs)
+	}
+}
+
+// Task: TASK-0627 AC-10
+//
+// A cache restored into a release build could carry content of another run.
+// setup-node restores one on its own unless it is told not to.
+func TestReleaseWorkflowsRestoreNoCache(t *testing.T) {
+	setups := 0
+	for _, name := range []string{"release.yml", "release-candidate.yml", "release-evidence.yml"} {
+		for jobName, job := range readLimitedWorkflow(t, name).Jobs {
+			for _, step := range job.Steps {
+				where := fmt.Sprintf("%s: job %s: %s", name, jobName, step.Uses)
+				input := ""
+				switch action, _, _ := strings.Cut(step.Uses, "@"); {
+				case strings.HasPrefix(action, "actions/cache"):
+					t.Errorf("%s restores a cache", where)
+				case action == "actions/setup-go":
+					input = "cache"
+				case action == "actions/setup-node":
+					input = "package-manager-cache"
+					if _, ok := step.With["cache"]; ok {
+						t.Errorf("%s restores a cache", where)
+					}
+				case action == "pnpm/action-setup":
+					if _, ok := step.With["cache"]; ok {
+						t.Errorf("%s restores a cache", where)
+					}
+				}
+				if input == "" {
+					continue
+				}
+				setups++
+				if value := step.With[input]; value.Value != "false" {
+					t.Errorf("%s must set %s: false, has %q", where, input, value.Value)
+				}
+			}
+		}
+	}
+	if setups < 9 {
+		t.Errorf("found only %d toolchain setups; the matcher is stale", setups)
 	}
 }
 

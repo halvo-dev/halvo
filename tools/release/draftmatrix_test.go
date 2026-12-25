@@ -85,7 +85,7 @@ func TestDraftMatrices(t *testing.T) {
 				// A non-PR event must never be reduced, even with draft data.
 				{"workflow_dispatch", true},
 			} {
-				plan, err := executeCIPlan(t, event.name, event.draft, "", nil)
+				plan, err := executeCIPlan(t, event.name, event.draft)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -114,7 +114,6 @@ var ciPlanScript string
 // Task: TASK-0429 AC-02
 func TestFullEventPlans(t *testing.T) {
 	want := map[string]string{
-		"install_scripts": "true", "daemon_root": "true", "e2e": "true",
 		"distro":      `["ubuntu:24.04","ubuntu:26.04","debian:12","debian:13"]`,
 		"root_matrix": `[{"userns":"off","userland_proxy":"on"},{"userns":"on","userland_proxy":"off"}]`,
 		"tier_matrix": `[{"data_fs":"xfs-prjquota","userns":"on"},{"data_fs":"ext4-noproject","userns":"off"}]`,
@@ -131,8 +130,8 @@ func TestFullEventPlans(t *testing.T) {
 			t.Setenv("GITHUB_REF", tc.ref)
 			t.Setenv("GITHUB_REF_TYPE", tc.refType)
 			t.Setenv("HALVO_EVIDENCE_BLOCKING", tc.evidence)
-			// Docs-only changes and stale draft data must not reduce a full event.
-			plan, err := executeCIPlan(t, tc.event, true, "", []string{"docs/dev/readme.md"})
+			// Stale draft data must not reduce a full event.
+			plan, err := executeCIPlan(t, tc.event, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -143,34 +142,23 @@ func TestFullEventPlans(t *testing.T) {
 	}
 }
 
-func executeCIPlan(t *testing.T, event string, draft bool, base string, paths []string) (map[string]string, error) {
+func executeCIPlan(t *testing.T, event string, draft bool) (map[string]string, error) {
 	t.Helper()
-	dir := t.TempDir()
-	run(t, dir, "git", "init", "-q")
-	writeFile(t, filepath.Join(dir, "README.md"), "base\n")
-	run(t, dir, "git", "add", ".")
-	run(t, dir, "git", "-c", "user.name=CI test", "-c", "user.email=ci@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "base")
-	if base == "" {
-		base = strings.TrimSpace(run(t, dir, "git", "rev-parse", "HEAD"))
-	}
-	for _, path := range paths {
-		writeFile(t, filepath.Join(dir, path), "changed\n")
-	}
-	if len(paths) > 0 {
-		run(t, dir, "git", "add", ".")
-		run(t, dir, "git", "-c", "user.name=CI test", "-c", "user.email=ci@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "change")
-	}
-	payload, err := json.Marshal(map[string]any{"pull_request": map[string]any{"draft": draft, "base": map[string]string{"sha": base}}})
+	payload, err := json.Marshal(map[string]any{"pull_request": map[string]any{"draft": draft}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	return runCIPlan(t, event, string(payload))
+}
+
+func runCIPlan(t *testing.T, event, payload string) (map[string]string, error) {
+	t.Helper()
 	eventPath := filepath.Join(t.TempDir(), "event.json")
-	writeFile(t, eventPath, string(payload))
+	writeFile(t, eventPath, payload)
 	t.Setenv("GITHUB_EVENT_NAME", event)
 	t.Setenv("GITHUB_EVENT_PATH", eventPath)
 	cmd := exec.CommandContext(t.Context(), "bash")
 	cmd.Stdin = strings.NewReader(ciPlanScript)
-	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	plan := make(map[string]string)
 	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
@@ -179,77 +167,6 @@ func executeCIPlan(t *testing.T, event string, draft bool, base string, paths []
 		}
 	}
 	return plan, err
-}
-
-// Task: TASK-0349 AC-01
-// Coordinator addition: draft-only path filtering, with a real PR-base diff.
-func TestDraftPathFilters(t *testing.T) {
-	for _, tc := range []struct {
-		path               string
-		install, root, e2e bool
-	}{
-		{"docs/dev/readme.md", false, false, false},
-		{"deploy/install/install.sh", true, true, false},
-		{"deploy/install/test/install.bats", true, true, false},
-		{"packaging/halvo/postinst", true, false, false},
-		{"test/install/case.bats", true, false, false},
-		{"deploy/compose.yaml", false, true, false},
-		{"internal/daemon/fs/file.go", false, true, true},
-		{"internal/shared/tokens/token.go", false, true, true},
-		{"internal/panel/auth/auth.go", false, true, true},
-		{"internal/panel/platform/updates/helper/systemd_test.go", false, true, true},
-		{"cmd/halvo/main.go", false, true, true},
-		{"cmd/halvod/main.go", false, true, true},
-		{"contracts/openapi/daemon.yaml", false, true, true},
-		{"gen/daemonapi/api.go", false, true, true},
-		{"test/images/Dockerfile", false, false, true},
-		{"test/eggs/paper.json", false, false, true},
-		{"go.mod", false, true, true},
-		{"go.sum", false, true, true},
-		{"Taskfile.yml", true, true, true},
-		{"taskfiles/release.yml", true, true, true},
-		{"package.json", false, false, true},
-		{"pnpm-lock.yaml", false, false, true},
-		{"pnpm-workspace.yaml", false, false, true},
-		{".nvmrc", false, false, true},
-		{"tools/ci/prepare-host.sh", false, true, true},
-		{"tools/ci/another-helper.sh", false, true, true},
-		{"tools/accheck/run.go", false, true, true},
-		{"tools/binaries/main.go", false, true, true},
-		{"tools/release/ci-plan.sh", true, true, true},
-		{".github/workflows/scripts/docker-userns.sh", true, true, true},
-		{".github/workflows/scripts/docker-userland-proxy.sh", true, true, true},
-		{".github/workflows/ci.yml", false, true, true},
-		{".github/CODEOWNERS", false, true, true},
-		{"deploy/compose/up.sh", true, true, false},
-		{"deploy/compose/README.md", false, true, false},
-		{"web/app/long name\ncomponent.tsx", false, false, true},
-		{"test/e2e/specs/install.spec.ts", false, false, true},
-		{"internal-other/daemon.go", false, false, false},
-	} {
-		t.Run(tc.path, func(t *testing.T) {
-			plan, err := executeCIPlan(t, "pull_request", true, "", []string{tc.path})
-			if err != nil {
-				t.Fatal(err)
-			}
-			for key, want := range map[string]bool{"install_scripts": tc.install, "daemon_root": tc.root, "e2e": tc.e2e} {
-				if plan[key] != fmt.Sprint(want) {
-					t.Errorf("%s = %s, want %t", key, plan[key], want)
-				}
-			}
-		})
-	}
-	for _, event := range []string{"pull_request", "push", "schedule", "workflow_dispatch"} {
-		plan, err := executeCIPlan(t, event, false, "", []string{"docs/dev/readme.md"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, key := range []string{"install_scripts", "daemon_root", "e2e"} {
-			if plan[key] != "true" {
-				t.Errorf("full %s filtered %s", event, key)
-			}
-		}
-	}
 }
 
 // Task: TASK-0349 AC-04
@@ -264,22 +181,6 @@ func TestDraftEggTriggerPaths(t *testing.T) {
 	}
 	if len(pr.Paths) == 0 {
 		t.Fatal("missing online-egg trigger paths")
-	}
-	for _, pattern := range pr.Paths {
-		if strings.HasPrefix(pattern, "!") {
-			continue // excludes paths, starts nothing
-		}
-		t.Run(pattern, func(t *testing.T) {
-			path := strings.ReplaceAll(pattern, "**", "fixture/file")
-			path = strings.ReplaceAll(path, "*", "fixture")
-			plan, err := executeCIPlan(t, "pull_request", true, "", []string{path})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if plan["e2e"] != "true" {
-				t.Errorf("online-egg trigger %q was filtered out by the draft plan", pattern)
-			}
-		})
 	}
 	// TASK-0626: a change the suite cannot notice does not start it.
 	for path, want := range map[string]bool{
@@ -347,64 +248,83 @@ func triggersOn(patterns []string, path string) bool {
 }
 
 // Task: TASK-0349 AC-04
+//
+// Without a readable draft flag there is no matrix, so no job of it starts.
+// The changed paths belong to tools/ci/testselect since TASK-0627; its tests
+// refuse a bad base commit.
 func TestDraftPlanFailsClosed(t *testing.T) {
-	for _, base := range []string{"not-a-commit", strings.Repeat("a", 40)} {
-		plan, err := executeCIPlan(t, "pull_request", true, base, nil)
-		if err == nil || len(plan) > 0 {
-			t.Fatalf("bad base %q produced plan %v, err %v", base, plan, err)
+	for name, event := range map[string]string{
+		"no pull request": "{}",
+		"no draft flag":   `{"pull_request":{}}`,
+		"text as flag":    `{"pull_request":{"draft":"false"}}`,
+		"no JSON":         "draft",
+	} {
+		if plan, err := runCIPlan(t, "pull_request", event); err == nil || len(plan) > 0 {
+			t.Errorf("%s: plan %v, err %v", name, plan, err)
 		}
 	}
 }
 
 // Task: TASK-0349 AC-04
-func TestDraftPathFilterWiring(t *testing.T) {
-	for _, name := range []string{"ci.yml", "e2e-eggs.yml"} {
+// Task: TASK-0627 AC-01
+//
+// Two planners, one job: ci-plan.sh gives the matrices, tools/ci/testselect
+// the jobs. The jobs' own conditions are checked in tools/ci/testselect
+// (TestPlannedJobsMatchTheWorkflows).
+func TestPlannerWiring(t *testing.T) {
+	const matrices, jobs = `bash tools/release/ci-plan.sh >> "$GITHUB_OUTPUT"`, "go run ./tools/ci/testselect plan"
+	matrix := func(key string) string { return "${{ steps.plan.outputs." + key + " }}" }
+	for name, tc := range map[string]struct {
+		steps   []string
+		outputs map[string]string
+	}{
+		"ci.yml": {[]string{matrices, jobs}, map[string]string{
+			"distro": matrix("distro"), "root_matrix": matrix("root_matrix"), "tier_matrix": matrix("tier_matrix"),
+			"full": "${{ steps.jobs.outputs.full }}", "jobs": "${{ steps.jobs.outputs.jobs }}",
+		}},
+		"e2e-eggs.yml":      {[]string{matrices}, map[string]string{"egg_userns": matrix("egg_userns")}},
+		"release-gates.yml": {[]string{jobs}, map[string]string{"jobs": "${{ steps.jobs.outputs.jobs }}"}},
+	} {
 		wf := readDraftWorkflow(t, name)
 		planner := wf.Jobs["changes"]
 		if planner.If != forkGuard {
 			t.Fatalf("%s: planner lost fork guard", name)
 		}
-		found := false
+		var got []string
 		for _, step := range planner.Steps {
-			if step.Run == `bash tools/release/ci-plan.sh >> "$GITHUB_OUTPUT"` {
-				found = true
+			if step.Run != "" {
+				got = append(got, step.Run)
 			}
 		}
-		if !found {
-			t.Fatalf("%s does not run the shared planner", name)
+		if !slices.Equal(got, tc.steps) {
+			t.Errorf("%s: planner runs %q, want %q", name, got, tc.steps)
 		}
-		for _, key := range []string{"install_scripts", "daemon_root", "e2e", "distro", "root_matrix", "tier_matrix", "egg_userns"} {
-			if planner.Outputs[key] != "${{ steps.plan.outputs."+key+" }}" {
-				t.Errorf("%s missing planner output %s", name, key)
-			}
+		if !reflect.DeepEqual(planner.Outputs, tc.outputs) {
+			t.Errorf("%s: planner outputs %v, want %v", name, planner.Outputs, tc.outputs)
 		}
 		for jobName, job := range wf.Jobs {
-			key := ""
-			switch {
-			case jobName == "install-scripts":
-				key = "install_scripts"
-			case jobName == "daemon-root":
-				key = "daemon_root"
-			case strings.HasPrefix(jobName, "e2e"):
-				key = "e2e"
-			}
-			if key == "" {
+			if len(job.Strategy.Matrix) == 0 {
 				continue
 			}
-			if want := forkGuard + " && (needs.changes.outputs." + key + " == 'true')"; job.If != want {
-				t.Errorf("%s/%s condition %q, want %q", name, jobName, job.If, want)
-			}
-			needs := []string{job.Needs.Value}
-			if job.Needs.Kind == yaml.SequenceNode {
-				if err := job.Needs.Decode(&needs); err != nil {
-					t.Fatal(err)
+			for _, value := range job.Strategy.Matrix {
+				text, ok := value.(string)
+				if ok && strings.Contains(text, "needs.changes.outputs.") && !strings.Contains(needList(t, job.Needs), " changes ") {
+					t.Errorf("%s/%s does not depend on changes", name, jobName)
 				}
-			}
-			if !slices.Contains(needs, "changes") {
-				t.Errorf("%s/%s does not depend on changes", name, jobName)
 			}
 		}
 	}
+}
+
+func needList(t *testing.T, node yaml.Node) string {
+	t.Helper()
+	needs := []string{node.Value}
+	if node.Kind == yaml.SequenceNode {
+		if err := node.Decode(&needs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return " " + strings.Join(needs, " ") + " "
 }
 
 // Task: TASK-0349 AC-02
@@ -418,24 +338,13 @@ func TestDraftWorkflowTriggers(t *testing.T) {
 		if err := on.Decode(&pr); err != nil {
 			t.Fatal(err)
 		}
-		for _, event := range []string{"opened", "synchronize", "reopened", "ready_for_review", "converted_to_draft"} {
-			if !slices.Contains(pr.Types, event) {
-				t.Errorf("%s does not run on pull_request.%s", name, event)
-			}
+		// TASK-0627: no `edited`; pull-request.yml checks an edited pull
+		// request and refuses it after a changed base branch (TASK-0350).
+		if want := []string{"opened", "synchronize", "reopened", "ready_for_review", "converted_to_draft"}; !slices.Equal(pr.Types, want) {
+			t.Errorf("%s runs on the pull request events %v, want %v", name, pr.Types, want)
 		}
 	}
 	ci := readDraftWorkflow(t, "ci.yml")
-	var ciPR struct {
-		Types []string `yaml:"types"`
-	}
-	ciOn := ci.On["pull_request"]
-	if err := ciOn.Decode(&ciPR); err != nil {
-		t.Fatal(err)
-	}
-	// TASK-0350: retargeting a PR (edited, changes.base.ref) starts a run.
-	if !slices.Contains(ciPR.Types, "edited") {
-		t.Error("ci.yml does not run on pull_request.edited")
-	}
 	for _, event := range []string{"push", "workflow_dispatch"} {
 		if _, ok := ci.On[event]; !ok {
 			t.Errorf("ci.yml lost trigger %s", event)
@@ -480,10 +389,11 @@ func TestDraftACCoverageSkipsOnlyDrafts(t *testing.T) {
 }
 
 // Task: TASK-0350 AC-02
-// Retargeting a ready PR to main without a new commit (pull_request.edited
-// with changes.base.ref) starts a run whose evidence gates block: the
-// blocking switch reads the current base branch, no job skips an edited
-// event, and the planner gives a non-draft PR the full matrices.
+// Task: TASK-0627 AC-10
+// A ready PR retargeted to main needs a new run (`task scope` in
+// pull-request.yml is red until then, tools/ci/peerrun -into). The evidence
+// gates of that run block: the switch reads the current base branch, no job
+// depends on the kind of event, and the PR gets the full matrices.
 func TestRetargetToMainStartsBlockingRun(t *testing.T) {
 	root, err := os.OpenRoot(filepath.Join(repoRoot, ".github", "workflows"))
 	if err != nil {
@@ -504,7 +414,7 @@ func TestRetargetToMainStartsBlockingRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	blocking := wf.Env["HALVO_EVIDENCE_BLOCKING"]
-	for _, part := range []string{"github.base_ref == 'main'", "!github.event.pull_request.draft", "startsWith(github.ref, 'refs/tags/v')", "inputs.evidence"} {
+	for _, part := range []string{"github.base_ref == 'main'", "!github.event.pull_request.draft", "startsWith(github.ref, 'refs/tags/v')", "inputs.evidence", "github.event_name == 'push' && github.ref == 'refs/heads/main'"} {
 		if !strings.Contains(blocking, part) {
 			t.Errorf("HALVO_EVIDENCE_BLOCKING lacks %q: %q", part, blocking)
 		}
@@ -516,14 +426,12 @@ func TestRetargetToMainStartsBlockingRun(t *testing.T) {
 			t.Errorf("job %s depends on the edit kind: %q", name, job.If)
 		}
 	}
-	plan, err := executeCIPlan(t, "pull_request", false, "", nil)
+	plan, err := executeCIPlan(t, "pull_request", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for key, want := range map[string]string{"install_scripts": "true", "daemon_root": "true", "e2e": "true", "distro": `["ubuntu:24.04","ubuntu:26.04","debian:12","debian:13"]`} {
-		if plan[key] != want {
-			t.Errorf("retargeted ready PR plan %s = %q, want %q", key, plan[key], want)
-		}
+	if want := `["ubuntu:24.04","ubuntu:26.04","debian:12","debian:13"]`; plan["distro"] != want {
+		t.Errorf("retargeted ready PR plan distro = %q, want %q", plan["distro"], want)
 	}
 }
 

@@ -24,7 +24,14 @@ it("pull requests run the deterministic E2E suites in parallel with Go and web c
   assert.match(job("go-lint"), /- run: task gen:check\n\s+- run: task lint\n/);
   const gate = job("go");
   assert.match(gate, /name: lint and test\n/);
-  assert.match(gate, /needs: \[go-lint, go-tests-1, go-tests-2, go-tests-3, go-attack\]/);
+  const needs = /^ {4}needs: \[(.+)\]$/m.exec(gate)?.[1]?.split(", ") ?? [];
+  // The plan, and every Go job of ci.yml: a later go-tests-N or a job like
+  // go-release cannot be forgotten (TASK-0627).
+  const goJobs = [...ci.matchAll(/^ {2}(go-[\w-]+):$/gm)].map(([, name]) => name);
+  for (const name of ["go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack"]) {
+    assert.ok(goJobs.includes(name), `ci.yml has the job ${name}`);
+  }
+  assert.deepEqual([...needs].sort(), ["changes", ...goJobs].sort());
   for (const shard of [1, 2, 3]) {
     assert.match(job(`go-tests-${shard}`), /- run: go run \.\/tools\/ci\/testselect go -- \S+/);
   }

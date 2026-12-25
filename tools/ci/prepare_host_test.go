@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,7 +32,6 @@ func TestDockerJobsPrepareHostBeforeFixtures(t *testing.T) {
 		var workflow struct {
 			Env  map[string]string
 			Jobs map[string]struct {
-				If    string
 				Steps []struct{ Run string }
 			}
 		}
@@ -77,9 +77,6 @@ func TestDockerJobsPrepareHostBeforeFixtures(t *testing.T) {
 		}
 		if suites == 0 {
 			t.Errorf("%s: no job runs a Docker suite; the matcher is stale", filename)
-		}
-		if filename == "ci.yml" && !strings.Contains(workflow.Jobs["scope"].If, "!startsWith(github.head_ref, 'integration/')") {
-			t.Errorf("scope must exempt aggregate integration PRs: %q", workflow.Jobs["scope"].If)
 		}
 	}
 }
@@ -165,6 +162,74 @@ func TestDockerRestartsResetTheStartLimit(t *testing.T) {
 	}
 }
 
+// Task: TASK-0627 AC-10
+//
+// The required check `task scope` reports on every pull request of this
+// repository. Its two steps: the results on the commit belong to the current
+// base branch, and the files belong to the task of the title. Aggregate
+// integration PRs are exempt from the second one only.
+func TestTaskScopeCheck(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "pull-request.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		On   map[string]struct{ Types []string }
+		Jobs map[string]struct {
+			Name, If        string
+			ContinueOnError string `yaml:"continue-on-error"`
+			Permissions     yaml.Node
+			Steps           []struct {
+				Name, If, Run   string
+				ContinueOnError string `yaml:"continue-on-error"`
+				Env             map[string]string
+			}
+		}
+	}
+	if err := yaml.Unmarshal(data, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	if len(workflow.On) != 1 || !slices.Equal(workflow.On["pull_request"].Types, []string{"opened", "synchronize", "reopened", "ready_for_review", "converted_to_draft", "edited"}) {
+		t.Errorf("triggers %v: every event of ci.yml and `edited`", workflow.On)
+	}
+	scope := workflow.Jobs["scope"]
+	if len(workflow.Jobs) != 1 || scope.Name != "task scope" || scope.If != forkGuard || scope.ContinueOnError != "" {
+		t.Fatalf("want the one blocking job `task scope`, got %+v", workflow.Jobs)
+	}
+	if scope.Permissions.Kind != 0 {
+		t.Error("the job must keep the workflow's read-only token")
+	}
+	base, files := -1, -1
+	for i, step := range scope.Steps {
+		if step.ContinueOnError != "" {
+			t.Errorf("step %q is not blocking", step.Name)
+		}
+		switch {
+		case strings.Contains(step.Run, "./tools/ci/peerrun -workflow ci.yml "):
+			base = i
+			if step.If != "" || !strings.Contains(step.Run, `-into "$BASE_REF"`) || step.Env["BASE_REF"] != "${{ github.event.pull_request.base.ref }}" {
+				t.Errorf("the base branch check is conditional or reads another branch: %+v", step)
+			}
+		case strings.Contains(step.Run, "./tools/repocheck scope "):
+			files = i
+			if step.If != "(!startsWith(github.head_ref, 'integration/'))" || !strings.HasPrefix(step.Run, "set -o pipefail\n") {
+				t.Errorf("the scope check must exempt only aggregate integration PRs and fail with its diff: %+v", step)
+			}
+		}
+	}
+	if base < 0 || files < base {
+		t.Errorf("want the base branch check, then the file check; got steps %d and %d", base, files)
+	}
+	ci, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// peerrun compares with the start of this title.
+	if !strings.Contains(string(ci), "\nrun-name: \"${{ github.event_name == 'pull_request' && format('#{0} into {1}: {2}', github.event.pull_request.number, github.event.pull_request.base.ref, github.event.pull_request.title) || '' }}\"\n") {
+		t.Error("ci.yml no longer names the base branch in its run title")
+	}
+}
+
 // TASK-0225: the Go shards run at most two packages at once, so
 // their race-instrumented binaries and PostgreSQL containers fit the 8 GiB
 // self-hosted machine (maintainer runner notes: reduce parallelism, not limits).
@@ -195,6 +260,7 @@ func TestGoJobBoundsTestPackageConcurrency(t *testing.T) {
 		"go-tests-1":   "go run ./tools/ci/testselect go -- ",
 		"go-tests-2":   "go run ./tools/ci/testselect go -- ",
 		"go-tests-3":   "go run ./tools/ci/testselect go -- ",
+		"go-release":   "go run ./tools/accheck run -name go-release ",
 		"restic-panel": "go run ./tools/ci/testselect go -tags halvo_restic ",
 	} {
 		found := false

@@ -75,7 +75,15 @@ it("routes jobs through the two runner switches and keeps only the KVM job hoste
   let seenGate = false;
   for (const file of ["ci.yml", "e2e-eggs.yml", "release-gates.yml"]) {
     const workflow = read(`.github/workflows/${file}`);
-    assert.match(workflow, /group: [\w-]+-\$\{\{ github.ref \}\}\n {2}cancel-in-progress: true/);
+    // TASK-0627 AC-05: a full run on main always finishes; only a run of a
+    // pull request is cancelled by its successor. e2e-eggs.yml has no push
+    // trigger and cancels as before.
+    const cancel =
+      file === "e2e-eggs.yml" ? "true" : "${{ github.event_name == 'pull_request' }}";
+    assert.ok(
+      /\nconcurrency:\n {2}group: [\w-]+-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: (.+)\n/.exec(workflow)?.[1] === cancel,
+      `${file}: cancel-in-progress must be ${cancel}`,
+    );
     const jobs = workflow.slice(workflow.indexOf("\njobs:\n")).split(/^ {2}(?=[\w-]+:\n)/m);
     for (const job of jobs) {
       const name = /^([\w-]+):\n/.exec(job)?.[1];

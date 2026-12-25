@@ -22,46 +22,72 @@ func clearCIEnvironment(t *testing.T) {
 	t.Helper()
 	// Keep selector inputs and the quarantine summary local to each test,
 	// including when this suite itself runs in a blocking evidence job.
-	for _, key := range []string{"HALVO_CI_FULL", "HALVO_EVIDENCE_BLOCKING", "GITHUB_REF_TYPE", "GITHUB_REF", "GITHUB_EVENT_NAME", "GITHUB_EVENT_PATH", "GITHUB_STEP_SUMMARY"} {
+	for _, key := range []string{"HALVO_CI_FULL", "HALVO_EVIDENCE_BLOCKING", "GITHUB_REF_TYPE", "GITHUB_REF", "GITHUB_EVENT_NAME", "GITHUB_EVENT_PATH", "GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_ACTIONS"} {
 		t.Setenv(key, "")
 	}
 }
 
+func fixtureInputs(t *testing.T, pkgs []Package) inputs {
+	t.Helper()
+	graph, err := newGoGraph("/repo", pkgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return inputs{graph: graph}
+}
+
+func selectedNames(pkgs []Package, plan jobPlan) []string {
+	var got []string
+	for _, p := range selectPackages("/repo", pkgs, plan) {
+		got = append(got, strings.TrimPrefix(p.ImportPath, "example.test/"))
+	}
+	return got
+}
+
 // Task: TASK-0351 AC-01
+// Task: TASK-0627 AC-01
 func TestAffectedPackages(t *testing.T) {
 	pkgs := []Package{
 		fixturePackage("leaf"), fixturePackage("caller", "example.test/leaf"), fixturePackage("top", "example.test/caller"), fixturePackage("unrelated"),
 		{ImportPath: "example.test/unrelated_test [example.test/unrelated.test]", ForTest: "example.test/unrelated", Imports: []string{"example.test/leaf [example.test/leaf.test]"}},
 	}
 	pkgs[1].TestEmbedFiles = []string{"fixtures/deep/file.txt"}
+	pkgs[1].EmbedFiles = []string{"testdata/shipped.txt"}
+	in := fixtureInputs(t, pkgs)
+	all := []string{"caller", "leaf", "top", "unrelated"}
 	for _, tt := range []struct {
 		name    string
 		changed []string
-		full    bool
 		want    []string
 	}{
-		{"transitive and external test imports", []string{"leaf/value.go"}, false, []string{"caller", "leaf", "top", "unrelated"}},
-		{"test-only change", []string{"caller/value_test.go"}, false, []string{"caller", "top"}},
-		{"testdata", []string{"caller/testdata/deep/fixture.json"}, false, []string{"caller", "top"}},
-		{"embedded input", []string{"caller/fixtures/deep/file.txt"}, false, []string{"caller", "top"}},
-		{"docs", []string{"docs/dev/readme.md"}, false, nil},
-		{"no change", nil, false, nil},
-		{"full trigger", nil, true, []string{"caller", "leaf", "top", "unrelated"}},
-		{"deleted package", []string{"deleted/value.go"}, false, []string{"caller", "leaf", "top", "unrelated"}},
+		{"transitive and external test imports", []string{"leaf/value.go"}, all},
+		// No package can import a _test.go file, a fixture or a test's
+		// embedded file, so the importers are out of reach.
+		{"test-only change", []string{"caller/value_test.go"}, []string{"caller"}},
+		{"testdata", []string{"caller/testdata/deep/fixture.json"}, []string{"caller"}},
+		{"testdata Go file", []string{"caller/testdata/deep/main.go"}, []string{"caller"}},
+		{"embedded test input", []string{"caller/fixtures/deep/file.txt"}, []string{"caller"}},
+		{"embedded input", []string{"caller/testdata/shipped.txt"}, []string{"caller", "top"}},
+		{"new file an embed pattern may match", []string{"caller/fixtures/new.txt"}, []string{"caller", "top"}},
+		{"docs", []string{"docs/dev/readme.md"}, nil},
+		{"prose beside the code", []string{"caller/README.md"}, nil},
+		{"no change", nil, all},
+		{"deleted package", []string{"deleted/value.go"}, all},
+		{"deleted test package", []string{"deleted/value_test.go"}, all},
+		{"unknown path", []string{"docs/dev/readme.md", "unknown/runtime.json"}, all},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			var got []string
-			for _, p := range selectPackages("/repo", pkgs, tt.changed, tt.full) {
-				got = append(got, strings.TrimPrefix(p.ImportPath, "example.test/"))
-			}
-			if !reflect.DeepEqual(got, tt.want) {
+			if got := selectedNames(pkgs, planChange(tt.changed, false, in)); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("got %v, want %v", got, tt.want)
 			}
 		})
 	}
+	if got := selectedNames(pkgs, everyJob(true, "")); !reflect.DeepEqual(got, all) {
+		t.Fatalf("full run selects %v", got)
+	}
 	for _, f := range []string{"go.mod", "go.sum", "Taskfile.yml", "taskfiles/ci.yml", ".github/workflows/ci.yml", "tools/ci/new.go", "contracts/new.proto", "gen/anything.go", "web/api-client/src/index.ts", "internal/panel/a/store/query.go", "internal/a/file.gen.go", "internal/a/file_gen.go"} {
 		t.Run(f, func(t *testing.T) {
-			if got := selectPackages("/repo", pkgs, []string{f}, false); len(got) != 4 {
+			if got := selectedNames(pkgs, planChange([]string{f}, false, in)); len(got) != 4 {
 				t.Fatalf("global input %s: %v", f, got)
 			}
 		})
@@ -174,7 +200,10 @@ func TestFullModeExecutesEveryGroupWithoutResultCache(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("PACKAGE_LIST", filepath.Join(dir, "packages"))
 	t.Setenv("GROUP_COMMANDS", filepath.Join(dir, "commands"))
-	for _, mode := range []string{"flag", "HALVO_CI_FULL", "HALVO_EVIDENCE_BLOCKING", "GITHUB_REF_TYPE", "GITHUB_REF", "workflow_dispatch"} {
+	// TASK-0627 AC-08: HALVO_EVIDENCE_BLOCKING no longer selects everything.
+	// It is also set for a pull request to main, whose run may be reduced;
+	// the gates block only when the plan of the run is a full one.
+	for _, mode := range []string{"flag", "HALVO_CI_FULL", "GITHUB_REF_TYPE", "GITHUB_REF", "workflow_dispatch"} {
 		t.Run(mode, func(t *testing.T) {
 			clearCIEnvironment(t)
 			args := []string{"-base", "must-not-be-read"}
@@ -185,7 +214,7 @@ func TestFullModeExecutesEveryGroupWithoutResultCache(t *testing.T) {
 				t.Setenv("GITHUB_EVENT_NAME", mode)
 				args = nil
 			default:
-				t.Setenv(mode, map[string]string{"HALVO_CI_FULL": "1", "HALVO_EVIDENCE_BLOCKING": "true", "GITHUB_REF_TYPE": "tag", "GITHUB_REF": "refs/tags/v1.0.0-rc.1"}[mode])
+				t.Setenv(mode, map[string]string{"HALVO_CI_FULL": "1", "GITHUB_REF_TYPE": "tag", "GITHUB_REF": "refs/tags/v1.0.0-rc.1"}[mode])
 			}
 			if err := root.WriteFile("commands", nil, 0o600); err != nil {
 				t.Fatal(err)
@@ -459,18 +488,15 @@ func TestQuarantineNoMatchingTestsFails(t *testing.T) {
 // Task: TASK-0351 AC-01
 func TestRepositoryScanningInputs(t *testing.T) {
 	pkgs := []Package{fixturePackage("leaf"), fixturePackage("internal/panel/auth"), fixturePackage("unrelated")}
+	in := fixtureInputs(t, pkgs)
 	for _, f := range []string{"leaf/value.go", "leaf/query.sql"} {
-		selected := selectPackages("/repo", pkgs, []string{f}, false)
-		var names []string
-		for _, p := range selected {
-			names = append(names, p.ImportPath)
-		}
-		if !slices.Contains(names, "example.test/internal/panel/auth") || slices.Contains(names, "example.test/unrelated") {
+		names := selectedNames(pkgs, planChange([]string{f}, false, in))
+		if !slices.Contains(names, "internal/panel/auth") || slices.Contains(names, "unrelated") {
 			t.Fatalf("writer scan selection %s: %v", f, names)
 		}
 	}
 	for _, f := range []string{"deploy/install/install.sh", "tools/gen/main.go", "packaging/panel.service", "unknown/runtime.json"} {
-		if got := selectPackages("/repo", pkgs, []string{f}, false); len(got) != len(pkgs) {
+		if got := selectedNames(pkgs, planChange([]string{f}, false, in)); len(got) != len(pkgs) {
 			t.Fatalf("input %s did not select all: %v", f, got)
 		}
 		if got := playwrightSpecs([]string{f}, false); got != nil {
@@ -559,19 +585,14 @@ func TestEventTriggersAndFailures(t *testing.T) {
 		}
 	}
 	t.Setenv("GITHUB_EVENT_NAME", "pull_request")
-	for _, payload := range []string{`{}`, `not json`, `{"pull_request":{"draft":true,"base":{"sha":"bad"}}}`, `{"pull_request":{"draft":true,"base":{"sha":"` + strings.Repeat("a", 40) + `"}}}`} {
+	for _, payload := range []string{`{}`, `not json`, `{"pull_request":{"draft":true,"base":{"sha":"bad"}}}`, `{"pull_request":{"draft":false}}`, `{"pull_request":{"base":{"sha":"` + strings.Repeat("a", 40) + `"}}}`,
+		`{"pull_request":{"draft":true,"base":{"sha":"` + strings.Repeat("a", 40) + `"}}}`, `{"pull_request":{"draft":false,"base":{"sha":"` + strings.Repeat("a", 40) + `"}}}`} {
 		if err := os.WriteFile(file, []byte(payload), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if _, _, err := changes("", false); err == nil {
 			t.Fatalf("bad base/event silently selected no tests: %s", payload)
 		}
-	}
-	if err := os.WriteFile(file, []byte(`{"pull_request":{"draft":false}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, full, err := changes("", false); err != nil || !full {
-		t.Fatalf("ready PR: full=%v, %v", full, err)
 	}
 	t.Setenv("HALVO_CI_FULL", "1")
 	if _, full, err := changes("invalid", false); err != nil || !full {
