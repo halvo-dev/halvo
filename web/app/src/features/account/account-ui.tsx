@@ -68,8 +68,8 @@ export function SectionCard({
 
 /**
  * The sections of an account tab (density rule 3): one column below 1280 px,
- * two columns side by side from 1280 px, each column a stack with the 24 px
- * section gap. The columns are filled by the page so related sections stay
+ * two columns side by side from 1280 px, each column a stack with the 20 px
+ * panel gap. The columns are filled by the page so related sections stay
  * together and the reading and focus order is column by column.
  */
 export function AccountColumns({
@@ -83,22 +83,22 @@ export function AccountColumns({
 }) {
   return (
     <div
-      className={cn("card-row grid min-w-0 gap-6 xl:grid-cols-2", className)}
+      className={cn("card-row grid min-w-0 gap-5 xl:grid-cols-2", className)}
       data-account-columns=""
     >
-      <div className="flex min-w-0 flex-col gap-6">{first}</div>
-      <div className="flex min-w-0 flex-col gap-6">{second}</div>
+      <div className="flex min-w-0 flex-col gap-5">{first}</div>
+      <div className="flex min-w-0 flex-col gap-5">{second}</div>
     </div>
   );
 }
 
 /**
- * The empty state inside a section panel: a small unmapped area (dashed,
- * sunken) like `EmptyState`, sized for a list that has no rows yet.
+ * The empty state inside a section panel: one quiet line on the sunken
+ * surface, sized for a list that has no rows yet.
  */
 export function EmptyNote({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-lg border border-dashed border-border-strong bg-subtle px-4 py-3 text-sm break-words text-muted-foreground">
+    <p className="rounded-lg border bg-subtle px-4 py-3 text-sm break-words text-muted-foreground">
       {children}
     </p>
   );
@@ -256,7 +256,7 @@ export function SudoConfirmDialog({
           </AlertDialogClose>
           <Button
             size="wrap"
-            variant={destructive ? "destructive" : "default"}
+            variant={destructive ? "destructive-solid" : "default"}
             aria-busy={pending}
             disabled={pending || confirmDisabled}
             onClick={() => void confirm()}
@@ -271,8 +271,8 @@ export function SudoConfirmDialog({
 
 /**
  * A small status badge (enabled, current session, suspect passkey, …). A state
- * (any tone but neutral, or `state`) is drawn as a map symbol with its label
- * (direction C); a neutral badge stays a quiet tag (kinds, "Synced").
+ * (any tone but neutral, or `state`) is drawn as a map symbol with its label;
+ * a neutral badge stays a quiet tag (kinds, "Synced").
  */
 export function Badge({
   tone = "neutral",

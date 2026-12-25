@@ -7,8 +7,9 @@
 // stay gaps: the line breaks, a faint band marks them and a note counts them.
 // Times are in the account's time zone (lib/format.ts).
 // A readout above the plot shows the newest values; hovering or the arrow keys
-// move a cursor and the readout follows it (polite live region). SVG
-// attributes only (CSP); no animation.
+// move a cursor and the readout follows it (polite live region). `large` is
+// the plot of a page's main panel: taller, with the value axis at the left and
+// the times below. SVG attributes only (CSP); no animation.
 import { useLingui } from "@lingui/react/macro";
 import {
   type KeyboardEvent,
@@ -17,7 +18,16 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import {
+  GRID_DASH,
+  SeriesDot,
+  SeriesGradient,
+  SeriesKey,
+  seriesDash,
+  seriesLook,
+} from "@/components/charts/chart-look";
 import { niceTop } from "@/components/charts/chart-model";
+import type { UsageMetric } from "@/components/ui/usage-meter";
 import { getDisplayTimeZone, subscribeDisplayTimeZone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -33,13 +43,16 @@ export interface HistoryChartSeries {
   label: string;
   /** Points sorted by time. */
   points: readonly HistoryPoint[];
+  /** Picks the colour of a reading; without it the position does (network: received, sent). */
+  metric?: UsageMetric | undefined;
 }
 
 const WIDTH = 300;
 const HEIGHT = 80;
-const SERIES_CLASSES = ["stroke-chart-1", "stroke-chart-2"] as const;
-/** The second series is dashed too, so the lines differ without colour (WCAG 1.4.1). */
-const SERIES_DASH = [undefined, "6 4"] as const;
+/** The grid of the large plot, from the top of the axis to zero. */
+const AXIS = [1, 0.75, 0.5, 0.25, 0] as const;
+/** Where the large plot names the time; the odd ones show from 28rem of its width. */
+const TICKS = [0, 1, 2, 3, 4, 5, 6] as const;
 
 interface Gap {
   from: number;
@@ -127,6 +140,7 @@ export function UsageHistoryChart({
   limit,
   format,
   label,
+  large: largeProp,
   className,
 }: {
   series: readonly HistoryChartSeries[];
@@ -140,9 +154,12 @@ export function UsageHistoryChart({
   format: (value: number) => string;
   /** What the chart shows, e.g. "CPU, last 6 hours" (names the keyboard stop). */
   label: string;
+  /** The main plot of a page: taller, with axis labels. */
+  large?: boolean;
   className?: string;
 }) {
   const { t, i18n } = useLingui();
+  const large = largeProp ?? false;
   const readoutId = useId();
   const [cursor, setCursor] = useState<number | undefined>(undefined);
   // SPEC-0013 D16: the account's zone, also when it changes while the page is open.
@@ -211,7 +228,10 @@ export function UsageHistoryChart({
     <figure className={cn("flex min-w-0 flex-col gap-1.5", className)} data-usage-history="">
       <p
         id={readoutId}
-        className="flex min-h-5 flex-wrap items-center gap-x-3 text-xs text-muted-foreground tabular-nums"
+        className={cn(
+          "flex min-h-5 flex-wrap items-center text-muted-foreground tabular-nums",
+          large ? "gap-x-6 gap-y-1 pb-2 text-sm" : "gap-x-3 text-xs",
+        )}
         aria-live="polite"
         data-history-readout=""
       >
@@ -223,9 +243,9 @@ export function UsageHistoryChart({
             </time>
             {readout.map((item, index) => (
               <span key={item.key} className="inline-flex items-center gap-1.5">
-                {series.length > 1 && <SeriesKey index={index} />}
+                {series.length > 1 && <SeriesKey index={index} metric={series[index]?.metric} />}
                 {series.length > 1 && <span>{item.label}</span>}
-                <span className="font-semibold text-foreground">
+                <span className={cn("font-semibold text-foreground", large && "text-base")}>
                   {item.point !== undefined && Number.isFinite(item.point.value)
                     ? format(item.point.value)
                     : t`no sample`}
@@ -237,7 +257,20 @@ export function UsageHistoryChart({
           <span>{t`No samples in this range yet.`}</span>
         )}
       </p>
-      <div className="relative">
+      <div className={cn("relative", large && "flex gap-2.5")}>
+        {large && (
+          // Decorative: the readout says the values. The half line above and
+          // below puts the middle of each label on its grid line.
+          <div
+            aria-hidden="true"
+            className="-my-2 flex shrink-0 flex-col justify-between text-right text-xs leading-4 text-muted-foreground tabular-nums"
+            data-history-axis=""
+          >
+            {AXIS.map((fraction) => (
+              <span key={fraction}>{format(top * fraction)}</span>
+            ))}
+          </div>
+        )}
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           preserveAspectRatio="none"
@@ -250,8 +283,21 @@ export function UsageHistoryChart({
           onPointerLeave={() => setCursor(undefined)}
           onKeyDown={onKey}
           onBlur={() => setCursor(undefined)}
-          className="block h-20 w-full touch-pan-y overflow-visible rounded-sm focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className={cn(
+            "block w-full min-w-0 touch-pan-y overflow-visible rounded-sm focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
+            large ? "h-[155px] flex-1 md:h-[175px] min-[1650px]:h-[210px]" : "h-20",
+          )}
         >
+          <defs>
+            {series.map((item, index) => (
+              <SeriesGradient
+                key={item.key}
+                id={`${readoutId}-fill-${index}`}
+                index={index}
+                metric={item.metric}
+              />
+            ))}
+          </defs>
           {gaps.map((gap) => (
             <rect
               key={`${gap.from}:${gap.to}`}
@@ -263,15 +309,19 @@ export function UsageHistoryChart({
               data-history-gap=""
             />
           ))}
-          <line
-            x1={0}
-            x2={WIDTH}
-            y1={HEIGHT / 2}
-            y2={HEIGHT / 2}
-            className="stroke-border"
-            strokeWidth={1}
-            vectorEffect="non-scaling-stroke"
-          />
+          {[0.25, 0.5, 0.75].map((fraction) => (
+            <line
+              key={fraction}
+              x1={0}
+              x2={WIDTH}
+              y1={HEIGHT * fraction}
+              y2={HEIGHT * fraction}
+              className="stroke-border"
+              strokeWidth={1}
+              strokeDasharray={GRID_DASH}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
           <line
             x1={0}
             x2={WIDTH}
@@ -279,7 +329,7 @@ export function UsageHistoryChart({
             y2={0}
             className={hasLimit && !overLimit ? "stroke-border-strong" : "stroke-border"}
             strokeWidth={1}
-            strokeDasharray={hasLimit && !overLimit ? "4 3" : undefined}
+            strokeDasharray={hasLimit && !overLimit ? "4 3" : GRID_DASH}
             vectorEffect="non-scaling-stroke"
           />
           {overLimit && (
@@ -301,10 +351,30 @@ export function UsageHistoryChart({
             x2={WIDTH}
             y1={HEIGHT}
             y2={HEIGHT}
-            className="stroke-border-strong"
+            className="stroke-border"
             strokeWidth={1}
+            strokeDasharray={GRID_DASH}
             vectorEffect="non-scaling-stroke"
           />
+          {series.flatMap((item, index) =>
+            runsOf(
+              item.points.filter((point) => Number.isFinite(point.value)),
+              intervalMs,
+            )
+              .filter((run) => run.length > 1)
+              .map((run) => (
+                <polygon
+                  key={`${item.key}:${run[0]?.at}`}
+                  points={[
+                    `${x(run[0]?.at ?? 0)},${HEIGHT}`,
+                    ...run.map((point) => `${x(point.at)},${y(point.value)}`),
+                    `${x(run.at(-1)?.at ?? 0)},${HEIGHT}`,
+                  ].join(" ")}
+                  fill={`url(#${readoutId}-fill-${index})`}
+                  data-area={item.key}
+                />
+              )),
+          )}
           {series.flatMap((item, index) =>
             runsOf(
               item.points.filter((point) => Number.isFinite(point.value)),
@@ -318,7 +388,7 @@ export function UsageHistoryChart({
                   x2={x(run[0]?.at ?? 0) + 0.6}
                   y1={y(run[0]?.value ?? 0)}
                   y2={y(run[0]?.value ?? 0)}
-                  className={SERIES_CLASSES[index % SERIES_CLASSES.length]}
+                  className={seriesLook(index, item.metric).stroke}
                   strokeWidth={2}
                   strokeLinecap="round"
                   vectorEffect="non-scaling-stroke"
@@ -329,11 +399,11 @@ export function UsageHistoryChart({
                   data-series={item.key}
                   points={run.map((point) => `${x(point.at)},${y(point.value)}`).join(" ")}
                   fill="none"
-                  className={SERIES_CLASSES[index % SERIES_CLASSES.length]}
-                  strokeWidth={1.5}
+                  className={seriesLook(index, item.metric).stroke}
+                  strokeWidth={2}
                   strokeLinejoin="round"
                   strokeLinecap="round"
-                  strokeDasharray={SERIES_DASH[index % SERIES_DASH.length]}
+                  strokeDasharray={seriesDash(index)}
                   vectorEffect="non-scaling-stroke"
                 />
               ),
@@ -351,40 +421,69 @@ export function UsageHistoryChart({
               data-history-cursor=""
             />
           )}
+          {readout?.map((item, index) =>
+            item.point === undefined || !Number.isFinite(item.point.value) ? null : (
+              <SeriesDot
+                key={item.key}
+                x={x(item.point.at)}
+                y={y(item.point.value)}
+                index={index}
+                metric={series[index]?.metric}
+              />
+            ),
+          )}
         </svg>
       </div>
-      <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
-        <span>{timeFormat.format(from)}</span>
-        <span data-history-scale="">
-          {hasLimit
-            ? overLimit
-              ? t`Limit ${format(limit)} (dashed) · top ${format(top)}`
-              : t`Limit ${format(limit)}`
-            : t`Top ${format(top)}`}
-        </span>
-        <span>{t`now`}</span>
-      </figcaption>
+      {large ? (
+        <figcaption className="@container/ticks flex gap-2.5 text-xs text-muted-foreground tabular-nums">
+          {/* The width of the axis labels, so the times start where the plot does. */}
+          <span aria-hidden="true" className="invisible flex h-0 shrink-0 flex-col">
+            {AXIS.map((fraction) => (
+              <span key={fraction}>{format(top * fraction)}</span>
+            ))}
+          </span>
+          <svg
+            // Decorative like the value axis; the readout says the time.
+            aria-hidden="true"
+            className="block h-5 min-w-0 flex-1 overflow-visible"
+            data-history-times=""
+          >
+            {TICKS.map((tick) => (
+              <text
+                key={tick}
+                x={`${(tick / 6) * 100}%`}
+                y={16}
+                textAnchor={tick === 0 ? "start" : tick === 6 ? "end" : "middle"}
+                className={cn("fill-muted-foreground", tick % 2 === 1 && "hidden @md/ticks:inline")}
+              >
+                {tick === 6 ? t`now` : timeFormat.format(from + (span * tick) / 6)}
+              </text>
+            ))}
+          </svg>
+        </figcaption>
+      ) : (
+        <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+          <span>{timeFormat.format(from)}</span>
+          <span data-history-scale="">
+            {hasLimit
+              ? overLimit
+                ? t`Limit ${format(limit)} (dashed) · top ${format(top)}`
+                : t`Limit ${format(limit)}`
+              : t`Top ${format(top)}`}
+          </span>
+          <span>{t`now`}</span>
+        </figcaption>
+      )}
+      {large && overLimit && (
+        <p className="text-xs text-muted-foreground" data-history-scale="">
+          {t`Limit ${format(limit)} (dashed) · top ${format(top)}`}
+        </p>
+      )}
       {missingMinutes > 0 && (
         <p className="text-xs text-muted-foreground" data-history-gaps="">
           {t`Shaded: no samples for ${missingMinutes} min.`}
         </p>
       )}
     </figure>
-  );
-}
-
-function SeriesKey({ index }: { index: number }) {
-  return (
-    <svg viewBox="0 0 16 4" className="h-1 w-3 shrink-0" aria-hidden="true">
-      <line
-        x1={0}
-        x2={16}
-        y1={2}
-        y2={2}
-        className={SERIES_CLASSES[index % SERIES_CLASSES.length]}
-        strokeWidth={3}
-        strokeDasharray={SERIES_DASH[index % SERIES_DASH.length]}
-      />
-    </svg>
   );
 }

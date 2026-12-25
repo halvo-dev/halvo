@@ -331,39 +331,41 @@ package's `LICENSE` text (copyright notice and OFL-1.1, §2) next to its files.
 
 The copyright holders and Reserved Font Names were read on 2026-11-26 from the installed `LICENSE` files and from the `name` table (IDs 0, 13, 14) of each of the 16 bundled woff2 files. The files ship **unmodified** from the packages. Halvo must never re-subset, convert or otherwise modify them and ship the result under the original name: a Modified Version may not use a Reserved Font Name (OFL-1.1 §3), and Halvo treats every family's primary name that way, declared or not.
 
-## UI fonts bundled by TASK-0277 ("Wegweiser": Overpass + Overpass Mono)
+## UI fonts bundled with the SPA: Inter and Overpass Mono
 
-TASK-0277 replaced the TASK-0262 faces (Archivo, Martian Mono; their files and
-licence texts are removed from the SPA). The panel's UI faces ship with the SPA
-(ADR-0002: no external font host; the CSP allows only `font-src 'self'`). They
-are not npm packages: the files are the variable WOFF2 subsets that Google
-Fonts serves for the families (`fonts.googleapis.com/css2`, Overpass `v19`,
-Overpass Mono `v21`), downloaded on **2026-11-30** and shipped **unmodified**
-except Overpass `symbols` (see below):
-`latin` and `latin-ext` as published, plus a `symbols` file requested from
-the same API with `text=←→≤≥⟨⟩⌘` (the arrows and signs the UI uses that the
-`latin` subset lacks). TASK-0442 (2026-12-05) re-requested Overpass `symbols`
-with `text=←→≤≥⟨⟩⌘·` and **modified** it: the middle dot U+00B7
-(`periodcentered`) is reclassified in the GDEF table from mark (class 3) to
-base glyph (class 1), because shapers zero a mark's advance and " · " lost
-its gap. The dot's outline and advance are upstream's; the other glyphs,
-their metrics and the `name` table are identical to the 2026-11-30 file
-(checked with fontTools). Method: fontTools 4.55.3 loads the downloaded
-file, sets `GDEF.GlyphClassDef["periodcentered"] = 1` and saves it as WOFF2.
-OFL-1.1 permits modified versions; no Reserved Font Name is declared, so
-the family name "Overpass" may stay, and the file keeps the copyright
-notice and licence. The four `latin`/`latin-ext` files live in
-`web/app/src/assets/fonts/` (hashed by the build, served under `/assets/`);
-the two `symbols` files (< 4 KB, which Vite would otherwise inline as `data:`
-URIs that the CSP blocks) in `web/app/public/fonts/`. The licence text
-(copyright notice and OFL-1.1, §2) ships as `/fonts/OFL-overpass.txt`; the
-upstream `ofl/overpass/OFL.txt` and `ofl/overpassmono/OFL.txt` of
-https://github.com/google/fonts are byte-identical, so one file covers both
-families. Checked by reading the `name` table (IDs 0, 1, 5, 13, 14) of each file.
+The panel's UI faces ship with the SPA (ADR-0002: no external font host; the
+CSP allows only `font-src 'self'`). Neither is an npm dependency: the files are
+copied into the repository and shipped **unmodified**. The files of the earlier
+faces (Archivo, Martian Mono and, since the Alpenglow design of 2026-12-25, the
+sans family Overpass) are removed from the SPA.
+
+- **Inter** (text and titles): the `latin` and `latin-ext` subsets with the
+  optical-size and weight axes from the npm package
+  `@fontsource-variable/inter` `6.0.0`
+  (`files/inter-latin-opsz-normal.woff2`,
+  `files/inter-latin-ext-opsz-normal.woff2`). Checked on **2026-12-25**: both
+  files are byte-identical to the ones in the published package. They live in
+  `web/app/src/assets/fonts/` (hashed by the build, served under `/assets/`).
+  The licence text ships as `/fonts/OFL-inter.txt`, byte-identical to the
+  package's `LICENSE`. That text says "Copyright 2020", the `name` table of the
+  files "Copyright 2016"; both name The Inter Project Authors.
+- **Overpass Mono** (code, logs, identifiers; TASK-0277): the variable WOFF2
+  subsets that Google Fonts serves (`fonts.googleapis.com/css2`, `v21`),
+  downloaded on **2026-11-30**: `latin` and `latin-ext` as published, plus a
+  `symbols` file requested from the same API with `text=←→≤≥⟨⟩⌘` (signs the
+  `latin` subset lacks). The `symbols` file (< 4 KB, which Vite would otherwise
+  inline as a `data:` URI that the CSP blocks) lives in
+  `web/app/public/fonts/`. The licence text (copyright notice and OFL-1.1, §2)
+  ships as `/fonts/OFL-overpass.txt`, the upstream `ofl/overpassmono/OFL.txt`
+  of https://github.com/google/fonts.
+
+Checked by reading the `name` table (IDs 0, 1, 5, 13, 14) of each file. The
+Inter subsets carry no licence entry there (IDs 13 and 14 are empty), so the
+package's `LICENSE` and `package.json` are the evidence.
 
 | Family | Files (SHA-256), size | Version (`name` ID 5) | License | Copyright holder (`name` ID 0) | Reserved Font Name | Source |
 |---|---|---|---|---|---|---|
-| Overpass (wght 100–900) | `overpass-latin.woff2` (`3d4945e84023b8c32d4ea3f6413c80a0bfc284e2cf924f02093897fdad9dafbd`), 39,260 B; `overpass-latin-ext.woff2` (`c16cd70422ea3337aeee5a7ff377c8af4fb639786b903abc933275f493ca497c`), 46,148 B; `overpass-symbols.woff2` (`a3e42f62dd0c5caa8cc041bf9e77c66286888b729d86875c87f106c62a94c22c`), 2,380 B, modified by TASK-0442 (U+00B7 GDEF mark → base, see above) | 4.000 | `OFL-1.1` (ID 14: https://scripts.sil.org/OFL) | "Copyright 2021 The Overpass Project Authors (https://github.com/RedHatOfficial/Overpass)" | none declared (name table and licence text) | https://github.com/RedHatOfficial/Overpass, distributed by https://fonts.google.com/specimen/Overpass |
+| Inter (opsz 14–32, wght 100–900) | `inter-latin.woff2` (`bedb874fcb5b396707b953520f0fd4d99072469dd2d7344fea970bc143075ebe`), 71,128 B; `inter-latin-ext.woff2` (`4b6ae2f269f2346af7670db77ee2291aa45b19410e562a168ee39802f411132f`), 130,108 B | 4.001 | `OFL-1.1` (package `LICENSE` and `package.json`) | "Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)" | none declared (name table and licence text) | https://github.com/rsms/inter, distributed as https://www.npmjs.com/package/@fontsource-variable/inter |
 | Overpass Mono (wght 300–700) | `overpass-mono-latin.woff2` (`9b51e031ff0d2b244c3378f063ec81095b7bb516a8fe2099a0bbd3b65dc0cc50`), 21,968 B; `overpass-mono-latin-ext.woff2` (`923562ac019322d7c3ffecd87f52d18bff67dad14db94cc1604f4d0275e270e2`), 32,576 B; `overpass-mono-symbols.woff2` (`cd5503dec9eb19c5e487bbc63ff847ff4c60d7193e449e2af61d8cac8026c599`), 1,780 B | 4.000 | `OFL-1.1` (ID 14: https://scripts.sil.org/OFL) | "Copyright 2021 The Overpass Project Authors (https://github.com/RedHatOfficial/Overpass)" | none declared (name table and licence text) | https://github.com/RedHatOfficial/Overpass, distributed by https://fonts.google.com/specimen/Overpass+Mono |
 
 The `OFL-1.1` row of the allowed licenses (bundled SPA fonts) covers them; no

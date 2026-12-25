@@ -61,12 +61,17 @@
     U+FEFF;
 }
 
+/* Inter (400, 14 px, letter-spacing -0.018em) is 106.3 % of Arial's advance
+   width without the letter spacing, measured in Chromium over 800 German UI
+   strings of src/locales/de/messages.po. The vertical metrics are Inter's own
+   (1984 / -494 of 2048) divided by that. Liberation Sans and Arimo are the
+   metric twins of Arial on Linux. */
 @font-face {
   font-family: "Inter Fallback";
   src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Arimo");
-  size-adjust: 107.1%;
-  ascent-override: 90.4%;
-  descent-override: 22.5%;
+  size-adjust: 106.3%;
+  ascent-override: 91.1%;
+  descent-override: 22.7%;
   line-gap-override: 0%;
 }
 
