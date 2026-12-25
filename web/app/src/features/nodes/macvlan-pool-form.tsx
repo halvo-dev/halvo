@@ -288,7 +288,13 @@ export function MacvlanPoolForm({ node }: { node: Node }) {
           </div>
           {!locked && (
             <div className="flex flex-wrap gap-3">
-              <Button size="wrap" type="submit" aria-busy={pending} aria-disabled={pending}>
+              <Button
+                size="wrap"
+                type="submit"
+                variant="outline"
+                aria-busy={pending}
+                aria-disabled={pending}
+              >
                 {pending ? (
                   <Trans>Saving…</Trans>
                 ) : current === null ? (
@@ -301,7 +307,7 @@ export function MacvlanPoolForm({ node }: { node: Node }) {
                 <Button
                   size="wrap"
                   type="button"
-                  variant="outline"
+                  variant="destructive"
                   aria-busy={pending}
                   aria-disabled={pending}
                   onClick={() => {

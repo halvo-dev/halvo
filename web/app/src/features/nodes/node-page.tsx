@@ -15,6 +15,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type MapState, StateLabel } from "@/components/ui/state-mark";
 import { type AdminTab, AdminTabs } from "@/features/admin/admin-tabs";
+import { BackLink } from "@/features/admin/admin-ui";
 import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
 import { RuntimeState } from "@/features/admin-servers/admin-server-list-page";
 import { NodeBackups } from "@/features/backups/node-backups";
@@ -23,6 +24,12 @@ import { DiskQuotaWarning } from "@/features/nodes/disk-quota-warning";
 import { MacvlanPoolForm } from "@/features/nodes/macvlan-pool-form";
 import { RuntimeAdvisoryAlert } from "@/features/nodes/node-advisories";
 import { NodeBulkPower } from "@/features/nodes/node-bulk-power";
+import {
+  MaintenanceBadge,
+  meterColumns,
+  NodeMeters,
+  useNodeStats,
+} from "@/features/nodes/node-card";
 import { NodeDecommissionSection } from "@/features/nodes/node-decommission";
 import { FirewallCommands } from "@/features/nodes/node-firewall";
 import { NodeGeneralForm } from "@/features/nodes/node-general-form";
@@ -133,21 +140,20 @@ export function NodePage({
 
   return (
     <>
+      <BackLink to="/admin/nodes">
+        <Trans>All nodes</Trans>
+      </BackLink>
       <PageHeader
         title={title}
         meta={
           query.data !== undefined ? (
             <span className="flex flex-wrap items-center gap-2">
               <NodeStatusBadge status={query.data.status} />
+              {query.data.maintenance_mode === true && <MaintenanceBadge />}
               {query.data.public === false && <Pill data-badge="not-public">{t`Not public`}</Pill>}
               <span className="break-all">{query.data.public_url}</span>
             </span>
           ) : undefined
-        }
-        action={
-          <Link to="/admin/nodes" className={buttonVariants({ variant: "outline", size: "lg" })}>
-            <Trans>All nodes</Trans>
-          </Link>
         }
       />
       {body}
@@ -191,7 +197,8 @@ function NodeDetails({
   const lastSeen =
     node.last_seen_at !== null ? formatDateTime(node.last_seen_at, i18n.locale) : null;
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
+      <NodeGlance node={node} />
       {node.status === "offline" && (
         <Alert>
           <TriangleAlertIcon aria-hidden="true" />
@@ -239,13 +246,13 @@ function NodeDetails({
             {id === "overview" && (
               <>
                 <NodeCharts node={node} />
-                <div className="card-row grid min-w-0 gap-6 xl:grid-cols-2">
-                  <div className="flex min-w-0 flex-col gap-6" data-node-column="state">
+                <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
+                  <div className="flex min-w-0 flex-col gap-5" data-node-column="state">
                     <UsageSection node={node} />
                     <AllocationSection node={node} />
                     <CoreMap node={node} />
                   </div>
-                  <div className="flex min-w-0 flex-col gap-6" data-node-column="host">
+                  <div className="flex min-w-0 flex-col gap-5" data-node-column="host">
                     <Checks node={node} />
                     <NodeReachability node={node} />
                     <HostFacts node={node} />
@@ -255,28 +262,29 @@ function NodeDetails({
               </>
             )}
             {id === "ports" && (
-              <div className="card-row grid min-w-0 gap-6 xl:grid-cols-2">
+              <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
                 <NodeAllocationsLink node={node} />
                 <MacvlanPoolForm node={node} />
               </div>
             )}
             {id === "servers" && (
-              <div className="flex min-w-0 flex-col gap-6">
+              <div className="flex min-w-0 flex-col gap-5">
                 <NodeBulkPower node={node} />
                 <NodeServers node={node} />
               </div>
             )}
             {id === "settings" && (
-              <div className="card-row grid min-w-0 gap-6 xl:grid-cols-2">
-                <div className="flex min-w-0 flex-col gap-6">
+              <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
+                {/* Two columns of about the same height, so no card is stretched. */}
+                <div className="flex min-w-0 flex-col gap-5">
                   <NodeGeneralForm node={node} />
                   <NodeSettingsForm node={node} />
                   <NodeSftpForm node={node} />
-                  <NodeRuntimeSection node={node} />
-                  <NodeBackups node={node} />
                 </div>
-                <div className="flex min-w-0 flex-col gap-6">
+                <div className="flex min-w-0 flex-col gap-5">
                   <NodeTagsForm node={node} />
+                  <NodeBackups node={node} />
+                  <NodeRuntimeSection node={node} />
                   <NodeMaintenanceSection node={node} />
                   <RepointNode node={node} />
                   <NodeDecommissionSection node={node} />
@@ -287,6 +295,37 @@ function NodeDetails({
         )}
       </AdminTabs>
     </div>
+  );
+}
+
+/**
+ * The node at a glance, above every tab: its three meters, then the daemon
+ * and its last report. The same figures and colours as on the list.
+ */
+function NodeGlance({ node }: { node: Node }) {
+  const { t, i18n } = useLingui();
+  const user = useCurrentUser();
+  const stats = useNodeStats(node, canPerform(user, "admin.nodes.read", { nodeId: node.id }));
+  return (
+    <section
+      aria-label={t`Node at a glance`}
+      className="@container flex min-w-0 flex-col gap-4 rounded-xl border bg-card px-4 py-4 sm:px-[23px] sm:py-5"
+      data-node-glance=""
+    >
+      <NodeMeters node={node} stats={stats} className={meterColumns} />
+      <p className="flex min-w-0 flex-wrap gap-x-5 gap-y-1 border-t pt-3 text-[13px] text-muted-foreground tabular-nums">
+        <span>
+          {node.daemon_version !== null
+            ? t`Daemon ${node.daemon_version}`
+            : t`Daemon version unknown`}
+        </span>
+        <span>
+          {node.last_seen_at !== null
+            ? t`Last report ${formatDateTime(node.last_seen_at, i18n.locale)}`
+            : t`Never connected`}
+        </span>
+      </p>
+    </section>
   );
 }
 

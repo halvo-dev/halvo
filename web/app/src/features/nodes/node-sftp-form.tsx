@@ -318,7 +318,7 @@ export function NodeSftpForm({ node }: { node: Node }) {
           )}
         </div>
         <div>
-          <Button type="submit" aria-busy={pending} aria-disabled={pending}>
+          <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
             {pending ? <Trans>Saving…</Trans> : <Trans>Save SFTP and uploads</Trans>}
           </Button>
         </div>

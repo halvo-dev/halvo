@@ -178,11 +178,16 @@ function eventSentence(i18n: I18nLike, event: AnyActivityEvent): { node: ReactNo
   return { node, text };
 }
 
-/** The IP of a row: it moves to the next line in one piece and breaks only when it is wider. */
+/**
+ * The IP of a row: it moves to the next line in one piece and breaks only when
+ * it is wider. On a phone it has its own line, without a dot in front.
+ */
 function RowIp({ ip }: { ip: string }) {
   return (
-    <span className="text-muted-foreground">
-      <Sep />
+    <span className="text-muted-foreground max-sm:block">
+      <span className="max-sm:hidden">
+        <Sep />
+      </span>
       <code
         translate="no"
         className="inline-block max-w-full align-baseline font-mono text-xs break-all"
