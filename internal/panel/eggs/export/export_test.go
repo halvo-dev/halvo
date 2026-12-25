@@ -149,20 +149,21 @@ func TestReportCodes(t *testing.T) {
 }
 
 // Rules as the panels read them: named rules under their name, patterns with
-// a delimiter they do not contain, and u where PCRE would match bytes.
+// a delimiter they do not contain, and the flag u unless it would widen a
+// class such as \d.
 //
 // Task: TASK-0569 AC-01
 func TestVariableRules(t *testing.T) {
 	alpha, _ := importer.TranslateRules([]string{"alpha_dash"}, "")
 	def := base()
 	def.Variables[0].Rules = format.Rules{Type: "string", Required: true, Values: []string{}, MaxLength: ptr(int64(40)),
-		Patterns: append([]string{`^[^/]*$`, `^\p{L}`, `^x$`}, alpha.Patterns...)}
+		Patterns: append([]string{`^[^/]*$`, `^\p{L}`, `^\d+$`}, alpha.Patterns...)}
 	def.Variables[0].Default = ""
-	want := []any{"required", "string", "max:40", "regex:~^[^/]*$~", `regex:/^\p{L}/u`, "regex:/^x$/", "alpha_dash"}
+	want := []any{"required", "string", "max:40", "regex:~^[^/]*$~u", `regex:/^\p{L}/u`, `regex:/^\d+$/`, "alpha_dash"}
 	if got := member(t, def, export.FormatPLCNv3, "variables", "0", "rules"); !reflect.DeepEqual(got, want) {
 		t.Errorf("plcn_v3: %v", got)
 	}
-	if got := member(t, def, export.FormatPTDLv2, "variables", "0", "rules"); got != `required|string|max:40|regex:~^[^/]*$~|regex:/^\p{L}/u|regex:/^x$/|alpha_dash` {
+	if got := member(t, def, export.FormatPTDLv2, "variables", "0", "rules"); got != `required|string|max:40|regex:~^[^/]*$~u|regex:/^\p{L}/u|regex:/^\d+$/|alpha_dash` {
 		t.Errorf("ptdl_v2: %v", got)
 	}
 }
@@ -216,7 +217,7 @@ func TestHiddenDefaults(t *testing.T) {
 		if v.opt.IncludeHiddenDefaults {
 			want = []string{}
 		}
-		if got := export.ReportOf(def, v.opt).HiddenDefaults; got == nil || !slices.Equal(got, want) {
+		if got := export.ReportOf(input(def), v.opt).HiddenDefaults; got == nil || !slices.Equal(got, want) {
 			t.Errorf("%v: hidden_defaults %v", v, got)
 		}
 	}
@@ -247,7 +248,7 @@ func TestReportBound(t *testing.T) {
 	if errs := format.Validate(def); len(errs) > 0 {
 		t.Fatal(errs)
 	}
-	r := export.ReportOf(def, export.Options{Format: export.FormatPLCNv3})
+	r := export.ReportOf(input(def), export.Options{Format: export.FormatPLCNv3})
 	if len(r.Lossy) > export.MaxLossy || len(r.HiddenDefaults) != format.MaxVariables {
 		t.Fatalf("%d entries, %d hidden defaults", len(r.Lossy), len(r.HiddenDefaults))
 	}

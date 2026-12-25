@@ -101,7 +101,7 @@ func clones(defs map[string]format.Definition) map[string]format.Definition {
 
 // element matches the report pointers that name a list element left out as
 // a whole; any other pointer names a value the target cannot hold.
-var element = regexp.MustCompile(`^/(startup|startup/\d+/argv|started/regexes|config_files|config_files/\d+/edits|variables/\d+/rules/patterns)/\d+$`)
+var element = regexp.MustCompile(`^/(startup|startup/\d+/argv|started/(substrings|regexes)|config_files|config_files/\d+/edits|variables/\d+/rules/patterns)/\d+$`)
 
 // comparison checks that back is orig except for exactly the lost pointers.
 type comparison struct {
@@ -205,7 +205,7 @@ func TestExportRoundTrip(t *testing.T) {
 			t.Parallel()
 			lossless, failed := 0, 0
 			for name, def := range defs {
-				report := export.ReportOf(def, v.opt)
+				report := export.ReportOf(input(def), v.opt)
 				if len(report.Lossy) == 0 {
 					lossless++
 				}
@@ -389,7 +389,8 @@ func (g gen) variable(env string, i int) format.Variable {
 			r.MaxLength = ptr(int64(4 + g.IntN(60)))
 		}
 		for range g.IntN(3) {
-			r.Patterns = append(r.Patterns, pick(g, `^.*$`, `^[a-z]*$`, `^(a|abc|)$`, `^[^/]*$`, `[/~#%@!;\x60]?`, `^\S*$`, `^\p{L}*$`, `^[ü]*`, `(?i)^ABC$`, `^a.c$`, `\z`, `^[a-zA-Z0-9]*$`))
+			r.Patterns = append(r.Patterns, pick(g, `^.*$`, `^[a-z]*$`, `^(a|abc|)$`, `^[^/]*$`, `[/~#%@!;\x60]?`, `^\S*$`, `^\p{L}*$`, `^[ü]*`, `(?i)^ABC$`, `^a.c$`, `\z`, `^[a-zA-Z0-9]*$`,
+				`^\w*$`, `^\w*.*$`, `^\w*.?$`, `^[[:alpha:]]*$`, `^a{,3}|$`))
 		}
 		if g.chance(20) {
 			named, _ := importer.TranslateRules([]string{pick(g, "numeric", "alpha", "alpha_dash", "url", "email", "ipv4", "lowercase")}, "")
@@ -409,7 +410,7 @@ func (g gen) variable(env string, i int) format.Variable {
 		r.TrueValue, r.FalseValue = &pair[0], &pair[1]
 		v.Default = pick(g, pair[0], pair[1])
 	case "enum":
-		r.Values = pick(g, []string{"a", "b"}, []string{"x y", "z"}, []string{"a,b", "c"}, []string{"a|b", "c"}, []string{`q"r`, "s"}, []string{" lead", "0"}, []string{"", "a"})
+		r.Values = pick(g, []string{"a", "b"}, []string{"x y", "z"}, []string{"a,b", "c"}, []string{"a|b", "c"}, []string{`q"r`, "s"}, []string{`"a"`, "b"}, []string{"b", ` "a`}, []string{" lead", "0"}, []string{"", "a"})
 		v.Default = pick(g, r.Values...)
 	}
 	if !r.Required && g.chance(20) {
@@ -494,7 +495,7 @@ func randomDefinition(r *rand.Rand) format.Definition {
 		d.Stop = format.Stop{Kind: "command", Command: ptr(pick(g, "stop", "end now", g.word(), strings.Repeat("x", 300)))}
 	}
 	for range g.IntN(3) {
-		d.Started.Substrings = append(d.Started.Substrings, pick(g, "Done", ")! For help, type ", g.word(), "a\nb"))
+		d.Started.Substrings = append(d.Started.Substrings, pick(g, "Done", ")! For help, type ", g.word(), "a\nb", "regex:^Done$"))
 	}
 	if len(d.Started.Substrings) == 0 || g.chance(20) {
 		d.Started.Regexes = append(d.Started.Regexes, `Done \(\d+`)
@@ -513,7 +514,7 @@ func randomDefinition(r *rand.Rand) format.Definition {
 }
 
 func lost(def format.Definition, formatName string) []export.Lossy {
-	return export.ReportOf(def, export.Options{Format: formatName}).Lossy
+	return export.ReportOf(input(def), export.Options{Format: formatName}).Lossy
 }
 
 // The bundled eggs' reports are pinned: this is what an admin loses.

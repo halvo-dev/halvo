@@ -443,6 +443,9 @@ func (s *Service) Duplicate(ctx context.Context, subj authz.Subject, eggID, name
 		if out, err = s.insert(ctx, tx, def, nil); err != nil {
 			return err
 		}
+		if err := store.New(tx).CopyEggImportWarning(ctx, store.CopyEggImportWarningParams{ID: out.ID, OriginalID: src.ID}); err != nil {
+			return err
+		}
 		if err := s.record(ctx, tx, subj, genactivity.AdminEggDuplicate, map[string]any{"name": name}, out.ID); err != nil {
 			return err
 		}
@@ -458,34 +461,75 @@ func (s *Service) Duplicate(ctx context.Context, subj authz.Subject, eggID, name
 // returns it with the egg's name. It is a read for the audit log; it only
 // stores the export UUID of an egg without a source UUID, once.
 func (s *Service) Export(ctx context.Context, subj authz.Subject, eggID string, opt export.Options, encoding string) ([]byte, string, error) {
-	e, err := s.Get(ctx, subj, eggID)
+	if err := s.check(ctx, subj, permissions.AdminEggsRead); err != nil {
+		return nil, "", err
+	}
+	e, uuid, err := loadForExport(ctx, s.Pool, eggID)
+	if err == nil && uuid == "" {
+		e, uuid, err = s.firstExport(ctx, eggID)
+	}
 	if err != nil {
 		return nil, "", err
 	}
-	in := export.Input{Definition: e.Definition, ExportedAt: s.Clock.Now()}
-	if in.UUID, err = s.exportUUID(ctx, e.ID); err != nil {
-		return nil, "", err
-	}
-	// A URL with user info is a credential, and no import can fetch it.
-	if e.Source != nil && e.Source.UpdateURL != nil && ValidURL(*e.Source.UpdateURL) {
-		in.UpdateURL = e.Source.UpdateURL
-	}
+	in := exportInput(e)
+	in.UUID, in.ExportedAt = uuid, s.Clock.Now()
 	data, err := export.File(in, opt, encoding)
 	return data, e.Definition.Name, err
 }
 
-// exportUUID returns the UUID of an egg's export files: the imported
-// source_uuid, else a random version 4 UUID stored at the first export.
-func (s *Service) exportUUID(ctx context.Context, eggID string) (string, error) {
-	var b [16]byte
-	_, _ = rand.Read(b[:]) // never fails
-	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	candidate := fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
-	id, err := store.New(s.Pool).EnsureEggExportUUID(ctx, store.EnsureEggExportUUIDParams{ID: eggID, Candidate: candidate})
-	if db.IsNoRows(err) {
-		return "", errNotFound // deleted since the read
+// exportInput is what the file and the report have in common.
+func exportInput(e Egg) export.Input {
+	in := export.Input{Definition: e.Definition}
+	if e.Source != nil && e.Source.UpdateURL != nil {
+		// A URL with user info is a credential, and no import can fetch it.
+		if in.UpdateURLDropped = !ValidURL(*e.Source.UpdateURL); !in.UpdateURLDropped {
+			in.UpdateURL = e.Source.UpdateURL
+		}
 	}
-	return id, err
+	return in
+}
+
+// loadForExport reads an egg and the UUID of its export files (the imported
+// source_uuid, else the one of its first export, else "") as one state.
+func loadForExport(ctx context.Context, dbtx db.DBTX, eggID string) (Egg, string, error) {
+	if !ids.Valid(ids.Egg, eggID) {
+		return Egg{}, "", errNotFound
+	}
+	r, err := store.New(dbtx).EggForExport(ctx, eggID)
+	if db.IsNoRows(err) {
+		return Egg{}, "", errNotFound
+	}
+	if err != nil {
+		return Egg{}, "", err
+	}
+	e, err := fromRow(r.ID, r.Version, r.Definition, r.SourceFormat, r.SourceUuid, r.SourceUpdateUrl, r.SourceSha256, r.SourceImportedAt, r.CreatedAt, r.UpdatedAt)
+	switch {
+	case r.SourceUuid != nil:
+		return e, *r.SourceUuid, err
+	case r.ExportUuid != nil:
+		return e, *r.ExportUuid, err
+	}
+	return e, "", err
+}
+
+// firstExport stores a random version 4 UUID for an egg without one. It
+// reads the egg again under the row lock, so concurrent first exports agree
+// and an import that committed meanwhile gives its definition and its UUID.
+func (s *Service) firstExport(ctx context.Context, eggID string) (e Egg, uuid string, err error) {
+	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		if _, err := s.lockForUpdate(ctx, tx, eggID); err != nil {
+			return err
+		}
+		if e, uuid, err = loadForExport(ctx, tx, eggID); err != nil || uuid != "" {
+			return err
+		}
+		var b [16]byte
+		_, _ = rand.Read(b[:]) // never fails
+		b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+		uuid = fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+		return store.New(tx).SetEggExportUUID(ctx, store.SetEggExportUUIDParams{ID: eggID, ExportUuid: uuid})
+	})
+	return e, uuid, err
 }
 
 // ExportReport lists what Export with opt leaves out (admin.eggs.read).
@@ -494,7 +538,7 @@ func (s *Service) ExportReport(ctx context.Context, subj authz.Subject, eggID st
 	if err != nil {
 		return export.Report{}, err
 	}
-	return export.ReportOf(e.Definition, opt), nil
+	return export.ReportOf(exportInput(e), opt), nil
 }
 
 func (s *Service) at(name string) {
@@ -751,7 +795,7 @@ type storedIssue struct {
 // preview runs the importer and stores the preview under the per-user
 // quota (D26: ≤ 20 open, checked under a row lock on the user, S-11).
 func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, match *Match) (Preview, error) {
-	res, err := importer.Import(data, importer.Options{Now: s.Clock.Now})
+	res, err := importer.ImportContext(ctx, data, importer.Options{Now: s.Clock.Now})
 	if se, ok := errors.AsType[*importer.SourceError](err); ok {
 		return Preview{}, problem.New(apierrors.EggSourceInvalid, se.Detail)
 	}
@@ -1018,13 +1062,31 @@ func (s *Service) Confirm(ctx context.Context, subj authz.Subject, id string, in
 	return out, created, err
 }
 
+var errSourceTaken = problem.New(apierrors.Conflict, "Another egg has this source UUID.")
+
 func (s *Service) setSource(ctx context.Context, tx pgx.Tx, eggID string, src *Source) error {
-	err := store.New(tx).UpdateEggSource(ctx, store.UpdateEggSourceParams{
+	q := store.New(tx)
+	if src.SourceUUID != nil {
+		// The constraints do not compare source_uuid with export_uuid. A
+		// plain read is enough: an export UUID is random and leaves the panel
+		// only in a file, after the transaction that stored it committed. So
+		// a preview that names it is newer, and this statement sees the row.
+		// For the same reason insert needs no check: the preview of such a
+		// file matches the egg, and creates one only if that egg is gone.
+		taken, err := q.OtherEggExportsUUID(ctx, store.OtherEggExportsUUIDParams{Uuid: *src.SourceUUID, EggID: eggID})
+		if err != nil {
+			return err
+		}
+		if taken {
+			return errSourceTaken
+		}
+	}
+	err := q.UpdateEggSource(ctx, store.UpdateEggSourceParams{
 		ID: eggID, SourceFormat: &src.Format, SourceUuid: src.SourceUUID, SourceUpdateUrl: src.UpdateURL,
 		SourceSha256: &src.SHA256, SourceImportedAt: &src.ImportedAt,
 	})
 	if isUnique(err) {
-		return problem.New(apierrors.Conflict, "Another egg has this source UUID.")
+		return errSourceTaken
 	}
 	if err != nil {
 		return err

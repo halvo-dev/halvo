@@ -27,9 +27,8 @@ var numericPattern = func() string {
 	return r.Patterns[0]
 }()
 
-// rules returns the Laravel rules of a variable; def is its exported
-// default, which decides the literals upstream's boolean rule stands for.
-func (x *exporter) rules(r format.Rules, def, p string) []string {
+// rules returns the Laravel rules of a variable.
+func (x *exporter) rules(r format.Rules, p string) []string {
 	out := []string{"nullable"}
 	if r.Required {
 		out[0] = "required"
@@ -45,18 +44,20 @@ func (x *exporter) rules(r format.Rules, def, p string) []string {
 		bound("min", r.Minimum)
 		bound("max", r.Maximum)
 	case "boolean":
-		back, _ := importer.TranslateRules([]string{"boolean"}, def)
-		if *back.TrueValue == *r.TrueValue && *back.FalseValue == *r.FalseValue {
+		// Of the strings, Laravel's boolean takes only "1" and "0".
+		if *r.TrueValue == "1" && *r.FalseValue == "0" {
 			return append(out, "boolean")
 		}
-		// Other literals would fail upstream's rule: any text is allowed.
 		for _, field := range []string{"/type", "/true_value", "/false_value"} {
 			x.lose(CodeRuleUnrepresentable, p+field)
 		}
+		if rule, ok := x.in([]string{*r.TrueValue, *r.FalseValue}); ok {
+			x.lose(CodeRuleUnrepresentable, p+"/values") // it comes back as an enum
+			return append(out, rule)
+		}
 		return append(out, "string")
 	case "enum":
-		rule := "in:" + strings.Join(r.Values, ",")
-		if back, ok := x.reads(rule); ok && slices.Equal(back.Values, r.Values) {
+		if rule, ok := x.in(r.Values); ok {
 			return append(out, rule)
 		}
 		// Without one value the rule would refuse values servers use.
@@ -84,6 +85,19 @@ func (x *exporter) rules(r format.Rules, def, p string) []string {
 	return out
 }
 
+// in returns the rule in: for values both sides read alike. Laravel reads
+// the list as CSV, where a quote at the start of a value encloses it.
+func (x *exporter) in(values []string) (string, bool) {
+	for _, v := range values {
+		if strings.HasPrefix(strings.TrimSpace(v), `"`) {
+			return "", false
+		}
+	}
+	rule := "in:" + strings.Join(values, ",")
+	back, ok := x.reads(rule)
+	return rule, ok && slices.Equal(back.Values, values)
+}
+
 // reads reports whether the importer accepts rule and the target can hold
 // it: Laravel splits a PTDL_v2 pipe string at every |, also inside a regex.
 func (x *exporter) reads(rule string) (format.Rules, bool) {
@@ -96,14 +110,22 @@ func (x *exporter) reads(rule string) (format.Rules, bool) {
 
 // pattern returns the rule of an RE2 pattern: the named rule, or a PCRE
 // literal with the first delimiter the pattern leaves unambiguous. The
-// importer's own translation decides whether it means the same.
+// importer's own translation decides whether it reads back the same.
+//
+// The flag u makes PCRE match characters instead of bytes, but also widens
+// \w, \d, \s and \b to all of Unicode, where RE2 keeps them ASCII. A pattern
+// with one of these goes without u and only if bytes give the same result.
 func (x *exporter) pattern(p string) (string, bool) {
 	if name, ok := namedPatterns[p]; ok {
 		return name, true
 	}
-	flags := ""
-	if strings.Contains(p, `\p`) || strings.Contains(p, `\P`) || strings.ContainsFunc(p, func(r rune) bool { return r > 0x7e }) {
-		flags = "u" // PCRE matches bytes without it
+	flags := "u"
+	asciiOnly, differs := pcreSyntax(p)
+	if asciiOnly {
+		flags, differs = "", differs || !bytewise(p)
+	}
+	if differs {
+		return "", false
 	}
 	for _, d := range []string{"/", "~", "#", "%", "@", "!", ";", "`"} {
 		rule := "regex:" + d + p + d + flags

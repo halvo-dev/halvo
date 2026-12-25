@@ -110,10 +110,21 @@ DELETE FROM eggs.import_previews WHERE id = $1;
 DELETE FROM eggs.import_previews WHERE expires_at <= $1;
 
 -- TASK-0569
--- name: EnsureEggExportUUID :one
--- The UUID of an egg's export files: the imported source_uuid, else the one
--- stored at the first export. The row lock makes concurrent first exports
--- agree on one value; the egg's version and updated_at do not change.
-UPDATE eggs.eggs SET export_uuid = coalesce(export_uuid, CASE WHEN source_uuid IS NULL THEN sqlc.arg(candidate)::text END)
-WHERE id = sqlc.arg(id)
-RETURNING coalesce(source_uuid, export_uuid)::text AS uuid;
+-- name: EggForExport :one
+-- Definition, source and UUID as one state of the row.
+SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
+       created_at, updated_at, export_uuid
+FROM eggs.eggs WHERE id = $1;
+
+-- name: SetEggExportUUID :exec
+-- The first export of an egg without a source UUID, under its row lock; the
+-- egg's version and updated_at do not change.
+UPDATE eggs.eggs SET export_uuid = sqlc.arg(export_uuid)::text WHERE id = sqlc.arg(id);
+
+-- name: OtherEggExportsUUID :one
+SELECT EXISTS (SELECT 1 FROM eggs.eggs WHERE export_uuid = sqlc.arg(uuid)::text AND id <> sqlc.arg(egg_id)::text);
+
+-- name: CopyEggImportWarning :exec
+-- A copy lacks the same config files as its original (SPEC-0014 D35).
+UPDATE eggs.eggs SET parser_reimport = (SELECT o.parser_reimport FROM eggs.eggs o WHERE o.id = sqlc.arg(original_id))
+WHERE eggs.eggs.id = sqlc.arg(id);

@@ -108,6 +108,7 @@ const (
 func (x *exporter) pelican() bool { return x.opt.Format == FormatPLCNv3 }
 
 func (x *exporter) foreign(in Input) any {
+	updateURL := x.updateURL(in)
 	d := in.Definition.Clone()
 	d.Author = x.author(d.Author)
 	if !x.pelican() && len(d.Tags) > 0 {
@@ -137,7 +138,7 @@ func (x *exporter) foreign(in Input) any {
 		def := x.defaultOf(i, v)
 		vars = append(vars, variable{Name: v.Name, Description: v.Description, EnvVariable: v.EnvName, DefaultValue: def,
 			UserViewable: v.UserAccess != "hidden", UserEditable: v.UserAccess == "write"})
-		rules = append(rules, x.rules(v.Rules, def, at("/variables", i)+"/rules"))
+		rules = append(rules, x.rules(v.Rules, at("/variables", i)+"/rules"))
 	}
 	if d.Runtime != nil {
 		x.lose(CodeFieldUnsupported, "/runtime")
@@ -145,7 +146,7 @@ func (x *exporter) foreign(in Input) any {
 
 	if x.pelican() {
 		f := plcnFile{Comment: "Egg exported by Halvo in the PLCN_v3 format.",
-			Meta: meta{Version: importer.FormatPLCNv3, UpdateURL: in.UpdateURL}, ExportedAt: timestamp(in.ExportedAt),
+			Meta: meta{Version: importer.FormatPLCNv3, UpdateURL: updateURL}, ExportedAt: timestamp(in.ExportedAt),
 			Name: d.Name, Author: d.Author, UUID: in.UUID, Description: d.Description, Image: in.Icon, Tags: d.Tags,
 			Features: d.Features, DockerImages: images, FileDenylist: d.FileDenylist, StartupCommands: startup,
 			Config: cfg, Scripts: scripts{inst}, Variables: []plcnVariable{}}
@@ -155,7 +156,7 @@ func (x *exporter) foreign(in Input) any {
 		return f
 	}
 	f := ptdlFile{Comment: "Egg exported by Halvo in the PTDL_v2 format.",
-		Meta: meta{Version: importer.FormatPTDLv2, UpdateURL: in.UpdateURL}, ExportedAt: timestamp(in.ExportedAt),
+		Meta: meta{Version: importer.FormatPTDLv2, UpdateURL: updateURL}, ExportedAt: timestamp(in.ExportedAt),
 		UUID: in.UUID, Name: d.Name, Author: d.Author, Description: d.Description, Features: d.Features,
 		DockerImages: images, FileDenylist: d.FileDenylist, Config: cfg, Scripts: scripts{inst}, Variables: []ptdlVariable{}}
 	if len(startup) > 0 {
@@ -207,7 +208,10 @@ var (
 		"server.disk_mib": "server.build.disk", "server.id": "server.uuid",
 		"node.gateway_ipv4": "config.docker.interface",
 	}
+	// Pelican 1.0 names these differently. The empty ones have no form both
+	// Pelican and the importer read (it has cpu_limit and disk_space).
 	pelicanConfigKeys = map[string]string{
+		"server.cpu_percent": "", "server.disk_mib": "",
 		"server.container_port": "server.allocations.default.port", "server.ip": "server.allocations.default.ip",
 	}
 )
@@ -221,11 +225,18 @@ func startupKey(key string) (string, bool) {
 }
 
 func (x *exporter) configKey(key string) (string, bool) {
-	if env, ok := strings.CutPrefix(key, "var."); ok {
+	env, isVar := strings.CutPrefix(key, "var.")
+	if x.pelican() {
+		if isVar {
+			// Not server.build.env.: Pelican rewrites the old names by prefix,
+			// so SERVER_PORT_QUERY would become another key.
+			return "server.environment." + env, true
+		}
+		if up, ok := pelicanConfigKeys[key]; ok {
+			return up, up != ""
+		}
+	} else if isVar {
 		return "server.build.env." + env, true
-	}
-	if up, ok := pelicanConfigKeys[key]; ok && x.pelican() {
-		return up, true
 	}
 	up, ok := configKeys[key]
 	return up, ok
@@ -363,12 +374,20 @@ func (x *exporter) stop(s format.Stop) string {
 }
 
 func (x *exporter) started(s format.Started) string {
+	done := []string{}
+	for i, text := range s.Substrings {
+		if strings.HasPrefix(text, "regex:") { // the daemons compile it
+			x.lose(CodeFieldUnsupported, at("/started/substrings", i))
+			continue
+		}
+		done = append(done, text)
+	}
 	for i := range s.Regexes {
 		x.lose(CodeStartedRegexDropped, at("/started/regexes", i))
 	}
-	doc := object{{"done", s.Substrings}}
-	if len(s.Substrings) == 1 {
-		doc = object{{"done", s.Substrings[0]}}
+	doc := object{{"done", done}}
+	if len(done) == 1 {
+		doc = object{{"done", done[0]}}
 	}
 	if s.StripAnsi {
 		doc = append(doc, member{"strip_ansi", true})
@@ -461,12 +480,19 @@ func (x *exporter) find(f format.ConfigFile, p string) (object, int) {
 
 var integerText = regexp.MustCompile(`^-?(0|[1-9][0-9]{0,15})$`)
 
+// conditional reports whether the upstream daemons edit a value only if it
+// equals when: they take an empty condition as none, and ini, file and xml
+// edits have no condition there.
+func conditional(parser, when string) bool {
+	return when != "" && !strings.HasPrefix(when, "regex:") && parser != "ini" && parser != "file" && parser != "xml"
+}
+
 // edit returns the upstream value of one edit. typed is false if upstream
 // infers another type than the edit names.
 func (x *exporter) edit(parser string, e format.ConfigEdit) (value any, typed, ok bool) {
 	segs, ok := segments(e.Value, x.configKey)
 	if !ok || strings.HasPrefix(e.Key, "regex:") || strings.HasPrefix(e.Value, "regex:") ||
-		(e.WhenCurrentEquals != nil && strings.HasPrefix(*e.WhenCurrentEquals, "regex:")) ||
+		(e.WhenCurrentEquals != nil && !conditional(parser, *e.WhenCurrentEquals)) ||
 		((parser == "json" || parser == "yaml") && strings.ContainsAny(e.Key, "[]")) {
 		return nil, false, false
 	}

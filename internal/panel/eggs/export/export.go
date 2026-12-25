@@ -16,6 +16,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,7 +45,12 @@ const (
 	CodeStartedRegexDropped  = "started_regex_dropped"
 	CodeFieldUnsupported     = "field_unsupported"
 	CodeHiddenDefaultBlanked = "hidden_default_blanked"
+	CodeUpdateURLHasQuery    = "update_url_has_query"
 )
+
+// updateURLPointer names the update URL, which the definition does not
+// hold, by its place in the EggRecord.
+const updateURLPointer = "/source/update_url"
 
 // Bounds of the contract's export schemas.
 const (
@@ -69,6 +75,8 @@ type Input struct {
 	// UUID is the imported source UUID or the egg's own export UUID.
 	UUID      string
 	UpdateURL *string
+	// UpdateURLDropped: the egg has an update URL that no file may hold.
+	UpdateURLDropped bool
 	// Icon is a PNG data URI, or nil.
 	Icon       *string
 	ExportedAt time.Time
@@ -80,7 +88,7 @@ type Options struct {
 	IncludeHiddenDefaults bool
 }
 
-// Lossy is one field of the definition the file leaves out.
+// Lossy is one field the file leaves out, or an update URL to check.
 type Lossy struct {
 	Pointer string
 	Code    string
@@ -93,9 +101,9 @@ type Report struct {
 	HiddenDefaults []string
 }
 
-// ReportOf returns the report of an export with opt.
-func ReportOf(def format.Definition, opt Options) Report {
-	_, r := build(Input{Definition: def}, opt)
+// ReportOf returns the report of the file File renders from in.
+func ReportOf(in Input, opt Options) Report {
+	_, r := build(in, opt)
 	return r
 }
 
@@ -200,6 +208,22 @@ func (x *exporter) defaultOf(i int, v format.Variable) string {
 	return ""
 }
 
+// updateURL returns the update URL of the file. An entry never holds any
+// part of the URL. It comes first, so a long report keeps it.
+func (x *exporter) updateURL(in Input) *string {
+	if in.UpdateURLDropped {
+		x.lose(CodeFieldUnsupported, updateURLPointer)
+		return nil
+	}
+	if in.UpdateURL != nil {
+		// Parameters or a fragment can carry an access token.
+		if u, err := url.Parse(*in.UpdateURL); err != nil || u.RawQuery != "" || u.Fragment != "" {
+			x.lose(CodeUpdateURLHasQuery, updateURLPointer)
+		}
+	}
+	return in.UpdateURL
+}
+
 type nativeFile struct {
 	Format     string            `json:"format"`
 	ExportedAt string            `json:"exported_at"`
@@ -212,10 +236,11 @@ type nativeFile struct {
 func timestamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 func (x *exporter) native(in Input) nativeFile {
+	updateURL := x.updateURL(in)
 	def := in.Definition.Clone()
 	for i := range def.Variables {
 		def.Variables[i].Default = x.defaultOf(i, def.Variables[i])
 	}
 	return nativeFile{Format: importer.FormatEnvelope, ExportedAt: timestamp(in.ExportedAt), UUID: in.UUID,
-		UpdateURL: in.UpdateURL, Icon: in.Icon, Definition: def}
+		UpdateURL: updateURL, Icon: in.Icon, Definition: def}
 }
