@@ -239,7 +239,7 @@ const acResultsDigest = "eb99a4482baa5a8ecd2c12d82248a97c530576fb47090db3c03c8a9
 const aptInstallDigest = "7c2b8db5809e4d4df8d2d04949eea45ab701e28ccc9555d8c9e90e64f971cc48"
 
 var reviewedScripts = map[string]string{
-	"bash tools/ci/prepare-host.sh":                                                           "dcc526a18b5b1ce7fb8c1f6c2c73d0cfa5d95d948b49d31433b2031866516488",
+	"bash tools/ci/prepare-host.sh":                                                           "9056aadf34d589fe0320b6cf88467122d76b5dbacc9fdab98b4743e7242a0c05",
 	"bash tools/ci/ac-results.sh":                                                             acResultsDigest,
 	"bash tools/ci/ac-results.sh AC_SYSTEMD_RESULTS_DIR":                                      acResultsDigest,
 	"bash tools/ci/apt-install.sh make gcc libc6-dev zlib1g-dev xz-utils":                     aptInstallDigest,

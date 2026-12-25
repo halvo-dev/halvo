@@ -5,8 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 # Only disposable GitHub hosts contain these unused, preinstalled SDKs.
-# Deleting them takes about 90 s, so it happens only when the suites, which
-# link many tests and pull images, would not fit (TASK-0626).
+# Deleting them takes about 90 s, so it happens only when the suites would not
+# fit (TASK-0626). Measured on 20 hosted jobs of 2026-12-25: 85 to 89 GiB free
+# without the cleanup, 78 to 84 GiB after the suite. The limit is several
+# times the 7 GiB a suite keeps, because it needs more while it runs.
 # Never clean a developer machine or the persistent self-hosted runner.
 min_free_gib=40
 if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then

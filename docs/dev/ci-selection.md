@@ -135,8 +135,10 @@ programs and share the key `e2e`. Short jobs keep the default key.
 - Root test commands keep their own uncached directories below `/root`.
 - `task lint` keeps golangci-lint's results in the same directory. The jobs that
   fuzz drop the generated corpus before the cache is saved.
-- GitHub evicts the least recently used entries above 10 GB per repository;
-  check the total with `gh cache list`.
+- GitHub evicts the least recently used entries above 10 GB per repository. In
+  December 2026 the entries of `main` took about 6.5 GB; a pull request that
+  changes `go.sum` adds as much until it is merged. Check the total with
+  `gh cache list` before you add a key.
 
 ## Quarantine
 

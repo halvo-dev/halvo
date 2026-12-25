@@ -100,7 +100,8 @@ download without a limit or a retry. `release-candidate.yml` has limits per job
 only, because the release checks allow no other step fields.
 
 `prepare-host.sh` deletes the preinstalled SDKs of a hosted runner only when
-less than `min_free_gib` is free. It prints `df` before and after.
+less than `min_free_gib` (40 GiB) is free. It prints `df` before and after. In
+December 2026 a runner had 85 GiB free or more and a suite kept at most 7 GiB.
 
 ## Checks that run once
 
