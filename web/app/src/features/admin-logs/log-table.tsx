@@ -14,6 +14,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { ChevronRightIcon } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CopyButton } from "@/components/ui/copy-button";
+import { Disclosure } from "@/features/admin/admin-ui";
 import {
   displayLine,
   extraJson,
@@ -59,9 +60,9 @@ export function useLevelLabel() {
 }
 
 const wideGrid =
-  "grid grid-cols-[5.5rem_6rem_minmax(0,3fr)_minmax(0,2fr)_3.5rem_4.75rem] items-center gap-x-3 px-3";
+  "grid grid-cols-[5.5rem_6rem_minmax(0,3fr)_minmax(0,2fr)_3.5rem_4.75rem] items-center gap-x-3 px-4";
 const narrowGrid =
-  "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] grid-rows-[auto_auto] items-center gap-x-2 gap-y-1 px-3 py-1.5";
+  "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] grid-rows-[auto_auto] items-center gap-x-2 gap-y-1 px-4 py-1.5";
 
 export function LogTable({ records, label }: { records: readonly LogRecord[]; label: string }) {
   const { t, i18n } = useLingui();
@@ -146,7 +147,7 @@ export function LogTable({ records, label }: { records: readonly LogRecord[]; la
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard (WCAG 2.1.1, axe scrollable-region-focusable).
       tabIndex={0}
       className={cn(
-        "h-[max(22rem,min(44rem,calc(100svh-20rem)))] min-w-0 overflow-x-hidden overflow-y-auto rounded-xl border bg-card text-sm shadow-sm outline-none contain-strict focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
+        "h-[max(22rem,min(44rem,calc(100svh-20rem)))] min-w-0 overflow-x-hidden overflow-y-auto rounded-xl border bg-card text-sm outline-none contain-strict focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
         // A row reached with Tab never hides under the sticky header.
         wide && "scroll-pt-8",
       )}
@@ -220,10 +221,18 @@ export function LogTable({ records, label }: { records: readonly LogRecord[]; la
                     )}
                   </td>
                   <td className="flex min-w-0 justify-start">
-                    {record.level !== undefined && (
+                    {/* Only a warning or an error is worth a colour; the pill's text and the
+                        plain word start at the same x. */}
+                    {record.level === "warn" || record.level === "error" ? (
                       <Pill tone={LEVEL_TONE[record.level]} className="py-0 whitespace-nowrap">
                         {levelLabel(record.level)}
                       </Pill>
+                    ) : (
+                      record.level !== undefined && (
+                        <span className="px-2 text-xs text-muted-foreground">
+                          {levelLabel(record.level)}
+                        </span>
+                      )
                     )}
                   </td>
                   <td className={cn("min-w-0", !wide && "col-span-full row-start-2")}>
@@ -333,7 +342,7 @@ function LineDetails({
   const scrollBlock =
     "min-w-0 overflow-auto rounded-md border bg-card p-2.5 font-mono text-xs break-all whitespace-pre-wrap outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
   return (
-    <div className="flex min-w-0 flex-col gap-3 px-3 py-3 sm:pl-9">
+    <div className="flex min-w-0 flex-col gap-3 px-4 py-3 sm:pl-9">
       {record.message !== "" && (
         <p
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable block must be reachable by keyboard (WCAG 2.1.1).
@@ -394,10 +403,14 @@ function LineDetails({
           </pre>
         </div>
       )}
-      <details className="group min-w-0" data-raw="">
-        <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <Trans>The line as the panel wrote it</Trans>
-        </summary>
+      <Disclosure
+        data-raw=""
+        label={
+          <span className="text-xs">
+            <Trans>The line as the panel wrote it</Trans>
+          </span>
+        }
+      >
         <div className="mt-2 flex min-w-0 flex-col items-start gap-2">
           <pre
             // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable block must be reachable by keyboard (WCAG 2.1.1).
@@ -414,7 +427,7 @@ function LineDetails({
             </CopyButton>
           </div>
         </div>
-      </details>
+      </Disclosure>
     </div>
   );
 }

@@ -177,7 +177,7 @@ export function HealthPage() {
 function HealthSkeleton() {
   return (
     <div className="flex min-w-0 flex-col gap-6" data-health="loading">
-      <div className="flex items-start gap-4 rounded-xl border bg-panel p-5 shadow-sm sm:p-6">
+      <div className="flex items-start gap-4 rounded-xl border bg-panel p-5 sm:p-6">
         <Skeleton className="size-9 shrink-0 rounded-md" />
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <Skeleton className="h-6 w-64 max-w-full" />
@@ -187,7 +187,7 @@ function HealthSkeleton() {
       {[["a", "b"], ["c"]].map((rows) => (
         <div key={rows.join()} className="flex flex-col gap-2">
           <Skeleton className="h-5 w-36" />
-          <div className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
+          <div className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
             {rows.map((key) => (
               <div key={key} className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:gap-6">
                 <div className="flex w-52 flex-col gap-1.5">
@@ -248,7 +248,7 @@ function Summary({ report, runButton }: { report: HealthReport; runButton: React
     <section
       aria-labelledby={`${id}-title`}
       className={cn(
-        "flex min-w-0 flex-col gap-5 rounded-xl border bg-panel p-5 shadow-sm sm:p-6",
+        "flex min-w-0 flex-col gap-5 rounded-xl border bg-panel p-5 sm:p-6",
         report.status === "failed" && "border-destructive/40",
       )}
       data-fact="summary"
@@ -340,7 +340,7 @@ function GroupSection({ group }: { group: HealthGroup }) {
       <h2 id={`${id}-title`} className="text-section break-words">
         {title}
       </h2>
-      <div className="flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div className="flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card">
         {group.attention.length > 0 && (
           <ul aria-label={title} className="flex min-w-0 flex-col divide-y">
             {group.attention.map((check) => (

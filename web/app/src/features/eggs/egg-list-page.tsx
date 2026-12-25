@@ -291,7 +291,7 @@ function EggCard({ egg, category }: { egg: EggSummary; category: Category }) {
     <li className="flex min-w-0" data-egg={egg.id}>
       <article
         className={cn(
-          "relative flex min-w-0 flex-1 flex-col gap-3 rounded-xl border bg-panel p-4 shadow-sm",
+          "relative flex min-w-0 flex-1 flex-col gap-3 rounded-xl border bg-panel p-4",
           "transition-colors duration-200 ease-(--ease-out) motion-reduce:transition-none",
           "has-[a[data-card-link]:hover]:border-border-strong",
           "has-[a[data-card-link]:focus-visible]:outline-2 has-[a[data-card-link]:focus-visible]:outline-offset-2 has-[a[data-card-link]:focus-visible]:outline-ring",

@@ -35,7 +35,10 @@ export function PreviewSection({
             id={id}
             ref={headingRef}
             tabIndex={headingRef !== undefined ? -1 : undefined}
-            className={cn("text-lg font-semibold", headingRef !== undefined && headingFocusClass)}
+            className={cn(
+              "text-section break-words",
+              headingRef !== undefined && headingFocusClass,
+            )}
           >
             {title}
           </h2>

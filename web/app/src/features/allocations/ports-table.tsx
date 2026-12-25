@@ -173,7 +173,7 @@ export function PortsTable({
         <p role="status" className="sr-only">
           {t`Loading the ports…`}
         </p>
-        <div className="flex flex-col divide-y rounded-xl border bg-card shadow-sm">
+        <div className="flex flex-col divide-y rounded-xl border bg-card">
           <Skeleton className="m-3 h-4 w-48" />
           {[0, 1, 2, 3].map((row) => (
             <div key={row} className="flex items-center gap-4 px-3 py-3">
@@ -344,7 +344,7 @@ export function PortsTable({
           <div
             ref={barRef}
             data-bulk-bar=""
-            className="sticky bottom-4 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[10px] border border-border-strong bg-popover px-4 py-3 shadow-lg"
+            className="sticky bottom-4 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border-strong bg-popover px-4 py-3 shadow-lg"
           >
             <p className="text-sm font-medium">
               <Plural value={count} one="# port selected" other="# ports selected" />

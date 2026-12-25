@@ -19,6 +19,7 @@ export function FilterBar({
   children,
   status,
   onReset,
+  aside,
   className,
   ...props
 }: {
@@ -30,6 +31,8 @@ export function FilterBar({
   status?: ReactNode;
   /** Clears every filter; leave it out while none is set. */
   onReset?: (() => void) | undefined;
+  /** Facts or actions of the shown data at the end of the result line. */
+  aside?: ReactNode;
   className?: string;
 } & Record<`data-${string}`, string>) {
   const bar = useRef<HTMLElement>(null);
@@ -42,7 +45,7 @@ export function FilterBar({
       >
         {children}
       </search>
-      {(status !== undefined || onReset !== undefined) && (
+      {(status !== undefined || onReset !== undefined || aside !== undefined) && (
         <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           {status !== undefined && (
             <p role="status" className="min-w-0 text-sm break-words text-muted-foreground">
@@ -64,6 +67,11 @@ export function FilterBar({
               <XIcon aria-hidden="true" />
               <Trans>Reset filters</Trans>
             </Button>
+          )}
+          {aside !== undefined && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:ml-auto">
+              {aside}
+            </div>
           )}
         </div>
       )}

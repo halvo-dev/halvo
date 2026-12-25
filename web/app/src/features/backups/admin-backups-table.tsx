@@ -141,7 +141,7 @@ export function AdminBackupsSummaryStrip({
     <section
       aria-label={t`Summary`}
       data-summary-strip=""
-      className="rounded-xl border bg-panel px-4 py-3.5 shadow-sm sm:px-5"
+      className="rounded-xl border bg-panel px-4 py-3.5 sm:px-5"
     >
       <dl className="flex min-w-0 flex-wrap gap-x-8 gap-y-3">
         {items.map((item) => (

@@ -81,7 +81,7 @@ export function AdminServerSection({
           <section
             aria-labelledby={headingId}
             data-danger-zone=""
-            className="flex min-w-0 flex-col gap-6 rounded-[10px] border border-destructive/40 p-4 sm:p-5"
+            className="flex min-w-0 flex-col gap-6 rounded-xl border border-destructive/40 p-4 sm:p-5"
           >
             {title !== undefined && (
               <div className="flex max-w-prose flex-col gap-1">

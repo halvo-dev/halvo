@@ -504,7 +504,7 @@ function WebhookDetailBody({
       >
         <section
           aria-labelledby={configHeadingId}
-          className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-5 shadow-sm"
+          className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-5"
           data-column="configuration"
         >
           <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
