@@ -621,7 +621,8 @@ func (f *Files) deleteEntries(req *request) {
 	var removed []string
 	for _, p := range body.Paths {
 		r := daemonapi.DeleteResult{Path: p}
-		deleted, err := root.RemoveTree(ctx, p, step)
+		count, err := root.RemoveTree(ctx, p, fs.RemoveOptions{Step: step})
+		deleted := count.Deleted
 		r.DeletedEntries = deleted
 		if err != nil {
 			if f.ended(req) {
