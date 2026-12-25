@@ -164,6 +164,17 @@ describe("/admin/servers filters (TASK-0321)", () => {
 });
 
 describe("/admin/servers row menu (TASK-0321)", () => {
+  // The row's link lies over the ID, so the menu is the way to copy it.
+  it("copies the full server ID from the row menu", async () => {
+    signIn();
+    serveList();
+    const { user } = renderApp("/admin/servers");
+    await user.click(await screen.findByRole("button", { name: "Actions for Server 3" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy the server ID" }));
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
+    expect(await window.navigator.clipboard.readText()).toBe("srv_01jd0000000000000000000003");
+  });
+
   // Task: TASK-0321 AC-01
   it("edits a server from its row with the admin details form", async () => {
     signIn();

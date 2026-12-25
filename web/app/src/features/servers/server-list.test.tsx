@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerActivityEvent } from "@/features/activity/activity-model";
 import type { Server } from "@/lib/api";
@@ -142,7 +143,7 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
 
   // Alpenglow: the server first (with its address), then the state and the
   // values; "Usage" is the one value of a narrow table.
-  const HEADS = ["Server", "State", "Node", "CPU", "Memory", "Disk", "Uptime", "Usage", "Actions"];
+  const HEADS = ["Server", "Status", "Node", "CPU", "Memory", "Disk", "Uptime", "Usage", "Actions"];
 
   function heads(container: HTMLElement): string[] {
     return [...container.querySelectorAll("thead th")].map((head) => head.textContent ?? "");
@@ -517,6 +518,42 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
     expect(lobbyRow.querySelector('[data-row-access="owner"]')).toHaveTextContent(/^Owner$/);
     // The unlimited warning addresses whoever sets the limits, not a subuser.
     expect(survivalRow.querySelector("[data-advisories]")).toBeNull();
+  });
+
+  it("names one advisory in short, counts several, and has the full text in the row menu", async () => {
+    signIn();
+    const limits = { ...lobby.limits, unlimited: { disk: true, cpu: false } };
+    const servers = [
+      makeResourceServer({ limits, restart_required: true, restart_required_fields: ["memory"] }),
+      makeServer({ id: "srv_01jd0000000000000000000002", name: "Survival", limits }),
+      makeServer({
+        id: "srv_01jd0000000000000000000003",
+        name: "Creative",
+        limits,
+        suspended: true,
+      }),
+    ];
+    server.use(onGet("/api/client/servers", () => json({ data: servers, next_cursor: null })));
+    renderApp("/servers");
+    await screen.findByRole("link", { name: "Lobby" });
+    const short = (name: string) => rowOf(name).querySelector("[data-advisories-short]");
+    expect(short("Lobby")).toHaveTextContent(/^2 notices$/);
+    expect(short("Survival")).toHaveTextContent(/^No disk limit$/);
+    // A severe reason is never only a number.
+    expect(short("Creative")).toHaveTextContent(/^Suspended \+1$/);
+    // Screen readers get the reasons in full, not the short line.
+    expect(short("Lobby")).toHaveAttribute("aria-hidden", "true");
+    expect(rowOf("Lobby").querySelector("[data-advisories]")).toHaveTextContent(
+      "Restart required: RAM · Unlimited disk — only the node reserve protects the host",
+    );
+    await userEvent
+      .setup()
+      .click(within(rowOf("Lobby")).getByRole("button", { name: "More actions for Lobby" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByText("Restart required: RAM")).toBeInTheDocument();
+    expect(
+      within(menu).getByText("Unlimited disk — only the node reserve protects the host"),
+    ).toBeInTheDocument();
   });
 
   // Task: TASK-0432 AC-04

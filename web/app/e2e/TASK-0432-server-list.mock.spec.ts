@@ -18,7 +18,7 @@ const SCENARIOS = [
 // one usage column of a narrow table and hidden on a wide one.
 const CLIENT_HEADS = [
   "Server",
-  "State",
+  "Status",
   "Node",
   "CPU",
   "Memory",
@@ -227,6 +227,91 @@ test("advisories are one flag and one muted line, no boxed tags", async ({ page 
   await expect(flagged.first().locator("[data-row-flag]")).toHaveCount(1);
 });
 
+test("a phone row has one short line for its advisories and the full text in its menu", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "/servers?mock=servers");
+  const row = page
+    .locator("[data-server-row]")
+    .filter({ has: page.locator("[data-advisories]") })
+    .first();
+  const short = row.locator("[data-advisories-short]");
+  await expect(short).toHaveText("2 notices");
+  expect((await short.boundingBox())?.height).toBeLessThanOrEqual(20);
+  // Still in the row for screen readers, in full.
+  await expect(row.locator("[data-advisories]")).toContainText("Unlimited disk");
+  await row.getByRole("button", { name: /^More actions for/ }).click();
+  const full = page.getByRole("menu").locator("[data-menu-advisories]");
+  await expect(full).toBeVisible();
+  await expect(full).toContainText("Restart required: RAM, JVM settings");
+  await expect(full).toContainText("Unlimited disk — only the node reserve protects the host");
+  await waitForAnimations(page);
+  await expectNoAxeViolations(page);
+});
+
+test.describe("column widths in German", () => {
+  test.use({ locale: "de-DE" });
+
+  for (const { path, width } of [
+    { path: "/servers", width: 1280 },
+    { path: "/servers", width: 1440 },
+    { path: "/servers", width: 1600 },
+    { path: "/servers", width: 1920 },
+    { path: "/admin/servers", width: 1280 },
+    { path: "/admin/servers", width: 1440 },
+  ]) {
+    test(`every state stays on one line in ${path} at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${path}?mock=servers-many`);
+      await expect(page.locator("[data-server-row]")).toHaveCount(12);
+      const pills = page.locator('[data-server-row] [data-variant="pill"]');
+      // The longest state too, whether or not the scenario has it.
+      const heights = await pills.evaluateAll(
+        (nodes, longest) => {
+          const label = nodes[0]?.lastElementChild;
+          if (longest !== undefined && label) label.textContent = longest;
+          return nodes.map((node) => node.getBoundingClientRect().height);
+        },
+        path === "/servers" ? "Einrichtung fehlgeschlagen" : "Status unbekannt",
+      );
+      expect(heights).toHaveLength(12);
+      for (const height of heights) expect(height).toBeLessThanOrEqual(30);
+    });
+  }
+
+  for (const width of [1024, 1280, 1440]) {
+    test(`the server ID stays on one line in the admin list at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/admin/servers?mock=servers-many");
+      await expect(page.locator("[data-server-row]")).toHaveCount(12);
+      await page.evaluate(() => document.fonts.ready);
+      const ids = await page
+        .locator("[data-server-row] .font-mono")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => ({ text: node.textContent, lines: node.getClientRects().length })),
+        );
+      expect(ids).toHaveLength(12);
+      for (const id of ids) {
+        expect(id.text).toMatch(/^srv_[0-9a-z]{26}$/);
+        expect(id.lines).toBe(1);
+      }
+    });
+  }
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("the search field is as high as its button", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/servers?mock=servers");
+    const search = page.getByRole("search");
+    expect((await search.getByRole("searchbox").boundingBox())?.height).toBe(44);
+    expect((await search.getByRole("button", { name: "Search" }).boundingBox())?.height).toBe(44);
+  });
+});
+
 // Task: TASK-0432 AC-05
 test("the tip can be dismissed and stays dismissed", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -253,7 +338,7 @@ for (const { scenario, count } of SCENARIOS) {
       await expect(page.locator("[data-server-card]")).toHaveCount(0);
       expect(await headTexts(page)).toEqual([
         "Server",
-        "State",
+        "Status",
         "Address",
         "Node",
         "Owner",

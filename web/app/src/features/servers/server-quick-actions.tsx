@@ -16,6 +16,7 @@ import { dropStart, noteStart, peekStart } from "@/features/console/power-intent
 import { LastCommandStatus } from "@/features/servers/power-controls";
 import { type AddressAllocation, gameAddress } from "@/features/servers/server-address";
 import { powerBlocks, serverKeys, serverQueryOptions } from "@/features/servers/server-queries";
+import { AdvisoryMenuGroup, type ServerAdvisory } from "@/features/servers/server-ui";
 import { ApiError, api, type Server, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { canPerform } from "@/lib/permissions";
@@ -392,10 +393,13 @@ export function ServerRowMenu({
   server,
   power,
   label,
+  advisories,
 }: {
   server: Server;
   power: QuickPower;
   label: string;
+  /** Notices the row shows only in short on a phone. */
+  advisories?: readonly ServerAdvisory[];
 }) {
   const { t } = useLingui();
   const user = useCurrentUser();
@@ -406,6 +410,7 @@ export function ServerRowMenu({
     <span className="relative inline-flex">
       {copyAddress.status}
       <RowMenu label={label}>
+        <AdvisoryMenuGroup advisories={advisories ?? []} />
         <DropdownMenuLinkItem
           render={<Link to="/servers/$serverId" params={{ serverId: server.id }} />}
         >
@@ -446,6 +451,15 @@ export function ServerRowMenu({
   );
 }
 
+/** The outcome of copying from a row menu (`useMenuCopy`), left of the menu button. */
+export function RowCopyStatus({ children }: { children: ReactNode }) {
+  return (
+    <span className="absolute top-1/2 right-full z-10 mr-1 w-max max-w-40 -translate-y-1/2 rounded-md bg-card text-right has-[>span:empty]:sr-only">
+      {children}
+    </span>
+  );
+}
+
 /**
  * "Copy address" for a row menu, with its feedback left of the menu button.
  * A narrow table shows no address, so it stays reachable here. No item
@@ -472,10 +486,6 @@ export function useCopyAddressItem(allocation: AddressAllocation | null | undefi
         </DropdownMenuItem>
       </DropdownMenuGroup>
     ),
-    status: (
-      <span className="absolute top-1/2 right-full z-10 mr-1 w-max max-w-40 -translate-y-1/2 rounded-md bg-card text-right has-[>span:empty]:sr-only">
-        {status}
-      </span>
-    ),
+    status: <RowCopyStatus>{status}</RowCopyStatus>,
   };
 }

@@ -1,6 +1,7 @@
 // Small SPEC-0005 pieces shared by the client and admin server pages (TASK-0045):
 // address formatting, the access marker, the suspended and pending-restart
 // badges and the suspended banner. Every value is rendered as text (T-B07).
+import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
   BanIcon,
@@ -10,6 +11,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { DropdownMenuGroup, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import type { MapState } from "@/components/ui/state-mark";
 import { Pill, useRestartFieldLabel } from "@/features/resources/resource-ui";
 import { useInstallStateLabel } from "@/features/servers/install-state-badge";
@@ -112,6 +114,8 @@ export interface ServerAdvisory {
   key: string;
   tone: "bad" | "warn";
   text: string;
+  /** The reason in one or two words, for the one line of a narrow row. */
+  short: string;
 }
 
 /**
@@ -125,9 +129,19 @@ export function useServerAdvisories(): (server: Server) => ServerAdvisory[] {
   return (server) => {
     const items: ServerAdvisory[] = [];
     if (server.suspended === true)
-      items.push({ key: "suspended", tone: "bad", text: t`Suspended` });
+      items.push({
+        key: "suspended",
+        tone: "bad",
+        text: t`Suspended`,
+        short: t`Suspended`,
+      });
     if (server.provisioning === "ready" && !server.node_online) {
-      items.push({ key: "node-offline", tone: "bad", text: t`Node not reachable` });
+      items.push({
+        key: "node-offline",
+        tone: "bad",
+        text: t`Node not reachable`,
+        short: t`Node offline`,
+      });
     }
     if (server.restart_required === true) {
       const fields = (server.restart_required_fields ?? []).map(fieldLabel).join(", ");
@@ -135,12 +149,14 @@ export function useServerAdvisories(): (server: Server) => ServerAdvisory[] {
         key: "restart-required",
         tone: "warn",
         text: fields === "" ? t`Restart required` : t`Restart required: ${fields}`,
+        short: t({ message: "Restart required", context: "short, narrow table column" }),
       });
     } else if (server.config_pending_restart === true) {
       items.push({
         key: "config-pending-restart",
         tone: "warn",
         text: t`Restart to apply changes`,
+        short: t`Restart pending`,
       });
     }
     if (server.access !== "subuser") {
@@ -149,6 +165,7 @@ export function useServerAdvisories(): (server: Server) => ServerAdvisory[] {
           key: "unlimited-disk",
           tone: "warn",
           text: t`Unlimited disk — only the node reserve protects the host`,
+          short: t`No disk limit`,
         });
       }
       if (server.limits.unlimited?.cpu === true) {
@@ -156,6 +173,7 @@ export function useServerAdvisories(): (server: Server) => ServerAdvisory[] {
           key: "unlimited-cpu",
           tone: "warn",
           text: t`Unlimited CPU — the server can use every shared core`,
+          short: t`No CPU limit`,
         });
       }
     }
@@ -163,18 +181,18 @@ export function useServerAdvisories(): (server: Server) => ServerAdvisory[] {
   };
 }
 
+const flagIcon = { bad: CircleAlertIcon, warn: TriangleAlertIcon } as const;
+const flagColor = { bad: "text-destructive", warn: "text-warning-foreground" } as const;
+
 /**
  * The row flag: one small icon by the name for the most severe advisory, with
  * its meaning for screen readers; the reasons follow as one muted line.
  */
 export function RowFlag({ tone }: { tone: ServerAdvisory["tone"] }) {
   const { t } = useLingui();
-  const Icon = tone === "bad" ? CircleAlertIcon : TriangleAlertIcon;
+  const Icon = flagIcon[tone];
   return (
-    <span
-      data-row-flag={tone}
-      className={tone === "bad" ? "text-destructive" : "text-warning-foreground"}
-    >
+    <span data-row-flag={tone} className={flagColor[tone]}>
       <Icon aria-hidden="true" className="size-3.5 shrink-0" />
       <span className="sr-only">{tone === "bad" ? t`Needs attention:` : t`Note:`}</span>
     </span>
@@ -184,31 +202,98 @@ export function RowFlag({ tone }: { tone: ServerAdvisory["tone"] }) {
 /**
  * The advisories of a server row or card: one flag for the most severe, then
  * every reason in one muted line (TASK-0432; shared with the cards, TASK-0587).
+ *
+ * `collapse` (table rows): a narrow table shows one short line instead. The
+ * reasons stay in the row for screen readers, and in its menu for everyone
+ * (`AdvisoryMenuGroup`).
  */
-export function AdvisoryLine({ advisories }: { advisories: readonly ServerAdvisory[] }) {
+export function AdvisoryLine({
+  advisories,
+  collapse,
+}: {
+  advisories: readonly ServerAdvisory[];
+  collapse?: boolean;
+}) {
+  const { t } = useLingui();
   const flag = advisories[0];
   if (flag === undefined) return null;
+  const color = flag.tone === "bad" ? "text-destructive" : "text-muted-foreground";
+  const more = advisories.length - 1;
+  // A severe reason keeps its name; several notes are counted.
+  const short =
+    more === 0
+      ? flag.short
+      : flag.tone === "bad"
+        ? `${flag.short} +${more}`
+        : t`${plural(advisories.length, { one: "# notice", other: "# notices" })}`;
+  // A single reason that is short already needs no second wording.
+  const collapses = collapse === true && short !== flag.text;
+  const Icon = flagIcon[flag.tone];
   return (
-    <span
-      className={cn(
-        // In a narrow table the flag stands in the text, which then has the full column.
-        "flex min-w-0 items-start gap-1.5 text-xs break-words @max-[40rem]/servers:block",
-        flag.tone === "bad" ? "text-destructive" : "text-muted-foreground",
+    <>
+      <span
+        className={cn(
+          "flex min-w-0 items-start gap-1.5 text-xs break-words",
+          collapses && "@max-[40rem]/servers:sr-only",
+          color,
+        )}
+        data-advisories={advisories.map((entry) => entry.key).join(" ")}
+      >
+        <span className="mt-0.5 flex">
+          <RowFlag tone={flag.tone} />
+        </span>
+        <span className="min-w-0">
+          {advisories.map((entry, index) => (
+            <span key={entry.key}>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <span>{entry.text}</span>
+            </span>
+          ))}
+        </span>
+      </span>
+      {collapses && (
+        <span
+          aria-hidden="true"
+          data-advisories-short=""
+          className={cn(
+            "hidden min-w-0 items-start gap-1 text-xs @max-[40rem]/servers:flex",
+            color,
+          )}
+        >
+          <Icon className={cn("mt-px size-3.5 shrink-0", flagColor[flag.tone])} />
+          <span className="min-w-0">{short}</span>
+        </span>
       )}
-      data-advisories={advisories.map((entry) => entry.key).join(" ")}
-    >
-      <span className="mt-0.5 flex @max-[40rem]/servers:mt-0 @max-[40rem]/servers:mr-1 @max-[40rem]/servers:inline-flex @max-[40rem]/servers:align-[-2px]">
-        <RowFlag tone={flag.tone} />
-      </span>
-      <span className="min-w-0">
-        {advisories.map((entry, index) => (
-          <span key={entry.key}>
-            {index > 0 && <span aria-hidden="true"> · </span>}
-            <span>{entry.text}</span>
-          </span>
-        ))}
-      </span>
-    </span>
+    </>
+  );
+}
+
+/**
+ * The reasons in full in a row menu, on the screens whose table shows only the
+ * short line. Text, not an item: it has no action.
+ */
+export function AdvisoryMenuGroup({ advisories }: { advisories: readonly ServerAdvisory[] }) {
+  if (advisories.length === 0) return null;
+  return (
+    <DropdownMenuGroup className="md:hidden">
+      <DropdownMenuLabel
+        className="flex max-w-64 flex-col gap-1 break-words"
+        data-menu-advisories=""
+      >
+        {advisories.map((entry) => {
+          const Icon = flagIcon[entry.tone];
+          return (
+            <span key={entry.key} className="flex items-start gap-1.5">
+              <Icon
+                aria-hidden="true"
+                className={cn("mt-px size-3.5 shrink-0", flagColor[entry.tone])}
+              />
+              <span className="min-w-0">{entry.text}</span>
+            </span>
+          );
+        })}
+      </DropdownMenuLabel>
+    </DropdownMenuGroup>
   );
 }
 

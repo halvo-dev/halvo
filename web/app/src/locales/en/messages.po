@@ -231,6 +231,11 @@ msgstr "{0, plural, one {# line of output was held back because the server print
 msgid "{0, plural, one {# new line} other {# new lines}}"
 msgstr "{0, plural, one {# new line} other {# new lines}}"
 
+#. placeholder {0}: advisories.length
+#: src/features/servers/server-ui.tsx
+msgid "{0, plural, one {# notice} other {# notices}}"
+msgstr "{0, plural, one {# notice} other {# notices}}"
+
 #. placeholder {0}: allocations.length
 #: src/features/network/network-page.tsx
 msgid "{0, plural, one {# port assigned} other {# ports assigned}}"
@@ -5443,6 +5448,7 @@ msgstr "Copy the secret now and store it with the receiver. It is shown only thi
 msgid "Copy the server address"
 msgstr "Copy the server address"
 
+#: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/servers/power-controls.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Copy the server ID"
@@ -8504,6 +8510,10 @@ msgstr "Force the deletion"
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "Force the outgoing IP"
 msgstr "Force the outgoing IP"
+
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Force-deleted"
+msgstr "Force-deleted"
 
 #: src/features/servers/server-ui.tsx
 msgid "Force-deleted, node cleanup pending"
@@ -11725,6 +11735,10 @@ msgstr "No CPU ceiling; CPU (%) then only sets the server's share when the node 
 msgid "No CPU data"
 msgstr "No CPU data"
 
+#: src/features/servers/server-ui.tsx
+msgid "No CPU limit"
+msgstr "No CPU limit"
+
 #: src/features/console/server-charts.tsx
 #: src/features/resources/server-resources.tsx
 msgid "No current values: the server is not running."
@@ -11780,6 +11794,10 @@ msgstr "No differences in type, size or modification time found in the part that
 #: src/features/backups/safety-rope.tsx
 msgid "No differences in type, size or modification time found. The contents were not compared."
 msgstr "No differences in type, size or modification time found. The contents were not compared."
+
+#: src/features/servers/server-ui.tsx
+msgid "No disk limit"
+msgstr "No disk limit"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "No effect for your account: SFTP accepts only your SSH keys."
@@ -12376,6 +12394,10 @@ msgstr "Node not found"
 #: src/features/servers/server-ui.tsx
 msgid "Node not reachable"
 msgstr "Node not reachable"
+
+#: src/features/servers/server-ui.tsx
+msgid "Node offline"
+msgstr "Node offline"
 
 #: src/features/servers/runtime-notices.tsx
 msgid "Node outdated: denylist, crash policy and IO weight are not applied"
@@ -14875,8 +14897,17 @@ msgstr "Restart after a crash"
 msgid "Restart command sent. Waiting for the server…"
 msgstr "Restart command sent. Waiting for the server…"
 
+#: src/features/servers/server-ui.tsx
+msgid "Restart pending"
+msgstr "Restart pending"
+
 #: src/features/resources/resource-ui.tsx
 #: src/features/servers/server-ui.tsx
+msgid "Restart required"
+msgstr "Restart required"
+
+#: src/features/servers/server-ui.tsx
+msgctxt "short, narrow table column"
 msgid "Restart required"
 msgstr "Restart required"
 
@@ -17239,7 +17270,6 @@ msgstr "Startup timeout (seconds)"
 #: src/features/databases/database-list.tsx
 #: src/features/eggs/admin-server-page.tsx
 #: src/features/schedules/schedules-page.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/transfers/transfer-pages.tsx
 #: src/features/transfers/transfer-ui.tsx
 #: src/features/webhooks/delivery-log.tsx
@@ -17268,6 +17298,7 @@ msgstr "States update live"
 #: src/features/admin-logs/log-table.tsx
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/backups/recovery-page.tsx
+#: src/features/servers/server-list.tsx
 msgid "Status"
 msgstr "Status"
 
