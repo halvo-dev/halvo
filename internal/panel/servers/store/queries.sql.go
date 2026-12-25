@@ -2085,6 +2085,18 @@ func (q *Queries) OverrideInstallState(ctx context.Context, arg OverrideInstallS
 	return err
 }
 
+const pruneIdempotencyKeys = `-- name: PruneIdempotencyKeys :execrows
+DELETE FROM servers.idempotency_keys WHERE created_at < $1
+`
+
+func (q *Queries) PruneIdempotencyKeys(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, pruneIdempotencyKeys, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const pruneResourceHistory = `-- name: PruneResourceHistory :execrows
 WITH batch AS (
     SELECT h.server_id, h.minute FROM servers.resource_history h

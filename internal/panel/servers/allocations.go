@@ -973,6 +973,22 @@ func (s *Service) claimIdempotency(ctx context.Context, tx pgx.Tx, subj authz.Su
 	return &CreateResult{Body: row.Response, Replayed: true}, nil
 }
 
+// IdempotencyRetention is how long a repeated request replays its first
+// response. Afterwards the same key starts a new request.
+const IdempotencyRetention = 7 * 24 * time.Hour
+
+// PruneIdempotencyKeys deletes the keys older than IdempotencyRetention.
+func (s *Service) PruneIdempotencyKeys(ctx context.Context) error {
+	n, err := store.New(s.Pool).PruneIdempotencyKeys(ctx, s.Clock.Now().Add(-IdempotencyRetention))
+	if err != nil {
+		return dbErr("prune idempotency keys", err)
+	}
+	if n > 0 {
+		s.Logger.InfoContext(ctx, "expired idempotency keys deleted", "count", n)
+	}
+	return nil
+}
+
 func (s *Service) storeIdempotency(ctx context.Context, tx pgx.Tx, subj authz.Subject, key *string, body []byte) error {
 	if key == nil {
 		return nil
