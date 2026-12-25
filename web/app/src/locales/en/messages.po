@@ -13954,6 +13954,10 @@ msgstr "Power"
 msgid "Power action"
 msgstr "Power action"
 
+#: src/features/servers/power-controls.tsx
+msgid "Power actions are available again when the restore has finished."
+msgstr "Power actions are available again when the restore has finished."
+
 #: src/features/activity/server-activity-page.tsx
 msgid "Power actions, file changes, backups and other actions on this server appear here."
 msgstr "Power actions, file changes, backups and other actions on this server appear here."

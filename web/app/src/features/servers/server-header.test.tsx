@@ -79,6 +79,26 @@ describe("server header (TASK-0322)", () => {
     expect(badges?.querySelector("[data-state]")).not.toBeNull();
     expect(badges).toHaveTextContent("Suspended");
   });
+
+  it.each([
+    ["pending", "A restore is about to start"],
+    ["running", "A backup is being restored"],
+  ] as const)("names a %s restore once and says when power is back", async (state, phase) => {
+    signIn();
+    serve({ runtime_state: "offline", restore_state: state });
+    renderApp(`/servers/${SERVER_ID}`);
+    expect(await screen.findByText(phase)).toHaveAttribute("role", "status");
+    const main = screen.getByRole("main");
+    expect(main.textContent?.match(/is about to start|is being restored/g)).toHaveLength(1);
+    const reason = screen.getByText(
+      "Power actions are available again when the restore has finished.",
+    );
+    expect(reason).toHaveAttribute("role", "status");
+    expect(screen.getByRole("button", { name: "Start" })).toHaveAccessibleDescription(
+      reason.textContent ?? "",
+    );
+  });
+
   it("shows a running process and one recorded exit for code 143, without labeling it a crash", async () => {
     signIn();
     serve({
