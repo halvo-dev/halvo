@@ -44,6 +44,8 @@ import { cn } from "@/lib/utils";
 
 const ROW_LIMIT = 5;
 const CPU_COLUMN = "hidden @min-[38rem]/servers:table-cell";
+/** The shared name link has no width limit of its own, so a long word would run into the state. */
+const NAME_CELL = "py-3.5 [&_a]:max-w-full";
 const DISK_COLUMN = "hidden @min-[32rem]/servers:table-cell";
 const UPTIME_COLUMN = "hidden @min-[47rem]/servers:table-cell";
 
@@ -220,7 +222,7 @@ function AdminRow({ server, now }: { server: AdminServerListItem; now: number })
   const mark = serverMark(server);
   return (
     <TableRow className="relative" data-server-row={server.id}>
-      <TableCell className="py-3.5">
+      <TableCell className={NAME_CELL}>
         <ServerNameCell serverId={server.id} name={server.name}>
           {server.primary_allocation !== null && (
             <ServerAddress
@@ -264,7 +266,7 @@ function ClientRow({ server, now }: { server: Server; now: number }) {
   const diskAge = diskAt !== undefined ? formatUptime(diskAt, now, i18n.locale) : undefined;
   return (
     <TableRow className="relative" data-server-row={server.id}>
-      <TableCell className="py-3.5">
+      <TableCell className={NAME_CELL}>
         <ServerNameCell serverId={server.id} name={server.name} secondary={server.image_label}>
           {server.primary_allocation !== null && (
             <ServerAddress
