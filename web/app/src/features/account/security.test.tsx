@@ -77,25 +77,20 @@ describe("sudo dialog (SPEC-0009 D9, D64)", () => {
     await waitFor(() => expect(bodies).toEqual([{ method: "totp", code: "123456" }]));
   });
 
-  it("puts the focus into the password field once the methods are loaded", async () => {
+  it("returns the focus to the button that opened it, with the methods in the cache too", async () => {
     serveSecurity({ mfa: makeMfaStatus({ factors: ["totp"] }) });
     serveAuthState(makeAuthState());
-    const bodies: unknown[] = [];
-    server.use(
-      onPost("/api/client/auth/sudo", async ({ request }) => {
-        bodies.push(await request.json());
-        return problem("invalid_credentials");
-      }),
-    );
     const { user } = renderApp("/account/security");
-    await user.click(await screen.findByRole("button", { name: "Create new codes" }));
-    const dialog = await screen.findByRole("dialog", { name: "Confirm it is you" });
-    const password = await within(dialog).findByLabelText("Password", {
-      selector: "input[type=password]",
-    });
-    expect(password).toHaveFocus();
-    await user.keyboard("typed blind{Enter}");
-    await waitFor(() => expect(bodies).toEqual([{ method: "password", password: "typed blind" }]));
+    const trigger = await screen.findByRole("button", { name: "Create new codes" });
+    for (let round = 0; round < 2; round += 1) {
+      await user.click(trigger);
+      const dialog = await screen.findByRole("dialog", { name: "Confirm it is you" });
+      await within(dialog).findByLabelText("Password", { selector: "input[type=password]" });
+      await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      await waitFor(() => expect(trigger).toHaveFocus());
+    }
   });
 
   // AC: SPEC-0009 AC-15

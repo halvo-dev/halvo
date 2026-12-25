@@ -206,6 +206,9 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
   const [chosen, setChosen] = useState<string | undefined>(undefined);
 
   const loading = account.isPending || mfa.isPending || identities.isPending;
+  // Methods from the cache: the dialog places the focus itself and remembers
+  // the trigger for the way back, so the form must not be faster.
+  const [openedLoading] = useState(loading);
   const failed = account.isError || mfa.isError;
   const methods: Method[] = [];
   if (account.data?.has_password) methods.push({ kind: "password" });
@@ -304,7 +307,7 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
             key={methodKey(method)}
             method={method}
             alternatives={methods.length > 1}
-            focusFirst={chosen === undefined}
+            focusFirst={openedLoading && chosen === undefined}
             onEnter={enter}
             onConfirmed={onConfirmed}
           />
@@ -344,7 +347,7 @@ function SudoMethodForm({
   method: Method;
   /** The account has other sudo methods than this one (D92 hint). */
   alternatives: boolean;
-  /** The dialog opened with this method (not picked with the radio buttons). */
+  /** The methods had to load and this one came first (not picked with the radio buttons). */
   focusFirst: boolean;
   onEnter: (body: SudoBody) => Promise<void>;
   onConfirmed: () => void;
