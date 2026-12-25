@@ -173,6 +173,10 @@ export function terminalColorsCss(): string {
     lines.push(`${klar} .xterm-fg-${index} { color: ${rgbToHex(color)}; }`);
     lines.push(`${klar} .xterm-fg-${index}.xterm-dim { color: ${rgbToHex(color)}; }`);
   });
+  // Black text on an ANSI background stays dark: lifted, it would vanish on it.
+  for (const index of LIGHT_GROUNDS) {
+    lines.push(`${klar} .xterm-fg-0.xterm-bg-${index} { color: ${TERMINAL_BACKGROUND}; }`);
+  }
   lines.push(`${klar} .xterm-fg-257.xterm-dim { color: ${TERMINAL_BACKGROUND}; }`);
   return `${lines.join("\n")}\n`;
 }

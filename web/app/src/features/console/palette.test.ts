@@ -107,6 +107,12 @@ describe("terminal palette (S2: ANSI colours under the strict CSP)", () => {
       );
     }
     expect(css).not.toContain(".klarsicht .halvo-terminal .xterm .xterm-bg-");
+    // Black on a coloured ground is not lifted: it would be grey on it.
+    for (let index = 1; index < 16; index += 1) {
+      expect(css).toContain(
+        `.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-${index} { color: ${TERMINAL_BACKGROUND}; }`,
+      );
+    }
   });
 });
 

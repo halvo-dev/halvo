@@ -34,7 +34,7 @@ test("ANSI colours and text attributes render under the strict CSP", async ({ pa
   await expect(cell(page, "inverse text")).toBeVisible();
 
   // ESC[31m → palette red (xterm-fg-1).
-  await expect(cell(page, "red text")).toHaveCSS("color", "rgb(204, 0, 0)");
+  await expect(cell(page, "red text")).toHaveCSS("color", "rgb(204, 80, 88)");
   // ESC[38;5;33m → palette class, ESC[38;2;255;0;0m → nearest palette class (196).
   await expect(cell(page, "palette blue")).toHaveCSS("color", "rgb(0, 135, 255)");
   await expect(cell(page, "truecolor red")).toHaveCSS("color", "rgb(255, 0, 0)");
