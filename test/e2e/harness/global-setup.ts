@@ -21,7 +21,6 @@
 
 import { randomBytes } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { activityFromEnv } from "./activity.ts";
@@ -58,6 +57,7 @@ import {
   startPostgres,
   stopPostgres,
 } from "./docker.ts";
+import { freePort } from "./free-port.ts";
 import { acquireHostLock, releaseHostLock, reportOverlaps } from "./hostlock.ts";
 import {
   checkNetworkHost,
@@ -101,24 +101,6 @@ const SUBUSER = { username: "e2e-subuser", email: "e2e-subuser@example.test" };
 
 /** 32 random bytes, base64url: 43 characters, inside the 15–256 code point password limit. */
 const randomSecret = () => randomBytes(32).toString("base64url");
-
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.unref();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() => {
-        if (address !== null && typeof address === "object") {
-          resolvePort(address.port);
-        } else {
-          reject(new Error("no port"));
-        }
-      });
-    });
-  });
-}
 
 async function build(): Promise<void> {
   if (process.env.HALVO_E2E_SKIP_BUILD === "1") {
