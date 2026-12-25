@@ -1,7 +1,38 @@
-# Illustrations for Nachtrelief
+# Illustrations
 
-Status: proposal (coordinator, 2026-11-30). Jonas generates the raster
-illustrations himself (ChatGPT); nothing is taken from the web.
+Status: in use. The Alpenglow panorama (2026-12-25) replaced the contour
+backdrop; the empty-state and status illustrations stay. Jonas generates the
+raster illustrations himself (ChatGPT); nothing is taken from the web.
+
+## The panorama (Alpenglow)
+
+The fox above the valley at dusk, `src/assets/alpenglow/valley-*.webp` (3:1, in
+960, 1448 and 2172 px). It shows on the dashboard, on sign-in and on the setup
+and small auth pages, nowhere else: admin forms, files, logs and the console
+stay calm. Code: `components/illustrations/panorama.tsx` and `panorama.css`.
+
+- `<PanoramaBanner className? children />`: the dashboard's rounded panel. The
+  children sit on the scrimmed left side. The panel is dark in every theme (it
+  scopes the `dark` tokens), so its content uses the normal token classes.
+- `<PanoramaScene crop? />`: the fixed full-page ground. `sign-in` is the fox,
+  on phones in a lower band above the tall sign-in card; `fox` is the same
+  picture larger (second factor); `calm` is the mountain side of the picture
+  with a stronger scrim (setup, password reset, account setup, recovery).
+- `.panorama-card`: the card on the scene, dark glass at night and paper by day.
+
+Rules:
+
+- The picture is decorative: `alt=""`, never the only carrier of a message.
+  Its box has a fixed size and its own ground colour, so nothing shifts and the
+  text stays readable while it loads or when it is missing.
+- Text on the picture needs 4.5:1 against the rendered pixels at the worst
+  place, at 320, 390, 768, 1024, 1440 and 1920 px, with the longest German
+  text. Sample the pixels after changing a crop, a scrim or the picture. The
+  scrim and the content width (58 %, on phones 75 %) belong together.
+- Klarsicht puts the banner text on a solid ground and dims the scene; forced
+  colours drop the picture.
+- `sizes` understates the width on phones on purpose, so a 3x screen loads the
+  1448 px file.
 
 ## Principles (research summary)
 
@@ -16,8 +47,8 @@ illustrations himself (ChatGPT); nothing is taken from the web.
 - Real products (Mobbin, 2026): Stripe, Snowflake and Sweatpals use icon-sized
   marks in dark empty states; Shopify and hilos use one small, on-brand spot
   illustration with a single action. That is the scale Halvo should use.
-- One style, one palette, dark and light: illustrations use the Nachtrelief
-  tokens and must work on `#0a0f13` (dark) and `#f3f1ec` (light).
+- One style, one palette, dark and light: illustrations must work on the
+  page ground of both themes (`--background`).
 
 ## Two layers
 
@@ -25,14 +56,10 @@ illustrations himself (ChatGPT); nothing is taken from the web.
 
 On-brand, light, animatable, theme-aware, no licensing questions:
 
-1. **Contour backdrop**: a generative topographic line field (SVG, seeded per
-   page, `currentColor` + token opacity) behind the sign-in card, the setup
-   wizard and the error pages. Static under `prefers-reduced-motion`; a very
-   slow drift otherwise.
-2. **Relief vignettes for empty states**: small contour "islands" (like the
+1. **Relief vignettes for empty states**: small contour "islands" (like the
    dashboard relief) with a map symbol in the centre: a peak for no servers, a
    dashed outline for no nodes, a camp symbol for no backups, etc.
-3. **Live details**: the node relief rings pulse gently with CPU, the
+2. **Live details**: the node relief rings pulse gently with CPU, the
    server state marks animate on change (starting → running), and the console
    header gets a thin "elevation profile" of recent CPU.
 
@@ -45,7 +72,7 @@ art (Minecraft etc.), no other characters.
 
 | # | File name | Where | Size / format | Motif |
 |---|---|---|---|---|
-| 1 | `hero-signin.png` | sign-in and setup background, right half on desktop | 2400×1600, PNG | wide night valley, contour-like ridges, the fox sitting on a ledge looking at a distant glowing camp (servers as small lights) |
+| 1 | `hero-signin.png` | not used since the panorama (was: sign-in background) | 2400×1600, PNG | wide night valley, contour-like ridges, the fox sitting on a ledge looking at a distant glowing camp (servers as small lights) |
 | 2 | `wizard-done.png` | last wizard step | 1200×900, transparent PNG | the fox on a summit next to a small flag, first light behind the ridge |
 | 3 | `empty-servers.png` | server list empty | 800×600, transparent | the fox at the foot of an empty plateau, a tent folded next to it (ready to build) |
 | 4 | `empty-backups.png` | backups empty | 800×600, transparent | a small cave/stash in a rock, empty, the fox looking in |
@@ -73,21 +100,12 @@ transparent images and let the app put them on a dark plate in light mode.
 
 Deliver the files as PNG (transparent where marked). The app converts them to
 AVIF/WebP and two sizes (1x/2x) at build time, sets `alt=""` because the text
-next to them carries the meaning, and lazy-loads everything except the
-sign-in hero.
+next to them carries the meaning, and lazy-loads them.
 
 ## Built (TASK-0272)
 
 Layer A ships in `web/app/src/components/illustrations/`:
 
-- `ContourBackdrop` (`contour-field.ts` + `contour-backdrop.tsx`): marching
-  squares over a seeded height field, 14 smoothed contour lines with an index
-  contour every fifth, one seed per page (`signin`, `auth`, `setup`,
-  `not-found`, `error`, `maintenance`). It is computed after the first paint
-  in an idle callback (cached per seed) and fades in while the terrain drifts
-  once into place (4.5 s, then it rests). A permanent drift would need a pause
-  control under WCAG 2.2.2 (moving content longer than 5 s), so the drift is a
-  one-time settle; reduced motion shows the field still.
 - `ReliefVignette` / `EmptyStateArt` (`relief-vignette.tsx`): three-ring
   islands with a map symbol, used through `EmptyState vignette="…"`: peak
   (servers), beacon (nodes), camp (backups), waypoint flag (schedules), cairn
@@ -116,20 +134,13 @@ asset). No code change.
   that is decided, convert by hand, e.g. on macOS
   `sips -Z 1200 hero-signin@2x.png --out hero-signin.png` for the 1x file and
   `cwebp -q 82 hero-signin@2x.png -o hero-signin@2x.webp` for WebP.
-- Everything except `hero-signin` loads lazily; `alt=""` throughout (the text
-  next to each picture carries the meaning). While a file is missing, or if it
-  fails to load, the backdrop or vignette stays in its place.
-- `hero-signin` fills the right half of the sign-in pages from 1024 px and
-  moves the card to the left half; `wizard-done` sits above the last setup
+- They load lazily; `alt=""` throughout (the text next to each picture carries
+  the meaning). While a file is missing, or if it fails to load, the vignette
+  stays in its place (the status pages then show their text alone).
+- `wizard-done` sits above the last setup
   step; `not-found`, `error` and `maintenance` sit above the status page's
   title (`maintenance` while the panel reports maintenance); `empty-servers`,
   `empty-nodes` and `empty-backups` replace their vignette.
-
-## Order
-
-1. Worker builds layer A now (no assets needed).
-2. Jonas generates 1, 3 and 6 first (most visible); the worker wires them in;
-   then the rest.
 
 ## Sources
 

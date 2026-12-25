@@ -3,7 +3,7 @@
 // light and dark, reflow at 320 CSS px with German text.
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll } from "./axe";
-import { MOCK_PASSWORD, RETRIED_ERROR_TIMEOUT } from "./helpers";
+import { MOCK_PASSWORD, RETRIED_ERROR_TIMEOUT, recordCspViolations } from "./helpers";
 
 /** Must match MOCK_RESET_TOKEN and MOCK_SETUP_TOKEN in src/mocks/auth-flows.ts (fixtures). */
 const RESET_TOKEN = "mock-reset-token-0123456789abcdefghijklmnopqrstuv";
@@ -286,4 +286,75 @@ test.describe("reflow at 320 CSS px with long German text", () => {
       await expectNoHorizontalScroll(page);
     });
   }
+});
+
+// Alpenglow: the panorama behind sign-in, the small auth pages and the setup.
+test.describe("panorama scene", () => {
+  const pages = [
+    { url: "/login?mock=fresh", crop: "sign-in" },
+    { url: "/password-reset?mock=fresh", crop: "calm" },
+    { url: "/setup?mock=setup", crop: "calm" },
+  ] as const;
+
+  for (const { url, crop } of pages) {
+    test(`${url}: decorative, behind the card, no layout shift, no CSP violation`, async ({
+      page,
+    }) => {
+      const violations = await recordCspViolations(page);
+      await page.addInitScript(() => {
+        const shifts: number[] = [];
+        Object.defineProperty(window, "__shifts", { value: shifts });
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            shifts.push((entry as PerformanceEntry & { value: number }).value);
+          }
+        }).observe({ type: "layout-shift", buffered: true });
+      });
+      await page.goto(url);
+      await expect(page.locator("input").first()).toBeVisible();
+      const scene = page.locator("[data-slot=panorama-scene]");
+      await expect(scene).toHaveAttribute("aria-hidden", "true");
+      await expect(scene).toHaveAttribute("data-crop", crop);
+      const image = scene.locator("img");
+      await expect(image).toHaveAttribute("alt", "");
+      await expect
+        .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+        .toBeGreaterThan(0);
+      expect(
+        await scene.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return [style.position, style.pointerEvents, style.zIndex];
+        }),
+      ).toEqual(["fixed", "none", "-10"]);
+      expect(
+        await page.evaluate(() => (window as unknown as { __shifts: number[] }).__shifts),
+      ).toEqual([]);
+      expect(await violations()).toEqual([]);
+    });
+  }
+
+  test("forced colours drop the picture", async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.goto("/login?mock=fresh");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator("[data-slot=panorama-scene] img")).toBeHidden();
+  });
+
+  test("the inputs stay where they are when a late captcha error grows the card", async ({
+    page,
+  }) => {
+    for (const viewport of [
+      { width: 1440, height: 1000 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto("/login?mock=fresh");
+      const input = page.locator("input[name=identifier]");
+      await expect(input).toBeVisible();
+      const before = await input.boundingBox();
+      await page.goto("/login?mock=captcha-limited");
+      await expect(page.locator("[data-captcha-state=failed]")).toBeVisible();
+      expect(await input.boundingBox()).toEqual(before);
+    }
+  });
 });
