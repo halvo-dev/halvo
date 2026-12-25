@@ -121,8 +121,8 @@ test("the recovery line survives a reload until it is dismissed by keyboard", as
   await page.keyboard.press("Enter");
   await expect(recovered).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Network" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Network overview" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resource usage" })).toBeVisible();
   await expect(recovered).toHaveCount(0);
 });
 
