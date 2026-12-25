@@ -141,7 +141,6 @@ export function SearchPanel({ api, path }: { api: FilesApi; path: string }) {
           maxLength={SEARCH_MAX}
           pending={state.kind === "searching"}
           error={problem}
-          hint={<Trans>Searching…</Trans>}
           actions={
             state.kind !== "idle" && (
               <Button type="button" variant="ghost" onClick={clear}>

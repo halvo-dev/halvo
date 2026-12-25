@@ -101,7 +101,7 @@ export function AccountColumns({
 export function SectionRow({
   icon,
   actions,
-  inline = false,
+  inline,
   children,
 }: {
   icon?: ReactNode;

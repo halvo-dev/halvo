@@ -485,7 +485,7 @@ function InstallLogTail({ value }: { value: string }) {
         spellCheck={false}
         wrap="off"
         translate="no"
-        className="w-full min-w-0 resize-y rounded-[10px] border border-border-strong bg-[#070b0e] p-3 font-mono text-xs leading-relaxed text-[#d8e2e7] outline-none selection:bg-[#d8e2e7] selection:text-[#070b0e] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="w-full min-w-0 resize-y rounded-lg border border-border-strong bg-[#070b0e] p-3 font-mono text-xs leading-relaxed text-[#d8e2e7] outline-none selection:bg-[#d8e2e7] selection:text-[#070b0e] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
       />
     </div>
   );
