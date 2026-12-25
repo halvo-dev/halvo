@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/halvo/halvo/internal/panel/eggs/defaults"
 	"github.com/halvo/halvo/internal/panel/eggs/export"
@@ -191,6 +192,7 @@ func TestPatternFlag(t *testing.T) {
 		{`^\w+$`, ""}, {`^[\w.-]+\.jar$`, ""}, {`^\d{1,3}$`, ""}, {`^\S+$`, ""}, {`^\S*.*$`, ""}, {`^\d+(\..*)?$`, ""}, {`\bab\b`, ""}, {`^(?:\S)*$`, ""}, {`(?i)^[a-z]\d$`, ""},
 		{`^\w.$`, "-"}, {`^\S$`, "-"}, {`^\S{2,}$`, "-"}, {`^.+\S+$`, "-"}, {`^(\S+,)*$`, "-"}, {`^\w*é$`, "-"}, {`^\d*\p{L}*$`, "-"}, {`^[\wé]*$`, "-"},
 		{`^a.*\B.*a$`, "-"}, {`^\d\x{20AC}$`, "-"}, {`^[^\s]?$`, "-"},
+		{`^[\d\x{80}-\x{10ffff}]+$`, "-"}, {`\A[\x{80}-\x{10ffff}]*\b`, "-"}, {`a*\B`, "-"},
 		{`a{,3}`, "-"}, {`a{ 1, 3 }`, "-"}, {`^[[.a.]$`, "-"}, {`^[a[=b]$`, "-"}, {`^[[:alpha:]]$`, "-"}, {`^[^[:digit:]]$`, "-"}, {`^\v$`, "-"},
 	} {
 		def := base()
@@ -283,5 +285,26 @@ func TestYAMLLabels(t *testing.T) {
 		if res, err := importer.Import(data, fixedClock); err != nil || res.Definition == nil || res.Definition.Images[0].Label != label {
 			t.Errorf("label %q does not come back: %v", label, err)
 		}
+	}
+}
+
+// A script that looks like a long stand-in key once cost seconds of CPU per
+// export (S-07); the search for a free key is one pass now.
+//
+// Task: TASK-0569 AC-01
+func TestYAMLKeySearchIsLinear(t *testing.T) {
+	def := base()
+	def.Install = &format.Install{Image: "alpine:3", Shell: "ash", TimeoutSeconds: 900, Script: "#label" + strings.Repeat("_", 250000)}
+	valid(t, def)
+	start := time.Now()
+	data, err := export.File(input(def), export.Options{Format: export.FormatHalvo}, export.EncodingYAML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("the export took %s", d)
+	}
+	if res, err := importer.Import(data, fixedClock); err != nil || res.Definition == nil || res.Definition.Install.Script != def.Install.Script {
+		t.Errorf("the script does not come back: %v", err)
 	}
 }

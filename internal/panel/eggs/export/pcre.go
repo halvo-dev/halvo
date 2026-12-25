@@ -67,7 +67,7 @@ func bytewise(p string) bool {
 	if err != nil {
 		return false
 	}
-	ok, wide, plus, inner := true, false, 0, false
+	ok, plus, inner := true, 0, false
 	var walk func(re *syntax.Regexp, nested bool)
 	walk = func(re *syntax.Regexp, nested bool) {
 		switch re.Op {
@@ -90,7 +90,6 @@ func bytewise(p string) bool {
 			if lo == 1 {
 				plus++
 			}
-			wide = true
 			ok = ok && hi == -1 && (lo == 0 || (lo == 1 && !nested))
 			return
 		case syntax.OpNoWordBoundary:
@@ -104,7 +103,7 @@ func bytewise(p string) bool {
 		}
 	}
 	walk(re, false)
-	return ok && plus <= 1 && (!wide || !inner)
+	return ok && plus <= 1 && !inner
 }
 
 // nonASCII reports whether a node itself matches some, and whether it
@@ -128,3 +127,6 @@ func nonASCII(re *syntax.Regexp) (some, all bool) {
 	}
 	return some, all
 }
+
+// needsUTF: PCRE compiles a code point above FF only with the flag u.
+var needsUTF = regexp.MustCompile(`\\x\{0*[0-9A-Fa-f]{3,}\}`)

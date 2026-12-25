@@ -71,9 +71,17 @@ func toYAML(doc []byte) ([]byte, error) {
 		return nil, err
 	}
 	l := labels{prefix: "label"}
-	for bytes.Contains(doc, []byte(l.prefix)) {
-		l.prefix += "_"
+	longest := 0 // one pass: the document may be full of underscores
+	for rest := doc; ; {
+		i := bytes.Index(rest, []byte("label"))
+		if i < 0 {
+			break
+		}
+		rest = rest[i+len("label"):]
+		run := len(rest) - len(bytes.TrimLeft(rest, "_"))
+		longest, rest = max(longest, run+1), rest[run:]
 	}
+	l.prefix += strings.Repeat("_", longest)
 	n, err := l.node(dec)
 	if err != nil {
 		return nil, err

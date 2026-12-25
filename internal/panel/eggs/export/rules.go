@@ -122,7 +122,7 @@ func (x *exporter) pattern(p string) (string, bool) {
 	flags := "u"
 	asciiOnly, differs := pcreSyntax(p)
 	if asciiOnly {
-		flags, differs = "", differs || !bytewise(p)
+		flags, differs = "", differs || !bytewise(p) || needsUTF.MatchString(p)
 	}
 	if differs {
 		return "", false
