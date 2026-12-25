@@ -138,6 +138,82 @@ describe("ConsolePanel (AC-46, AC-47)", () => {
     expect(input).toHaveFocus();
   });
 
+  it("says once that the filter hides every line, until a matching line arrives", async () => {
+    const { ws, user } = await openConsole();
+    const note = () => document.querySelector("[data-console-empty-filter]");
+    const input = screen.getByRole("textbox", { name: "Console command" });
+    // The live region is there before the text, so the text is announced.
+    expect(note()).toHaveAttribute("aria-live", "polite");
+    expect(note()).toBeEmptyDOMElement();
+    act(() => ws.receive({ type: "output", lines: ["[12:00:00 INFO]: Done"] }));
+    expect(note()).toBeEmptyDOMElement();
+
+    await user.click(input);
+    await user.click(screen.getByRole("button", { name: "Errors" }));
+    expect(note()).toHaveTextContent("No errors in the loaded output.");
+    expect(input).toHaveFocus();
+    const region = note();
+    const text = region?.firstChild;
+    // More hidden lines leave the text alone: it is not announced again.
+    act(() => ws.receive({ type: "output", lines: ["[12:00:01 WARN]: Can't keep up!"] }));
+    expect(note()).toBe(region);
+    expect(note()?.firstChild).toBe(text);
+
+    await user.click(screen.getByRole("button", { name: "Warnings" }));
+    expect(note()).toBeEmptyDOMElement();
+    await user.click(screen.getByRole("button", { name: "Errors" }));
+    expect(note()).toHaveTextContent("No errors in the loaded output.");
+    act(() => ws.receive({ type: "output", lines: ["[12:00:02 ERROR]: Broken"] }));
+    expect(note()).toBeEmptyDOMElement();
+    expect(screen.queryByRole("button", { name: "Show all lines" })).toBeNull();
+    expect(terminal().text).toContain("Broken");
+    expect(input).toHaveFocus();
+  });
+
+  it("leads back to all lines from the empty filter result and keeps the focus in the console", async () => {
+    const { ws, user } = await openConsole();
+    act(() => ws.receive({ type: "output", lines: ["[12:00:00 INFO]: Done"] }));
+    await user.click(screen.getByRole("button", { name: "Warnings" }));
+    expect(terminal().text).not.toContain("Done");
+    const back = screen.getByRole("button", { name: "Show all lines" });
+    act(() => back.focus());
+    await user.keyboard("{Enter}");
+    expect(terminal().text).toContain("Done");
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Show all lines" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Console output" })).toHaveFocus();
+
+    // The same when a matching line takes the button away.
+    await user.click(screen.getByRole("button", { name: "Warnings" }));
+    act(() => screen.getByRole("button", { name: "Show all lines" }).focus());
+    act(() => ws.receive({ type: "output", lines: ["[12:00:01 WARN]: Can't keep up!"] }));
+    expect(screen.getByRole("region", { name: "Console output" })).toHaveFocus();
+  });
+
+  it("shows no empty text without output and does not repeat it after a reconnect", async () => {
+    const { ws, user } = await openConsole();
+    const note = () => document.querySelector("[data-console-empty-filter]");
+    await user.click(screen.getByRole("button", { name: "Errors" }));
+    expect(note()).toBeEmptyDOMElement();
+    act(() => ws.receive({ type: "output", lines: ["[12:00:00 INFO]: Done"] }));
+    const text = note()?.firstChild;
+    expect(note()).toHaveTextContent("No errors in the loaded output.");
+    act(() => ws.serverClose(1006));
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 3000 });
+    const next = FakeWebSocket.latest();
+    act(() => {
+      next.open();
+      next.receive({
+        type: "auth_ok",
+        expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+        perms: ["console.command"],
+      });
+    });
+    expect(note()?.firstChild).toBe(text);
+    act(() => next.receive({ type: "output", lines: ["[12:00:00 INFO]: Done"] }));
+    expect(note()?.firstChild).toBe(text);
+  });
+
   it("does not pull the focus back when the person went elsewhere meanwhile", async () => {
     const { ws, user } = await openConsole();
     const input = screen.getByRole("textbox", { name: "Console command" });

@@ -109,14 +109,28 @@ test.describe("create server at 1280×800", () => {
 test.describe("no card in a card at 1280×800", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("the usage readings are one flat strip", async ({ page }) => {
+  test("the usage readings are one row of tiles without a card around them", async ({ page }) => {
     await open(page, LOBBY);
     const charts = page.locator("[data-live-charts]");
     await expect(charts.locator("[data-usage]").first()).toBeVisible();
-    const borders = await charts
-      .locator("[data-usage]")
-      .evaluateAll((tiles) => tiles.map((tile) => getComputedStyle(tile).borderTopWidth));
-    expect(borders.every((width) => width === "0px")).toBe(true);
+    const tiles = await charts.locator("[data-usage]").evaluateAll((elements) =>
+      elements.map((element) => ({
+        border: getComputedStyle(element).borderTopWidth,
+        top: Math.round(element.getBoundingClientRect().top),
+      })),
+    );
+    expect(tiles).toHaveLength(4);
+    expect(tiles.every((tile) => tile.border === "1px" && tile.top === tiles[0]?.top)).toBe(true);
+    // The tiles are the only cards: nothing between them and the page draws another.
+    const around = await charts.evaluate((element) => {
+      const widths: string[] = [];
+      for (let at: Element | null = element; at !== null && at.tagName !== "MAIN"; ) {
+        widths.push(getComputedStyle(at).borderTopWidth);
+        at = at.parentElement;
+      }
+      return widths;
+    });
+    expect(around.every((width) => width === "0px")).toBe(true);
   });
 
   test("the admin databases tab shows the table without a card around it", async ({ page }) => {

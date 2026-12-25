@@ -22,15 +22,18 @@ beforeEach(() => {
 
 afterEach(() => window.history.replaceState(null, "", "/"));
 
+const DETACHED = "Commands cannot reach the server until the node reattaches.";
+
 describe("parity remainder acceptance in the web job", () => {
   // AC: SPEC-0014 AC-10
   it("shows the crash loop and disables a detached console until it reattaches", async () => {
     renderApp(`/servers/${SERVER}`);
     expect(await screen.findByText("Crash loop: the server stays offline")).toBeInTheDocument();
-    expect(
-      screen.getByText(/out of memory \(exit code 137\), not restarted: crash loop/),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Console output is paused")).toBeInTheDocument();
+    const lastCrash = document.querySelector("[data-exit-history]");
+    expect(lastCrash).toHaveTextContent(/Last crash: out of memory/);
+    expect(lastCrash).toHaveTextContent(/Exit code 137/);
+    expect(lastCrash).toHaveTextContent(/not restarted: crash loop/);
+    expect(screen.getByText(DETACHED)).toBeInTheDocument();
     await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(0));
     const socket = FakeWebSocket.latest();
     act(() => {
@@ -46,7 +49,7 @@ describe("parity remainder acceptance in the web job", () => {
       screen.getByText("Commands cannot be sent while the console output is paused."),
     ).toBeInTheDocument();
     act(() => socket.receive({ type: "console_state", state: "attached" }));
-    expect(screen.queryByText("Console output is paused")).not.toBeInTheDocument();
+    expect(screen.queryByText(DETACHED)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Console command")).toBeEnabled();
   });
 
