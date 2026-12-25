@@ -15,6 +15,7 @@ import (
 // open one first, in opening order, including aggregates opened earlier in
 // the same group; an existing aggregate is updated without closing any.
 func TestActivityAggregateBoundWithinOneGroup(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 25, 10, 0, 5, 0, time.UTC)
 	type result struct {
 		open   int
@@ -48,18 +49,21 @@ func TestActivityAggregateBoundWithinOneGroup(t *testing.T) {
 	existing := newAggregateOps("old", 1, at)[0] // usr_old_0, the oldest
 
 	t.Run("exactly at the bound", func(t *testing.T) {
+		t.Parallel()
 		got := run(t, MaxActivityAggregates-3, newAggregateOps("new", 3, at))
 		if got.open != MaxActivityAggregates || len(got.closed) != 0 {
 			t.Fatalf("%+v", got)
 		}
 	})
 	t.Run("one over the bound", func(t *testing.T) {
+		t.Parallel()
 		got := run(t, MaxActivityAggregates-3, newAggregateOps("new", 4, at))
 		if got.open != MaxActivityAggregates || !slices.Equal(got.closed, []string{"usr_old_0"}) {
 			t.Fatalf("%+v", got)
 		}
 	})
 	t.Run("existing aggregates do not count", func(t *testing.T) {
+		t.Parallel()
 		// At the bound: the update of usr_old_0 closes nothing; then the
 		// new aggregate closes usr_old_0, the oldest, with its update.
 		g := append([]ActivityOp{existing}, newAggregateOps("new", 1, at)...)
@@ -69,12 +73,14 @@ func TestActivityAggregateBoundWithinOneGroup(t *testing.T) {
 		}
 	})
 	t.Run("a group larger than the bound closes its own oldest", func(t *testing.T) {
+		t.Parallel()
 		got := run(t, 0, newAggregateOps("new", MaxActivityAggregates+2, at))
 		if got.open != MaxActivityAggregates || !slices.Equal(got.closed, []string{"usr_new_0", "usr_new_1"}) {
 			t.Fatalf("%+v", got)
 		}
 	})
 	t.Run("same as one commit per operation", func(t *testing.T) {
+		t.Parallel()
 		ops := newAggregateOps("new", 5, at)
 		var single [][]ActivityOp
 		for _, op := range ops {
@@ -91,6 +97,7 @@ func TestActivityAggregateBoundWithinOneGroup(t *testing.T) {
 // TASK-0275 AC-03: events the recorder lost are counted as dropped and
 // reported to the panel with the next batch.
 func TestDropActivityIsReported(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	ctx := context.Background()
 	if err := s.DropActivity(ctx, 0); err != nil {

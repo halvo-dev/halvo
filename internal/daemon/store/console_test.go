@@ -11,6 +11,7 @@ import (
 )
 
 func TestConsoleAliasIndexBackfillsAndPrunes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openTest(t, dir, 1)
 	now := time.Now()
@@ -66,6 +67,7 @@ func TestConsoleAliasIndexBackfillsAndPrunes(t *testing.T) {
 }
 
 func TestConsoleKeyAtomicAcrossConcurrentCommandIDsAndRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openTest(t, dir, 1)
 	now := time.Now()

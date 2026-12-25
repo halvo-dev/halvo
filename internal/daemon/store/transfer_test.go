@@ -14,6 +14,7 @@ func TestTransferTombstonesBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = s.Close() }()
+	// Serial: transferTombstoneLimit is a package variable that other tests read.
 	limit := transferTombstoneLimit
 	transferTombstoneLimit = 200
 	defer func() { transferTombstoneLimit = limit }()
