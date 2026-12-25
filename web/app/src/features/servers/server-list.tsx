@@ -476,7 +476,7 @@ function ServerTableSkeletonRow<T>({
                   width="w-40"
                 />
               )}
-              {/* On a phone the access word wraps to a second line of the facts. */}
+              {/* On a phone the access word has its own line. */}
               {access && <Bar line="hidden h-[1.125rem] @max-[26rem]/servers:flex" width="w-20" />}
               {coarse && !admin && (
                 <span className="mt-1 flex h-11 items-center">

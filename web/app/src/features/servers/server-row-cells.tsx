@@ -95,7 +95,10 @@ export function ServerFacts({
       {access !== undefined && (
         <>
           {(software !== undefined || node !== undefined) && " · "}
-          <span data-row-access={access.kind}>{access.text}</span>
+          {/* On a phone always on its own line, so the skeleton knows the row's height. */}
+          <span className="@max-[26rem]/servers:block" data-row-access={access.kind}>
+            {access.text}
+          </span>
         </>
       )}
     </span>

@@ -39,8 +39,10 @@ export function ServerListToolbar({
       data-server-toolbar=""
     >
       {/* The layout stands inside the search landmark so that the reading and
-          tab order follow the two rows on screen. */}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+          tab order follow the two rows on screen. At 320 px the
+          two groups are centred, so an open theme menu covers "All" fully
+          instead of leaving a 13 px sliver of it to tap (WCAG 2.5.8). */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 max-[22rem]:justify-center">
         <SegmentedControl<ServerOwnershipFilter | "all">
           label={t`Show`}
           value={search.ownership ?? "all"}

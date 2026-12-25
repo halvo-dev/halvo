@@ -19,7 +19,7 @@ export function ServersPage() {
   const { t } = useLingui();
   const user = useCurrentUser();
   // TASK-0455 (SPEC-0015 D37): without admin rights this is the landing page,
-  // so the since-last-visit line stands under the scope line here.
+  // so the since-last-visit line takes the scope line's place here.
   const visit = useSinceLastVisit(useAdminLanding() === false);
   const now = useMinuteNow();
   // TASK-0587: the tab and the search are the route's search params.
@@ -30,17 +30,14 @@ export function ServersPage() {
       <PageHeader
         title={t`Servers`}
         description={
-          <>
-            {/* Narrow on phones, so the action keeps its place beside the title. */}
+          visit.status === "loading" || visit.status === "ready" ? (
+            <SinceLastVisitLine visit={visit} now={now} />
+          ) : (
+            // Narrow on phones, so the action keeps its place beside the title.
             <span className="block max-sm:max-w-40">
               <Trans>All game servers you have access to.</Trans>
             </span>
-            {(visit.status === "loading" || visit.status === "ready") && (
-              <span className="mt-0.5 block">
-                <SinceLastVisitLine visit={visit} now={now} />
-              </span>
-            )}
-          </>
+          )
         }
         action={
           canPerform(user, "admin.servers.create") ? (
