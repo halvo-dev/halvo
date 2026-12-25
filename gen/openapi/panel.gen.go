@@ -9732,7 +9732,7 @@ type NodeSettings struct {
 	// Pids TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap.
 	Pids *int `json:"pids,omitempty"`
 
-	// PullMaxRedirects SPEC-0014 D78; redirects a remote pull follows, each checked again. Defaults to 5.
+	// PullMaxRedirects SPEC-0014 D78; redirects a remote pull follows, each checked again. Defaults to 5. A node older than NodeLink v1.13 keeps its built-in limit; a non-default value is then listed in unapplied_fields.
 	PullMaxRedirects *int `json:"pull_max_redirects,omitempty"`
 
 	// PullPlainHttp SPEC-0014 D78; whether a remote pull may use http://. Defaults to off.
@@ -9839,7 +9839,7 @@ type NodeSettingsUpdate struct {
 	// Public Eligible for automatic placement, subject to availability and capacity. Defaults to true.
 	Public *bool `json:"public,omitempty"`
 
-	// PullMaxRedirects SPEC-0014 D78; redirects a remote pull follows, each checked again. Defaults to 5. Absent or null preserves the configured value.
+	// PullMaxRedirects SPEC-0014 D78; redirects a remote pull follows, each checked again. Defaults to 5. A node older than NodeLink v1.13 keeps its built-in limit; a non-default value is then listed in unapplied_fields. Absent or null preserves the configured value.
 	PullMaxRedirects *int `json:"pull_max_redirects,omitempty"`
 
 	// PullPlainHttp SPEC-0014 D78; whether a remote pull may use http://. Defaults to off. Absent or null preserves the configured value.

@@ -6479,7 +6479,7 @@ export interface components {
             pull_private_allowlist?: components["schemas"]["PullAllowEntry"][];
             /** @description SPEC-0014 D78; whether a remote pull may use http://. Defaults to off. */
             pull_plain_http?: components["schemas"]["PullPlainHttpMode"];
-            /** @description SPEC-0014 D78; redirects a remote pull follows, each checked again. Defaults to 5. */
+            /** @description SPEC-0014 D78; redirects a remote pull follows, each checked again. Defaults to 5. A node older than NodeLink v1.13 keeps its built-in limit; a non-default value is then listed in unapplied_fields. */
             pull_max_redirects?: number;
             /**
              * Format: int64
@@ -6557,7 +6557,7 @@ export interface components {
             pull_private_allowlist?: components["schemas"]["PullAllowEntry"][] | null;
             /** @description SPEC-0014 D78; whether a remote pull may use http://. Defaults to off. Absent or null preserves the configured value. */
             pull_plain_http?: components["schemas"]["PullPlainHttpMode"] | null;
-            /** @description SPEC-0014 D78; redirects a remote pull follows, each checked again. Defaults to 5. Absent or null preserves the configured value. */
+            /** @description SPEC-0014 D78; redirects a remote pull follows, each checked again. Defaults to 5. A node older than NodeLink v1.13 keeps its built-in limit; a non-default value is then listed in unapplied_fields. Absent or null preserves the configured value. */
             pull_max_redirects?: number | null;
             /**
              * Format: int64

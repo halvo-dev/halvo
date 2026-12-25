@@ -3,6 +3,7 @@ package nodelink
 import (
 	"bufio"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -586,5 +587,240 @@ func TestTASK0511V113SettingsAreStrippedForOlderNodes(t *testing.T) {
 		if !proto.Equal(c.sent, original) {
 			t.Errorf("ForContract changed %s", name)
 		}
+	}
+}
+
+// beta1NewerFields are what v1.11 and v1.12, both known to v1.0.0-beta.1, add
+// to the v1.10 baseline; every other field of newerFields is reserved for
+// v1.13.
+var beta1NewerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
+	"halvo.daemon.v1.ServerLimits":      {7},
+	"halvo.daemon.v1.ServerSpec":        {30, 31, 32},
+	"halvo.daemon.v1.NodeSettings":      {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28},
+	"halvo.daemon.v1.NodeRuntimeReport": {9},
+}
+
+// v113Shapes lists the v1.13 fields from the descriptor and the version
+// table, not from the gate under test.
+func v113Shapes() map[protoreflect.FullName]bool {
+	out := map[protoreflect.FullName]bool{}
+	for message, numbers := range newerFields {
+		fields := daemonv1.File_halvo_daemon_v1_node_link_proto.Messages().ByName(message.Name()).Fields()
+		for _, n := range numbers {
+			if !slices.Contains(beta1NewerFields[message], n) {
+				out[fields.ByNumber(n).FullName()] = true
+			}
+		}
+	}
+	return out
+}
+
+// Every v1.13 field is in exactly one gate, and the gates hold nothing else.
+// With TestNewerFieldsMatchTheV110Baseline this covers every new field.
+//
+// Task: TASK-0511 AC-01
+func TestTASK0511GateIsComplete(t *testing.T) {
+	file := daemonv1.File_halvo_daemon_v1_node_link_proto
+	shapes := v113Shapes()
+	for name := range shapes {
+		fd := file.Messages().ByName(name.Parent().Name()).Fields().ByName(name.Name())
+		_, refused := v113Fields[name.Parent()][fd.Number()]
+		if dropped := slices.Contains(v113Dropped[name.Parent()], fd.Number()); refused == dropped {
+			t.Errorf("%s: refused %v, dropped %v; want exactly one", name, refused, dropped)
+		}
+	}
+	gated := map[protoreflect.FullName][]protoreflect.FieldNumber{}
+	for message, numbers := range v113Fields {
+		gated[message] = slices.Collect(maps.Keys(numbers))
+	}
+	for message, numbers := range v113Dropped {
+		gated[message] = append(gated[message], numbers...)
+	}
+	for message, numbers := range gated {
+		for _, n := range numbers {
+			if fd := file.Messages().ByName(message.Name()).Fields().ByNumber(n); fd == nil || !shapes[fd.FullName()] {
+				t.Errorf("%s.%d is gated but is not a v1.13 field", message, n)
+			}
+		}
+	}
+}
+
+// newShape returns the first v1.13 field or enum value in m, or "".
+func newShape(m protoreflect.Message, shapes map[protoreflect.FullName]bool) string {
+	found := ""
+	check := func(fd protoreflect.FieldDescriptor, v protoreflect.Value) {
+		if fd.Message() != nil {
+			found = newShape(v.Message(), shapes)
+		} else if fd.Enum() != nil && slices.Contains(v113Values[fd.Enum().FullName()], v.Enum()) {
+			found = fmt.Sprintf("%s = %d", fd.FullName(), v.Enum())
+		}
+	}
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		switch {
+		case shapes[fd.FullName()]:
+			found = string(fd.FullName())
+		case fd.IsMap():
+			v.Map().Range(func(_ protoreflect.MapKey, mv protoreflect.Value) bool {
+				check(fd.MapValue(), mv)
+				return found == ""
+			})
+		case fd.IsList():
+			for i := 0; i < v.List().Len() && found == ""; i++ {
+				check(fd, v.List().Get(i))
+			}
+		default:
+			check(fd, v)
+		}
+		return found == ""
+	})
+	return found
+}
+
+// eachNewShape puts every v1.13 field and enum value reachable from root into
+// it, one at a time and at every path, and calls probe for each. It returns
+// the number of probes.
+func eachNewShape(root proto.Message, shapes map[protoreflect.FullName]bool, probe func(path string)) int {
+	probes := 0
+	hit := func(path string) { probes++; probe(path) }
+	var visit func(m protoreflect.Message, seen []protoreflect.FullName, path string)
+	visit = func(m protoreflect.Message, seen []protoreflect.FullName, path string) {
+		if slices.Contains(seen, m.Descriptor().FullName()) {
+			return
+		}
+		seen = append(slices.Clone(seen), m.Descriptor().FullName())
+		for i := range m.Descriptor().Fields().Len() {
+			fd := m.Descriptor().Fields().Get(i)
+			p := path + "." + string(fd.Name())
+			switch {
+			case shapes[fd.FullName()]:
+				for _, v := range presentValues(m, fd) {
+					m.Set(fd, v)
+					hit(p)
+				}
+			case fd.Enum() != nil:
+				for _, n := range v113Values[fd.Enum().FullName()] {
+					if fd.IsList() {
+						l := m.Mutable(fd).List()
+						l.Append(protoreflect.ValueOfEnum(1))
+						l.Append(protoreflect.ValueOfEnum(n))
+					} else {
+						m.Set(fd, protoreflect.ValueOfEnum(n))
+					}
+					hit(p)
+					m.Clear(fd)
+				}
+			case fd.IsMap() && fd.MapValue().Message() != nil:
+				values := m.Mutable(fd).Map()
+				v := values.NewValue()
+				values.Set(protoreflect.ValueOfString("k").MapKey(), v)
+				visit(v.Message(), seen, p)
+			case fd.IsList() && fd.Message() != nil:
+				l := m.Mutable(fd).List()
+				l.Append(l.NewElement())
+				l.Append(l.NewElement())
+				visit(l.Get(1).Message(), seen, p+"[1]")
+			case fd.Message() != nil && !fd.IsMap():
+				visit(m.Mutable(fd).Message(), seen, p)
+			}
+			m.Clear(fd)
+		}
+	}
+	visit(root.ProtoReflect(), nil, string(root.ProtoReflect().Descriptor().Name()))
+	return probes
+}
+
+// presentValues are the values that make fd present in m: an empty message or
+// list element, every enum value, and a zero (only with presence) and a
+// non-zero scalar.
+func presentValues(m protoreflect.Message, fd protoreflect.FieldDescriptor) []protoreflect.Value {
+	switch {
+	case fd.IsList():
+		v := m.NewField(fd)
+		v.List().Append(v.List().NewElement())
+		return []protoreflect.Value{v}
+	case fd.Message() != nil:
+		return []protoreflect.Value{m.NewField(fd)}
+	case fd.Enum() != nil:
+		var out []protoreflect.Value
+		for i := 1; i < fd.Enum().Values().Len(); i++ {
+			out = append(out, protoreflect.ValueOfEnum(fd.Enum().Values().Get(i).Number()))
+		}
+		return out
+	}
+	var out []protoreflect.Value
+	if fd.HasPresence() {
+		out = append(out, fd.Default())
+	}
+	switch fd.Kind() {
+	case protoreflect.BoolKind:
+		return append(out, protoreflect.ValueOfBool(true))
+	case protoreflect.Uint32Kind:
+		return append(out, protoreflect.ValueOfUint32(1))
+	case protoreflect.Uint64Kind:
+		return append(out, protoreflect.ValueOfUint64(1))
+	case protoreflect.StringKind:
+		return append(out, protoreflect.ValueOfString("x"))
+	default:
+		panic("no sample value for " + string(fd.FullName()))
+	}
+}
+
+// Exhaustive: no message the panel writes to a node carries a v1.13 shape,
+// whatever path it sits at.
+//
+// Task: TASK-0511 AC-01 AC-03
+func TestTASK0511EveryPathToEveryNewShape(t *testing.T) {
+	shapes := v113Shapes()
+	probes := 0
+	for _, root := range []proto.Message{&daemonv1.HelloResponse{}, &daemonv1.ConnectResponse{}, &daemonv1.Command{}, &daemonv1.GetServerResponse{},
+		&daemonv1.NodeSettings{}, &daemonv1.ServerSpec{}, &daemonv1.EnrollResponse{}, &daemonv1.AuthenticateSftpResponse{},
+		&daemonv1.AuthenticateSftpKeyResponse{}, &daemonv1.RenewSftpSessionsResponse{}, &daemonv1.GetRevocationSnapshotResponse{}} {
+		probes += eachNewShape(root, shapes, func(path string) {
+			if newShape(root.ProtoReflect(), shapes) == "" {
+				t.Fatalf("%s: the probe carries no new shape", path)
+			}
+			for _, version := range SupportedContractVersions {
+				if got, ok := ForContract(root, version); ok && newShape(got.ProtoReflect(), shapes) != "" {
+					t.Errorf("%s reaches a %s node: %s", path, version, newShape(got.ProtoReflect(), shapes))
+				}
+			}
+		})
+	}
+	if probes < 50 {
+		t.Fatalf("the walk found only %d paths", probes)
+	}
+}
+
+// Whatever new shape a Hello carries, it is dropped and the rest is still
+// processed: a node with a supported version is never locked out by it.
+//
+// Task: TASK-0511 AC-01 (review finding 3)
+func TestTASK0511HelloDropsEveryNewShape(t *testing.T) {
+	shapes := v113Shapes()
+	hello := &daemonv1.HelloRequest{}
+	probes := eachNewShape(hello, shapes, func(path string) {
+		original := proto.CloneOf(hello)
+		for _, version := range SupportedContractVersions {
+			got, newer, ok := helloForContract(hello, version)
+			if !ok {
+				t.Errorf("%s locks a %s node out", path, version)
+				continue
+			}
+			if shape := newShape(got.ProtoReflect(), shapes); shape != "" || len(newer.fields)+newer.entries.count != 1 {
+				t.Errorf("%s for %s: %q left, dropped %+v", path, version, shape, newer)
+			}
+			if want := len(original.GetCommands()) - newer.entries.count; len(got.GetCommands()) != want {
+				t.Errorf("%s for %s: %d entries, want %d", path, version, len(got.GetCommands()), want)
+			}
+		}
+		if !proto.Equal(hello, original) {
+			t.Fatalf("%s: helloForContract changed its input", path)
+		}
+	})
+	if probes < 8 {
+		t.Fatalf("the walk found only %d paths", probes)
+	}
+	if _, _, ok := helloForContract(&daemonv1.HelloRequest{}, "v1.13"); ok {
+		t.Error("v1.13 is negotiated before its implementation")
 	}
 }

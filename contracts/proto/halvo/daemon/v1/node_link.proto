@@ -650,7 +650,9 @@ message DeletedServerPath {
   // Something was deleted before the error, or denied descendants were kept.
   bool partial = 2;
   uint64 deleted_entries = 3; // files and directories removed, the path included
-  uint64 kept_entries = 4; // denied entries kept; > 0 only with file_denied
+  // Denied entries kept; > 0 only with file_denied, or with file_limit_exceeded
+  // when the walk also hit its deadline (both counts are reported then).
+  uint64 kept_entries = 4;
 }
 
 // Applies one revocation log entry and closes every session of its target

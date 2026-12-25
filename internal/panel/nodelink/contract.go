@@ -275,3 +275,51 @@ func unsetOr(value, legacy uint32) bool {
 func commandFor(cmd *daemonv1.Command, contract string) (*daemonv1.Command, bool) {
 	return ForContract(cmd, contract)
 }
+
+// helloNewer is what helloForContract dropped from a Hello.
+type helloNewer struct {
+	fields  []string // proto names, from the panel's own schema
+	entries helloCommandDrops
+}
+
+// helloForContract is ForContract for a Hello. ForContract refuses a message
+// with a shape newer than the contract as a whole, which would keep the node
+// offline; here only the command entries that carry one and the newer fields
+// of the Hello and its system info are dropped. ok is false for any other
+// newer shape (none exists, TestTASK0511HelloDropsEveryNewShape) and for an
+// unknown contract version. The input is never changed.
+func helloForContract(req *daemonv1.HelloRequest, contract string) (*daemonv1.HelloRequest, helloNewer, bool) {
+	var newer helloNewer
+	if out, ok := ForContract(req, contract); ok {
+		return out, newer, true
+	}
+	out := proto.CloneOf(req)
+	newer.fields = append(clearV113(out.ProtoReflect()), clearV113(out.GetSystem().ProtoReflect())...)
+	out.Commands = slices.DeleteFunc(out.GetCommands(), func(st *daemonv1.CommandStatus) bool {
+		if _, ok := ForContract(st, contract); ok {
+			return false
+		}
+		newer.entries.add(st.GetCommandId(), false)
+		return true
+	})
+	out, ok := ForContract(out, contract)
+	return out, newer, ok
+}
+
+// clearV113 clears the v113Fields of m itself, with any value, and returns
+// their names in field order.
+func clearV113(m protoreflect.Message) []string {
+	var names []string
+	if !m.IsValid() {
+		return nil
+	}
+	reserved, fields := v113Fields[m.Descriptor().FullName()], m.Descriptor().Fields()
+	for i := range fields.Len() {
+		fd := fields.Get(i)
+		if _, ok := reserved[fd.Number()]; ok && m.Has(fd) {
+			m.Clear(fd)
+			names = append(names, string(fd.Name()))
+		}
+	}
+	return names
+}

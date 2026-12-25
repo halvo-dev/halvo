@@ -6387,9 +6387,11 @@ type DeletedServerPath struct {
 	// Something was deleted before the error, or denied descendants were kept.
 	Partial        bool   `protobuf:"varint,2,opt,name=partial,proto3" json:"partial,omitempty"`
 	DeletedEntries uint64 `protobuf:"varint,3,opt,name=deleted_entries,json=deletedEntries,proto3" json:"deleted_entries,omitempty"` // files and directories removed, the path included
-	KeptEntries    uint64 `protobuf:"varint,4,opt,name=kept_entries,json=keptEntries,proto3" json:"kept_entries,omitempty"`          // denied entries kept; > 0 only with file_denied
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Denied entries kept; > 0 only with file_denied, or with file_limit_exceeded
+	// when the walk also hit its deadline (both counts are reported then).
+	KeptEntries   uint64 `protobuf:"varint,4,opt,name=kept_entries,json=keptEntries,proto3" json:"kept_entries,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeletedServerPath) Reset() {
