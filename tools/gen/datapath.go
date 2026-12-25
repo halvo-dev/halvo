@@ -99,9 +99,18 @@ const (
 	sessionCookieScheme = "downloadSession"
 	sessionCookieName   = "__Secure-halvo_dl"
 	sessionPath         = daemonPathRoot + "download-sessions/{session_id}"
+	// SPEC-0006 D124 (TASK-0511): the reads of a resumable backup download.
+	backupSessionPath = "/api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id}"
 )
 
-var sessionCookieOperations = []struct{ ID, Method string }{{"getDownloadSession", "GET"}, {"headDownloadSession", "HEAD"}}
+type sessionCookieRoute struct{ ID, Method, Path, Scope string }
+
+var sessionCookieOperations = []sessionCookieRoute{
+	{"getDownloadSession", "GET", sessionPath, "files.read"},
+	{"headDownloadSession", "HEAD", sessionPath, "files.read"},
+	{"getBackupDownloadSession", "GET", backupSessionPath, "backup.download"},
+	{"headBackupDownloadSession", "HEAD", backupSessionPath, "backup.download"},
+}
 
 // sessionDaemonCodes are listed by every cookie-session operation;
 // sessionRefusedCodes never are (D61: one uniform 404 instead; the cookie is
@@ -186,7 +195,7 @@ func validateDaemonOperations(document *yaml.Node, errorCodes map[string]bool) (
 	seenIDs := map[string]bool{}
 	for i := 0; i < len(paths.Content); i += 2 {
 		path, item := paths.Content[i].Value, paths.Content[i+1]
-		if path != backupDownloadPath && path != transferStreamPath && path != installLogPath && path != consoleLogPath && (!strings.HasPrefix(path, daemonPathRoot) || len(path) == len(daemonPathRoot)) {
+		if path != backupDownloadPath && path != backupSessionPath && path != transferStreamPath && path != installLogPath && path != consoleLogPath && (!strings.HasPrefix(path, daemonPathRoot) || len(path) == len(daemonPathRoot)) {
 			return nil, fmt.Errorf("path %q is outside %s", path, daemonPathRoot)
 		}
 		if item.Kind != yaml.MappingNode {
@@ -542,21 +551,19 @@ func daemonSecurity(node, components *yaml.Node) (field, cookie string, err erro
 	return "", "", nil
 }
 
-// checkSessionCookieException limits the session cookie to exactly
-// getDownloadSession (GET) and headDownloadSession (HEAD) at the session path
-// with scope files.read, and requires both to use it (SPEC-0014 D34, D61).
+// checkSessionCookieException limits the session cookie to exactly the
+// operations of sessionCookieOperations with their method, path and scope,
+// and requires each of them to use it (SPEC-0014 D34, D61; SPEC-0006 D124).
 func checkSessionCookieException(op dataOperation, cookie string) error {
-	listed := slices.ContainsFunc(sessionCookieOperations, func(s struct{ ID, Method string }) bool { return s.ID == op.ID })
-	exact := slices.ContainsFunc(sessionCookieOperations, func(s struct{ ID, Method string }) bool {
-		return s.ID == op.ID && s.Method == op.Method && op.Path == sessionPath && op.Scope == "files.read"
-	})
+	listed := slices.ContainsFunc(sessionCookieOperations, func(s sessionCookieRoute) bool { return s.ID == op.ID })
+	exact := slices.Contains(sessionCookieOperations, sessionCookieRoute{op.ID, op.Method, op.Path, op.Scope})
 	switch {
 	case cookie != "" && !exact:
-		return fmt.Errorf("the %s cookie is allowed only for getDownloadSession and headDownloadSession at %s with scope files.read", sessionCookieName, sessionPath)
+		return fmt.Errorf("the %s cookie is allowed only for getDownloadSession and headDownloadSession at %s with scope files.read, and getBackupDownloadSession and headBackupDownloadSession at %s with scope backup.download", sessionCookieName, sessionPath, backupSessionPath)
 	case cookie == "" && listed:
 		return fmt.Errorf("%s must be authorized by the %s cookie (security: [{%s: []}]) at its exact path", op.ID, sessionCookieName, sessionCookieScheme)
-	case cookie == "" && op.Path == sessionPath:
-		return fmt.Errorf("%s is reserved for the download-session reads", sessionPath)
+	case cookie == "" && (op.Path == sessionPath || op.Path == backupSessionPath):
+		return fmt.Errorf("%s is reserved for the download-session reads", op.Path)
 	}
 	return nil
 }
@@ -816,7 +823,7 @@ type Endpoint struct {
 		}
 	}
 	w.line("}\n}\n")
-	w.line("// SessionEndpoints returns a fresh copy of the download-session reads\n// (SPEC-0014 D34, D61): authorized by the CredentialCookie, never by a\n// token, so they are not part of Endpoints and its token S-02 table; every\n// refusal is 404 download_session_invalid.\nfunc SessionEndpoints() []Endpoint {\nreturn []Endpoint{")
+	w.line("// SessionEndpoints returns a fresh copy of the download-session reads\n// (SPEC-0014 D34, D61; SPEC-0006 D124): authorized by the CredentialCookie, never by a\n// token, so they are not part of Endpoints and its token S-02 table; every\n// refusal is 404 download_session_invalid.\nfunc SessionEndpoints() []Endpoint {\nreturn []Endpoint{")
 	for _, op := range operations {
 		if op.CredentialCookie != "" {
 			endpoint(op)

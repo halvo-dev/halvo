@@ -1,14 +1,14 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { PlusIcon, WrenchIcon } from "lucide-react";
-import { type ReactNode, useEffect, useSyncExternalStore } from "react";
+import { PlusIcon, WrenchIcon, XIcon } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { CategoryGlyph } from "@/components/category-glyph";
 import type { CategoryKind } from "@/components/category-model";
 import { LoadError, RetryingNote } from "@/components/load-error";
 import { FirstLightSweep, useFirstLight } from "@/components/state-transition";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadMoreButton } from "@/components/ui/load-more";
@@ -29,6 +29,22 @@ import { eggOptionsQueryOptions } from "@/features/eggs/egg-queries";
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { useInstallStateLabel } from "@/features/servers/install-state-badge";
 import {
+  type CardMeter,
+  ServerCard,
+  ServerCardGrid,
+  ServerCardGridSkeleton,
+} from "@/features/servers/server-cards";
+import {
+  type ServerListLayout as ServerListView,
+  useServerListPreferences,
+} from "@/features/servers/server-list-preferences";
+import {
+  compactServerListSearch,
+  isServerListFiltered,
+  type ServerListSearch,
+} from "@/features/servers/server-list-search";
+import { ServerListToolbar } from "@/features/servers/server-list-toolbar";
+import {
   type EggHint,
   eggCategory,
   formatUptime,
@@ -38,7 +54,7 @@ import {
   setsLimits,
   summarize,
 } from "@/features/servers/server-overview-model";
-import { serverListQueryOptions } from "@/features/servers/server-queries";
+import { filteredServerListQueryOptions } from "@/features/servers/server-queries";
 import {
   QuickPowerStatus,
   ServerQuickActions,
@@ -48,8 +64,8 @@ import {
 } from "@/features/servers/server-quick-actions";
 import { ServerSummaryStrip } from "@/features/servers/server-summary-strip";
 import {
+  AdvisoryLine,
   formatAddress,
-  RowFlag,
   type ServerAdvisory,
   useAccessText,
   useServerAdvisories,
@@ -290,7 +306,6 @@ export function ServerTableRow<T>({
   const admin = adminProp ?? false;
   const roomy = roomyProp ?? false;
   const advisories = parts.advisories ?? [];
-  const flag = advisories[0];
   const name = parts.name;
   return (
     // `relative` on the row and the link's ::after make the whole row
@@ -361,27 +376,7 @@ export function ServerTableRow<T>({
                 </span>
               </span>
             )}
-            {flag !== undefined && (
-              <span
-                className={cn(
-                  "flex min-w-0 items-start gap-1.5 text-xs break-words",
-                  flag.tone === "bad" ? "text-destructive" : "text-muted-foreground",
-                )}
-                data-advisories={advisories.map((entry) => entry.key).join(" ")}
-              >
-                <span className="mt-0.5 flex">
-                  <RowFlag tone={flag.tone} />
-                </span>
-                <span className="min-w-0">
-                  {advisories.map((entry, index) => (
-                    <span key={entry.key}>
-                      {index > 0 && <span aria-hidden="true"> · </span>}
-                      <span>{entry.text}</span>
-                    </span>
-                  ))}
-                </span>
-              </span>
-            )}
+            <AdvisoryLine advisories={advisories} />
             {parts.note}
             {parts.phoneMeter !== undefined && (
               <div className="mt-1 lg:hidden">{parts.phoneMeter}</div>
@@ -636,22 +631,73 @@ function UsageCell({
   return <UsageCellContent usage={usage[metric]} missing={missing} id={metric} />;
 }
 
-export function ServerList() {
+/**
+ * TASK-0587: `/servers` with its toolbar (ownership tabs and search from the
+ * URL, the layout toggle from the account), in the account's layout (table or
+ * cards) and page size. The list waits for the account so it asks the panel
+ * once, with the right page size.
+ */
+export function ServerList({
+  search,
+  onSearch,
+}: {
+  /** The applied tab and search from the URL. */
+  search: ServerListSearch;
+  onSearch: (search: ServerListSearch) => void;
+}) {
   const user = useCurrentUser();
-  const query = useInfiniteQuery(serverListQueryOptions);
+  const preferences = useServerListPreferences();
+  const query = useInfiniteQuery({
+    ...filteredServerListQueryOptions({
+      ownership: search.ownership,
+      search: search.q,
+      pageSize: preferences.pageSize,
+    }),
+    enabled: preferences.ready,
+  });
   const eggs = useEggHints();
   const nodes = useAllNodes();
   const now = Date.now();
   const columns = useClientColumns(now);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const filtered = isServerListFiltered(search);
+  const layout = preferences.layout;
 
-  const shapeKey = `servers:${user?.id ?? ""}`;
+  // The unfiltered list keeps its TASK-0432 hint; each filter remembers its own shape.
+  const shapeKey = `servers:${user?.id ?? ""}${
+    filtered ? `:${JSON.stringify(compactServerListSearch(search))}` : ""
+  }`;
+  const toolbar = (
+    <div ref={toolbarRef} className="min-w-0">
+      <ServerListToolbar
+        search={search}
+        onSearch={onSearch}
+        layout={layout}
+        onLayout={preferences.setLayout}
+        layoutError={preferences.error}
+      />
+    </div>
+  );
+  const reset = () => {
+    onSearch({});
+    // The reset button goes away with the filters: the search takes the focus.
+    toolbarRef.current?.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+  };
+
   if (query.isPending) {
     return (
-      <ServerListSkeleton
-        columns={columns}
-        shape={readListShape(shapeKey, true)}
-        failureCount={query.failureCount}
-      />
+      <ServerListFrame
+        lead={<ServerSummaryStrip loading loadingUsage={readListShape(shapeKey, true).usage} />}
+        toolbar={toolbar}
+      >
+        <ServerListSkeleton
+          columns={columns}
+          shape={readListShape(shapeKey, true)}
+          failureCount={query.failureCount}
+          cards={layout === "grid"}
+          strip={false}
+        />
+      </ServerListFrame>
     );
   }
 
@@ -678,21 +724,28 @@ export function ServerList() {
 
   if (query.isError) {
     return (
-      <LoadError
-        title={<Trans>Servers could not be loaded</Trans>}
-        description={
-          <Trans>
-            Check your connection and try again. Your servers keep running independently of the
-            panel.
-          </Trans>
+      <ServerListFrame
+        lead={
+          <LoadError
+            title={<Trans>Servers could not be loaded</Trans>}
+            description={
+              <Trans>
+                Check your connection and try again. Your servers keep running independently of the
+                panel.
+              </Trans>
+            }
+            onRetry={() => query.refetch()}
+          />
         }
-        onRetry={() => query.refetch()}
-      />
+        toolbar={filtered ? toolbar : undefined}
+      >
+        {null}
+      </ServerListFrame>
     );
   }
 
   const servers = query.data.pages.flatMap((page) => page.data);
-  if (servers.length === 0) return <ServerListEmpty />;
+  if (servers.length === 0 && !filtered) return <ServerListEmpty />;
 
   const summary = summarize(servers, now);
   const limits = setsLimits(servers);
@@ -701,45 +754,215 @@ export function ServerList() {
   // D22: how the viewer reaches each server, as muted text; when every row
   // is the viewer's own the word is noise and stays out (rule 8).
   const showAccess = servers.some((server) => server.access !== "owner");
+  const rows = servers.map((server) => (
+    <ClientServerRow
+      key={server.id}
+      server={server}
+      egg={server.egg_id !== undefined ? eggs.get(server.egg_id) : undefined}
+      node={nodeNames.get(server.node_id)}
+      columns={columns}
+      now={now}
+      roomy={roomy}
+      showAccess={showAccess}
+      layout={layout}
+    />
+  ));
 
   return (
-    <ServerListLayout rail={<ServersRail servers={servers} />}>
-      <RememberListShape
-        storeKey={shapeKey}
-        shape={{ rows: servers.length, roomy, usage: limits }}
+    <ServerListFrame
+      lead={
+        // Also for an empty filter result: zero counts, and switching tabs keeps the strip.
+        <ServerSummaryStrip
+          counts={summary.counts}
+          memory={limits ? summary.memory : undefined}
+          disk={limits ? summary.disk : undefined}
+        />
+      }
+      toolbar={toolbar}
+    >
+      <ServerListLayout rail={<ServersRail servers={servers} />}>
+        <RememberListShape
+          storeKey={shapeKey}
+          shape={{ rows: Math.max(servers.length, 1), roomy, usage: limits }}
+        />
+        {servers.length === 0 ? (
+          <>
+            <ResultLine count={0} search={search} more={false} onReset={reset} />
+            <FilteredEmpty search={search} onReset={reset} />
+          </>
+        ) : (
+          <>
+            <ResultLine
+              count={servers.length}
+              search={search}
+              more={query.hasNextPage}
+              onReset={reset}
+            />
+            {layout === "grid" ? (
+              <ServerCardGrid>{rows}</ServerCardGrid>
+            ) : (
+              <ServerTable columns={columns} roomy={roomy}>
+                {rows}
+              </ServerTable>
+            )}
+          </>
+        )}
+        {query.hasNextPage && (
+          <div>
+            <LoadMoreButton pending={query.isFetchingNextPage} onLoad={query.fetchNextPage}>
+              <Trans>Load more servers</Trans>
+            </LoadMoreButton>
+          </div>
+        )}
+        {query.isFetchNextPageError && (
+          <p role="alert" className="text-sm text-destructive">
+            <Trans>More servers could not be loaded. Try again.</Trans>
+          </p>
+        )}
+      </ServerListLayout>
+    </ServerListFrame>
+  );
+}
+
+/**
+ * The summary strip (or the load error), then the toolbar, then the list, in
+ * every state. The toolbar keeps its place in the tree, so a tab or search
+ * change (a new query, loading again) keeps its focus and draft. The strip
+ * leads because it holds no target: on a phone the header's popups (the
+ * colour scheme menu reaches about 240 px down at 320 px) open over it, never
+ * over part of the search field (axe target-size, TASK-0445). gap-3: seven
+ * German rows still fit at 1280x800 (TASK-0432 density).
+ */
+function ServerListFrame({
+  lead,
+  toolbar,
+  children,
+}: {
+  lead: ReactNode;
+  toolbar: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {lead}
+      {toolbar}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The one result line (`role="status"`), read once per tab or search change.
+ * Unfiltered it is for assistive technology only, so the list looks as before;
+ * filtered it shows with "Reset filters" (patterns.md "Filters and search").
+ */
+function ResultLine({
+  count,
+  search,
+  more,
+  onReset,
+}: {
+  count: number;
+  search: ServerListSearch;
+  more: boolean;
+  onReset: () => void;
+}) {
+  const filtered = isServerListFiltered(search);
+  const onlyText = search.ownership === undefined && search.q !== undefined;
+  let text: ReactNode;
+  if (count === 0) text = <FilteredEmptyTitle search={search} />;
+  else if (!filtered) {
+    text = more ? (
+      <Plural
+        value={count}
+        one="# server shown, more available."
+        other="# servers shown, more available."
       />
-      <ServerSummaryStrip
-        counts={summary.counts}
-        memory={limits ? summary.memory : undefined}
-        disk={limits ? summary.disk : undefined}
+    ) : (
+      <Plural value={count} one="# server shown." other="# servers shown." />
+    );
+  } else if (more) {
+    text = (
+      <Plural
+        value={count}
+        one="# server matches, more available."
+        other="# servers match, more available."
       />
-      <ServerTable columns={columns} roomy={roomy}>
-        {servers.map((server) => (
-          <ClientServerRow
-            key={server.id}
-            server={server}
-            egg={server.egg_id !== undefined ? eggs.get(server.egg_id) : undefined}
-            node={nodeNames.get(server.node_id)}
-            columns={columns}
-            now={now}
-            roomy={roomy}
-            showAccess={showAccess}
-          />
-        ))}
-      </ServerTable>
-      {query.hasNextPage && (
-        <div>
-          <LoadMoreButton pending={query.isFetchingNextPage} onLoad={query.fetchNextPage}>
-            <Trans>Load more servers</Trans>
-          </LoadMoreButton>
-        </div>
+    );
+  } else if (onlyText) {
+    text = (
+      <Plural
+        value={count}
+        one="# server matches the search."
+        other="# servers match the search."
+      />
+    );
+  } else {
+    text = (
+      <Plural
+        value={count}
+        one="# server matches the filters."
+        other="# servers match the filters."
+      />
+    );
+  }
+  const visible = filtered && count > 0;
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1",
+        visible ? "min-h-9" : "contents",
       )}
-      {query.isFetchNextPageError && (
-        <p role="alert" className="text-sm text-destructive">
-          <Trans>More servers could not be loaded. Try again.</Trans>
-        </p>
+    >
+      <p role="status" className={visible ? "text-sm text-muted-foreground" : "sr-only"}>
+        {text}
+      </p>
+      {visible && (
+        <Button variant="ghost" onClick={onReset}>
+          <XIcon aria-hidden="true" />
+          <Trans>Reset filters</Trans>
+        </Button>
       )}
-    </ServerListLayout>
+    </div>
+  );
+}
+
+/** What the empty filter result says: the tab alone, the text alone, or both. */
+function FilteredEmptyTitle({ search }: { search: ServerListSearch }) {
+  const text = search.q;
+  if (text === undefined) {
+    if (search.ownership === "owner") return <Trans>You do not own any server.</Trans>;
+    if (search.ownership === "others") return <Trans>No server is shared with you.</Trans>;
+  }
+  if (search.ownership === undefined && text !== undefined) {
+    return <Trans>No server matches “{text}”.</Trans>;
+  }
+  return <Trans>No server matches these filters.</Trans>;
+}
+
+function FilteredEmpty({ search, onReset }: { search: ServerListSearch; onReset: () => void }) {
+  return (
+    <EmptyState
+      data-empty="servers"
+      vignette="search"
+      title={<FilteredEmptyTitle search={search} />}
+      {...(search.q !== undefined
+        ? {
+            description: (
+              <Trans>
+                The server ID and the address only find your own servers; shared servers are found
+                by name.
+              </Trans>
+            ),
+          }
+        : {})}
+      action={
+        <Button variant="ghost" onClick={onReset}>
+          <XIcon aria-hidden="true" />
+          <Trans>Reset filters</Trans>
+        </Button>
+      }
+    />
   );
 }
 
@@ -808,6 +1031,7 @@ function ClientServerRow({
   now,
   roomy,
   showAccess,
+  layout,
 }: {
   server: Server;
   egg: EggHint | undefined;
@@ -817,6 +1041,8 @@ function ClientServerRow({
   roomy: boolean;
   /** False when every listed server is the viewer's own. */
   showAccess: boolean;
+  /** TASK-0587: a table row or a card, from the same parts. */
+  layout: ServerListView;
 }) {
   const { t, i18n } = useLingui();
   const power = useQuickPower(server);
@@ -851,81 +1077,95 @@ function ClientServerRow({
       {t`Running since just now`}
     </span>
   ) : undefined;
-  return (
-    <ServerTableRow
-      item={server}
-      columns={columns}
-      roomy={roomy}
-      parts={{
-        id: server.id,
-        name,
-        state: <ClientState server={server} />,
-        glyph: eggCategory(server, egg),
-        meta,
-        access,
-        address,
-        advisories,
-        note: roomy ? (
-          // Two fixed lines (uptime, disk), like the skeleton's roomy lines.
-          <span className="mt-1 flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-            {fresh}
-            {fresh === undefined && uptime !== undefined && since !== undefined && (
-              <span data-uptime="" className="min-h-4">
-                <Trans>
-                  Running for{" "}
-                  <time
-                    dateTime={since}
-                    title={formatDateTime(since, i18n.locale)}
-                    className="tabular-nums"
-                  >
-                    {uptime}
-                  </time>
-                </Trans>
-              </span>
-            )}
-            {usage.disk !== undefined && (
-              // One line at every width (the skeleton's line): the bar
-              // shrinks before the text wraps.
-              <span className="flex min-h-4 min-w-0 items-center gap-2" data-usage="disk">
-                <span className="hyphens-none">{t`Disk`}</span>
-                <UsageText usage={usage.disk} />
-                <Meter value={usage.disk.share} className="w-auto max-w-[4.5rem] min-w-4 flex-1" />
-              </span>
-            )}
-          </span>
-        ) : undefined,
-        phoneMeter: (
-          <span
-            className="flex min-h-4 min-w-0 items-center gap-2 text-xs"
-            data-usage="phone-memory"
+  const uptimeLine =
+    fresh ??
+    (uptime !== undefined && since !== undefined ? (
+      <span data-uptime="" className="min-h-4">
+        <Trans>
+          Running for{" "}
+          <time
+            dateTime={since}
+            title={formatDateTime(since, i18n.locale)}
+            className="tabular-nums"
           >
-            <span className="text-muted-foreground">{t`Memory`}</span>
-            <UsageText usage={usage.memory} empty={<NoLive label={t`No live values`} />} />
-            <Meter value={usage.memory?.share} className="w-auto max-w-[4.5rem] min-w-4 flex-1" />
-          </span>
-        ),
-        sweep: <FirstLightSweep moment={light.moment} />,
-        status: (
-          <>
-            {!roomy && fresh !== undefined && <span className="text-xs">{fresh}</span>}
-            {/* AC-03: once the row has lit, its words carry the result; the
-                status line stays the one announcement. */}
-            <QuickPowerStatus
-              server={server}
-              phase={power.phase}
-              quiet={
-                light.lit !== undefined &&
-                power.phase.kind === "sent" &&
-                power.phase.id === light.lit
-              }
-            />
-          </>
-        ),
-        quickActions: <ServerQuickActions server={server} power={power} />,
-        menu: <ServerRowMenu server={server} power={power} label={t`More actions for ${name}`} />,
-      }}
-    />
-  );
+            {uptime}
+          </time>
+        </Trans>
+      </span>
+    ) : undefined);
+  const grid = layout === "grid";
+  const parts: ServerRowParts = {
+    id: server.id,
+    name,
+    state: <ClientState server={server} />,
+    glyph: eggCategory(server, egg),
+    meta,
+    access,
+    address,
+    advisories,
+    note:
+      roomy && !grid ? (
+        // Two fixed lines (uptime, disk), like the skeleton's roomy lines.
+        <span className="mt-1 flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+          {uptimeLine}
+          {usage.disk !== undefined && (
+            // One line at every width (the skeleton's line): the bar
+            // shrinks before the text wraps.
+            <span className="flex min-h-4 min-w-0 items-center gap-2" data-usage="disk">
+              <span className="hyphens-none">{t`Disk`}</span>
+              <UsageText usage={usage.disk} />
+              <Meter value={usage.disk.share} className="w-auto max-w-[4.5rem] min-w-4 flex-1" />
+            </span>
+          )}
+        </span>
+      ) : undefined,
+    phoneMeter: (
+      <span className="flex min-h-4 min-w-0 items-center gap-2 text-xs" data-usage="phone-memory">
+        <span className="text-muted-foreground">{t`Memory`}</span>
+        <UsageText usage={usage.memory} empty={<NoLive label={t`No live values`} />} />
+        <Meter value={usage.memory?.share} className="w-auto max-w-[4.5rem] min-w-4 flex-1" />
+      </span>
+    ),
+    sweep: <FirstLightSweep moment={light.moment} />,
+    status: (
+      <>
+        {/* A card and a roomy row show the fresh line in place of the uptime. */}
+        {!roomy && !grid && fresh !== undefined && <span className="text-xs">{fresh}</span>}
+        {/* AC-03: once the row has lit, its words carry the result; the
+            status line stays the one announcement. */}
+        <QuickPowerStatus
+          server={server}
+          phase={power.phase}
+          quiet={
+            light.lit !== undefined && power.phase.kind === "sent" && power.phase.id === light.lit
+          }
+        />
+      </>
+    ),
+    quickActions: <ServerQuickActions server={server} power={power} />,
+    menu: <ServerRowMenu server={server} power={power} label={t`More actions for ${name}`} />,
+  };
+  if (grid) {
+    // TASK-0587 AC-02: the card shows the row's facts, with CPU, memory and
+    // disk side by side (a dash without live values).
+    const meters: CardMeter[] = [
+      { key: "cpu", label: t`CPU`, usage: usage.cpu },
+      { key: "memory", label: t`Memory`, usage: usage.memory },
+      { key: "disk", label: t`Disk`, usage: usage.disk },
+    ].map((meter) => ({
+      key: meter.key,
+      label: meter.label,
+      value: <UsageText usage={meter.usage} empty={<NoLive label={t`No live values`} />} />,
+      bar: (
+        <Meter
+          value={meter.usage?.share}
+          className="w-auto max-w-[4.5rem] min-w-4 flex-1 @sm:w-full @sm:max-w-none @sm:flex-none"
+        />
+      ),
+    }));
+    return <ServerCard parts={parts} meters={meters} uptime={uptimeLine} />;
+  }
+  return <ServerTableRow item={server} columns={columns} roomy={roomy} parts={parts} />;
 }
 
 function ServerListEmpty() {
@@ -1024,10 +1264,16 @@ export function ServerListSkeleton<T>({
   shape,
   resultLine,
   failureCount,
+  cards,
+  strip,
 }: {
   columns: readonly ServerTableColumn<T>[];
   label?: string;
   shape: ListShape;
+  /** TASK-0587: the card view's loading grid instead of the table. */
+  cards?: boolean;
+  /** False when the caller draws the loading strip itself (the client list, TASK-0587). */
+  strip?: boolean;
   /** The query's failures so far: from the first one the page says it retries (TASK-0434). */
   failureCount?: number;
   /** The admin list: its result line between the strip and the table, and its row. */
@@ -1041,14 +1287,18 @@ export function ServerListSkeleton<T>({
       </p>
       <RetryingNote failureCount={failureCount} className="pb-3" />
       <ServerListLayout rail={<aside aria-hidden="true" className="min-w-0" />}>
-        <ServerSummaryStrip loading loadingUsage={shape.usage} />
+        {strip !== false && <ServerSummaryStrip loading loadingUsage={shape.usage} />}
         {resultLine === true && <span aria-hidden="true" className="h-9" />}
-        <ServerTableSkeleton
-          columns={columns}
-          rows={shape.rows}
-          roomy={shape.roomy}
-          variant={resultLine === true ? "admin" : "client"}
-        />
+        {cards === true ? (
+          <ServerCardGridSkeleton rows={shape.rows} />
+        ) : (
+          <ServerTableSkeleton
+            columns={columns}
+            rows={shape.rows}
+            roomy={shape.roomy}
+            variant={resultLine === true ? "admin" : "client"}
+          />
+        )}
       </ServerListLayout>
     </div>
   );

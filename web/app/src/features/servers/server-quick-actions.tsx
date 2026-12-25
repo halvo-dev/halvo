@@ -125,7 +125,8 @@ export function useQuickPower(server: Server): QuickPower {
   // the row menu before the button disappears (never to the page).
   useEffect(() => {
     if (phase.kind !== "sent" || !resolved || phase.released) return;
-    const row = document.querySelector(`[data-server-row="${CSS.escape(server.id)}"]`);
+    const id = CSS.escape(server.id);
+    const row = document.querySelector(`[data-server-row="${id}"], [data-server-card="${id}"]`);
     const held = row?.querySelector("[data-power]");
     if (!allowedNow && held !== undefined && held !== null && document.activeElement === held) {
       row?.querySelector<HTMLElement>("[data-row-menu]")?.focus();

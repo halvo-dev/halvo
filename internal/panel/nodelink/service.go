@@ -132,6 +132,8 @@ type Handler struct {
 	helloDropLog    logThrottle
 	helloRefusalLog logThrottle
 	streamDropLog   streamCommandLog
+	streamNewerLog  logThrottle
+	helloNewerLog   logThrottle
 }
 
 var (
@@ -279,9 +281,19 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	if !SupportedContract(req.GetContractVersion()) {
 		return nil, linkError(connect.CodeFailedPrecondition, apierrors.Conflict, contractRequired+"; update the daemon")
 	}
-	if stripped, ok := ForContract(req, req.GetContractVersion()); ok {
-		req = stripped
+	// Settling uncertain updates needs every command the node still knows,
+	// the entries dropped below included.
+	listed := map[string]bool{}
+	for _, st := range req.GetCommands() {
+		listed[st.GetCommandId()] = true
 	}
+	// What the stream drops as newer than the contract takes no effect here
+	// either, but the rest of the Hello is still processed.
+	req, newer, ok := helloForContract(req, req.GetContractVersion())
+	if !ok {
+		return nil, invalidArgument("snapshot newer than contract_version")
+	}
+	h.logNewerHello(ctx, nodeID, req.GetContractVersion(), newer)
 	if err := servers.ValidateObservations(req.GetServers()); err != nil {
 		return nil, invalidArgument("invalid server observation")
 	}
@@ -375,10 +387,6 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		// entry by the servers module. SPEC-0005 D60: a truncated section is
 		// never read as empty (the stored state stays for it).
 		cut := req.GetTruncation()
-		listed := map[string]bool{}
-		for _, st := range req.GetCommands() {
-			listed[st.GetCommandId()] = true
-		}
 		for _, st := range commands {
 			// A savepoint per entry: an entry refused while it is applied is
 			// rolled back and discarded alone.
@@ -547,6 +555,18 @@ func (h *Handler) applyHelloEntry(ctx context.Context, tx pgx.Tx, nodeID string,
 	}
 	_, err := h.Servers.ApplyCommandStatus(ctx, tx, nodeID, session, st, keepArgv, onUnrecognizedID)
 	return err
+}
+
+// logNewerHello reports what helloForContract dropped, at most once per node
+// and interval.
+func (h *Handler) logNewerHello(ctx context.Context, nodeID, contract string, newer helloNewer) {
+	if len(newer.fields) == 0 && newer.entries.count == 0 {
+		return
+	}
+	if suppressed, ok := h.helloNewerLog.allow(nodeID, h.Clock, commandDropLogInterval); ok {
+		h.Logger.WarnContext(ctx, "Hello content newer than the node's contract dropped", "node_id", nodeID, "contract_version", contract,
+			"fields", newer.fields, "count", newer.entries.count, "sample_ids", newer.entries.sampleIDs, "suppressed", suppressed)
+	}
 }
 
 type helloCommandDrops struct {
@@ -808,7 +828,10 @@ func (h *Handler) receiveLoop(ctx context.Context, stream daemonv1connect.NodeLi
 			if !h.Registry.TakeBudget(conn.NodeID, h.Clock.Now()) {
 				return linkError(connect.CodeResourceExhausted, apierrors.RateLimited, "inbound message budget exceeded")
 			}
-			h.Logger.WarnContext(ctx, "NodeLink message newer than the node's contract dropped", "node_id", conn.NodeID, "contract_version", contract)
+			if suppressed, ok := h.streamNewerLog.allow(conn.NodeID, h.Clock, commandDropLogInterval); ok {
+				h.Logger.WarnContext(ctx, "NodeLink message newer than the node's contract dropped", "node_id", conn.NodeID,
+					"contract_version", contract, "suppressed", suppressed)
+			}
 			continue
 		}
 		msg = stripped

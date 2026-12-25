@@ -4,7 +4,13 @@
 // terrain glyphs (Minecraft, proxy, Steam, voice, other), long German names,
 // unlimited disk and usage near the limits. Reports are sampled at the mock's
 // FIXED_NOW, so the e2e specs pin the clock there to see them as fresh.
+//
+// TASK-0587: `listServers` with the contract's `ownership`, `search`, `limit`
+// and `cursor` (createServerListHandlers, registered in panel.ts before the
+// older handler, which it replaces).
+import type { HttpHandler } from "msw";
 import type { Allocation, EggRecord, Server } from "@/lib/api";
+import { type CoreOpsContext, present } from "@/mocks/core-ops";
 import {
   FIXED_NOW,
   makeAllocation,
@@ -12,6 +18,7 @@ import {
   makePaperDefinition,
   makeResourceServer,
 } from "@/mocks/fixtures";
+import { json, onGet, problem } from "@/mocks/http";
 
 const MIB = 1024 * 1024;
 const GIB = 1024 * MIB;
@@ -194,4 +201,93 @@ export function manyAllocations(): Allocation[] {
       primary: true,
     }),
   );
+}
+
+export type ServerOwnership = "owner" | "others" | "all";
+
+/**
+ * `listServers`' filters on the servers the caller sees (presented, so
+ * `access` is set): `owner` keeps the caller's own servers, `others` the
+ * shared ones, `all` every one. The search matches every visible name; the
+ * server ID and the allocation address (ip:port, IPv6 in brackets, or the
+ * alias) only match the caller's own servers (the contract's rule).
+ */
+export function filterServerList(
+  servers: readonly Server[],
+  ownership: ServerOwnership,
+  search: string | undefined,
+): Server[] {
+  const needle = (search ?? "").trim().toLowerCase();
+  return servers
+    .filter(
+      (server) =>
+        ownership === "all" ||
+        (ownership === "owner" ? server.access === "owner" : server.access !== "owner"),
+    )
+    .filter((server) => {
+      if (needle === "") return true;
+      if (server.name.toLowerCase().includes(needle)) return true;
+      if (server.access !== "owner") return false;
+      if (server.id.toLowerCase().includes(needle)) return true;
+      const primary = server.primary_allocation;
+      if (primary === null || primary === undefined) return false;
+      const addresses = [
+        `${primary.ip}:${primary.port}`,
+        `[${primary.ip}]:${primary.port}`,
+        primary.alias ?? "",
+      ];
+      return addresses.some((address) => address !== "" && address.toLowerCase().includes(needle));
+    });
+}
+
+const OWNERSHIPS: readonly ServerOwnership[] = ["owner", "others", "all"];
+const DEFAULT_LIMIT = 25;
+
+/**
+ * The client server list (D22: owned servers and memberships, never other
+ * servers, also not for root admins) with ownership, search and offset paging;
+ * the cursor is opaque to the UI.
+ */
+export function createServerListHandlers(
+  core: CoreOpsContext,
+  mock: () => { scenario: string },
+): HttpHandler[] {
+  return [
+    onGet("/api/client/servers", ({ request }) => {
+      if (!core.signedIn()) return problem("unauthorized");
+      const scenario = mock().scenario;
+      if (scenario === "loading") return new Promise<never>(() => {});
+      if (scenario === "error") return problem("internal");
+      const params = new URL(request.url).searchParams;
+      const ownership = params.get("ownership") ?? "all";
+      const search = params.get("search");
+      const limit = Number(params.get("limit") ?? DEFAULT_LIMIT);
+      const errors = [
+        ...(OWNERSHIPS.some((value) => value === ownership) ? [] : ["/ownership"]),
+        ...(search !== null && (search.length < 1 || search.length > 128) ? ["/search"] : []),
+        ...(Number.isInteger(limit) && limit >= 1 && limit <= 100 ? [] : ["/limit"]),
+      ];
+      if (errors.length > 0) {
+        return problem("validation_failed", {
+          errors: errors.map((pointer) => ({ pointer, code: "validation_failed" })),
+        });
+      }
+      const user = core.user();
+      const visible = core
+        .servers()
+        .filter(
+          (server) =>
+            core.core().deletion[server.id] === undefined &&
+            (server.owner_id === user.id ||
+              (core.core().subusers[server.id] ?? []).some((sub) => sub.user_id === user.id)),
+        )
+        .map((server) => present(core, server));
+      const all = filterServerList(visible, ownership as ServerOwnership, search ?? undefined);
+      const offset = Number(params.get("cursor") ?? "0") || 0;
+      return json({
+        data: all.slice(offset, offset + limit),
+        next_cursor: offset + limit < all.length ? String(offset + limit) : null,
+      });
+    }),
+  ];
 }

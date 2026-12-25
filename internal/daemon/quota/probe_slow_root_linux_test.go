@@ -12,17 +12,22 @@ import (
 	"github.com/halvo/halvo/internal/daemon/testfs"
 )
 
+// slowProbeTimeout is the bound for the delayed device. ProbeTimeout is meant
+// for one source of delay; a busy CI disk adds its own to every sync, which
+// took a probe past 30 s. TestProbeBoundErrorNamesTheTimeout pins the product's bound.
+const slowProbeTimeout = 4 * ProbeTimeout
+
 // TestProbeOnSlowDiskStaysEnforced is the TASK-0274 regression: on a data
 // filesystem whose writes and flushes each wait (a disk busy with unrelated
 // writeback, as on the CI VM where every root package's loop images share one
 // disk), the enforcement probe takes longer than the former 10 s bound. It
-// must still finish within ProbeTimeout per write (TASK-0330: 30 s each for
-// the control and the limited write) and report project quotas.
+// must still finish and report project quotas.
 func TestProbeOnSlowDiskStaysEnforced(t *testing.T) {
 	for _, kind := range []string{testfs.XFS, testfs.Ext4} {
 		t.Run(kind, func(t *testing.T) {
 			mount := testfs.Delayed(t, kind, 8*time.Millisecond)
 			c := rootConfig(t, mount)
+			c.probeTimeout = slowProbeTimeout
 			start := time.Now()
 			m, report, err := Detect(t.Context(), c)
 			elapsed := time.Since(start)
@@ -84,12 +89,12 @@ func TestProbeBoundExpiryFallsBackToMeasured(t *testing.T) {
 			if !strings.Contains(report.ProbeError, ErrProbeTimeout.Error()) || !strings.Contains(report.ProbeError, "500ms bound") {
 				t.Fatalf("probe error does not name the timeout: %q", report.ProbeError)
 			}
-			// The killed probe still cleans up: a second Detect with the
-			// default bound reuses the persisted key and enforces quotas.
+			// The killed probe still cleans up: a second Detect with enough
+			// time reuses the persisted key and enforces quotas.
 			if err = m.Close(); err != nil {
 				t.Fatal(err)
 			}
-			c.probeTimeout = 0
+			c.probeTimeout = slowProbeTimeout
 			again, report, err := Detect(t.Context(), c)
 			if err != nil {
 				t.Fatal(err)

@@ -21,14 +21,20 @@ import (
 
 // Defines values for ArchiveFormat.
 const (
-	ArchiveFormatTarGz ArchiveFormat = "tar.gz"
-	ArchiveFormatZip   ArchiveFormat = "zip"
+	ArchiveFormatTarBz2 ArchiveFormat = "tar.bz2"
+	ArchiveFormatTarGz  ArchiveFormat = "tar.gz"
+	ArchiveFormatTarXz  ArchiveFormat = "tar.xz"
+	ArchiveFormatZip    ArchiveFormat = "zip"
 )
 
 // Valid indicates whether the value is a known member of the ArchiveFormat enum.
 func (e ArchiveFormat) Valid() bool {
 	switch e {
+	case ArchiveFormatTarBz2:
+		return true
 	case ArchiveFormatTarGz:
+		return true
+	case ArchiveFormatTarXz:
 		return true
 	case ArchiveFormatZip:
 		return true
@@ -55,6 +61,42 @@ func (e EntryType) Valid() bool {
 	case EntryTypeOther:
 		return true
 	case EntryTypeSymlink:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExtractionMode.
+const (
+	ExtractionModeMerge ExtractionMode = "merge"
+	ExtractionModeNew   ExtractionMode = "new"
+)
+
+// Valid indicates whether the value is a known member of the ExtractionMode enum.
+func (e ExtractionMode) Valid() bool {
+	switch e {
+	case ExtractionModeMerge:
+		return true
+	case ExtractionModeNew:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExtractionPhase.
+const (
+	ExtractionPhaseExtracting ExtractionPhase = "extracting"
+	ExtractionPhasePublishing ExtractionPhase = "publishing"
+)
+
+// Valid indicates whether the value is a known member of the ExtractionPhase enum.
+func (e ExtractionPhase) Valid() bool {
+	switch e {
+	case ExtractionPhaseExtracting:
+		return true
+	case ExtractionPhasePublishing:
 		return true
 	default:
 		return false
@@ -171,220 +213,222 @@ func (e ProblemStatus) Valid() bool {
 
 // Defines values for ProblemType.
 const (
-	UrnHalvoProblemAccountOwnsServers         ProblemType = "urn:halvo:problem:account_owns_servers"
-	UrnHalvoProblemAccountSuspended           ProblemType = "urn:halvo:problem:account_suspended"
-	UrnHalvoProblemAllocationConflict         ProblemType = "urn:halvo:problem:allocation_conflict"
-	UrnHalvoProblemAllocationInUse            ProblemType = "urn:halvo:problem:allocation_in_use"
-	UrnHalvoProblemAllocationLimitReached     ProblemType = "urn:halvo:problem:allocation_limit_reached"
-	UrnHalvoProblemAllocationUnavailable      ProblemType = "urn:halvo:problem:allocation_unavailable"
-	UrnHalvoProblemApiKeyIpDenied             ProblemType = "urn:halvo:problem:api_key_ip_denied"
-	UrnHalvoProblemApiKeyLimitReached         ProblemType = "urn:halvo:problem:api_key_limit_reached"
-	UrnHalvoProblemApiKeyNotAllowed           ProblemType = "urn:halvo:problem:api_key_not_allowed"
-	UrnHalvoProblemArchiveEntryUnsafe         ProblemType = "urn:halvo:problem:archive_entry_unsafe"
-	UrnHalvoProblemArchiveInvalid             ProblemType = "urn:halvo:problem:archive_invalid"
-	UrnHalvoProblemArchiveLimitExceeded       ProblemType = "urn:halvo:problem:archive_limit_exceeded"
-	UrnHalvoProblemAuthorizationUnavailable   ProblemType = "urn:halvo:problem:authorization_unavailable"
-	UrnHalvoProblemAutoAllocationUnavailable  ProblemType = "urn:halvo:problem:auto_allocation_unavailable"
-	UrnHalvoProblemBackupBusy                 ProblemType = "urn:halvo:problem:backup_busy"
-	UrnHalvoProblemBackupFailed               ProblemType = "urn:halvo:problem:backup_failed"
-	UrnHalvoProblemBackupIgnoreInvalid        ProblemType = "urn:halvo:problem:backup_ignore_invalid"
-	UrnHalvoProblemBackupInterrupted          ProblemType = "urn:halvo:problem:backup_interrupted"
-	UrnHalvoProblemBackupLimitReached         ProblemType = "urn:halvo:problem:backup_limit_reached"
-	UrnHalvoProblemBackupLocked               ProblemType = "urn:halvo:problem:backup_locked"
-	UrnHalvoProblemBackupNotReady             ProblemType = "urn:halvo:problem:backup_not_ready"
-	UrnHalvoProblemBackupRepositoryBusy       ProblemType = "urn:halvo:problem:backup_repository_busy"
-	UrnHalvoProblemBackupStorageLimit         ProblemType = "urn:halvo:problem:backup_storage_limit"
-	UrnHalvoProblemBackupTargetInUse          ProblemType = "urn:halvo:problem:backup_target_in_use"
-	UrnHalvoProblemBackupTargetUnavailable    ProblemType = "urn:halvo:problem:backup_target_unavailable"
-	UrnHalvoProblemBackupTimeout              ProblemType = "urn:halvo:problem:backup_timeout"
-	UrnHalvoProblemBackupTooLarge             ProblemType = "urn:halvo:problem:backup_too_large"
-	UrnHalvoProblemBackupWrongNode            ProblemType = "urn:halvo:problem:backup_wrong_node"
-	UrnHalvoProblemBadRequest                 ProblemType = "urn:halvo:problem:bad_request"
-	UrnHalvoProblemBrandingInvalid            ProblemType = "urn:halvo:problem:branding_invalid"
-	UrnHalvoProblemCaptchaFailed              ProblemType = "urn:halvo:problem:captcha_failed"
-	UrnHalvoProblemChallengeInvalid           ProblemType = "urn:halvo:problem:challenge_invalid"
-	UrnHalvoProblemCommandExpired             ProblemType = "urn:halvo:problem:command_expired"
-	UrnHalvoProblemCommandLost                ProblemType = "urn:halvo:problem:command_lost"
-	UrnHalvoProblemConfigPatchFailed          ProblemType = "urn:halvo:problem:config_patch_failed"
-	UrnHalvoProblemConfigPatchTimeout         ProblemType = "urn:halvo:problem:config_patch_timeout"
-	UrnHalvoProblemConflict                   ProblemType = "urn:halvo:problem:conflict"
-	UrnHalvoProblemConsoleWriteUncertain      ProblemType = "urn:halvo:problem:console_write_uncertain"
-	UrnHalvoProblemContainerAccessProtected   ProblemType = "urn:halvo:problem:container_access_protected"
-	UrnHalvoProblemCpuCoresUnavailable        ProblemType = "urn:halvo:problem:cpu_cores_unavailable"
-	UrnHalvoProblemCrashLocked                ProblemType = "urn:halvo:problem:crash_locked"
-	UrnHalvoProblemCronInvalid                ProblemType = "urn:halvo:problem:cron_invalid"
-	UrnHalvoProblemCrossOriginRejected        ProblemType = "urn:halvo:problem:cross_origin_rejected"
-	UrnHalvoProblemDatabaseBusy               ProblemType = "urn:halvo:problem:database_busy"
-	UrnHalvoProblemDatabaseCleanupFailed      ProblemType = "urn:halvo:problem:database_cleanup_failed"
-	UrnHalvoProblemDatabaseHostChanged        ProblemType = "urn:halvo:problem:database_host_changed"
-	UrnHalvoProblemDatabaseHostInUse          ProblemType = "urn:halvo:problem:database_host_in_use"
-	UrnHalvoProblemDatabaseHostUnavailable    ProblemType = "urn:halvo:problem:database_host_unavailable"
-	UrnHalvoProblemDatabaseHostUnreachable    ProblemType = "urn:halvo:problem:database_host_unreachable"
-	UrnHalvoProblemDatabaseHostUnsupported    ProblemType = "urn:halvo:problem:database_host_unsupported"
-	UrnHalvoProblemDatabaseLimitReached       ProblemType = "urn:halvo:problem:database_limit_reached"
-	UrnHalvoProblemDiskAllocationExceeded     ProblemType = "urn:halvo:problem:disk_allocation_exceeded"
-	UrnHalvoProblemDiskReserveExceeded        ProblemType = "urn:halvo:problem:disk_reserve_exceeded"
-	UrnHalvoProblemDiskUsageAboveLimit        ProblemType = "urn:halvo:problem:disk_usage_above_limit"
-	UrnHalvoProblemDiskUsageUnknown           ProblemType = "urn:halvo:problem:disk_usage_unknown"
-	UrnHalvoProblemDownloadSessionInvalid     ProblemType = "urn:halvo:problem:download_session_invalid"
-	UrnHalvoProblemEggFetchFailed             ProblemType = "urn:halvo:problem:egg_fetch_failed"
-	UrnHalvoProblemEggImportInvalid           ProblemType = "urn:halvo:problem:egg_import_invalid"
-	UrnHalvoProblemEggInUse                   ProblemType = "urn:halvo:problem:egg_in_use"
-	UrnHalvoProblemEggSourceInvalid           ProblemType = "urn:halvo:problem:egg_source_invalid"
-	UrnHalvoProblemEggUpdateIncompatible      ProblemType = "urn:halvo:problem:egg_update_incompatible"
-	UrnHalvoProblemEmailChangeLimited         ProblemType = "urn:halvo:problem:email_change_limited"
-	UrnHalvoProblemEnrollmentTokenInvalid     ProblemType = "urn:halvo:problem:enrollment_token_invalid"
-	UrnHalvoProblemEventBufferFull            ProblemType = "urn:halvo:problem:event_buffer_full"
-	UrnHalvoProblemFeatureUnavailable         ProblemType = "urn:halvo:problem:feature_unavailable"
-	UrnHalvoProblemFileChanged                ProblemType = "urn:halvo:problem:file_changed"
-	UrnHalvoProblemFileDenied                 ProblemType = "urn:halvo:problem:file_denied"
-	UrnHalvoProblemFileExists                 ProblemType = "urn:halvo:problem:file_exists"
-	UrnHalvoProblemFileLimitExceeded          ProblemType = "urn:halvo:problem:file_limit_exceeded"
-	UrnHalvoProblemFileOperationTimeout       ProblemType = "urn:halvo:problem:file_operation_timeout"
-	UrnHalvoProblemFileTooLarge               ProblemType = "urn:halvo:problem:file_too_large"
-	UrnHalvoProblemFileTypeUnsupported        ProblemType = "urn:halvo:problem:file_type_unsupported"
-	UrnHalvoProblemFixupTimeout               ProblemType = "urn:halvo:problem:fixup_timeout"
-	UrnHalvoProblemForbidden                  ProblemType = "urn:halvo:problem:forbidden"
-	UrnHalvoProblemForceOutgoingIpMacvlan     ProblemType = "urn:halvo:problem:force_outgoing_ip_macvlan"
-	UrnHalvoProblemHostRequirementFailed      ProblemType = "urn:halvo:problem:host_requirement_failed"
-	UrnHalvoProblemIconFetchFailed            ProblemType = "urn:halvo:problem:icon_fetch_failed"
-	UrnHalvoProblemIconInvalid                ProblemType = "urn:halvo:problem:icon_invalid"
-	UrnHalvoProblemIdempotencyKeyReused       ProblemType = "urn:halvo:problem:idempotency_key_reused"
-	UrnHalvoProblemIdentityLastLoginMethod    ProblemType = "urn:halvo:problem:identity_last_login_method"
-	UrnHalvoProblemIdentityProviderInUse      ProblemType = "urn:halvo:problem:identity_provider_in_use"
-	UrnHalvoProblemImageNotAllowed            ProblemType = "urn:halvo:problem:image_not_allowed"
-	UrnHalvoProblemImagePullFailed            ProblemType = "urn:halvo:problem:image_pull_failed"
-	UrnHalvoProblemImagePullTimeout           ProblemType = "urn:halvo:problem:image_pull_timeout"
-	UrnHalvoProblemImageTooLarge              ProblemType = "urn:halvo:problem:image_too_large"
-	UrnHalvoProblemImageUnavailable           ProblemType = "urn:halvo:problem:image_unavailable"
-	UrnHalvoProblemInstallFailed              ProblemType = "urn:halvo:problem:install_failed"
-	UrnHalvoProblemInstallLogMissing          ProblemType = "urn:halvo:problem:install_log_missing"
-	UrnHalvoProblemInstallStateOverridden     ProblemType = "urn:halvo:problem:install_state_overridden"
-	UrnHalvoProblemInstallTimeout             ProblemType = "urn:halvo:problem:install_timeout"
-	UrnHalvoProblemInternal                   ProblemType = "urn:halvo:problem:internal"
-	UrnHalvoProblemInvalidCredentials         ProblemType = "urn:halvo:problem:invalid_credentials"
-	UrnHalvoProblemLastRootAdmin              ProblemType = "urn:halvo:problem:last_root_admin"
-	UrnHalvoProblemLogsNotFound               ProblemType = "urn:halvo:problem:logs_not_found"
-	UrnHalvoProblemMacvlanUnavailable         ProblemType = "urn:halvo:problem:macvlan_unavailable"
-	UrnHalvoProblemMailNotConfigured          ProblemType = "urn:halvo:problem:mail_not_configured"
-	UrnHalvoProblemMailSendFailed             ProblemType = "urn:halvo:problem:mail_send_failed"
-	UrnHalvoProblemMaintenance                ProblemType = "urn:halvo:problem:maintenance"
-	UrnHalvoProblemMessageTooLarge            ProblemType = "urn:halvo:problem:message_too_large"
-	UrnHalvoProblemMfaInvalid                 ProblemType = "urn:halvo:problem:mfa_invalid"
-	UrnHalvoProblemMfaLastFactor              ProblemType = "urn:halvo:problem:mfa_last_factor"
-	UrnHalvoProblemMfaLocked                  ProblemType = "urn:halvo:problem:mfa_locked"
-	UrnHalvoProblemMfaRequired                ProblemType = "urn:halvo:problem:mfa_required"
-	UrnHalvoProblemMountInvalid               ProblemType = "urn:halvo:problem:mount_invalid"
-	UrnHalvoProblemMountNotAllowed            ProblemType = "urn:halvo:problem:mount_not_allowed"
-	UrnHalvoProblemMountSharesFilesystem      ProblemType = "urn:halvo:problem:mount_shares_filesystem"
-	UrnHalvoProblemNameExhausted              ProblemType = "urn:halvo:problem:name_exhausted"
-	UrnHalvoProblemNetworkGuardFailed         ProblemType = "urn:halvo:problem:network_guard_failed"
-	UrnHalvoProblemNetworkUnavailable         ProblemType = "urn:halvo:problem:network_unavailable"
-	UrnHalvoProblemNoDeployableNode           ProblemType = "urn:halvo:problem:no_deployable_node"
-	UrnHalvoProblemNodeAuthFailed             ProblemType = "urn:halvo:problem:node_auth_failed"
-	UrnHalvoProblemNodeCapabilityMissing      ProblemType = "urn:halvo:problem:node_capability_missing"
-	UrnHalvoProblemNodeCapacityExceeded       ProblemType = "urn:halvo:problem:node_capacity_exceeded"
-	UrnHalvoProblemNodeFull                   ProblemType = "urn:halvo:problem:node_full"
-	UrnHalvoProblemNodeMaintenance            ProblemType = "urn:halvo:problem:node_maintenance"
-	UrnHalvoProblemNodeOffline                ProblemType = "urn:halvo:problem:node_offline"
-	UrnHalvoProblemNotFound                   ProblemType = "urn:halvo:problem:not_found"
-	UrnHalvoProblemNotImplemented             ProblemType = "urn:halvo:problem:not_implemented"
-	UrnHalvoProblemOauthFailed                ProblemType = "urn:halvo:problem:oauth_failed"
-	UrnHalvoProblemOperationCanceled          ProblemType = "urn:halvo:problem:operation_canceled"
-	UrnHalvoProblemOperationInterrupted       ProblemType = "urn:halvo:problem:operation_interrupted"
-	UrnHalvoProblemPasskeyLimitReached        ProblemType = "urn:halvo:problem:passkey_limit_reached"
-	UrnHalvoProblemPasskeySuspect             ProblemType = "urn:halvo:problem:passkey_suspect"
-	UrnHalvoProblemPasskeyUnavailable         ProblemType = "urn:halvo:problem:passkey_unavailable"
-	UrnHalvoProblemProcessExited              ProblemType = "urn:halvo:problem:process_exited"
-	UrnHalvoProblemProvisionTimeout           ProblemType = "urn:halvo:problem:provision_timeout"
-	UrnHalvoProblemPublicUrlRootLoginRequired ProblemType = "urn:halvo:problem:public_url_root_login_required"
-	UrnHalvoProblemPullDisabled               ProblemType = "urn:halvo:problem:pull_disabled"
-	UrnHalvoProblemPullLimitReached           ProblemType = "urn:halvo:problem:pull_limit_reached"
-	UrnHalvoProblemPullTargetForbidden        ProblemType = "urn:halvo:problem:pull_target_forbidden"
-	UrnHalvoProblemPullTimeout                ProblemType = "urn:halvo:problem:pull_timeout"
-	UrnHalvoProblemPullTooLarge               ProblemType = "urn:halvo:problem:pull_too_large"
-	UrnHalvoProblemQuotaExceeded              ProblemType = "urn:halvo:problem:quota_exceeded"
-	UrnHalvoProblemQuotaRepairLimitExceeded   ProblemType = "urn:halvo:problem:quota_repair_limit_exceeded"
-	UrnHalvoProblemRateLimited                ProblemType = "urn:halvo:problem:rate_limited"
-	UrnHalvoProblemRecoveryRotationRunning    ProblemType = "urn:halvo:problem:recovery_rotation_running"
-	UrnHalvoProblemRecoveryTicketInvalid      ProblemType = "urn:halvo:problem:recovery_ticket_invalid"
-	UrnHalvoProblemReleaseKeysMissing         ProblemType = "urn:halvo:problem:release_keys_missing"
-	UrnHalvoProblemReleaseMismatch            ProblemType = "urn:halvo:problem:release_mismatch"
-	UrnHalvoProblemReleaseNotInIndex          ProblemType = "urn:halvo:problem:release_not_in_index"
-	UrnHalvoProblemReleaseSignatureInvalid    ProblemType = "urn:halvo:problem:release_signature_invalid"
-	UrnHalvoProblemRemoteSettingsDisabled     ProblemType = "urn:halvo:problem:remote_settings_disabled"
-	UrnHalvoProblemResourceUpdateTimeout      ProblemType = "urn:halvo:problem:resource_update_timeout"
-	UrnHalvoProblemRestoreIncomplete          ProblemType = "urn:halvo:problem:restore_incomplete"
-	UrnHalvoProblemRestoreSpaceInsufficient   ProblemType = "urn:halvo:problem:restore_space_insufficient"
-	UrnHalvoProblemRestoreTimeout             ProblemType = "urn:halvo:problem:restore_timeout"
-	UrnHalvoProblemRestoreVerificationFailed  ProblemType = "urn:halvo:problem:restore_verification_failed"
-	UrnHalvoProblemRoleInUse                  ProblemType = "urn:halvo:problem:role_in_use"
-	UrnHalvoProblemRoleLimitReached           ProblemType = "urn:halvo:problem:role_limit_reached"
-	UrnHalvoProblemRolePermissionNotHeld      ProblemType = "urn:halvo:problem:role_permission_not_held"
-	UrnHalvoProblemRootSessionRequired        ProblemType = "urn:halvo:problem:root_session_required"
-	UrnHalvoProblemRuntimeFailed              ProblemType = "urn:halvo:problem:runtime_failed"
-	UrnHalvoProblemScheduleAuthorityLost      ProblemType = "urn:halvo:problem:schedule_authority_lost"
-	UrnHalvoProblemScheduleLimitReached       ProblemType = "urn:halvo:problem:schedule_limit_reached"
-	UrnHalvoProblemScheduleRunning            ProblemType = "urn:halvo:problem:schedule_running"
-	UrnHalvoProblemScheduleStepTimeout        ProblemType = "urn:halvo:problem:schedule_step_timeout"
-	UrnHalvoProblemScheduleTaskLimitReached   ProblemType = "urn:halvo:problem:schedule_task_limit_reached"
-	UrnHalvoProblemSchemaTooNew               ProblemType = "urn:halvo:problem:schema_too_new"
-	UrnHalvoProblemServerBusy                 ProblemType = "urn:halvo:problem:server_busy"
-	UrnHalvoProblemServerDeleteTimeout        ProblemType = "urn:halvo:problem:server_delete_timeout"
-	UrnHalvoProblemServerDeleting             ProblemType = "urn:halvo:problem:server_deleting"
-	UrnHalvoProblemServerInstalling           ProblemType = "urn:halvo:problem:server_installing"
-	UrnHalvoProblemServerMustBeOffline        ProblemType = "urn:halvo:problem:server_must_be_offline"
-	UrnHalvoProblemServerNotReady             ProblemType = "urn:halvo:problem:server_not_ready"
-	UrnHalvoProblemServerNotRunning           ProblemType = "urn:halvo:problem:server_not_running"
-	UrnHalvoProblemServerRestoring            ProblemType = "urn:halvo:problem:server_restoring"
-	UrnHalvoProblemServerSuspended            ProblemType = "urn:halvo:problem:server_suspended"
-	UrnHalvoProblemServerTransferring         ProblemType = "urn:halvo:problem:server_transferring"
-	UrnHalvoProblemSessionRevoked             ProblemType = "urn:halvo:problem:session_revoked"
-	UrnHalvoProblemSettingInvalid             ProblemType = "urn:halvo:problem:setting_invalid"
-	UrnHalvoProblemSettingLocked              ProblemType = "urn:halvo:problem:setting_locked"
-	UrnHalvoProblemSetupCodeInvalid           ProblemType = "urn:halvo:problem:setup_code_invalid"
-	UrnHalvoProblemSetupCompleted             ProblemType = "urn:halvo:problem:setup_completed"
-	UrnHalvoProblemSetupNotInitialized        ProblemType = "urn:halvo:problem:setup_not_initialized"
-	UrnHalvoProblemSetupStepDone              ProblemType = "urn:halvo:problem:setup_step_done"
-	UrnHalvoProblemSshKeyExists               ProblemType = "urn:halvo:problem:ssh_key_exists"
-	UrnHalvoProblemSshKeyInvalid              ProblemType = "urn:halvo:problem:ssh_key_invalid"
-	UrnHalvoProblemSshKeyLimitReached         ProblemType = "urn:halvo:problem:ssh_key_limit_reached"
-	UrnHalvoProblemStartCanceled              ProblemType = "urn:halvo:problem:start_canceled"
-	UrnHalvoProblemStartTimeout               ProblemType = "urn:halvo:problem:start_timeout"
-	UrnHalvoProblemStorageFailed              ProblemType = "urn:halvo:problem:storage_failed"
-	UrnHalvoProblemStorageMigrationRequired   ProblemType = "urn:halvo:problem:storage_migration_required"
-	UrnHalvoProblemStorageMigrationTimeout    ProblemType = "urn:halvo:problem:storage_migration_timeout"
-	UrnHalvoProblemSubuserLimitReached        ProblemType = "urn:halvo:problem:subuser_limit_reached"
-	UrnHalvoProblemSudoRequired               ProblemType = "urn:halvo:problem:sudo_required"
-	UrnHalvoProblemTargetNotDominated         ProblemType = "urn:halvo:problem:target_not_dominated"
-	UrnHalvoProblemTemplateInvalid            ProblemType = "urn:halvo:problem:template_invalid"
-	UrnHalvoProblemTokenExpired               ProblemType = "urn:halvo:problem:token_expired"
-	UrnHalvoProblemTokenInvalid               ProblemType = "urn:halvo:problem:token_invalid"
-	UrnHalvoProblemTransferCommitting         ProblemType = "urn:halvo:problem:transfer_committing"
-	UrnHalvoProblemTransferExists             ProblemType = "urn:halvo:problem:transfer_exists"
-	UrnHalvoProblemTransferTargetConflict     ProblemType = "urn:halvo:problem:transfer_target_conflict"
-	UrnHalvoProblemTransferTargetInsufficient ProblemType = "urn:halvo:problem:transfer_target_insufficient"
-	UrnHalvoProblemTransferTargetStaleData    ProblemType = "urn:halvo:problem:transfer_target_stale_data"
-	UrnHalvoProblemTransferTargetUnavailable  ProblemType = "urn:halvo:problem:transfer_target_unavailable"
-	UrnHalvoProblemTransferVerificationFailed ProblemType = "urn:halvo:problem:transfer_verification_failed"
-	UrnHalvoProblemUnauthorized               ProblemType = "urn:halvo:problem:unauthorized"
-	UrnHalvoProblemUpdateInProgress           ProblemType = "urn:halvo:problem:update_in_progress"
-	UrnHalvoProblemUpdateIndexExpired         ProblemType = "urn:halvo:problem:update_index_expired"
-	UrnHalvoProblemUpdateIndexFromFuture      ProblemType = "urn:halvo:problem:update_index_from_future"
-	UrnHalvoProblemUpdateIndexRollback        ProblemType = "urn:halvo:problem:update_index_rollback"
-	UrnHalvoProblemUpdatePanelFirst           ProblemType = "urn:halvo:problem:update_panel_first"
-	UrnHalvoProblemUpdatePreflightFailed      ProblemType = "urn:halvo:problem:update_preflight_failed"
-	UrnHalvoProblemUpdateStateFailed          ProblemType = "urn:halvo:problem:update_state_failed"
-	UrnHalvoProblemUpdateUnsupportedPlatform  ProblemType = "urn:halvo:problem:update_unsupported_platform"
-	UrnHalvoProblemUserNotSetupPending        ProblemType = "urn:halvo:problem:user_not_setup_pending"
-	UrnHalvoProblemUsernameChangeLimited      ProblemType = "urn:halvo:problem:username_change_limited"
-	UrnHalvoProblemValidationFailed           ProblemType = "urn:halvo:problem:validation_failed"
-	UrnHalvoProblemVolumeFailed               ProblemType = "urn:halvo:problem:volume_failed"
-	UrnHalvoProblemWebhookEndpointRefused     ProblemType = "urn:halvo:problem:webhook_endpoint_refused"
-	UrnHalvoProblemWebhookHeaderProtected     ProblemType = "urn:halvo:problem:webhook_header_protected"
-	UrnHalvoProblemWebhookHeaderUnknown       ProblemType = "urn:halvo:problem:webhook_header_unknown"
-	UrnHalvoProblemWebhookLimitReached        ProblemType = "urn:halvo:problem:webhook_limit_reached"
-	UrnHalvoProblemWebhookTemplateInvalid     ProblemType = "urn:halvo:problem:webhook_template_invalid"
+	UrnHalvoProblemAccountOwnsServers          ProblemType = "urn:halvo:problem:account_owns_servers"
+	UrnHalvoProblemAccountSuspended            ProblemType = "urn:halvo:problem:account_suspended"
+	UrnHalvoProblemAllocationConflict          ProblemType = "urn:halvo:problem:allocation_conflict"
+	UrnHalvoProblemAllocationInUse             ProblemType = "urn:halvo:problem:allocation_in_use"
+	UrnHalvoProblemAllocationLimitReached      ProblemType = "urn:halvo:problem:allocation_limit_reached"
+	UrnHalvoProblemAllocationUnavailable       ProblemType = "urn:halvo:problem:allocation_unavailable"
+	UrnHalvoProblemApiKeyIpDenied              ProblemType = "urn:halvo:problem:api_key_ip_denied"
+	UrnHalvoProblemApiKeyLimitReached          ProblemType = "urn:halvo:problem:api_key_limit_reached"
+	UrnHalvoProblemApiKeyNotAllowed            ProblemType = "urn:halvo:problem:api_key_not_allowed"
+	UrnHalvoProblemArchiveEntryUnsafe          ProblemType = "urn:halvo:problem:archive_entry_unsafe"
+	UrnHalvoProblemArchiveInvalid              ProblemType = "urn:halvo:problem:archive_invalid"
+	UrnHalvoProblemArchiveLimitExceeded        ProblemType = "urn:halvo:problem:archive_limit_exceeded"
+	UrnHalvoProblemAuthorizationUnavailable    ProblemType = "urn:halvo:problem:authorization_unavailable"
+	UrnHalvoProblemAutoAllocationUnavailable   ProblemType = "urn:halvo:problem:auto_allocation_unavailable"
+	UrnHalvoProblemBackupBusy                  ProblemType = "urn:halvo:problem:backup_busy"
+	UrnHalvoProblemBackupFailed                ProblemType = "urn:halvo:problem:backup_failed"
+	UrnHalvoProblemBackupIgnoreInvalid         ProblemType = "urn:halvo:problem:backup_ignore_invalid"
+	UrnHalvoProblemBackupInterrupted           ProblemType = "urn:halvo:problem:backup_interrupted"
+	UrnHalvoProblemBackupLimitReached          ProblemType = "urn:halvo:problem:backup_limit_reached"
+	UrnHalvoProblemBackupLocked                ProblemType = "urn:halvo:problem:backup_locked"
+	UrnHalvoProblemBackupNotReady              ProblemType = "urn:halvo:problem:backup_not_ready"
+	UrnHalvoProblemBackupRepositoryBusy        ProblemType = "urn:halvo:problem:backup_repository_busy"
+	UrnHalvoProblemBackupStorageLimit          ProblemType = "urn:halvo:problem:backup_storage_limit"
+	UrnHalvoProblemBackupTargetInUse           ProblemType = "urn:halvo:problem:backup_target_in_use"
+	UrnHalvoProblemBackupTargetUnavailable     ProblemType = "urn:halvo:problem:backup_target_unavailable"
+	UrnHalvoProblemBackupTimeout               ProblemType = "urn:halvo:problem:backup_timeout"
+	UrnHalvoProblemBackupTooLarge              ProblemType = "urn:halvo:problem:backup_too_large"
+	UrnHalvoProblemBackupWrongNode             ProblemType = "urn:halvo:problem:backup_wrong_node"
+	UrnHalvoProblemBadRequest                  ProblemType = "urn:halvo:problem:bad_request"
+	UrnHalvoProblemBrandingInvalid             ProblemType = "urn:halvo:problem:branding_invalid"
+	UrnHalvoProblemCaptchaFailed               ProblemType = "urn:halvo:problem:captcha_failed"
+	UrnHalvoProblemChallengeInvalid            ProblemType = "urn:halvo:problem:challenge_invalid"
+	UrnHalvoProblemCommandExpired              ProblemType = "urn:halvo:problem:command_expired"
+	UrnHalvoProblemCommandLost                 ProblemType = "urn:halvo:problem:command_lost"
+	UrnHalvoProblemConfigPatchFailed           ProblemType = "urn:halvo:problem:config_patch_failed"
+	UrnHalvoProblemConfigPatchTimeout          ProblemType = "urn:halvo:problem:config_patch_timeout"
+	UrnHalvoProblemConflict                    ProblemType = "urn:halvo:problem:conflict"
+	UrnHalvoProblemConsoleWriteUncertain       ProblemType = "urn:halvo:problem:console_write_uncertain"
+	UrnHalvoProblemContainerAccessProtected    ProblemType = "urn:halvo:problem:container_access_protected"
+	UrnHalvoProblemCpuCoresUnavailable         ProblemType = "urn:halvo:problem:cpu_cores_unavailable"
+	UrnHalvoProblemCrashLocked                 ProblemType = "urn:halvo:problem:crash_locked"
+	UrnHalvoProblemCronInvalid                 ProblemType = "urn:halvo:problem:cron_invalid"
+	UrnHalvoProblemCrossOriginRejected         ProblemType = "urn:halvo:problem:cross_origin_rejected"
+	UrnHalvoProblemDatabaseBusy                ProblemType = "urn:halvo:problem:database_busy"
+	UrnHalvoProblemDatabaseCleanupFailed       ProblemType = "urn:halvo:problem:database_cleanup_failed"
+	UrnHalvoProblemDatabaseHostChanged         ProblemType = "urn:halvo:problem:database_host_changed"
+	UrnHalvoProblemDatabaseHostInUse           ProblemType = "urn:halvo:problem:database_host_in_use"
+	UrnHalvoProblemDatabaseHostUnavailable     ProblemType = "urn:halvo:problem:database_host_unavailable"
+	UrnHalvoProblemDatabaseHostUnreachable     ProblemType = "urn:halvo:problem:database_host_unreachable"
+	UrnHalvoProblemDatabaseHostUnsupported     ProblemType = "urn:halvo:problem:database_host_unsupported"
+	UrnHalvoProblemDatabaseLimitReached        ProblemType = "urn:halvo:problem:database_limit_reached"
+	UrnHalvoProblemDiskAllocationExceeded      ProblemType = "urn:halvo:problem:disk_allocation_exceeded"
+	UrnHalvoProblemDiskReserveExceeded         ProblemType = "urn:halvo:problem:disk_reserve_exceeded"
+	UrnHalvoProblemDiskUsageAboveLimit         ProblemType = "urn:halvo:problem:disk_usage_above_limit"
+	UrnHalvoProblemDiskUsageUnknown            ProblemType = "urn:halvo:problem:disk_usage_unknown"
+	UrnHalvoProblemDownloadSessionInvalid      ProblemType = "urn:halvo:problem:download_session_invalid"
+	UrnHalvoProblemEggFetchFailed              ProblemType = "urn:halvo:problem:egg_fetch_failed"
+	UrnHalvoProblemEggImportInvalid            ProblemType = "urn:halvo:problem:egg_import_invalid"
+	UrnHalvoProblemEggInUse                    ProblemType = "urn:halvo:problem:egg_in_use"
+	UrnHalvoProblemEggSourceInvalid            ProblemType = "urn:halvo:problem:egg_source_invalid"
+	UrnHalvoProblemEggUpdateIncompatible       ProblemType = "urn:halvo:problem:egg_update_incompatible"
+	UrnHalvoProblemEmailChangeLimited          ProblemType = "urn:halvo:problem:email_change_limited"
+	UrnHalvoProblemEnrollmentTokenInvalid      ProblemType = "urn:halvo:problem:enrollment_token_invalid"
+	UrnHalvoProblemEventBufferFull             ProblemType = "urn:halvo:problem:event_buffer_full"
+	UrnHalvoProblemFeatureUnavailable          ProblemType = "urn:halvo:problem:feature_unavailable"
+	UrnHalvoProblemFileChanged                 ProblemType = "urn:halvo:problem:file_changed"
+	UrnHalvoProblemFileDenied                  ProblemType = "urn:halvo:problem:file_denied"
+	UrnHalvoProblemFileExists                  ProblemType = "urn:halvo:problem:file_exists"
+	UrnHalvoProblemFileLimitExceeded           ProblemType = "urn:halvo:problem:file_limit_exceeded"
+	UrnHalvoProblemFileOperationTimeout        ProblemType = "urn:halvo:problem:file_operation_timeout"
+	UrnHalvoProblemFileTooLarge                ProblemType = "urn:halvo:problem:file_too_large"
+	UrnHalvoProblemFileTypeUnsupported         ProblemType = "urn:halvo:problem:file_type_unsupported"
+	UrnHalvoProblemFixupTimeout                ProblemType = "urn:halvo:problem:fixup_timeout"
+	UrnHalvoProblemForbidden                   ProblemType = "urn:halvo:problem:forbidden"
+	UrnHalvoProblemForceOutgoingIpMacvlan      ProblemType = "urn:halvo:problem:force_outgoing_ip_macvlan"
+	UrnHalvoProblemHostRequirementFailed       ProblemType = "urn:halvo:problem:host_requirement_failed"
+	UrnHalvoProblemIconFetchFailed             ProblemType = "urn:halvo:problem:icon_fetch_failed"
+	UrnHalvoProblemIconInvalid                 ProblemType = "urn:halvo:problem:icon_invalid"
+	UrnHalvoProblemIdempotencyKeyReused        ProblemType = "urn:halvo:problem:idempotency_key_reused"
+	UrnHalvoProblemIdentityLastLoginMethod     ProblemType = "urn:halvo:problem:identity_last_login_method"
+	UrnHalvoProblemIdentityProviderInUse       ProblemType = "urn:halvo:problem:identity_provider_in_use"
+	UrnHalvoProblemImageNotAllowed             ProblemType = "urn:halvo:problem:image_not_allowed"
+	UrnHalvoProblemImagePullFailed             ProblemType = "urn:halvo:problem:image_pull_failed"
+	UrnHalvoProblemImagePullTimeout            ProblemType = "urn:halvo:problem:image_pull_timeout"
+	UrnHalvoProblemImageTooLarge               ProblemType = "urn:halvo:problem:image_too_large"
+	UrnHalvoProblemImageUnavailable            ProblemType = "urn:halvo:problem:image_unavailable"
+	UrnHalvoProblemInstallFailed               ProblemType = "urn:halvo:problem:install_failed"
+	UrnHalvoProblemInstallLogMissing           ProblemType = "urn:halvo:problem:install_log_missing"
+	UrnHalvoProblemInstallStateOverridden      ProblemType = "urn:halvo:problem:install_state_overridden"
+	UrnHalvoProblemInstallTimeout              ProblemType = "urn:halvo:problem:install_timeout"
+	UrnHalvoProblemInternal                    ProblemType = "urn:halvo:problem:internal"
+	UrnHalvoProblemInvalidCredentials          ProblemType = "urn:halvo:problem:invalid_credentials"
+	UrnHalvoProblemLastRootAdmin               ProblemType = "urn:halvo:problem:last_root_admin"
+	UrnHalvoProblemLogsNotFound                ProblemType = "urn:halvo:problem:logs_not_found"
+	UrnHalvoProblemMacvlanUnavailable          ProblemType = "urn:halvo:problem:macvlan_unavailable"
+	UrnHalvoProblemMailNotConfigured           ProblemType = "urn:halvo:problem:mail_not_configured"
+	UrnHalvoProblemMailSendFailed              ProblemType = "urn:halvo:problem:mail_send_failed"
+	UrnHalvoProblemMaintenance                 ProblemType = "urn:halvo:problem:maintenance"
+	UrnHalvoProblemMessageTooLarge             ProblemType = "urn:halvo:problem:message_too_large"
+	UrnHalvoProblemMfaInvalid                  ProblemType = "urn:halvo:problem:mfa_invalid"
+	UrnHalvoProblemMfaLastFactor               ProblemType = "urn:halvo:problem:mfa_last_factor"
+	UrnHalvoProblemMfaLocked                   ProblemType = "urn:halvo:problem:mfa_locked"
+	UrnHalvoProblemMfaRequired                 ProblemType = "urn:halvo:problem:mfa_required"
+	UrnHalvoProblemMountInvalid                ProblemType = "urn:halvo:problem:mount_invalid"
+	UrnHalvoProblemMountNotAllowed             ProblemType = "urn:halvo:problem:mount_not_allowed"
+	UrnHalvoProblemMountSharesFilesystem       ProblemType = "urn:halvo:problem:mount_shares_filesystem"
+	UrnHalvoProblemNameExhausted               ProblemType = "urn:halvo:problem:name_exhausted"
+	UrnHalvoProblemNetworkGuardFailed          ProblemType = "urn:halvo:problem:network_guard_failed"
+	UrnHalvoProblemNetworkUnavailable          ProblemType = "urn:halvo:problem:network_unavailable"
+	UrnHalvoProblemNoDeployableNode            ProblemType = "urn:halvo:problem:no_deployable_node"
+	UrnHalvoProblemNodeAuthFailed              ProblemType = "urn:halvo:problem:node_auth_failed"
+	UrnHalvoProblemNodeCapabilityMissing       ProblemType = "urn:halvo:problem:node_capability_missing"
+	UrnHalvoProblemNodeCapacityExceeded        ProblemType = "urn:halvo:problem:node_capacity_exceeded"
+	UrnHalvoProblemNodeFull                    ProblemType = "urn:halvo:problem:node_full"
+	UrnHalvoProblemNodeMaintenance             ProblemType = "urn:halvo:problem:node_maintenance"
+	UrnHalvoProblemNodeOffline                 ProblemType = "urn:halvo:problem:node_offline"
+	UrnHalvoProblemNotFound                    ProblemType = "urn:halvo:problem:not_found"
+	UrnHalvoProblemNotImplemented              ProblemType = "urn:halvo:problem:not_implemented"
+	UrnHalvoProblemOauthFailed                 ProblemType = "urn:halvo:problem:oauth_failed"
+	UrnHalvoProblemOperationCanceled           ProblemType = "urn:halvo:problem:operation_canceled"
+	UrnHalvoProblemOperationInterrupted        ProblemType = "urn:halvo:problem:operation_interrupted"
+	UrnHalvoProblemPasskeyLimitReached         ProblemType = "urn:halvo:problem:passkey_limit_reached"
+	UrnHalvoProblemPasskeySuspect              ProblemType = "urn:halvo:problem:passkey_suspect"
+	UrnHalvoProblemPasskeyUnavailable          ProblemType = "urn:halvo:problem:passkey_unavailable"
+	UrnHalvoProblemProcessExited               ProblemType = "urn:halvo:problem:process_exited"
+	UrnHalvoProblemProvisionTimeout            ProblemType = "urn:halvo:problem:provision_timeout"
+	UrnHalvoProblemPublicUrlRootLoginRequired  ProblemType = "urn:halvo:problem:public_url_root_login_required"
+	UrnHalvoProblemPullDisabled                ProblemType = "urn:halvo:problem:pull_disabled"
+	UrnHalvoProblemPullLimitReached            ProblemType = "urn:halvo:problem:pull_limit_reached"
+	UrnHalvoProblemPullTargetForbidden         ProblemType = "urn:halvo:problem:pull_target_forbidden"
+	UrnHalvoProblemPullTimeout                 ProblemType = "urn:halvo:problem:pull_timeout"
+	UrnHalvoProblemPullTooLarge                ProblemType = "urn:halvo:problem:pull_too_large"
+	UrnHalvoProblemQuotaExceeded               ProblemType = "urn:halvo:problem:quota_exceeded"
+	UrnHalvoProblemQuotaRepairLimitExceeded    ProblemType = "urn:halvo:problem:quota_repair_limit_exceeded"
+	UrnHalvoProblemRateLimited                 ProblemType = "urn:halvo:problem:rate_limited"
+	UrnHalvoProblemRecoveryRotationRunning     ProblemType = "urn:halvo:problem:recovery_rotation_running"
+	UrnHalvoProblemRecoveryTicketInvalid       ProblemType = "urn:halvo:problem:recovery_ticket_invalid"
+	UrnHalvoProblemReleaseKeysMissing          ProblemType = "urn:halvo:problem:release_keys_missing"
+	UrnHalvoProblemReleaseMismatch             ProblemType = "urn:halvo:problem:release_mismatch"
+	UrnHalvoProblemReleaseNotInIndex           ProblemType = "urn:halvo:problem:release_not_in_index"
+	UrnHalvoProblemReleaseSignatureInvalid     ProblemType = "urn:halvo:problem:release_signature_invalid"
+	UrnHalvoProblemRemoteSettingsDisabled      ProblemType = "urn:halvo:problem:remote_settings_disabled"
+	UrnHalvoProblemResourceUpdateTimeout       ProblemType = "urn:halvo:problem:resource_update_timeout"
+	UrnHalvoProblemRestoreIncomplete           ProblemType = "urn:halvo:problem:restore_incomplete"
+	UrnHalvoProblemRestoreSpaceInsufficient    ProblemType = "urn:halvo:problem:restore_space_insufficient"
+	UrnHalvoProblemRestoreTimeout              ProblemType = "urn:halvo:problem:restore_timeout"
+	UrnHalvoProblemRestoreVerificationFailed   ProblemType = "urn:halvo:problem:restore_verification_failed"
+	UrnHalvoProblemRoleInUse                   ProblemType = "urn:halvo:problem:role_in_use"
+	UrnHalvoProblemRoleLimitReached            ProblemType = "urn:halvo:problem:role_limit_reached"
+	UrnHalvoProblemRolePermissionNotHeld       ProblemType = "urn:halvo:problem:role_permission_not_held"
+	UrnHalvoProblemRootSessionRequired         ProblemType = "urn:halvo:problem:root_session_required"
+	UrnHalvoProblemRuntimeFailed               ProblemType = "urn:halvo:problem:runtime_failed"
+	UrnHalvoProblemScheduleAuthorityLost       ProblemType = "urn:halvo:problem:schedule_authority_lost"
+	UrnHalvoProblemScheduleLimitReached        ProblemType = "urn:halvo:problem:schedule_limit_reached"
+	UrnHalvoProblemScheduleRunning             ProblemType = "urn:halvo:problem:schedule_running"
+	UrnHalvoProblemScheduleStepTimeout         ProblemType = "urn:halvo:problem:schedule_step_timeout"
+	UrnHalvoProblemScheduleTaskLimitReached    ProblemType = "urn:halvo:problem:schedule_task_limit_reached"
+	UrnHalvoProblemSchemaTooNew                ProblemType = "urn:halvo:problem:schema_too_new"
+	UrnHalvoProblemServerBusy                  ProblemType = "urn:halvo:problem:server_busy"
+	UrnHalvoProblemServerDeleteTimeout         ProblemType = "urn:halvo:problem:server_delete_timeout"
+	UrnHalvoProblemServerDeleting              ProblemType = "urn:halvo:problem:server_deleting"
+	UrnHalvoProblemServerInstalling            ProblemType = "urn:halvo:problem:server_installing"
+	UrnHalvoProblemServerMustBeOffline         ProblemType = "urn:halvo:problem:server_must_be_offline"
+	UrnHalvoProblemServerNotReady              ProblemType = "urn:halvo:problem:server_not_ready"
+	UrnHalvoProblemServerNotRunning            ProblemType = "urn:halvo:problem:server_not_running"
+	UrnHalvoProblemServerRestoring             ProblemType = "urn:halvo:problem:server_restoring"
+	UrnHalvoProblemServerSuspended             ProblemType = "urn:halvo:problem:server_suspended"
+	UrnHalvoProblemServerTransferring          ProblemType = "urn:halvo:problem:server_transferring"
+	UrnHalvoProblemSessionRevoked              ProblemType = "urn:halvo:problem:session_revoked"
+	UrnHalvoProblemSettingInvalid              ProblemType = "urn:halvo:problem:setting_invalid"
+	UrnHalvoProblemSettingLocked               ProblemType = "urn:halvo:problem:setting_locked"
+	UrnHalvoProblemSetupCodeInvalid            ProblemType = "urn:halvo:problem:setup_code_invalid"
+	UrnHalvoProblemSetupCompleted              ProblemType = "urn:halvo:problem:setup_completed"
+	UrnHalvoProblemSetupNotInitialized         ProblemType = "urn:halvo:problem:setup_not_initialized"
+	UrnHalvoProblemSetupStepDone               ProblemType = "urn:halvo:problem:setup_step_done"
+	UrnHalvoProblemSshKeyExists                ProblemType = "urn:halvo:problem:ssh_key_exists"
+	UrnHalvoProblemSshKeyInvalid               ProblemType = "urn:halvo:problem:ssh_key_invalid"
+	UrnHalvoProblemSshKeyLimitReached          ProblemType = "urn:halvo:problem:ssh_key_limit_reached"
+	UrnHalvoProblemStartCanceled               ProblemType = "urn:halvo:problem:start_canceled"
+	UrnHalvoProblemStartTimeout                ProblemType = "urn:halvo:problem:start_timeout"
+	UrnHalvoProblemStorageFailed               ProblemType = "urn:halvo:problem:storage_failed"
+	UrnHalvoProblemStorageMigrationRequired    ProblemType = "urn:halvo:problem:storage_migration_required"
+	UrnHalvoProblemStorageMigrationTimeout     ProblemType = "urn:halvo:problem:storage_migration_timeout"
+	UrnHalvoProblemStoragePoolCapacityExceeded ProblemType = "urn:halvo:problem:storage_pool_capacity_exceeded"
+	UrnHalvoProblemSubuserLimitReached         ProblemType = "urn:halvo:problem:subuser_limit_reached"
+	UrnHalvoProblemSudoRequired                ProblemType = "urn:halvo:problem:sudo_required"
+	UrnHalvoProblemTargetNotDominated          ProblemType = "urn:halvo:problem:target_not_dominated"
+	UrnHalvoProblemTemplateInvalid             ProblemType = "urn:halvo:problem:template_invalid"
+	UrnHalvoProblemTokenExpired                ProblemType = "urn:halvo:problem:token_expired"
+	UrnHalvoProblemTokenInvalid                ProblemType = "urn:halvo:problem:token_invalid"
+	UrnHalvoProblemTransferCommitting          ProblemType = "urn:halvo:problem:transfer_committing"
+	UrnHalvoProblemTransferExists              ProblemType = "urn:halvo:problem:transfer_exists"
+	UrnHalvoProblemTransferSharedUnavailable   ProblemType = "urn:halvo:problem:transfer_shared_unavailable"
+	UrnHalvoProblemTransferTargetConflict      ProblemType = "urn:halvo:problem:transfer_target_conflict"
+	UrnHalvoProblemTransferTargetInsufficient  ProblemType = "urn:halvo:problem:transfer_target_insufficient"
+	UrnHalvoProblemTransferTargetStaleData     ProblemType = "urn:halvo:problem:transfer_target_stale_data"
+	UrnHalvoProblemTransferTargetUnavailable   ProblemType = "urn:halvo:problem:transfer_target_unavailable"
+	UrnHalvoProblemTransferVerificationFailed  ProblemType = "urn:halvo:problem:transfer_verification_failed"
+	UrnHalvoProblemUnauthorized                ProblemType = "urn:halvo:problem:unauthorized"
+	UrnHalvoProblemUpdateInProgress            ProblemType = "urn:halvo:problem:update_in_progress"
+	UrnHalvoProblemUpdateIndexExpired          ProblemType = "urn:halvo:problem:update_index_expired"
+	UrnHalvoProblemUpdateIndexFromFuture       ProblemType = "urn:halvo:problem:update_index_from_future"
+	UrnHalvoProblemUpdateIndexRollback         ProblemType = "urn:halvo:problem:update_index_rollback"
+	UrnHalvoProblemUpdatePanelFirst            ProblemType = "urn:halvo:problem:update_panel_first"
+	UrnHalvoProblemUpdatePreflightFailed       ProblemType = "urn:halvo:problem:update_preflight_failed"
+	UrnHalvoProblemUpdateStateFailed           ProblemType = "urn:halvo:problem:update_state_failed"
+	UrnHalvoProblemUpdateUnsupportedPlatform   ProblemType = "urn:halvo:problem:update_unsupported_platform"
+	UrnHalvoProblemUserNotSetupPending         ProblemType = "urn:halvo:problem:user_not_setup_pending"
+	UrnHalvoProblemUsernameChangeLimited       ProblemType = "urn:halvo:problem:username_change_limited"
+	UrnHalvoProblemValidationFailed            ProblemType = "urn:halvo:problem:validation_failed"
+	UrnHalvoProblemVolumeFailed                ProblemType = "urn:halvo:problem:volume_failed"
+	UrnHalvoProblemWebhookEndpointRefused      ProblemType = "urn:halvo:problem:webhook_endpoint_refused"
+	UrnHalvoProblemWebhookHeaderProtected      ProblemType = "urn:halvo:problem:webhook_header_protected"
+	UrnHalvoProblemWebhookHeaderUnknown        ProblemType = "urn:halvo:problem:webhook_header_unknown"
+	UrnHalvoProblemWebhookLimitReached         ProblemType = "urn:halvo:problem:webhook_limit_reached"
+	UrnHalvoProblemWebhookTemplateInvalid      ProblemType = "urn:halvo:problem:webhook_template_invalid"
 )
 
 // Valid indicates whether the value is a known member of the ProblemType enum.
@@ -756,6 +800,8 @@ func (e ProblemType) Valid() bool {
 		return true
 	case UrnHalvoProblemStorageMigrationTimeout:
 		return true
+	case UrnHalvoProblemStoragePoolCapacityExceeded:
+		return true
 	case UrnHalvoProblemSubuserLimitReached:
 		return true
 	case UrnHalvoProblemSudoRequired:
@@ -771,6 +817,8 @@ func (e ProblemType) Valid() bool {
 	case UrnHalvoProblemTransferCommitting:
 		return true
 	case UrnHalvoProblemTransferExists:
+		return true
+	case UrnHalvoProblemTransferSharedUnavailable:
 		return true
 	case UrnHalvoProblemTransferTargetConflict:
 		return true
@@ -859,15 +907,17 @@ func (e WriteContentParamsMode) Valid() bool {
 	}
 }
 
-// ArchiveFormat defines model for ArchiveFormat.
+// ArchiveFormat tar.bz2 and tar.xz are SPEC-0003 D59 (TASK-0511); a daemon that does not write them yet refuses them with 422 validation_failed (/format).
 type ArchiveFormat string
 
 // ArchiveRequest defines model for ArchiveRequest.
 type ArchiveRequest struct {
 	// Destination A relative path per the fs rules (SPEC-0003 § 3); the root is . and paths are never normalized.
-	Destination Path          `json:"destination"`
-	Format      ArchiveFormat `json:"format"`
-	Paths       []Path        `json:"paths"`
+	Destination Path `json:"destination"`
+
+	// Format tar.bz2 and tar.xz are SPEC-0003 D59 (TASK-0511); a daemon that does not write them yet refuses them with 422 validation_failed (/format).
+	Format ArchiveFormat `json:"format"`
+	Paths  []Path        `json:"paths"`
 }
 
 // CopyRequest defines model for CopyRequest.
@@ -893,10 +943,13 @@ type DeleteRequest struct {
 type DeleteResult struct {
 	DeletedEntries int64 `json:"deleted_entries"`
 
-	// Error null, or one of not_found, file_limit_exceeded, file_type_unsupported, internal.
+	// Error null, or one of not_found, file_denied, file_limit_exceeded, file_type_unsupported, internal.
 	Error *ItemError `json:"error"`
 
-	// Partial true with file_limit_exceeded when the deadline ended a directory removal before it was gone.
+	// KeptEntries SPEC-0014 D77 (TASK-0511, implemented by TASK-0578); denied entries kept, without their ancestor directories. Absent from a daemon that refuses the whole removal.
+	KeptEntries *int64 `json:"kept_entries,omitempty"`
+
+	// Partial true with file_limit_exceeded when the deadline ended a directory removal before it was gone; true with file_denied when denied descendants were kept (SPEC-0014 D77).
 	Partial bool `json:"partial"`
 
 	// Path A relative path per the fs rules (SPEC-0003 § 3); the root is . and paths are never normalized.
@@ -959,10 +1012,19 @@ type EntryList struct {
 // EntryType defines model for EntryType.
 type EntryType string
 
+// ExtractionMode SPEC-0003 D58. new publishes atomically into a new directory; merge publishes entry by entry into an existing one and is not atomic.
+type ExtractionMode string
+
+// ExtractionPhase SPEC-0003 D58; the state stays running in both phases.
+type ExtractionPhase string
+
 // ExtractionRequest defines model for ExtractionRequest.
 type ExtractionRequest struct {
-	// Destination A relative path per the fs rules (SPEC-0003 § 3); the root is . and paths are never normalized.
+	// Destination With mode new, a directory that must not exist (409 file_exists). With mode merge, an existing directory, neither a link (file_type_unsupported), nor missing (not_found), nor denied (file_denied).
 	Destination Path `json:"destination"`
+
+	// Mode SPEC-0003 D58 (TASK-0511); absent means new. A daemon that does not merge yet refuses merge with 422 validation_failed.
+	Mode *ExtractionMode `json:"mode,omitempty"`
 
 	// Path A relative path per the fs rules (SPEC-0003 § 3); the root is . and paths are never normalized.
 	Path Path `json:"path"`
@@ -987,8 +1049,20 @@ type FileOperation struct {
 	Id         OperationID       `json:"id"`
 
 	// Kind pull is SPEC-0014 D13 (createPull).
-	Kind     FileOperationKind     `json:"kind"`
+	Kind FileOperationKind `json:"kind"`
+
+	// Mode SPEC-0003 D58; extract only, absent for compress and pull.
+	Mode *ExtractionMode `json:"mode,omitempty"`
+
+	// Partial SPEC-0003 D58; true when a merge ended failed or canceled after it had published entries. Those entries stay, and a merge is never resumed.
+	Partial *bool `json:"partial,omitempty"`
+
+	// Phase SPEC-0003 D58; extract only, absent for compress and pull.
+	Phase    *ExtractionPhase      `json:"phase,omitempty"`
 	Progress FileOperationProgress `json:"progress"`
+
+	// SkippedByReason SPEC-0003 D58; extract only.
+	SkippedByReason *SkippedByReason `json:"skipped_by_reason,omitempty"`
 
 	// SkippedEntries Link, device, FIFO and other special entries skipped (D3, D10).
 	SkippedEntries int64              `json:"skipped_entries"`
@@ -1132,6 +1206,21 @@ type SearchResult struct {
 // ServerID defines model for ServerID.
 type ServerID = string
 
+// SkippedByReason SPEC-0003 D58; skipped entries by reason. FileOperation.skipped_entries stays the total.
+type SkippedByReason struct {
+	// Conflicts merge only; a directory and file mismatch, a link, special or multiply linked file at the target, or the archive itself.
+	Conflicts int64 `json:"conflicts"`
+
+	// Denied merge only; targets on the egg's file denylist (SPEC-0014 D15).
+	Denied int64 `json:"denied"`
+
+	// Links Link entries of the archive (D10).
+	Links int64 `json:"links"`
+
+	// Specials Device, FIFO and other special entries of the archive (D10).
+	Specials int64 `json:"specials"`
+}
+
 // TransferID defines model for TransferID.
 type TransferID = string
 
@@ -1165,6 +1254,24 @@ type WriteMode string
 // DownloadBackupFormdataBody defines parameters for DownloadBackup.
 type DownloadBackupFormdataBody struct {
 	Token *string `form:"token,omitempty" json:"token,omitempty"`
+}
+
+// GetBackupDownloadSessionParams defines parameters for GetBackupDownloadSession.
+type GetBackupDownloadSessionParams struct {
+	// Range One bytes= range (RFC 9110); several ranges answer the full body.
+	Range *Range `json:"Range,omitempty"`
+
+	// IfRange The ETag the range belongs to; any other value answers the full body.
+	IfRange *IfRange `json:"If-Range,omitempty"`
+}
+
+// HeadBackupDownloadSessionParams defines parameters for HeadBackupDownloadSession.
+type HeadBackupDownloadSessionParams struct {
+	// Range One bytes= range (RFC 9110); several ranges answer the full body.
+	Range *Range `json:"Range,omitempty"`
+
+	// IfRange The ETag the range belongs to; any other value answers the full body.
+	IfRange *IfRange `json:"If-Range,omitempty"`
 }
 
 // GetConsoleLogParams defines parameters for GetConsoleLog.
@@ -1265,6 +1372,12 @@ type ServerInterface interface {
 	// DownloadBackup Stream a prepared backup as gzip tar
 	// (POST /api/servers/{server_id}/backups/{backup_id}/download)
 	DownloadBackup(w http.ResponseWriter, r *http.Request, serverId ServerID, backupId string)
+	// GetBackupDownloadSession Download the session's backup export, in full or one byte range
+	// (GET /api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id})
+	GetBackupDownloadSession(w http.ResponseWriter, r *http.Request, serverId ServerID, backupId string, sessionId DownloadSessionID, params GetBackupDownloadSessionParams)
+	// HeadBackupDownloadSession Read the headers of the session's backup export
+	// (HEAD /api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id})
+	HeadBackupDownloadSession(w http.ResponseWriter, r *http.Request, serverId ServerID, backupId string, sessionId DownloadSessionID, params HeadBackupDownloadSessionParams)
 	// GetConsoleLog Read the tail of the server console log
 	// (GET /api/servers/{server_id}/console/log)
 	GetConsoleLog(w http.ResponseWriter, r *http.Request, serverId ServerID, params GetConsoleLogParams)
@@ -1371,6 +1484,180 @@ func (siw *ServerInterfaceWrapper) DownloadBackup(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DownloadBackup(w, r, serverId, backupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBackupDownloadSession operation middleware
+func (siw *ServerInterfaceWrapper) GetBackupDownloadSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "backup_id" -------------
+	var backupId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "backup_id", r.PathValue("backup_id"), &backupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "backup_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionId DownloadSessionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetBackupDownloadSessionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Range" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Range")]; found {
+		var Range Range
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Range", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Range", valueList[0], &Range, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Range", Err: err})
+			return
+		}
+
+		params.Range = &Range
+
+	}
+
+	// ------------- Optional header parameter "If-Range" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Range")]; found {
+		var IfRange IfRange
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Range", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Range", valueList[0], &IfRange, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Range", Err: err})
+			return
+		}
+
+		params.IfRange = &IfRange
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBackupDownloadSession(w, r, serverId, backupId, sessionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HeadBackupDownloadSession operation middleware
+func (siw *ServerInterfaceWrapper) HeadBackupDownloadSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "backup_id" -------------
+	var backupId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "backup_id", r.PathValue("backup_id"), &backupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "backup_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionId DownloadSessionID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params HeadBackupDownloadSessionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Range" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Range")]; found {
+		var Range Range
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Range", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Range", valueList[0], &Range, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Range", Err: err})
+			return
+		}
+
+		params.Range = &Range
+
+	}
+
+	// ------------- Optional header parameter "If-Range" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Range")]; found {
+		var IfRange IfRange
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Range", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Range", valueList[0], &IfRange, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Range", Err: err})
+			return
+		}
+
+		params.IfRange = &IfRange
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HeadBackupDownloadSession(w, r, serverId, backupId, sessionId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2370,6 +2657,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/servers/{server_id}/console/log", wrapper.GetConsoleLog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/servers/{server_id}/install/log", wrapper.GetInstallLog)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/servers/{server_id}/backups/{backup_id}/download", wrapper.DownloadBackup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id}", wrapper.GetBackupDownloadSession)
+	m.HandleFunc(http.MethodHead+" "+options.BaseURL+"/api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id}", wrapper.HeadBackupDownloadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/transfers/{transfer_id}/stream", wrapper.StreamTransfer)
 
 	return m
@@ -2422,6 +2711,22 @@ func (response DownloadBackup200ApplicationgzipResponse) VisitDownloadBackupResp
 	return err
 }
 
+type DownloadBackup303ResponseHeaders struct {
+	Location *string
+}
+
+type DownloadBackup303Response struct {
+	Headers DownloadBackup303ResponseHeaders
+}
+
+func (response DownloadBackup303Response) VisitDownloadBackupResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		w.Header().Set("Location", fmt.Sprint(*response.Headers.Location))
+	}
+	w.WriteHeader(303)
+	return nil
+}
+
 type DownloadBackupdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	Headers    ProblemResponseHeaders
@@ -2429,6 +2734,246 @@ type DownloadBackupdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DownloadBackupdefaultApplicationProblemPlusJSONResponse) VisitDownloadBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupDownloadSessionRequestObject struct {
+	ServerId  ServerID          `json:"server_id"`
+	BackupId  string            `json:"backup_id"`
+	SessionId DownloadSessionID `json:"session_id"`
+	Params    GetBackupDownloadSessionParams
+}
+
+type GetBackupDownloadSessionResponseObject interface {
+	VisitGetBackupDownloadSessionResponse(w http.ResponseWriter) error
+}
+
+type GetBackupDownloadSession200ResponseHeaders struct {
+	AcceptRanges       *string
+	ContentDisposition *string
+	ETag               *string
+	ReprDigest         *string
+}
+
+type GetBackupDownloadSession200ApplicationgzipResponse struct {
+	Body          io.Reader
+	Headers       GetBackupDownloadSession200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBackupDownloadSession200ApplicationgzipResponse) VisitGetBackupDownloadSessionResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/gzip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.AcceptRanges != nil {
+		w.Header().Set("Accept-Ranges", fmt.Sprint(*response.Headers.AcceptRanges))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	if response.Headers.ReprDigest != nil {
+		w.Header().Set("Repr-Digest", fmt.Sprint(*response.Headers.ReprDigest))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBackupDownloadSession206ResponseHeaders struct {
+	AcceptRanges       *string
+	ContentDisposition *string
+	ContentRange       *string
+	ETag               *string
+	ReprDigest         *string
+}
+
+type GetBackupDownloadSession206ApplicationgzipResponse struct {
+	Body          io.Reader
+	Headers       GetBackupDownloadSession206ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBackupDownloadSession206ApplicationgzipResponse) VisitGetBackupDownloadSessionResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/gzip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.AcceptRanges != nil {
+		w.Header().Set("Accept-Ranges", fmt.Sprint(*response.Headers.AcceptRanges))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ContentRange != nil {
+		w.Header().Set("Content-Range", fmt.Sprint(*response.Headers.ContentRange))
+	}
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	if response.Headers.ReprDigest != nil {
+		w.Header().Set("Repr-Digest", fmt.Sprint(*response.Headers.ReprDigest))
+	}
+	w.WriteHeader(206)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBackupDownloadSession416ResponseHeaders struct {
+	ContentRange *string
+}
+
+type GetBackupDownloadSession416Response struct {
+	Headers GetBackupDownloadSession416ResponseHeaders
+}
+
+func (response GetBackupDownloadSession416Response) VisitGetBackupDownloadSessionResponse(w http.ResponseWriter) error {
+	if response.Headers.ContentRange != nil {
+		w.Header().Set("Content-Range", fmt.Sprint(*response.Headers.ContentRange))
+	}
+	w.WriteHeader(416)
+	return nil
+}
+
+type GetBackupDownloadSessiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetBackupDownloadSessiondefaultApplicationProblemPlusJSONResponse) VisitGetBackupDownloadSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeadBackupDownloadSessionRequestObject struct {
+	ServerId  ServerID          `json:"server_id"`
+	BackupId  string            `json:"backup_id"`
+	SessionId DownloadSessionID `json:"session_id"`
+	Params    HeadBackupDownloadSessionParams
+}
+
+type HeadBackupDownloadSessionResponseObject interface {
+	VisitHeadBackupDownloadSessionResponse(w http.ResponseWriter) error
+}
+
+type HeadBackupDownloadSession200ResponseHeaders struct {
+	AcceptRanges       *string
+	ContentDisposition *string
+	ETag               *string
+	ReprDigest         *string
+}
+
+type HeadBackupDownloadSession200Response struct {
+	Headers HeadBackupDownloadSession200ResponseHeaders
+}
+
+func (response HeadBackupDownloadSession200Response) VisitHeadBackupDownloadSessionResponse(w http.ResponseWriter) error {
+	if response.Headers.AcceptRanges != nil {
+		w.Header().Set("Accept-Ranges", fmt.Sprint(*response.Headers.AcceptRanges))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	if response.Headers.ReprDigest != nil {
+		w.Header().Set("Repr-Digest", fmt.Sprint(*response.Headers.ReprDigest))
+	}
+	w.WriteHeader(200)
+	return nil
+}
+
+type HeadBackupDownloadSession206ResponseHeaders struct {
+	AcceptRanges       *string
+	ContentDisposition *string
+	ContentRange       *string
+	ETag               *string
+	ReprDigest         *string
+}
+
+type HeadBackupDownloadSession206Response struct {
+	Headers HeadBackupDownloadSession206ResponseHeaders
+}
+
+func (response HeadBackupDownloadSession206Response) VisitHeadBackupDownloadSessionResponse(w http.ResponseWriter) error {
+	if response.Headers.AcceptRanges != nil {
+		w.Header().Set("Accept-Ranges", fmt.Sprint(*response.Headers.AcceptRanges))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ContentRange != nil {
+		w.Header().Set("Content-Range", fmt.Sprint(*response.Headers.ContentRange))
+	}
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	if response.Headers.ReprDigest != nil {
+		w.Header().Set("Repr-Digest", fmt.Sprint(*response.Headers.ReprDigest))
+	}
+	w.WriteHeader(206)
+	return nil
+}
+
+type HeadBackupDownloadSession416ResponseHeaders struct {
+	ContentRange *string
+}
+
+type HeadBackupDownloadSession416Response struct {
+	Headers HeadBackupDownloadSession416ResponseHeaders
+}
+
+func (response HeadBackupDownloadSession416Response) VisitHeadBackupDownloadSessionResponse(w http.ResponseWriter) error {
+	if response.Headers.ContentRange != nil {
+		w.Header().Set("Content-Range", fmt.Sprint(*response.Headers.ContentRange))
+	}
+	w.WriteHeader(416)
+	return nil
+}
+
+type HeadBackupDownloadSessiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response HeadBackupDownloadSessiondefaultApplicationProblemPlusJSONResponse) VisitHeadBackupDownloadSessionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -3693,6 +4238,12 @@ type StrictServerInterface interface {
 	// DownloadBackup Stream a prepared backup as gzip tar
 	// (POST /api/servers/{server_id}/backups/{backup_id}/download)
 	DownloadBackup(ctx context.Context, request DownloadBackupRequestObject) (DownloadBackupResponseObject, error)
+	// GetBackupDownloadSession Download the session's backup export, in full or one byte range
+	// (GET /api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id})
+	GetBackupDownloadSession(ctx context.Context, request GetBackupDownloadSessionRequestObject) (GetBackupDownloadSessionResponseObject, error)
+	// HeadBackupDownloadSession Read the headers of the session's backup export
+	// (HEAD /api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id})
+	HeadBackupDownloadSession(ctx context.Context, request HeadBackupDownloadSessionRequestObject) (HeadBackupDownloadSessionResponseObject, error)
 	// GetConsoleLog Read the tail of the server console log
 	// (GET /api/servers/{server_id}/console/log)
 	GetConsoleLog(ctx context.Context, request GetConsoleLogRequestObject) (GetConsoleLogResponseObject, error)
@@ -3834,6 +4385,64 @@ func (sh *strictHandler) DownloadBackup(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DownloadBackupResponseObject); ok {
 		if err := validResponse.VisitDownloadBackupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBackupDownloadSession operation middleware
+func (sh *strictHandler) GetBackupDownloadSession(w http.ResponseWriter, r *http.Request, serverId ServerID, backupId string, sessionId DownloadSessionID, params GetBackupDownloadSessionParams) {
+	var request GetBackupDownloadSessionRequestObject
+
+	request.ServerId = serverId
+	request.BackupId = backupId
+	request.SessionId = sessionId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBackupDownloadSession(ctx, request.(GetBackupDownloadSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBackupDownloadSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBackupDownloadSessionResponseObject); ok {
+		if err := validResponse.VisitGetBackupDownloadSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// HeadBackupDownloadSession operation middleware
+func (sh *strictHandler) HeadBackupDownloadSession(w http.ResponseWriter, r *http.Request, serverId ServerID, backupId string, sessionId DownloadSessionID, params HeadBackupDownloadSessionParams) {
+	var request HeadBackupDownloadSessionRequestObject
+
+	request.ServerId = serverId
+	request.BackupId = backupId
+	request.SessionId = sessionId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.HeadBackupDownloadSession(ctx, request.(HeadBackupDownloadSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "HeadBackupDownloadSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(HeadBackupDownloadSessionResponseObject); ok {
+		if err := validResponse.VisitHeadBackupDownloadSessionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

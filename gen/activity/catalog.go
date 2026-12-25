@@ -991,7 +991,9 @@ func Describe(name Name) (Definition, bool) {
 			"incomplete": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "backup_finished", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup complete.", DescriptionDE: "Sicherung: Abgeschlossen."}, true
 	case ServerBackupDelete:
-		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup delete.", DescriptionDE: "Sicherung: Löschen."}, true
+		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{
+			"reason": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"user", "transfer"}, Optional: true},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup delete.", DescriptionDE: "Sicherung: Löschen."}, true
 	case ServerBackupDownload:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup download.", DescriptionDE: "Sicherung: Herunterladen."}, true
 	case ServerBackupFail:
@@ -1623,7 +1625,7 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 	case ServerBackupComplete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.bytes", "properties.incomplete"}, true
 	case ServerBackupDelete:
-		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.reason"}, true
 	case ServerBackupDownload:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case ServerBackupFail:
@@ -1749,7 +1751,7 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 
 // NotRecorded lists the write operations that record no event (D56, D59); every other panel write operation has a catalog event.
 func NotRecorded() []string {
-	return []string{"beginMfaPasskey", "beginPasskeyLogin", "beginPasskeyRegistration", "beginSetupEmail", "beginSetupPasskey", "beginSetupTotp", "beginSudoPasskey", "beginTotpSetup", "cancelOperation", "checkForUpdates", "createBackupComparison", "createConsoleLogToken", "createConsoleToken", "createDownloadSession", "createEnrollmentToken", "createFilesToken", "createInstallLogToken", "createSetupSession", "deleteAccountConsoleFont", "dismissBanner", "downloadBackup", "handoverSetupSession", "markAllNotificationsRead", "markDashboardSeen", "markNotificationsRead", "previewCron", "readContent", "requestMfaEmailCode", "requestSudoEmailCode", "resendAccountSetup", "streamTransfer", "testAdminWebhook", "testBackupTarget", "testDatabaseHost", "testMail", "testServerWebhook", "updateNotificationSettings", "updateSetupStep", "uploadAccountConsoleFont"}
+	return []string{"beginMfaPasskey", "beginPasskeyLogin", "beginPasskeyRegistration", "beginSetupEmail", "beginSetupPasskey", "beginSetupTotp", "beginSudoPasskey", "beginTotpSetup", "cancelBackupDownload", "cancelOperation", "checkForUpdates", "createBackupComparison", "createConsoleLogToken", "createConsoleToken", "createDownloadSession", "createEnrollmentToken", "createFilesToken", "createInstallLogToken", "createSetupSession", "deleteAccountConsoleFont", "dismissBanner", "downloadBackup", "handoverSetupSession", "markAllNotificationsRead", "markDashboardSeen", "markNotificationsRead", "previewCron", "readContent", "requestMfaEmailCode", "requestSudoEmailCode", "resendAccountSetup", "streamTransfer", "testAdminWebhook", "testBackupTarget", "testDatabaseHost", "testMail", "testServerWebhook", "updateNotificationSettings", "updateSetupStep", "uploadAccountConsoleFont"}
 }
 
 // CanonicalJSON uses compact encoding/json, HTML escaping off and invalid UTF-8 replacement.
@@ -4459,6 +4461,7 @@ func (p ServerBackupCompleteProperties) Build() (map[string]any, error) {
 }
 
 type ServerBackupDeleteProperties struct {
+	Reason string `json:"reason,omitempty"`
 }
 
 func (p ServerBackupDeleteProperties) Build() (map[string]any, error) {
