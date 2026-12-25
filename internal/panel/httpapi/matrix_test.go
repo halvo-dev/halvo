@@ -1268,6 +1268,15 @@ func TestNoContractStubsLeft(t *testing.T) {
 			}
 			return nil
 		}
+		// TASK-0622: the delete_files step of an existing schedule on a node
+		// below NodeLink v1.13 fails with feature_unavailable and sends
+		// nothing; not a stub. The count stays closed as above.
+		if filepath.ToSlash(path) == "../servers/delete_files.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
+				t.Errorf("%s has %d capability refusals, want exactly one", path, count)
+			}
+			return nil
+		}
 		// TASK-0538: the node settings contract answers 503 feature_unavailable
 		// below NodeLink v1.12 or when the daemon reports the override unsupported.
 		if filepath.ToSlash(path) == "../nodesettings/upload_sftp.go" {
