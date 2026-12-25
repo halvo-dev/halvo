@@ -13,6 +13,7 @@ import {
   type WebhookMockState,
 } from "@/mocks/activity-webhooks";
 import { createAdminMock } from "@/mocks/admin";
+import { createAdminNodeHandlers } from "@/mocks/admin-nodes";
 import {
   type AuthMockState,
   createAuthAccountHandlers,
@@ -1567,6 +1568,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
           : unauthorized(),
     ),
 
+    ...createAdminNodeHandlers(core, () => state.scheduleDb),
     onGet("/api/application/nodes", ({ request }) => {
       if (!state.signedIn) return unauthorized();
       if (!state.user.root_admin) return problem("forbidden");

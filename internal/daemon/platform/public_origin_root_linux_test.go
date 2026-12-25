@@ -12,6 +12,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/api"
 	"github.com/halvo/halvo/internal/daemon/network"
+	"github.com/halvo/halvo/internal/daemon/network/nfttest"
 	"github.com/halvo/halvo/internal/daemon/store"
 )
 
@@ -33,6 +34,7 @@ func TestRootPublicOriginSettingsVerifiedAndPersistent(t *testing.T) {
 	if _, err := exec.LookPath("nft"); err != nil {
 		t.Fatal("nft is required")
 	}
+	nfttest.LockHostTable(t)
 	cfg := network.Config{Bridge: network.BridgeName, IPv4: netip.MustParsePrefix(network.DefaultIPv4), IPv6: netip.MustParsePrefix(network.DefaultIPv6), PanelAddrs: []netip.Addr{netip.MustParseAddr("10.0.0.5")}, PanelPort: 443}
 	g := &network.Guard{Docker: originRootDocker{config: cfg}, NFT: network.ExecNFT{}, Config: cfg, RequireSettings: true}
 	t.Cleanup(func() { _ = exec.CommandContext(context.Background(), "nft", "delete", "table", "inet", "halvo").Run() })

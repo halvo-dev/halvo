@@ -429,6 +429,7 @@ func New(o Options) (*App, error) {
 	a.Authz = authz.New(grants)
 	a.Notifications.Authz = a.Authz
 	a.Databases = &databases.Service{Pool: o.Pool, Authz: a.Authz, Clock: o.Clock, Master: o.Master, Recorder: a.Recorder}
+	a.Databases.BoolSetting = a.Settings.Bool
 	a.Databases.TxGrants = func(q db.DBTX) authz.GrantSource {
 		if o.Grants != nil {
 			return o.Grants
@@ -873,13 +874,11 @@ func (m authMailer) EnqueueAuth(ctx context.Context, tx pgx.Tx, am auth.AuthMail
 }
 
 func (m authMailer) Configured(ctx context.Context) (bool, error) {
-	for _, k := range []gensettings.Key{gensettings.MailHost, gensettings.MailFromAddress} {
-		v, err := m.settings.String(ctx, nil, k)
-		if err != nil || v == "" {
-			return false, err
-		}
+	cfg, err := mail.LoadConfig(ctx, m.settings, nil)
+	if err != nil {
+		return false, err
 	}
-	return true, nil
+	return cfg.Configured(), nil
 }
 
 func (m authMailer) SendEmailCode(ctx context.Context, tx pgx.Tx, userID, address, purpose string, code secret.Secret) error {

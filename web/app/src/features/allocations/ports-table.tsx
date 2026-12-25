@@ -1,13 +1,22 @@
 // The node's ports as one table grouped by address (SPEC-0005 § Behavior 1,
 // AC-32; P-09): a group header per address ("6 Ports, 2 belegt"), columns port,
-// alias, assignment, bound state and notes, a row action for the alias and
-// delete, and bulk selection of free ports with a sticky action bar. Below
+// alias, assignment, bound state and notes, a row action for the alias, the
+// port flags (TASK-0593: show_port, is_locked) and delete, a bulk address
+// change per address group (TASK-0593), and bulk selection of free ports with a sticky action bar. Below
 // 48 rem of container width the table stacks (MWG responsive-table): the head
 // row is hidden and every cell names its column through `data-label`.
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { type UseInfiniteQueryResult, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { PencilIcon, SearchIcon, StarIcon, Trash2Icon, XIcon } from "lucide-react";
+import {
+  EyeOffIcon,
+  LockIcon,
+  PencilIcon,
+  SearchIcon,
+  StarIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
 import {
   type CSSProperties,
   type FormEvent,
@@ -48,6 +57,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { adminKeys, type NodeAllocationFilter } from "@/features/admin-servers/admin-queries";
+import { ChangeAddressDialog } from "@/features/allocations/change-address-dialog";
 import { ALIAS_MAX, groupByAddress } from "@/features/allocations/ports";
 import { checkboxClass, selectClass } from "@/features/eggs/form-fields";
 import { Pill } from "@/features/resources/resource-ui";
@@ -291,6 +301,15 @@ export function PortsTable({
                           {", "}
                           <Plural value={group.assigned} one="# assigned" other="# assigned" />
                         </span>
+                        <span className="ml-auto self-center">
+                          <ChangeAddressDialog
+                            node={node}
+                            ip={group.ip}
+                            onChanged={refresh}
+                            onAnnounce={onAnnounce}
+                            doneFocus={headingRef}
+                          />
+                        </span>
                       </span>
                     </TableHead>
                   </TableRow>
@@ -508,6 +527,16 @@ function PortRow({
             <span className="sr-only">{allocation.ip}</span>:{allocation.port}
           </span>
           <MacvlanBadge kind={allocation.kind} />
+          {allocation.is_locked === true && (
+            <Pill tone="warn" data-badge="locked" icon={<LockIcon aria-hidden="true" />}>
+              {t`Locked`}
+            </Pill>
+          )}
+          {allocation.show_port === false && (
+            <Pill data-badge="port-hidden" icon={<EyeOffIcon aria-hidden="true" />}>
+              {t`Port hidden`}
+            </Pill>
+          )}
         </span>
       </TableHead>
       <TableCell
@@ -610,7 +639,7 @@ function RowActions({
       <RowMenu label={t`Actions for ${address}`} triggerRef={menuRef}>
         <DropdownMenuItem onClick={() => setDialog("alias")}>
           <PencilIcon aria-hidden="true" />
-          <Trans>Edit alias</Trans>
+          <Trans>Edit port</Trans>
         </DropdownMenuItem>
         {free && (
           <>
@@ -666,13 +695,17 @@ function AliasDialog({
   const formId = useId();
   const address = formatAddress(allocation.ip, allocation.port);
   const [alias, setAlias] = useState(allocation.alias ?? "");
+  const [showPort, setShowPort] = useState(allocation.show_port ?? true);
+  const [locked, setLocked] = useState(allocation.is_locked ?? false);
   const [error, setError] = useState<string | undefined>(undefined);
-  // Opened from the row menu: start from the saved alias each time.
+  // Opened from the row menu: start from the saved values each time.
   const [openedFor, setOpenedFor] = useState(false);
   if (open !== openedFor) {
     setOpenedFor(open);
     if (open) {
       setAlias(allocation.alias ?? "");
+      setShowPort(allocation.show_port ?? true);
+      setLocked(allocation.is_locked ?? false);
       setError(undefined);
     }
   }
@@ -694,7 +727,12 @@ function AliasDialog({
         await unwrap(
           api.PATCH("/api/application/nodes/{node_id}/allocations/{allocation_id}", {
             params: { path: { node_id: node.id, allocation_id: allocation.id } },
-            body: { alias: alias.trim() === "" ? null : alias.trim() },
+            body: {
+              alias: alias.trim() === "" ? null : alias.trim(),
+              // Only changed flags are sent; an absent flag keeps its value.
+              ...(showPort !== (allocation.show_port ?? true) ? { show_port: showPort } : {}),
+              ...(locked !== (allocation.is_locked ?? false) ? { is_locked: locked } : {}),
+            },
           }),
         );
         setOpen(false);
@@ -705,7 +743,7 @@ function AliasDialog({
           setError(
             failure instanceof ApiError && failure.fieldErrors.some((f) => f.pointer === "/alias")
               ? t`Enter at most 255 characters without control characters.`
-              : failureText(i18n, failure, t`The alias could not be saved. Try again.`),
+              : failureText(i18n, failure, t`The port could not be saved. Try again.`),
           );
           inputRef.current?.focus();
         },
@@ -723,7 +761,7 @@ function AliasDialog({
       }}
     >
       <DialogContent size="sm" finalFocus={finalFocus}>
-        <DialogTitle>{t`Alias of ${address}`}</DialogTitle>
+        <DialogTitle>{t`Edit ${address}`}</DialogTitle>
         <DialogDescription>
           <Trans>Owners see the alias next to the address. Leave it empty to remove it.</Trans>
         </DialogDescription>
@@ -751,12 +789,52 @@ function AliasDialog({
               {error}
             </p>
           )}
+          <div className="mt-2 flex flex-col gap-1">
+            <Label htmlFor={`${formId}-show-port`} className="w-fit cursor-pointer leading-snug">
+              <input
+                id={`${formId}-show-port`}
+                name="show_port"
+                type="checkbox"
+                className={checkboxClass}
+                checked={showPort}
+                onChange={(event) => setShowPort(event.currentTarget.checked)}
+                aria-describedby={`${formId}-show-port-hint`}
+              />
+              <Trans>Show the port in the address</Trans>
+            </Label>
+            <p
+              id={`${formId}-show-port-hint`}
+              className="text-sm break-words text-muted-foreground"
+            >
+              <Trans>
+                Turn it off for a game that always uses its default port: users then see only the
+                address or the alias.
+              </Trans>
+            </p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`${formId}-locked`} className="w-fit cursor-pointer leading-snug">
+              <input
+                id={`${formId}-locked`}
+                name="is_locked"
+                type="checkbox"
+                className={checkboxClass}
+                checked={locked}
+                onChange={(event) => setLocked(event.currentTarget.checked)}
+                aria-describedby={`${formId}-locked-hint`}
+              />
+              <Trans>Locked</Trans>
+            </Label>
+            <p id={`${formId}-locked-hint`} className="text-sm break-words text-muted-foreground">
+              <Trans>Only an admin can remove a locked port from its server.</Trans>
+            </p>
+          </div>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
               <Trans>Cancel</Trans>
             </DialogClose>
             <Button type="submit" aria-busy={pending} disabled={pending}>
-              {pending ? <Trans>Saving…</Trans> : <Trans>Save alias</Trans>}
+              {pending ? <Trans>Saving…</Trans> : <Trans>Save port</Trans>}
             </Button>
           </DialogFooter>
         </form>

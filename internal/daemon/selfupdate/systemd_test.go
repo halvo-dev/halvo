@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -125,6 +126,16 @@ func (n *node) send(version string) *daemonv1.Command {
 	n.write(e2eDir+"/inbox/.tmp", data, "0600")
 	n.exec("mv", e2eDir+"/inbox/.tmp", e2eDir+"/inbox/"+c.GetCommandId()+".json")
 	return c
+}
+
+// logged waits until the journal selected by args holds every text: the new
+// halvod can report a result before the updater unit writes its last line.
+func (n *node) logged(args []string, texts ...string) {
+	n.t.Helper()
+	n.until(fmt.Sprintf("%q in the journal %v", texts, args), 30*time.Second, func() bool {
+		log := n.exec(append([]string{"journalctl", "--no-pager"}, args...)...)
+		return !slices.ContainsFunc(texts, func(text string) bool { return !strings.Contains(log, text) })
+	})
 }
 
 // until polls cond every second for at most limit.
@@ -323,9 +334,7 @@ func TestSystemdSelfUpdate(t *testing.T) {
 		t.Fatalf("halvod %s", out)
 	}
 	unit := UpdaterUnit + c.GetUpdateDaemon().GetRunId()
-	if log := n.exec("journalctl", "--no-pager", "-u", unit+".service"); !strings.Contains(log, "daemon update succeeded") {
-		t.Fatalf("the transient unit %s did not run the update:\n%s", unit, log)
-	}
+	n.logged([]string{"-u", unit + ".service"}, "daemon update succeeded")
 	if samples := n.exec("cat", e2eDir+"/samples.jsonl"); !strings.Contains(samples, c.GetUpdateDaemon().GetRunId()) {
 		t.Fatalf("no UpdateStatus samples: %s", samples)
 	}
@@ -346,9 +355,7 @@ func TestSystemdSelfUpdate(t *testing.T) {
 	if out := n.exec("systemctl", "is-active", "halvod.service"); out != "active" {
 		t.Fatalf("halvod after the rollback %s", out)
 	}
-	if log := n.exec("journalctl", "--no-pager", "-u", UpdaterUnit+c.GetUpdateDaemon().GetRunId()+".service"); !strings.Contains(log, "daemon update rolled back") {
-		t.Fatalf("rollback log:\n%s", log)
-	}
+	n.logged([]string{"-u", UpdaterUnit + c.GetUpdateDaemon().GetRunId() + ".service"}, "daemon update rolled back")
 	if now := docker(t, ctx, nil, "inspect", "--format", "{{.State.StartedAt}} {{.State.Running}}", keep); now != started {
 		t.Fatalf("the container was restarted by the rollback: %s → %s", started, now)
 	}
@@ -399,9 +406,7 @@ func TestSystemdSelfUpdate(t *testing.T) {
 	if st := n.state(); !strings.Contains(st, `"resumes":1`) {
 		t.Fatalf("state after the reboot %s", st)
 	}
-	if log := n.exec("journalctl", "--no-pager", "-b", "-u", ResumeUnit); !strings.Contains(log, "daemon update resumed") || !strings.Contains(log, "daemon update succeeded") {
-		t.Fatalf("resume log:\n%s", log)
-	}
+	n.logged([]string{"-b", "-u", ResumeUnit}, "daemon update resumed", "daemon update succeeded")
 	if out, err := dockerErr(ctx, nil, "exec", n.name, "test", "-e", "/etc/systemd/system/"+ResumeUnit); err == nil {
 		t.Fatalf("the resume unit stayed after the result: %s", out)
 	}
@@ -415,9 +420,7 @@ func TestSystemdSelfUpdate(t *testing.T) {
 	})
 	c, res = n.submit("1.5.0")
 	succeeded(res, "1.5.0")
-	if log := n.exec("journalctl", "--no-pager", "-u", UpdaterUnit+c.GetUpdateDaemon().GetRunId()+".service"); !strings.Contains(log, "dpkg is locked by another process") {
-		t.Fatalf("no lock wait in the updater log:\n%s", log)
-	}
+	n.logged([]string{"-u", UpdaterUnit + c.GetUpdateDaemon().GetRunId() + ".service"}, "dpkg is locked by another process")
 
 	// Review M1: the updater unit is stopped (SIGTERM) while it judges
 	// 1.6.0; the rollback still runs to its end.
