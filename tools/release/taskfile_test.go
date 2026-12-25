@@ -9,6 +9,7 @@ import (
 
 // Task: TASK-0345 AC-02
 func TestIncludedReleaseTaskVersion(t *testing.T) {
+	// Serial: task must not see RELEASE_VERSION in the environment.
 	t.Setenv("RELEASE_VERSION", "") // Register restoration before testing absence.
 	if err := os.Unsetenv("RELEASE_VERSION"); err != nil {
 		t.Fatal(err)

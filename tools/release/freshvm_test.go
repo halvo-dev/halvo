@@ -16,6 +16,7 @@ import (
 //
 // Task: TASK-0516 AC-05
 func TestFreshVMReportArtifact(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "ci.yml"))
 	if err != nil {
 		t.Fatal(err)

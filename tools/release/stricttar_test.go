@@ -13,6 +13,7 @@ import (
 // One case per rule that refuses a tar, each a small change to one that is
 // accepted.
 func TestStrictTarRefuses(t *testing.T) {
+	t.Parallel()
 	file := tarBytes(t, []tarFile{{Name: "a", Mode: 0o644, Body: "a"}}) // header, content, two zero blocks
 	dir := tarBytes(t, []tarFile{{Name: "d/", Type: tar.TypeDir, Mode: 0o755}})
 	link := tarBytes(t, []tarFile{{Name: "l", Type: tar.TypeSymlink, Mode: 0o777, Link: "a"}})
@@ -102,6 +103,7 @@ func TestStrictTarRefuses(t *testing.T) {
 
 // One case per rule that refuses a layer.
 func TestAddLayerRefuses(t *testing.T) {
+	t.Parallel()
 	dir := func(name string) tarFile { return tarFile{Name: name, Type: tar.TypeDir, Mode: 0o755} }
 	file := func(name string) tarFile { return tarFile{Name: name, Mode: 0o644, Body: "x"} }
 	link := func(name, to string) tarFile {

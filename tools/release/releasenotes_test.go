@@ -100,6 +100,7 @@ func checkNotesCase(t *testing.T, tc notesCase, err error) {
 //
 // Task: TASK-0516 AC-04
 func TestValidateReleaseNotes(t *testing.T) {
+	t.Parallel()
 	template := readTemplate(t)
 	cases := append(sharedNotesCases(t), templateNotesCases(template)...)
 	cases = append(cases, notesCase{"written, CRLF", strings.ReplaceAll(cases[0].text, "\n", "\r\n"), ""})
@@ -140,6 +141,7 @@ func writeNotesTree(t *testing.T, text string) string {
 //
 // Task: TASK-0516 AC-04
 func TestWorkflowRequiresReleaseNotes(t *testing.T) {
+	t.Parallel()
 	wf := readWorkflow(t)
 	replace := func(old, new string) string {
 		t.Helper()
@@ -171,6 +173,7 @@ func TestWorkflowRequiresReleaseNotes(t *testing.T) {
 //
 // Task: TASK-0516 AC-04
 func TestReleaseNotesStep(t *testing.T) {
+	t.Parallel()
 	var wf workflowDoc
 	if err := yaml.Unmarshal([]byte(readWorkflow(t)), &wf); err != nil {
 		t.Fatal(err)
@@ -211,6 +214,7 @@ func TestReleaseNotesStep(t *testing.T) {
 //
 // Task: TASK-0516 AC-04
 func TestPublishChannelPublishesNotes(t *testing.T) {
+	t.Parallel()
 	g := &ghPublication{repo: "halvo-dev/halvo", version: "1.0.0", target: "commit", channelsExist: true, notes: "/abs/docs/release/notes/1.0.0.md"}
 	var edit []string
 	g.run = func(_ context.Context, args ...string) ([]byte, error) {

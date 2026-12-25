@@ -9,6 +9,7 @@ import (
 
 // Task: TASK-0345 AC-01
 func TestWorkflowSharedWrites(t *testing.T) {
+	t.Parallel()
 	commands := map[string]string{
 		"go package":             "go run ./tools/release publish-channel -version 1.2.0",
 		"go directory":           "go -C tools/release run . publish-channel -version 1.2.0",
@@ -86,6 +87,7 @@ nels stable.json`,
 	}
 	for name, command := range commands {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			for _, job := range []string{"build", "upload", "publish"} {
 				t.Run(job, func(t *testing.T) {
 					wf := publicationWorkflow(t)
@@ -117,6 +119,7 @@ nels stable.json`,
 
 // Task: TASK-0345 AC-01
 func TestWorkflowPublisherInvocation(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{
 		"go run ./tools/release publish-channel",
 		"go -C tools/release run . publish-channel",
@@ -145,6 +148,7 @@ channel`,
 
 // Task: TASK-0345 AC-01
 func TestWorkflowAllowsDraftAssetsAndReads(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{
 		"gh release create v1.2.0 --draft --latest=false",
 		"gh release create v1.2.0 --notes '' --draft",

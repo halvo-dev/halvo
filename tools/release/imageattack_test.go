@@ -61,6 +61,7 @@ func polyglot(t *testing.T, good, evil []byte) []byte {
 // than the tool saw, or the tool did not say what it saw, or it needed too
 // much time. The reader before strictTar accepted every one of them.
 func TestReadImageRefusesAttacks(t *testing.T) {
+	t.Parallel()
 	good := [][]byte{
 		layerTar(t, tarFile{Name: "usr/bin/halvo", Mode: 0o755, Body: "halvo"}),
 		layerTar(t, tarFile{Name: "etc/x", Mode: 0o644, Body: "x"}),
@@ -158,6 +159,7 @@ func TestReadImageRefusesAttacks(t *testing.T) {
 // tar magics, names with and without "./", a replaced file, a symlink, an
 // owner and padding after the end of a layer.
 func TestReadImageCanonical(t *testing.T) {
+	t.Parallel()
 	base := layerTar(t,
 		tarFile{Name: "./", Type: tar.TypeDir, Mode: 0o755},
 		tarFile{Name: "./usr/lib/os-release", Mode: 0o644, Body: "base"},

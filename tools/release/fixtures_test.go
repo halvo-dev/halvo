@@ -14,8 +14,9 @@ import (
 )
 
 // Rebuild/compression cases can otherwise allocate one zstd encoder per
-// CPU at once. Allow two independent cases while bounding that footprint.
-var fixtureWorkSlots = make(chan struct{}, 2)
+// CPU at once. Allow four independent cases while bounding that footprint:
+// with GOMAXPROCS=4 the peak stays at 0.8 GiB, the same as with two.
+var fixtureWorkSlots = make(chan struct{}, 4)
 
 func parallelFixtureTest(t *testing.T) {
 	t.Helper()
@@ -159,6 +160,7 @@ func newRebuiltSignCase(t *testing.T, version string, fo fixtureOptions, key fak
 // changing the next test's release, report, source or signing context.
 // Cleanup of the first caller must not remove the cached template either.
 func TestReleaseFixtureIsolation(t *testing.T) {
+	parallelFixtureTest(t)
 	key := newFixtureKey(t)
 	fo := fixtureOptions{KeyIDs: []string{key.KeyIDString()}}
 	var oldPaths []string

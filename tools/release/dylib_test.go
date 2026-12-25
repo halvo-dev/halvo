@@ -51,6 +51,7 @@ func u32(t *testing.T, n int) uint32 {
 // A pinned program may load only system libraries or root-owned ones that
 // nobody else can write; a Homebrew-style libsodium is refused.
 func TestCheckLinkedLibraries(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("ownership checks are meaningless as root")
 	}
@@ -96,6 +97,7 @@ func TestCheckLinkedLibraries(t *testing.T) {
 // Pinned programs get an allowlisted environment; loader variables are
 // refused; the macOS git default is the real git, not the xcrun shim.
 func TestChildEnvironment(t *testing.T) {
+	t.Parallel()
 	env := childEnvFrom([]string{
 		"PATH=/opt/homebrew/bin:/usr/bin", "HOME=/Users/halvo-sign", "LANG=de_DE.UTF-8", "LC_ALL=C",
 		"GH_TOKEN=t", "GIT_EXEC_PATH=/tmp/evil", "DYLD_INSERT_LIBRARIES=/tmp/x.dylib", "LD_PRELOAD=/tmp/x.so",
@@ -129,6 +131,7 @@ func TestChildEnvironment(t *testing.T) {
 // Task: TASK-0341 AC-03
 // /System/Volumes holds the writable data volume: no system library.
 func TestSystemLibrary(t *testing.T) {
+	t.Parallel()
 	for lib, want := range map[string]bool{
 		"/usr/lib/libSystem.B.dylib":                                        true,
 		"/System/Library/Frameworks/Security.framework/Versions/A/Security": true,
@@ -150,6 +153,7 @@ func TestGitIgnoresUserConfig(t *testing.T) {
 	home := t.TempDir()
 	writeFile(t, filepath.Join(home, ".gitconfig"), "[halvo]\n\tprobe = global\n[log]\n\tshowSignature = true\n")
 	writeFile(t, filepath.Join(home, ".config", "git", "config"), "[halvo]\n\tprobe = xdg\n")
+	// Serial: git must read this environment.
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
