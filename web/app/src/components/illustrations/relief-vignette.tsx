@@ -118,7 +118,7 @@ function MapSymbol({ kind }: { kind: VignetteKind }): ReactNode {
 export function ReliefVignette({ kind, className }: { kind: VignetteKind; className?: string }) {
   return (
     <svg
-      viewBox="24 12 48 48"
+      viewBox="30 18 36 36"
       aria-hidden="true"
       focusable="false"
       data-vignette={kind}

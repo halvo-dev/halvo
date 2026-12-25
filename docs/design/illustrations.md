@@ -50,9 +50,10 @@ Rules:
   marks in dark empty states; Shopify and hilos use one small, on-brand spot
   illustration with a single action. That is the scale Halvo should use.
 - One world, one hand: every scene is another moment of the panorama's evening,
-  with the same fox. A picture that looks like it came from another set does
+  with the same fox. `wizard-done` is the one exception, the morning after.
+  A picture that looks like it came from another set does
   not go in.
-- The scenes are night pictures in both themes, framed like the dashboard
+- The scenes are the same in both themes, framed like the dashboard
   banner. The page around them changes, the picture does not.
 - The text outweighs the picture. In an empty list the scene stays at 180 px
   (144 px on phones) beside or above the message, and the action keeps its place.
