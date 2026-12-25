@@ -4319,6 +4319,10 @@ msgstr "Ändern"
 msgid "Change address"
 msgstr "Adresse ändern"
 
+#: src/features/allocations/change-address-dialog.tsx
+msgid "Change address: {ip}"
+msgstr "Adresse ändern: {ip}"
+
 #: src/features/updates/updates-page.tsx
 msgid "Change in the settings"
 msgstr "In den Einstellungen ändern"

@@ -84,7 +84,7 @@ test.describe("keyboard and flows", () => {
     await expect(row.locator("[data-badge=port-hidden]")).toBeVisible();
 
     // 203.0.113.5 holds assigned ports: the preview blocks the change.
-    const trigger = page.getByRole("button", { name: "Change the address 203.0.113.5" });
+    const trigger = page.getByRole("button", { name: "Change address: 203.0.113.5" });
     await trigger.focus();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Change the address 203.0.113.5" });
@@ -106,7 +106,7 @@ test.describe("keyboard and flows", () => {
     await page.keyboard.type("27000-27002");
     await page.keyboard.press("Enter");
     await expect(create).toBeHidden();
-    await page.getByRole("button", { name: "Change the address 203.0.113.7" }).click();
+    await page.getByRole("button", { name: "Change address: 203.0.113.7" }).click();
     const move = page.getByRole("dialog", { name: "Change the address 203.0.113.7" });
     await move.getByLabel("New address").fill("198.51.100.20");
     await move.getByRole("button", { name: "Show preview" }).click();
@@ -213,7 +213,7 @@ const STATES = [
     name: "ip-preview",
     path: PORTS,
     ready: async (page: Page) => {
-      await page.getByRole("button", { name: "Adresse 203.0.113.5 ändern" }).click();
+      await page.getByRole("button", { name: "Adresse ändern: 203.0.113.5" }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel("Neue Adresse").fill("198.51.100.20");
       await dialog.getByRole("button", { name: "Vorschau anzeigen" }).click();

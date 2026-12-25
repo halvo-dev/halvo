@@ -194,7 +194,7 @@ export function ChangeAddressDialog({
           setDone(false);
           setOpen(true);
         }}
-        aria-label={t`Change the address ${ip}`}
+        aria-label={t`Change address: ${ip}`}
       >
         <PencilLineIcon aria-hidden="true" />
         <Trans>Change address</Trans>

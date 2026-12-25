@@ -119,7 +119,7 @@ describe("bulk address change (TASK-0593 AC-01)", () => {
     );
     const { user } = renderApp(PAGE);
     await screen.findByRole("table", { name: "Ports of node-1" });
-    await user.click(screen.getByRole("button", { name: "Change the address 203.0.113.5" }));
+    await user.click(screen.getByRole("button", { name: "Change address: 203.0.113.5" }));
     const dialog = await screen.findByRole("dialog", { name: "Change the address 203.0.113.5" });
     const input = within(dialog).getByLabelText("New address");
 
@@ -168,7 +168,7 @@ describe("bulk address change (TASK-0593 AC-01)", () => {
     serve([assigned, free25566, free25567, taken]);
     const { user } = renderApp(PAGE);
     await screen.findByRole("table", { name: "Ports of node-1" });
-    await user.click(screen.getByRole("button", { name: "Change the address 203.0.113.5" }));
+    await user.click(screen.getByRole("button", { name: "Change address: 203.0.113.5" }));
     const dialog = await screen.findByRole("dialog", { name: "Change the address 203.0.113.5" });
     await user.type(within(dialog).getByLabelText("New address"), "203.0.113.7");
     await user.click(within(dialog).getByRole("button", { name: "Show preview" }));
@@ -190,7 +190,7 @@ describe("bulk address change (TASK-0593 AC-01)", () => {
     );
     const { user } = renderApp(PAGE);
     await screen.findByRole("table", { name: "Ports of node-1" });
-    await user.click(screen.getByRole("button", { name: "Change the address 203.0.113.5" }));
+    await user.click(screen.getByRole("button", { name: "Change address: 203.0.113.5" }));
     const dialog = await screen.findByRole("dialog", { name: "Change the address 203.0.113.5" });
     await user.type(within(dialog).getByLabelText("New address"), "198.51.100.4");
     await user.click(within(dialog).getByRole("button", { name: "Show preview" }));
