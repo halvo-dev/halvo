@@ -100,13 +100,12 @@ func TestFlowDepthIgnoresText(t *testing.T) {
 	lines := strings.Split(strings.TrimSuffix(brackets, "\n"), "\n")
 	head := "meta: {version: PLCN_v3}\nname: x\n"
 	for name, src := range map[string]string{
-		"literal":         head + "script: |\n  " + strings.Join(lines, "\n  ") + "\nb: 1\n",
-		"literal, strip":  head + "script: |2-  # note\n  " + strings.Join(lines, "\n  ") + "\nb: 1\n",
-		"folded in list":  head + "l:\n  - >\n    " + strings.Join(lines, "\n    ") + "\n  - b\n",
-		"mapping in list": head + "l:\n  - s: |\n      " + strings.Join(lines, "\n      ") + "\n    b: 1\n",
-		"quoted key":      head + "\"a: b\": |\n  " + strings.Join(lines, "\n  ") + "\n",
-		"plain apostrophe": head + strings.Repeat("a: don't [\n", 0) + "a: don't\n" +
-			"b: ['it''s [[x', \"\\\"[[\"]\n",
+		"literal":          head + "script: |\n  " + strings.Join(lines, "\n  ") + "\nb: 1\n",
+		"literal, strip":   head + "script: |2-  # note\n  " + strings.Join(lines, "\n  ") + "\nb: 1\n",
+		"folded in list":   head + "l:\n  - >\n    " + strings.Join(lines, "\n    ") + "\n  - b\n",
+		"mapping in list":  head + "l:\n  - s: |\n      " + strings.Join(lines, "\n      ") + "\n    b: 1\n",
+		"quoted key":       head + "\"a: b\": |\n  " + strings.Join(lines, "\n  ") + "\n",
+		"plain apostrophe": head + "a: don't\nb: ['it''s [[x', \"\\\"[[\"]\n",
 	} {
 		if _, err := importer.Import([]byte(src), importer.Options{}); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -128,7 +127,7 @@ func TestFlowDepthIgnoresText(t *testing.T) {
 	}
 }
 
-// Every rejection of the 2 MiB bound also applies to the envelope.
+// The envelope marker does not get a YAML alias bomb past the parser.
 func TestEnvelopeCorpusExtraMembers(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "attack", "yaml-billion-laughs.yaml"))
 	if err != nil {

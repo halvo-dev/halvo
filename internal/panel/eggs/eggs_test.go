@@ -405,7 +405,11 @@ func TestImportRequestAndBodyLimits(t *testing.T) {
 	if res := e.importContent(big[:eggs.MaxContentBytes]); res.Status != http.StatusUnprocessableEntity || res.Code() != "egg_source_invalid" {
 		t.Errorf("2 MiB of content: %d %s", res.Status, res.Body)
 	}
-	over := `{"source_kind":"content","url":null,"content":"` + strings.Repeat("a", httpapi.ImportBodyLimit) + `"}`
+	const importBody = 4 << 20 // a literal, so that a changed constant fails here
+	if httpapi.ImportBodyLimit != importBody {
+		t.Errorf("import body limit %d, want %d", httpapi.ImportBodyLimit, importBody)
+	}
+	over := `{"source_kind":"content","url":null,"content":"` + strings.Repeat("a", importBody) + `"}`
 	if res := e.do(http.MethodPost, "/api/application/egg-imports", over); res.Status != http.StatusBadRequest {
 		t.Errorf("body over 4 MiB: %d", res.Status)
 	}

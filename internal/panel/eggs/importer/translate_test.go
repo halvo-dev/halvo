@@ -501,8 +501,9 @@ func TestTranslationFormatRows(t *testing.T) {
 	if res.SourceUUID != nil {
 		t.Error("invalid uuid kept")
 	}
-	// Upstream PTDL files have no uuid; Halvo's own PTDL_v2 exports do, so
-	// that a second import updates the egg (TASK-0569).
+	// A uuid counts in PTDL_v2 too: Halvo's own exports have one, so that a
+	// second import updates the egg, and so do some community files
+	// (TASK-0569).
 	if res := run(t, source(t, func(m map[string]any) { m["uuid"] = "5da37ef6-58da-4169-90a6-e683e1721247" })); deref(res.SourceUUID) != "5da37ef6-58da-4169-90a6-e683e1721247" {
 		t.Errorf("PTDL uuid: %v", res.SourceUUID)
 	}
