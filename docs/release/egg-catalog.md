@@ -34,7 +34,7 @@ accept the catalog from the first release that ships with the key.
 |---|---|
 | `index.json` | The egg index of SPEC-0012 D24: `{schema: 1, eggs: [{id, name, description, tags, egg_url, sha256, format}], issued_at, expires_at}`. At most 1 MiB and 1 000 entries, every `egg_url` an absolute https URL, `expires_at` at most 30 days after `issued_at`. |
 | `index.json.sigs` | The detached signature document in the release D1 format: one prehashed minisign signature of the catalog key over the exact bytes of `index.json`. |
-| `eggs/<id>/<sha256>.json` | One egg in canonical `halvo.egg/v1`, named by its SHA-256, at most the egg import limit (1 MiB). A changed egg gets a new name; a published file never changes. |
+| `eggs/<id>/<sha256>.json` | One egg in canonical `halvo.egg/v1`, named by its SHA-256, at most the egg import limit (2 MiB). A changed egg gets a new name; a published file never changes. |
 
 The panel fetches the index and its `.sigs` (at most 1 MiB and 16 KiB,
 20 s per request, at most three https redirects), checks the signature

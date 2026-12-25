@@ -405,6 +405,7 @@ func Run(ctx context.Context, c config.Config) error {
 	if err = fenceDeleted(ctx, manager, authority, operations, registry); err != nil {
 		return err
 	}
+	manager.EnableDeleteFiles(operations) // TASK-0622, before the link delivers commands
 	manager.EnableDelete(server.DeleteOptions{Workers: operations, Sessions: authority, Roots: registry, Migration: job, Data: storage.quota, Forget: func(id string) {
 		dirs.Forget(id)
 		denylists.Forget(id)

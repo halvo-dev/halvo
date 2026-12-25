@@ -176,7 +176,7 @@ export interface paths {
         put?: never;
         /**
          * Extract an archive into a new directory (file operation)
-         * @description zip, tar, tar.gz and tar.bz2, detected by magic bytes (D9); the destination must not exist (409 file_exists); the extraction is published atomically (D10).
+         * @description zip, tar, tar.gz and tar.bz2, detected by magic bytes (D9). With mode new (default) the destination must not exist (409 file_exists) and the extraction is published atomically (D10). TASK-0576 and TASK-0577 implement the SPEC-0003 D58 to D60 additions; until then the daemon refuses them. With mode merge the destination is an existing directory (else not_found, file_type_unsupported or file_denied) and the staged tree is published entry by entry. Missing entries are created, and existing regular files are replaced atomically. Conflicts and denied targets are skipped and counted in skipped_by_reason. A stopped merge keeps what it published (partial). Further formats are tar.xz, tar.zst, 7z and rar. A gzip, bzip2, xz or zstd stream without a tar inside is decompressed to one file inside destination, named after the archive without its last extension when that is .gz, .bz2, .xz or .zst (case-insensitive), otherwise the archive name plus .out. The gzip header name is ignored, and the output name passes the fs name rules and the denylist.
          */
         post: operations["extractArchive"];
         delete?: never;
@@ -414,12 +414,36 @@ export interface paths {
         put?: never;
         /**
          * Stream a prepared backup as gzip tar
-         * @description D57/D82: token is a form field, never in the URL; exact backup.download scope, server, backup, jti and prepared grant must match. No Range support. Cache-Control no-store; sanitized RFC 6266 filename. No extra data-permission bit is required: the exact-scope grant is issued only after server.backups.download authorization and expires within 10 min; av/gg revocation and the 60 s authorization lease remain mandatory (TASK-0055). Origin null remains refused until TASK-0055 implements form navigation.
+         * @description D57/D82: token is a form field, never in the URL; exact backup.download scope, server, backup, jti and prepared grant must match. No Range support on this route; a resumable grant (SPEC-0006 D124) is answered with 303 to getBackupDownloadSession instead of the stream. Cache-Control no-store; sanitized RFC 6266 filename. No extra data-permission bit is required: the exact-scope grant is issued only after server.backups.download authorization and expires within 10 min; av/gg revocation and the 60 s authorization lease remain mandatory (TASK-0055). Origin null remains refused until TASK-0055 implements form navigation.
          */
         post: operations["downloadBackup"];
         delete?: never;
         options?: never;
         head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the session's backup export, in full or one byte range
+         * @description TASK-0551 implements this SPEC-0006 operation (D124); until then every request answers 404 download_session_invalid. Authorized only by the session cookie __Secure-halvo_dl of downloadBackup, never by a token. The session is bound to the user, server, backup, export and the jti of the exchange, accepts new requests for 10 minutes after it and is revocable (S-03). Every refusal (no or another user's cookie, another session or backup, a rebuilt export, expiry, a revocation, the server's deletion) answers the same 404 download_session_invalid without a reason, before any server state is read. One bytes= range answers 206 with Content-Range; several ranges answer 200 with the full body; an unsatisfiable range answers 416 with Content-Range bytes *\/<size>; If-Range with the current ETag keeps the range, any other value answers 200 with the full body. Records server:backup.download once per session at its first byte, never per Range request.
+         */
+        get: operations["getBackupDownloadSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /**
+         * Read the headers of the session's backup export
+         * @description TASK-0551 implements this SPEC-0006 operation (D124); until then every request answers 404 download_session_invalid. The headers of getBackupDownloadSession without a body, under the same cookie binding, the same range rules and the same uniform 404; not recorded.
+         */
+        head: operations["headBackupDownloadSession"];
         patch?: never;
         trace?: never;
     };
@@ -454,7 +478,7 @@ export interface components {
              * Format: uri
              * @enum {string}
              */
-            type: "urn:halvo:problem:allocation_conflict" | "urn:halvo:problem:allocation_in_use" | "urn:halvo:problem:allocation_limit_reached" | "urn:halvo:problem:allocation_unavailable" | "urn:halvo:problem:archive_entry_unsafe" | "urn:halvo:problem:archive_invalid" | "urn:halvo:problem:archive_limit_exceeded" | "urn:halvo:problem:authorization_unavailable" | "urn:halvo:problem:auto_allocation_unavailable" | "urn:halvo:problem:mail_not_configured" | "urn:halvo:problem:mail_send_failed" | "urn:halvo:problem:setting_invalid" | "urn:halvo:problem:public_url_root_login_required" | "urn:halvo:problem:node_capability_missing" | "urn:halvo:problem:setting_locked" | "urn:halvo:problem:user_not_setup_pending" | "urn:halvo:problem:webhook_endpoint_refused" | "urn:halvo:problem:webhook_header_protected" | "urn:halvo:problem:webhook_header_unknown" | "urn:halvo:problem:webhook_limit_reached" | "urn:halvo:problem:webhook_template_invalid" | "urn:halvo:problem:bad_request" | "urn:halvo:problem:command_expired" | "urn:halvo:problem:command_lost" | "urn:halvo:problem:config_patch_failed" | "urn:halvo:problem:config_patch_timeout" | "urn:halvo:problem:conflict" | "urn:halvo:problem:cpu_cores_unavailable" | "urn:halvo:problem:cross_origin_rejected" | "urn:halvo:problem:disk_allocation_exceeded" | "urn:halvo:problem:disk_reserve_exceeded" | "urn:halvo:problem:disk_usage_above_limit" | "urn:halvo:problem:disk_usage_unknown" | "urn:halvo:problem:egg_fetch_failed" | "urn:halvo:problem:egg_import_invalid" | "urn:halvo:problem:egg_in_use" | "urn:halvo:problem:egg_source_invalid" | "urn:halvo:problem:egg_update_incompatible" | "urn:halvo:problem:enrollment_token_invalid" | "urn:halvo:problem:event_buffer_full" | "urn:halvo:problem:feature_unavailable" | "urn:halvo:problem:file_changed" | "urn:halvo:problem:file_exists" | "urn:halvo:problem:file_limit_exceeded" | "urn:halvo:problem:file_operation_timeout" | "urn:halvo:problem:file_too_large" | "urn:halvo:problem:file_type_unsupported" | "urn:halvo:problem:fixup_timeout" | "urn:halvo:problem:forbidden" | "urn:halvo:problem:host_requirement_failed" | "urn:halvo:problem:idempotency_key_reused" | "urn:halvo:problem:image_not_allowed" | "urn:halvo:problem:image_pull_failed" | "urn:halvo:problem:image_pull_timeout" | "urn:halvo:problem:image_too_large" | "urn:halvo:problem:image_unavailable" | "urn:halvo:problem:install_failed" | "urn:halvo:problem:install_state_overridden" | "urn:halvo:problem:install_timeout" | "urn:halvo:problem:internal" | "urn:halvo:problem:invalid_credentials" | "urn:halvo:problem:message_too_large" | "urn:halvo:problem:network_unavailable" | "urn:halvo:problem:node_auth_failed" | "urn:halvo:problem:node_capacity_exceeded" | "urn:halvo:problem:node_full" | "urn:halvo:problem:node_offline" | "urn:halvo:problem:not_found" | "urn:halvo:problem:not_implemented" | "urn:halvo:problem:operation_canceled" | "urn:halvo:problem:operation_interrupted" | "urn:halvo:problem:process_exited" | "urn:halvo:problem:provision_timeout" | "urn:halvo:problem:quota_exceeded" | "urn:halvo:problem:quota_repair_limit_exceeded" | "urn:halvo:problem:rate_limited" | "urn:halvo:problem:resource_update_timeout" | "urn:halvo:problem:runtime_failed" | "urn:halvo:problem:server_busy" | "urn:halvo:problem:server_delete_timeout" | "urn:halvo:problem:server_deleting" | "urn:halvo:problem:server_installing" | "urn:halvo:problem:server_must_be_offline" | "urn:halvo:problem:server_not_ready" | "urn:halvo:problem:server_not_running" | "urn:halvo:problem:server_suspended" | "urn:halvo:problem:session_revoked" | "urn:halvo:problem:start_canceled" | "urn:halvo:problem:start_timeout" | "urn:halvo:problem:storage_failed" | "urn:halvo:problem:storage_migration_required" | "urn:halvo:problem:storage_migration_timeout" | "urn:halvo:problem:subuser_limit_reached" | "urn:halvo:problem:template_invalid" | "urn:halvo:problem:token_expired" | "urn:halvo:problem:token_invalid" | "urn:halvo:problem:unauthorized" | "urn:halvo:problem:validation_failed" | "urn:halvo:problem:volume_failed" | "urn:halvo:problem:backup_limit_reached" | "urn:halvo:problem:backup_locked" | "urn:halvo:problem:backup_not_ready" | "urn:halvo:problem:backup_target_unavailable" | "urn:halvo:problem:backup_target_in_use" | "urn:halvo:problem:backup_repository_busy" | "urn:halvo:problem:backup_storage_limit" | "urn:halvo:problem:backup_too_large" | "urn:halvo:problem:restore_space_insufficient" | "urn:halvo:problem:restore_verification_failed" | "urn:halvo:problem:restore_incomplete" | "urn:halvo:problem:restore_timeout" | "urn:halvo:problem:backup_timeout" | "urn:halvo:problem:backup_failed" | "urn:halvo:problem:backup_ignore_invalid" | "urn:halvo:problem:backup_wrong_node" | "urn:halvo:problem:server_restoring" | "urn:halvo:problem:backup_busy" | "urn:halvo:problem:backup_interrupted" | "urn:halvo:problem:recovery_rotation_running" | "urn:halvo:problem:database_cleanup_failed" | "urn:halvo:problem:database_host_changed" | "urn:halvo:problem:database_host_unsupported" | "urn:halvo:problem:container_access_protected" | "urn:halvo:problem:console_write_uncertain" | "urn:halvo:problem:schedule_limit_reached" | "urn:halvo:problem:schedule_task_limit_reached" | "urn:halvo:problem:schedule_running" | "urn:halvo:problem:schedule_authority_lost" | "urn:halvo:problem:schedule_step_timeout" | "urn:halvo:problem:cron_invalid" | "urn:halvo:problem:database_limit_reached" | "urn:halvo:problem:database_host_unavailable" | "urn:halvo:problem:database_host_unreachable" | "urn:halvo:problem:database_host_in_use" | "urn:halvo:problem:database_busy" | "urn:halvo:problem:mfa_required" | "urn:halvo:problem:mfa_invalid" | "urn:halvo:problem:mfa_locked" | "urn:halvo:problem:sudo_required" | "urn:halvo:problem:captcha_failed" | "urn:halvo:problem:passkey_unavailable" | "urn:halvo:problem:passkey_suspect" | "urn:halvo:problem:oauth_failed" | "urn:halvo:problem:identity_last_login_method" | "urn:halvo:problem:api_key_ip_denied" | "urn:halvo:problem:api_key_limit_reached" | "urn:halvo:problem:ssh_key_invalid" | "urn:halvo:problem:ssh_key_exists" | "urn:halvo:problem:account_owns_servers" | "urn:halvo:problem:last_root_admin" | "urn:halvo:problem:email_change_limited" | "urn:halvo:problem:api_key_not_allowed" | "urn:halvo:problem:challenge_invalid" | "urn:halvo:problem:root_session_required" | "urn:halvo:problem:identity_provider_in_use" | "urn:halvo:problem:account_suspended" | "urn:halvo:problem:recovery_ticket_invalid" | "urn:halvo:problem:passkey_limit_reached" | "urn:halvo:problem:ssh_key_limit_reached" | "urn:halvo:problem:username_change_limited" | "urn:halvo:problem:mfa_last_factor" | "urn:halvo:problem:role_in_use" | "urn:halvo:problem:role_permission_not_held" | "urn:halvo:problem:role_limit_reached" | "urn:halvo:problem:target_not_dominated" | "urn:halvo:problem:logs_not_found" | "urn:halvo:problem:branding_invalid" | "urn:halvo:problem:server_transferring" | "urn:halvo:problem:transfer_committing" | "urn:halvo:problem:transfer_target_conflict" | "urn:halvo:problem:transfer_target_stale_data" | "urn:halvo:problem:transfer_target_insufficient" | "urn:halvo:problem:transfer_target_unavailable" | "urn:halvo:problem:transfer_verification_failed" | "urn:halvo:problem:transfer_exists" | "urn:halvo:problem:mount_invalid" | "urn:halvo:problem:mount_not_allowed" | "urn:halvo:problem:mount_shares_filesystem" | "urn:halvo:problem:maintenance" | "urn:halvo:problem:release_keys_missing" | "urn:halvo:problem:release_signature_invalid" | "urn:halvo:problem:update_index_expired" | "urn:halvo:problem:update_preflight_failed" | "urn:halvo:problem:update_in_progress" | "urn:halvo:problem:update_unsupported_platform" | "urn:halvo:problem:update_panel_first" | "urn:halvo:problem:setup_code_invalid" | "urn:halvo:problem:setup_completed" | "urn:halvo:problem:setup_not_initialized" | "urn:halvo:problem:schema_too_new" | "urn:halvo:problem:update_index_from_future" | "urn:halvo:problem:update_index_rollback" | "urn:halvo:problem:release_mismatch" | "urn:halvo:problem:release_not_in_index" | "urn:halvo:problem:update_state_failed" | "urn:halvo:problem:setup_step_done" | "urn:halvo:problem:macvlan_unavailable" | "urn:halvo:problem:network_guard_failed" | "urn:halvo:problem:force_outgoing_ip_macvlan" | "urn:halvo:problem:file_denied" | "urn:halvo:problem:name_exhausted" | "urn:halvo:problem:pull_disabled" | "urn:halvo:problem:pull_limit_reached" | "urn:halvo:problem:pull_target_forbidden" | "urn:halvo:problem:pull_too_large" | "urn:halvo:problem:pull_timeout" | "urn:halvo:problem:no_deployable_node" | "urn:halvo:problem:remote_settings_disabled" | "urn:halvo:problem:crash_locked" | "urn:halvo:problem:install_log_missing" | "urn:halvo:problem:download_session_invalid" | "urn:halvo:problem:node_maintenance" | "urn:halvo:problem:icon_invalid" | "urn:halvo:problem:icon_fetch_failed";
+            type: "urn:halvo:problem:allocation_conflict" | "urn:halvo:problem:allocation_in_use" | "urn:halvo:problem:allocation_limit_reached" | "urn:halvo:problem:allocation_unavailable" | "urn:halvo:problem:archive_entry_unsafe" | "urn:halvo:problem:archive_invalid" | "urn:halvo:problem:archive_limit_exceeded" | "urn:halvo:problem:authorization_unavailable" | "urn:halvo:problem:auto_allocation_unavailable" | "urn:halvo:problem:mail_not_configured" | "urn:halvo:problem:mail_send_failed" | "urn:halvo:problem:setting_invalid" | "urn:halvo:problem:public_url_root_login_required" | "urn:halvo:problem:node_capability_missing" | "urn:halvo:problem:setting_locked" | "urn:halvo:problem:user_not_setup_pending" | "urn:halvo:problem:webhook_endpoint_refused" | "urn:halvo:problem:webhook_header_protected" | "urn:halvo:problem:webhook_header_unknown" | "urn:halvo:problem:webhook_limit_reached" | "urn:halvo:problem:webhook_template_invalid" | "urn:halvo:problem:bad_request" | "urn:halvo:problem:command_expired" | "urn:halvo:problem:command_lost" | "urn:halvo:problem:config_patch_failed" | "urn:halvo:problem:config_patch_timeout" | "urn:halvo:problem:conflict" | "urn:halvo:problem:cpu_cores_unavailable" | "urn:halvo:problem:cross_origin_rejected" | "urn:halvo:problem:disk_allocation_exceeded" | "urn:halvo:problem:disk_reserve_exceeded" | "urn:halvo:problem:disk_usage_above_limit" | "urn:halvo:problem:disk_usage_unknown" | "urn:halvo:problem:egg_fetch_failed" | "urn:halvo:problem:egg_import_invalid" | "urn:halvo:problem:egg_in_use" | "urn:halvo:problem:egg_source_invalid" | "urn:halvo:problem:egg_update_incompatible" | "urn:halvo:problem:enrollment_token_invalid" | "urn:halvo:problem:event_buffer_full" | "urn:halvo:problem:feature_unavailable" | "urn:halvo:problem:file_changed" | "urn:halvo:problem:file_exists" | "urn:halvo:problem:file_limit_exceeded" | "urn:halvo:problem:file_operation_timeout" | "urn:halvo:problem:file_too_large" | "urn:halvo:problem:file_type_unsupported" | "urn:halvo:problem:fixup_timeout" | "urn:halvo:problem:forbidden" | "urn:halvo:problem:host_requirement_failed" | "urn:halvo:problem:idempotency_key_reused" | "urn:halvo:problem:image_not_allowed" | "urn:halvo:problem:image_pull_failed" | "urn:halvo:problem:image_pull_timeout" | "urn:halvo:problem:image_too_large" | "urn:halvo:problem:image_unavailable" | "urn:halvo:problem:install_failed" | "urn:halvo:problem:install_state_overridden" | "urn:halvo:problem:install_timeout" | "urn:halvo:problem:internal" | "urn:halvo:problem:invalid_credentials" | "urn:halvo:problem:message_too_large" | "urn:halvo:problem:network_unavailable" | "urn:halvo:problem:node_auth_failed" | "urn:halvo:problem:node_capacity_exceeded" | "urn:halvo:problem:node_full" | "urn:halvo:problem:node_offline" | "urn:halvo:problem:not_found" | "urn:halvo:problem:not_implemented" | "urn:halvo:problem:operation_canceled" | "urn:halvo:problem:operation_interrupted" | "urn:halvo:problem:process_exited" | "urn:halvo:problem:provision_timeout" | "urn:halvo:problem:quota_exceeded" | "urn:halvo:problem:quota_repair_limit_exceeded" | "urn:halvo:problem:rate_limited" | "urn:halvo:problem:resource_update_timeout" | "urn:halvo:problem:runtime_failed" | "urn:halvo:problem:server_busy" | "urn:halvo:problem:server_delete_timeout" | "urn:halvo:problem:server_deleting" | "urn:halvo:problem:server_installing" | "urn:halvo:problem:server_must_be_offline" | "urn:halvo:problem:server_not_ready" | "urn:halvo:problem:server_not_running" | "urn:halvo:problem:server_suspended" | "urn:halvo:problem:session_revoked" | "urn:halvo:problem:start_canceled" | "urn:halvo:problem:start_timeout" | "urn:halvo:problem:storage_failed" | "urn:halvo:problem:storage_migration_required" | "urn:halvo:problem:storage_migration_timeout" | "urn:halvo:problem:subuser_limit_reached" | "urn:halvo:problem:template_invalid" | "urn:halvo:problem:token_expired" | "urn:halvo:problem:token_invalid" | "urn:halvo:problem:unauthorized" | "urn:halvo:problem:validation_failed" | "urn:halvo:problem:volume_failed" | "urn:halvo:problem:backup_limit_reached" | "urn:halvo:problem:backup_locked" | "urn:halvo:problem:backup_not_ready" | "urn:halvo:problem:backup_target_unavailable" | "urn:halvo:problem:backup_target_in_use" | "urn:halvo:problem:backup_repository_busy" | "urn:halvo:problem:backup_storage_limit" | "urn:halvo:problem:backup_too_large" | "urn:halvo:problem:restore_space_insufficient" | "urn:halvo:problem:restore_verification_failed" | "urn:halvo:problem:restore_incomplete" | "urn:halvo:problem:restore_timeout" | "urn:halvo:problem:backup_timeout" | "urn:halvo:problem:backup_failed" | "urn:halvo:problem:backup_ignore_invalid" | "urn:halvo:problem:backup_wrong_node" | "urn:halvo:problem:server_restoring" | "urn:halvo:problem:backup_busy" | "urn:halvo:problem:backup_interrupted" | "urn:halvo:problem:recovery_rotation_running" | "urn:halvo:problem:database_cleanup_failed" | "urn:halvo:problem:database_host_changed" | "urn:halvo:problem:database_host_unsupported" | "urn:halvo:problem:container_access_protected" | "urn:halvo:problem:console_write_uncertain" | "urn:halvo:problem:schedule_limit_reached" | "urn:halvo:problem:schedule_task_limit_reached" | "urn:halvo:problem:schedule_running" | "urn:halvo:problem:schedule_authority_lost" | "urn:halvo:problem:schedule_step_timeout" | "urn:halvo:problem:cron_invalid" | "urn:halvo:problem:database_limit_reached" | "urn:halvo:problem:database_host_unavailable" | "urn:halvo:problem:database_host_unreachable" | "urn:halvo:problem:database_host_in_use" | "urn:halvo:problem:database_busy" | "urn:halvo:problem:mfa_required" | "urn:halvo:problem:mfa_invalid" | "urn:halvo:problem:mfa_locked" | "urn:halvo:problem:sudo_required" | "urn:halvo:problem:captcha_failed" | "urn:halvo:problem:passkey_unavailable" | "urn:halvo:problem:passkey_suspect" | "urn:halvo:problem:oauth_failed" | "urn:halvo:problem:identity_last_login_method" | "urn:halvo:problem:api_key_ip_denied" | "urn:halvo:problem:api_key_limit_reached" | "urn:halvo:problem:ssh_key_invalid" | "urn:halvo:problem:ssh_key_exists" | "urn:halvo:problem:account_owns_servers" | "urn:halvo:problem:last_root_admin" | "urn:halvo:problem:email_change_limited" | "urn:halvo:problem:api_key_not_allowed" | "urn:halvo:problem:challenge_invalid" | "urn:halvo:problem:root_session_required" | "urn:halvo:problem:identity_provider_in_use" | "urn:halvo:problem:account_suspended" | "urn:halvo:problem:recovery_ticket_invalid" | "urn:halvo:problem:passkey_limit_reached" | "urn:halvo:problem:ssh_key_limit_reached" | "urn:halvo:problem:username_change_limited" | "urn:halvo:problem:mfa_last_factor" | "urn:halvo:problem:role_in_use" | "urn:halvo:problem:role_permission_not_held" | "urn:halvo:problem:role_limit_reached" | "urn:halvo:problem:target_not_dominated" | "urn:halvo:problem:logs_not_found" | "urn:halvo:problem:branding_invalid" | "urn:halvo:problem:server_transferring" | "urn:halvo:problem:transfer_committing" | "urn:halvo:problem:transfer_target_conflict" | "urn:halvo:problem:transfer_target_stale_data" | "urn:halvo:problem:transfer_target_insufficient" | "urn:halvo:problem:transfer_target_unavailable" | "urn:halvo:problem:transfer_verification_failed" | "urn:halvo:problem:transfer_exists" | "urn:halvo:problem:mount_invalid" | "urn:halvo:problem:mount_not_allowed" | "urn:halvo:problem:mount_shares_filesystem" | "urn:halvo:problem:maintenance" | "urn:halvo:problem:release_keys_missing" | "urn:halvo:problem:release_signature_invalid" | "urn:halvo:problem:update_index_expired" | "urn:halvo:problem:update_preflight_failed" | "urn:halvo:problem:update_in_progress" | "urn:halvo:problem:update_unsupported_platform" | "urn:halvo:problem:update_panel_first" | "urn:halvo:problem:setup_code_invalid" | "urn:halvo:problem:setup_completed" | "urn:halvo:problem:setup_not_initialized" | "urn:halvo:problem:schema_too_new" | "urn:halvo:problem:update_index_from_future" | "urn:halvo:problem:update_index_rollback" | "urn:halvo:problem:release_mismatch" | "urn:halvo:problem:release_not_in_index" | "urn:halvo:problem:update_state_failed" | "urn:halvo:problem:setup_step_done" | "urn:halvo:problem:macvlan_unavailable" | "urn:halvo:problem:network_guard_failed" | "urn:halvo:problem:force_outgoing_ip_macvlan" | "urn:halvo:problem:file_denied" | "urn:halvo:problem:name_exhausted" | "urn:halvo:problem:pull_disabled" | "urn:halvo:problem:pull_limit_reached" | "urn:halvo:problem:pull_target_forbidden" | "urn:halvo:problem:pull_too_large" | "urn:halvo:problem:pull_timeout" | "urn:halvo:problem:no_deployable_node" | "urn:halvo:problem:remote_settings_disabled" | "urn:halvo:problem:crash_locked" | "urn:halvo:problem:install_log_missing" | "urn:halvo:problem:download_session_invalid" | "urn:halvo:problem:node_maintenance" | "urn:halvo:problem:icon_invalid" | "urn:halvo:problem:icon_fetch_failed" | "urn:halvo:problem:transfer_shared_unavailable" | "urn:halvo:problem:storage_pool_capacity_exceeded";
             title: string;
             /** @enum {integer} */
             status: 400 | 401 | 403 | 404 | 409 | 412 | 413 | 422 | 429 | 500 | 501 | 502 | 503 | 504 | 507;
@@ -466,7 +490,7 @@ export interface components {
              * @description Stable extension member from contracts/errors.yaml.
              * @enum {string}
              */
-            code: "allocation_conflict" | "allocation_in_use" | "allocation_limit_reached" | "allocation_unavailable" | "archive_entry_unsafe" | "archive_invalid" | "archive_limit_exceeded" | "authorization_unavailable" | "auto_allocation_unavailable" | "backup_busy" | "backup_failed" | "backup_ignore_invalid" | "backup_interrupted" | "backup_limit_reached" | "backup_locked" | "backup_not_ready" | "backup_repository_busy" | "backup_storage_limit" | "backup_target_in_use" | "backup_target_unavailable" | "backup_timeout" | "backup_too_large" | "backup_wrong_node" | "bad_request" | "command_expired" | "command_lost" | "config_patch_failed" | "config_patch_timeout" | "conflict" | "console_write_uncertain" | "container_access_protected" | "cpu_cores_unavailable" | "cron_invalid" | "cross_origin_rejected" | "database_busy" | "database_cleanup_failed" | "database_host_changed" | "database_host_in_use" | "database_host_unavailable" | "database_host_unreachable" | "database_host_unsupported" | "database_limit_reached" | "disk_allocation_exceeded" | "disk_reserve_exceeded" | "disk_usage_above_limit" | "disk_usage_unknown" | "egg_fetch_failed" | "egg_import_invalid" | "egg_in_use" | "egg_source_invalid" | "egg_update_incompatible" | "enrollment_token_invalid" | "event_buffer_full" | "feature_unavailable" | "file_changed" | "file_exists" | "file_limit_exceeded" | "file_operation_timeout" | "file_too_large" | "file_type_unsupported" | "fixup_timeout" | "forbidden" | "host_requirement_failed" | "idempotency_key_reused" | "image_not_allowed" | "image_pull_failed" | "image_pull_timeout" | "image_too_large" | "image_unavailable" | "install_failed" | "install_state_overridden" | "install_timeout" | "internal" | "invalid_credentials" | "mail_not_configured" | "mail_send_failed" | "message_too_large" | "network_unavailable" | "node_auth_failed" | "node_capacity_exceeded" | "node_full" | "node_offline" | "not_found" | "not_implemented" | "operation_canceled" | "operation_interrupted" | "process_exited" | "provision_timeout" | "quota_exceeded" | "quota_repair_limit_exceeded" | "rate_limited" | "recovery_rotation_running" | "resource_update_timeout" | "restore_incomplete" | "restore_space_insufficient" | "restore_timeout" | "restore_verification_failed" | "runtime_failed" | "schedule_authority_lost" | "schedule_limit_reached" | "schedule_running" | "schedule_step_timeout" | "schedule_task_limit_reached" | "server_busy" | "server_delete_timeout" | "server_deleting" | "server_installing" | "server_must_be_offline" | "server_not_ready" | "server_not_running" | "server_restoring" | "server_suspended" | "session_revoked" | "setting_invalid" | "setting_locked" | "start_canceled" | "start_timeout" | "storage_failed" | "storage_migration_required" | "storage_migration_timeout" | "subuser_limit_reached" | "template_invalid" | "token_expired" | "token_invalid" | "unauthorized" | "user_not_setup_pending" | "validation_failed" | "volume_failed" | "webhook_endpoint_refused" | "webhook_header_protected" | "webhook_header_unknown" | "webhook_limit_reached" | "webhook_template_invalid" | "mfa_required" | "mfa_invalid" | "mfa_locked" | "sudo_required" | "captcha_failed" | "passkey_unavailable" | "passkey_suspect" | "oauth_failed" | "identity_last_login_method" | "api_key_ip_denied" | "api_key_limit_reached" | "ssh_key_invalid" | "ssh_key_exists" | "account_owns_servers" | "last_root_admin" | "email_change_limited" | "api_key_not_allowed" | "challenge_invalid" | "root_session_required" | "identity_provider_in_use" | "account_suspended" | "recovery_ticket_invalid" | "passkey_limit_reached" | "ssh_key_limit_reached" | "username_change_limited" | "mfa_last_factor" | "role_in_use" | "role_permission_not_held" | "role_limit_reached" | "target_not_dominated" | "logs_not_found" | "branding_invalid" | "server_transferring" | "transfer_committing" | "transfer_target_conflict" | "transfer_target_stale_data" | "transfer_target_insufficient" | "transfer_target_unavailable" | "transfer_verification_failed" | "transfer_exists" | "mount_invalid" | "mount_not_allowed" | "mount_shares_filesystem" | "maintenance" | "release_keys_missing" | "release_signature_invalid" | "update_index_expired" | "update_preflight_failed" | "update_in_progress" | "update_unsupported_platform" | "update_panel_first" | "setup_code_invalid" | "setup_completed" | "setup_not_initialized" | "schema_too_new" | "update_index_from_future" | "update_index_rollback" | "release_mismatch" | "release_not_in_index" | "update_state_failed" | "setup_step_done" | "macvlan_unavailable" | "network_guard_failed" | "force_outgoing_ip_macvlan" | "file_denied" | "name_exhausted" | "pull_disabled" | "pull_limit_reached" | "pull_target_forbidden" | "pull_too_large" | "pull_timeout" | "no_deployable_node" | "remote_settings_disabled" | "crash_locked" | "install_log_missing" | "download_session_invalid" | "node_maintenance" | "public_url_root_login_required" | "node_capability_missing" | "icon_invalid" | "icon_fetch_failed";
+            code: "allocation_conflict" | "allocation_in_use" | "allocation_limit_reached" | "allocation_unavailable" | "archive_entry_unsafe" | "archive_invalid" | "archive_limit_exceeded" | "authorization_unavailable" | "auto_allocation_unavailable" | "backup_busy" | "backup_failed" | "backup_ignore_invalid" | "backup_interrupted" | "backup_limit_reached" | "backup_locked" | "backup_not_ready" | "backup_repository_busy" | "backup_storage_limit" | "backup_target_in_use" | "backup_target_unavailable" | "backup_timeout" | "backup_too_large" | "backup_wrong_node" | "bad_request" | "command_expired" | "command_lost" | "config_patch_failed" | "config_patch_timeout" | "conflict" | "console_write_uncertain" | "container_access_protected" | "cpu_cores_unavailable" | "cron_invalid" | "cross_origin_rejected" | "database_busy" | "database_cleanup_failed" | "database_host_changed" | "database_host_in_use" | "database_host_unavailable" | "database_host_unreachable" | "database_host_unsupported" | "database_limit_reached" | "disk_allocation_exceeded" | "disk_reserve_exceeded" | "disk_usage_above_limit" | "disk_usage_unknown" | "egg_fetch_failed" | "egg_import_invalid" | "egg_in_use" | "egg_source_invalid" | "egg_update_incompatible" | "enrollment_token_invalid" | "event_buffer_full" | "feature_unavailable" | "file_changed" | "file_exists" | "file_limit_exceeded" | "file_operation_timeout" | "file_too_large" | "file_type_unsupported" | "fixup_timeout" | "forbidden" | "host_requirement_failed" | "idempotency_key_reused" | "image_not_allowed" | "image_pull_failed" | "image_pull_timeout" | "image_too_large" | "image_unavailable" | "install_failed" | "install_state_overridden" | "install_timeout" | "internal" | "invalid_credentials" | "mail_not_configured" | "mail_send_failed" | "message_too_large" | "network_unavailable" | "node_auth_failed" | "node_capacity_exceeded" | "node_full" | "node_offline" | "not_found" | "not_implemented" | "operation_canceled" | "operation_interrupted" | "process_exited" | "provision_timeout" | "quota_exceeded" | "quota_repair_limit_exceeded" | "rate_limited" | "recovery_rotation_running" | "resource_update_timeout" | "restore_incomplete" | "restore_space_insufficient" | "restore_timeout" | "restore_verification_failed" | "runtime_failed" | "schedule_authority_lost" | "schedule_limit_reached" | "schedule_running" | "schedule_step_timeout" | "schedule_task_limit_reached" | "server_busy" | "server_delete_timeout" | "server_deleting" | "server_installing" | "server_must_be_offline" | "server_not_ready" | "server_not_running" | "server_restoring" | "server_suspended" | "session_revoked" | "setting_invalid" | "setting_locked" | "start_canceled" | "start_timeout" | "storage_failed" | "storage_migration_required" | "storage_migration_timeout" | "subuser_limit_reached" | "template_invalid" | "token_expired" | "token_invalid" | "unauthorized" | "user_not_setup_pending" | "validation_failed" | "volume_failed" | "webhook_endpoint_refused" | "webhook_header_protected" | "webhook_header_unknown" | "webhook_limit_reached" | "webhook_template_invalid" | "mfa_required" | "mfa_invalid" | "mfa_locked" | "sudo_required" | "captcha_failed" | "passkey_unavailable" | "passkey_suspect" | "oauth_failed" | "identity_last_login_method" | "api_key_ip_denied" | "api_key_limit_reached" | "ssh_key_invalid" | "ssh_key_exists" | "account_owns_servers" | "last_root_admin" | "email_change_limited" | "api_key_not_allowed" | "challenge_invalid" | "root_session_required" | "identity_provider_in_use" | "account_suspended" | "recovery_ticket_invalid" | "passkey_limit_reached" | "ssh_key_limit_reached" | "username_change_limited" | "mfa_last_factor" | "role_in_use" | "role_permission_not_held" | "role_limit_reached" | "target_not_dominated" | "logs_not_found" | "branding_invalid" | "server_transferring" | "transfer_committing" | "transfer_target_conflict" | "transfer_target_stale_data" | "transfer_target_insufficient" | "transfer_target_unavailable" | "transfer_verification_failed" | "transfer_exists" | "mount_invalid" | "mount_not_allowed" | "mount_shares_filesystem" | "maintenance" | "release_keys_missing" | "release_signature_invalid" | "update_index_expired" | "update_preflight_failed" | "update_in_progress" | "update_unsupported_platform" | "update_panel_first" | "setup_code_invalid" | "setup_completed" | "setup_not_initialized" | "schema_too_new" | "update_index_from_future" | "update_index_rollback" | "release_mismatch" | "release_not_in_index" | "update_state_failed" | "setup_step_done" | "macvlan_unavailable" | "network_guard_failed" | "force_outgoing_ip_macvlan" | "file_denied" | "name_exhausted" | "pull_disabled" | "pull_limit_reached" | "pull_target_forbidden" | "pull_too_large" | "pull_timeout" | "no_deployable_node" | "remote_settings_disabled" | "crash_locked" | "install_log_missing" | "download_session_invalid" | "node_maintenance" | "public_url_root_login_required" | "node_capability_missing" | "icon_invalid" | "icon_fetch_failed" | "transfer_shared_unavailable" | "storage_pool_capacity_exceeded";
             /** @description Field errors; present only with validation_failed (422). */
             errors?: components["schemas"]["FieldError"][];
         };
@@ -537,12 +561,17 @@ export interface components {
         };
         DeleteResult: {
             path: components["schemas"]["Path"];
-            /** @description null, or one of not_found, file_limit_exceeded, file_type_unsupported, internal. */
+            /** @description null, or one of not_found, file_denied, file_limit_exceeded, file_type_unsupported, internal. */
             error: components["schemas"]["ItemError"];
-            /** @description true with file_limit_exceeded when the deadline ended a directory removal before it was gone. */
+            /** @description true with file_limit_exceeded when the deadline ended a directory removal before it was gone; true with file_denied when denied descendants were kept (SPEC-0014 D77). */
             partial: boolean;
             /** Format: int64 */
             deleted_entries: number;
+            /**
+             * Format: int64
+             * @description SPEC-0014 D77 (TASK-0511, implemented by TASK-0578); denied entries kept, without their ancestor directories. Absent from a daemon that refuses the whole removal.
+             */
+            kept_entries?: number;
         };
         DeleteResults: {
             results: components["schemas"]["DeleteResult"][];
@@ -555,8 +584,11 @@ export interface components {
             /** @description Octal permissions without setuid, setgid or sticky, never silently masked. */
             mode: string;
         };
-        /** @enum {string} */
-        ArchiveFormat: "zip" | "tar.gz";
+        /**
+         * @description tar.bz2 and tar.xz are SPEC-0003 D59 (TASK-0511); a daemon that does not write them yet refuses them with 422 validation_failed (/format).
+         * @enum {string}
+         */
+        ArchiveFormat: "zip" | "tar.gz" | "tar.bz2" | "tar.xz";
         ArchiveRequest: {
             paths: components["schemas"]["Path"][];
             destination: components["schemas"]["Path"];
@@ -564,7 +596,43 @@ export interface components {
         };
         ExtractionRequest: {
             path: components["schemas"]["Path"];
+            /** @description With mode new, a directory that must not exist (409 file_exists). With mode merge, an existing directory, neither a link (file_type_unsupported), nor missing (not_found), nor denied (file_denied). */
             destination: components["schemas"]["Path"];
+            /** @description SPEC-0003 D58 (TASK-0511); absent means new. A daemon that does not merge yet refuses merge with 422 validation_failed. */
+            mode?: components["schemas"]["ExtractionMode"];
+        };
+        /**
+         * @description SPEC-0003 D58. new publishes atomically into a new directory; merge publishes entry by entry into an existing one and is not atomic.
+         * @enum {string}
+         */
+        ExtractionMode: "new" | "merge";
+        /**
+         * @description SPEC-0003 D58; the state stays running in both phases.
+         * @enum {string}
+         */
+        ExtractionPhase: "extracting" | "publishing";
+        /** @description SPEC-0003 D58; skipped entries by reason. FileOperation.skipped_entries stays the total. */
+        SkippedByReason: {
+            /**
+             * Format: int64
+             * @description Link entries of the archive (D10).
+             */
+            links: number;
+            /**
+             * Format: int64
+             * @description Device, FIFO and other special entries of the archive (D10).
+             */
+            specials: number;
+            /**
+             * Format: int64
+             * @description merge only; a directory and file mismatch, a link, special or multiply linked file at the target, or the archive itself.
+             */
+            conflicts: number;
+            /**
+             * Format: int64
+             * @description merge only; targets on the egg's file denylist (SPEC-0014 D15).
+             */
+            denied: number;
         };
         /**
          * @description pull is SPEC-0014 D13 (createPull).
@@ -601,6 +669,14 @@ export interface components {
             finished_at: components["schemas"]["NullableDateTime"];
             /** @description SPEC-0014 D13 (pull only) the published file's path relative to the root once known (after the name is decided), else null; absent for compress and extract. */
             target?: string | null;
+            /** @description SPEC-0003 D58; extract only, absent for compress and pull. */
+            mode?: components["schemas"]["ExtractionMode"];
+            /** @description SPEC-0003 D58; extract only, absent for compress and pull. */
+            phase?: components["schemas"]["ExtractionPhase"];
+            /** @description SPEC-0003 D58; true when a merge ended failed or canceled after it had published entries. Those entries stay, and a merge is never resumed. */
+            partial?: boolean;
+            /** @description SPEC-0003 D58; extract only. */
+            skipped_by_reason?: components["schemas"]["SkippedByReason"];
         };
         FileOperationList: {
             operations: components["schemas"]["FileOperation"][];
@@ -699,6 +775,12 @@ export interface components {
         InstallLogETag: string;
         /** @description The session's path, /api/servers/{server_id}/fs/download-sessions/{session_id}, relative to the node's public_url. */
         DownloadSessionLocation: string;
+        /** @description The session's path, /api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id}, relative to the node's public_url (SPEC-0006 D124). */
+        BackupDownloadSessionLocation: string;
+        /** @description The strong validator of the export, "sha256-<64 hex>" with its quotes (SPEC-0006 D124). */
+        BackupExportETag: string;
+        /** @description The SHA-256 of the whole export, sha-256=:<base64>: (RFC 9530, SPEC-0006 D124). */
+        ReprDigest: string;
     };
     pathItems: never;
 }
@@ -1378,6 +1460,122 @@ export interface operations {
                 content: {
                     "application/gzip": string;
                 };
+            };
+            /** @description SPEC-0006 D124 (TASK-0511, implemented by TASK-0551); the grant is resumable and a download session was created. Location is its URL and the answer sets the __Secure-halvo_dl cookie (Secure, HttpOnly, SameSite=Lax, no Domain, Path = the session's URL; SPEC-0014 D61). Set-Cookie is deliberately not a generated header, so its value stays a secret.Secret (S-13). The token's jti is consumed as for the stream. */
+            303: {
+                headers: {
+                    Location: components["headers"]["BackupDownloadSessionLocation"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getBackupDownloadSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description One bytes= range (RFC 9110); several ranges answer the full body. */
+                Range?: components["parameters"]["Range"];
+                /** @description The ETag the range belongs to; any other value answers the full body. */
+                "If-Range"?: components["parameters"]["IfRange"];
+            };
+            path: {
+                server_id: components["parameters"]["ServerID"];
+                backup_id: string;
+                session_id: components["parameters"]["DownloadSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole export as an attachment. */
+            200: {
+                headers: {
+                    "Accept-Ranges": components["headers"]["AcceptRanges"];
+                    ETag: components["headers"]["BackupExportETag"];
+                    "Repr-Digest": components["headers"]["ReprDigest"];
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/gzip": string;
+                };
+            };
+            /** @description One byte range of the export. */
+            206: {
+                headers: {
+                    "Accept-Ranges": components["headers"]["AcceptRanges"];
+                    ETag: components["headers"]["BackupExportETag"];
+                    "Repr-Digest": components["headers"]["ReprDigest"];
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
+                    "Content-Range": components["headers"]["ContentRange"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/gzip": string;
+                };
+            };
+            /** @description The range cannot be satisfied; Content-Range is bytes *\/<size> and there is no body. */
+            416: {
+                headers: {
+                    "Content-Range": components["headers"]["ContentRange"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    headBackupDownloadSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description One bytes= range (RFC 9110); several ranges answer the full body. */
+                Range?: components["parameters"]["Range"];
+                /** @description The ETag the range belongs to; any other value answers the full body. */
+                "If-Range"?: components["parameters"]["IfRange"];
+            };
+            path: {
+                server_id: components["parameters"]["ServerID"];
+                backup_id: string;
+                session_id: components["parameters"]["DownloadSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export's headers (Content-Length is its size). */
+            200: {
+                headers: {
+                    "Accept-Ranges": components["headers"]["AcceptRanges"];
+                    ETag: components["headers"]["BackupExportETag"];
+                    "Repr-Digest": components["headers"]["ReprDigest"];
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The headers of one byte range (Content-Length is the range's size). */
+            206: {
+                headers: {
+                    "Accept-Ranges": components["headers"]["AcceptRanges"];
+                    ETag: components["headers"]["BackupExportETag"];
+                    "Repr-Digest": components["headers"]["ReprDigest"];
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
+                    "Content-Range": components["headers"]["ContentRange"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The range cannot be satisfied; Content-Range is bytes *\/<size>. */
+            416: {
+                headers: {
+                    "Content-Range": components["headers"]["ContentRange"];
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

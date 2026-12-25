@@ -1,7 +1,7 @@
 {
   "format": "halvo.egg/v1",
   "name": "Vanilla",
-  "author": "Halvo",
+  "author": "eggs@halvo.dev",
   "description": "The vanilla Minecraft server from Mojang. JVM flags are planned by Halvo.",
   "tags": ["minecraft", "vanilla"],
   "features": ["eula"],

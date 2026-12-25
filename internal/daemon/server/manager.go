@@ -59,6 +59,8 @@ type Options struct {
 	// installs the root registry and the sessions after the manager).
 	Delete      DeleteOptions
 	DeferDelete bool
+	// DeleteFiles runs DeleteServerFiles; nil refuses it (not_implemented).
+	DeleteFiles FileDeleter
 	// Activity records server:crashed (SPEC-0008 D5). Nil records nothing.
 	Activity *activity.Recorder
 	// Transfers runs SPEC-0011 transfers; nil refuses them (not_implemented).
@@ -239,6 +241,15 @@ func New(ctx context.Context, o Options) (result *Manager, err error) {
 		if c.Console != nil && c.Console.AliasOf != "" {
 			continue
 		}
+		if c.Action == store.ActionDeleteFiles && c.Phase != "done" {
+			// The daemon stopped during the deletion. How far it came is
+			// unknown, and its paths are not journaled: it never runs again.
+			done(c, "operation_interrupted")
+			if err = o.Store.Commit(ctx, nil, []*store.Command{c}, nil); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if c.Phase != "done" {
 			if m.actors[c.ServerID] == nil {
 				m.newActor(&store.Server{ID: c.ServerID})
@@ -388,6 +399,14 @@ func ValidateCommand(c *daemonv1.Command) (id, action string, generation uint64,
 			id = v.DeleteServer.GetServerId()
 			action = "delete"
 		}
+	case *daemonv1.Command_DeleteServerFiles:
+		// TASK-0622: a bad path is refused on its own, a bad list with the
+		// whole command. The command has no generation.
+		if v.DeleteServerFiles != nil && ids.Valid(ids.Server, v.DeleteServerFiles.GetServerId()) {
+			if n := len(v.DeleteServerFiles.GetPaths()); n >= 1 && n <= MaxDeletePaths {
+				return v.DeleteServerFiles.GetServerId(), store.ActionDeleteFiles, 0, nil
+			}
+		}
 	case *daemonv1.Command_PrepareTransferIn:
 		// SPEC-0011: the target's claim names the server by its spec.
 		if p := v.PrepareTransferIn; p != nil && p.GetServerSpec() != nil {
@@ -459,11 +478,8 @@ func (m *Manager) Submit(ctx context.Context, c *daemonv1.Command) (*daemonv1.Co
 		return nil, err
 	}
 	if old != nil {
-		if action == "console" && old.ServerID != id {
-			return nil, runtime.Failure("not_found")
-		}
-		if action == "console" && old.Action != "console" {
-			return nil, runtime.Failure("validation_failed")
+		if err = replayRefusal(old, id, action); err != nil {
+			return nil, err
 		}
 		return report(old), nil
 	}
@@ -518,6 +534,21 @@ func (m *Manager) Submit(ctx context.Context, c *daemonv1.Command) (*daemonv1.Co
 	case <-m.ctx.Done():
 		return nil, m.ctx.Err()
 	}
+}
+
+// replayRefusal binds a repeated command ID to its first command: a console
+// line or a file deletion never answers with the journal of another server or
+// action.
+func replayRefusal(old *store.Command, id, action string) error {
+	switch {
+	case action != "console" && action != store.ActionDeleteFiles:
+		return nil
+	case old.ServerID != id:
+		return runtime.Failure("not_found")
+	case old.Action != action:
+		return runtime.Failure("validation_failed")
+	}
+	return nil
 }
 
 func report(c *store.Command) *daemonv1.ConnectRequest {

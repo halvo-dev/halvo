@@ -972,3 +972,12 @@ errors:
     type: urn:halvo:problem:icon_fetch_failed
     title: Icon could not be fetched
     status: 502
+  # TASK-0511 (SPEC-0011 D52, C11-3, C11-5): shared storage pools.
+  - code: transfer_shared_unavailable
+    type: urn:halvo:problem:transfer_shared_unavailable
+    title: Shared-storage transfer unavailable
+    status: 409
+  - code: storage_pool_capacity_exceeded
+    type: urn:halvo:problem:storage_pool_capacity_exceeded
+    title: Storage pool capacity exceeded
+    status: 409

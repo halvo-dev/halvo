@@ -389,6 +389,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "bulkUpdateNodeAllocationIP":
 		return ClassApplication, true
+	case "cancelBackupDownload":
+		return ClassClient, true
 	case "cancelServerTransfer":
 		return ClassApplication, true
 	case "cancelTransferBatch":

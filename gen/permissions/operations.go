@@ -37,6 +37,7 @@ func Rules() []Rule {
 		{OperationID: "beginTotpSetup", Method: "POST", Path: "/api/client/account/mfa/totp/setup", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: "", None: true},
 		{OperationID: "bulkDeleteNodeAllocations", Method: "POST", Path: "/api/application/nodes/{node_id}/allocations/delete", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminNodesManage, None: false},
 		{OperationID: "bulkUpdateNodeAllocationIP", Method: "PATCH", Path: "/api/application/nodes/{node_id}/allocations/ip", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminNodesManage, None: false},
+		{OperationID: "cancelBackupDownload", Method: "DELETE", Path: "/api/client/servers/{server_id}/backups/{backup_id}/downloads/{download_id}", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: ServerBackupsDownload, None: false},
 		{OperationID: "cancelServerTransfer", Method: "POST", Path: "/api/application/servers/{server_id}/transfer/cancel", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminServersTransfer, None: false},
 		{OperationID: "cancelTransferBatch", Method: "POST", Path: "/api/application/transfers/batches/{batch_id}/cancel", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminServersTransfer, None: false},
 		{OperationID: "changePassword", Method: "POST", Path: "/api/client/account/password", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: "", None: true},

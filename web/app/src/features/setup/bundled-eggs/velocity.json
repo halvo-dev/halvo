@@ -1,7 +1,7 @@
 {
   "format": "halvo.egg/v1",
   "name": "Velocity",
-  "author": "Halvo",
+  "author": "eggs@halvo.dev",
   "description": "Velocity, a Minecraft proxy (https://papermc.io/software/velocity), with modern player information forwarding. Point BACKEND_ADDRESS at the bridge address of a backend on the same node and give each Paper backend the same forwarding secret (VELOCITY_SECRET with VELOCITY_ENABLED on).",
   "tags": ["minecraft", "proxy", "velocity"],
   "features": [],
