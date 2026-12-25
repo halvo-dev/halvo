@@ -94,6 +94,7 @@ func (w *tokenWorld) verify(res paneltest.Response, scope tokens.Scope) tokens.D
 // the install log, an older node answers 503 and an offline node 409.
 // AC: SPEC-0014 AC-09
 func TestInstallLogToken(t *testing.T) {
+	parallelPanelTest(t)
 	w := newTokenWorld(t)
 	res := w.installToken(w.p.Login(w.root), nil)
 	c := w.verify(res, tokens.ScopeInstallRead)
@@ -170,6 +171,7 @@ func TestInstallLogToken(t *testing.T) {
 // key of a holder does not. A v1.10 node still understands the claim.
 // AC: SPEC-0014 AC-09
 func TestFilesTokenDenylistBypass(t *testing.T) {
+	parallelPanelTest(t)
 	w := newTokenWorld(t)
 	ctx := context.Background()
 	bypass := func(name, cookie string, headers map[string]string, want bool) {
@@ -221,6 +223,7 @@ func TestFilesTokenDenylistBypass(t *testing.T) {
 // maintenance mode again in the signing transaction: a toggle that commits
 // after the first checks refuses the token with 409 node_maintenance.
 func TestInstallLogTokenMaintenanceRecheck(t *testing.T) {
+	parallelPanelTest(t)
 	w := newTokenWorld(t)
 	var once atomic.Bool
 	w.p.App.Servers.Hooks.Set(func(_ context.Context, point string) {

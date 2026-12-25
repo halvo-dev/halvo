@@ -45,6 +45,7 @@ func (w *world) task0508StubRequests() map[string]func(string, paneltest.User) p
 
 // Task: TASK-0508 AC-02 AC-03
 func TestTASK0508StubsReachTheRouter(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("root", true)
 	cookie := p.Login(root)
@@ -93,6 +94,7 @@ func TestTASK0508StubsReachTheRouter(t *testing.T) {
 
 // Task: TASK-0533 AC-01 AC-02 AC-04 AC-05
 func TestTASK0533RoutesAndPermissions(t *testing.T) {
+	parallelPanelTest(t)
 	grants := &minusGrants{}
 	p := paneltest.New(t, paneltest.Options{Grants: grants})
 	root := p.CreateUser("root", true)

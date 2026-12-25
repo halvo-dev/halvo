@@ -1051,6 +1051,7 @@ func (b backupUnreadBody) Read([]byte) (int, error) {
 func (backupUnreadBody) Close() error { return nil }
 
 func TestBackupHandlersAuthorizeBeforeReadingBody(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	h := reflect.ValueOf(backupshttp.New(slog.Default()).WithService(p.App.Backups))
 	for _, id := range []string{"listBackups", "createBackup", "getBackup", "updateBackup", "deleteBackup", "restoreBackup", "createBackupDownload", "getBackupDownload", "getBackupDescription", "updateAdminBackup", "deleteAdminBackup", "restoreAdminBackup", "forceFailBackup", "updateServerFeatureLimits", "createBackupComparison", "getBackupComparison", "restoreBackupWithSafetyBackup"} {
@@ -1077,6 +1078,7 @@ func TestBackupHandlersAuthorizeBeforeReadingBody(t *testing.T) {
 // Backup create fields reject invalid values without domain changes. Node
 // settings accept and persist the infrastructure extensions from TASK-0056.
 func TestBackupCreateValidationAndNodeSettingsExtensions(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("root", true)
 	cookie := p.Login(root)
@@ -1139,6 +1141,7 @@ func TestBackupCreateValidationAndNodeSettingsExtensions(t *testing.T) {
 // effects (no server, command, job or idempotency row).
 // AC: SPEC-0001 AC-35
 func TestManipulatedCreateBodies(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	admin := p.Login(p.CreateUser("admin", true))
 	d := p.EnrollNode("manip")
@@ -1226,6 +1229,7 @@ func TestManipulatedCreateBodies(t *testing.T) {
 // listed explicitly; the matrix exercises the implemented operations.
 // AC: SPEC-0002 AC-15
 func TestNoContractStubsLeft(t *testing.T) {
+	t.Parallel()
 	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
@@ -1287,6 +1291,7 @@ func TestNoContractStubsLeft(t *testing.T) {
 // matrix are gone.
 // AC: SPEC-0005 AC-25
 func TestNoSPEC0005StubsLeft(t *testing.T) {
+	t.Parallel()
 	set := "spec0005" + "StubbedOperations"
 	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
@@ -1314,6 +1319,7 @@ func TestNoSPEC0005StubsLeft(t *testing.T) {
 // the matrix walks both operations against their permission outcome.
 // AC: SPEC-0008 AC-12
 func TestNoSPEC0008StubsLeft(t *testing.T) {
+	t.Parallel()
 	set := "spec0008" + "StubbedOperations"
 	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
@@ -1523,6 +1529,7 @@ func (w *world) spec0009StubRequests() map[string]func(string, paneltest.User) p
 // body prove it).
 // AC: SPEC-0009 AC-01
 func TestSPEC0009StubsDoNotReadBodies(t *testing.T) {
+	t.Parallel()
 	if len(spec0009StubbedOperations) != 0 {
 		t.Fatal("incomplete SPEC-0009 stub set")
 	}
@@ -1803,6 +1810,7 @@ func (w *world) spec0010StubRequests() map[string]func(string, paneltest.User) p
 // and is the whole SPEC-0010 operation set of the generated table.
 // AC: SPEC-0010 AC-01
 func TestSPEC0010StubsDoNotReadBodies(t *testing.T) {
+	t.Parallel()
 	if len(spec0010StubbedOperations)+len(spec0010ImplementedOperations) != 26 {
 		t.Fatal("incomplete SPEC-0010 stub set")
 	}
@@ -1848,6 +1856,7 @@ func TestSPEC0010StubsDoNotReadBodies(t *testing.T) {
 // SPEC-0010 D2, D3: every pending read moved from a manage key to a key that
 // manage key implies, and the expected handler key is that manage key.
 func TestSPEC0010PendingReadOperations(t *testing.T) {
+	t.Parallel()
 	for id, old := range spec0010PendingReadOperations {
 		rules := permissions.OperationRules(id)
 		if len(rules) != 1 || rules[0].Method != http.MethodGet || !slices.Contains(permissions.Implied(old), rules[0].Permission) {
@@ -1859,6 +1868,7 @@ func TestSPEC0010PendingReadOperations(t *testing.T) {
 // SPEC-0010 D11, D17: the public routes outside /api/ reach the generated
 // router (the 501 stub), not the SPA, with and without credentials.
 func TestSPEC0010RootRoutesReachTheRouter(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("root", true)
 	cookie := p.Login(root)
@@ -1920,18 +1930,18 @@ func (w *world) installMfa() {
 
 // clearMfa removes every factor, code and attempt counter of u.
 func (w *world) clearMfa(u paneltest.User) {
-	ctx := context.Background()
+	// One batch is one round trip; the matrix clears after hundreds of rows.
+	b := &pgx.Batch{}
 	for _, q := range []string{
 		"DELETE FROM auth.totp_factors WHERE user_id = $1", "DELETE FROM auth.totp_enrollments WHERE user_id = $1",
 		"DELETE FROM auth.email_mfa WHERE user_id = $1", "DELETE FROM auth.recovery_codes WHERE user_id = $1",
 		"DELETE FROM auth.email_codes WHERE user_id = $1", "DELETE FROM auth.email_code_sends WHERE user_id = $1",
 		"DELETE FROM auth.tickets WHERE user_id = $1 AND purpose = 'first_factor'",
 	} {
-		if _, err := w.p.Pool.Exec(ctx, q, u.ID); err != nil {
-			w.p.T.Fatal(err)
-		}
+		b.Queue(q, u.ID)
 	}
-	if _, err := w.p.Pool.Exec(ctx, "DELETE FROM auth.mfa_counters"); err != nil {
+	b.Queue("DELETE FROM auth.mfa_counters")
+	if err := w.p.Pool.SendBatch(context.Background(), b).Close(); err != nil {
 		w.p.T.Fatal(err)
 	}
 }
@@ -2556,6 +2566,7 @@ func (w *world) apiKeyRequests() map[string]func(string, paneltest.User) panelte
 // a session in sudo mode, which a key never has. The same key reaches
 // another application route of its scopes.
 func TestApplicationKeyRefusedOnResetAdminUserMfa(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("f6root", true)
 	target := p.CreateUser("f6target", false)
@@ -2976,6 +2987,7 @@ func (w *world) spec0011StubRequests() map[string]func(string, paneltest.User) p
 // operation delta of the generated table.
 // AC: SPEC-0011 AC-01
 func TestSPEC0011StubsDoNotReadBodies(t *testing.T) {
+	t.Parallel()
 	// TASK-0106 AC-2: TASK-0105 and TASK-0106 replaced every stub.
 	if len(spec0011StubbedOperations) != 0 {
 		t.Fatal("SPEC-0011 stubs left")
@@ -3013,6 +3025,7 @@ func TestSPEC0011StubsDoNotReadBodies(t *testing.T) {
 // session.
 // AC: SPEC-0011 AC-01
 func TestSPEC0011StubsReachTheRouter(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("root", true)
 	cookie := p.Login(root)
@@ -3069,6 +3082,7 @@ func (w *world) spec0012StubRequests() map[string]func(string, paneltest.User) p
 // prove it), and the stub set is the whole SPEC-0012 operation delta.
 // AC: SPEC-0012 AC-01
 func TestSPEC0012StubsDoNotReadBodies(t *testing.T) {
+	t.Parallel()
 	// Every stub is replaced: TASK-0114's five update operations and
 	// TASK-0116's eleven.
 	if len(spec0012StubbedOperations) != 0 || len(task0116Operations) != 11 {
@@ -3116,6 +3130,7 @@ func TestSPEC0012StubsDoNotReadBodies(t *testing.T) {
 // class, security: []) without any session.
 // AC: SPEC-0012 AC-01
 func TestSPEC0012StubsReachTheRouter(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("root", true)
 	cookie := p.Login(root)
@@ -3138,6 +3153,7 @@ func TestSPEC0012StubsReachTheRouter(t *testing.T) {
 // handler, without reading the key; a proxy's Basic header reaches the
 // handler (TASK-0116: the implemented setup routes).
 func TestSPEC0012SetupRoutesRefuseKeys(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{SetupTLS: func(*http.Request) bool { return true }})
 	w := &world{p: p}
 	setup := 0
@@ -3211,6 +3227,7 @@ func (w *world) spec0013StubRequests() map[string]func(string, paneltest.User) p
 // the stub set is the whole SPEC-0013 operation delta of the generated table.
 // AC: SPEC-0013 AC-01
 func TestSPEC0013StubsDoNotReadBodies(t *testing.T) {
+	t.Parallel()
 	// Every stub is replaced: TASK-0123's seven operations.
 	if len(spec0013StubbedOperations) != 0 || len(task0123Operations) != 7 {
 		t.Fatal("incomplete SPEC-0013 operation set")
@@ -3251,6 +3268,7 @@ func TestSPEC0013StubsDoNotReadBodies(t *testing.T) {
 // session.
 // AC: SPEC-0013 AC-01
 func TestSPEC0013StubsReachTheRouter(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("root", true)
 	cookie := p.Login(root)
@@ -3292,6 +3310,7 @@ func (w *world) spec0014Requests() map[string]func(string, paneltest.User) panel
 // AC: SPEC-0014 AC-01
 // AC: SPEC-0014 AC-09
 func TestSPEC0014StubsAreGone(t *testing.T) {
+	t.Parallel()
 	if len(spec0014StubbedOperations) != 0 {
 		t.Fatal("SPEC-0014 panel stubs left")
 	}
@@ -3341,6 +3360,7 @@ func (w *world) spec0015WowStubRequests() map[string]func(string, paneltest.User
 // root session. A stub never reads a request body (spec0015_wow_stubs.go).
 // AC: SPEC-0015 AC-13
 func TestSPEC0015WowStubsReachTheRouter(t *testing.T) {
+	parallelPanelTest(t)
 	for id := range spec0015WowStubbedOperations {
 		if len(permissions.OperationRules(id)) != 1 {
 			t.Fatalf("%s: stub without exactly one generated rule", id)
@@ -3403,6 +3423,7 @@ func (w *world) safetyBackupRequests() map[string]func(string, paneltest.User) p
 // Task: TASK-0452 AC-02
 // Task: TASK-0452 AC-03
 func TestTASK0452BackupPermissionMatrix(t *testing.T) {
+	parallelPanelTest(t)
 	g := &minusGrants{}
 	p := paneltest.New(t, paneltest.Options{Grants: g})
 	root := p.CreateUser("safety-matrix-root", true)
@@ -3463,6 +3484,7 @@ func TestTASK0452BackupPermissionMatrix(t *testing.T) {
 
 // Task: TASK-0452 AC-03
 func TestTASK0452BackupSubuserPermissionMatrix(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("safety-subuser-root", true)
 	owner := p.CreateUser("safety-subuser-owner", false)
@@ -3507,6 +3529,7 @@ func TestTASK0452BackupSubuserPermissionMatrix(t *testing.T) {
 // Task: TASK-0459 AC-01
 // AC: SPEC-0015 AC-13
 func TestNodeOutageReadMatrix(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("outage-root", true)
 	reader := p.CreateUser("outage-reader", false)

@@ -15,6 +15,7 @@ import (
 // app.default_locale, as its document language; the SPA applies the
 // account language and a stored choice on top (TASK-0125).
 func TestPageLocale(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	lang := func(acceptLanguage string) string {
 		t.Helper()

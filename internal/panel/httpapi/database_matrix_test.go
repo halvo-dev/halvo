@@ -165,6 +165,7 @@ var databaseOperations = []string{
 // S-01: every database handler authorizes before it reads a body: an
 // anonymous subject gets 403 or 404 and the unreadable body is never read.
 func TestDatabaseHandlersAuthorizeBeforeReadingBody(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	owner := p.CreateUser("owner", false)
 	d := p.EnrollNode("authorize-first")
@@ -211,6 +212,7 @@ func TestDatabaseHandlersAuthorizeBeforeReadingBody(t *testing.T) {
 // SPEC-0007 AC-12 (D28): the stub file and the matrix stub set are gone.
 // AC: SPEC-0007 AC-12
 func TestNoSPEC0007StubsLeft(t *testing.T) {
+	t.Parallel()
 	set := "spec0007" + "StubbedOperations"
 	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {

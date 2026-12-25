@@ -42,6 +42,7 @@ func accountKey(t *testing.T, p *paneltest.Panel, u paneltest.User) (string, map
 // key records actor_kind api_key with the key's ID.
 // AC: SPEC-0009 AC-13
 func TestAccountKeySubjects(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	ctx := context.Background()
 	root := p.CreateUser("root", true)

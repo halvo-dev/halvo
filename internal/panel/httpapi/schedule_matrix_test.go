@@ -34,6 +34,7 @@ func (w *world) scheduleFixture(task bool) (string, string) {
 }
 
 func TestScheduleDocumentRoundTripAndValidation(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("root", true)
 	owner, other := p.CreateUser("owner", false), p.CreateUser("other", false)
@@ -101,6 +102,7 @@ func TestScheduleDocumentRoundTripAndValidation(t *testing.T) {
 }
 
 func TestScheduleTaskLimitCreateImportReplaceAndAppend(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root, owner := p.CreateUser("root", true), p.CreateUser("owner", false)
 	node := p.EnrollNode("schedule-limit")
