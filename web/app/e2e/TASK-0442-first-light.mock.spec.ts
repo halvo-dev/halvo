@@ -217,14 +217,13 @@ test("the SFTP tip leads to the server's settings and facts are spaced", async (
     timeout: STATE_TIMEOUT,
   });
 
+  await page.setViewportSize({ width: 900, height: 1000 });
   await page.goto("/servers?mock=servers");
   const meta = page.locator("[data-row-meta]").first();
   await expect(meta).toHaveText(/^\S+ · \S+/);
   await page.evaluate(() => document.fonts.ready);
-  // Every " · " on the page (rows, advisories, the activity rail) gets the
-  // dot's own advance: upstream Overpass classes U+00B7 as a mark, so shapers
-  // zeroed it and the gap after it vanished ("Paper ·node-1"). The symbols
-  // face's copy is a base glyph (styles.css).
+  // Every " · " on the page (rows, advisories) keeps the dot's own advance: once
+  // guarded for Overpass, the check now guards the same for Inter.
   const dots = await page.evaluate(() => {
     const widths: number[] = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
