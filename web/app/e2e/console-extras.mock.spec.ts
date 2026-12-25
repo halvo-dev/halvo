@@ -258,6 +258,24 @@ test("a paused console holds its place and the command field keeps the focus", a
   await expect(field).toBeFocused();
 });
 
+// xterm measures its cells in the page, so an inherited letter spacing made
+// every row wider than the terminal and cut the last characters of a wrapped line.
+for (const width of [390, 1440]) {
+  test(`a wrapped line keeps its last characters (${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openConsole(page);
+    await send(page, "W".repeat(400));
+    const rows = page.locator(".halvo-terminal .xterm-rows > div").filter({ hasText: /^W+$/ });
+    await expect(rows.first()).toBeVisible();
+    const overflow = await rows.first().evaluate((row) => {
+      const text = document.createRange();
+      text.selectNodeContents(row);
+      return text.getBoundingClientRect().right - row.getBoundingClientRect().right;
+    });
+    expect(overflow).toBeLessThan(1);
+  });
+}
+
 // The `console-sample` scenario (design comparisons) and the empty filter result.
 test.describe("the sample log", () => {
   for (const viewport of [
