@@ -73,41 +73,9 @@ func (f *Files) ended(req *request) bool {
 	return false
 }
 
-// fsCode maps an fs error to a catalog code (§ Error cases); no fs detail
-// or host path ever reaches the response.
-func fsCode(err error) (apierrors.Code, string) {
-	switch {
-	// SPEC-0014 D15: a denied path (or a list not loaded yet, which fails
-	// closed) is 403 file_denied.
-	case errors.Is(err, fs.ErrDenied):
-		return apierrors.FileDenied, ""
-	case errors.Is(err, fs.ErrNameExhausted):
-		return apierrors.NameExhausted, ""
-	case errors.Is(err, fs.ErrUsageUnknown):
-		return apierrors.DiskUsageUnknown, "30"
-	case errors.Is(err, fs.ErrNotFound), errors.Is(err, fs.ErrOutsideRoot):
-		return apierrors.NotFound, ""
-	case errors.Is(err, fs.ErrInvalidPath), errors.Is(err, fs.ErrInvalidArgument):
-		return apierrors.ValidationFailed, ""
-	case errors.Is(err, fs.ErrSymlinkRefused), errors.Is(err, fs.ErrHardlinkRefused), errors.Is(err, fs.ErrNotRegular), errors.Is(err, fs.ErrNotEmpty):
-		return apierrors.FileTypeUnsupported, ""
-	case errors.Is(err, fs.ErrExists):
-		return apierrors.FileExists, ""
-	case errors.Is(err, fs.ErrQuotaExceeded):
-		return apierrors.QuotaExceeded, ""
-	case errors.Is(err, fs.ErrNoSpace):
-		return apierrors.DiskReserveExceeded, ""
-	case errors.Is(err, fs.ErrLimitExceeded):
-		return apierrors.FileLimitExceeded, ""
-	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, os.ErrDeadlineExceeded):
-		return apierrors.FileOperationTimeout, ""
-	case errors.Is(err, fs.ErrBusy):
-		// A write waited 10 s for a quota repair's gate (SPEC-0004 D61,
-		// D89: the seven File API writers declare server_busy).
-		return apierrors.ServerBusy, "10"
-	}
-	return apierrors.Internal, ""
-}
+// fsCode maps an fs error to a catalog code (§ Error cases). The mapping is
+// shared with the daemon's own deletions (fileops.FileCode).
+func fsCode(err error) (apierrors.Code, string) { return fileops.FileCode(err) }
 
 func (f *Files) fsError(req *request, err error) {
 	if f.ended(req) {
@@ -653,7 +621,8 @@ func (f *Files) deleteEntries(req *request) {
 	var removed []string
 	for _, p := range body.Paths {
 		r := daemonapi.DeleteResult{Path: p}
-		deleted, err := removeEntry(ctx, root, p, step)
+		count, err := root.RemoveTree(ctx, p, fs.RemoveOptions{Step: step})
+		deleted := count.Deleted
 		r.DeletedEntries = deleted
 		if err != nil {
 			if f.ended(req) {
@@ -676,97 +645,6 @@ func (f *Files) deleteEntries(req *request) {
 	}
 	f.writeJSON(req, http.StatusOK, daemonapi.DeleteResults{Results: results})
 	f.record(req, gen.ServerFileDelete, removed...)
-}
-
-// removeEntry removes a file, or a directory tree in repeated bounded steps
-// of at most fs.DefaultLimits().RemoveEntries visits until it is gone or ctx
-// ends, counting every entry removed. step, if not nil, runs between steps.
-func removeEntry(ctx context.Context, root *fs.Root, p string, step func()) (int64, error) {
-	e, err := lstat(ctx, root, p)
-	if err != nil {
-		return 0, err
-	}
-	if !e.IsDir() {
-		if err = root.Remove(ctx, p); err != nil {
-			return 0, err
-		}
-		return 1, nil
-	}
-	var deleted int64
-	for {
-		budget := fs.DefaultLimits().RemoveEntries
-		gone, err := removeTree(ctx, root, p, &budget, &deleted)
-		if err != nil {
-			return deleted, err
-		}
-		if gone {
-			return deleted, nil
-		}
-		if step != nil {
-			step()
-		}
-		if err = ctx.Err(); err != nil {
-			return deleted, err
-		}
-	}
-}
-
-// removeTree is one bounded step below dir: it removes entries page by
-// page (re-reading the directory, since removals move the cursor) and dir
-// itself once empty. Names the path policy rejects are removed through
-// their parent with fs.RemoveAll (one bounded fs step each).
-func removeTree(ctx context.Context, root *fs.Root, dir string, budget *int, deleted *int64) (bool, error) {
-	for {
-		if err := ctx.Err(); err != nil {
-			return false, err
-		}
-		d, err := root.OpenDir(ctx, dir)
-		if err != nil {
-			return false, err
-		}
-		page, err := d.Next(ctx, 256)
-		_ = d.Close()
-		if err != nil && !errors.Is(err, io.EOF) {
-			return false, err
-		}
-		if len(page) == 0 {
-			if err = root.Remove(ctx, dir); err != nil {
-				return false, err
-			}
-			*deleted++
-			return true, nil
-		}
-		for _, e := range page {
-			if *budget <= 0 {
-				return false, nil
-			}
-			*budget--
-			if !e.Addressable {
-				// One bounded fs step removes the rest of dir; its entries
-				// cannot be named individually.
-				if err = root.RemoveAll(ctx, dir); err != nil && !errors.Is(err, fs.ErrLimitExceeded) {
-					return false, err
-				}
-				*deleted++
-				if _, e := root.Lstat(ctx, dir); errors.Is(e, fs.ErrNotFound) {
-					return true, nil
-				}
-				return false, nil
-			}
-			child := dir + "/" + e.Name
-			if e.IsDir() {
-				gone, err := removeTree(ctx, root, child, budget, deleted)
-				if err != nil || !gone {
-					return false, err
-				}
-				continue
-			}
-			if err = root.Remove(ctx, child); err != nil && !errors.Is(err, fs.ErrNotFound) {
-				return false, err
-			}
-			*deleted++
-		}
-	}
 }
 
 // --- 3.7 Directories ---

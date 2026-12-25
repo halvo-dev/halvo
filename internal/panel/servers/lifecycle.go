@@ -244,7 +244,8 @@ func (s *Service) applyResult(ctx context.Context, tx pgx.Tx, nodeID string, res
 		return false, err
 	}
 	// SPEC-0011 D41: a transfer outcome only on its own command (S-07).
-	if (cmd.Action == "console") != (res.GetConsole() != nil) || res.GetNodeSettings() != nil || !validTransferOutcome(cmd.Action, res) {
+	if (cmd.Action == "console") != (res.GetConsole() != nil) || res.GetNodeSettings() != nil || !validTransferOutcome(cmd.Action, res) ||
+		!validDeleteFilesResult(cmd.Action, res) {
 		return false, &CommandResultRefusal{Action: cmd.Action}
 	}
 	definitiveConsole := cmd.Action == "console" && cmd.ErrorCode != nil && *cmd.ErrorCode == string(apierrors.ConsoleWriteUncertain) && res.GetConsole().GetState() != daemonv1.ConsoleWriteState_CONSOLE_WRITE_STATE_UNCERTAIN
@@ -260,6 +261,11 @@ func (s *Service) applyResult(ctx context.Context, tx pgx.Tx, nodeID string, res
 			state = "uncertain"
 		}
 		if _, err := tx.Exec(ctx, `UPDATE servers.commands SET console_state=$2 WHERE id=$1`, cmd.ID, state); err != nil {
+			return false, err
+		}
+	}
+	if cmd.Action == ActionDeleteFiles && code == nil {
+		if err := s.storeDeleteFilesOutcome(ctx, tx, cmd, res.GetDeleteServerFiles()); err != nil {
 			return false, err
 		}
 	}
@@ -368,6 +374,9 @@ func ValidateResult(res *daemonv1.CommandResult) error {
 		}
 	}
 	if o := res.GetResourceUpdate(); o != nil && ValidateUpdateOutcome(o) != nil {
+		return ErrInvalidMessage
+	}
+	if o := res.GetDeleteServerFiles(); o != nil && (res.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || ValidateDeleteFilesOutcome(o) != nil) {
 		return ErrInvalidMessage
 	}
 	if o := res.GetConsole(); o != nil {
@@ -647,6 +656,12 @@ func (s *Service) Deliver(ctx context.Context, cmdID string) (DeliveryOutcome, e
 		msg.Action = &daemonv1.Command_InstallServer{InstallServer: &daemonv1.InstallServer{
 			ServerId: cmd.ServerID, Generation: gen, Reinstall: cmd.Action == ActionReinstall,
 		}}
+	case ActionDeleteFiles:
+		action, err := s.deleteFilesMessage(ctx, cmd)
+		if err != nil {
+			return DeliveryOutcome{}, err
+		}
+		msg.Action = action
 	case ActionTransferPrepare, ActionTransferOut, ActionTransferCommit, ActionTransferCancel, ActionTransferCleanup:
 		// SPEC-0011 D11, D27 (S-04): only on the stream of the command's
 		// node, which the engine chose by the command's side.
