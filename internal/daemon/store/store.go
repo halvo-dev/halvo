@@ -104,6 +104,9 @@ type DeleteFiles struct {
 	// OpenPhase is the phase of an unfinished deletion. It exists in the
 	// stored row only (Command.MarshalJSON).
 	OpenPhase string `json:",omitempty"`
+	// Succeeded says that a finished deletion succeeded. It exists in the
+	// stored row only (Command.MarshalJSON).
+	Succeeded bool `json:",omitempty"`
 	// Outcome is the marshaled DeleteServerFilesOutcome of a succeeded
 	// command.
 	Outcome []byte `json:",omitempty"`
@@ -114,20 +117,36 @@ type storedCommand Command
 
 // MarshalJSON writes the journal row. Every action but one is written as is.
 //
-// An unfinished file deletion is written as if it had failed with
-// operation_interrupted. A daemon from before the action (v1.0.0-beta.1, a
-// rollback target) reads an open command with an unknown action as a server
-// failure: it retries that server's recovery forever and refuses every command
-// for it. Finished, the row is harmless there, and true: that daemon never
-// runs the deletion again. This daemon reads the real phase from OpenPhase, and
-// the row's completed column stays 0, so its queries treat it as open.
+// A file deletion that is unfinished or succeeded is written as if it had
+// failed with operation_interrupted, for a daemon from before the action
+// (v1.0.0-beta.1, a rollback target); UnmarshalJSON restores what it was.
+//
+// Unfinished: such a daemon reads an open command with an unknown action as a
+// server failure: it retries that server's recovery forever and refuses every
+// command for it. Finished, the row is harmless there, and true: that daemon
+// never runs the deletion again. This daemon reads the real phase from
+// OpenPhase, and the row's completed column stays 0, so its queries treat it as
+// open.
+//
+// Succeeded: such a daemon does not know the outcome per path and would report
+// a success without one, which the panel answers by closing the stream, on
+// every reconnect. A failure is a valid report. The panel ignores it if it has
+// the real result already.
 //
 // This can go when no supported rollback target predates the action.
 func (c Command) MarshalJSON() ([]byte, error) {
-	if c.Action == ActionDeleteFiles && c.Phase != "done" {
+	const failed, interrupted = daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED, "operation_interrupted"
+	switch {
+	case c.Action != ActionDeleteFiles:
+	case c.Phase != "done":
 		c.DeleteFiles = &DeleteFiles{OpenPhase: c.Phase}
-		c.Phase, c.CompletedAt = "done", c.ReceivedAt
-		c.Outcome, c.ErrorCode = daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED, "operation_interrupted"
+		c.Phase, c.CompletedAt, c.Outcome, c.ErrorCode = "done", c.ReceivedAt, failed, interrupted
+	case c.Outcome == daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED:
+		d := DeleteFiles{Succeeded: true}
+		if c.DeleteFiles != nil {
+			d.Outcome = c.DeleteFiles.Outcome
+		}
+		c.DeleteFiles, c.Outcome, c.ErrorCode = &d, failed, interrupted
 	}
 	return json.Marshal(storedCommand(c))
 }
@@ -137,8 +156,12 @@ func (c *Command) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, (*storedCommand)(c)); err != nil {
 		return err
 	}
-	if d := c.DeleteFiles; d != nil && d.OpenPhase != "" {
+	switch d := c.DeleteFiles; {
+	case d == nil:
+	case d.OpenPhase != "":
 		c.Phase, c.CompletedAt, c.Outcome, c.ErrorCode, c.DeleteFiles = d.OpenPhase, time.Time{}, 0, "", nil
+	case d.Succeeded:
+		c.Outcome, c.ErrorCode, d.Succeeded = daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED, "", false
 	}
 	return nil
 }

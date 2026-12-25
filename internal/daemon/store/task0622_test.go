@@ -164,7 +164,8 @@ func TestUnfinishedFileDeletionRow(t *testing.T) {
 	}
 	open("Accept", again)
 
-	// The final row has the outcome and is finished for both.
+	// The final row has the outcome and is finished for both, for beta.1 as
+	// a failure.
 	outcome := &daemonv1.DeleteServerFilesOutcome{Results: []*daemonv1.DeletedServerPath{{DeletedEntries: 2}, {ErrorCode: "file_denied", Partial: true, KeptEntries: 1}}}
 	b, err := proto.Marshal(outcome)
 	if err != nil {
@@ -179,7 +180,7 @@ func TestUnfinishedFileDeletionRow(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	data, completed = row(t, s, "cmd")
-	if err = json.Unmarshal(data, &old); err != nil || completed != now.Unix() || old.Phase != "done" || old.Outcome != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+	if err = json.Unmarshal(data, &old); err != nil || completed != now.Unix() || old.Phase != "done" || old.Outcome != daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED || old.ErrorCode != "operation_interrupted" {
 		t.Fatalf("%d %+v %v", completed, old, err)
 	}
 	if err = s.Prune(ctx, now.Add(8*24*time.Hour)); err != nil {
@@ -201,5 +202,67 @@ func TestFileDeletionResultWithoutOutcome(t *testing.T) {
 		if r := c.Result(); r.GetDeleteServerFiles() != nil {
 			t.Fatal(name, r)
 		}
+	}
+}
+
+// A rolled back v1.0.0-beta.1 has no field for the outcome, and the panel
+// closes the stream on a succeeded deletion without one. It reads a finished
+// deletion as a failure; this daemon still reads the success and the outcome,
+// also after the row was written again.
+//
+// Task: TASK-0622 AC-06
+func TestAttackFinishedFileDeletionOnBeta1(t *testing.T) {
+	now := time.Date(2026, 12, 25, 1, 2, 3, 4, time.UTC)
+	for name, tc := range map[string]struct {
+		paths []*daemonv1.DeletedServerPath
+		code  string
+	}{
+		"deleted":            {paths: []*daemonv1.DeletedServerPath{{DeletedEntries: 3}}},
+		"only missing paths": {paths: []*daemonv1.DeletedServerPath{{ErrorCode: "not_found"}, {ErrorCode: "not_found"}}},
+		"denied":             {paths: []*daemonv1.DeletedServerPath{{ErrorCode: "file_denied", KeptEntries: 1, Partial: true}}},
+		"nothing to say":     {paths: []*daemonv1.DeletedServerPath{{}}},
+		"failed":             {code: "server_deleting"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := Command{ID: "cmd", ServerID: "srv", Action: ActionDeleteFiles, Phase: "done", ReceivedAt: now, CompletedAt: now}
+			wantOld := "operation_interrupted"
+			var outcome *daemonv1.DeleteServerFilesOutcome
+			if tc.code != "" {
+				c.Outcome, c.ErrorCode, wantOld = daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED, tc.code, tc.code
+			} else {
+				outcome = &daemonv1.DeleteServerFilesOutcome{Results: tc.paths}
+				b, err := proto.Marshal(outcome)
+				if err != nil {
+					t.Fatal(err)
+				}
+				c.Outcome, c.DeleteFiles = daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED, &DeleteFiles{Outcome: b}
+			}
+			want := c.Result()
+			first, err := json.Marshal(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !proto.Equal(c.Result(), want) {
+				t.Error("writing the row changed the command")
+			}
+			var old beta1Command
+			if err = json.Unmarshal(first, &old); err != nil {
+				t.Fatal(err)
+			}
+			if old.Phase != "done" || old.Outcome != daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED || old.ErrorCode != wantOld || !old.CompletedAt.Equal(now) {
+				t.Errorf("beta.1 reads %s %v %q", old.Phase, old.Outcome, old.ErrorCode)
+			}
+			var got Command
+			if err = json.Unmarshal(first, &got); err != nil {
+				t.Fatal(err)
+			}
+			if r := got.Result(); !proto.Equal(r, want) || !proto.Equal(r.GetDeleteServerFiles(), outcome) {
+				t.Errorf("this daemon reads %v, want %v", r, want)
+			}
+			again, err := json.Marshal(got)
+			if err != nil || !bytes.Equal(again, first) {
+				t.Errorf("written again:\n%s\n%s %v", again, first, err)
+			}
+		})
 	}
 }
