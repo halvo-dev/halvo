@@ -96,7 +96,7 @@ describe("server header (TASK-0322)", () => {
     const exit = document.querySelectorAll("[data-last-exit]");
     expect(exit).toHaveLength(1);
     // One announced place for the process state.
-    const states = Array.from(document.querySelectorAll('[role="status"]')).filter(
+    const states = Array.from(document.querySelectorAll('[aria-live], [role="status"]')).filter(
       (element) => element.textContent === "Running",
     );
     expect(states).toHaveLength(1);

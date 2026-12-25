@@ -81,7 +81,9 @@ describe("console head first light (TASK-0442)", () => {
     const badges = document.querySelector<HTMLElement>("[data-header-badges]");
     expect(badges).not.toBeNull();
     await waitFor(() =>
-      expect(within(badges as HTMLElement).getByRole("status")).toHaveTextContent("Running"),
+      expect(badges?.querySelector("[data-process-state][aria-live=polite]")).toHaveTextContent(
+        "Running",
+      ),
     );
     expect(badges?.querySelector("[data-fact=uptime]")).toHaveTextContent("since just now");
     // The note is used up: a later restart by someone else stays still.

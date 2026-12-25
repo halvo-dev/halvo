@@ -259,7 +259,7 @@ for (const motion of ["no-preference", "reduce"] as const) {
     await expect(head.getByRole("status")).toHaveText("Connected", { timeout: STATE_TIMEOUT });
     // Alpenglow: the page's header names the process state, once and announced.
     const badges = page.locator("[data-header-badges]");
-    await expect(badges.getByRole("status")).toHaveText("Offline");
+    await expect(badges.locator("[data-process-state][aria-live=polite]")).toHaveText("Offline");
     await expect(head.locator("[data-first-light]")).toHaveCount(0);
     await page
       .getByRole("region", { name: "State and controls" })
@@ -269,7 +269,9 @@ for (const motion of ["no-preference", "reduce"] as const) {
     await expect(fresh).toHaveText("Connected", { timeout: STATE_TIMEOUT });
     // The head's status line keeps its words; the header's pill is the one announcement.
     await expect(head.getByRole("status")).toHaveText("Connected");
-    await expect(badges.getByRole("status")).toHaveText("Running", { timeout: STATE_TIMEOUT });
+    await expect(badges.locator("[data-process-state][aria-live=polite]")).toHaveText("Running", {
+      timeout: STATE_TIMEOUT,
+    });
     if (motion === "reduce") {
       await expect(head.locator("[data-first-light]")).toBeHidden();
       expect(await beams(page)).toEqual([]);

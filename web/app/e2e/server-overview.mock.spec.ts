@@ -91,7 +91,7 @@ test.describe("wide: tiles above the console", () => {
     await expect(box.getByText("Start the server to send commands.")).toBeVisible();
     await expect(box.getByRole("textbox", { name: "Console command" })).toBeDisabled();
     // The state itself stands once, in the header.
-    await expect(page.locator("[data-header-badges]").getByRole("status")).toHaveText("Offline");
+    await expect(page.locator("[data-process-state][aria-live=polite]")).toHaveText("Offline");
   });
 
   for (const colorScheme of ["dark", "light"] as const) {
