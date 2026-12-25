@@ -32,7 +32,16 @@ import {
   WebhookIcon,
   XIcon,
 } from "lucide-react";
-import { Fragment, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { BrandMark } from "@/components/layout/brand-mark";
 import {
   activeGroupOf,
@@ -462,6 +471,7 @@ export function Sidebar({
   return (
     <aside
       aria-label={t`Sidebar`}
+      data-sidebar-control=""
       className="sticky top-0 z-35 hidden h-dvh w-[12.875rem] shrink-0 self-start border-r border-sidebar-border bg-sidebar min-[67.5625rem]:block min-[78.1875rem]:w-[14.625rem] min-[103.125rem]:w-[16.125rem]"
     >
       <PortalContainerContext value={portal}>
@@ -490,6 +500,7 @@ export function SidebarToggle({
       )}
       aria-label={t`Sidebar`}
       aria-expanded={!hidden}
+      data-sidebar-control=""
       onClick={() => onHiddenChange(!hidden)}
     >
       <PanelLeftIcon aria-hidden="true" className="size-4.5" />
@@ -497,9 +508,24 @@ export function SidebarToggle({
   );
 }
 
+/** Calls `onChange` when the window crosses `query`. */
+export function useMediaChange(query: string, onChange: () => void) {
+  const handler = useEffectEvent(onChange);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia(query);
+    const change = () => handler();
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, [query]);
+}
+
+/** The width that shows the sidebar and hides the drawer's button. */
+export const SIDEBAR_QUERY = "(min-width: 67.5625rem)";
+
 /** From this width on the layout shows its own navigation instead of the drawer. */
 const DRAWER_UNTIL = {
-  sidebar: { query: "(min-width: 67.5625rem)", trigger: "min-[67.5625rem]:hidden" },
+  sidebar: { query: SIDEBAR_QUERY, trigger: "min-[67.5625rem]:hidden" },
   top: { query: "(min-width: 48rem)", trigger: "md:hidden" },
 } as const;
 
@@ -507,7 +533,9 @@ const DRAWER_UNTIL = {
  * On small screens a button in the header opens the navigation as a drawer
  * from the left (Base UI Drawer: modal, focus trapped inside, Esc, swipe to
  * close, focus back to the button). Following a link closes it; so does
- * growing the window until the layout shows its own navigation again.
+ * growing the window until the layout shows its own navigation again. The other
+ * way round (a smaller window, zoom) its button takes over the focus of a
+ * sidebar control that the same step hides, or the focus would fall to the page.
  */
 export function NavDrawer({
   sections,
@@ -540,9 +568,28 @@ export function NavDrawer({
     query.addEventListener("change", close);
     return () => query.removeEventListener("change", close);
   }, [open, wide]);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // A control that loses the focus by being hidden is no longer rendered and
+    // names no next one. Browsers disagree whether this comes before or after
+    // the media query's event, so the focus itself is the signal.
+    const takeOver = ({ target, relatedTarget }: FocusEvent) => {
+      if (
+        relatedTarget === null &&
+        target instanceof Element &&
+        target.closest("[data-sidebar-control]") !== null &&
+        target.getClientRects().length === 0
+      ) {
+        button.current?.focus();
+      }
+    };
+    document.addEventListener("focusout", takeOver);
+    return () => document.removeEventListener("focusout", takeOver);
+  }, []);
   return (
     <Drawer.Root open={open} onOpenChange={setOpen} swipeDirection="left">
       <Drawer.Trigger
+        ref={button}
         className={cn(
           buttonVariants({ variant: "ghost", size: "icon-lg" }),
           "text-muted-foreground",

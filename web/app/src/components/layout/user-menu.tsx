@@ -2,7 +2,8 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronsUpDownIcon, CircleAlertIcon, UserIcon } from "lucide-react";
-import { type ComponentProps, useSyncExternalStore } from "react";
+import { type ComponentProps, useState, useSyncExternalStore } from "react";
+import { SIDEBAR_QUERY, useMediaChange } from "@/components/layout/main-nav";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -99,8 +100,12 @@ export function LanguageSaveNotice() {
 /** The entries of the account menu; both triggers open the same ones. */
 function UserMenuContent({
   onSignOut,
+  onLanguageSwitch,
   ...props
-}: { onSignOut: () => void } & ComponentProps<typeof DropdownMenuContent>) {
+}: {
+  onSignOut: () => void;
+  onLanguageSwitch?: (() => void) | undefined;
+} & ComponentProps<typeof DropdownMenuContent>) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
   const navigate = useNavigate();
@@ -122,6 +127,7 @@ function UserMenuContent({
           onValueChange={(value: unknown) => {
             if (typeof value === "string" && isLocale(value) && value !== i18n.locale) {
               switchLanguage(value);
+              onLanguageSwitch?.();
             }
           }}
         >
@@ -173,13 +179,25 @@ function useRoleLabel(): string | undefined {
   return user.adminGrants.grants.length > 0 ? t`Admin through a role` : t`User`;
 }
 
-/** The account block at the foot of the sidebar; it opens the account menu. */
-export function AccountBlock({ onSignOut }: { onSignOut: () => void }) {
+/**
+ * The account block at the foot of the sidebar; it opens the account menu.
+ * The menu closes when the window crosses the drawer's width: with its sidebar
+ * hidden it would stay open unseen and keep the page from scrolling.
+ */
+export function AccountBlock({
+  onSignOut,
+  onLanguageSwitch,
+}: {
+  onSignOut: () => void;
+  onLanguageSwitch?: () => void;
+}) {
   const { t } = useLingui();
   const user = useCurrentUser();
   const role = useRoleLabel();
+  const [open, setOpen] = useState(false);
+  useMediaChange(SIDEBAR_QUERY, () => setOpen(false));
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
         data-account-block=""
         className="flex min-h-12.5 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 text-left transition-colors hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent motion-reduce:transition-none"
@@ -203,7 +221,13 @@ export function AccountBlock({ onSignOut }: { onSignOut: () => void }) {
         </span>
         <ChevronsUpDownIcon aria-hidden="true" className="size-4 shrink-0 text-foreground" />
       </DropdownMenuTrigger>
-      <UserMenuContent onSignOut={onSignOut} side="top" align="start" className="min-w-56" />
+      <UserMenuContent
+        onSignOut={onSignOut}
+        onLanguageSwitch={onLanguageSwitch}
+        side="top"
+        align="start"
+        className="min-w-56"
+      />
     </DropdownMenu>
   );
 }

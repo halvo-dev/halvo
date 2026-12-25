@@ -339,6 +339,73 @@ test.describe("hiding the sidebar", () => {
   });
 });
 
+test.describe("crossing the drawer's width", () => {
+  test.use({ viewport: { width: 1200, height: 800 } });
+
+  for (const [control, find] of [
+    ["the account button", (page: Page) => page.getByRole("button", { name: "User menu" })],
+    ["an entry", (page: Page) => sidebarOf(page).getByRole("link", { name: "Settings" })],
+    ["a group heading", (page: Page) => sidebarOf(page).getByRole("button", { name: "Access" })],
+    ["the sidebar toggle", (page: Page) => page.getByRole("button", { name: "Sidebar" })],
+  ] as const) {
+    test(`hands the focus of ${control} to the drawer button`, async ({ page }) => {
+      await page.goto("/servers?mock=servers");
+      await find(page).focus();
+      await page.setViewportSize({ width: 1000, height: 800 });
+      await expect(page.getByRole("button", { name: "Open navigation" })).toBeFocused();
+    });
+  }
+
+  test("closes an open account menu, so the page scrolls again", async ({ page }) => {
+    await page.goto(LONG_PAGE);
+    await page.getByRole("button", { name: "User menu" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await expect(page.getByRole("button", { name: "Open navigation" })).toBeFocused();
+    await expect(page.locator('[role="menu"]')).toHaveCount(0);
+    await page.mouse.move(500, 400);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  });
+
+  test("leaves the focus of the page alone", async ({ page }) => {
+    await page.goto("/servers?mock=servers");
+    const search = page.getByRole("textbox", { name: "Search" }).or(page.getByRole("searchbox"));
+    await search.first().focus();
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
+    await expect(search.first()).toBeFocused();
+  });
+});
+
+/** Answers the account update with an error; the mock panel has no scenario for it. */
+async function failLanguageSave(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (request.method !== "PATCH" || !request.url.endsWith("/api/client/account")) {
+        return original(request);
+      }
+      return new Response(JSON.stringify({ code: "internal", status: 500, title: "Internal" }), {
+        status: 500,
+        headers: { "content-type": "application/problem+json" },
+      });
+    };
+    // Whether the notice was reachable for a screen reader when it appeared.
+    const seen: boolean[] = [];
+    Object.assign(window, { __noticeHidden: seen });
+    new MutationObserver((records) => {
+      for (const node of records.flatMap((record) => [...record.addedNodes])) {
+        if (!(node instanceof Element)) continue;
+        const notice = node.matches("[data-notice]") ? node : node.querySelector("[data-notice]");
+        if (notice !== null) seen.push(notice.closest("[aria-hidden=true], [inert]") !== null);
+      }
+    }).observe(document, { subtree: true, childList: true });
+  });
+}
+
 test.describe("phone: navigation drawer", () => {
   test.use({ viewport: { width: 390, height: 700 } });
 
@@ -433,6 +500,26 @@ test.describe("phone: navigation drawer", () => {
     await account.click();
     await menu.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login/);
+  });
+
+  test("a language that cannot be saved is reported where the user is", async ({ page }) => {
+    await failLanguageSave(page);
+    await page.goto("/servers?mock=servers");
+    const open = page.getByRole("button", { name: "Open navigation" });
+    await open.focus();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog", { name: "Navigation" });
+    await drawer.getByRole("button", { name: "User menu" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitemradio", { name: "Deutsch" }).focus();
+    await page.keyboard.press("Enter");
+    const notice = page.getByRole("alert").filter({ hasText: "language could not be saved" });
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(notice).toHaveCount(1);
+    await expect(drawer).toBeHidden();
+    await expect(open).toBeFocused();
+    // It appeared once, and not behind a modal, where it would not be announced.
+    expect(await page.evaluate(() => Reflect.get(window, "__noticeHidden"))).toEqual([false]);
   });
 
   test("the close button closes it and returns focus", async ({ page }) => {
