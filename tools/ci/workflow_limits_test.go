@@ -61,10 +61,12 @@ var (
 	// setupActions download a toolchain; they retry on their own.
 	setupActions = regexp.MustCompile(`^(actions/setup-(go|node)|go-task/setup-task|pnpm/action-setup)@`)
 	// networkSetup matches a command that downloads tools or packages.
-	networkSetup = regexp.MustCompile(`tools/ci/(prepare-host|apt-install|install-chromium|oracle-git)\.sh|\b(curl|wget|apt-get|go install|pnpm install|playwright install)\b|\btask (web:install|vuln|license:audit|audit:bots|release:sbom)\b|^go run \./tools/binaries fetch$`)
+	// `go run ./tools/binaries fetch` is absent: the program itself limits
+	// each download, its attempts and its stalls (internal/shared/binaries).
+	networkSetup = regexp.MustCompile(`tools/ci/(prepare-host|apt-install|install-chromium|oracle-git)\.sh|\b(curl|wget|apt-get|go install|pnpm install|playwright install)\b|\btask (web:install|vuln|license:audit|audit:bots|release:sbom)\b`)
 	retried      = regexp.MustCompile(`tools/ci/(prepare-host|apt-install|install-chromium|oracle-git)\.sh|for attempt in 1 2 3; do|--retry 3 `)
-	// pnpm, the audits and tools/binaries retry each request on their own.
-	ownRetry = regexp.MustCompile(`^(pnpm install --frozen-lockfile|task (web:install|vuln|license:audit|audit:bots)|go run \./tools/binaries fetch)$`)
+	// pnpm and the audits retry each request on their own.
+	ownRetry = regexp.MustCompile(`^(pnpm install --frozen-lockfile|task (web:install|vuln|license:audit|audit:bots))$`)
 	// tools/licaudit/syft.sh downloads Syft without a second attempt.
 	noRetry = regexp.MustCompile(`^task release:sbom$`)
 )
@@ -320,7 +322,7 @@ func TestGoCacheKeys(t *testing.T) {
 				if !ok {
 					continue
 				}
-				value := dependency.Value
+				value := strings.ReplaceAll(dependency.Value, "${{ matrix.userns }}", "on")
 				lines := strings.Fields(value)
 				if len(lines) != 2 || lines[0] != "go.sum" {
 					t.Errorf("%s: job %s: cache key %q must be go.sum plus one file", name, jobName, lines)
@@ -339,6 +341,7 @@ func TestGoCacheKeys(t *testing.T) {
 			}
 		}
 	}
+	used["daemon-root-userns-off"] = used["daemon-root-userns-on"]
 	entries, err := os.ReadDir("go-cache")
 	if err != nil {
 		t.Fatal(err)

@@ -390,7 +390,6 @@ jobs:
           version: ${{ env.TASK_VERSION }}
       # task attack also executes the SPEC-0006 real-restic fuzz corpus.
       - run: go run ./tools/binaries fetch
-        timeout-minutes: 10
       - run: task attack
       # New fuzz inputs stay out of the saved Go cache: every run starts from
       # the corpus in the repository.
@@ -663,12 +662,10 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          # Only this leg builds outside root's own directories, for the
-          # systemd suites; the other one would save an empty entry.
-          cache: ${{ runner.environment != 'self-hosted' && matrix.userns == 'off' }}
+          cache: ${{ runner.environment != 'self-hosted' }}
           cache-dependency-path: |
             go.sum
-            tools/ci/go-cache/daemon-root
+            tools/ci/go-cache/daemon-root-userns-${{ matrix.userns }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:

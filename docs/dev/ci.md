@@ -94,7 +94,9 @@ Every job has a `timeout-minutes`, and so has every step that downloads tools
 or packages, with two exceptions: `release.yml` has no limits, and
 `release-candidate.yml` has them per job only, because the release checks allow
 no other step fields. `TestJobsAndNetworkStepsHaveTimeLimits` refuses a download
-without a limit or a retry; only Syft (`task release:sbom`) has no retry.
+without a limit or a retry. Syft (`task release:sbom`) has no retry, and
+`go run ./tools/binaries fetch` needs no step limit, because the program limits
+each download itself.
 
 Use these scripts for new steps. Each makes three attempts:
 
