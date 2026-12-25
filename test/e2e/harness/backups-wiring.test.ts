@@ -1,10 +1,10 @@
 // Contract-independent evidence for AC-36 and the pending E2E integration.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { assertStrictAttackRunner } from "./attack-wiring.ts";
-import { assertTaggedSuite, assertTaskDependency, assertVerifiedBefore, jobCommands, taskCommands } from "./ci-test-plan.ts";
+import { assertTaggedSuite, assertTaskDependency, assertVerifiedBefore, jobCommands, shellWords, taskCommands } from "./ci-test-plan.ts";
 import { REPO_ROOT } from "./run-state.ts";
 
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), "utf8");
@@ -19,20 +19,41 @@ const section = (source: string, name: string) => {
 };
 
 describe("backup CI and runtime wiring (AC-36)", () => {
-  for (const [name, pkg, tags] of [
-    ["shared", "shared", "halvo_restic"],
-    ["panel", "panel", "halvo_restic"],
-    ["daemon-root", "daemon", "halvo_root,halvo_restic"],
-  ]) {
+  // TASK-0626: the packages with halvo_restic files; the Go shards and the
+  // daemon-root job run every other test of the three trees.
+  const suites = [
+    { name: "shared", tags: "halvo_restic", packages: ["./internal/shared/restic"] },
+    { name: "panel", tags: "halvo_restic", packages: ["./internal/panel/backups"] },
+    {
+      name: "daemon-root",
+      tags: "halvo_root,halvo_restic",
+      packages: ["./internal/daemon/archive", "./internal/daemon/backup", "./internal/daemon/transfer"],
+    },
+  ];
+  const packagesOf = (command: string) => shellWords(command).filter((word) => /^\.\/(?:internal|cmd|tools|test|gen)\b/.test(word) && !word.startsWith("./tools/"));
+  for (const { name, tags, packages } of suites) {
     it(`${name} has its own CI job and task, with verified binaries before tests`, () => {
-      const scope = `./internal/${pkg}/...`;
+      const root = name === "daemon-root";
       const commands = jobCommands(`restic-${name}`);
-      const suite = assertTaggedSuite(commands, scope, tags ?? "", name === "daemon-root");
+      const suite = assertTaggedSuite(commands, packages[0] ?? "", tags, root);
+      assert.deepEqual(packagesOf(commands[suite] ?? ""), packages);
       assertVerifiedBefore(commands, suite);
       assertTaskDependency(`test:restic:${name}`, "binaries");
-      assertTaggedSuite(taskCommands(`test:restic:${name}`), scope, tags ?? "", name === "daemon-root");
+      const local = taskCommands(`test:restic:${name}`);
+      assert.deepEqual(packagesOf(local[assertTaggedSuite(local, packages[0] ?? "", tags, root)] ?? ""), packages);
     });
   }
+  it("runs every package that has a halvo_restic file", () => {
+    // A tagged test in a package outside the lists would run nowhere.
+    const tagged = new Set<string>();
+    for (const tree of ["cmd", "deploy", "gen", "internal", "test", "tools"]) {
+      for (const file of readdirSync(join(REPO_ROOT, tree), { recursive: true, encoding: "utf8" })) {
+        if (!file.endsWith(".go") || file.includes("node_modules")) continue;
+        if (/^\/\/go:build .*\bhalvo_restic\b/m.test(read(join(tree, file)))) tagged.add(`./${dirname(join(tree, file))}`);
+      }
+    }
+    assert.deepEqual([...tagged].sort(), suites.flatMap((suite) => suite.packages).sort());
+  });
   it("fetches pinned binaries and ignores their cache", () => {
     assert.match(section(tasks, "binaries"), /go run \.\/tools\/binaries fetch/);
     assert.match(read(".gitignore"), /^\/\.cache\/binaries\/$/m);

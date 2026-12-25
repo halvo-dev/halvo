@@ -2,9 +2,11 @@ package ci_test
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -127,5 +129,63 @@ func TestCancelledRunsLeaveTheirConcurrencyGroup(t *testing.T) {
 	}
 	if groups < 4 {
 		t.Errorf("found %d workflows with a concurrency group, want ci, e2e-eggs, release-gates and release-candidate", groups)
+	}
+}
+
+// Task: TASK-0626 AC-04
+//
+// A test behind halvo_restic runs in the restic jobs only, so a package
+// missing from their lists would run nowhere.
+func TestResticJobsCoverTaggedPackages(t *testing.T) {
+	constraint := regexp.MustCompile(`(?m)^//go:build .*\bhalvo_restic\b`)
+	tagged := map[string]bool{}
+	root := filepath.Join("..", "..")
+	for _, tree := range []string{"cmd", "deploy", "gen", "internal", "test", "tools"} {
+		err := filepath.WalkDir(filepath.Join(root, tree), func(path string, entry os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() && entry.Name() == "node_modules" {
+				return filepath.SkipDir
+			}
+			if entry.IsDir() || filepath.Ext(path) != ".go" {
+				return nil
+			}
+			data, err := os.ReadFile(path) //nolint:gosec // Go files of this repository
+			if err != nil {
+				return err
+			}
+			if constraint.Match(data) {
+				dir, err := filepath.Rel(root, filepath.Dir(path))
+				if err != nil {
+					return err
+				}
+				tagged["./"+filepath.ToSlash(dir)] = true
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	covered := map[string]string{}
+	for name, job := range readLimitedWorkflow(t, "ci.yml").Jobs {
+		for _, step := range job.Steps {
+			_, args, found := strings.Cut(step.Run, " ./tools/ci/testselect go ")
+			options, packages, listed := strings.Cut(args, "-- ")
+			if !found || !listed || !strings.Contains(options, "halvo_restic") {
+				continue
+			}
+			for _, pkg := range strings.Fields(packages) {
+				if other := covered[pkg]; other != "" {
+					t.Errorf("%s is in both %s and %s", pkg, other, name)
+				}
+				covered[pkg] = name
+			}
+		}
+	}
+	got, want := slices.Sorted(maps.Keys(covered)), slices.Sorted(maps.Keys(tagged))
+	if len(want) == 0 || !slices.Equal(got, want) {
+		t.Errorf("restic jobs run %v, the packages with halvo_restic files are %v", got, want)
 	}
 }

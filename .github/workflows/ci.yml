@@ -407,7 +407,10 @@ jobs:
           cache: ${{ runner.environment != 'self-hosted' }}
       - run: go run ./tools/binaries fetch
         timeout-minutes: 10
-      - run: go run ./tools/ci/testselect go -tags halvo_restic -- ./internal/shared/...
+      # TASK-0626: only the packages with halvo_restic files; the shards and
+      # daemon-root run every other test of these trees. The test
+      # TestResticJobsCoverTaggedPackages keeps the three lists complete.
+      - run: go run ./tools/ci/testselect go -tags halvo_restic -- ./internal/shared/restic
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
       - name: Upload AC results
@@ -441,12 +444,11 @@ jobs:
           cache: ${{ runner.environment != 'self-hosted' }}
       - run: go run ./tools/binaries fetch
         timeout-minutes: 10
-      # The sharded permission matrices alone need over ten minutes on two
-      # cores, Go's default package timeout; stay below the job's 30 minutes.
+      # Stay below the job's 30 minutes.
       # TASK-0226: as for task test (TASK-0225), four packages at once
       # exhausted halvo-ci's 8 GiB; the kernel OOM killer ended the
       # internal/panel/httpapi binary (FAIL without a test line).
-      - run: go run ./tools/ci/testselect go -tags halvo_restic -timeout 25m -- ./internal/panel/...
+      - run: go run ./tools/ci/testselect go -tags halvo_restic -timeout 25m -- ./internal/panel/backups
         env:
           GOFLAGS: -p=2
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
@@ -489,7 +491,7 @@ jobs:
         run: bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup
       - run: go run ./tools/binaries fetch
         timeout-minutes: 10
-      - run: sudo --preserve-env=AC_RESULTS_DIR,GITHUB_EVENT_NAME,GITHUB_EVENT_PATH,HALVO_CI_FULL env "PATH=$PATH" "GOCACHE=${HALVO_CI_ROOT_GOCACHE:-/root/.cache/go-build}" "GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}" go run ./tools/ci/testselect go -tags halvo_root,halvo_restic -- ./internal/daemon/...
+      - run: sudo --preserve-env=AC_RESULTS_DIR,GITHUB_EVENT_NAME,GITHUB_EVENT_PATH,HALVO_CI_FULL env "PATH=$PATH" "GOCACHE=${HALVO_CI_ROOT_GOCACHE:-/root/.cache/go-build}" "GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}" go run ./tools/ci/testselect go -tags halvo_root,halvo_restic -- ./internal/daemon/archive ./internal/daemon/backup ./internal/daemon/transfer
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
       - name: Upload AC results

@@ -245,13 +245,16 @@ func TestBackupCIKeepsEveryResticEvidenceClass(t *testing.T) {
 	if !slices.Contains(policy.TaggedFlags, "-count=1") {
 		t.Fatal("external-state tagged suites must bypass the result cache")
 	}
+	// TASK-0626: the packages with halvo_restic files, not their whole trees.
+	// TestResticJobsCoverTaggedPackages (tools/ci) keeps the lists complete.
 	for job, suite := range map[string]struct {
-		scope, tags string
-		root        bool
+		scope []string
+		tags  string
+		root  bool
 	}{
-		"restic-shared":      {"./internal/shared/...", "halvo_restic", false},
-		"restic-panel":       {"./internal/panel/...", "halvo_restic", false},
-		"restic-daemon-root": {"./internal/daemon/...", "halvo_root,halvo_restic", true},
+		"restic-shared":      {[]string{"./internal/shared/restic"}, "halvo_restic", false},
+		"restic-panel":       {[]string{"./internal/panel/backups"}, "halvo_restic", false},
+		"restic-daemon-root": {[]string{"./internal/daemon/archive", "./internal/daemon/backup", "./internal/daemon/transfer"}, "halvo_root,halvo_restic", true},
 	} {
 		steps := acYAML(t, ".github/workflows/ci.yml", "jobs", job, "steps")
 		fetched, tested := false, false
@@ -261,7 +264,7 @@ func TestBackupCIKeepsEveryResticEvidenceClass(t *testing.T) {
 				if slices.Equal(words, []string{"go", "run", "./tools/binaries", "fetch"}) {
 					fetched = true
 				}
-				if !slices.Contains(words, suite.scope) {
+				if i := slices.Index(words, "--"); i < 0 || !slices.Equal(words[i+1:], suite.scope) {
 					continue
 				}
 				if !fetched {
