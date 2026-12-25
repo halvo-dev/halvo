@@ -61,7 +61,7 @@ export function StepGate({
 
   if (probe.isPending || (!probe.isFetchedAfterMount && !probe.isError)) {
     return (
-      <AuthCardPage title={title}>
+      <AuthCardPage title={title} crop="fox">
         <div aria-busy="true" className="flex flex-col gap-3">
           <p role="status" className="sr-only">
             {t`Loading the sign-in step…`}
@@ -74,7 +74,7 @@ export function StepGate({
   }
   if (probe.isError) {
     return (
-      <AuthCardPage title={title}>
+      <AuthCardPage title={title} crop="fox">
         <div className="flex flex-col gap-4">
           <AuthOutcome tone="problem" title={t`The sign-in step could not be loaded`} focus={false}>
             <p>{failureText(i18n, probe.error, t`Check your connection and try again.`)}</p>
@@ -89,7 +89,7 @@ export function StepGate({
   if (data === undefined || data.state === "none") return <StepEnded title={title} first />;
   if (data.state !== expected) {
     return (
-      <AuthCardPage title={title}>
+      <AuthCardPage title={title} crop="fox">
         <p role="status" className="text-sm text-muted-foreground">
           {t`Continuing…`}
         </p>
@@ -103,7 +103,7 @@ export function StepGate({
 export function StepEnded({ title, first = false }: { title: string; first?: boolean }) {
   const { t } = useLingui();
   return (
-    <AuthCardPage title={title}>
+    <AuthCardPage title={title} crop="fox">
       <div className="flex flex-col gap-5">
         <AuthOutcome tone="problem" title={t`This sign-in step has ended`} focus={!first}>
           <p>
@@ -155,6 +155,7 @@ export function MfaPage({ next }: { next: string | undefined }) {
       next={next}
       render={(state) => (
         <AuthCardPage
+          crop="fox"
           title={title}
           description={
             <Trans>Your password was correct. Now confirm the sign-in with a second factor.</Trans>

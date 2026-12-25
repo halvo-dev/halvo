@@ -1,14 +1,12 @@
 import type { ReactNode } from "react";
-import { type BackdropSeed, ContourBackdrop } from "@/components/illustrations/contour-backdrop";
 import { Illustration } from "@/components/illustrations/illustration";
 import type { IllustrationName } from "@/components/illustrations/illustration-model";
 import { BrandLockup } from "@/components/layout/brand-mark";
 import { BRAND_NAME } from "@/lib/brand";
 
 /**
- * Full-page message used by the 404 page and the error boundary. TASK-0272:
- * over the page's own contour backdrop; the layer-B illustration sits above
- * the title once its file exists (the backdrop alone until then).
+ * Full-page message used by the 404 page and the error boundary: the page's
+ * own illustration above the title, on the flat page ground.
  */
 export function StatusPage({
   title,
@@ -19,8 +17,8 @@ export function StatusPage({
   title: string;
   description: ReactNode;
   action: ReactNode;
-  /** The page's backdrop seed and illustration. */
-  scene: BackdropSeed & IllustrationName;
+  /** The page's illustration. */
+  scene: Extract<IllustrationName, "not-found" | "error" | "maintenance">;
 }) {
   return (
     <main
@@ -28,7 +26,6 @@ export function StatusPage({
       data-status-page={scene}
     >
       <title>{`${title} · ${BRAND_NAME}`}</title>
-      <ContourBackdrop seed={scene} />
       <p className="flex">
         <BrandLockup />
       </p>
