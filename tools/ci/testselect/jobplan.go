@@ -118,7 +118,7 @@ func planChange(changed []string, draft bool, in inputs) jobPlan {
 				add(decision[file], job.Job)
 			}
 		}
-		if in.fuzz[dir] {
+		if in.fuzz[dir] && !hit.searched[dir] {
 			add(decision[file], "go-attack")
 		}
 	}

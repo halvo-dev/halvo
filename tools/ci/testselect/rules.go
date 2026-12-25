@@ -197,10 +197,14 @@ type outsideRead struct {
 	Reads   globs
 	Builds  []string
 	Why     string
+	// NoFuzz: no fuzz target of the package reads these files, so they do not
+	// start go-attack. Without it every change would, for 12 minutes.
+	NoFuzz bool
 }
 
 var outsideReads = []outsideRead{
 	{Package: "internal/panel/auth", Reads: globs{"**/*.go", "**/*.sql", "!**/*_test.go", "!web/**", "!docs/**"}, Why: "TestSessionWriters scans every Go and SQL file"},
+	{Package: "internal/shared/release", Reads: globs{"**"}, Why: "searches every tracked file for minisign secret keys", NoFuzz: true},
 	{Package: "internal/shared/safehttp", Reads: globs{"**/*.go", "!**/*_test.go", "!**/testdata/**"}, Why: "the test helper is imported by tests only"},
 	{Package: "internal/panel/httpapi", Reads: globs{"internal/panel/**/*.go"}, Why: "scans the panel's handlers"},
 	{Package: "internal/panel/admin", Reads: globs{"internal/panel/**/*.go"}, Why: "scans the panel's handlers"},
@@ -209,6 +213,7 @@ var outsideReads = []outsideRead{
 	{Package: "internal/panel/auth/http", Reads: globs{"web/app/src/assets/fonts/**"}, Why: "serves the shipped fonts"},
 	{Package: "internal/panel/profile", Reads: globs{"web/app/src/assets/fonts/**"}, Why: "serves the shipped fonts"},
 	{Package: "internal/panel/backups", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "imports the egg corpus"},
+	{Package: "internal/panel/eggs", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "imports two eggs of the corpus"},
 	{Package: "internal/panel/eggs/export", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "exports the egg corpus"},
 	{Package: "internal/panel/eggs/importer", Reads: globs{"internal/panel/eggs/format/testdata/**"}, Why: "shares the format's fixtures"},
 	{Package: "internal/daemon/runtime/docker", Reads: globs{"test/images/**"}, Why: "builds the test images"},

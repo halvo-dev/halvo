@@ -188,13 +188,13 @@ type changeSample struct {
 }
 
 var changeSamples = []changeSample{
-	{"docs only", []string{"docs/dev/ci.md", "README-new.md"}, jobs("go-lint", "go-tests-3"), 40},
-	{"operator guide", []string{"docs/operators/backups.md"}, jobs("go-lint", "go-tests-3"), 40},
+	{"docs only", []string{"docs/dev/ci.md", "README-new.md"}, jobs("go-lint", "go-tests-1", "go-tests-3"), 40},
+	{"operator guide", []string{"docs/operators/backups.md"}, jobs("go-lint", "go-tests-1", "go-tests-3"), 40},
 	{"web only", []string{"web/app/src/main.tsx", "web/app/src/features/nodes/install-command.ts"}, jobs("go-lint", "go-tests-1", "go-tests-3", "web", e2eJobs, "a11y"), 200},
-	{"web component", []string{"web/app/src/main.tsx"}, jobs("go-lint", "go-tests-3", "web", e2eJobs, "a11y"), 200},
-	{"web unit test", []string{"web/app/src/lib/new.test.ts"}, jobs("go-lint", "go-tests-3", "web", "release-evidence"), 40},
-	{"one end-to-end spec", []string{"test/e2e/specs/backups-flow.spec.ts"}, jobs("go-lint", "go-tests-3", e2eJobs, "release-evidence", "a11y"), 0},
-	{"harness unit test", []string{"test/e2e/harness/ac-ci.test.ts"}, jobs("go-lint", "go-tests-3", "e2e", "release-evidence"), 0},
+	{"web component", []string{"web/app/src/main.tsx"}, jobs("go-lint", "go-tests-1", "go-tests-3", "web", e2eJobs, "a11y"), 200},
+	{"web unit test", []string{"web/app/src/lib/new.test.ts"}, jobs("go-lint", "go-tests-1", "go-tests-3", "web", "release-evidence"), 40},
+	{"one end-to-end spec", []string{"test/e2e/specs/backups-flow.spec.ts"}, jobs("go-lint", "go-tests-1", "go-tests-3", e2eJobs, "release-evidence", "a11y"), 0},
+	{"harness unit test", []string{"test/e2e/harness/ac-ci.test.ts"}, jobs("go-lint", "go-tests-1", "go-tests-3", "e2e", "release-evidence"), 0},
 	{"one daemon package", []string{"internal/daemon/server/server.go"},
 		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack", "dbhost", "daemon-root", e2eJobs), 0},
 	{"one daemon test", []string{"internal/daemon/server/server_test.go"},
@@ -214,11 +214,11 @@ var changeSamples = []changeSample{
 	{"docs and an unknown path", []string{"docs/dev/ci.md", "Makefile"}, nil, 0},
 	// Without rename detection both names are in the diff.
 	{"rename out of a security-critical path", []string{"internal/daemon/fs/walk.go", "internal/daemon/server/walk.go"}, nil, 0},
-	{"rename between documents and the SPA", []string{"docs/new.md", "web/app/src/new.ts"}, jobs("go-lint", "go-tests-3", "web", e2eJobs, "a11y"), 200},
-	{"deleted document", []string{"docs/dev/deleted.md"}, jobs("go-lint", "go-tests-3"), 40},
+	{"rename between documents and the SPA", []string{"docs/new.md", "web/app/src/new.ts"}, jobs("go-lint", "go-tests-1", "go-tests-3", "web", e2eJobs, "a11y"), 200},
+	{"deleted document", []string{"docs/dev/deleted.md"}, jobs("go-lint", "go-tests-1", "go-tests-3"), 40},
 	{"deleted package", []string{"internal/daemon/deleted/deleted.go"}, nil, 0},
 	{"empty change", nil, nil, 0},
-	{"file name with a line break", []string{"docs/a\nb.md"}, jobs("go-lint", "go-tests-3"), 40},
+	{"file name with a line break", []string{"docs/a\nb.md"}, jobs("go-lint", "go-tests-1", "go-tests-3"), 40},
 }
 
 // Task: TASK-0627 AC-01
@@ -262,7 +262,8 @@ func TestSampleChanges(t *testing.T) {
 //
 // For every tracked file as the only change: each job has a decision, the
 // lint job always runs, and the harness unit tests run with the other
-// end-to-end jobs. A file added to a change never removes a job.
+// end-to-end jobs. The search for minisign secret keys always runs. A file
+// added to a change never removes a job.
 func TestPlanInvariants(t *testing.T) {
 	in := repository(t)
 	docs := planChange([]string{"docs/dev/ci.md"}, false, in)
@@ -277,6 +278,10 @@ func TestPlanInvariants(t *testing.T) {
 		}
 		if !plan.Jobs["go-lint"] {
 			t.Errorf("%s: no go lint", file)
+		}
+		// TestNoPrivateKeyMaterialInRepository searches every tracked file.
+		if _, ok := plan.Tests["internal/shared/release"]; !plan.All && (!ok || !plan.Jobs["go-tests-1"]) {
+			t.Errorf("%s: the search for minisign secret keys does not run", file)
 		}
 		for _, job := range e2eJobs {
 			if plan.Jobs[job] && !plan.Jobs["e2e"] {
@@ -353,7 +358,7 @@ func TestPlanOutput(t *testing.T) {
 	}{
 		"full":    {everyJob(true, "this event always runs everything"), "full=true", []string{"Full run", "every job"}},
 		"draft":   {planChange([]string{"go.mod"}, true, in), "full=false", []string{"Draft run", "narrow matrices"}},
-		"reduced": {planChange([]string{"docs/<b>|`x`.md"}, false, in), "full=false", []string{"Reduced run", "Left out: go-tests-1", "`docs/&lt;b>\\|'x'.md`"}},
+		"reduced": {planChange([]string{"docs/<b>|`x`.md"}, false, in), "full=false", []string{"Reduced run", "Left out: go-tests-2", "`docs/&lt;b>\\|'x'.md`"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

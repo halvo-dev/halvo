@@ -122,13 +122,14 @@ func (g *goGraph) owner(file string) (dir string, testOnly, ok bool) {
 
 // affected holds package directories with the path or reason that reached
 // them. source: the package's non-test code can behave differently. tests:
-// its tests can.
+// its tests can. searched: only a test that searches the whole tree can.
 type affected struct {
 	source, tests map[string]string
+	searched      map[string]bool
 }
 
 func (g *goGraph) affected(changed []string, reads []outsideRead) affected {
-	a := affected{map[string]string{}, map[string]string{}}
+	a := affected{map[string]string{}, map[string]string{}, map[string]bool{}}
 	var queue []string
 	for _, file := range changed {
 		dir, testOnly, ok := g.owner(file)
@@ -156,7 +157,9 @@ func (g *goGraph) affected(changed []string, reads []outsideRead) affected {
 	for _, r := range reads {
 		for _, file := range changed {
 			if r.Reads.match(file) {
-				mark(a.tests, r.Package, file)
+				if mark(a.tests, r.Package, file) && r.NoFuzz {
+					a.searched[r.Package] = true
+				}
 				break
 			}
 		}

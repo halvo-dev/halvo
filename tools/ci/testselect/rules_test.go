@@ -239,7 +239,7 @@ func TestOutsideReadsAreComplete(t *testing.T) {
 		dir := path.Dir(file)
 		for _, text := range pathLiterals(t, file) {
 			for _, name := range []string{path.Clean(text), path.Join(dir, text)} {
-				if !strings.Contains(name, "/") || strings.HasPrefix(name, dir+"/") || strings.HasPrefix(dir+"/", name+"/") {
+				if !strings.Contains(name, "/") || strings.HasPrefix(dir+"/", name+"/") {
 					continue
 				}
 				_, isPackage := in.graph.packages[name]

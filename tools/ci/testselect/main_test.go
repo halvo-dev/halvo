@@ -638,6 +638,37 @@ func TestMergeBaseAndNULFilenames(t *testing.T) {
 	if err != nil || full || !slices.Equal(changed, []string{name}) {
 		t.Fatalf("merge-base diff: %q, full=%v, err=%v", changed, full, err)
 	}
+
+	// TASK-0627: main contained a change and reverted it, and the pull request
+	// brings it again. The event names the main from before the revert; the
+	// tested merge commit has the newer one as its first parent.
+	git("checkout", "-q", "--detach", base)
+	write("again.go")
+	staleBase := git("rev-parse", "HEAD")
+	git("rm", "-q", "again.go")
+	git("commit", "-qm", "revert")
+	git("checkout", "-q", "--detach", base)
+	write("other.go")
+	write("again.go")
+	head := git("rev-parse", "HEAD")
+	event := filepath.Join(t.TempDir(), "event.json")
+	payload := `{"pull_request":{"draft":false,"base":{"sha":"` + staleBase + `"},"head":{"sha":"` + head + `"}}}`
+	if err := os.WriteFile(event, []byte(payload), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GITHUB_EVENT_NAME", "pull_request")
+	t.Setenv("GITHUB_EVENT_PATH", event)
+	// A checkout of the head has no such parent and keeps the event's base.
+	if changed, _, err := changes("", false); err != nil || !slices.Equal(changed, []string{"again.go", "other.go"}) {
+		t.Fatalf("diff of the head: %q, %v", changed, err)
+	}
+	git("checkout", "-q", "--detach", staleBase)
+	git("rm", "-q", "again.go")
+	git("commit", "-qm", "revert")
+	git("merge", "-q", "--no-edit", head)
+	if changed, _, err := changes("", false); err != nil || !slices.Equal(changed, []string{"again.go", "other.go"}) {
+		t.Fatalf("diff of the merge commit: %q, %v", changed, err)
+	}
 }
 
 // Task: TASK-0351 AC-06

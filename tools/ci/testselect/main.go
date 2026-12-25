@@ -57,48 +57,70 @@ func execute(args []string) error {
 	return c.Run()
 }
 
-// pullRequest reads the draft flag and the base commit of the event.
-func pullRequest() (draft bool, base string, err error) {
+// pullRequest reads the draft flag, the base commit and the head commit of
+// the event.
+func pullRequest() (draft bool, base, head string, err error) {
 	file := os.Getenv("GITHUB_EVENT_PATH")
 	root, err := os.OpenRoot(filepath.Dir(file))
 	if err != nil {
-		return false, "", err
+		return false, "", "", err
 	}
 	defer func() { _ = root.Close() }()
 	data, err := root.ReadFile(filepath.Base(file))
 	if err != nil {
-		return false, "", err
+		return false, "", "", err
 	}
 	var event struct {
 		PullRequest struct {
 			Draft *bool
 			Base  struct{ SHA string }
+			Head  struct{ SHA string }
 		} `json:"pull_request"`
 	}
 	if err := json.Unmarshal(data, &event); err != nil {
-		return false, "", err
+		return false, "", "", err
 	}
 	if event.PullRequest.Draft == nil {
-		return false, "", errors.New("missing PR draft flag")
+		return false, "", "", errors.New("missing PR draft flag")
 	}
 	base = event.PullRequest.Base.SHA
 	if len(base) != 40 && len(base) != 64 {
-		return false, "", errors.New("invalid PR base SHA")
+		return false, "", "", errors.New("invalid PR base SHA")
 	}
 	for _, c := range base {
 		if !strings.ContainsRune("0123456789abcdef", c) {
-			return false, "", errors.New("invalid PR base SHA")
+			return false, "", "", errors.New("invalid PR base SHA")
 		}
 	}
-	return *event.PullRequest.Draft, base, nil
+	return *event.PullRequest.Draft, base, event.PullRequest.Head.SHA, nil
 }
 
 func draftPullRequest() (bool, error) {
 	if os.Getenv("GITHUB_EVENT_NAME") != "pull_request" {
 		return false, nil
 	}
-	draft, _, err := pullRequest()
+	draft, _, _, err := pullRequest()
 	return draft, err
+}
+
+// testedBase is the commit a pull request run compares with. GitHub tests a
+// merge commit of the base branch and the head; its first parent can be newer
+// than the base the event names. A change that main contained and reverted in
+// between would be missing from the diff with the older one. Any other
+// checkout compares with the base of the event.
+func testedBase() (string, error) {
+	_, base, head, err := pullRequest()
+	if err != nil {
+		return "", err
+	}
+	parents, err := output("git", "rev-parse", "HEAD^@")
+	if err != nil {
+		return "", fmt.Errorf("parents of the tested commit: %w", err)
+	}
+	if p := strings.Fields(string(parents)); len(p) == 2 && p[1] == head {
+		return p[0], nil
+	}
+	return base, nil
 }
 
 // changes returns the paths a pull request changes, or full for every other
@@ -111,7 +133,7 @@ func changes(base string, force bool) (changed []string, full bool, err error) {
 		if os.Getenv("GITHUB_EVENT_NAME") != "pull_request" {
 			return nil, true, nil
 		}
-		if _, base, err = pullRequest(); err != nil {
+		if base, err = testedBase(); err != nil {
 			return nil, false, err
 		}
 	}
