@@ -18,7 +18,8 @@ src="$work/git-$version"
 if [ ! -x "$src/git" ] || [ "$("$src/git" --version)" != "git version $version" ]; then
   mkdir -p -- "$work"
   rm -rf -- "$src" "$work/git.tar.xz"
-  curl --fail --silent --show-error --location --proto '=https' -o "$work/git.tar.xz" \
+  curl --fail --silent --show-error --location --proto '=https' \
+    --connect-timeout 10 --max-time 60 --retry 3 --retry-all-errors -o "$work/git.tar.xz" \
     "https://cdn.kernel.org/pub/software/scm/git/git-$version.tar.xz"
   echo "$sha256  $work/git.tar.xz" | sha256sum -c - >&2
   tar -xJf "$work/git.tar.xz" -C "$work"

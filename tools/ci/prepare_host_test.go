@@ -1,6 +1,7 @@
 package ci_test
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 // dockerSuite matches a step that runs a Go or E2E suite with Docker
 // fixtures: task test[:x], task e2e[:x] or an accheck-wrapped go test.
+// The denylist oracle (halvo_gitoracle) needs git and no Docker (TASK-0626).
 // test:install and test:fresh-vm bring their own containers or VM.
 var dockerSuite = regexp.MustCompile(`(?m)(^|\s)(task (test|e2e|attack)(:[\w-]+)?|go run \./tools/(accheck run|ci/testselect go))\b`)
 
@@ -47,6 +49,9 @@ func TestDockerJobsPrepareHostBeforeFixtures(t *testing.T) {
 		for name, job := range workflow.Jobs {
 			needs := false
 			for _, step := range job.Steps {
+				if strings.Contains(step.Run, " -name gitoracle -format gotest -- go test -count=1 -tags halvo_gitoracle ") {
+					continue
+				}
 				for _, m := range dockerSuite.FindAllStringSubmatch(step.Run, -1) {
 					if m[2] != "task test:install" && m[2] != "task test:fresh-vm" {
 						needs = true
@@ -253,4 +258,103 @@ func TestDenylistOracleUsesThePinnedGit(t *testing.T) {
 			t.Errorf("oracle-git.sh: missing %q", want)
 		}
 	}
+}
+
+// Task: TASK-0626 AC-03
+//
+// Deleting the preinstalled SDKs takes about 90 s, so only a hosted runner
+// with little free space does it, and a persistent host never.
+func TestDiskCleanupOnlyWhenSpaceIsShort(t *testing.T) {
+	for _, tc := range []struct {
+		name, environment string
+		freeGiB           int
+		cleaned           bool
+	}{
+		{"enough space", "github-hosted", 500, false},
+		{"short of space", "github-hosted", 5, true},
+		{"persistent host", "self-hosted", 5, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			calls := filepath.Join(bin, "calls")
+			mockCommands(t, bin, map[string]string{
+				"docker": "echo 29.10.1",
+				"dpkg":   "exit 0",
+				"sudo":   `echo "$*" >> "` + calls + `"`,
+				"df":     fmt.Sprintf(`echo "Filesystem 1024-blocks Used Available Capacity Mounted"; echo "/dev/root 1 1 %d 1%% /"`, tc.freeGiB*1024*1024),
+			})
+			t.Setenv("GITHUB_ACTIONS", "true")
+			t.Setenv("RUNNER_ENVIRONMENT", tc.environment)
+			out, err := exec.CommandContext(t.Context(), "bash", "prepare-host.sh").CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			ran, err := os.ReadFile(calls) //nolint:gosec // this test's private temporary directory
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if cleaned := strings.HasPrefix(string(ran), "rm -rf -- /usr/share/dotnet "); cleaned != tc.cleaned {
+				t.Errorf("cleaned %v, want %v; sudo ran %q\n%s", cleaned, tc.cleaned, ran, out)
+			}
+		})
+	}
+}
+
+// Task: TASK-0626 AC-02
+//
+// The download helpers give up after three attempts and never put a time
+// limit on the installation itself.
+func TestDownloadHelpersRetryThreeTimes(t *testing.T) {
+	for _, tc := range []struct {
+		script   []string
+		download string // the command of one attempt, as the mock logs it
+	}{
+		{[]string{"apt-install.sh", "jq"}, "--download-only"},
+		{[]string{"retry.sh", "pnpm", "--dir", "test/e2e", "exec", "playwright", "install", "--with-deps", "chromium"}, "exec playwright install --with-deps chromium"},
+	} {
+		for failures, want := range map[int]struct {
+			attempts int
+			ok       bool
+		}{0: {1, true}, 2: {3, true}, 3: {3, false}} {
+			t.Run(fmt.Sprintf("%s/%d failures", tc.script[0], failures), func(t *testing.T) {
+				bin := t.TempDir()
+				calls := filepath.Join(bin, "calls")
+				mockCommands(t, bin, map[string]string{
+					"sudo":  `if [ "$1" = grep ]; then exit 1; fi; [ "$1" = env ] && echo "$*" >> "` + calls + `"; "$@"`,
+					"env":   "exit 0",
+					"dpkg":  "exit 0",
+					"sleep": "exit 0",
+					"timeout": fmt.Sprintf(`echo "timeout $*" >> "%[1]s"
+case "$*" in *"%[2]s"*) test "$(grep -c -- "%[2]s" "%[1]s")" -gt %[3]d ;; esac`, calls, tc.download, failures),
+				})
+				out, err := exec.CommandContext(t.Context(), "bash", tc.script...).CombinedOutput() //nolint:gosec // fixed scripts of this directory
+				if (err == nil) != want.ok {
+					t.Fatalf("got error %v, want success %v\n%s", err, want.ok, out)
+				}
+				data, err := os.ReadFile(calls) //nolint:gosec // this test's private temporary directory
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.Count(string(data), tc.download); got != want.attempts {
+					t.Errorf("%d download attempts, want %d\n%s", got, want.attempts, data)
+				}
+				if tc.script[0] == "apt-install.sh" {
+					if installed := strings.Contains(string(data), "\nenv DEBIAN_FRONTEND=noninteractive apt-get "); installed != want.ok {
+						t.Errorf("installed %v, want %v\n%s", installed, want.ok, data)
+					}
+				}
+			})
+		}
+	}
+}
+
+func mockCommands(t *testing.T, bin string, commands map[string]string) {
+	t.Helper()
+	for name, body := range commands {
+		// #nosec G306 -- executable mock commands in this test's private temporary directory.
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/bash\n"+body+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }

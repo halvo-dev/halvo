@@ -30,21 +30,29 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: 3.54.0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 5
       - run: task license:audit
+        timeout-minutes: 10
       - run: task vuln
+        timeout-minutes: 15
       - run: task release:sbom
       - run: task i18n:check
-      - run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+      - run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 10
       - run: task release:gates:test
       - name: Upload unsigned source SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -71,12 +79,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: 3.54.0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 5
+      - run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 10
       - run: task a11y SHARD=${{ matrix.shard }}

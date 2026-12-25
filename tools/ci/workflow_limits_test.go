@@ -1,0 +1,131 @@
+package ci_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v4"
+)
+
+type limitedStep struct {
+	Name    string
+	Uses    string
+	Run     string
+	With    map[string]yaml.Node
+	Timeout int `yaml:"timeout-minutes"`
+}
+
+type limitedWorkflow struct {
+	Env         map[string]string
+	Concurrency yaml.Node
+	Jobs        map[string]struct {
+		If      string
+		Timeout int `yaml:"timeout-minutes"`
+		Steps   []limitedStep
+	}
+}
+
+func readLimitedWorkflow(t *testing.T, name string) limitedWorkflow {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", filepath.Base(name)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow limitedWorkflow
+	if err := yaml.Unmarshal(data, &workflow); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return workflow
+}
+
+func workflowFiles(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "*.yml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no workflows: %v", err)
+	}
+	return files
+}
+
+var (
+	// setupActions download a toolchain; they retry on their own.
+	setupActions = regexp.MustCompile(`^(actions/setup-(go|node)|go-task/setup-task|pnpm/action-setup)@`)
+	// networkSetup matches a command that downloads tools or packages.
+	// `go run ./tools/binaries fetch` is absent: the program itself limits
+	// each download, its attempts and its stalls (internal/shared/binaries).
+	networkSetup = regexp.MustCompile(`tools/ci/(prepare-host|apt-install|retry|oracle-git)\.sh|\b(curl|wget|apt-get|go install|pnpm install|playwright install)\b|\btask (web:install|vuln|license:audit|audit:bots)\b`)
+	retried      = regexp.MustCompile(`tools/ci/(prepare-host|apt-install|retry|oracle-git)\.sh|for attempt in 1 2 3; do|--retry 3 `)
+	// pnpm and the audits retry each request on their own.
+	ownRetry = regexp.MustCompile(`^(pnpm install --frozen-lockfile|task (web:install|vuln|license:audit|audit:bots))$`)
+)
+
+// Task: TASK-0626 AC-02
+//
+// A mirror that stopped answering held a job until its 90-minute limit, and
+// a job without a limit until GitHub's six hours. release.yml only a
+// maintainer may change; release-candidate.yml has limits per job only,
+// because tools/release allows no other step fields (checks.go).
+func TestJobsAndNetworkStepsHaveTimeLimits(t *testing.T) {
+	steps := 0
+	for _, file := range workflowFiles(t) {
+		name := filepath.Base(file)
+		if name == "release.yml" {
+			continue
+		}
+		for jobName, job := range readLimitedWorkflow(t, name).Jobs {
+			if job.Timeout < 1 || job.Timeout > 180 {
+				t.Errorf("%s: job %s needs timeout-minutes between 1 and 180, has %d", name, jobName, job.Timeout)
+			}
+			if name == "release-candidate.yml" {
+				continue
+			}
+			for i, step := range job.Steps {
+				run := strings.TrimSpace(step.Run)
+				if step.Name == "Run the evidence harness" && strings.Contains(run, "timeout -k 10 300 task web:install\n") {
+					continue // the suite itself, with its one download limited inside
+				}
+				if !setupActions.MatchString(step.Uses) && !networkSetup.MatchString(run) {
+					continue
+				}
+				steps++
+				where := fmt.Sprintf("%s: job %s step %d (%s%s)", name, jobName, i+1, step.Uses, strings.SplitN(run, "\n", 2)[0])
+				if step.Timeout < 1 || step.Timeout > 20 || step.Timeout >= job.Timeout && job.Timeout > 5 {
+					t.Errorf("%s needs a time limit below its job's %d minutes and of at most 20, has %d", where, job.Timeout, step.Timeout)
+				}
+				if run != "" && !retried.MatchString(run) && !ownRetry.MatchString(run) {
+					t.Errorf("%s needs a bounded retry", where)
+				}
+			}
+		}
+	}
+	if steps < 100 {
+		t.Errorf("found only %d network setup steps; the matcher is stale", steps)
+	}
+}
+
+// Task: TASK-0626 AC-01
+//
+// With always() a job of a cancelled run still waits for a runner, and the
+// concurrency group of the run stays taken until it had one.
+func TestCancelledRunsLeaveTheirConcurrencyGroup(t *testing.T) {
+	groups := 0
+	for _, file := range workflowFiles(t) {
+		workflow := readLimitedWorkflow(t, filepath.Base(file))
+		if workflow.Concurrency.Kind == 0 {
+			continue
+		}
+		groups++
+		for name, job := range workflow.Jobs {
+			if strings.Contains(job.If, "always()") {
+				t.Errorf("%s: job %s uses always(); !cancelled() also runs after failed and skipped jobs", filepath.Base(file), name)
+			}
+		}
+	}
+	if groups < 4 {
+		t.Errorf("found %d workflows with a concurrency group, want ci, e2e-eggs, release-gates and release-candidate", groups)
+	}
+}
