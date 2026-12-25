@@ -77,9 +77,9 @@ export function ActivityFeed({
           {loadingText}
         </p>
         <Skeleton className="mx-1 h-4 w-28" />
-        <div className="flex flex-col divide-y rounded-xl border bg-card shadow-sm">
+        <div className="flex flex-col divide-y rounded-xl border bg-card">
           {[64, 48, 72, 56, 40].map((width) => (
-            <div key={width} className="flex items-center gap-3 px-4 py-3">
+            <div key={width} className="flex items-center gap-3 px-4 py-3 xl:px-[23px]">
               <Skeleton className="size-4 rounded-sm" />
               <Skeleton className={cn("h-3.5 max-w-full", skeletonWidths[width])} />
               <Skeleton className="ml-auto h-3 w-12" />

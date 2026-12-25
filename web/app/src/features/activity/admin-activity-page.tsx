@@ -7,11 +7,13 @@
 
 import { Popover } from "@base-ui/react/popover";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ChevronDownIcon, CircleAlertIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
+import { CircleAlertIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { selectClass } from "@/components/ui/control";
+import { CountBadge } from "@/components/ui/count-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchField } from "@/components/ui/search-field";
@@ -30,12 +32,11 @@ import {
   parseAdminActivitySearch,
   SERVER_ID,
 } from "@/features/activity/activity-search";
-import { selectClass } from "@/features/eggs/form-fields";
+import { FilterBar, FilterSelect, filterSearchClass } from "@/features/admin/admin-filters";
 import { api, unwrap } from "@/lib/api";
 import { formatDateTime, fromZonedInputValue, toZonedInputValue } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
-import { cn } from "@/lib/utils";
 
 const SCOPES = ACTIVITY_SCOPES;
 const SUBJECT_TYPES = ACTIVITY_SUBJECT_TYPES;
@@ -90,7 +91,7 @@ export function AdminActivityPage({
         }
       />
       {allowed ? (
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-5">
           <ActivityFilters filters={filters} onFilters={onFilters} />
           <AdminActivityResults filters={filters} onClear={() => onFilters({})} />
         </div>
@@ -124,8 +125,8 @@ export function searchTarget(value: string): "server_id" | "actor_id" | "subject
   return ["usr", "key", "node"].includes(prefix) ? "actor_id" : "subject_id";
 }
 
-const chipClass =
-  "inline-flex h-9 max-w-full min-w-0 items-center gap-1.5 rounded-full border border-input bg-card px-3.5 text-sm font-medium text-foreground shadow-xs outline-none transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid data-[active=true]:border-primary data-[active=true]:bg-primary/10";
+/** A button that opens a popover and stands in the bar like the selects beside it. */
+const triggerClass = `${selectClass} flex items-center text-left data-[active=true]:border-primary`;
 const popupClass =
   "flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-4 rounded-xl border border-border-strong bg-popover p-4 text-sm text-popover-foreground shadow-md outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none";
 
@@ -194,83 +195,58 @@ function ActivityFilters({
   const hasFilters = Object.keys(filters).length > 0;
 
   return (
-    <search className="flex min-w-0 flex-col gap-3">
-      <SearchField
-        formLabel={t`Search the audit log`}
-        label={t`Search by ID`}
-        value=""
-        mono
-        clearOnSearch
-        placeholder="srv_…, usr_…, bkp_…"
-        error={queryError}
-        onSearch={search}
-        hint={<Trans>Search</Trans>}
-        className="sm:max-w-xl"
-      />
-      <fieldset className="flex min-w-0 flex-wrap items-center gap-2">
-        <legend className="sr-only">{t`Filters`}</legend>
-        <label className={cn(chipClass, "relative pr-8")} data-active={scope !== undefined}>
-          <span className="shrink-0 whitespace-nowrap text-muted-foreground">{t`Area`}</span>
-          <select
-            aria-label={t`Area`}
-            className="min-w-0 appearance-none truncate bg-transparent text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground font-medium outline-none"
-            value={scope ?? ""}
-            onChange={(change) =>
-              apply({
-                scope: SCOPES.find((value) => value === change.currentTarget.value),
-              })
-            }
-          >
-            <option value="">{t`All`}</option>
-            {SCOPES.map((value) => (
-              <option key={value} value={value}>
-                {scopeLabels[value]}
-              </option>
-            ))}
-          </select>
-          <ChevronDownIcon
-            aria-hidden="true"
-            className="pointer-events-none absolute right-3 size-3.5 text-muted-foreground"
-          />
-        </label>
-        <label className={cn(chipClass, "relative pr-8")} data-active={filters.event !== undefined}>
-          <span className="shrink-0 whitespace-nowrap text-muted-foreground">{t`Event`}</span>
-          <select
-            aria-label={t`Event`}
-            className="w-full max-w-[16rem] min-w-0 appearance-none truncate bg-transparent text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground font-medium outline-none"
-            value={events.some((option) => option.value === filters.event) ? filters.event : ""}
-            onChange={(change) =>
-              apply({
-                event: change.currentTarget.value === "" ? undefined : change.currentTarget.value,
-              })
-            }
-          >
-            <option value="">{t`All`}</option>
-            {events.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDownIcon
-            aria-hidden="true"
-            className="pointer-events-none absolute right-3 size-3.5 text-muted-foreground"
-          />
-        </label>
-        <PeriodChip key={`${filters.since}-${filters.until}`} filters={filters} apply={apply} />
-        <AdvancedChip key={JSON.stringify(filters)} filters={filters} apply={apply} />
-        {hasFilters && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => onFilters({})}>
-            <Trans>Reset filters</Trans>
-          </Button>
-        )}
-      </fieldset>
+    <div className="flex min-w-0 flex-col gap-3">
+      <FilterBar label={t`Filters`} onReset={hasFilters ? () => onFilters({}) : undefined}>
+        <SearchField
+          formLabel={t`Search the audit log`}
+          label={t`Search by ID`}
+          value=""
+          mono
+          clearOnSearch
+          placeholder="srv_…, usr_…, bkp_…"
+          error={queryError}
+          onSearch={search}
+          className={filterSearchClass}
+        />
+        <FilterSelect
+          label={t`Area`}
+          value={scope ?? ""}
+          onChange={(change) =>
+            apply({ scope: SCOPES.find((value) => value === change.currentTarget.value) })
+          }
+        >
+          <option value="">{t`All`}</option>
+          {SCOPES.map((value) => (
+            <option key={value} value={value}>
+              {scopeLabels[value]}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect
+          label={t`Event`}
+          value={events.some((option) => option.value === filters.event) ? filters.event : ""}
+          onChange={(change) =>
+            apply({
+              event: change.currentTarget.value === "" ? undefined : change.currentTarget.value,
+            })
+          }
+        >
+          <option value="">{t`All`}</option>
+          {events.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </FilterSelect>
+        <PeriodFilter key={`${filters.since}-${filters.until}`} filters={filters} apply={apply} />
+        <AdvancedFilter key={JSON.stringify(filters)} filters={filters} apply={apply} />
+      </FilterBar>
       {active.length > 0 && (
         <ul aria-label={t`Active ID filters`} className="flex min-w-0 flex-wrap gap-2">
           {active.map((item) => (
             <li
               key={item.key}
-              className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border bg-subtle py-1 pr-1 pl-2.5 text-xs"
+              className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border bg-card py-1 pr-1 pl-2.5 text-xs"
             >
               <span className="text-muted-foreground">{item.label}</span>
               <code translate="no" className="min-w-0 font-mono break-all">
@@ -289,11 +265,11 @@ function ActivityFilters({
           ))}
         </ul>
       )}
-    </search>
+    </div>
   );
 }
 
-function PeriodChip({
+function PeriodFilter({
   filters,
   apply,
 }: {
@@ -350,11 +326,16 @@ function PeriodChip({
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger className={chipClass} data-active={active}>
-        <span className="shrink-0 whitespace-nowrap text-muted-foreground">{t`Period`}</span>
-        <span className="min-w-0 truncate">{summary}</span>
-        <ChevronDownIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-      </Popover.Trigger>
+      <div className="flex min-w-0 flex-[1_1_calc(50%-0.75rem)] flex-col gap-1.5 sm:w-44 sm:flex-none">
+        {/* The visible label; the button says it again for assistive technology. */}
+        <span aria-hidden="true" className="text-sm leading-none font-medium">
+          {t`Period`}
+        </span>
+        <Popover.Trigger className={triggerClass} data-active={active}>
+          <span className="sr-only">{t`Period`} </span>
+          <span className="min-w-0 truncate">{summary}</span>
+        </Popover.Trigger>
+      </div>
       <Popover.Portal>
         <Popover.Positioner className="isolate z-50 outline-none" align="start" sideOffset={6}>
           <Popover.Popup className={popupClass}>
@@ -439,7 +420,7 @@ interface AdvancedDraft {
   server_id: string;
 }
 
-function AdvancedChip({
+function AdvancedFilter({
   filters,
   apply,
 }: {
@@ -520,14 +501,14 @@ function AdvancedChip({
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger className={chipClass} data-active={count > 0}>
-        <SlidersHorizontalIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-        <span>{t`Advanced`}</span>
-        {count > 0 && (
-          <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums">
-            {count}
-          </span>
-        )}
+      {/* On the line of the controls beside it: a label is 14 px high, 6 px above them. */}
+      <Popover.Trigger
+        render={<Button type="button" variant="outline" className="sm:mt-5" />}
+        data-active={count > 0}
+      >
+        <SlidersHorizontalIcon aria-hidden="true" />
+        {t`Advanced`}
+        {count > 0 && <CountBadge>{count}</CountBadge>}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner className="isolate z-50 outline-none" align="start" sideOffset={6}>

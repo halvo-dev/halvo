@@ -178,6 +178,21 @@ function eventSentence(i18n: I18nLike, event: AnyActivityEvent): { node: ReactNo
   return { node, text };
 }
 
+/** The IP of a row: it moves to the next line in one piece and breaks only when it is wider. */
+function RowIp({ ip }: { ip: string }) {
+  return (
+    <span className="text-muted-foreground">
+      <Sep />
+      <code
+        translate="no"
+        className="inline-block max-w-full align-baseline font-mono text-xs break-all"
+      >
+        {ip}
+      </code>
+    </span>
+  );
+}
+
 /** Whether the row shows the IP: sign-in and account events, where it matters most. */
 function showsIp(event: AnyActivityEvent): boolean {
   return (
@@ -222,7 +237,7 @@ export function ActivityTimeline({
     <div ref={layoutRef} className="@container min-w-0">
       <div
         className={cn(
-          "grid min-w-0 items-start gap-6",
+          "grid min-w-0 items-start gap-5",
           wide && "@4xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]",
         )}
       >
@@ -244,7 +259,7 @@ export function ActivityTimeline({
                     <Plural value={day.count} one="# entry" other="# entries" />
                   </span>
                 </DayHeading>
-                <ol className="flex min-w-0 flex-col rounded-xl border bg-card shadow-sm">
+                <ol className="flex min-w-0 flex-col rounded-xl border bg-card">
                   {day.runs.map((run) => (
                     <li
                       key={run.events[0].id}
@@ -284,7 +299,7 @@ export function ActivityTimeline({
           <section
             id={paneId}
             aria-label={t`Entry details`}
-            className="sticky top-[calc(var(--shell-top)+1rem)] flex max-h-[calc(100svh-var(--shell-top)-2rem)] min-w-0 flex-col overflow-y-auto overscroll-contain rounded-xl border bg-panel shadow-sm"
+            className="sticky top-[calc(var(--shell-top)+1rem)] flex max-h-[calc(100svh-var(--shell-top)-2rem)] min-w-0 flex-col overflow-y-auto overscroll-contain rounded-xl border bg-panel"
             data-activity-pane=""
           >
             {selected !== undefined ? (
@@ -387,8 +402,8 @@ function EventRow({
       data-event={event.event}
       data-event-id={event.id}
       className={cn(
-        "relative flex min-w-0 items-start gap-3 px-4 py-2.5 transition-colors has-[>button:hover]:bg-accent/40 motion-reduce:transition-none",
-        nested && "pl-11",
+        "relative flex min-w-0 items-start gap-3 px-4 py-2.5 transition-colors xl:px-[23px] has-[>button:hover]:bg-accent/40 motion-reduce:transition-none",
+        nested && "pl-11 xl:pl-[3.1875rem]",
         selected && "bg-accent/60",
       )}
     >
@@ -406,14 +421,7 @@ function EventRow({
               <span className="text-muted-foreground">{note}</span>
             </>
           )}
-          {showsIp(event) && event.ip !== null && (
-            <span className="text-muted-foreground">
-              <Sep />
-              <code translate="no" className="font-mono text-xs break-all">
-                {event.ip}
-              </code>
-            </span>
-          )}
+          {showsIp(event) && event.ip !== null && <RowIp ip={event.ip} />}
         </p>
         <EventTime iso={event.occurred_at} now={now} timeZone={timeZone} />
       </div>
@@ -476,7 +484,7 @@ function RunRow({
   const until = clockTime(first.occurred_at, i18n.locale, timeZone);
   return (
     <article aria-labelledby={sentenceId} data-event={first.event} data-run={count}>
-      <div className="relative flex min-w-0 items-start gap-3 px-4 py-2.5 transition-colors has-[>button:hover]:bg-accent/40 motion-reduce:transition-none">
+      <div className="relative flex min-w-0 items-start gap-3 px-4 py-2.5 transition-colors xl:px-[23px] has-[>button:hover]:bg-accent/40 motion-reduce:transition-none">
         <ActivityGlyph
           category={activityCategory(first.event)}
           failure={isFailureEvent(first)}
@@ -484,7 +492,7 @@ function RunRow({
         />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-3">
           <p id={sentenceId} className="min-w-0 flex-1 text-sm break-words text-foreground/90">
-            <span className="mr-1.5 inline-flex rounded-sm bg-muted px-1.5 py-px font-mono text-xs font-semibold text-foreground tabular-nums">
+            <span className="mr-1.5 inline-flex rounded-sm bg-secondary px-1.5 py-px text-xs font-semibold text-foreground tabular-nums">
               {count}×
             </span>
             {sentence.node}
@@ -494,14 +502,7 @@ function RunRow({
                 between {from} and {until}
               </Trans>
             </span>
-            {showsIp(first) && first.ip !== null && (
-              <span className="text-muted-foreground">
-                <Sep />
-                <code translate="no" className="font-mono text-xs break-all">
-                  {first.ip}
-                </code>
-              </span>
-            )}
+            {showsIp(first) && first.ip !== null && <RowIp ip={first.ip} />}
           </p>
           <EventTime iso={first.occurred_at} now={now} timeZone={timeZone} />
         </div>
@@ -614,7 +615,7 @@ function EventDetails({
   );
 
   return (
-    <div className="flex min-w-0 flex-col gap-4 p-5" data-activity-details={event.id}>
+    <div className="flex min-w-0 flex-col gap-4 p-5 sm:px-[23px]" data-activity-details={event.id}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-2.5">
           <ActivityGlyph
@@ -778,7 +779,7 @@ function LoadedOverview({
   };
   const total = events.length;
   return (
-    <div className="flex min-w-0 flex-col gap-4 p-5" data-activity-overview="">
+    <div className="flex min-w-0 flex-col gap-4 p-5 sm:px-[23px]" data-activity-overview="">
       <div className="flex flex-col gap-1">
         <Title className="text-section">{t`Overview`}</Title>
         {newest !== undefined && oldest !== undefined && (
@@ -820,13 +821,13 @@ function LoadedOverview({
                   preserveAspectRatio="none"
                   aria-hidden="true"
                   focusable="false"
-                  className="h-1.5 w-full overflow-hidden rounded-full"
+                  className="h-[5px] w-full overflow-hidden rounded-full"
                 >
                   <rect width="100" height="4" className="fill-track" />
                   <rect
                     width={Math.max(2, (count / max) * 100)}
                     height="4"
-                    className="fill-chart-1"
+                    className="fill-foreground/55"
                   />
                 </svg>
               </li>
