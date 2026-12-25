@@ -25,7 +25,7 @@ export function CopyRow({
   return (
     <div className={cn("flex min-w-0 flex-col gap-0.5", className)}>
       <dt className="text-xs text-muted-foreground">{term}</dt>
-      <dd className="flex min-w-0 items-center justify-between gap-2">
+      <dd className="flex min-w-0 items-center gap-1.5">
         <code translate="no" className="min-w-0 font-mono text-sm break-all">
           {value}
         </code>
@@ -60,7 +60,7 @@ export function OverviewDisclosure({
       }
       {...rest}
     >
-      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-6 w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-sm pointer-coarse:-my-1.5 pointer-coarse:min-h-11 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
         <ChevronRightIcon
           aria-hidden="true"
           className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none"

@@ -284,6 +284,10 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
   const showStop = canStop && server.runtime_state !== "offline";
 
   const restartInMenu = header === true && showStart && server.runtime_state === "offline";
+  // Below lg the menu stands beside the server's name when it would otherwise
+  // sit alone in a row: with no power button at all, and with three of them.
+  const inRow = [showStart, canRestart && !restartInMenu, showStop].filter(Boolean).length;
+  const menuAside = header === true && (inRow === 0 || inRow === 3);
   const restartDescribedBy =
     blocks.restart === undefined
       ? undefined
@@ -339,6 +343,7 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
           <ServerActionMenu
             server={server}
             header={header === true}
+            aside={menuAside}
             canKill={canKill}
             killDisabled={blocks.kill !== undefined || pending !== undefined}
             killDescribedBy={
@@ -361,7 +366,19 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
       <div className="contents">
         {!hasPower && noPower}
         {hasPower && reason !== undefined && (
-          <p id={reasonId} role="status" className="text-sm text-muted-foreground">
+          <p
+            id={reasonId}
+            role="status"
+            className={cn(
+              "text-sm text-muted-foreground",
+              // On a phone the incident callout right below says the same with
+              // the next step; here the sentence stays as the buttons' description.
+              header === true &&
+                reason === "node_offline" &&
+                server.node_maintenance !== true &&
+                "max-sm:sr-only",
+            )}
+          >
             {blockText(reason)}
           </p>
         )}
@@ -410,6 +427,7 @@ function pendingProps(
 function ServerActionMenu({
   server,
   header,
+  aside,
   canKill,
   killDisabled,
   killDescribedBy,
@@ -423,6 +441,8 @@ function ServerActionMenu({
 }: {
   server: Server;
   header: boolean;
+  /** Below lg: at the end of the title row instead of after the buttons. */
+  aside: boolean;
   canKill: boolean;
   killDisabled: boolean;
   killDescribedBy: string | undefined;
@@ -450,7 +470,8 @@ function ServerActionMenu({
             <Button
               variant={header ? "ghost" : "outline"}
               size="icon"
-              className="size-10"
+              className={cn("size-10", aside && "max-lg:absolute max-lg:top-0 max-lg:right-0")}
+              data-menu-aside={aside ? "" : undefined}
               aria-label={label}
               title={label}
             />
