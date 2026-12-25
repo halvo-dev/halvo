@@ -28,6 +28,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/fs"
 	"github.com/halvo/halvo/internal/daemon/idmap"
 	"github.com/halvo/halvo/internal/daemon/network"
+	"github.com/halvo/halvo/internal/daemon/network/nfttest"
 	"github.com/halvo/halvo/internal/daemon/quota"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/server"
@@ -129,6 +130,7 @@ func newEggNode(t *testing.T) *eggNode {
 	if os.Geteuid() != 0 {
 		t.Fatal("halvo_root tests must run as root")
 	}
+	nfttest.LockHostTable(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer cancel()
 	policy, err := runtime.NewPolicy([]string{"halvo/test-server:m1", "halvo/test-installer:m2"}, nil)
