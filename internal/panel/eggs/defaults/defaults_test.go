@@ -1,6 +1,7 @@
 package defaults_test
 
 import (
+	"net/mail"
 	"slices"
 	"strings"
 	"testing"
@@ -24,6 +25,10 @@ func TestDefaultEggs(t *testing.T) {
 			}
 			if !def.JVM() {
 				t.Fatal("runtime is not jvm")
+			}
+			// Pterodactyl refuses an egg file whose author is not an address.
+			if a, err := mail.ParseAddress(def.Author); err != nil || a.Address != def.Author {
+				t.Fatalf("author %q is not a plain email address", def.Author)
 			}
 			for _, im := range def.Images {
 				if im.JavaMajor == nil || *im.JavaMajor < 21 {
