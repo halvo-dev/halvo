@@ -326,7 +326,8 @@ function EggDetails({
   return (
     <div className="flex flex-col gap-4">
       {source !== null && (
-        <p className="text-sm break-words text-muted-foreground">
+        // Belongs to the facts of the page header above it.
+        <p className="-mt-4 text-sm break-words text-muted-foreground">
           {source.update_url !== null ? (
             <Trans>
               Source: <span className="break-all">{source.update_url}</span>, imported{" "}

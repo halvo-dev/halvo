@@ -331,9 +331,8 @@ function EggCard({ egg, category }: { egg: EggSummary; category: Category }) {
             {n(egg.server_count)}
           </CardFact>
         </dl>
-        <footer className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+        <footer className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
           <span data-source={egg.source_format ?? "halvo"}>{source}</span>
-          <span aria-hidden="true">·</span>
           <span>
             <Trans>
               Changed <time dateTime={egg.updated_at}>{updated}</time>

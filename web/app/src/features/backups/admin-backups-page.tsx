@@ -51,8 +51,12 @@ const STATES: readonly Backup["state"][] = [
   "uncertain",
 ];
 
-/** A chip group is as wide as its chips and wraps inside the bar. */
-const chipFieldClass = "max-w-full basis-full sm:w-auto sm:flex-initial";
+/**
+ * A chip group is as wide as its chips and wraps inside the bar. From `sm` its
+ * label stands beside it: two rows with labels above would push the table down.
+ */
+const chipFieldClass =
+  "max-w-full basis-full sm:w-auto sm:flex-initial sm:flex-row sm:items-center sm:gap-2.5";
 
 type FilterPatch = { [K in keyof AdminBackupFilters]?: AdminBackupFilters[K] | undefined };
 
@@ -136,7 +140,7 @@ function AdminBackupsFilterBar({
     <div className="flex min-w-0 flex-col gap-3">
       <FilterBar label={t`Filter backups`} onReset={canReset ? onReset : undefined}>
         <FilterField label={t`State`} className={chipFieldClass}>
-          <FilterChipGroup label={t`State`} className="min-h-10">
+          <FilterChipGroup label={t`State`}>
             <FilterChip
               pressed={filters.state === undefined}
               onClick={() => set({ state: undefined })}
@@ -155,7 +159,7 @@ function AdminBackupsFilterBar({
           </FilterChipGroup>
         </FilterField>
         <FilterField label={t`Server`} className={chipFieldClass}>
-          <FilterChipGroup label={t`Server`} className="min-h-10">
+          <FilterChipGroup label={t`Server`}>
             <FilterChip
               pressed={filters.orphaned === undefined}
               onClick={() => set({ orphaned: undefined })}

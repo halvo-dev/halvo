@@ -43,6 +43,11 @@ export function ListField<T>({
 }) {
   const { t } = useLingui();
   const { error, errorId, id } = useField(pointer);
+  const descriptionId = `${id}-description`;
+  const describedBy = [
+    description !== undefined ? descriptionId : "",
+    error !== undefined ? errorId : "",
+  ].filter(Boolean);
   const refs = useRef(new Map<string, HTMLElement>());
   const addRef = useRef<HTMLButtonElement>(null);
   const pendingFocus = useRef<FocusTarget | undefined>(undefined);
@@ -93,13 +98,15 @@ export function ListField<T>({
   return (
     <fieldset
       className="flex min-w-0 flex-col gap-3"
-      aria-describedby={error ? errorId : undefined}
+      aria-describedby={describedBy.length > 0 ? describedBy.join(" ") : undefined}
     >
       <legend className="mb-1 text-sm font-medium" id={`${id}-legend`}>
         {legend}
       </legend>
       {description !== undefined && (
-        <p className="-mt-2 text-sm break-words text-muted-foreground">{description}</p>
+        <p id={descriptionId} className="-mt-2 text-sm break-words text-muted-foreground">
+          {description}
+        </p>
       )}
       {error !== undefined && (
         <p id={errorId} className="text-sm text-destructive">
