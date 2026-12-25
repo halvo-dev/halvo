@@ -293,7 +293,7 @@ func TestLargestExport(t *testing.T) {
 			if len(data) > 2<<20 {
 				t.Errorf("%s %v: %d bytes", name, v, len(data))
 			}
-			res, err := importer.Import(data, importer.Options{})
+			res, err := importer.Import(data, fixedClock)
 			if err != nil || res.Definition == nil {
 				t.Errorf("%s %v: %v%s", name, v, err, issues(res))
 			} else if res.Definition.Install == nil || res.Definition.Install.Script != script {

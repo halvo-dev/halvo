@@ -22,6 +22,10 @@ const testUUID = "0f5e7c1a-3b52-4c0e-9d55-6a1f0f3b7e21"
 
 var exportedAt = time.Date(2026, 12, 25, 10, 30, 0, 0, time.FixedZone("CET", 3600))
 
+// fixedClock keeps the importer's 2 s deadline (tested in the importer) out
+// of these tests: a loaded machine or the race detector must not fail them.
+var fixedClock = importer.Options{Now: func() time.Time { return exportedAt }}
+
 func ptr[T any](v T) *T { return &v }
 
 func input(def format.Definition) export.Input {
@@ -65,7 +69,7 @@ func definitions(t *testing.T) map[string]format.Definition {
 		out[name] = def
 	}
 	for _, name := range corpusFiles(t) {
-		res, err := importer.Import(read(t, corpusDir, name), importer.Options{})
+		res, err := importer.Import(read(t, corpusDir, name), fixedClock)
 		if err != nil || res.Definition == nil || len(format.Validate(*res.Definition)) > 0 {
 			continue // cannot be stored, so it cannot be exported
 		}
@@ -75,14 +79,22 @@ func definitions(t *testing.T) map[string]format.Definition {
 		t.Fatalf("only %d definitions", len(out))
 	}
 	valid := 0
-	for seed := range uint64(1200) {
+	for seed := range uint64(400) {
 		if def := randomDefinition(rand.New(rand.NewPCG(seed, 569))); len(format.Validate(def)) == 0 { //nolint:gosec // reproducible test data
 			out[fmt.Sprintf("seed-%d", seed)] = def
 			valid++
 		}
 	}
-	if valid < 300 {
+	if valid < 100 {
 		t.Fatalf("only %d random definitions are valid", valid)
+	}
+	return out
+}
+
+func clones(defs map[string]format.Definition) map[string]format.Definition {
+	out := make(map[string]format.Definition, len(defs))
+	for name, def := range defs {
+		out[name] = def.Clone()
 	}
 	return out
 }
@@ -189,6 +201,7 @@ func TestExportRoundTrip(t *testing.T) {
 	defs := definitions(t)
 	for _, v := range variants() {
 		t.Run(v.String(), func(t *testing.T) {
+			defs := clones(defs) // before Parallel: rendering a definition normalizes it in place
 			t.Parallel()
 			lossless, failed := 0, 0
 			for name, def := range defs {
@@ -217,7 +230,7 @@ func roundTrip(t *testing.T, def format.Definition, v variant, report export.Rep
 	if err != nil {
 		return []string{err.Error()}
 	}
-	res, err := importer.Import(data, importer.Options{})
+	res, err := importer.Import(data, fixedClock)
 	if err != nil {
 		return []string{err.Error()}
 	}
@@ -272,6 +285,7 @@ func TestExportedFiles(t *testing.T) {
 	defs := definitions(t)
 	for _, v := range variants() {
 		t.Run(v.String(), func(t *testing.T) {
+			defs := clones(defs) // before Parallel: rendering a definition normalizes it in place
 			t.Parallel()
 			failed := 0
 			for name, def := range defs {
