@@ -14,6 +14,7 @@
 package importer
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"slices"
@@ -119,14 +120,39 @@ type Options struct {
 	Now func() time.Time
 }
 
-// Import parses and translates one source. A *SourceError means
-// egg_source_invalid; the result is then empty.
+// maxYAMLParses bounds the YAML parses at a time in the process: the parser
+// builds its whole tree before the node limit applies, up to 245 MiB for a
+// hostile source of MaxSourceBytes (S-07).
+const maxYAMLParses = 2
+
+var yamlSlots = make(chan struct{}, maxYAMLParses)
+
+// inYAMLSlot runs parse in one of the slots; it waits for one until ctx ends.
+func inYAMLSlot(ctx context.Context, parse func() error) error {
+	select {
+	case yamlSlots <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-yamlSlots }()
+	return parse()
+}
+
+// Import is ImportContext without a context, for tools.
 func Import(data []byte, opt Options) (Result, error) {
+	return ImportContext(context.Background(), data, opt)
+}
+
+// ImportContext parses and translates one source. A *SourceError means
+// egg_source_invalid; the result is then empty. A YAML source may wait for
+// other parses until ctx ends; its deadline starts after the wait.
+func ImportContext(ctx context.Context, data []byte, opt Options) (Result, error) {
 	now := opt.Now
 	if now == nil {
 		now = time.Now
 	}
-	b := &budget{now: now, deadline: now().Add(Deadline)}
+	var b *budget
+	start := func() { b = &budget{now: now, deadline: now().Add(Deadline)} }
 	if len(data) > MaxSourceBytes {
 		return Result{}, invalid("The source is larger than " + units.Bound(MaxSourceBytes) + ".")
 	}
@@ -139,10 +165,15 @@ func Import(data []byte, opt Options) (Result, error) {
 	var err error
 	if first := firstNonSpace(data); first == '{' {
 		res.Encoding = EncodingJSON
+		start()
 		root, err = parseJSON(data, 1, b)
 	} else {
 		res.Encoding = EncodingYAML
-		root, err = parseYAML(data, b)
+		err = inYAMLSlot(ctx, func() (err error) {
+			start()
+			root, err = parseYAML(data, b)
+			return err
+		})
 	}
 	if err != nil {
 		return Result{}, err
