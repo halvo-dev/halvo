@@ -135,7 +135,7 @@ export function ConfirmDialog({
           </AlertDialogClose>
           <Button
             size="wrap"
-            variant={destructive ? "destructive" : "default"}
+            variant={destructive ? "destructive-solid" : "default"}
             aria-busy={pending}
             disabled={pending || confirmDisabled}
             onClick={() => void confirm()}

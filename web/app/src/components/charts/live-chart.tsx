@@ -6,6 +6,14 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useId } from "react";
 import {
+  GRID_DASH,
+  SeriesDot,
+  SeriesGradient,
+  SeriesKey,
+  seriesDash,
+  seriesLook,
+} from "@/components/charts/chart-look";
+import {
   CHART_HEIGHT,
   CHART_WIDTH,
   type ChartPoint,
@@ -14,17 +22,24 @@ import {
   polylineRuns,
   summarize,
 } from "@/components/charts/chart-model";
+import type { UsageMetric } from "@/components/ui/usage-meter";
 import { cn } from "@/lib/utils";
 
 export interface ChartSeries {
   key: string;
   label: string;
   points: readonly ChartPoint[];
+  /** Picks the colour of a server reading; without it the position does. */
+  metric?: UsageMetric | undefined;
 }
 
-const SERIES_CLASSES = ["stroke-chart-1", "stroke-chart-2"] as const;
-/** The second series is dashed too, so the lines differ without color (WCAG 1.4.1). */
-const SERIES_DASH = [undefined, "6 4"] as const;
+/** A run's points closed along the baseline. */
+function areaUnder(points: string): string {
+  const list = points.split(" ");
+  const first = list[0]?.split(",")[0];
+  const last = list.at(-1)?.split(",")[0];
+  return `${first},${CHART_HEIGHT} ${points} ${last},${CHART_HEIGHT}`;
+}
 
 export function LiveChart({
   id,
@@ -70,7 +85,7 @@ export function LiveChart({
     <figure
       data-chart={id}
       aria-labelledby={titleId}
-      className="flex min-w-0 flex-col gap-2 rounded-xl border bg-subtle p-3.5"
+      className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-4"
     >
       <figcaption id={titleId} className="flex flex-wrap items-baseline justify-between gap-x-2">
         <span className="text-sm font-medium">{title}</span>
@@ -83,7 +98,17 @@ export function LiveChart({
         aria-hidden="true"
         focusable="false"
       >
-        {[0.25, 0.5, 0.75].map((fraction) => (
+        <defs>
+          {visible.map((item, index) => (
+            <SeriesGradient
+              key={item.key}
+              id={`${titleId}-fill-${index}`}
+              index={index}
+              metric={item.metric}
+            />
+          ))}
+        </defs>
+        {[0, 0.25, 0.5, 0.75, 1].map((fraction) => (
           <line
             key={fraction}
             x1={0}
@@ -92,18 +117,21 @@ export function LiveChart({
             y2={CHART_HEIGHT * fraction}
             className="stroke-border"
             strokeWidth={1}
+            strokeDasharray={GRID_DASH}
             vectorEffect="non-scaling-stroke"
           />
         ))}
-        <line
-          x1={0}
-          x2={CHART_WIDTH}
-          y1={CHART_HEIGHT}
-          y2={CHART_HEIGHT}
-          className="stroke-muted-foreground"
-          strokeWidth={1}
-          vectorEffect="non-scaling-stroke"
-        />
+        {visible.flatMap((item, index) =>
+          polylineRuns(item.points, end, windowMs, top).map((points, run) => (
+            <polygon
+              // biome-ignore lint/suspicious/noArrayIndexKey: runs are ordered by time and only move.
+              key={`${item.key}:${run}`}
+              points={areaUnder(points)}
+              fill={`url(#${titleId}-fill-${index})`}
+              data-area={item.key}
+            />
+          )),
+        )}
         {visible.flatMap((item, index) =>
           polylineRuns(item.points, end, windowMs, top).map((points, run) => (
             <polyline
@@ -116,17 +144,24 @@ export function LiveChart({
               points={points}
               fill="none"
               className={cn(
-                SERIES_CLASSES[index % SERIES_CLASSES.length],
+                seriesLook(index, item.metric).stroke,
                 "motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300",
               )}
               strokeWidth={2}
               strokeLinejoin="round"
               strokeLinecap="round"
-              strokeDasharray={SERIES_DASH[index % SERIES_DASH.length]}
+              strokeDasharray={seriesDash(index)}
               vectorEffect="non-scaling-stroke"
             />
           )),
         )}
+        {visible.map((item, index) => {
+          const last = polylineRuns(item.points, end, windowMs, top).at(-1)?.split(" ").at(-1);
+          const [x, y] = (last ?? "").split(",").map(Number);
+          return x === undefined || y === undefined ? null : (
+            <SeriesDot key={item.key} x={x} y={y} index={index} metric={item.metric} />
+          );
+        })}
       </svg>
       {empty ? (
         <p className="text-sm text-muted-foreground">
@@ -142,17 +177,7 @@ export function LiveChart({
             return (
               <div key={item.key} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                 <dt className="flex items-center gap-1.5 font-medium">
-                  <svg viewBox="0 0 16 4" className="h-1 w-4 shrink-0" aria-hidden="true">
-                    <line
-                      x1={0}
-                      x2={16}
-                      y1={2}
-                      y2={2}
-                      className={SERIES_CLASSES[index % SERIES_CLASSES.length]}
-                      strokeWidth={3}
-                      strokeDasharray={SERIES_DASH[index % SERIES_DASH.length]}
-                    />
-                  </svg>
+                  <SeriesKey index={index} metric={item.metric} />
                   {item.label}
                 </dt>
                 <dd className="tabular-nums">

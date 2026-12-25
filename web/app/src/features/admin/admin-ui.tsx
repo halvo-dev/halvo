@@ -99,7 +99,7 @@ export function useNumber(): (value: number) => string {
   return (value) => new Intl.NumberFormat(i18n.locale).format(value);
 }
 
-// TASK-0269 (Nachtrelief): the shared shapes of the admin list pages. A list
+// TASK-0269: the shared shapes of the admin list pages. A list
 // is one framed table (DESIGN.md §6); loading is the same frame with track
 // bars where the rows will be, so nothing jumps when the data arrives.
 
@@ -198,11 +198,11 @@ export function Mono({ children, className }: { children: ReactNode; className?:
  * things"): one framed sheet like the table, hairlines between entries.
  */
 export const framedListClass =
-  "flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-sm";
+  "flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card";
 
 /** One entry of a framed list; the padding matches the table cells. */
 export const framedItemClass =
-  "flex min-w-0 flex-col gap-1 px-4 py-3 transition-colors hover:bg-muted/60";
+  "flex min-w-0 flex-col gap-1 px-4 py-3 transition-colors hover:bg-secondary xl:px-[23px]";
 
 /** The placeholder of a framed list. */
 export function ListSkeleton({ rows: rowsProp }: { rows?: number }) {
@@ -210,7 +210,7 @@ export function ListSkeleton({ rows: rowsProp }: { rows?: number }) {
   return (
     <ul aria-hidden="true" className={framedListClass}>
       {Array.from({ length: rows }, (_, index) => `row-${index}`).map((row) => (
-        <li key={row} className="flex flex-col gap-2 px-4 py-3.5">
+        <li key={row} className="flex flex-col gap-2 px-4 py-3.5 xl:px-[23px]">
           <Skeleton className="h-4 w-48 max-w-full" />
           <Skeleton className="h-3 w-72 max-w-full" />
         </li>

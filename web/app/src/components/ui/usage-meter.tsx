@@ -1,8 +1,10 @@
 // TASK-0342: the one usage meter of the app (docs/design/patterns.md "Usage
 // meter"). A reading against its limit reads as "value / limit" in tabular
-// figures with a thin bar under it: neutral below 85 %, amber from 85 %, red
-// from 95 % with a warning icon (and the words for screen readers), "no limit"
-// and no bar without a limit, an optional tick at the period's peak. In a
+// figures with a thin bar under it. Alpenglow: the bar carries the colour of its
+// `metric` (CPU warm, memory blue, disk green; neutral without one) below 85 %
+// of the limit, amber from 85 %, red from 95 %. Amber and red also colour the
+// value and add a warning triangle and the words for screen readers. "no
+// limit" and no bar without a limit, an optional tick at the period's peak. In a
 // `UsageMeter` row a visually hidden native `<meter>` (name, value 0–100, the
 // reading as value text) speaks for the bar; alone (`UsageBar`, table cells) it is decorative next to its
 // text. Non-finite numbers count as "no value". SVG attributes only, no
@@ -16,6 +18,9 @@ import { cn } from "@/lib/utils";
 export const USAGE_NEAR = 85;
 /** From this share on, it turns red. */
 export const USAGE_FULL = 95;
+
+/** What a meter measures; it picks the bar's colour, the same as in the charts. */
+export type UsageMetric = "cpu" | "memory" | "disk";
 
 export type UsageLevel = "ok" | "near" | "full";
 
@@ -45,11 +50,23 @@ export interface UsageValue {
   peakText?: string | undefined;
 }
 
-const FILL: Record<UsageLevel, string> = {
-  ok: "fill-foreground/55",
-  near: "fill-warning-solid",
-  full: "fill-danger-solid",
+const METRIC_FILL: Record<UsageMetric, string> = {
+  cpu: "fill-chart-1",
+  memory: "fill-chart-2",
+  disk: "fill-chart-3",
 };
+
+const VALUE_TEXT: Record<UsageLevel, string | undefined> = {
+  ok: undefined,
+  near: "text-warning-foreground",
+  full: "text-destructive",
+};
+
+function fillClass(level: UsageLevel, metric: UsageMetric | undefined): string {
+  if (level === "full") return "fill-danger-solid";
+  if (level === "near") return "fill-warning-solid";
+  return metric === undefined ? "fill-foreground/55" : METRIC_FILL[metric];
+}
 
 /**
  * The bar alone (0–100 of the limit). Without a share it is the bare track,
@@ -57,11 +74,13 @@ const FILL: Record<UsageLevel, string> = {
  */
 export function UsageBar({
   share,
+  metric,
   peak,
   dim,
   className,
 }: {
   share: number | undefined;
+  metric?: UsageMetric | undefined;
   /** A tick at the period's peak (0–100), drawn when it is clearly above the value. */
   peak?: number | undefined;
   /** No new values (the console is not connected): the bar turns quiet. */
@@ -75,31 +94,29 @@ export function UsageBar({
   const tick =
     peakValue !== undefined && value !== undefined ? Math.min(100, Math.max(0, peakValue)) : undefined;
   return (
+    // No viewBox: percentages keep the ends round at every width.
     <svg
-      viewBox="0 0 100 6"
-      preserveAspectRatio="none"
       aria-hidden="true"
       focusable="false"
       data-meter={value === undefined ? "none" : Math.round(value)}
       data-level={level}
-      className={cn("block h-1.5 w-full overflow-hidden rounded-full", className)}
+      data-metric={metric}
+      className={cn("block h-[5px] w-full overflow-hidden rounded-full", className)}
     >
-      <rect x={0} y={0} width={100} height={6} className="fill-track" />
+      <rect width="100%" height="100%" className="fill-track" />
       {value !== undefined && (
         <rect
-          x={0}
-          y={0}
-          width={width}
-          height={6}
-          className={dim === true ? "fill-foreground/25" : FILL[level]}
+          width={`${width}%`}
+          height="100%"
+          rx={2.5}
+          className={dim === true ? "fill-foreground/25" : fillClass(level, metric)}
         />
       )}
       {tick !== undefined && tick - width > 1.5 && (
         <rect
-          x={Math.max(0, tick - 0.6)}
-          y={0}
-          width={1.2}
-          height={6}
+          x={`${Math.max(0, tick - 0.6)}%`}
+          width="1.2%"
+          height="100%"
           className="fill-muted-foreground"
           data-meter-peak=""
         />
@@ -115,10 +132,7 @@ export function UsageLevelIcon({ level }: { level: UsageLevel }) {
     <>
       <TriangleAlertIcon
         aria-hidden="true"
-        className={cn(
-          "-my-0.5 size-3.5 shrink-0",
-          level === "full" ? "text-destructive" : "text-warning-foreground",
-        )}
+        className={cn("-my-0.5 size-3.5 shrink-0", VALUE_TEXT[level])}
       />
       <span className="sr-only">
         {level === "full" ? <Trans>at the limit</Trans> : <Trans>near the limit</Trans>}
@@ -140,17 +154,23 @@ export function UsageText({
   className?: string;
 }) {
   if (usage === undefined) return <>{empty ?? <UsageDash />}</>;
+  const level = usageLevel(finiteShare(usage.share));
   return (
     <span
       className={cn("inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums", className)}
     >
-      <UsageLevelIcon level={usageLevel(finiteShare(usage.share))} />
+      <UsageLevelIcon level={level} />
       <span>
-        <span className={cn("font-semibold", dim === true && "text-muted-foreground")}>
+        <span
+          className={cn(
+            "font-medium",
+            dim === true ? "text-muted-foreground" : VALUE_TEXT[level],
+          )}
+        >
           {usage.value}
         </span>
         {usage.limit !== undefined && (
-          <span className="text-muted-foreground"> {usage.limit}</span>
+          <span className="text-[0.93em] text-muted-foreground"> {usage.limit}</span>
         )}
         {usage.peakText !== undefined && (
           <span className="sr-only">
@@ -181,6 +201,7 @@ export function UsageDash({ label }: { label?: string }) {
 export function UsageMeter({
   term,
   usage,
+  metric,
   dim,
   empty,
   className,
@@ -188,6 +209,7 @@ export function UsageMeter({
 }: {
   term: ReactNode;
   usage: UsageValue | undefined;
+  metric?: UsageMetric | undefined;
   dim?: boolean | undefined;
   /** What stands in for the value without one (default: a dash, "No data"). */
   empty?: ReactNode | undefined;
@@ -234,13 +256,13 @@ export function UsageMeter({
               value={Math.round(Math.min(100, Math.max(0, share)))}
               aria-valuetext={valueText}
             />
-            <UsageBar share={share} peak={usage?.peak} dim={dim} />
+            <UsageBar share={share} metric={metric} peak={usage?.peak} dim={dim} />
           </>
         ) : usage?.limit === undefined ? (
           <UsageBar share={undefined} />
         ) : (
           // A reading without a limit has no scale: no track that would claim one.
-          <span aria-hidden="true" className="block h-1.5" />
+          <span aria-hidden="true" className="block h-[5px]" />
         )}
       </dd>
     </div>

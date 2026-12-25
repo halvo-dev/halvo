@@ -65,6 +65,20 @@ describe("LiveChart", () => {
     ).toBe("6 4");
   });
 
+  it("draws the area under the line and a dot at the newest sample", () => {
+    const { container } = renderWithProviders(<GrowingChart onReady={() => {}} />);
+    expect(container.querySelector('polygon[data-area="cpu"]')?.getAttribute("points")).toMatch(
+      /^[\d.]+,80 .+ [\d.]+,80$/,
+    );
+    const newest = container
+      .querySelector('polyline[data-series="cpu"]')
+      ?.getAttribute("points")
+      ?.split(" ")
+      .at(-1);
+    const dot = container.querySelector("[data-series-dot]");
+    expect(`${dot?.getAttribute("x1")},${dot?.getAttribute("y1")}`).toBe(newest);
+  });
+
   it("says it waits while no series has a sample", () => {
     renderWithProviders(
       <LiveChart

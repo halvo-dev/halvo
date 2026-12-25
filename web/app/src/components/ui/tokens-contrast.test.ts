@@ -70,13 +70,9 @@ function contrast(fg: string, bg: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-// `horizon` is the top of the dusk gradient behind the page, `card-top` the
-// lit top edge of a panel: text sits on both.
 const surfaces = [
   "background",
-  "horizon",
   "card",
-  "card-top",
   "popover",
   "muted",
   "subtle",
@@ -88,14 +84,19 @@ const surfaces = [
 const textPairs: [string, string[]][] = [
   ["foreground", surfaces],
   ["muted-foreground", surfaces],
-  ["faint-foreground", ["background", "horizon", "card", "subtle", "sidebar"]],
+  ["faint-foreground", ["background", "card", "subtle", "sidebar"]],
   ["secondary-foreground", ["secondary"]],
   ["accent-foreground", ["accent"]],
   ["sidebar-foreground", ["sidebar", "sidebar-accent"]],
   ["sidebar-accent-foreground", ["sidebar-accent"]],
   ["primary-foreground", ["primary", "primary-hover"]],
-  ["primary", ["background", "horizon", "card", "popover", "subtle", "sidebar"]],
-  ["destructive", ["background", "horizon", "card", "popover", "subtle", "danger-soft"]],
+  // The filled primary action, apricot with dark text in both themes.
+  ["cta-foreground", ["cta", "cta-hover"]],
+  // Quiet tags and the offline pill; a destructive button at rest and on hover.
+  ["muted-foreground", ["secondary"]],
+  ["destructive", ["secondary", "accent"]],
+  ["primary", ["background", "card", "popover", "subtle", "sidebar"]],
+  ["destructive", ["background", "card", "popover", "subtle", "danger-soft"]],
   ["destructive-foreground", ["destructive"]],
   ["success-foreground", ["background", "card", "popover", "success-soft"]],
   ["warning-foreground", ["background", "card", "popover", "warning-soft"]],
@@ -113,10 +114,11 @@ const markSurfaces = ["background", "card", "popover", "subtle"];
 
 const uiPairs: [string, string[]][] = [
   ["input", ["background", "card", "popover", "subtle"]],
-  ["ring", ["background", "horizon", "card", "popover", "sidebar", "muted", "subtle"]],
+  ["ring", ["background", "card", "popover", "sidebar", "muted", "subtle"]],
   ["primary", ["background", "card", "popover"]],
   ["chart-1", ["background", "card", "subtle"]],
   ["chart-2", ["background", "card", "subtle"]],
+  ["chart-3", ["background", "card", "subtle"]],
   ["success-solid", markSurfaces],
   ["warning-solid", markSurfaces],
   ["danger-solid", [...markSurfaces, "danger-soft"]],
@@ -175,7 +177,7 @@ describe.each([
     ];
     const additionalTextPairs: [string, string[]][] = [
       ["foreground", editorSurfaces],
-      ["card-foreground", ["card", "card-top"]],
+      ["card-foreground", ["card"]],
       ["popover-foreground", ["popover"]],
       ["muted-foreground", ["accent", "secondary"]],
       ["faint-foreground", [...surfaces, "accent", "secondary"]],
