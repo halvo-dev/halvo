@@ -6,8 +6,9 @@ import { cn } from "@/lib/utils"
 // heads on a faint band; hairline rows; numbers right-aligned in tabular
 // figures (`numeric`); the row hover is the soft surface, never a colour.
 // Density rule 4: 40 px rows with one line of text, 44 px on a coarse
-// pointer; the first and last column keep the panel's inset (`table-inset`); `<TableHeader sticky>` keeps the column heads under the
-// app header while the page scrolls.
+// pointer; the first and last column keep the panel's inset (`table-inset`);
+// `<TableHeader sticky>` keeps the column heads under the app header while the
+// page scrolls.
 
 /**
  * True inside a `TableFrame` that scrolls sideways. The frame is then a
@@ -106,7 +107,8 @@ function TableHeader({
       data-slot="table-header"
       data-sticky={sticky ? "" : undefined}
       className={cn(
-        "[&_tr]:border-b",
+        // The band belongs to the head only: a row header in the body is a `th` too.
+        "[&_th]:bg-subtle [&_tr]:border-b",
         sticky &&
           "[&_th]:sticky [&_th]:top-(--shell-top,0px) [&_th]:z-10 [&_th]:shadow-[inset_0_-1px_0_var(--border)]",
         className
@@ -149,7 +151,7 @@ function TableHead({
     <th
       data-slot="table-head"
       className={cn(
-        "table-inset bg-subtle py-2.5 text-left align-middle text-[13px] leading-5 font-medium whitespace-nowrap text-muted-foreground",
+        "table-inset py-2.5 text-left align-middle text-[13px] leading-5 font-medium whitespace-nowrap text-muted-foreground",
         numeric && "text-right",
         className
       )}

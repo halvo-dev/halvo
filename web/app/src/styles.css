@@ -565,8 +565,9 @@
   --chart-3: var(--success-solid);
 }
 
-/* Heavier text without new geometry (TASK-0464, Jonas 2026-12-06). Inter is a variable font whose advances grow with wght, so a weight step re-wraps
-   text and resizes content-sized tracks at some widths on every page. A thin
+/* Heavier text without new geometry (TASK-0464, Jonas 2026-12-06). Inter is a
+   variable font whose advances grow with wght, so a weight step re-wraps text
+   and resizes content-sized tracks at some widths on every page. A thin
    currentColor stroke paints the glyphs heavier and leaves every advance, line
    and box as it is. Per element in em, so titles get a stroke in proportion:
    by measured ink, 0.01em is about +100 wght at 12-30 px, about 0.14 px at
@@ -740,7 +741,7 @@
   }
 }
 
-/* The arrow of a native select, drawn with two gradients so it takes the
+/* The arrow of a native select, drawn with two hairline gradients so it takes the
    theme's colour (an image file could not). A caller that draws its own arrow
    says `appearance-none`; forced colours keep the system's arrow. */
 @utility select-chevron {
@@ -749,12 +750,12 @@
       appearance: none;
       padding-right: 2.25rem;
       background-image:
-        linear-gradient(45deg, transparent 50%, var(--muted-foreground) 50%),
-        linear-gradient(135deg, var(--muted-foreground) 50%, transparent 50%);
+        linear-gradient(45deg, transparent 41%, var(--muted-foreground) 41% 59%, transparent 59%),
+        linear-gradient(-45deg, transparent 41%, var(--muted-foreground) 41% 59%, transparent 59%);
       background-position:
         right 17px center,
         right 12px center;
-      background-size: 5px 5px;
+      background-size: 5.5px 5.5px;
       background-repeat: no-repeat;
     }
   }

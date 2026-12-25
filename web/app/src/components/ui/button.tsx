@@ -2,8 +2,10 @@ import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
+// On the light page the soft surface alone is too close to the ground, so the
+// edge is the stronger one there.
 const softButton =
-  "border-border bg-secondary text-secondary-foreground klarsicht:border-border-strong hover:not-disabled:not-aria-disabled:border-border-strong hover:not-disabled:not-aria-disabled:bg-accent aria-expanded:border-border-strong aria-expanded:bg-accent"
+  "border-border bg-secondary text-secondary-foreground not-dark:border-border-strong klarsicht:border-border-strong hover:not-disabled:not-aria-disabled:border-border-strong hover:not-disabled:not-aria-disabled:bg-accent aria-expanded:border-border-strong aria-expanded:bg-accent"
 
 const buttonVariants = cva(
   "group/button relative inline-flex items-center justify-center rounded-md border border-transparent text-sm font-[530] transition-[color,background-color,border-color,box-shadow,opacity] select-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 active:not-aria-[haspopup]:not-disabled:not-aria-disabled:translate-y-px disabled:not-aria-busy:cursor-not-allowed aria-disabled:not-aria-busy:cursor-not-allowed aria-busy:cursor-progress aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -23,7 +25,7 @@ const buttonVariants = cva(
         // A destructive action on a page: the soft button with danger text. It
         // opens a confirmation, whose button is `destructive-solid`.
         destructive:
-          "action-button border-border bg-secondary text-destructive klarsicht:border-border-strong hover:not-disabled:not-aria-disabled:bg-accent aria-expanded:not-disabled:not-aria-disabled:bg-accent",
+          "action-button border-border bg-secondary text-destructive not-dark:border-border-strong klarsicht:border-border-strong hover:not-disabled:not-aria-disabled:bg-accent aria-expanded:not-disabled:not-aria-disabled:bg-accent",
         // The last step of a confirmation, never a button on a page.
         "destructive-solid":
           "action-button bg-destructive font-[620] text-destructive-foreground hover:not-disabled:not-aria-disabled:bg-[color-mix(in_oklab,var(--destructive),var(--foreground)_14%)]",
