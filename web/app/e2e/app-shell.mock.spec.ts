@@ -416,6 +416,118 @@ async function failLanguageSave(page: Page): Promise<void> {
   });
 }
 
+/** Whether the current entry is fully inside the scrolling list of its panel. */
+async function expectCurrentEntryInList(panel: Locator, name: string) {
+  const entry = panel.locator("[data-nav-scroll] a[aria-current=page]");
+  await expect(entry).toHaveText(name);
+  await expect
+    .poll(async () => {
+      const list = await box(panel.locator("[data-nav-scroll]"));
+      const link = await box(entry);
+      if (list === null || link === null) return false;
+      return link.y >= list.y && link.y + link.height <= list.y + list.height;
+    })
+    .toBe(true);
+}
+
+test.describe("the current entry in the sidebar", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  const scrollOf = (list: Locator) => list.evaluate((element) => element.scrollTop);
+
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test(`is fully visible when a page of a low group opens (motion: ${reducedMotion})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion });
+      for (const [path, name] of [
+        ["/admin/webhooks", "Webhooks"],
+        ["/admin/logs", "Panel logs"],
+        ["/admin/updates", "Updates"],
+      ] as const) {
+        await page.goto(`${path}?mock=servers`);
+        await expectCurrentEntryInList(sidebarOf(page), name);
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        await expect(sidebarOf(page).locator(":focus")).toHaveCount(0);
+      }
+    });
+  }
+
+  test("follows a group that opens for a page reached from elsewhere", async ({ page }) => {
+    await page.goto("/servers?mock=servers");
+    const sidebar = sidebarOf(page);
+    await expect(sidebar.getByRole("button", { name: /^System/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox").fill("Updates");
+    await page
+      .getByRole("option", { name: /^Updates/ })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/admin\/updates/);
+    await expectCurrentEntryInList(sidebar, "Updates");
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test("shows again when the user opens its group by keyboard, which keeps the focus", async ({
+    page,
+  }) => {
+    await page.goto("/admin/updates?mock=servers");
+    const sidebar = sidebarOf(page);
+    await expectCurrentEntryInList(sidebar, "Updates");
+    const system = sidebar.getByRole("button", { name: /^System/ });
+    await system.focus();
+    await page.keyboard.press("Enter");
+    await expect(system).toHaveAttribute("aria-expanded", "false");
+    await expect(sidebar.getByRole("link", { name: "Updates" })).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(system).toHaveAttribute("aria-expanded", "true");
+    await expectCurrentEntryInList(sidebar, "Updates");
+    await expect(system).toBeFocused();
+  });
+
+  test("leaves the list where the user scrolled it", async ({ page }) => {
+    await page.goto("/admin/updates?mock=servers");
+    const sidebar = sidebarOf(page);
+    const list = sidebar.locator("[data-nav-scroll]");
+    await expectCurrentEntryInList(sidebar, "Updates");
+    await list.hover();
+    await page.mouse.wheel(0, -2000);
+    await expect.poll(() => scrollOf(list)).toBe(0);
+    // Neither a smaller window nor another group brings the list back.
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await settle(page);
+    expect(await scrollOf(list)).toBe(0);
+    const infrastructure = sidebar.getByRole("button", { name: /^Infrastructure/ });
+    await infrastructure.click();
+    await expect(sidebar.getByRole("link", { name: "Mounts" })).toHaveCount(0);
+    await infrastructure.click();
+    await expect(sidebar.getByRole("link", { name: "Mounts" })).toBeVisible();
+    await settle(page);
+    expect(await scrollOf(list)).toBe(0);
+  });
+
+  test("stays in view in a window so low that the whole panel scrolls", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 360 });
+    await page.goto("/admin/updates?mock=servers");
+    await expect(
+      sidebarOf(page).getByRole("link", { name: "Updates", exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test("is fully visible in the drawer too", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto("/admin/updates?mock=servers");
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    const drawer = page.getByRole("dialog", { name: "Navigation" });
+    await expectCurrentEntryInList(drawer, "Updates");
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+});
+
 test.describe("phone: navigation drawer", () => {
   test.use({ viewport: { width: 390, height: 700 } });
 
