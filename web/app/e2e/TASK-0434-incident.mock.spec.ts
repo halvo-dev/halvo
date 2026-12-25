@@ -129,7 +129,7 @@ test.describe("dashboard", () => {
   // Task: TASK-0434 AC-03
   // Task: TASK-0434 AC-04
   for (const width of [1440, 390] as const) {
-    test(`incident before the second-factor nudge; network, health, users, activity (${width} px)`, async ({
+    test(`incident before the second-factor nudge; usage, servers, activity, health, users (${width} px)`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
@@ -139,10 +139,11 @@ test.describe("dashboard", () => {
       const order = [
         incident(page),
         page.locator("[data-hint=admins-without-mfa]"),
-        page.getByRole("region", { name: "Network" }),
+        page.getByRole("region", { name: "Resource usage" }),
+        page.getByRole("region", { name: "Servers", exact: true }),
+        page.getByRole("region", { name: "Recent activity" }),
         page.getByRole("region", { name: "Health" }),
         page.getByRole("region", { name: "Users" }),
-        page.getByRole("region", { name: "Recent activity" }),
         page.locator("[data-widget=version]"),
       ];
       const tops: number[] = [];
@@ -151,11 +152,18 @@ test.describe("dashboard", () => {
         expect(box).not.toBeNull();
         tops.push(box?.y ?? 0);
       }
-      // Stacked on a phone; from 1280 px health, users and activity form the
-      // rail beside the network, so only the reading order of the rail counts.
-      const flow = width === 390 ? tops : [tops[0], tops[1], tops[2], tops[6]];
-      const rail = width === 390 ? [] : [tops[3], tops[4], tops[5]];
-      for (const list of [flow, rail]) {
+      // Alpenglow: stacked on a phone in exactly this order; wide screens put
+      // the activity beside the usage and health beside users, so those pairs
+      // share a row there.
+      const [callout, nudge, usage, servers, activity, health, users, version] = tops;
+      const flows =
+        width === 390
+          ? [tops]
+          : [
+              [callout, nudge, usage, servers, health, version],
+              [nudge, activity, servers, users, version],
+            ];
+      for (const list of flows) {
         for (let index = 1; index < list.length; index += 1) {
           expect(list[index] ?? 0).toBeGreaterThan(list[index - 1] ?? 0);
         }

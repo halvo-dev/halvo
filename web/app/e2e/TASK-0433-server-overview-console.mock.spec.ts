@@ -1,10 +1,10 @@
 // TASK-0433 (design critique 2026-12-05): the server overview with the console
-// as its focal point: a calm rail ("State and controls", the usage meters with
-// the history behind a disclosure, no SFTP block), the console toolbar (find,
+// as its focal point (Alpenglow: under the header and the usage tiles, the
+// history behind a disclosure, SFTP in the header's menu), the console toolbar (find,
 // level filter, follow with "N new lines"), the crash summary (mock console
 // command `crash`), the power status line, a short keyboard path to the
 // command field, axe in both colour schemes, the mobile order and the phone
-// layout (about half the screen of console output on first view).
+// layout (header, tiles, then a console that is tall enough to read).
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
 import { recordCspViolations, unexpectedCspViolations } from "./helpers";
@@ -115,14 +115,17 @@ test.describe("1440x900", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   // Task: TASK-0433 AC-01
-  test("the console is the focal point and the rail is calm", async ({ page }) => {
+  test("the console is the focal point and the rest is calm", async ({ page }) => {
     await openOverview(page);
     const state = page.getByRole("region", { name: "State and controls" });
     await expect(state).toBeVisible();
-    await expect(state.getByRole("link", { name: "Connection (SFTP)" })).toHaveAttribute(
+    await state.getByRole("button", { name: "More power actions" }).click();
+    await expect(page.getByRole("menuitem", { name: "Connection (SFTP)" })).toHaveAttribute(
       "href",
       /\/servers\/srv_01jd0000000000000000000001\/settings$/,
     );
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Connect" })).toHaveCount(0);
     // The history and its chips wait behind one disclosure.
     await expect(page.getByRole("group", { name: "Time range" })).toHaveCount(0);
@@ -141,7 +144,8 @@ test.describe("1440x900", () => {
         return box === undefined ? 0 : box.width * box.height;
       };
       const rail = Array.from(document.querySelectorAll("section, details")).filter(
-        (element) => element.closest("[data-console-box]") === null,
+        // What a closed disclosure holds still has a box; only what shows counts.
+        (element) => element.closest("[data-console-box]") === null && element.checkVisibility(),
       );
       return {
         console: area(document.querySelector("[data-console-box]")),
@@ -232,7 +236,7 @@ test.describe("1440x900", () => {
     await expect(summary.locator("[data-crash-line]")).toHaveText(
       "[12:00:02 ERROR]: Encountered an unexpected exception java.lang.IllegalStateException",
     );
-    // The offline notice's start call is replaced, not repeated.
+    // The command row's start call is replaced, not repeated.
     await expect(page.getByRole("button", { name: "Start the server" })).toHaveCount(0);
     await summary.getByRole("button", { name: "Show in log" }).click();
     await expect(summary.getByRole("button", { name: "Restart" })).toBeVisible();
@@ -379,6 +383,39 @@ test.describe("1440x900", () => {
   });
 
   // Task: TASK-0433 AC-02
+  for (const width of [1180, 1280, 1440, 1530]) {
+    test(`selecting, copying and pausing never resize the output at ${width} px`, async ({
+      page,
+      context,
+    }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.setViewportSize({ width, height: 900 });
+      await openOverview(page);
+      const output = page.getByRole("region", { name: "Console output" });
+      const height = async () => Math.round((await output.boundingBox())?.height ?? 0);
+      const before = await height();
+      const screen = await page.locator(".xterm-screen").boundingBox();
+      expect(screen).not.toBeNull();
+      if (screen === null) return;
+      await page.mouse.move(screen.x + 2, screen.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(screen.x + 120, screen.y + 8, { steps: 5 });
+      await page.mouse.up();
+      const copy = page.getByRole("button", { name: "Copy selection" });
+      await expect(copy).toBeVisible();
+      expect(await height()).toBe(before);
+      await copy.click();
+      await expect(page.getByRole("status").filter({ hasText: "Copied" })).toBeVisible();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Halvo");
+      await expect(copy).toBeVisible();
+      await page.getByRole("button", { name: "Copy all" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Copied" })).toHaveCount(2);
+      await page.getByRole("button", { name: "Follow" }).click();
+      expect(await height()).toBe(before);
+    });
+  }
+
+  // Task: TASK-0433 AC-02
   test("copying a selection works; the only CSP report is xterm's known one (review should-fix 5)", async ({
     page,
     context,
@@ -485,20 +522,30 @@ test.describe("390x844 phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   // Task: TASK-0433 AC-06
-  test("the console output takes about half the screen on first view", async ({ page }) => {
+  test("the console is announced on the first view and takes over half the screen", async ({
+    page,
+  }) => {
     await openOverview(page);
-    // State and power share one row above the console.
+    // State and power stand above everything else.
     const state = page.getByRole("region", { name: "State and controls" });
     await expect(state.getByRole("button", { name: "Stop" })).toBeVisible();
     await expect(state.getByRole("button", { name: "Restart" })).toBeVisible();
-    const share = await page.evaluate(() => {
-      const output = document.querySelector('section[aria-label="Console output"]');
-      const box = output?.getBoundingClientRect();
-      if (box === undefined) return 0;
-      const visible = Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0);
-      return visible / window.innerHeight;
+    // Alpenglow: the tiles come first, so the console starts on the first view
+    // and gets more than half the screen once it is scrolled to.
+    const view = await page.evaluate(() => {
+      const box = document.querySelector("[data-console-box]")?.getBoundingClientRect();
+      const output = document
+        .querySelector('section[aria-label="Console output"]')
+        ?.getBoundingClientRect();
+      return {
+        top: (box?.top ?? Number.POSITIVE_INFINITY) / window.innerHeight,
+        box: (box?.height ?? 0) / window.innerHeight,
+        output: (output?.height ?? 0) / window.innerHeight,
+      };
     });
-    expect(share).toBeGreaterThanOrEqual(0.48);
+    expect(view.top).toBeLessThan(0.75);
+    expect(view.box).toBeGreaterThanOrEqual(0.55);
+    expect(view.output).toBeGreaterThanOrEqual(0.3);
     // The resize edge stays.
     await expect(page.getByRole("separator", { name: "Console height" })).toBeVisible();
     // The find field waits behind its toggle; Escape closes it and returns the focus.
@@ -525,7 +572,9 @@ for (const viewport of [
     test.use({ viewport });
 
     // Task: TASK-0433 AC-06
-    test("state and power first, then the console, then usage", async ({ page }) => {
+    test("state and power first, then usage, then the console, then the diagnostics", async ({
+      page,
+    }) => {
       await openOverview(page);
       const top = async (selector: string) =>
         page
@@ -537,8 +586,9 @@ for (const viewport of [
         .evaluate((element) => element.getBoundingClientRect().top);
       const consoleTop = await top("[data-console-box]");
       const usage = await top("[data-live-charts]");
-      expect(state).toBeLessThan(consoleTop);
-      expect(consoleTop).toBeLessThan(usage);
+      expect(state).toBeLessThan(usage);
+      expect(usage).toBeLessThan(consoleTop);
+      expect(consoleTop).toBeLessThan(await top("[data-diagnostics]"));
       await expectNoHorizontalScroll(page);
     });
 

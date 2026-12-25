@@ -10,7 +10,7 @@ import type { Server } from "@/lib/api";
 export function TransferringBanner({ server }: { server: Pick<Server, "transferring"> }) {
   if (server.transferring !== true) return null;
   return (
-    <Alert className="mb-6" data-banner="transferring">
+    <Alert className="mb-3 bg-panel md:mb-4" data-banner="transferring">
       <ArrowRightLeftIcon aria-hidden="true" />
       <AlertTitle>
         <Trans>This server is being moved to another node</Trans>

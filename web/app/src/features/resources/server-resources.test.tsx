@@ -137,7 +137,9 @@ describe("server page resources (SPEC-0004 AC-35)", () => {
     expect(element.tagName).toBe("CODE");
     expect(element.className).toContain("break-all");
     expect(element.className).toContain("font-mono");
-    expect(container.querySelector("img")).toBeNull();
+    // The header's own picture is the only image: the text made none.
+    expect(container.querySelector("img:not([data-slot=server-thumb])")).toBeNull();
+    expect(container.querySelector("[onerror]")).toBeNull();
     expect(region).toHaveTextContent("The command line was cut off at 16 KiB.");
     expect(region).toHaveTextContent("g1-aikar");
 

@@ -4,10 +4,9 @@
 // it stands beside the address as a label and is never offered as a host name,
 // and a wildcard bind address (0.0.0.0, ::) is no address to connect to.
 import { useLingui } from "@lingui/react/macro";
-import { CheckIcon, CopyIcon } from "lucide-react";
-import { useRef } from "react";
+import { CopyIcon } from "lucide-react";
+import { useMenuCopy } from "@/components/ui/copy-button";
 import { formatAddress } from "@/features/servers/server-ui";
-import { selectContents, useCopyFeedback } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 
 /** What the address needs of an allocation; every allocation type of the API fits. */
@@ -55,11 +54,8 @@ export function ServerAddress({
   className?: string | undefined;
 }) {
   const { t } = useLingui();
-  const text = useRef<HTMLSpanElement>(null);
-  const { state, message, copy } = useCopyFeedback({
-    copied: t`Copied`,
-    failed: t`Copying failed. The text is selected: copy it with your keyboard.`,
-  });
+  // The feedback of the one copy control; it stands beside the address.
+  const { copy, status } = useMenuCopy();
   const address = gameAddress(allocation);
   const alias = allocation?.alias ?? "";
   const label =
@@ -78,18 +74,12 @@ export function ServerAddress({
           aria-label={`${label}: ${address.text}`}
           // Above a row's or card's link overlay.
           className="relative z-10 inline-flex min-h-6 min-w-0 items-center gap-1.5 rounded-sm text-left transition-colors select-text hover:text-foreground pointer-coarse:min-h-11 motion-reduce:transition-none"
-          onClick={async () => {
-            if ((await copy(address.text)) === "failed") selectContents(text.current);
-          }}
+          onClick={() => copy(address.text)}
         >
-          <span ref={text} translate="no" className="min-w-0 break-all">
+          <span translate="no" className="min-w-0 break-all">
             {address.text}
           </span>
-          {state === "copied" ? (
-            <CheckIcon aria-hidden="true" className="size-[13px] shrink-0 text-success" />
-          ) : (
-            <CopyIcon aria-hidden="true" className="size-[13px] shrink-0" />
-          )}
+          <CopyIcon aria-hidden="true" className="size-[13px] shrink-0" />
         </button>
       ) : (
         <span className="inline-flex min-h-6 items-center">
@@ -101,9 +91,7 @@ export function ServerAddress({
           {alias}
         </span>
       )}
-      <span role="status" className="relative z-10 empty:sr-only" data-copy-status="">
-        {message}
-      </span>
+      {address.kind === "address" && status}
     </span>
   );
 }

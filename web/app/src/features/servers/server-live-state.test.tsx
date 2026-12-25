@@ -326,9 +326,9 @@ describe("server page rereads the server after the console's state changes (TASK
     });
     await burstUntil(() => lastExit("out_of_memory") !== null);
     expect(lastExit("out_of_memory")).not.toBeNull();
-    expect(
-      screen.getByText(/out of memory \(exit code 137\), restarted automatically\./),
-    ).toBeInTheDocument();
+    expect(lastExit("out_of_memory")).toHaveTextContent(
+      /out of memory.*Exit code 137.*Automatic restart scheduled/,
+    );
   });
 
   it("follows a start from elsewhere that the page's offline read does not poll for", async () => {
@@ -336,14 +336,14 @@ describe("server page rereads the server after the console's state changes (TASK
     signIn();
     const panel = servePanel(makeServer({ runtime_state: "offline", last_exit: null }));
     const { ws } = await openPage("offline");
-    expect(await screen.findByText("The server is offline.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Start the server" })).toBeInTheDocument();
 
     // Another tab (or the API) starts the server: only the console sees it.
     act(() => ws.receive({ type: "status", state: "starting" }));
     act(() => ws.receive({ type: "status", state: "running" }));
     panel.store({ runtime_state: "running" });
-    await burstUntil(() => screen.queryByText("The server is offline.") === null);
-    expect(screen.queryByText("The server is offline.")).toBeNull();
+    await burstUntil(() => screen.queryByRole("button", { name: "Start the server" }) === null);
+    expect(screen.queryByRole("button", { name: "Start the server" })).toBeNull();
   });
 
   it("rereads at 1.5, 3, 6, 12 and 24 s, then only at the normal pace", async () => {
@@ -351,7 +351,7 @@ describe("server page rereads the server after the console's state changes (TASK
     signIn();
     const panel = servePanel(makeServer({ runtime_state: "offline", last_exit: null }));
     const { ws } = await openPage("offline");
-    await screen.findByText("The server is offline.");
+    await screen.findByRole("button", { name: "Start the server" });
     act(() => ws.receive({ type: "status", state: "starting" }));
     // The panel never catches up: the burst ends anyway.
     const before = panel.reads();
@@ -369,7 +369,7 @@ describe("server page rereads the server after the console's state changes (TASK
     signIn();
     const panel = servePanel(makeServer({ runtime_state: "offline", last_exit: null }));
     const { ws } = await openPage("offline");
-    await screen.findByText("The server is offline.");
+    await screen.findByRole("button", { name: "Start the server" });
     for (let loop = 0; loop < 3; loop += 1) {
       act(() => ws.receive({ type: "status", state: "starting" }));
       act(() => ws.receive({ type: "status", state: "running" }));

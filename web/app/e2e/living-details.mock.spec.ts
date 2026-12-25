@@ -22,56 +22,22 @@ async function recordLayoutShifts(page: Page): Promise<() => Promise<number>> {
     );
 }
 
-const backdropPages = [
-  { url: "/login?mock=fresh", seed: "signin", heading: "Sign in to Halvo" },
-  { url: "/password-reset?mock=fresh", seed: "auth", heading: /password/i },
-  { url: "/setup?mock=setup", seed: "setup", heading: "Set up Halvo" },
-  { url: "/no-such-page?mock=servers", seed: "not-found", heading: "Page not found" },
-] as const;
-
+// Alpenglow: the status pages stand on the flat page ground (the panorama of
+// sign-in and setup is covered in auth-flows.mock.spec.ts).
 for (const scheme of ["dark", "light"] as const) {
-  test.describe(`contour backdrop (${scheme})`, () => {
-    for (const { url, seed, heading } of backdropPages) {
-      test(`${seed}: decorative, no layout shift, no CSP violation, axe clean`, async ({
-        page,
-      }) => {
-        await page.emulateMedia({ colorScheme: scheme });
-        const violations = await recordCspViolations(page);
-        const shifts = await recordLayoutShifts(page);
-        await page.goto(url);
-        await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
-        const backdrop = page.locator(`[data-contour-backdrop="${seed}"]`);
-        await expect(backdrop).toHaveAttribute("data-ready", "");
-        await expect(backdrop).toHaveAttribute("aria-hidden", "true");
-        expect(await backdrop.locator("path").count()).toBeGreaterThan(5);
-        // Out of flow and behind everything: it cannot take clicks or move content.
-        expect(
-          await backdrop.evaluate((element) => {
-            const style = getComputedStyle(element);
-            return [style.position, style.pointerEvents, style.zIndex];
-          }),
-        ).toEqual(["fixed", "none", "-10"]);
-        // AC-01: it drifts very slowly, on the compositor only.
-        expect(
-          await backdrop.locator("svg").evaluate((svg) => getComputedStyle(svg).animationName),
-        ).toBe("contour-drift");
-        expect(await shifts()).toBe(0);
-        await expectNoAxeViolations(page);
-        await expectNoHorizontalScroll(page);
-        expect(await violations()).toEqual([]);
-      });
-    }
+  test(`not found (${scheme}): no layout shift, no CSP violation, axe clean`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    const violations = await recordCspViolations(page);
+    const shifts = await recordLayoutShifts(page);
+    await page.goto("/no-such-page?mock=servers");
+    await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+    await expect(page.locator('[data-illustration="not-found"] img')).toHaveAttribute("alt", "");
+    expect(await shifts()).toBe(0);
+    await expectNoAxeViolations(page);
+    await expectNoHorizontalScroll(page);
+    expect(await violations()).toEqual([]);
   });
 }
-
-test("the backdrop stands still under reduced motion", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/login?mock=fresh");
-  const svg = page.locator('[data-contour-backdrop="signin"] svg');
-  await expect(page.locator('[data-contour-backdrop="signin"]')).toHaveAttribute("data-ready", "");
-  expect(await svg.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
-  expect(await svg.evaluate((element) => getComputedStyle(element).transform)).toBe("none");
-});
 
 // Empty states show Jonas's raster illustration where layer B delivered one
 // (servers, backups, nodes) and the code-native relief vignette everywhere
@@ -111,7 +77,7 @@ for (const { url, kind, art, heading } of emptyStates) {
         await expect(image).toBeVisible();
         await expect(image).toHaveAttribute("alt", "");
         await expect(image).toHaveAttribute("width", "400");
-        await expect(image).toHaveAttribute("height", "300");
+        await expect(image).toHaveAttribute("height", "267");
         await expect
           .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
           .toBeGreaterThan(0);
@@ -126,3 +92,97 @@ for (const { url, kind, art, heading } of emptyStates) {
     await expectNoHorizontalScroll(page);
   });
 }
+
+// The dashboard's answers arrive one after another; the panels that nearly
+// always follow keep their place from the first paint on.
+test.describe("the dashboard while it loads", () => {
+  for (const { who, scenario, titles } of [
+    {
+      who: "an admin",
+      scenario: "servers",
+      titles: ["Resource usage", "Servers", "Recent activity"],
+    },
+    { who: "somebody without admin rights", scenario: "subuser", titles: ["Your servers"] },
+  ]) {
+    for (const width of [1440, 390]) {
+      test(`${who} at ${width} px: the panels do not move`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const shifts = await recordLayoutShifts(page);
+        await page.addInitScript(() => {
+          const real = window.fetch.bind(window);
+          const answer = new Promise<void>((resolve) => {
+            Object.assign(window, { __answer: resolve });
+          });
+          window.fetch = async (input, init) => {
+            const url = new URL(
+              input instanceof Request ? input.url : String(input),
+              location.href,
+            );
+            const response = await real(input, init);
+            // Without a silent node there is no incident above the panels.
+            if (url.pathname === "/api/application/nodes" && response.ok) {
+              const list = await response.json();
+              for (const node of list.data) {
+                Object.assign(node, {
+                  status: "online",
+                  last_outage_started_at: null,
+                  last_outage_ended_at: null,
+                });
+              }
+              return Response.json(list);
+            }
+            // One line per event: a very long name wraps and makes its row higher.
+            if (url.pathname === "/api/application/activity" && response.ok) {
+              const list = await response.json();
+              for (const event of list.data) {
+                for (const subject of event.subjects) subject.name = "Lobby";
+              }
+              return Response.json(list);
+            }
+            if (url.pathname !== "/api/application/dashboard") return response;
+            await answer;
+            if (!response.ok) return response;
+            // Nothing to do and nothing wrong: most installations have no notice.
+            const data = await response.json();
+            for (const key of Object.keys(data)) {
+              if (key.startsWith("onboarding_")) data[key] = false;
+            }
+            data.admins_without_mfa = 0;
+            data.health = { status: "ok", failed_count: 0, stale: false };
+            return Response.json(data);
+          };
+        });
+        await page.goto(`/admin?mock=${scenario}`);
+        const loading = page.locator("[data-dashboard=loading]");
+        await expect(loading.getByText(titles[0] ?? "", { exact: true })).toBeVisible();
+        expect(await loading.locator("h2").allTextContents()).toEqual(titles);
+        const tops = () =>
+          page.evaluate(
+            (names) =>
+              names.map((name) => {
+                const title = [...document.querySelectorAll("main h2")].find(
+                  (heading) => heading.textContent === name,
+                );
+                return title === undefined ? null : Math.round(title.getBoundingClientRect().top);
+              }),
+            titles,
+          );
+        const before = await tops();
+        await page.evaluate(() => (window as unknown as { __answer: () => void }).__answer());
+        await expect(loading).toHaveCount(0);
+        await expect(page.locator("[data-server-row]").first()).toBeVisible();
+        if (scenario === "servers") {
+          await expect(page.locator("[data-usage-history]")).toBeVisible();
+          await expect(page.locator("[data-activity-event]").first()).toBeVisible();
+        }
+        const after = await tops();
+        // On a phone the activity follows the servers, whose number is not known yet.
+        const fixed = width < 781 ? titles.filter((title) => title !== "Recent activity") : titles;
+        for (const [index, title] of titles.entries()) {
+          if (fixed.includes(title)) expect(after[index], title).toBe(before[index]);
+        }
+        expect(await shifts()).toBeLessThan(0.02);
+      });
+    }
+  }
+});

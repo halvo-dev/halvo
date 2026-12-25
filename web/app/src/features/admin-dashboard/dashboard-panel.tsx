@@ -1,0 +1,87 @@
+import { Link } from "@tanstack/react-router";
+import { type ReactNode, useId } from "react";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { CountBadge } from "@/components/ui/count-badge";
+import { cn } from "@/lib/utils";
+
+export function DashboardPanel({
+  title,
+  count,
+  note,
+  action,
+  children,
+  className,
+  flush,
+}: {
+  title: ReactNode;
+  /** The number beside the title; not part of the region's name. */
+  count?: string | undefined;
+  /** A muted line under the title. */
+  note?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string | undefined;
+  flush?: boolean;
+}) {
+  const heading = useId();
+  return (
+    <Card
+      role="region"
+      aria-labelledby={heading}
+      className={cn(
+        "min-w-0 gap-3 [--card-inset:12px] sm:[--card-inset:23px]",
+        flush && "gap-0 pb-0",
+        className,
+      )}
+    >
+      <CardHeader
+        className={cn(
+          "flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1",
+          flush && "border-b pb-3.5",
+        )}
+      >
+        <div className="min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h2 id={heading} className="text-section min-w-0 break-words">
+              {title}
+            </h2>
+            {count !== undefined && <CountBadge>{count}</CountBadge>}
+          </div>
+          {note !== undefined && (
+            <p className="text-[13px] leading-[1.125rem] break-words text-muted-foreground">
+              {note}
+            </p>
+          )}
+        </div>
+        {action}
+      </CardHeader>
+      <CardContent className={cn("min-w-0", flush && "px-0")}>{children}</CardContent>
+    </Card>
+  );
+}
+
+export function WidgetLink({
+  to,
+  label,
+  children,
+}: {
+  to:
+    | "/admin/activity"
+    | "/admin/health"
+    | "/admin/nodes"
+    | "/admin/servers"
+    | "/admin/users"
+    | "/servers";
+  label?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      to={to}
+      aria-label={label}
+      className="inline-flex min-h-6 items-center rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4 pointer-coarse:min-h-11"
+    >
+      {children}
+    </Link>
+  );
+}

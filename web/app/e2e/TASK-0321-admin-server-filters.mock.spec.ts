@@ -45,6 +45,8 @@ for (const scheme of ["dark", "light"] as const) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(page, LIST);
     await expect(page.getByRole("table")).toBeVisible();
+    // Alpenglow: node, egg and owner are in the "Filters" panel.
+    await toolbar(page).getByRole("button", { name: "Filters" }).click();
     await expect(toolbar(page).getByLabel("Node")).toBeVisible();
     await waitForAnimations(page);
     await expectNoAxeViolations(page);
@@ -104,12 +106,15 @@ test("edits a name from the list, keeps the focus and updates the row", async ({
 });
 
 // Task: TASK-0321 AC-02, AC-04
-test("filters survive a reload and the owner picker opens under the row", async ({ page }) => {
+test("filters survive a reload and the owner picker opens in the filter panel", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, `${LIST}&state=transitioning`);
   await expect(toolbar(page).getByLabel("State")).toHaveValue("transitioning");
   await page.reload();
   await expect(toolbar(page).getByLabel("State")).toHaveValue("transitioning");
+  await toolbar(page).getByRole("button", { name: "Filters" }).click();
   const owner = toolbar(page).getByRole("button", { name: "Owner" });
   await owner.click();
   await expect(toolbar(page).getByLabel("Find a user by name or email")).toBeVisible();

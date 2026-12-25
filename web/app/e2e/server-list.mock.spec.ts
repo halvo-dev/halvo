@@ -35,7 +35,7 @@ for (const { scenario, count, layout } of SCENARIOS) {
           "data-server-table",
           layout,
         );
-        await expect(page.locator('[data-slot="category-glyph"]').first()).toBeVisible();
+        await expect(page.locator('[data-slot="server-thumb"]').first()).toBeVisible();
         const rail = page.getByRole("complementary", { name: "About these servers" });
         await expect(rail.getByRole("list", { name: "Recent activity" })).toBeVisible();
         await expect(rail.getByRole("region", { name: "Tip" })).toBeVisible();
@@ -54,13 +54,18 @@ for (const { scenario, count, layout } of SCENARIOS) {
 }
 
 // Task: TASK-0278 AC-03
-test("draws a terrain glyph per egg family", async ({ page }) => {
+// Alpenglow: the picture of a server replaces the terrain glyph of its egg
+// family; the family stays readable as the software in the second line.
+test("shows a picture and the software in each row", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await open(page, "/servers?mock=servers-many");
-  for (const family of ["minecraft", "proxy", "steam", "voice", "other"]) {
-    await expect(
-      page.locator(`[data-slot="category-glyph"][data-kind="${family}"]`).first(),
-    ).toBeAttached();
+  const rows = page.locator("[data-server-row]");
+  await expect(rows).toHaveCount(12);
+  await expect(page.locator('[data-server-row] [data-slot="server-thumb"]:visible')).toHaveCount(
+    12,
+  );
+  for (const facts of await rows.locator("[data-row-meta]").allTextContents()) {
+    expect(facts.trim()).not.toBe("");
   }
 });
 
@@ -71,7 +76,7 @@ test("the row quick actions appear on keyboard focus and start a server", async 
   const row = page.locator('[data-server-row="srv_01jd0000000000000000000002"]');
   const actions = row.getByRole("group", { name: /^Actions for Survival/ });
   await row.getByRole("link", { name: /^Survival-Weltenbummler/ }).focus();
-  // TASK-0432: below 2xl the address (with its copy button) folds under the name.
+  // The address (with its copy button) stands under the name.
   await page.keyboard.press("Tab");
   await expect(row.getByRole("button", { name: /^Copy the address of Survival/ })).toBeFocused();
   await page.keyboard.press("Tab");

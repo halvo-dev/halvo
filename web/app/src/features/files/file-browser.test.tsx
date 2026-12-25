@@ -806,7 +806,9 @@ describe("toolbar, filter and times (TASK-0438)", () => {
     const table = await waitForTable();
     expect(within(table).getAllByRole("row").slice(1)).toHaveLength(1);
     expect(within(table).getByRole("link", { name: "server.properties" })).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent("Showing 1 of 3 entries");
+    // The server header has status lines of its own.
+    const files = table.closest("section") as HTMLElement;
+    expect(within(files).getByRole("status")).toHaveTextContent("Showing 1 of 3 entries");
     expect(screen.getByLabelText("Filter in this folder")).toHaveValue("PROP");
     // "Select all" acts on the shown rows only.
     await user.click(screen.getByRole("checkbox", { name: "Select all entries shown" }));
