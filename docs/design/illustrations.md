@@ -50,7 +50,7 @@ Rules:
   marks in dark empty states; Shopify and hilos use one small, on-brand spot
   illustration with a single action. That is the scale Halvo should use.
 - One world, one hand: every scene is another moment of the panorama's evening,
-  with the same fox. `wizard-done` is the one exception, the morning after.
+  with the same fox. `wizard-done` is the same evening, a little earlier.
   A picture that looks like it came from another set does
   not go in.
 - The scenes are the same in both themes, framed like the dashboard
@@ -70,9 +70,9 @@ box is reserved before the file arrives. Files: WebP in
 | `not-found` | 404 page | 600x400 / 1200x800 | the fox sits where a forest path ends in tall grass |
 | `error` | error page | 600x400 / 1200x800 | the fox waits at a footbridge with planks missing |
 | `maintenance` | error page while the panel reports maintenance | 600x400 / 1200x800 | the fox sleeps by a small campfire under a rock |
-| `wizard-done` | setup complete | 600x400 / 1200x800 | morning above the clouds, the fox on a summit rock |
+| `wizard-done` | setup complete | 600x400 / 1200x800 | sunset over a sea of mist, the fox on a summit rock |
 | `empty-servers` | no servers | 400x267 / 800x533 | the fox looks across an empty plain |
-| `empty-nodes` | no nodes | 400x267 / 800x533 | the fox walks up to a dark stone hut |
+| `empty-nodes` | no nodes | 400x267 / 800x533 | the fox looks up at an unlit signal beacon |
 | `empty-backups` | no backups | 400x267 / 800x533 | the fox looks into an empty rock shelter |
 
 `hero-signin` is still in the folder but shown nowhere since the panorama.

@@ -170,7 +170,7 @@ describe("since-last-visit line", () => {
     signIn();
     serveVisit(null);
     const first = renderApp("/admin");
-    await screen.findByRole("heading", { level: 1, name: "Dashboard" });
+    await screen.findByRole("heading", { level: 1, name: "Network overview" });
     await waitFor(() => expect(document.querySelector("[data-since-last-visit]")).toBeNull());
     first.unmount();
     serveVisit(new Date(Date.now() - 10 * HOUR).toISOString(), [
@@ -240,7 +240,7 @@ describe("since-last-visit line", () => {
     signIn(makeUser({ root_admin: false }));
     const subuser = serveVisit(new Date(Date.now() - 10 * HOUR).toISOString());
     const first = renderApp("/admin");
-    await screen.findByRole("heading", { level: 1, name: "Dashboard" });
+    await screen.findByRole("heading", { level: 1, name: "Network overview" });
     first.unmount();
     expect(subuser.count).toBe(0);
     signIn();
@@ -274,7 +274,9 @@ describe("since-last-visit review fixes (TASK-0455)", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Servers" })).toBeVisible();
     expect(marks.count).toBe(1);
     await router.navigate({ to: "/admin" });
-    expect(await screen.findByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Network overview" }),
+    ).toBeVisible();
     await waitFor(() => expect(marks.count).toBe(2));
   });
 
@@ -285,7 +287,9 @@ describe("since-last-visit review fixes (TASK-0455)", () => {
     const { router } = renderApp("/servers");
     await waitFor(() => expect(marks.count).toBe(1));
     await router.navigate({ to: "/admin" });
-    expect(await screen.findByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Network overview" }),
+    ).toBeVisible();
     expect(marks.count).toBe(1);
     await router.navigate({ to: "/servers" });
     await waitFor(() => expect(marks.count).toBe(2));
@@ -382,7 +386,9 @@ describe("since-last-visit review fixes (TASK-0455)", () => {
     const { router } = renderApp("/servers");
     expect(await screen.findByRole("link", { name: "Lobby was restarted 2 times" })).toBeVisible();
     await router.navigate({ to: "/admin" });
-    expect(await screen.findByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Network overview" }),
+    ).toBeVisible();
     // server.activity.read revoked: the panel's answer no longer has Lobby.
     events = [];
     await router.navigate({ to: "/servers" });

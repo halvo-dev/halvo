@@ -1,18 +1,11 @@
-// TASK-0266 (direction C "Nachtrelief"): the network part of the admin
-// dashboard. Each node is drawn as terrain (one contour per 12.5 % CPU of the
-// node's capacity, from GET …/nodes/{node_id}/stats); a node that is not
-// online or has no sample shows the dashed outline. The relief is decorative:
-// every figure's caption names the node and its load in text. The nodes
-// table repeats the numbers with memory and the daemon version. TASK-0272:
-// the rings ease between two readings (colour and opacity only, off under
-// reduced motion).
-import { useLingui } from "@lingui/react/macro";
-import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { ChevronRightIcon } from "lucide-react";
 import { useSyncExternalStore } from "react";
+import { UsageHistoryChart } from "@/components/charts/usage-history-chart";
 import { LoadError } from "@/components/load-error";
-import { buttonVariants } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { selectClass } from "@/components/ui/control";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -22,212 +15,388 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Relief, ReliefSkeleton } from "@/features/admin-dashboard/relief";
+import { UsageLevelIcon, usageLevel } from "@/components/ui/usage-meter";
+import { DashboardPanel, WidgetLink } from "@/features/admin-dashboard/dashboard-panel";
 import {
-  contourCount,
-  meterTone,
-  nodeCpuPercent,
-  nodeMemory,
-  reliefSeed,
-} from "@/features/admin-dashboard/relief-model";
-import { nodeKeys, nodeListQueryOptions } from "@/features/nodes/node-queries";
+  DASHBOARD_NODES,
+  latestReading,
+  latestStoredMemory,
+  type Metric,
+  NODE_BUCKET_MS,
+  type Reading,
+  storedMemory,
+  usageBuckets,
+  usagePercent,
+  usageWindow,
+} from "@/features/admin-dashboard/dashboard-usage-model";
+import { type NodeOptions, nodeKeys } from "@/features/nodes/node-queries";
 import { NODE_STATS_POLL_MS } from "@/features/nodes/node-remainder";
 import { NodeStatusBadge } from "@/features/nodes/node-status-badge";
-import { formatPercent } from "@/features/resources/resource-model";
-import { api, type Node, type Schemas, unwrap } from "@/lib/api";
-import { formatBytes, getUnitSystem, subscribeUnitSystem } from "@/lib/format";
+import { formatNumber, formatPercent, STALE_AFTER_MS } from "@/features/resources/resource-model";
+import { api, type Node, unwrap } from "@/lib/api";
+import { formatBytes, formatDateTime, getUnitSystem, subscribeUnitSystem } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** Nodes the relief and the table show; the rest is one link away. */
-export const DASHBOARD_NODES = 6;
-
-type NodeSample = Schemas["NodeStatsSample"];
-
-export interface NodeReading {
-  node: Node;
-  /** Stats are loading (first load only). */
-  loading: boolean;
-  samples: readonly NodeSample[] | undefined;
-  cpu: number | undefined;
-  memory: { used: number; total: number } | undefined;
-}
-
-/** The first page of nodes and the samples of the first few, shared by relief and table. */
-export function useDashboardNodes() {
-  const list = useInfiniteQuery(nodeListQueryOptions);
-  const nodes = (list.data?.pages[0]?.data ?? []).slice(0, DASHBOARD_NODES);
+/**
+ * The nodes of the usage panel and the nodes table. At most six are read, the
+ * online ones first, plus the one picked in the select; the queries share the
+ * node page's cache entry.
+ */
+export function useDashboardNodes(list: NodeOptions, selected: string, now: number) {
+  const nodes = list.allowed ? list.nodes : [];
+  const node = nodes.find((entry) => entry.id === selected);
+  const shown = [
+    ...nodes.filter((entry) => entry.status === "online"),
+    ...nodes.filter((entry) => entry.status !== "online"),
+  ].slice(0, DASHBOARD_NODES);
+  const read = node === undefined || shown.includes(node) ? shown : [...shown, node];
   const stats = useQueries({
-    queries: nodes.map((node) => ({
-      queryKey: [...nodeKeys.detail(node.id), "stats"] as const,
+    queries: read.map((entry) => ({
+      queryKey: [...nodeKeys.detail(entry.id), "stats"] as const,
       queryFn: () =>
         unwrap(
           api.GET("/api/application/nodes/{node_id}/stats", {
-            params: { path: { node_id: node.id } },
+            params: { path: { node_id: entry.id } },
           }),
         ),
-      enabled: node.status === "online",
-      refetchInterval: NODE_STATS_POLL_MS,
+      enabled: entry.status !== "pending_enrollment",
+      refetchInterval: entry.status === "online" ? NODE_STATS_POLL_MS : false,
       retry: false,
     })),
   });
-  const readings: NodeReading[] = nodes.map((node, index) => {
-    const query = stats[index];
-    const online = node.status === "online";
-    const samples = online ? query?.data?.samples : undefined;
+  const readings = read.map((entry, index) => {
+    const result = stats[index];
     return {
-      node,
-      loading: online && query?.isPending === true,
-      samples,
-      cpu: nodeCpuPercent(node, samples),
-      memory: nodeMemory(samples),
+      node: entry,
+      samples: result?.data?.samples ?? [],
+      loading: result?.isLoading === true,
+      failed: result?.isError === true,
+      retry: () => void result?.refetch(),
     };
   });
-  const more = (list.data?.pages[0]?.data.length ?? 0) > DASHBOARD_NODES || list.hasNextPage;
-  return { list, readings, more };
+  const charted = node === undefined ? readings : readings.filter((entry) => entry.node === node);
+  const referenceTime = Math.max(now, ...stats.map((result) => result.dataUpdatedAt));
+  const usage = usageWindow(charted, referenceTime);
+  const active = charted.some((entry) => entry.node.status === "online");
+  const loading = list.loading || charted.some((entry) => entry.loading);
+  return {
+    list,
+    node,
+    shown,
+    readings,
+    charted,
+    ...usage,
+    now: referenceTime,
+    active,
+    loading,
+    /** There is a curve to draw: samples of the last hour from a node that still reports. */
+    hasHistory: usage.buckets.length > 0 && active,
+  };
 }
 
-export type DashboardNodes = ReturnType<typeof useDashboardNodes>;
+type DashboardNodes = ReturnType<typeof useDashboardNodes>;
 
-function ReliefFigure({ reading }: { reading: NodeReading }) {
+function SampleAge({ at, now }: { at: number; now: number }) {
+  const { i18n } = useLingui();
+  const minutes = Math.max(0, Math.floor((now - at) / NODE_BUCKET_MS));
+  const age = new Intl.RelativeTimeFormat(i18n.locale, { numeric: "auto", style: "short" });
+  const stamp = new Date(at).toISOString();
+  return (
+    <time dateTime={stamp} title={formatDateTime(stamp, i18n.locale)}>
+      {minutes < 60
+        ? age.format(-minutes, "minute")
+        : minutes < 1440
+          ? age.format(-Math.floor(minutes / 60), "hour")
+          : age.format(-Math.floor(minutes / 1440), "day")}
+    </time>
+  );
+}
+
+/** A reading against its base: "1.2 of 8 cores", with its share and age where no chart says them. */
+function MetricBase({
+  metric,
+  reading,
+  current,
+  percent,
+  now,
+}: {
+  metric: Metric;
+  reading: Reading | undefined;
+  current: boolean;
+  /** Say the share too (no chart beside it). */
+  percent: boolean;
+  now: number;
+}) {
   const { t, i18n } = useLingui();
   const units = useSyncExternalStore(subscribeUnitSystem, getUnitSystem);
-  const { node, cpu, memory, loading } = reading;
-  const percent = cpu !== undefined ? formatPercent(cpu, i18n.locale, 0) : undefined;
+  const label = metric === "cpu" ? t`CPU` : t`Memory`;
+  if (reading === undefined) {
+    return (
+      <span data-usage-base={metric}>
+        {label} · {t`No reading`}
+      </span>
+    );
+  }
+  const used = formatNumber(reading.used, i18n.locale, 1);
+  const total = formatNumber(reading.total, i18n.locale);
+  const share = usagePercent(reading);
+  const base =
+    metric === "cpu"
+      ? reading.total === 1
+        ? t`${used} of 1 core`
+        : t`${used} of ${total} cores`
+      : `${formatBytes(reading.used, i18n.locale, units)} / ${formatBytes(reading.total, i18n.locale, units)}`;
   return (
-    <figure
-      className="m-0 flex min-w-0 flex-col items-center gap-1.5 border-t border-l border-dashed border-border-strong px-2.5 pt-3 pb-2.5"
-      data-relief-node={node.id}
-    >
-      {loading ? (
-        <ReliefSkeleton className="max-w-[9.5rem]" seed={reliefSeed(node.id)} />
-      ) : (
-        <Relief
-          className="max-w-[9.5rem]"
-          seed={reliefSeed(node.id)}
-          rings={cpu === undefined ? undefined : contourCount(cpu)}
-        />
+    <span className="min-w-0 break-words" data-usage-base={metric}>
+      {label}{" "}
+      {percent && (
+        <strong className="font-semibold text-foreground">
+          {formatPercent(share, i18n.locale, 0)}
+        </strong>
       )}
-      <figcaption className="grid min-w-0 justify-items-center gap-px text-center">
-        <span translate="no" className="font-mono text-[0.78rem] font-medium break-all">
-          {node.name}
-        </span>
-        {loading ? (
-          <span className="text-sm text-muted-foreground">{t`Loading…`}</span>
-        ) : percent !== undefined ? (
-          <span className="text-lg font-[650] tracking-[-0.01em] tabular-nums">
-            {t`${percent} CPU`}
-          </span>
-        ) : (
-          <span className="text-sm font-semibold text-destructive">{t`No data`}</span>
-        )}
-        <span className="text-xs break-words text-muted-foreground">
-          {memory !== undefined
-            ? t`${formatBytes(memory.used, i18n.locale, units)} of ${formatBytes(memory.total, i18n.locale, units)} memory`
-            : node.status === "online"
-              ? t`Online`
-              : node.status === "offline"
-                ? t`Offline`
-                : t`Waiting for enrollment`}
-        </span>
-      </figcaption>
-    </figure>
-  );
-}
-
-/** Fixed terrain seeds for the loading row (three nodes' worth). */
-const SKELETON_SEEDS = [11, 23, 37] as const;
-
-/** The relief row: up to six nodes on the sunken ground, hairline between them. */
-export function NodeReliefRow({ nodes }: { nodes: DashboardNodes }) {
-  const { t } = useLingui();
-  const { list, readings } = nodes;
-  if (list.isPending) {
-    return (
-      <div aria-busy="true" className="flex flex-col gap-1.5" data-relief="loading">
-        {/* TASK-0434 AC-06 (G8): the terrain's shape, never a filled disc or
-            the dashed "no data" outline, and the loading said in text. */}
-        <div className="overflow-hidden rounded-xl bg-subtle">
-          <div className="-mt-px -ml-px grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4">
-            {SKELETON_SEEDS.map((seed) => (
-              <div
-                key={seed}
-                className="flex flex-col items-center gap-1.5 border-t border-l border-dashed border-border-strong px-2.5 pt-3 pb-2.5"
-              >
-                <ReliefSkeleton className="max-w-[9.5rem]" seed={seed} />
-                <Skeleton className="h-3 w-16" />
-                <Skeleton className="h-4 w-12" />
-              </div>
-            ))}
-          </div>
-        </div>
-        <p role="status" className="text-xs text-muted-foreground">
-          {t`Loading the nodes…`}
-        </p>
-      </div>
-    );
-  }
-  if (list.isError) {
-    return (
-      <LoadError
-        title={t`The nodes could not be loaded`}
-        error={list.error}
-        onRetry={() => list.refetch()}
-        data-relief="error"
-      />
-    );
-  }
-  if (readings.length === 0) {
-    return (
-      <EmptyState
-        titleAs="h3"
-        vignette="nodes"
-        title={t`No node yet`}
-        description={t`Servers run on nodes. Add a node and run the shown command on that machine.`}
-        action={
-          <Link to="/admin/nodes" className={buttonVariants({ variant: "outline" })}>
-            {t`Add a node`}
-          </Link>
-        }
-        data-relief="empty"
-      />
-    );
-  }
-  return (
-    <div className="overflow-hidden rounded-xl bg-subtle" data-relief="nodes">
-      {/* Dashed hairlines between the nodes; the grid's negative margin hides the outer ones. */}
-      <div className="-mt-px -ml-px grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4">
-        {readings.map((reading) => (
-          <ReliefFigure key={reading.node.id} reading={reading} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** A small CPU meter under the number; decorative (the number is the text). */
-function Meter({ percent }: { percent: number }) {
-  const tone = meterTone(percent);
-  return (
-    <svg
-      viewBox="0 0 100 4"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-      focusable="false"
-      className="ml-auto block h-1 w-[4.5rem] overflow-hidden rounded-full"
-    >
-      <rect width="100" height="4" className="fill-track" />
-      <rect
-        width={Math.max(2, percent)}
-        height="4"
+      {percent && " · "}
+      <span
         className={cn(
-          tone === "danger"
-            ? "fill-danger-solid"
-            : tone === "warning"
-              ? "fill-warning-solid"
-              : "fill-neutral-solid",
+          "inline-flex items-baseline gap-1",
+          current && usageLevel(share) === "near" && "font-medium text-warning",
+          current && usageLevel(share) === "full" && "font-medium text-destructive",
         )}
-      />
-    </svg>
+      >
+        {current && <UsageLevelIcon level={usageLevel(share)} />}
+        {base}
+      </span>
+      {!current && (
+        <>
+          {" "}
+          <Trans>
+            (last reading <SampleAge at={reading.at} now={now} />)
+          </Trans>
+        </>
+      )}
+    </span>
+  );
+}
+
+export function ResourceUsage({
+  nodes,
+  onSelect,
+  className,
+}: {
+  nodes: DashboardNodes;
+  onSelect: (id: string) => void;
+  className?: string;
+}) {
+  const { t, i18n } = useLingui();
+  const { list, node, charted, from, to, now, buckets, contributors, active, hasHistory } = nodes;
+  const failed = charted.filter((entry) => entry.failed);
+  const cpu = latestReading(buckets, "cpu");
+  const chartMemory = latestReading(buckets, "memory");
+  const stored = latestStoredMemory(charted.map((entry) => entry.node));
+  // The node's stored report outlives the samples, which a panel restart clears.
+  const memory =
+    !hasHistory && stored !== undefined && (chartMemory === undefined || stored.at > chartMemory.at)
+      ? stored
+      : chartMemory;
+  const isCurrent = (reading: Reading | undefined) =>
+    active && reading !== undefined && now - reading.at <= STALE_AFTER_MS;
+  const noChartReason =
+    failed.length > 0 && active
+      ? t`Resource usage could not be loaded.`
+      : node?.status === "offline"
+        ? t`The node is offline.`
+        : node?.status === "pending_enrollment"
+          ? t`Waiting for enrollment`
+          : charted.length === 0
+            ? t`No node yet`
+            : !active
+              ? list.nodes.length === 1
+                ? t`The node is offline.`
+                : t`No nodes are online.`
+              : t`No samples in this range yet.`;
+  const several = list.allowed && list.nodes.length > 1;
+  const readingNodes = formatNumber(contributors.size, i18n.locale);
+  const totalNodes = formatNumber(list.nodes.length, i18n.locale);
+  const missing = charted
+    .filter((entry) => !contributors.has(entry.node.id))
+    .map((entry) => entry.node.name);
+  const percent = (number: number) => formatPercent(number, i18n.locale, 0);
+  const point = (at: number, reading: Reading | undefined) => ({
+    at,
+    value: reading === undefined ? Number.NaN : usagePercent(reading),
+  });
+
+  return (
+    <DashboardPanel
+      title={t`Resource usage`}
+      note={
+        list.allowed ? (
+          <>
+            {t`Last hour`}
+            {several && node === undefined && !nodes.loading && (
+              <span data-usage-coverage="">
+                {" · "}
+                {t`${readingNodes} of ${totalNodes} nodes`}
+              </span>
+            )}
+          </>
+        ) : undefined
+      }
+      action={
+        several ? (
+          <select
+            aria-label={t`Node`}
+            value={node?.id ?? ""}
+            className={cn(
+              selectClass,
+              "h-8 w-auto max-w-[8.25rem] sm:max-w-52 bg-background text-[13px] text-ellipsis pointer-coarse:h-11",
+            )}
+            onChange={(event) => onSelect(event.currentTarget.value)}
+          >
+            <option value="">{t`All nodes`}</option>
+            {list.nodes.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </select>
+        ) : undefined
+      }
+      className={className}
+    >
+      {!list.allowed ? (
+        <p className="text-sm text-muted-foreground" data-usage-state="forbidden">
+          {t`You do not have permission to view node resource usage.`}
+        </p>
+      ) : list.failed ? (
+        <LoadError
+          compact
+          title={t`The nodes could not be loaded`}
+          error={list.error}
+          onRetry={list.retry}
+        />
+      ) : nodes.loading && !hasHistory ? (
+        // As high as the chart that replaces it.
+        <div aria-busy="true" className="flex flex-col gap-3" data-usage-state="loading">
+          <Skeleton className="h-6 w-52 max-w-full" />
+          <Skeleton className="h-[168px] w-full" />
+          <p role="status" className="text-xs text-muted-foreground">
+            {list.loading ? t`Loading the nodes…` : t`Loading resource usage…`}
+          </p>
+        </div>
+      ) : (
+        <div className="flex min-w-0 flex-col gap-2">
+          {hasHistory ? (
+            <UsageHistoryChart
+              key={node?.id ?? "all"}
+              large
+              label={t`CPU and memory usage, last hour`}
+              from={from}
+              to={to}
+              intervalMs={NODE_BUCKET_MS}
+              limit={100}
+              format={percent}
+              series={[
+                {
+                  key: "cpu",
+                  label: t`CPU`,
+                  metric: "cpu",
+                  points: buckets.map((bucket) => point(bucket.at, bucket.cpu)),
+                },
+                {
+                  key: "memory",
+                  label: t`Memory`,
+                  metric: "memory",
+                  points: buckets.map((bucket) => point(bucket.at, bucket.memory)),
+                },
+              ]}
+              className="[&_svg[role=img]]:h-[118px] min-[581px]:[&_svg[role=img]]:h-[138px] min-[1650px]:[&_svg[role=img]]:h-[173px]"
+            />
+          ) : (
+            <p className="text-sm" data-usage-state="empty">
+              {noChartReason}
+            </p>
+          )}
+          {charted.length > 0 && (
+            <p
+              className={cn(
+                "flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground tabular-nums",
+                hasHistory ? "text-xs" : "text-sm",
+              )}
+            >
+              <MetricBase
+                metric="cpu"
+                reading={cpu}
+                current={isCurrent(cpu)}
+                percent={!hasHistory}
+                now={now}
+              />
+              <MetricBase
+                metric="memory"
+                reading={memory}
+                current={isCurrent(memory)}
+                percent={!hasHistory}
+                now={now}
+              />
+            </p>
+          )}
+          {several && hasHistory && missing.length > 0 && (
+            <p className="text-xs break-words text-muted-foreground">
+              {t`No usable samples: ${missing.join(", ")}`}
+            </p>
+          )}
+          {failed.length > 0 && (
+            <button
+              type="button"
+              className="min-h-6 self-start rounded-sm text-[13px] text-primary underline underline-offset-3 pointer-coarse:min-h-11"
+              onClick={() => {
+                for (const entry of failed) entry.retry();
+              }}
+            >
+              {t`Retry failed readings`}
+            </button>
+          )}
+        </div>
+      )}
+    </DashboardPanel>
+  );
+}
+
+export function DashboardNodesTable({ nodes }: { nodes: DashboardNodes }) {
+  const { t } = useLingui();
+  // Without a node the setup list and the usage panel already say so.
+  if (
+    !nodes.list.allowed ||
+    (!nodes.list.loading && !nodes.list.failed && nodes.shown.length === 0)
+  )
+    return null;
+  return (
+    <DashboardPanel
+      title={t`Nodes`}
+      action={
+        <WidgetLink to="/admin/nodes">
+          <Trans>All nodes</Trans>
+        </WidgetLink>
+      }
+    >
+      {nodes.shown.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {nodes.list.failed ? t`The nodes could not be loaded` : t`Loading the nodes…`}
+        </p>
+      ) : (
+        <details className="group min-w-0" data-widget="nodes">
+          <summary className="inline-flex min-h-8 max-w-full cursor-pointer list-none items-center gap-1.5 rounded-sm text-sm font-medium text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon
+              aria-hidden="true"
+              className="size-4 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+            />
+            <Trans>Show the nodes as a table</Trans>
+          </summary>
+          <div className="mt-2 min-w-0">
+            <NodesTable nodes={nodes} />
+          </div>
+        </details>
+      )}
+    </DashboardPanel>
   );
 }
 
@@ -235,23 +404,7 @@ function Meter({ percent }: { percent: number }) {
 export function NodesTable({ nodes }: { nodes: DashboardNodes }) {
   const { t, i18n } = useLingui();
   const units = useSyncExternalStore(subscribeUnitSystem, getUnitSystem);
-  const { list, readings } = nodes;
-  if (list.isPending) {
-    return (
-      <div aria-busy="true" className="flex flex-col divide-y" data-nodes-table="loading">
-        {[0, 1, 2].map((key) => (
-          <div key={key} className="flex items-center gap-4 py-3">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-4 w-16" />
-            <Skeleton className="ml-auto h-4 w-12" />
-            <Skeleton className="h-4 w-20" />
-          </div>
-        ))}
-      </div>
-    );
-  }
-  // The relief above already shows the error and the empty state.
-  if (list.isError || readings.length === 0) return null;
+  const { readings, shown, from, to, now } = nodes;
   return (
     <div className="relative -mx-1 overflow-x-auto px-1">
       <Table aria-label={t`Nodes`} className="min-w-[36rem]" data-nodes-table="">
@@ -265,55 +418,70 @@ export function NodesTable({ nodes }: { nodes: DashboardNodes }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {readings.map(({ node, cpu, memory, loading }) => (
-            <TableRow key={node.id} data-node-row={node.id}>
-              <th scope="row" className="px-3 py-2.5 text-left align-middle font-normal">
-                <Link
-                  to="/admin/nodes/$nodeId"
-                  params={{ nodeId: node.id }}
-                  translate="no"
-                  className="rounded-sm font-mono text-[0.8125rem] font-medium break-all hover:text-primary"
-                >
-                  {node.name}
-                </Link>
-              </th>
-              <TableCell className="whitespace-nowrap">
-                <NodeStatusBadge status={node.status} />
-              </TableCell>
-              <TableCell numeric>
-                {cpu !== undefined ? (
-                  <span className="flex flex-col items-end gap-1">
-                    {formatPercent(cpu, i18n.locale, 0)}
-                    <Meter percent={cpu} />
+          {shown.map((node: Node) => {
+            const reading = readings.find((entry) => entry.node.id === node.id);
+            const { buckets } = usageBuckets(reading === undefined ? [] : [reading], from, to);
+            const cpu = latestReading(buckets, "cpu");
+            const memory = latestReading(buckets, "memory") ?? storedMemory(node);
+            return (
+              <TableRow key={node.id} data-node-row={node.id}>
+                <th scope="row" className="px-3 py-2.5 text-left align-middle font-normal">
+                  <Link
+                    to="/admin/nodes/$nodeId"
+                    params={{ nodeId: node.id }}
+                    translate="no"
+                    className="rounded-sm font-mono text-[0.8125rem] font-medium break-all hover:text-primary"
+                  >
+                    {node.name}
+                  </Link>
+                </th>
+                <TableCell className="whitespace-nowrap">
+                  <NodeStatusBadge status={node.status} />
+                </TableCell>
+                <TableCell numeric>
+                  {cpu !== undefined ? (
+                    <span className="flex flex-col items-end gap-1">
+                      {formatPercent(usagePercent(cpu), i18n.locale, 0)}
+                      {(node.status !== "online" || now - cpu.at > STALE_AFTER_MS) && (
+                        <SampleAge at={cpu.at} now={now} />
+                      )}
+                    </span>
+                  ) : reading?.loading === true ? (
+                    <Skeleton className="ml-auto h-4 w-10" />
+                  ) : (
+                    <>
+                      <span aria-hidden="true">—</span>
+                      <span className="sr-only">{t`No data`}</span>
+                    </>
+                  )}
+                </TableCell>
+                <TableCell numeric>
+                  {memory !== undefined ? (
+                    <>
+                      {`${formatBytes(memory.used, i18n.locale, units)} / ${formatBytes(memory.total, i18n.locale, units)}`}
+                      {(node.status !== "online" || now - memory.at > STALE_AFTER_MS) && (
+                        <span className="ml-1">
+                          <SampleAge at={memory.at} now={now} />
+                        </span>
+                      )}
+                    </>
+                  ) : reading?.loading === true ? (
+                    <Skeleton className="ml-auto h-4 w-16" />
+                  ) : (
+                    <>
+                      <span aria-hidden="true">—</span>
+                      <span className="sr-only">{t`No data`}</span>
+                    </>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <span translate="no" className="font-mono text-[0.8125rem] break-all">
+                    {node.daemon_version ?? "—"}
                   </span>
-                ) : loading ? (
-                  <Skeleton className="ml-auto h-4 w-10" />
-                ) : (
-                  <>
-                    <span aria-hidden="true">—</span>
-                    <span className="sr-only">{t`No data`}</span>
-                  </>
-                )}
-              </TableCell>
-              <TableCell numeric>
-                {memory !== undefined ? (
-                  `${formatBytes(memory.used, i18n.locale, units)} / ${formatBytes(memory.total, i18n.locale, units)}`
-                ) : loading ? (
-                  <Skeleton className="ml-auto h-4 w-16" />
-                ) : (
-                  <>
-                    <span aria-hidden="true">—</span>
-                    <span className="sr-only">{t`No data`}</span>
-                  </>
-                )}
-              </TableCell>
-              <TableCell>
-                <span translate="no" className="font-mono text-[0.8125rem] break-all">
-                  {node.daemon_version ?? "—"}
-                </span>
-              </TableCell>
-            </TableRow>
-          ))}
+                </TableCell>
+              </TableRow>
+            );
+          })}
         </TableBody>
       </Table>
     </div>
