@@ -29,7 +29,25 @@ const (
 	internalNotesLeg = "internal-notes"
 )
 
+// releaseRepository builds and publishes the releases (tools/release has the
+// same constant); a run of a fork or of the archive proves nothing for them.
+const releaseRepository = "halvo-dev/halvo"
+
+// fullRunRefs are the events that start a full run of ci.yml and the refs
+// they can have there. TestVerdictEventsMatchTheWorkflow compares the events.
+var fullRunRefs = map[string]*regexp.Regexp{
+	"push":              regexp.MustCompile(`^refs/(heads/main|tags/v.*-rc\..*)$`),
+	"schedule":          regexp.MustCompile(`^refs/heads/main$`),
+	"workflow_dispatch": regexp.MustCompile(`^refs/(heads|tags)/.+$`),
+}
+
+// gatesJobs are the planned jobs of release-gates.yml: they are in the plan of
+// a run of ci.yml, but not among its jobs.
+var gatesJobs = []string{"a11y", "release-gates"}
+
 type ciVerdict struct {
+	Repository string `json:"repository"`
+
 	Commit  string            `json:"commit"`
 	Event   string            `json:"event"`
 	Ref     string            `json:"ref"`
@@ -56,8 +74,14 @@ func (v ciVerdict) problem(commit string, mapped map[string]proofJob) error {
 		return fmt.Errorf("the CI run tested commit %q, the candidate is %s", v.Commit, commit)
 	case strings.HasPrefix(v.Event, "pull_request"):
 		return errors.New("a pull request run is no release evidence, it tests a merge commit")
-	case v.Event == "":
-		return errors.New("the CI run names no event")
+	case v.Repository != releaseRepository:
+		return fmt.Errorf("the CI run belongs to the repository %q, want %s", v.Repository, releaseRepository)
+	case v.RunID <= 0 || v.Attempt <= 0:
+		return fmt.Errorf("the CI run has the id %d and the attempt %d", v.RunID, v.Attempt)
+	case fullRunRefs[v.Event] == nil:
+		return fmt.Errorf("the event %q starts no full CI run", v.Event)
+	case !fullRunRefs[v.Event].MatchString(v.Ref):
+		return fmt.Errorf("a CI run for the event %s cannot have the ref %q", v.Event, v.Ref)
 	case !v.Full:
 		return errors.New("a reduced CI run is no release evidence, start a full run of the candidate commit")
 	case len(v.Plan) == 0:
@@ -66,6 +90,9 @@ func (v ciVerdict) problem(commit string, mapped map[string]proofJob) error {
 	for _, job := range sortedKeys(v.Plan) {
 		if !v.Plan[job] {
 			return fmt.Errorf("the plan of the CI run left out %s, so it was no full run", job)
+		}
+		if _, ok := v.Jobs[job]; !ok && !slices.Contains(gatesJobs, job) {
+			return fmt.Errorf("the CI run has no result of the planned job %s", job)
 		}
 	}
 	for _, job := range sortedKeys(v.Jobs) {
@@ -165,8 +192,9 @@ func checkVerdict(dir, commit string, mapped map[string]proofJob) error {
 
 // writeVerdict runs in the last job of ci.yml. needs is toJSON(needs) of that
 // job. It refuses to write a verdict that release mode would not accept from
-// the same commit, so the artifact exists for a green full run only; a full
-// run of a pull request gets one that names its event.
+// the same commit, so the artifact exists for a green full run only. A full
+// run of a pull request or of another repository gets one that names its
+// origin.
 func writeVerdict(root, needs, results, out string, env func(string) string) error {
 	var jobs map[string]struct {
 		Result  string            `json:"result"`
@@ -175,7 +203,7 @@ func writeVerdict(root, needs, results, out string, env func(string) string) err
 	if err := json.Unmarshal([]byte(needs), &jobs); err != nil {
 		return fmt.Errorf("needs: %w", err)
 	}
-	v := ciVerdict{Commit: env("GITHUB_SHA"), Event: env("GITHUB_EVENT_NAME"), Ref: env("GITHUB_REF"), Jobs: map[string]string{}}
+	v := ciVerdict{Repository: env("GITHUB_REPOSITORY"), Commit: env("GITHUB_SHA"), Event: env("GITHUB_EVENT_NAME"), Ref: env("GITHUB_REF"), Jobs: map[string]string{}}
 	if !fullSHA.MatchString(v.Commit) {
 		return fmt.Errorf("GITHUB_SHA %q is no commit", v.Commit)
 	}
@@ -199,8 +227,9 @@ func writeVerdict(root, needs, results, out string, env func(string) string) err
 		return err
 	}
 	judged := v
+	judged.Repository = releaseRepository
 	if v.Event == "pull_request" {
-		judged.Event = "push"
+		judged.Event, judged.Ref = "push", "refs/heads/main"
 	}
 	if err := judged.problem(v.Commit, mapping.jobs); err != nil {
 		return err
