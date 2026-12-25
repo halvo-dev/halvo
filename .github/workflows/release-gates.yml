@@ -45,12 +45,11 @@ jobs:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 5
+      # `task vuln` and `task i18n:check` run in the required checks of ci.yml
+      # (go lint, web checks), not here a second time (TASK-0626).
       - run: task license:audit
         timeout-minutes: 10
-      - run: task vuln
-        timeout-minutes: 15
       - run: task release:sbom
-      - run: task i18n:check
       - run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
         timeout-minutes: 10
       - run: task release:gates:test

@@ -45,6 +45,10 @@ env:
   TASK_VERSION: 3.54.0
   # SPEC-0015 D15: each test job sets AC_RESULTS_DIR and uploads its results
   # as ac-results-<job>[--<leg>] for the ac-coverage job.
+  # TASK-0626: every e2e task starts with the harness's own unit tests; in
+  # CI only this job runs them, the other e2e jobs of the run skip them
+  # (tools/ci/testselect harness).
+  HALVO_CI_HARNESS_JOB: e2e
   # Bound peak compiler/linker disk and memory use on four-core runners.
   GOFLAGS: -p=4
 
@@ -699,7 +703,9 @@ jobs:
   # and npm's exact-version metadata. Reads the registry; installs nothing.
   bot-licenses:
     name: bot license audit
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    # TASK-0626: on pull requests `task license:audit` of release-gates.yml
+    # runs the same audit; this job covers the weekly run, tags and main.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request')
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     steps:

@@ -638,3 +638,19 @@ func TestDecodeGoList(t *testing.T) {
 		t.Fatalf("stream decode: %v, %v", pkgs, err)
 	}
 }
+
+// Task: TASK-0626 AC-06
+func TestHarnessRunsInTheNamedJobOnly(t *testing.T) {
+	for _, tt := range []struct{ named, job, want string }{
+		{"", "", ""},               // a developer machine
+		{"", "e2e-eggs", ""},       // a workflow without the setting
+		{"e2e", "e2e", ""},         // the named job
+		{"e2e", "e2e-auth", "e2e"}, // another job of the same run
+		{"none", "e2e-eggs", "none"},
+	} {
+		env := map[string]string{"HALVO_CI_HARNESS_JOB": tt.named, "GITHUB_JOB": tt.job}
+		if got := harnessJob(func(key string) string { return env[key] }); got != tt.want {
+			t.Errorf("named %q, in job %q: left to %q, want %q", tt.named, tt.job, got, tt.want)
+		}
+	}
+}

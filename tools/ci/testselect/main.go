@@ -262,7 +262,22 @@ func testFlags(external, full bool, tags, run, skip string, timeout time.Duratio
 }
 
 func harness(args []string, entries []quarantine) error {
+	if job := harnessJob(os.Getenv); job != "" && len(args) == 0 {
+		fmt.Printf("harness unit tests: left to the CI job %q (HALVO_CI_HARNESS_JOB)\n", job)
+		return nil
+	}
 	return execute(harnessCommand(args, entries))
+}
+
+// harnessJob names the CI job this one leaves the harness unit tests to, or
+// "" when they run here. Every e2e task starts with them; a workflow whose
+// jobs share a commit runs them in the job HALVO_CI_HARNESS_JOB names
+// (TASK-0626).
+func harnessJob(getenv func(string) string) string {
+	if job := getenv("HALVO_CI_HARNESS_JOB"); job != getenv("GITHUB_JOB") {
+		return job
+	}
+	return ""
 }
 
 func harnessCommand(args []string, entries []quarantine) []string {

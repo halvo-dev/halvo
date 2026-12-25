@@ -21,7 +21,18 @@ on:
       - "test/eggs/**"
       - "test/e2e/**"
       - "Taskfile.yml"
-      - ".github/workflows/**"
+      - ".github/workflows/e2e-eggs.yml"
+      - ".github/workflows/scripts/docker-userns.sh"
+      # TASK-0626: files the suite neither builds nor runs. The last matching
+      # pattern decides.
+      - "!**/*.md"
+      - "!**/*_test.go"
+      - "!test/e2e/**/*.test.ts"
+      - "!test/e2e/a11y/**"
+      - "!test/e2e/specs/**"
+      - "test/e2e/specs/m1-flow.spec.ts"
+      - "test/e2e/specs/*-online.spec.ts"
+      - "test/e2e/specs/artifacts.spec.ts"
   schedule:
     # Nightly, off the full hour.
     - cron: "17 3 * * *"
@@ -37,6 +48,9 @@ concurrency:
 env:
   TASK_VERSION: 3.54.0
   GOFLAGS: -p=4
+  # TASK-0626: on a pull request ci.yml's e2e job runs the harness's own unit
+  # tests; no job of this workflow repeats them. Other events run them here.
+  HALVO_CI_HARNESS_JOB: ${{ github.event_name == 'pull_request' && 'none' || '' }}
   # SPEC-0015 D15, D22: the test job sets AC_RESULTS_DIR for its `E, online`
   # artifact, which supplies the results for a D24 evidence file.
 

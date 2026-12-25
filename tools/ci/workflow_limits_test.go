@@ -189,3 +189,39 @@ func TestResticJobsCoverTaggedPackages(t *testing.T) {
 		t.Errorf("restic jobs run %v, the packages with halvo_restic files are %v", got, want)
 	}
 }
+
+// Task: TASK-0626 AC-06
+//
+// Every e2e task starts with the harness unit tests. The job that
+// HALVO_CI_HARNESS_JOB names must exist, run them, and run whenever another
+// job leaves them to it.
+func TestHarnessUnitTestsRunInOneJob(t *testing.T) {
+	workflow := readLimitedWorkflow(t, "ci.yml")
+	owner := workflow.Env["HALVO_CI_HARNESS_JOB"]
+	job, ok := workflow.Jobs[owner]
+	if !ok {
+		t.Fatalf("ci.yml leaves the harness unit tests to %q, which is no job", owner)
+	}
+	if !slices.ContainsFunc(job.Steps, func(s limitedStep) bool { return s.Run == "task e2e" }) {
+		t.Errorf("job %s does not run `task e2e`", owner)
+	}
+	others := 0
+	for name, other := range workflow.Jobs {
+		for _, step := range other.Steps {
+			if name == owner || !strings.HasPrefix(step.Run, "task e2e:") {
+				continue
+			}
+			others++
+			if other.If != job.If {
+				t.Errorf("job %s can run without %s, and then nothing runs the harness unit tests: %q, %q", name, owner, other.If, job.If)
+			}
+		}
+	}
+	if others < 9 {
+		t.Errorf("found %d other e2e jobs; the matcher is stale", others)
+	}
+	eggs := readLimitedWorkflow(t, "e2e-eggs.yml").Env["HALVO_CI_HARNESS_JOB"]
+	if eggs != "${{ github.event_name == 'pull_request' && 'none' || '' }}" {
+		t.Errorf("e2e-eggs.yml may leave the harness unit tests to ci.yml on pull requests only, has %q", eggs)
+	}
+}
