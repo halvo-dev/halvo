@@ -142,6 +142,9 @@ func (a *actor) acceptUpdate(c *store.Command, u *daemonv1.UpdateResources) erro
 	if settings != nil && !valid(settings) {
 		return a.finish(c, "validation_failed")
 	}
+	if !runtime.ValidContainerDefaults(settings) {
+		return a.finish(c, "validation_failed")
+	}
 	next, err := a.mergedSpec(u)
 	if err != nil {
 		return a.fail(c, err)
@@ -352,7 +355,13 @@ func (a *actor) effect(c *store.Command, step string, next *daemonv1.ServerSpec,
 			r.NanoCPUs = newNano
 		}
 		if mem := int64(next.GetLimits().GetMemoryBytes()); mem > snap.Memory { //nolint:gosec // policy bounds memory
-			r.MemoryBytes, r.MemorySwap = mem, mem
+			r.MemoryBytes = mem
+			// Preserve the running container's extra swap allowance. A
+			// desired swap change is applied when the container is recreated.
+			r.MemorySwap = snap.MemorySwap
+			if r.MemorySwap > 0 {
+				r.MemorySwap += mem - snap.Memory
+			}
 		}
 		if (!shared || newNano == snap.NanoCPUs) && r.MemoryBytes == 0 {
 			return nil

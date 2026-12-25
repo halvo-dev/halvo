@@ -1343,6 +1343,30 @@ func (e Egg) Valid() bool {
 	}
 }
 
+// Defines values for EggBulkUpdateOutcome.
+const (
+	EggBulkUpdateOutcomeFailed      EggBulkUpdateOutcome = "failed"
+	EggBulkUpdateOutcomeNeedsReview EggBulkUpdateOutcome = "needs_review"
+	EggBulkUpdateOutcomeUnchanged   EggBulkUpdateOutcome = "unchanged"
+	EggBulkUpdateOutcomeUpdated     EggBulkUpdateOutcome = "updated"
+)
+
+// Valid indicates whether the value is a known member of the EggBulkUpdateOutcome enum.
+func (e EggBulkUpdateOutcome) Valid() bool {
+	switch e {
+	case EggBulkUpdateOutcomeFailed:
+		return true
+	case EggBulkUpdateOutcomeNeedsReview:
+		return true
+	case EggBulkUpdateOutcomeUnchanged:
+		return true
+	case EggBulkUpdateOutcomeUpdated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EggConfigEditType.
 const (
 	EggConfigEditTypeAuto    EggConfigEditType = "auto"
@@ -1415,10 +1439,143 @@ func (e EggDefinitionRuntime) Valid() bool {
 	}
 }
 
+// Defines values for EggExportEncoding.
+const (
+	EggExportEncodingJson EggExportEncoding = "json"
+	EggExportEncodingYaml EggExportEncoding = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the EggExportEncoding enum.
+func (e EggExportEncoding) Valid() bool {
+	switch e {
+	case EggExportEncodingJson:
+		return true
+	case EggExportEncodingYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EggExportFileFormat.
+const (
+	EggExportFileFormatHalvoEggExportV1 EggExportFileFormat = "halvo.egg-export/v1"
+)
+
+// Valid indicates whether the value is a known member of the EggExportFileFormat enum.
+func (e EggExportFileFormat) Valid() bool {
+	switch e {
+	case EggExportFileFormatHalvoEggExportV1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EggExportFormat.
+const (
+	EggExportFormatHalvo  EggExportFormat = "halvo"
+	EggExportFormatPlcnV3 EggExportFormat = "plcn_v3"
+	EggExportFormatPtdlV2 EggExportFormat = "ptdl_v2"
+)
+
+// Valid indicates whether the value is a known member of the EggExportFormat enum.
+func (e EggExportFormat) Valid() bool {
+	switch e {
+	case EggExportFormatHalvo:
+		return true
+	case EggExportFormatPlcnV3:
+		return true
+	case EggExportFormatPtdlV2:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EggExportPlcnV3MetaVersion.
+const (
+	EggExportPlcnV3MetaVersionPLCNV3 EggExportPlcnV3MetaVersion = "PLCN_v3"
+)
+
+// Valid indicates whether the value is a known member of the EggExportPlcnV3MetaVersion enum.
+func (e EggExportPlcnV3MetaVersion) Valid() bool {
+	switch e {
+	case EggExportPlcnV3MetaVersionPLCNV3:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EggExportPtdlV2MetaVersion.
+const (
+	EggExportPtdlV2MetaVersionPTDLV2 EggExportPtdlV2MetaVersion = "PTDL_v2"
+)
+
+// Valid indicates whether the value is a known member of the EggExportPtdlV2MetaVersion enum.
+func (e EggExportPtdlV2MetaVersion) Valid() bool {
+	switch e {
+	case EggExportPtdlV2MetaVersionPTDLV2:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EggExportPtdlV2VariableFieldType.
+const (
+	EggExportPtdlV2VariableFieldTypeText EggExportPtdlV2VariableFieldType = "text"
+)
+
+// Valid indicates whether the value is a known member of the EggExportPtdlV2VariableFieldType enum.
+func (e EggExportPtdlV2VariableFieldType) Valid() bool {
+	switch e {
+	case EggExportPtdlV2VariableFieldTypeText:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EggExportReportCode.
+const (
+	EggExportReportCodeFieldUnsupported     EggExportReportCode = "field_unsupported"
+	EggExportReportCodeHiddenDefaultBlanked EggExportReportCode = "hidden_default_blanked"
+	EggExportReportCodeParserUnsupported    EggExportReportCode = "parser_unsupported"
+	EggExportReportCodeRuleUnrepresentable  EggExportReportCode = "rule_unrepresentable"
+	EggExportReportCodeStartedRegexDropped  EggExportReportCode = "started_regex_dropped"
+	EggExportReportCodeStartupExtraDropped  EggExportReportCode = "startup_extra_dropped"
+	EggExportReportCodeStopUnrepresentable  EggExportReportCode = "stop_unrepresentable"
+)
+
+// Valid indicates whether the value is a known member of the EggExportReportCode enum.
+func (e EggExportReportCode) Valid() bool {
+	switch e {
+	case EggExportReportCodeFieldUnsupported:
+		return true
+	case EggExportReportCodeHiddenDefaultBlanked:
+		return true
+	case EggExportReportCodeParserUnsupported:
+		return true
+	case EggExportReportCodeRuleUnrepresentable:
+		return true
+	case EggExportReportCodeStartedRegexDropped:
+		return true
+	case EggExportReportCodeStartupExtraDropped:
+		return true
+	case EggExportReportCodeStopUnrepresentable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EggFeature.
 const (
 	EggFeatureEula           EggFeature = "eula"
 	EggFeatureGslToken       EggFeature = "gsl_token"
+	EggFeatureHytaleOauth    EggFeature = "hytale_oauth"
 	EggFeatureJavaVersion    EggFeature = "java_version"
 	EggFeaturePidLimit       EggFeature = "pid_limit"
 	EggFeatureSteamDiskSpace EggFeature = "steam_disk_space"
@@ -1430,6 +1587,8 @@ func (e EggFeature) Valid() bool {
 	case EggFeatureEula:
 		return true
 	case EggFeatureGslToken:
+		return true
+	case EggFeatureHytaleOauth:
 		return true
 	case EggFeatureJavaVersion:
 		return true
@@ -1667,6 +1826,24 @@ func (e EggInstallShell) Valid() bool {
 	}
 }
 
+// Defines values for EggInstallRootfs.
+const (
+	EggInstallRootfsReadOnly EggInstallRootfs = "read_only"
+	EggInstallRootfsWritable EggInstallRootfs = "writable"
+)
+
+// Valid indicates whether the value is a known member of the EggInstallRootfs enum.
+func (e EggInstallRootfs) Valid() bool {
+	switch e {
+	case EggInstallRootfsReadOnly:
+		return true
+	case EggInstallRootfsWritable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EggSourceFormat.
 const (
 	EggSourceFormatHalvoEggV1 EggSourceFormat = "halvo.egg/v1"
@@ -1697,9 +1874,28 @@ func (e EggSourceFormat) Valid() bool {
 	}
 }
 
+// Defines values for EggStartupMode.
+const (
+	EggStartupModeArgv  EggStartupMode = "argv"
+	EggStartupModeShell EggStartupMode = "shell"
+)
+
+// Valid indicates whether the value is a known member of the EggStartupMode enum.
+func (e EggStartupMode) Valid() bool {
+	switch e {
+	case EggStartupModeArgv:
+		return true
+	case EggStartupModeShell:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EggStopKind.
 const (
 	EggStopKindCommand EggStopKind = "command"
+	EggStopKindNative  EggStopKind = "native"
 	EggStopKindSignal  EggStopKind = "signal"
 )
 
@@ -1707,6 +1903,8 @@ const (
 func (e EggStopKind) Valid() bool {
 	switch e {
 	case EggStopKindCommand:
+		return true
+	case EggStopKindNative:
 		return true
 	case EggStopKindSignal:
 		return true
@@ -1717,14 +1915,20 @@ func (e EggStopKind) Valid() bool {
 
 // Defines values for EggStopSignal.
 const (
+	EggStopSignalSIGABRT EggStopSignal = "SIGABRT"
 	EggStopSignalSIGINT  EggStopSignal = "SIGINT"
+	EggStopSignalSIGKILL EggStopSignal = "SIGKILL"
 	EggStopSignalSIGTERM EggStopSignal = "SIGTERM"
 )
 
 // Valid indicates whether the value is a known member of the EggStopSignal enum.
 func (e EggStopSignal) Valid() bool {
 	switch e {
+	case EggStopSignalSIGABRT:
+		return true
 	case EggStopSignalSIGINT:
+		return true
+	case EggStopSignalSIGKILL:
 		return true
 	case EggStopSignalSIGTERM:
 		return true
@@ -1937,6 +2141,21 @@ func (e HealthProbeStatus) Valid() bool {
 	case HealthProbeOk:
 		return true
 	case HealthProbeStale:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IconInfoContentType.
+const (
+	IconInfoContentTypePNG IconInfoContentType = "image/png"
+)
+
+// Valid indicates whether the value is a known member of the IconInfoContentType enum.
+func (e IconInfoContentType) Valid() bool {
+	switch e {
+	case IconInfoContentTypePNG:
 		return true
 	default:
 		return false
@@ -2777,6 +2996,8 @@ const (
 	UrnHalvoProblemForbidden                  ProblemType = "urn:halvo:problem:forbidden"
 	UrnHalvoProblemForceOutgoingIpMacvlan     ProblemType = "urn:halvo:problem:force_outgoing_ip_macvlan"
 	UrnHalvoProblemHostRequirementFailed      ProblemType = "urn:halvo:problem:host_requirement_failed"
+	UrnHalvoProblemIconFetchFailed            ProblemType = "urn:halvo:problem:icon_fetch_failed"
+	UrnHalvoProblemIconInvalid                ProblemType = "urn:halvo:problem:icon_invalid"
 	UrnHalvoProblemIdempotencyKeyReused       ProblemType = "urn:halvo:problem:idempotency_key_reused"
 	UrnHalvoProblemIdentityLastLoginMethod    ProblemType = "urn:halvo:problem:identity_last_login_method"
 	UrnHalvoProblemIdentityProviderInUse      ProblemType = "urn:halvo:problem:identity_provider_in_use"
@@ -3069,6 +3290,10 @@ func (e ProblemType) Valid() bool {
 	case UrnHalvoProblemForceOutgoingIpMacvlan:
 		return true
 	case UrnHalvoProblemHostRequirementFailed:
+		return true
+	case UrnHalvoProblemIconFetchFailed:
+		return true
+	case UrnHalvoProblemIconInvalid:
 		return true
 	case UrnHalvoProblemIdempotencyKeyReused:
 		return true
@@ -7848,9 +8073,34 @@ type EffectiveStartup struct {
 // Egg Deprecated (SPEC-0002 D30). halvo-test-server is the migrated M1 test egg; egg_id means the server uses the egg in egg_id. A later contract task removes this enum (no deprecated keyword: the M1 Go code still uses the generated type).
 type Egg string
 
+// EggBulkUpdateItem defines model for EggBulkUpdateItem.
+type EggBulkUpdateItem struct {
+	EggId EggID `json:"egg_id"`
+
+	// ErrorCode The problem code of a failed item (see applyEggUpdates); null otherwise.
+	ErrorCode *string              `json:"error_code"`
+	Outcome   EggBulkUpdateOutcome `json:"outcome"`
+
+	// Version The egg's version after this item; null for an unknown egg.
+	Version *int `json:"version"`
+}
+
+// EggBulkUpdateOutcome defines model for EggBulkUpdateOutcome.
+type EggBulkUpdateOutcome string
+
+// EggBulkUpdateRequest defines model for EggBulkUpdateRequest.
+type EggBulkUpdateRequest struct {
+	EggIds []EggID `json:"egg_ids"`
+}
+
+// EggBulkUpdateResult defines model for EggBulkUpdateResult.
+type EggBulkUpdateResult struct {
+	Results []EggBulkUpdateItem `json:"results"`
+}
+
 // EggConfigEdit defines model for EggConfigEdit.
 type EggConfigEdit struct {
-	// Key A parser key (SPEC-0002 § Behavior 8); dot paths for json and yaml.
+	// Key A parser key (SPEC-0002 § Behavior 8); dot paths for json and yaml. TASK-0510 (F1-06, Wings parser/helpers.go, for TASK-0562 and TASK-0563): in json and yaml a path segment may end in [n] (the element at index n, 0–9999) or [] (every element of the array); in toml a table array is addressed as name[n] and an inline table by its dot path; in xml the dot path names nested elements, and missing elements on the path are created before the value is set (Wings parity). A daemon below NodeLink v1.13 never receives an edit whose key uses [n] or [] (SPEC-0014 D56 pattern: create, start, install and reinstall answer 503 feature_unavailable).
 	Key  string            `json:"key"`
 	Type EggConfigEditType `json:"type"`
 
@@ -7859,6 +8109,9 @@ type EggConfigEdit struct {
 
 	// WhenCurrentEquals Literal; compared with the value in the file as read.
 	WhenCurrentEquals *string `json:"when_current_equals"`
+
+	// WhenCurrentMatches TASK-0510 (F1-06; Wings if_value with the regex: prefix, parser/helpers.go): an RE2 pattern (≤ 1024 bytes, compiled with the daemon's size and time bounds, S-07). The edit applies only when the current value matches; then every match in the current value is replaced by the rendered value, in which $1, ${1} and ${name} refer to the pattern's groups. Group references are taken only from the egg's literal text: a $ in a substituted variable value is inserted literally. Absent or null: no regex. At most one of when_current_equals and when_current_matches is non-null. NodeLink v1.13 only (ConfigEdit.when_current_matches).
+	WhenCurrentMatches *string `json:"when_current_matches,omitempty"`
 }
 
 // EggConfigEditType defines model for EggConfigEdit.Type.
@@ -7866,14 +8119,18 @@ type EggConfigEditType string
 
 // EggConfigFile defines model for EggConfigFile.
 type EggConfigFile struct {
+	// Create Create the file when it is missing (Wings default true). TASK-0510 (F1-05): imports keep a source create_file false as false.
 	Create bool            `json:"create"`
 	Edits  []EggConfigEdit `json:"edits"`
 
 	// Parser SPEC-0014 D17, D35, D58 (TASK-0136 format and importer, TASK-0134 editors) adds ini, xml and toml (NodeLink ConfigParser 5–7, never sent to a v1.9 node, D56).
 	Parser EggConfigFileParser `json:"parser"`
 
-	// Path Literal path relative to the server volume; never a template (S-12).
+	// Path Literal path relative to the server volume; never a template (S-12) unless path_template is true.
 	Path string `json:"path"`
+
+	// PathTemplate TASK-0510 (F1-06, interpolated config file names, for TASK-0563): true makes path a template rendered in the location config_path of contracts/egg/template.yaml (single pass, S-05): every substituted value must be one path segment matching ^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$ (no slash, no leading dot), the literal text must be a valid relative path, and the daemon opens the result only through internal/daemon/fs, refusing .., absolute paths and symlink escapes (S-12). A refused rendering skips that file with the start warning config_patch_failed. Absent or false: path is literal. NodeLink v1.13 only (ConfigFile.path_template).
+	PathTemplate *bool `json:"path_template,omitempty"`
 }
 
 // EggConfigFileParser SPEC-0014 D17, D35, D58 (TASK-0136 format and importer, TASK-0134 editors) adds ini, xml and toml (NodeLink ConfigParser 5–7, never sent to a v1.9 node, D56).
@@ -7905,25 +8162,228 @@ type EggDefinition struct {
 	Install *EggInstall `json:"install"`
 	Name    string      `json:"name"`
 
-	// Runtime JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer.
+	// Runtime JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer. TASK-0510 (SPEC-0002 D63): jvm requires startup_mode argv.
 	Runtime *EggDefinitionRuntime `json:"runtime,omitempty"`
 
 	// Started At least one substring or regex in total; regexes are RE2.
-	Started               EggStarted          `json:"started"`
-	Startup               []EggStartupCommand `json:"startup"`
-	StartupTimeoutSeconds int                 `json:"startup_timeout_seconds"`
+	Started EggStarted          `json:"started"`
+	Startup []EggStartupCommand `json:"startup"`
 
-	// Stop kind signal requires signal and a null command; kind command the reverse.
-	Stop               EggStop       `json:"stop"`
+	// StartupMode SPEC-0002 D63 (TASK-0510): absent means argv; canonical JSON writes it only for shell, so stored eggs and goldens stay byte-identical. Shell mode: every startup command has exactly one argv element, no runtime, and no variable named in shell_reserved_env of contracts/egg/template.yaml (D66). A mode change is an egg update (D17). NodeLink v1.13 only (ServerSpec.startup_mode).
+	StartupMode *EggStartupMode `json:"startup_mode,omitempty"`
+
+	// StartupTimeoutSeconds Seconds the daemon waits for the started detection. TASK-0510 (F1-05, for TASK-0556, Wings has no forced stop): on a NodeLink v1.13 daemon a server still starting at the deadline is not stopped; it stays starting until a started line matches or it exits, and the daemon logs the console line [halvo] no started line after <n> s once. Older daemons keep the forced stop.
+	StartupTimeoutSeconds int `json:"startup_timeout_seconds"`
+
+	// Stop kind signal requires signal and a null command; kind command the reverse. TASK-0510 (F1-05, Wings ProcessStopNativeStop): kind native requires a null signal and a null command and stops the container with the runtime's own stop (Docker ContainerStop: the image's STOPSIGNAL, SIGTERM by default), escalating to SIGKILL after stop_timeout_seconds like every stop. Imports use it for an empty or missing stop. NodeLink v1.13 only: a server whose egg uses native, SIGABRT or SIGKILL is never sent to an older node (create, start, install and reinstall answer 503 feature_unavailable, Server.node_outdated true).
+	Stop EggStop `json:"stop"`
+
+	// StopTimeoutSeconds Seconds from the stop method to SIGKILL. TASK-0510 (F1-05, for TASK-0556): imports default to 600, the 10 minutes Wings waits (WaitForStop) before it kills, instead of 30 s, so a large world can finish saving.
 	StopTimeoutSeconds int           `json:"stop_timeout_seconds"`
 	Tags               []EggTag      `json:"tags"`
 	Variables          []EggVariable `json:"variables"`
 }
 
-// EggDefinitionRuntime JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer.
+// EggDefinitionRuntime JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer. TASK-0510 (SPEC-0002 D63): jvm requires startup_mode argv.
 type EggDefinitionRuntime string
 
-// EggFeature Stored in SPEC-0002; SPEC-0013 D10-D12 activates them: the daemon matches the fixed patterns of contracts/egg/features.yaml for the ids the server's egg enables (NodeLink ServerSpec.features) and emits the console event feature_detected; eggs never supply patterns (S-12).
+// EggDuplicateRequest defines model for EggDuplicateRequest.
+type EggDuplicateRequest struct {
+	// Name The copy's name; the same rules as EggDefinition.name.
+	Name string `json:"name"`
+}
+
+// EggExportDockerImages Image label to image reference, in definition order.
+type EggExportDockerImages map[string]ImageRef
+
+// EggExportEncoding defines model for EggExportEncoding.
+type EggExportEncoding string
+
+// EggExportFile ADR-0048 §1 (TASK-0510): the export file of format halvo. Importing it gives back the same canonical definition, with source.format halvo.egg/v1, source_uuid uuid and update_url. It holds egg-level data only (AC-06): never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults.
+type EggExportFile struct {
+	// Definition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). gen/egg/egg.v1.schema.json is the standalone form of this schema. Byte limits on strings are checked by the panel; maxLength bounds characters.
+	Definition EggDefinition       `json:"definition"`
+	ExportedAt time.Time           `json:"exported_at"`
+	Format     EggExportFileFormat `json:"format"`
+
+	// Icon The egg icon as a PNG data URI; null without an icon. The bound is the 22-byte prefix data:image/png;base64, plus the base64 form of the largest stored icon (IconInfo.size_bytes at most 1048576, so ceil(1048576 / 3) × 4 = 1398104 characters): 1398126.
+	Icon      *EggExportIconDataURI `json:"icon"`
+	UpdateUrl *EggExportUpdateURL   `json:"update_url"`
+
+	// Uuid The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination.
+	Uuid EggExportUUID `json:"uuid"`
+}
+
+// EggExportFileFormat defines model for EggExportFile.Format.
+type EggExportFileFormat string
+
+// EggExportFileDenylist defines model for EggExportFileDenylist.
+type EggExportFileDenylist = []string
+
+// EggExportFormat ADR-0048 §1 (TASK-0510): halvo (EggExportFile, lossless), ptdl_v2 (Pterodactyl, JSON only) or plcn_v3 (Pelican).
+type EggExportFormat string
+
+// EggExportIconDataURI The egg icon as a PNG data URI; null without an icon. The bound is the 22-byte prefix data:image/png;base64, plus the base64 form of the largest stored icon (IconInfo.size_bytes at most 1048576, so ceil(1048576 / 3) × 4 = 1398104 characters): 1398126.
+type EggExportIconDataURI = string
+
+// EggExportLossyEntry defines model for EggExportLossyEntry.
+type EggExportLossyEntry struct {
+	// Code ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks), hidden_default_blanked.
+	Code EggExportReportCode `json:"code"`
+
+	// MessageKey A catalog key the SPA renders in the user's language; never stored text.
+	MessageKey string `json:"message_key"`
+
+	// Pointer RFC 6901 JSON Pointer into the stored definition.
+	Pointer string `json:"pointer"`
+}
+
+// EggExportPlcnV3File ADR-0048 §1.4 (TASK-0510): the export file of format plcn_v3, the PLCN_v3 document of Pelican 1.0's egg export (app/Services/Eggs/Sharing/EggExporterService.php), in JSON or, with encoding yaml, the same document as YAML. Pelican imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. Egg-level data only, under the same AC-06 rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults.
+type EggExportPlcnV3File struct {
+	UnderscoreComment string `json:"_comment"`
+	Author            string `json:"author"`
+
+	// Config The upstream config block; each value is the JSON text upstream stores (files, startup with done, logs) or the stop command (^C, ^SIGINT, ^SIGTERM or a console command).
+	Config      EggExportUpstreamConfig `json:"config"`
+	Description string                  `json:"description"`
+
+	// DockerImages Image label to image reference, in definition order.
+	DockerImages EggExportDockerImages `json:"docker_images"`
+	ExportedAt   time.Time             `json:"exported_at"`
+	Features     []EggFeature          `json:"features"`
+	FileDenylist EggExportFileDenylist `json:"file_denylist"`
+
+	// Image The egg icon as a PNG data URI; null without an icon. The bound is the 22-byte prefix data:image/png;base64, plus the base64 form of the largest stored icon (IconInfo.size_bytes at most 1048576, so ceil(1048576 / 3) × 4 = 1398104 characters): 1398126.
+	Image   *EggExportIconDataURI    `json:"image"`
+	Meta    EggExportPlcnV3Meta      `json:"meta"`
+	Name    string                   `json:"name"`
+	Scripts EggExportUpstreamScripts `json:"scripts"`
+
+	// StartupCommands Startup label to upstream command line, in definition order.
+	StartupCommands map[string]string `json:"startup_commands"`
+	Tags            []string          `json:"tags"`
+
+	// Uuid The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination.
+	Uuid      EggExportUUID             `json:"uuid"`
+	Variables []EggExportPlcnV3Variable `json:"variables"`
+}
+
+// EggExportPlcnV3Meta defines model for EggExportPlcnV3Meta.
+type EggExportPlcnV3Meta struct {
+	UpdateUrl *EggExportUpdateURL        `json:"update_url"`
+	Version   EggExportPlcnV3MetaVersion `json:"version"`
+}
+
+// EggExportPlcnV3MetaVersion defines model for EggExportPlcnV3Meta.Version.
+type EggExportPlcnV3MetaVersion string
+
+// EggExportPlcnV3Variable defines model for EggExportPlcnV3Variable.
+type EggExportPlcnV3Variable struct {
+	// DefaultValue Empty for a hidden variable unless include_hidden_defaults is true.
+	DefaultValue string `json:"default_value"`
+	Description  string `json:"description"`
+	EnvVariable  string `json:"env_variable"`
+	Name         string `json:"name"`
+
+	// Rules Laravel rules, one per item.
+	Rules        []string `json:"rules"`
+	Sort         int      `json:"sort"`
+	UserEditable bool     `json:"user_editable"`
+	UserViewable bool     `json:"user_viewable"`
+}
+
+// EggExportPtdlV2File ADR-0048 §1.4 (TASK-0510): the export file of format ptdl_v2, the PTDL_v2 document of Pterodactyl 1.12's egg export (app/Services/Eggs/Sharing/EggExporterService.php), JSON only. Pterodactyl imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. uuid is Halvo's addition so a re-export upserts in Pelican and Halvo; Pterodactyl ignores it. Egg-level data only, under the same AC-06 rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults.
+type EggExportPtdlV2File struct {
+	UnderscoreComment string `json:"_comment"`
+	Author            string `json:"author"`
+
+	// Config The upstream config block; each value is the JSON text upstream stores (files, startup with done, logs) or the stop command (^C, ^SIGINT, ^SIGTERM or a console command).
+	Config      EggExportUpstreamConfig `json:"config"`
+	Description string                  `json:"description"`
+
+	// DockerImages Image label to image reference, in definition order.
+	DockerImages EggExportDockerImages    `json:"docker_images"`
+	ExportedAt   time.Time                `json:"exported_at"`
+	Features     []EggFeature             `json:"features"`
+	FileDenylist EggExportFileDenylist    `json:"file_denylist"`
+	Meta         EggExportPtdlV2Meta      `json:"meta"`
+	Name         string                   `json:"name"`
+	Scripts      EggExportUpstreamScripts `json:"scripts"`
+
+	// Startup The default startup command as one upstream command line (placeholders in upstream form); further startup commands are left out (startup_extra_dropped).
+	Startup string `json:"startup"`
+
+	// Uuid The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination.
+	Uuid      EggExportUUID             `json:"uuid"`
+	Variables []EggExportPtdlV2Variable `json:"variables"`
+}
+
+// EggExportPtdlV2Meta defines model for EggExportPtdlV2Meta.
+type EggExportPtdlV2Meta struct {
+	UpdateUrl *EggExportUpdateURL        `json:"update_url"`
+	Version   EggExportPtdlV2MetaVersion `json:"version"`
+}
+
+// EggExportPtdlV2MetaVersion defines model for EggExportPtdlV2Meta.Version.
+type EggExportPtdlV2MetaVersion string
+
+// EggExportPtdlV2Variable defines model for EggExportPtdlV2Variable.
+type EggExportPtdlV2Variable struct {
+	// DefaultValue Empty for a hidden variable unless include_hidden_defaults is true.
+	DefaultValue string                           `json:"default_value"`
+	Description  string                           `json:"description"`
+	EnvVariable  string                           `json:"env_variable"`
+	FieldType    EggExportPtdlV2VariableFieldType `json:"field_type"`
+	Name         string                           `json:"name"`
+
+	// Rules Laravel rules, pipe-separated.
+	Rules        string `json:"rules"`
+	Sort         int    `json:"sort"`
+	UserEditable bool   `json:"user_editable"`
+	UserViewable bool   `json:"user_viewable"`
+}
+
+// EggExportPtdlV2VariableFieldType defines model for EggExportPtdlV2Variable.FieldType.
+type EggExportPtdlV2VariableFieldType string
+
+// EggExportReport defines model for EggExportReport.
+type EggExportReport struct {
+	// Format ADR-0048 §1 (TASK-0510): halvo (EggExportFile, lossless), ptdl_v2 (Pterodactyl, JSON only) or plcn_v3 (Pelican).
+	Format EggExportFormat `json:"format"`
+
+	// HiddenDefaults env_name of every hidden variable whose default the export blanks.
+	HiddenDefaults []string              `json:"hidden_defaults"`
+	Lossy          []EggExportLossyEntry `json:"lossy"`
+}
+
+// EggExportReportCode ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks), hidden_default_blanked.
+type EggExportReportCode string
+
+// EggExportUUID The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination.
+type EggExportUUID = string
+
+// EggExportUpdateURL defines model for EggExportUpdateURL.
+type EggExportUpdateURL = string
+
+// EggExportUpstreamConfig The upstream config block; each value is the JSON text upstream stores (files, startup with done, logs) or the stop command (^C, ^SIGINT, ^SIGTERM or a console command).
+type EggExportUpstreamConfig struct {
+	Files   string `json:"files"`
+	Logs    string `json:"logs"`
+	Startup string `json:"startup"`
+	Stop    string `json:"stop"`
+}
+
+// EggExportUpstreamScripts defines model for EggExportUpstreamScripts.
+type EggExportUpstreamScripts struct {
+	Installation struct {
+		// Container [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). TASK-0510 (F1-05, for TASK-0556): a reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
+		Container  ImageRef `json:"container"`
+		Entrypoint string   `json:"entrypoint"`
+		Script     string   `json:"script"`
+	} `json:"installation"`
+}
+
+// EggFeature Stored in SPEC-0002; SPEC-0013 D10-D12 activates them: the daemon matches the fixed patterns of contracts/egg/features.yaml for the ids the server's egg enables (NodeLink ServerSpec.features) and emits the console event feature_detected; eggs never supply patterns (S-12). SPEC-0013 D35 (TASK-0510) adds hytale_oauth, the Hytale device sign-in prompt (Pterodactyl 1.12.1's id): its event carries params.user_code; NodeLink v1.13 only, never sent to an older node.
 type EggFeature string
 
 // EggFormat defines model for EggFormat.
@@ -7938,7 +8398,7 @@ type EggImage struct {
 	JavaMajor *int     `json:"java_major,omitempty"`
 	Label     EggLabel `json:"label"`
 
-	// Ref [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel).
+	// Ref [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). TASK-0510 (F1-05, for TASK-0556): a reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
 	Ref ImageRef `json:"ref"`
 }
 
@@ -7957,6 +8417,7 @@ type EggImportID = string
 
 // EggImportIssue defines model for EggImportIssue.
 type EggImportIssue struct {
+	// Code TASK-0510 severity changes (SPEC-0002 D67 and F1-05 to F1-07): startup_shell_construct and startup_shell_interpreter are warnings ("imported in shell mode") when the egg is imported in shell mode; script_references_renamed also covers shell startup lines ($NAME or ${NAME} of a renamed variable, at /startup/<i>/argv/0); stop_unsupported is a warning when an empty or missing stop becomes kind native or another ^SIG value becomes SIGKILL; default_invalid is a warning (the default is kept, EggVariable.default); edit_unsupported no longer covers regex: values and [n] or [] keys, which translate to when_current_matches and array paths; path_invalid no longer covers {{…}} placeholders of declared variables in a config file name, which translate to path_template; inheritance_unresolved is resolved from EggImportRequest.parent_egg_id. A shell_reserved_env name is renamed with variable_renamed in shell mode or with a writable installer. No code is removed or renamed.
 	Code EggImportIssueCode `json:"code"`
 
 	// Detail Generated text, at most 512 bytes; at most 128 bytes of it are source text.
@@ -7973,7 +8434,7 @@ type EggImportIssue struct {
 // EggImportIssueSeverity defines model for EggImportIssue.Severity.
 type EggImportIssueSeverity string
 
-// EggImportIssueCode defines model for EggImportIssueCode.
+// EggImportIssueCode TASK-0510 severity changes (SPEC-0002 D67 and F1-05 to F1-07): startup_shell_construct and startup_shell_interpreter are warnings ("imported in shell mode") when the egg is imported in shell mode; script_references_renamed also covers shell startup lines ($NAME or ${NAME} of a renamed variable, at /startup/<i>/argv/0); stop_unsupported is a warning when an empty or missing stop becomes kind native or another ^SIG value becomes SIGKILL; default_invalid is a warning (the default is kept, EggVariable.default); edit_unsupported no longer covers regex: values and [n] or [] keys, which translate to when_current_matches and array paths; path_invalid no longer covers {{…}} placeholders of declared variables in a config file name, which translate to path_template; inheritance_unresolved is resolved from EggImportRequest.parent_egg_id. A shell_reserved_env name is renamed with variable_renamed in shell mode or with a writable installer. No code is removed or renamed.
 type EggImportIssueCode string
 
 // EggImportMatch The existing egg with the same source UUID, or the refreshed egg.
@@ -8007,9 +8468,12 @@ type EggImportPreviewEncoding string
 
 // EggImportRequest Exactly one of content and url is non-null, and it matches source_kind; the panel checks this (422 otherwise).
 type EggImportRequest struct {
-	// Content The source file text, 1–1048576 bytes.
-	Content    *string                    `json:"content"`
-	SourceKind EggImportRequestSourceKind `json:"source_kind"`
+	// Content The source file text, 1–2097152 bytes (TASK-0510: raised from 1 MiB to the exportEgg bound, so every export imports back; the importer ceiling follows in TASK-0569). Accepted: PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs, a halvo.egg/v1 definition, and an exportEgg file: the envelope halvo.egg-export/v1 (EggExportFile) in JSON or YAML, imported as its definition with source.format halvo.egg/v1, source_uuid its uuid and its update_url.
+	Content *string `json:"content"`
+
+	// ParentEggId TASK-0510 (F1-07, for TASK-0566; Pterodactyl's Copy Settings From and Copy Script From, the config_from and copy_script_from egg columns): a stored egg whose definition the importer copies into the parts the source inherits (config_from or config.extends: stop, started detection, config files and the startup command only where the source has none; copy_script_from: the install script, image and shell). The copy is self-contained (D48): later changes of the parent never reach it. Without parent_egg_id, or when the parent lacks an inherited part, inheritance_unresolved stays an error; an unknown parent is 422 validation_failed. Absent or null: no parent.
+	ParentEggId *EggID                     `json:"parent_egg_id,omitempty"`
+	SourceKind  EggImportRequestSourceKind `json:"source_kind"`
 
 	// Url An https URL, fetched through safehttp (SPEC-0002 D27).
 	Url *string `json:"url"`
@@ -8073,15 +8537,21 @@ type EggIndexURL = string
 
 // EggInstall The install script is literal and never templated (SPEC-0002 D3).
 type EggInstall struct {
-	// Image [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel).
-	Image          ImageRef        `json:"image"`
-	Script         string          `json:"script"`
-	Shell          EggInstallShell `json:"shell"`
-	TimeoutSeconds int             `json:"timeout_seconds"`
+	// Image [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). TASK-0510 (F1-05, for TASK-0556): a reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
+	Image ImageRef `json:"image"`
+
+	// Rootfs SPEC-0002 D68 (TASK-0510): absent means read_only; canonical JSON writes it only for writable, so stored eggs and goldens stay byte-identical. NodeLink v1.13 only (InstallSpec.rootfs).
+	Rootfs         *EggInstallRootfs `json:"rootfs,omitempty"`
+	Script         string            `json:"script"`
+	Shell          EggInstallShell   `json:"shell"`
+	TimeoutSeconds int               `json:"timeout_seconds"`
 }
 
 // EggInstallShell defines model for EggInstall.Shell.
 type EggInstallShell string
+
+// EggInstallRootfs SPEC-0002 D68 (TASK-0510): read_only (default; D12, D32 unchanged) or writable: the installer gets its own writable container layer, bounded by the daemon's --installer-scratch budget (D69), and CapAdd SETUID and SETGID in addition; every other installer control stays. The layer is removed after the install and never committed; only the volume carries over to the runtime (D70). Only admin.eggs.manage sets it; imported eggs with an install script get writable (Q11).
+type EggInstallRootfs string
 
 // EggLabel defines model for EggLabel.
 type EggLabel = string
@@ -8092,14 +8562,23 @@ type EggRecord struct {
 
 	// Definition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). gen/egg/egg.v1.schema.json is the standalone form of this schema. Byte limits on strings are checked by the panel; maxLength bounds characters.
 	Definition EggDefinition `json:"definition"`
-	Id         EggID         `json:"id"`
+
+	// IconUpdatedAt TASK-0510 (F2-UI-01): the time the egg icon was last set; null without an icon (getEggIcon answers 404).
+	IconUpdatedAt *time.Time `json:"icon_updated_at,omitempty"`
+	Id            EggID      `json:"id"`
 
 	// ImportWarnings SPEC-0014 D35 (TASK-0136): parser_reimport when the egg's import record lists parser_unsupported entries (dropped ini, xml or toml config files); re-import the egg to restore them. Re-import is an explicit admin action; the egg is never changed automatically.
 	ImportWarnings *[]EggImportWarning `json:"import_warnings,omitempty"`
 	ServerCount    int                 `json:"server_count"`
 	Source         *EggSource          `json:"source"`
-	UpdatedAt      time.Time           `json:"updated_at"`
-	Version        int                 `json:"version"`
+
+	// UpdateAvailable TASK-0510 (F2-ER-19, for TASK-0570; Pelican 1.0 CheckEggUpdatesCommand): true when the daily update check (once per 24 h for every egg with source.update_url, fetched through safehttp) or applyEggUpdates found that update_url yields a canonical definition different from the stored one; false when it matched. A failed check keeps the previous value. Absent for an egg without update_url or before its first check.
+	UpdateAvailable *bool `json:"update_available,omitempty"`
+
+	// UpdateCheckedAt TASK-0510: the time of the last update check of this egg, successful or not; null before the first one.
+	UpdateCheckedAt *time.Time `json:"update_checked_at,omitempty"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+	Version         int        `json:"version"`
 }
 
 // EggSource Where an imported egg came from; null for eggs created through the API.
@@ -8124,13 +8603,17 @@ type EggStarted struct {
 	Substrings []string `json:"substrings"`
 }
 
-// EggStartupCommand An argv without a shell (SPEC-0002 D34); argv[0] follows the program rule (D50). With runtime jvm, exactly one whole JVM_OPTS splice is required at index >= 1 after options only; no planner-owned heap, processor count, GC or THP flags outside the splice, including after rendering (D59).
+// EggStartupCommand An argv without a shell (SPEC-0002 D34); argv[0] follows the program rule (D50). With runtime jvm, exactly one whole JVM_OPTS splice is required at index >= 1 after options only; no planner-owned heap, processor count, GC or THP flags outside the splice, including after rendering (D59). TASK-0510 (D63, Q15): when EggDefinition.startup_mode is shell, argv holds exactly one element, the startup line, rendered in the template location startup_shell (D65) and never tokenized; § Startup tokenization and § Program rule do not apply to it, and it contains no newline, NUL or control character other than tab.
 type EggStartupCommand struct {
+	// Argv Argv mode: 1–64 templates. Shell mode (SPEC-0002 D63): exactly one element, the startup line.
 	Argv  []Template `json:"argv"`
 	Label EggLabel   `json:"label"`
 }
 
-// EggStop kind signal requires signal and a null command; kind command the reverse.
+// EggStartupMode SPEC-0002 D63 (TASK-0510): argv (default; D34 unchanged) runs startup argv without a shell; shell keeps one startup line per command and runs it through the image's own ENTRYPOINT and CMD with the rendered line in STARTUP (D64, D65), inside the unchanged container hardening. Only admin.eggs.manage sets it (egg editor, egg API, or a confirmed import preview that shows it, D67); no server, client or subuser endpoint accepts it.
+type EggStartupMode string
+
+// EggStop kind signal requires signal and a null command; kind command the reverse. TASK-0510 (F1-05, Wings ProcessStopNativeStop): kind native requires a null signal and a null command and stops the container with the runtime's own stop (Docker ContainerStop: the image's STOPSIGNAL, SIGTERM by default), escalating to SIGKILL after stop_timeout_seconds like every stop. Imports use it for an empty or missing stop. NodeLink v1.13 only: a server whose egg uses native, SIGABRT or SIGKILL is never sent to an older node (create, start, install and reinstall answer 503 feature_unavailable, Server.node_outdated true).
 type EggStop struct {
 	// Command A console line, 1–2048 bytes without control characters.
 	Command *string        `json:"command"`
@@ -8141,21 +8624,29 @@ type EggStop struct {
 // EggStopKind defines model for EggStop.Kind.
 type EggStopKind string
 
-// EggStopSignal defines model for EggStopSignal.
+// EggStopSignal TASK-0510 (F1-05) adds SIGABRT and SIGKILL, the signals Wings honours besides SIGINT and SIGTERM (environment/docker/power.go); Wings sends SIGKILL for every other ^SIG value, and imports map such values to SIGKILL with a stop_unsupported warning.
 type EggStopSignal string
 
 // EggSummary defines model for EggSummary.
 type EggSummary struct {
-	Id          EggID  `json:"id"`
-	ImageCount  int    `json:"image_count"`
-	Name        string `json:"name"`
-	ServerCount int    `json:"server_count"`
+	// IconUpdatedAt TASK-0510 (F2-UI-01), as EggRecord.icon_updated_at.
+	IconUpdatedAt *time.Time `json:"icon_updated_at,omitempty"`
+	Id            EggID      `json:"id"`
+	ImageCount    int        `json:"image_count"`
+	Name          string     `json:"name"`
+	ServerCount   int        `json:"server_count"`
 
 	// SourceFormat null for eggs created through the API.
 	SourceFormat *EggSourceFormat `json:"source_format"`
-	Tags         []EggTag         `json:"tags"`
-	UpdatedAt    time.Time        `json:"updated_at"`
-	Version      int              `json:"version"`
+
+	// StartupMode TASK-0510 (SPEC-0002 D67), as EggDefinition.startup_mode; absent means argv.
+	StartupMode *EggStartupMode `json:"startup_mode,omitempty"`
+	Tags        []EggTag        `json:"tags"`
+
+	// UpdateAvailable TASK-0510 (F2-ER-19), as EggRecord.update_available; the egg list's update marker.
+	UpdateAvailable *bool     `json:"update_available,omitempty"`
+	UpdatedAt       time.Time `json:"updated_at"`
+	Version         int       `json:"version"`
 }
 
 // EggSummaryList defines model for EggSummaryList.
@@ -8176,6 +8667,7 @@ type EggUpdateRequest struct {
 
 // EggVariable defines model for EggVariable.
 type EggVariable struct {
+	// Default TASK-0510 (F1-05, for TASK-0565): an imported default that violates the variable's rules is kept with a default_invalid warning (Pterodactyl and Pelican check a value only when a server is created or the variable is changed); server creation and variable updates still validate the value (validation_failed).
 	Default     string `json:"default"`
 	Description string `json:"description"`
 	EnvName     string `json:"env_name"`
@@ -8387,6 +8879,24 @@ type HostedDatabaseList struct {
 // IPAddress A literal IPv4 or IPv6 address in canonical netip text form (no zone, no brackets); 0.0.0.0 and :: are the wildcards (D2).
 type IPAddress = string
 
+// IconInfo F2-UI-01 (TASK-0510): a stored server or egg icon, always a re-encoded PNG of at most 512 × 512.
+type IconInfo struct {
+	ContentType IconInfoContentType `json:"content_type"`
+	Height      int                 `json:"height"`
+	SizeBytes   int                 `json:"size_bytes"`
+	UpdatedAt   time.Time           `json:"updated_at"`
+	Width       int                 `json:"width"`
+}
+
+// IconInfoContentType defines model for IconInfo.ContentType.
+type IconInfoContentType string
+
+// IconURLRequest defines model for IconURLRequest.
+type IconURLRequest struct {
+	// Url An https URL, fetched through safehttp only; never stored.
+	Url string `json:"url"`
+}
+
 // Identity defines model for Identity.
 type Identity struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -8500,7 +9010,7 @@ type IdentityProviderUpdate struct {
 	Scopes       *[]string `json:"scopes,omitempty"`
 }
 
-// ImageRef [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel).
+// ImageRef [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). TASK-0510 (F1-05, for TASK-0556): a reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
 type ImageRef = string
 
 // IndexEgg defines model for IndexEgg.
@@ -10045,11 +10555,14 @@ type Server struct {
 	Egg Egg `json:"egg"`
 
 	// EggId Optional until a later contract task; the panel always sends it (SPEC-0002 D30).
-	EggId      *EggID   `json:"egg_id,omitempty"`
-	Generation *int     `json:"generation,omitempty"`
-	HeapMib    *int     `json:"heap_mib,omitempty"`
-	Id         ServerID `json:"id"`
-	ImageLabel *string  `json:"image_label,omitempty"`
+	EggId      *EggID `json:"egg_id,omitempty"`
+	Generation *int   `json:"generation,omitempty"`
+	HeapMib    *int   `json:"heap_mib,omitempty"`
+
+	// IconUpdatedAt TASK-0510 (F2-UI-01): the time the server icon was last set; null without a server icon (getServerIcon then serves the egg icon, if any).
+	IconUpdatedAt *time.Time `json:"icon_updated_at,omitempty"`
+	Id            ServerID   `json:"id"`
+	ImageLabel    *string    `json:"image_label,omitempty"`
 
 	// InstallErrorType Problem type URI of the install failure, or null.
 	InstallErrorType *NullableString `json:"install_error_type,omitempty"`
@@ -10076,7 +10589,7 @@ type Server struct {
 	NodeMaintenance *bool `json:"node_maintenance,omitempty"`
 	NodeOnline      bool  `json:"node_online"`
 
-	// NodeOutdated SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11.
+	// NodeOutdated SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11. TASK-0510 (SPEC-0002 D72): true also when the server's egg uses shell mode, a writable installer, stop kind native, SIGABRT or SIGKILL, the hytale_oauth feature, when_current_matches, an array path or path_template, and the node has no negotiated NodeLink v1.13; create, start, install and reinstall of such a server answer 503 feature_unavailable and the node receives none of these fields.
 	NodeOutdated          *bool                  `json:"node_outdated,omitempty"`
 	OwnerId               UserID                 `json:"owner_id"`
 	PendingResourceUpdate *PendingResourceUpdate `json:"pending_resource_update,omitempty"`
@@ -11938,6 +12451,9 @@ type Cursor = string
 // DeleteForce defines model for DeleteForce.
 type DeleteForce = bool
 
+// EggExportIncludeHiddenDefaults defines model for EggExportIncludeHiddenDefaults.
+type EggExportIncludeHiddenDefaults = bool
+
 // EggIndexSourceFilter defines model for EggIndexSourceFilter.
 type EggIndexSourceFilter = EggIndexSourceID
 
@@ -12081,6 +12597,28 @@ type ListEggsParams struct {
 	// Cursor Opaque cursor from next_cursor of the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ExportEggParams defines parameters for ExportEgg.
+type ExportEggParams struct {
+	Format   *EggExportFormat   `form:"format,omitempty" json:"format,omitempty"`
+	Encoding *EggExportEncoding `form:"encoding,omitempty" json:"encoding,omitempty"`
+
+	// IncludeHiddenDefaults Export the defaults of hidden variables too (ADR-0048 §1.3); false blanks them.
+	IncludeHiddenDefaults *EggExportIncludeHiddenDefaults `form:"include_hidden_defaults,omitempty" json:"include_hidden_defaults,omitempty"`
+}
+
+// ExportEgg200JSONResponseBody defines parameters for ExportEgg.
+type ExportEgg200JSONResponseBody struct {
+	union json.RawMessage
+}
+
+// GetEggExportReportParams defines parameters for GetEggExportReport.
+type GetEggExportReportParams struct {
+	Format *EggExportFormat `form:"format,omitempty" json:"format,omitempty"`
+
+	// IncludeHiddenDefaults Export the defaults of hidden variables too (ADR-0048 §1.3); false blanks them.
+	IncludeHiddenDefaults *EggExportIncludeHiddenDefaults `form:"include_hidden_defaults,omitempty" json:"include_hidden_defaults,omitempty"`
 }
 
 // ListIdentityProvidersParams defines parameters for ListIdentityProviders.
@@ -12470,11 +13008,20 @@ type ImportIndexEggJSONRequestBody = IndexEggImport
 // CreateEggIndexSourceJSONRequestBody defines body for CreateEggIndexSource for application/json ContentType.
 type CreateEggIndexSourceJSONRequestBody = EggIndexSourceCreate
 
+// ApplyEggUpdatesJSONRequestBody defines body for ApplyEggUpdates for application/json ContentType.
+type ApplyEggUpdatesJSONRequestBody = EggBulkUpdateRequest
+
 // CreateEggJSONRequestBody defines body for CreateEgg for application/json ContentType.
 type CreateEggJSONRequestBody = EggCreateRequest
 
 // UpdateEggJSONRequestBody defines body for UpdateEgg for application/json ContentType.
 type UpdateEggJSONRequestBody = EggUpdateRequest
+
+// DuplicateEggJSONRequestBody defines body for DuplicateEgg for application/json ContentType.
+type DuplicateEggJSONRequestBody = EggDuplicateRequest
+
+// FetchEggIconJSONRequestBody defines body for FetchEggIcon for application/json ContentType.
+type FetchEggIconJSONRequestBody = IconURLRequest
 
 // CreateIdentityProviderJSONRequestBody defines body for CreateIdentityProvider for application/json ContentType.
 type CreateIdentityProviderJSONRequestBody = IdentityProviderCreate
@@ -12703,6 +13250,9 @@ type CreateDatabaseJSONRequestBody = DatabaseCreate
 
 // CreateFilesTokenJSONRequestBody defines body for CreateFilesToken for application/json ContentType.
 type CreateFilesTokenJSONRequestBody = FilesTokenRequest
+
+// FetchServerIconJSONRequestBody defines body for FetchServerIcon for application/json ContentType.
+type FetchServerIconJSONRequestBody = IconURLRequest
 
 // SetServerMountJSONRequestBody defines body for SetServerMount for application/json ContentType.
 type SetServerMountJSONRequestBody = ServerMountUpdate
@@ -13588,6 +14138,94 @@ func (t *WebhookHeaderPatch) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsEggExportFile returns the union data inside the ExportEgg200JSONResponseBody as a EggExportFile
+func (t ExportEgg200JSONResponseBody) AsEggExportFile() (EggExportFile, error) {
+	var body EggExportFile
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEggExportFile overwrites any union data inside the ExportEgg200JSONResponseBody as the provided EggExportFile
+func (t *ExportEgg200JSONResponseBody) FromEggExportFile(v EggExportFile) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeEggExportFile performs a merge with any union data inside the ExportEgg200JSONResponseBody, using the provided EggExportFile
+func (t *ExportEgg200JSONResponseBody) MergeEggExportFile(v EggExportFile) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsEggExportPtdlV2File returns the union data inside the ExportEgg200JSONResponseBody as a EggExportPtdlV2File
+func (t ExportEgg200JSONResponseBody) AsEggExportPtdlV2File() (EggExportPtdlV2File, error) {
+	var body EggExportPtdlV2File
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEggExportPtdlV2File overwrites any union data inside the ExportEgg200JSONResponseBody as the provided EggExportPtdlV2File
+func (t *ExportEgg200JSONResponseBody) FromEggExportPtdlV2File(v EggExportPtdlV2File) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeEggExportPtdlV2File performs a merge with any union data inside the ExportEgg200JSONResponseBody, using the provided EggExportPtdlV2File
+func (t *ExportEgg200JSONResponseBody) MergeEggExportPtdlV2File(v EggExportPtdlV2File) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsEggExportPlcnV3File returns the union data inside the ExportEgg200JSONResponseBody as a EggExportPlcnV3File
+func (t ExportEgg200JSONResponseBody) AsEggExportPlcnV3File() (EggExportPlcnV3File, error) {
+	var body EggExportPlcnV3File
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEggExportPlcnV3File overwrites any union data inside the ExportEgg200JSONResponseBody as the provided EggExportPlcnV3File
+func (t *ExportEgg200JSONResponseBody) FromEggExportPlcnV3File(v EggExportPlcnV3File) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeEggExportPlcnV3File performs a merge with any union data inside the ExportEgg200JSONResponseBody, using the provided EggExportPlcnV3File
+func (t *ExportEgg200JSONResponseBody) MergeEggExportPlcnV3File(v EggExportPlcnV3File) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ExportEgg200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ExportEgg200JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// ListAdminActivity List admin activity
@@ -13707,6 +14345,9 @@ type ServerInterface interface {
 	// DeleteEggIndexSource Delete an egg index source
 	// (DELETE /api/application/egg-index/sources/{source_id})
 	DeleteEggIndexSource(w http.ResponseWriter, r *http.Request, sourceId EggIndexSourceID)
+	// ApplyEggUpdates Update several eggs from their update_url
+	// (POST /api/application/egg-updates)
+	ApplyEggUpdates(w http.ResponseWriter, r *http.Request)
 	// ListEggs List eggs (summaries, ordered by ID)
 	// (GET /api/application/eggs)
 	ListEggs(w http.ResponseWriter, r *http.Request, params ListEggsParams)
@@ -13722,6 +14363,27 @@ type ServerInterface interface {
 	// UpdateEgg Replace an egg's definition
 	// (PUT /api/application/eggs/{egg_id})
 	UpdateEgg(w http.ResponseWriter, r *http.Request, eggId EggID)
+	// DuplicateEgg Duplicate an egg under a new name
+	// (POST /api/application/eggs/{egg_id}/duplicate)
+	DuplicateEgg(w http.ResponseWriter, r *http.Request, eggId EggID)
+	// ExportEgg Export an egg as a Halvo, Pterodactyl (PTDL_v2) or Pelican (PLCN_v3) file
+	// (GET /api/application/eggs/{egg_id}/export)
+	ExportEgg(w http.ResponseWriter, r *http.Request, eggId EggID, params ExportEggParams)
+	// GetEggExportReport List what an egg export in a format cannot carry
+	// (GET /api/application/eggs/{egg_id}/export/report)
+	GetEggExportReport(w http.ResponseWriter, r *http.Request, eggId EggID, params GetEggExportReportParams)
+	// DeleteEggIcon Remove the egg icon
+	// (DELETE /api/application/eggs/{egg_id}/icon)
+	DeleteEggIcon(w http.ResponseWriter, r *http.Request, eggId EggID)
+	// GetEggIcon Read the egg icon
+	// (GET /api/application/eggs/{egg_id}/icon)
+	GetEggIcon(w http.ResponseWriter, r *http.Request, eggId EggID)
+	// UploadEggIcon Upload the egg icon
+	// (PUT /api/application/eggs/{egg_id}/icon)
+	UploadEggIcon(w http.ResponseWriter, r *http.Request, eggId EggID)
+	// FetchEggIcon Set the egg icon from an https URL
+	// (POST /api/application/eggs/{egg_id}/icon/fetch)
+	FetchEggIcon(w http.ResponseWriter, r *http.Request, eggId EggID)
 	// RefreshEgg Fetch the egg's update_url again and return a new import preview
 	// (POST /api/application/eggs/{egg_id}/refresh)
 	RefreshEgg(w http.ResponseWriter, r *http.Request, eggId EggID)
@@ -14391,6 +15053,18 @@ type ServerInterface interface {
 	// CreateFilesToken Issue a data-path token for the daemon File API
 	// (POST /api/client/servers/{server_id}/files-token)
 	CreateFilesToken(w http.ResponseWriter, r *http.Request, serverId ServerID)
+	// DeleteServerIcon Remove the server icon
+	// (DELETE /api/client/servers/{server_id}/icon)
+	DeleteServerIcon(w http.ResponseWriter, r *http.Request, serverId ServerID)
+	// GetServerIcon Read the server icon
+	// (GET /api/client/servers/{server_id}/icon)
+	GetServerIcon(w http.ResponseWriter, r *http.Request, serverId ServerID)
+	// UploadServerIcon Upload the server icon
+	// (PUT /api/client/servers/{server_id}/icon)
+	UploadServerIcon(w http.ResponseWriter, r *http.Request, serverId ServerID)
+	// FetchServerIcon Set the server icon from an https URL
+	// (POST /api/client/servers/{server_id}/icon/fetch)
+	FetchServerIcon(w http.ResponseWriter, r *http.Request, serverId ServerID)
 	// CreateInstallLogToken Issue an install.read data-path token for the full install log
 	// (POST /api/client/servers/{server_id}/install-log-token)
 	CreateInstallLogToken(w http.ResponseWriter, r *http.Request, serverId ServerID)
@@ -15873,6 +16547,20 @@ func (siw *ServerInterfaceWrapper) DeleteEggIndexSource(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ApplyEggUpdates operation middleware
+func (siw *ServerInterfaceWrapper) ApplyEggUpdates(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApplyEggUpdates(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListEggs operation middleware
 func (siw *ServerInterfaceWrapper) ListEggs(w http.ResponseWriter, r *http.Request) {
 
@@ -16002,6 +16690,259 @@ func (siw *ServerInterfaceWrapper) UpdateEgg(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateEgg(w, r, eggId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DuplicateEgg operation middleware
+func (siw *ServerInterfaceWrapper) DuplicateEgg(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "egg_id" -------------
+	var eggId EggID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "egg_id", r.PathValue("egg_id"), &eggId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "egg_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DuplicateEgg(w, r, eggId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportEgg operation middleware
+func (siw *ServerInterfaceWrapper) ExportEgg(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "egg_id" -------------
+	var eggId EggID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "egg_id", r.PathValue("egg_id"), &eggId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "egg_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportEggParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "encoding" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "encoding", r.URL.Query(), &params.Encoding, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "encoding"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "encoding", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "include_hidden_defaults" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_hidden_defaults", r.URL.Query(), &params.IncludeHiddenDefaults, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_hidden_defaults"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_hidden_defaults", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportEgg(w, r, eggId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetEggExportReport operation middleware
+func (siw *ServerInterfaceWrapper) GetEggExportReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "egg_id" -------------
+	var eggId EggID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "egg_id", r.PathValue("egg_id"), &eggId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "egg_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetEggExportReportParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "include_hidden_defaults" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_hidden_defaults", r.URL.Query(), &params.IncludeHiddenDefaults, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_hidden_defaults"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_hidden_defaults", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEggExportReport(w, r, eggId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteEggIcon operation middleware
+func (siw *ServerInterfaceWrapper) DeleteEggIcon(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "egg_id" -------------
+	var eggId EggID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "egg_id", r.PathValue("egg_id"), &eggId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "egg_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteEggIcon(w, r, eggId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetEggIcon operation middleware
+func (siw *ServerInterfaceWrapper) GetEggIcon(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "egg_id" -------------
+	var eggId EggID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "egg_id", r.PathValue("egg_id"), &eggId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "egg_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEggIcon(w, r, eggId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadEggIcon operation middleware
+func (siw *ServerInterfaceWrapper) UploadEggIcon(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "egg_id" -------------
+	var eggId EggID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "egg_id", r.PathValue("egg_id"), &eggId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "egg_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadEggIcon(w, r, eggId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FetchEggIcon operation middleware
+func (siw *ServerInterfaceWrapper) FetchEggIcon(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "egg_id" -------------
+	var eggId EggID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "egg_id", r.PathValue("egg_id"), &eggId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "egg_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FetchEggIcon(w, r, eggId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -22328,6 +23269,110 @@ func (siw *ServerInterfaceWrapper) CreateFilesToken(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteServerIcon operation middleware
+func (siw *ServerInterfaceWrapper) DeleteServerIcon(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteServerIcon(w, r, serverId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetServerIcon operation middleware
+func (siw *ServerInterfaceWrapper) GetServerIcon(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetServerIcon(w, r, serverId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadServerIcon operation middleware
+func (siw *ServerInterfaceWrapper) UploadServerIcon(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadServerIcon(w, r, serverId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FetchServerIcon operation middleware
+func (siw *ServerInterfaceWrapper) FetchServerIcon(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FetchServerIcon(w, r, serverId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateInstallLogToken operation middleware
 func (siw *ServerInterfaceWrapper) CreateInstallLogToken(w http.ResponseWriter, r *http.Request) {
 
@@ -24036,6 +25081,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/eggs/{egg_id}", wrapper.GetEgg)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/application/eggs/{egg_id}", wrapper.UpdateEgg)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/eggs/{egg_id}/refresh", wrapper.RefreshEgg)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/eggs/{egg_id}/export", wrapper.ExportEgg)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/eggs/{egg_id}/export/report", wrapper.GetEggExportReport)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/eggs/{egg_id}/duplicate", wrapper.DuplicateEgg)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/eggs/{egg_id}/icon", wrapper.DeleteEggIcon)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/eggs/{egg_id}/icon", wrapper.GetEggIcon)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/application/eggs/{egg_id}/icon", wrapper.UploadEggIcon)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/eggs/{egg_id}/icon/fetch", wrapper.FetchEggIcon)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/egg-updates", wrapper.ApplyEggUpdates)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/egg-imports", wrapper.CreateEggImport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/egg-imports/{import_id}", wrapper.GetEggImport)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/egg-imports/{import_id}/confirm", wrapper.ConfirmEggImport)
@@ -24074,6 +25127,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/startup", wrapper.GetServerStartup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/client/servers/{server_id}/startup", wrapper.UpdateServerStartup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/client/servers/{server_id}/settings/description", wrapper.UpdateServerDescription)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/client/servers/{server_id}/icon", wrapper.DeleteServerIcon)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/servers/{server_id}/icon", wrapper.GetServerIcon)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/client/servers/{server_id}/icon", wrapper.UploadServerIcon)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/icon/fetch", wrapper.FetchServerIcon)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/client/servers/{server_id}/settings", wrapper.UpdateServerSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/servers/{server_id}/reinstall", wrapper.ReinstallClientServer)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/client/servers/{server_id}/backups", wrapper.DeleteAllServerBackups)
@@ -25987,6 +27044,49 @@ func (response DeleteEggIndexSourcedefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type ApplyEggUpdatesRequestObject struct {
+	Body *ApplyEggUpdatesJSONRequestBody
+}
+
+type ApplyEggUpdatesResponseObject interface {
+	VisitApplyEggUpdatesResponse(w http.ResponseWriter) error
+}
+
+type ApplyEggUpdates200JSONResponse EggBulkUpdateResult
+
+func (response ApplyEggUpdates200JSONResponse) VisitApplyEggUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyEggUpdatesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ApplyEggUpdatesdefaultApplicationProblemPlusJSONResponse) VisitApplyEggUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListEggsRequestObject struct {
 	Params ListEggsParams
 }
@@ -26183,6 +27283,354 @@ type UpdateEggdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateEggdefaultApplicationProblemPlusJSONResponse) VisitUpdateEggResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateEggRequestObject struct {
+	EggId EggID `json:"egg_id"`
+	Body  *DuplicateEggJSONRequestBody
+}
+
+type DuplicateEggResponseObject interface {
+	VisitDuplicateEggResponse(w http.ResponseWriter) error
+}
+
+type DuplicateEgg201JSONResponse EggRecord
+
+func (response DuplicateEgg201JSONResponse) VisitDuplicateEggResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateEggdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response DuplicateEggdefaultApplicationProblemPlusJSONResponse) VisitDuplicateEggResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportEggRequestObject struct {
+	EggId  EggID `json:"egg_id"`
+	Params ExportEggParams
+}
+
+type ExportEggResponseObject interface {
+	VisitExportEggResponse(w http.ResponseWriter) error
+}
+
+type ExportEgg200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportEgg200JSONResponse struct {
+	Body    ExportEgg200JSONResponseBody
+	Headers ExportEgg200ResponseHeaders
+}
+
+func (response ExportEgg200JSONResponse) VisitExportEggResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body.union); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportEgg200ApplicationyamlResponse struct {
+	Body          io.Reader
+	Headers       ExportEgg200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportEgg200ApplicationyamlResponse) VisitExportEggResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportEggdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ExportEggdefaultApplicationProblemPlusJSONResponse) VisitExportEggResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEggExportReportRequestObject struct {
+	EggId  EggID `json:"egg_id"`
+	Params GetEggExportReportParams
+}
+
+type GetEggExportReportResponseObject interface {
+	VisitGetEggExportReportResponse(w http.ResponseWriter) error
+}
+
+type GetEggExportReport200JSONResponse EggExportReport
+
+func (response GetEggExportReport200JSONResponse) VisitGetEggExportReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEggExportReportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetEggExportReportdefaultApplicationProblemPlusJSONResponse) VisitGetEggExportReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEggIconRequestObject struct {
+	EggId EggID `json:"egg_id"`
+}
+
+type DeleteEggIconResponseObject interface {
+	VisitDeleteEggIconResponse(w http.ResponseWriter) error
+}
+
+type DeleteEggIcon204Response struct {
+}
+
+func (response DeleteEggIcon204Response) VisitDeleteEggIconResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteEggIcondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response DeleteEggIcondefaultApplicationProblemPlusJSONResponse) VisitDeleteEggIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEggIconRequestObject struct {
+	EggId EggID `json:"egg_id"`
+}
+
+type GetEggIconResponseObject interface {
+	VisitGetEggIconResponse(w http.ResponseWriter) error
+}
+
+type GetEggIcon200ResponseHeaders struct {
+	ContentSecurityPolicy *string
+}
+
+type GetEggIcon200ImagepngResponse struct {
+	Body          io.Reader
+	Headers       GetEggIcon200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetEggIcon200ImagepngResponse) VisitGetEggIconResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentSecurityPolicy != nil {
+		w.Header().Set("Content-Security-Policy", fmt.Sprint(*response.Headers.ContentSecurityPolicy))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetEggIcondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetEggIcondefaultApplicationProblemPlusJSONResponse) VisitGetEggIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadEggIconRequestObject struct {
+	EggId EggID `json:"egg_id"`
+	Body  io.Reader
+}
+
+type UploadEggIconResponseObject interface {
+	VisitUploadEggIconResponse(w http.ResponseWriter) error
+}
+
+type UploadEggIcon200JSONResponse IconInfo
+
+func (response UploadEggIcon200JSONResponse) VisitUploadEggIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadEggIcondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response UploadEggIcondefaultApplicationProblemPlusJSONResponse) VisitUploadEggIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FetchEggIconRequestObject struct {
+	EggId EggID `json:"egg_id"`
+	Body  *FetchEggIconJSONRequestBody
+}
+
+type FetchEggIconResponseObject interface {
+	VisitFetchEggIconResponse(w http.ResponseWriter) error
+}
+
+type FetchEggIcon200JSONResponse IconInfo
+
+func (response FetchEggIcon200JSONResponse) VisitFetchEggIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FetchEggIcondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response FetchEggIcondefaultApplicationProblemPlusJSONResponse) VisitFetchEggIconResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -35664,6 +37112,188 @@ func (response CreateFilesTokendefaultApplicationProblemPlusJSONResponse) VisitC
 	return err
 }
 
+type DeleteServerIconRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+}
+
+type DeleteServerIconResponseObject interface {
+	VisitDeleteServerIconResponse(w http.ResponseWriter) error
+}
+
+type DeleteServerIcon204Response struct {
+}
+
+func (response DeleteServerIcon204Response) VisitDeleteServerIconResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteServerIcondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response DeleteServerIcondefaultApplicationProblemPlusJSONResponse) VisitDeleteServerIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetServerIconRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+}
+
+type GetServerIconResponseObject interface {
+	VisitGetServerIconResponse(w http.ResponseWriter) error
+}
+
+type GetServerIcon200ResponseHeaders struct {
+	ContentSecurityPolicy *string
+}
+
+type GetServerIcon200ImagepngResponse struct {
+	Body          io.Reader
+	Headers       GetServerIcon200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetServerIcon200ImagepngResponse) VisitGetServerIconResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentSecurityPolicy != nil {
+		w.Header().Set("Content-Security-Policy", fmt.Sprint(*response.Headers.ContentSecurityPolicy))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetServerIcondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetServerIcondefaultApplicationProblemPlusJSONResponse) VisitGetServerIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadServerIconRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+	Body     io.Reader
+}
+
+type UploadServerIconResponseObject interface {
+	VisitUploadServerIconResponse(w http.ResponseWriter) error
+}
+
+type UploadServerIcon200JSONResponse IconInfo
+
+func (response UploadServerIcon200JSONResponse) VisitUploadServerIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadServerIcondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response UploadServerIcondefaultApplicationProblemPlusJSONResponse) VisitUploadServerIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FetchServerIconRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+	Body     *FetchServerIconJSONRequestBody
+}
+
+type FetchServerIconResponseObject interface {
+	VisitFetchServerIconResponse(w http.ResponseWriter) error
+}
+
+type FetchServerIcon200JSONResponse IconInfo
+
+func (response FetchServerIcon200JSONResponse) VisitFetchServerIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FetchServerIcondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response FetchServerIcondefaultApplicationProblemPlusJSONResponse) VisitFetchServerIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateInstallLogTokenRequestObject struct {
 	ServerId ServerID `json:"server_id"`
 }
@@ -38000,6 +39630,9 @@ type StrictServerInterface interface {
 	// DeleteEggIndexSource Delete an egg index source
 	// (DELETE /api/application/egg-index/sources/{source_id})
 	DeleteEggIndexSource(ctx context.Context, request DeleteEggIndexSourceRequestObject) (DeleteEggIndexSourceResponseObject, error)
+	// ApplyEggUpdates Update several eggs from their update_url
+	// (POST /api/application/egg-updates)
+	ApplyEggUpdates(ctx context.Context, request ApplyEggUpdatesRequestObject) (ApplyEggUpdatesResponseObject, error)
 	// ListEggs List eggs (summaries, ordered by ID)
 	// (GET /api/application/eggs)
 	ListEggs(ctx context.Context, request ListEggsRequestObject) (ListEggsResponseObject, error)
@@ -38015,6 +39648,27 @@ type StrictServerInterface interface {
 	// UpdateEgg Replace an egg's definition
 	// (PUT /api/application/eggs/{egg_id})
 	UpdateEgg(ctx context.Context, request UpdateEggRequestObject) (UpdateEggResponseObject, error)
+	// DuplicateEgg Duplicate an egg under a new name
+	// (POST /api/application/eggs/{egg_id}/duplicate)
+	DuplicateEgg(ctx context.Context, request DuplicateEggRequestObject) (DuplicateEggResponseObject, error)
+	// ExportEgg Export an egg as a Halvo, Pterodactyl (PTDL_v2) or Pelican (PLCN_v3) file
+	// (GET /api/application/eggs/{egg_id}/export)
+	ExportEgg(ctx context.Context, request ExportEggRequestObject) (ExportEggResponseObject, error)
+	// GetEggExportReport List what an egg export in a format cannot carry
+	// (GET /api/application/eggs/{egg_id}/export/report)
+	GetEggExportReport(ctx context.Context, request GetEggExportReportRequestObject) (GetEggExportReportResponseObject, error)
+	// DeleteEggIcon Remove the egg icon
+	// (DELETE /api/application/eggs/{egg_id}/icon)
+	DeleteEggIcon(ctx context.Context, request DeleteEggIconRequestObject) (DeleteEggIconResponseObject, error)
+	// GetEggIcon Read the egg icon
+	// (GET /api/application/eggs/{egg_id}/icon)
+	GetEggIcon(ctx context.Context, request GetEggIconRequestObject) (GetEggIconResponseObject, error)
+	// UploadEggIcon Upload the egg icon
+	// (PUT /api/application/eggs/{egg_id}/icon)
+	UploadEggIcon(ctx context.Context, request UploadEggIconRequestObject) (UploadEggIconResponseObject, error)
+	// FetchEggIcon Set the egg icon from an https URL
+	// (POST /api/application/eggs/{egg_id}/icon/fetch)
+	FetchEggIcon(ctx context.Context, request FetchEggIconRequestObject) (FetchEggIconResponseObject, error)
 	// RefreshEgg Fetch the egg's update_url again and return a new import preview
 	// (POST /api/application/eggs/{egg_id}/refresh)
 	RefreshEgg(ctx context.Context, request RefreshEggRequestObject) (RefreshEggResponseObject, error)
@@ -38684,6 +40338,18 @@ type StrictServerInterface interface {
 	// CreateFilesToken Issue a data-path token for the daemon File API
 	// (POST /api/client/servers/{server_id}/files-token)
 	CreateFilesToken(ctx context.Context, request CreateFilesTokenRequestObject) (CreateFilesTokenResponseObject, error)
+	// DeleteServerIcon Remove the server icon
+	// (DELETE /api/client/servers/{server_id}/icon)
+	DeleteServerIcon(ctx context.Context, request DeleteServerIconRequestObject) (DeleteServerIconResponseObject, error)
+	// GetServerIcon Read the server icon
+	// (GET /api/client/servers/{server_id}/icon)
+	GetServerIcon(ctx context.Context, request GetServerIconRequestObject) (GetServerIconResponseObject, error)
+	// UploadServerIcon Upload the server icon
+	// (PUT /api/client/servers/{server_id}/icon)
+	UploadServerIcon(ctx context.Context, request UploadServerIconRequestObject) (UploadServerIconResponseObject, error)
+	// FetchServerIcon Set the server icon from an https URL
+	// (POST /api/client/servers/{server_id}/icon/fetch)
+	FetchServerIcon(ctx context.Context, request FetchServerIconRequestObject) (FetchServerIconResponseObject, error)
 	// CreateInstallLogToken Issue an install.read data-path token for the full install log
 	// (POST /api/client/servers/{server_id}/install-log-token)
 	CreateInstallLogToken(ctx context.Context, request CreateInstallLogTokenRequestObject) (CreateInstallLogTokenResponseObject, error)
@@ -39965,6 +41631,37 @@ func (sh *strictHandler) DeleteEggIndexSource(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// ApplyEggUpdates operation middleware
+func (sh *strictHandler) ApplyEggUpdates(w http.ResponseWriter, r *http.Request) {
+	var request ApplyEggUpdatesRequestObject
+
+	var body ApplyEggUpdatesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ApplyEggUpdates(ctx, request.(ApplyEggUpdatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApplyEggUpdates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApplyEggUpdatesResponseObject); ok {
+		if err := validResponse.VisitApplyEggUpdatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListEggs operation middleware
 func (sh *strictHandler) ListEggs(w http.ResponseWriter, r *http.Request, params ListEggsParams) {
 	var request ListEggsRequestObject
@@ -40100,6 +41797,206 @@ func (sh *strictHandler) UpdateEgg(w http.ResponseWriter, r *http.Request, eggId
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateEggResponseObject); ok {
 		if err := validResponse.VisitUpdateEggResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DuplicateEgg operation middleware
+func (sh *strictHandler) DuplicateEgg(w http.ResponseWriter, r *http.Request, eggId EggID) {
+	var request DuplicateEggRequestObject
+
+	request.EggId = eggId
+
+	var body DuplicateEggJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DuplicateEgg(ctx, request.(DuplicateEggRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DuplicateEgg")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DuplicateEggResponseObject); ok {
+		if err := validResponse.VisitDuplicateEggResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportEgg operation middleware
+func (sh *strictHandler) ExportEgg(w http.ResponseWriter, r *http.Request, eggId EggID, params ExportEggParams) {
+	var request ExportEggRequestObject
+
+	request.EggId = eggId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ExportEgg(ctx, request.(ExportEggRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportEgg")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportEggResponseObject); ok {
+		if err := validResponse.VisitExportEggResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEggExportReport operation middleware
+func (sh *strictHandler) GetEggExportReport(w http.ResponseWriter, r *http.Request, eggId EggID, params GetEggExportReportParams) {
+	var request GetEggExportReportRequestObject
+
+	request.EggId = eggId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetEggExportReport(ctx, request.(GetEggExportReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEggExportReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEggExportReportResponseObject); ok {
+		if err := validResponse.VisitGetEggExportReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteEggIcon operation middleware
+func (sh *strictHandler) DeleteEggIcon(w http.ResponseWriter, r *http.Request, eggId EggID) {
+	var request DeleteEggIconRequestObject
+
+	request.EggId = eggId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteEggIcon(ctx, request.(DeleteEggIconRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteEggIcon")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteEggIconResponseObject); ok {
+		if err := validResponse.VisitDeleteEggIconResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEggIcon operation middleware
+func (sh *strictHandler) GetEggIcon(w http.ResponseWriter, r *http.Request, eggId EggID) {
+	var request GetEggIconRequestObject
+
+	request.EggId = eggId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetEggIcon(ctx, request.(GetEggIconRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEggIcon")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEggIconResponseObject); ok {
+		if err := validResponse.VisitGetEggIconResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadEggIcon operation middleware
+func (sh *strictHandler) UploadEggIcon(w http.ResponseWriter, r *http.Request, eggId EggID) {
+	var request UploadEggIconRequestObject
+
+	request.EggId = eggId
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UploadEggIcon(ctx, request.(UploadEggIconRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadEggIcon")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadEggIconResponseObject); ok {
+		if err := validResponse.VisitUploadEggIconResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FetchEggIcon operation middleware
+func (sh *strictHandler) FetchEggIcon(w http.ResponseWriter, r *http.Request, eggId EggID) {
+	var request FetchEggIconRequestObject
+
+	request.EggId = eggId
+
+	var body FetchEggIconJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.FetchEggIcon(ctx, request.(FetchEggIconRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FetchEggIcon")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FetchEggIconResponseObject); ok {
+		if err := validResponse.VisitFetchEggIconResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -46309,6 +48206,119 @@ func (sh *strictHandler) CreateFilesToken(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateFilesTokenResponseObject); ok {
 		if err := validResponse.VisitCreateFilesTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteServerIcon operation middleware
+func (sh *strictHandler) DeleteServerIcon(w http.ResponseWriter, r *http.Request, serverId ServerID) {
+	var request DeleteServerIconRequestObject
+
+	request.ServerId = serverId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteServerIcon(ctx, request.(DeleteServerIconRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteServerIcon")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteServerIconResponseObject); ok {
+		if err := validResponse.VisitDeleteServerIconResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetServerIcon operation middleware
+func (sh *strictHandler) GetServerIcon(w http.ResponseWriter, r *http.Request, serverId ServerID) {
+	var request GetServerIconRequestObject
+
+	request.ServerId = serverId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetServerIcon(ctx, request.(GetServerIconRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetServerIcon")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetServerIconResponseObject); ok {
+		if err := validResponse.VisitGetServerIconResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadServerIcon operation middleware
+func (sh *strictHandler) UploadServerIcon(w http.ResponseWriter, r *http.Request, serverId ServerID) {
+	var request UploadServerIconRequestObject
+
+	request.ServerId = serverId
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UploadServerIcon(ctx, request.(UploadServerIconRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadServerIcon")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadServerIconResponseObject); ok {
+		if err := validResponse.VisitUploadServerIconResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FetchServerIcon operation middleware
+func (sh *strictHandler) FetchServerIcon(w http.ResponseWriter, r *http.Request, serverId ServerID) {
+	var request FetchServerIconRequestObject
+
+	request.ServerId = serverId
+
+	var body FetchServerIconJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.FetchServerIcon(ctx, request.(FetchServerIconRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FetchServerIcon")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FetchServerIconResponseObject); ok {
+		if err := validResponse.VisitFetchServerIconResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

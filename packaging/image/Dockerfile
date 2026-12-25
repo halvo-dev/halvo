@@ -22,7 +22,7 @@ COPY packages.txt /tmp/packages.txt
 # file a soname link points to.
 RUN set -eu; \
 	bin=/usr/lib/postgresql/18/bin; \
-	mkdir -p /out/usr/bin; \
+	mkdir -p /out/usr/bin /out/usr/share/doc/halvo; \
 	cp "$bin/pg_dump" "$bin/pg_restore" /out/usr/bin/; \
 	for b in pg_dump pg_restore; do ldd "$bin/$b"; done \
 		| awk '$2 == "=>" && $3 ~ /^\// { print $3 } $1 ~ /^\// { print $1 }' \
@@ -46,7 +46,9 @@ RUN set -eu; \
 FROM ${BASE_IMAGE}
 COPY --from=pg /out/ /
 # Explicit modes: the image must not depend on the build context's
-# permissions (release:sign compares modes with its own rebuild).
+# permissions (release:sign compares modes with its own rebuild). Every
+# target directory comes from /out above: a directory COPY --chmod has to
+# create gets 0755 from older Docker versions and the file's mode from newer.
 COPY --chmod=0755 halvo /usr/bin/halvo
 COPY --chmod=0644 LICENSE /usr/share/doc/halvo/LICENSE
 COPY --chmod=0644 packages.txt third-party-sources.txt /usr/share/doc/halvo/

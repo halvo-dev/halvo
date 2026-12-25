@@ -302,11 +302,20 @@ var errDescriptionLocked = problem.New(apierrors.Forbidden, "Server descriptions
 // UpdateSettings is the client rename (D25, server.settings.rename): name
 // and description; 10 per minute per server.
 func (s *Service) UpdateSettings(ctx context.Context, subj authz.Subject, serverID string, name, description *string) (SettingsResult, error) {
+	return s.updateSettings(ctx, subj, serverID, permissions.ServerSettingsRename, name, description)
+}
+
+// UpdateDescription changes only the description under its dedicated grant.
+func (s *Service) UpdateDescription(ctx context.Context, subj authz.Subject, serverID, description string) (SettingsResult, error) {
+	return s.updateSettings(ctx, subj, serverID, permissions.ServerSettingsDescription, nil, &description)
+}
+
+func (s *Service) updateSettings(ctx context.Context, subj authz.Subject, serverID string, perm permissions.Permission, name, description *string) (SettingsResult, error) {
 	srv, err := s.operable(ctx, subj, serverID)
 	if err != nil {
 		return SettingsResult{}, err
 	}
-	if err := s.require(ctx, subj, srv, permissions.ServerSettingsRename); err != nil {
+	if err := s.require(ctx, subj, srv, perm); err != nil {
 		return SettingsResult{}, err
 	}
 	if description != nil && *description != srv.Description && s.DescriptionEditable != nil {
@@ -330,8 +339,13 @@ func (s *Service) UpdateSettings(ctx context.Context, subj authz.Subject, server
 			return err
 		}
 		// S-01, D15, D30: decide again on the locked row with fresh grants.
-		if err := s.recheckClient(ctx, tx, subj, cur, permissions.ServerSettingsRename); err != nil {
+		if err := s.recheckClient(ctx, tx, subj, cur, perm); err != nil {
 			return err
+		}
+		if perm == permissions.ServerSettingsDescription {
+			if err := restoreConflict(ctx, tx, cur.ID, false); err != nil {
+				return err
+			}
 		}
 		out = SettingsResult{Name: cur.Name, Description: cur.Description}
 		if name != nil {

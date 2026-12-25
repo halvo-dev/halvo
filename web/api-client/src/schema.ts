@@ -406,6 +406,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/application/eggs/{egg_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export an egg as a Halvo, Pterodactyl (PTDL_v2) or Pelican (PLCN_v3) file
+         * @description TASK-0510 contract for TASK-0569 (F2-ER-17; ADR-0048 §1, SPEC-0013 D36). Upstream: Pelican GET /api/application/eggs/{egg}/export and its admin egg page (PLCN_v3, JSON or YAML), Pterodactyl's admin egg export (PTDL_v2 JSON). The file is a download (Content-Disposition attachment, Cache-Control no-store) of at most 2 MiB (S-07), the same 2 MiB createEggImport accepts as a source, so every export imports back (ADR-0048 §1.5; the importer side is TASK-0569). Format halvo is an EggExportFile (envelope marker halvo.egg-export/v1, JSON or YAML), ptdl_v2 an EggExportPtdlV2File and plcn_v3 an EggExportPlcnV3File (JSON or YAML). ptdl_v2 with encoding yaml is 422 validation_failed. Only egg-level data is exported: name, author, description, tags, features, images, startup commands and startup mode, stop, started detection, config files, install script, image and rootfs, variables with rules and user access, file denylist, update_url, the egg's uuid (the imported source_uuid, else a random UUID kept from the egg's first export) and the icon as a data URI where the format has a field for it (halvo, plcn_v3; EggExportIconDataURI holds the largest stored icon). Never exported (AC-06): server variable values or any other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and update_url, settings, and the defaults of hidden variables unless include_hidden_defaults is true (getEggExportReport lists each blanked default). Whatever the target format cannot carry is left out and listed by getEggExportReport; nothing is dropped silently. A read: records no activity event. Until implemented, returns 501.
+         */
+        get: operations["exportEgg"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/eggs/{egg_id}/export/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what an egg export in a format cannot carry
+         * @description TASK-0510 contract for TASK-0569 (ADR-0048 §1, SPEC-0013 D36). Shown before the download: every field of the stored definition that the chosen format cannot carry (lossy, at most 256, in definition order) and the env names of hidden variables whose defaults the export blanks (hidden_defaults, empty when include_hidden_defaults is true). exportEgg with the same parameters leaves out exactly these fields. A read: records no activity event. Until implemented, returns 501.
+         */
+        get: operations["getEggExportReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/eggs/{egg_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplicate an egg under a new name
+         * @description TASK-0510 contract for TASK-0569 (F2-ER-18; upstream: Pelican 1.0's replicate action on the admin egg list). Creates an independent egg from the stored definition with name replaced: version 1, no servers, source null (an import upsert or update check never matches the copy), no export uuid (the copy gets its own at its first export), update marker absent; the definition keeps startup_mode and install.rootfs, the icon is copied. The source egg is unchanged. Records admin:egg.duplicate. Until implemented, returns 501.
+         */
+        post: operations["duplicateEgg"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/eggs/{egg_id}/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the egg icon
+         * @description TASK-0510 contract for TASK-0571 (F2-UI-01). The stored, re-encoded PNG with Content-Type image/png, X-Content-Type-Options nosniff, Content-Security-Policy default-src 'none', Cache-Control private, no-cache and an ETag; 404 not_found while the egg has no icon. Until implemented, returns 501.
+         */
+        get: operations["getEggIcon"];
+        /**
+         * Upload the egg icon
+         * @description TASK-0510 contract for TASK-0571 (F2-UI-01). The body is the raw image, handled exactly as uploadServerIcon describes (format from the bytes, bounded decode, PNG re-encode, 422 icon_invalid). Replaces an existing icon. Records admin:egg.icon-update with source upload. Until implemented, returns 501.
+         */
+        put: operations["uploadEggIcon"];
+        post?: never;
+        /**
+         * Remove the egg icon
+         * @description TASK-0510 contract for TASK-0571 (F2-UI-01). Idempotent: removing an unset icon answers 204 and records nothing; otherwise records admin:egg.icon-delete. Until implemented, returns 501.
+         */
+        delete: operations["deleteEggIcon"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/eggs/{egg_id}/icon/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the egg icon from an https URL
+         * @description TASK-0510 contract for TASK-0571 (F2-UI-01). Fetches the URL exactly as fetchServerIcon describes (safehttp SSRF guard, bounds, 502 icon_fetch_failed, 422 icon_invalid); the URL is not stored. Records admin:egg.icon-update with source url. Until implemented, returns 501.
+         */
+        post: operations["fetchEggIcon"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/egg-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update several eggs from their update_url
+         * @description TASK-0510 contract for TASK-0570 (F2-ER-19; upstream: Pelican 1.0's daily egg update check (CheckEggUpdatesCommand) and the bulk update action of its admin egg list). Each listed egg is handled on its own and in its own transaction, in request order: its update_url is fetched through safehttp and translated as refreshEgg does, then the result is compared with the stored definition. unchanged: the canonical definitions are equal. updated: the result has no import error and keeps startup_mode and install.rootfs; it is saved as an egg update with expected_version the stored version (generations increase as for updateEgg, D17). needs_review: the result has an import error, or it would change startup_mode or install.rootfs, which only a confirmed import preview may change (SPEC-0002 D67, D68): nothing is saved, use refreshEgg and confirmEggImport. failed: nothing is saved; error_code is egg_fetch_failed, egg_source_invalid, egg_update_incompatible, server_busy, conflict, not_found, or validation_failed for an egg without update_url. Every outcome refreshes the egg's update marker (EggRecord.update_available). 1–50 unique egg IDs. Records admin:egg.update for each updated egg. Until implemented, returns 501.
+         */
+        post: operations["applyEggUpdates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/application/egg-imports": {
         parameters: {
             query?: never;
@@ -417,7 +545,7 @@ export interface paths {
         put?: never;
         /**
          * Import a Pterodactyl, Pelican or Halvo egg into a preview
-         * @description Request body at most 2 MiB; nothing is saved before confirm (SPEC-0002 D6).
+         * @description Request body at most 4 MiB, the source at most 2 MiB (EggImportRequest.content, JSON-escaped in the body, or the file fetched from url); nothing is saved before confirm (SPEC-0002 D6). TASK-0510 raised the source bound from 1 MiB to the exportEgg bound so every export imports back (ADR-0048 §1.5); the router limit (2 MiB until then), the importer ceiling and the halvo.egg-export/v1 decoder follow in TASK-0569.
          */
         post: operations["createEggImport"];
         delete?: never;
@@ -1014,6 +1142,54 @@ export interface paths {
          * @description TASK-0508 F2-AA-03 (https://github.com/pelican-dev/panel/blob/main/routes/api-client.php). Changes the description under server.settings.description. A change records server:settings.description, like updateServerSettings. The legacy settings operation still authorizes by server.settings.rename. Until implemented, returns 501.
          */
         patch: operations["updateServerDescription"];
+        trace?: never;
+    };
+    "/api/client/servers/{server_id}/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the server icon
+         * @description TASK-0510 contract for TASK-0571 (F2-UI-01; upstream: Pelican 1.0 server icons, pelican-dev/panel#1906). The server's stored, re-encoded PNG, else its egg's icon (Pelican shows the egg image when a server has none), with Content-Type image/png, X-Content-Type-Options nosniff, Content-Security-Policy default-src 'none', Cache-Control private, no-cache and an ETag; 404 not_found when neither exists. Until implemented, returns 501.
+         */
+        get: operations["getServerIcon"];
+        /**
+         * Upload the server icon
+         * @description TASK-0510 contract for TASK-0571 (F2-UI-01; Pelican's subuser permission settings.change-icon is server.settings.change_icon). The body is the raw image; its format is detected from its bytes, never from Content-Type or a file name: PNG, JPEG, GIF (first frame) or WebP, at most 1 MiB; SVG and every other format are refused. The body is read into a bounded buffer, image.DecodeConfig checks width, height (each 16–4096) and width × height ≤ 4194304 before image.Decode of the same bytes (2 s CPU deadline, at most 2 concurrent decodes panel-wide); the image is downscaled to fit 512 × 512, re-encoded as PNG without metadata and stored in the database; any failure, including an oversize body or the deadline, is 422 icon_invalid. Replaces an existing icon; panel data only, so it needs no node contact. Records server:settings.icon-update with source upload. Until implemented, returns 501.
+         */
+        put: operations["uploadServerIcon"];
+        post?: never;
+        /**
+         * Remove the server icon
+         * @description TASK-0510 contract for TASK-0571 (F2-UI-01). Idempotent: removing an unset icon answers 204 and records nothing; otherwise records server:settings.icon-delete. The egg icon, if any, shows again. Until implemented, returns 501.
+         */
+        delete: operations["deleteServerIcon"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/servers/{server_id}/icon/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the server icon from an https URL
+         * @description TASK-0510 contract for TASK-0571 (F2-UI-01). The panel fetches the URL through internal/shared/safehttp only (SSRF guard and S-07 bounds: https only; loopback, private, link-local, unique-local, CGNAT, multicast and cloud metadata addresses and the panel's own and every node's addresses are refused, also after each redirect; at most 3 redirects; 5 s total timeout; at most 1 MiB body; no cookies or credentials sent) and then handles the bytes exactly as uploadServerIcon. The URL is never stored, logged in full or echoed. At most 10 fetches per caller per 10 minutes (429 rate_limited). A refused or failed fetch is 502 icon_fetch_failed without detail on the target; an unusable image is 422 icon_invalid. Records server:settings.icon-update with source url. Until implemented, returns 501.
+         */
+        post: operations["fetchServerIcon"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/client/servers/{server_id}/settings": {
@@ -5224,7 +5400,7 @@ export interface components {
              * Format: uri
              * @enum {string}
              */
-            type: "urn:halvo:problem:allocation_conflict" | "urn:halvo:problem:allocation_in_use" | "urn:halvo:problem:allocation_limit_reached" | "urn:halvo:problem:allocation_unavailable" | "urn:halvo:problem:archive_entry_unsafe" | "urn:halvo:problem:archive_invalid" | "urn:halvo:problem:archive_limit_exceeded" | "urn:halvo:problem:authorization_unavailable" | "urn:halvo:problem:auto_allocation_unavailable" | "urn:halvo:problem:mail_not_configured" | "urn:halvo:problem:mail_send_failed" | "urn:halvo:problem:setting_invalid" | "urn:halvo:problem:public_url_root_login_required" | "urn:halvo:problem:node_capability_missing" | "urn:halvo:problem:setting_locked" | "urn:halvo:problem:user_not_setup_pending" | "urn:halvo:problem:webhook_endpoint_refused" | "urn:halvo:problem:webhook_header_protected" | "urn:halvo:problem:webhook_header_unknown" | "urn:halvo:problem:webhook_limit_reached" | "urn:halvo:problem:webhook_template_invalid" | "urn:halvo:problem:bad_request" | "urn:halvo:problem:command_expired" | "urn:halvo:problem:command_lost" | "urn:halvo:problem:config_patch_failed" | "urn:halvo:problem:config_patch_timeout" | "urn:halvo:problem:conflict" | "urn:halvo:problem:cpu_cores_unavailable" | "urn:halvo:problem:cross_origin_rejected" | "urn:halvo:problem:disk_allocation_exceeded" | "urn:halvo:problem:disk_reserve_exceeded" | "urn:halvo:problem:disk_usage_above_limit" | "urn:halvo:problem:disk_usage_unknown" | "urn:halvo:problem:egg_fetch_failed" | "urn:halvo:problem:egg_import_invalid" | "urn:halvo:problem:egg_in_use" | "urn:halvo:problem:egg_source_invalid" | "urn:halvo:problem:egg_update_incompatible" | "urn:halvo:problem:enrollment_token_invalid" | "urn:halvo:problem:event_buffer_full" | "urn:halvo:problem:feature_unavailable" | "urn:halvo:problem:file_changed" | "urn:halvo:problem:file_exists" | "urn:halvo:problem:file_limit_exceeded" | "urn:halvo:problem:file_operation_timeout" | "urn:halvo:problem:file_too_large" | "urn:halvo:problem:file_type_unsupported" | "urn:halvo:problem:fixup_timeout" | "urn:halvo:problem:forbidden" | "urn:halvo:problem:host_requirement_failed" | "urn:halvo:problem:idempotency_key_reused" | "urn:halvo:problem:image_not_allowed" | "urn:halvo:problem:image_pull_failed" | "urn:halvo:problem:image_pull_timeout" | "urn:halvo:problem:image_too_large" | "urn:halvo:problem:image_unavailable" | "urn:halvo:problem:install_failed" | "urn:halvo:problem:install_state_overridden" | "urn:halvo:problem:install_timeout" | "urn:halvo:problem:internal" | "urn:halvo:problem:invalid_credentials" | "urn:halvo:problem:message_too_large" | "urn:halvo:problem:network_unavailable" | "urn:halvo:problem:node_auth_failed" | "urn:halvo:problem:node_capacity_exceeded" | "urn:halvo:problem:node_full" | "urn:halvo:problem:node_offline" | "urn:halvo:problem:not_found" | "urn:halvo:problem:not_implemented" | "urn:halvo:problem:operation_canceled" | "urn:halvo:problem:operation_interrupted" | "urn:halvo:problem:process_exited" | "urn:halvo:problem:provision_timeout" | "urn:halvo:problem:quota_exceeded" | "urn:halvo:problem:quota_repair_limit_exceeded" | "urn:halvo:problem:rate_limited" | "urn:halvo:problem:resource_update_timeout" | "urn:halvo:problem:runtime_failed" | "urn:halvo:problem:server_busy" | "urn:halvo:problem:server_delete_timeout" | "urn:halvo:problem:server_deleting" | "urn:halvo:problem:server_installing" | "urn:halvo:problem:server_must_be_offline" | "urn:halvo:problem:server_not_ready" | "urn:halvo:problem:server_not_running" | "urn:halvo:problem:server_suspended" | "urn:halvo:problem:session_revoked" | "urn:halvo:problem:start_canceled" | "urn:halvo:problem:start_timeout" | "urn:halvo:problem:storage_failed" | "urn:halvo:problem:storage_migration_required" | "urn:halvo:problem:storage_migration_timeout" | "urn:halvo:problem:subuser_limit_reached" | "urn:halvo:problem:template_invalid" | "urn:halvo:problem:token_expired" | "urn:halvo:problem:token_invalid" | "urn:halvo:problem:unauthorized" | "urn:halvo:problem:validation_failed" | "urn:halvo:problem:volume_failed" | "urn:halvo:problem:backup_limit_reached" | "urn:halvo:problem:backup_locked" | "urn:halvo:problem:backup_not_ready" | "urn:halvo:problem:backup_target_unavailable" | "urn:halvo:problem:backup_target_in_use" | "urn:halvo:problem:backup_repository_busy" | "urn:halvo:problem:backup_storage_limit" | "urn:halvo:problem:backup_too_large" | "urn:halvo:problem:restore_space_insufficient" | "urn:halvo:problem:restore_verification_failed" | "urn:halvo:problem:restore_incomplete" | "urn:halvo:problem:restore_timeout" | "urn:halvo:problem:backup_timeout" | "urn:halvo:problem:backup_failed" | "urn:halvo:problem:backup_ignore_invalid" | "urn:halvo:problem:backup_wrong_node" | "urn:halvo:problem:server_restoring" | "urn:halvo:problem:backup_busy" | "urn:halvo:problem:backup_interrupted" | "urn:halvo:problem:recovery_rotation_running" | "urn:halvo:problem:database_cleanup_failed" | "urn:halvo:problem:database_host_changed" | "urn:halvo:problem:database_host_unsupported" | "urn:halvo:problem:container_access_protected" | "urn:halvo:problem:console_write_uncertain" | "urn:halvo:problem:schedule_limit_reached" | "urn:halvo:problem:schedule_task_limit_reached" | "urn:halvo:problem:schedule_running" | "urn:halvo:problem:schedule_authority_lost" | "urn:halvo:problem:schedule_step_timeout" | "urn:halvo:problem:cron_invalid" | "urn:halvo:problem:database_limit_reached" | "urn:halvo:problem:database_host_unavailable" | "urn:halvo:problem:database_host_unreachable" | "urn:halvo:problem:database_host_in_use" | "urn:halvo:problem:database_busy" | "urn:halvo:problem:mfa_required" | "urn:halvo:problem:mfa_invalid" | "urn:halvo:problem:mfa_locked" | "urn:halvo:problem:sudo_required" | "urn:halvo:problem:captcha_failed" | "urn:halvo:problem:passkey_unavailable" | "urn:halvo:problem:passkey_suspect" | "urn:halvo:problem:oauth_failed" | "urn:halvo:problem:identity_last_login_method" | "urn:halvo:problem:api_key_ip_denied" | "urn:halvo:problem:api_key_limit_reached" | "urn:halvo:problem:ssh_key_invalid" | "urn:halvo:problem:ssh_key_exists" | "urn:halvo:problem:account_owns_servers" | "urn:halvo:problem:last_root_admin" | "urn:halvo:problem:email_change_limited" | "urn:halvo:problem:api_key_not_allowed" | "urn:halvo:problem:challenge_invalid" | "urn:halvo:problem:root_session_required" | "urn:halvo:problem:identity_provider_in_use" | "urn:halvo:problem:account_suspended" | "urn:halvo:problem:recovery_ticket_invalid" | "urn:halvo:problem:passkey_limit_reached" | "urn:halvo:problem:ssh_key_limit_reached" | "urn:halvo:problem:username_change_limited" | "urn:halvo:problem:mfa_last_factor" | "urn:halvo:problem:role_in_use" | "urn:halvo:problem:role_permission_not_held" | "urn:halvo:problem:role_limit_reached" | "urn:halvo:problem:target_not_dominated" | "urn:halvo:problem:logs_not_found" | "urn:halvo:problem:branding_invalid" | "urn:halvo:problem:server_transferring" | "urn:halvo:problem:transfer_committing" | "urn:halvo:problem:transfer_target_conflict" | "urn:halvo:problem:transfer_target_stale_data" | "urn:halvo:problem:transfer_target_insufficient" | "urn:halvo:problem:transfer_target_unavailable" | "urn:halvo:problem:transfer_verification_failed" | "urn:halvo:problem:transfer_exists" | "urn:halvo:problem:mount_invalid" | "urn:halvo:problem:mount_not_allowed" | "urn:halvo:problem:mount_shares_filesystem" | "urn:halvo:problem:maintenance" | "urn:halvo:problem:release_keys_missing" | "urn:halvo:problem:release_signature_invalid" | "urn:halvo:problem:update_index_expired" | "urn:halvo:problem:update_preflight_failed" | "urn:halvo:problem:update_in_progress" | "urn:halvo:problem:update_unsupported_platform" | "urn:halvo:problem:update_panel_first" | "urn:halvo:problem:setup_code_invalid" | "urn:halvo:problem:setup_completed" | "urn:halvo:problem:setup_not_initialized" | "urn:halvo:problem:schema_too_new" | "urn:halvo:problem:update_index_from_future" | "urn:halvo:problem:update_index_rollback" | "urn:halvo:problem:release_mismatch" | "urn:halvo:problem:release_not_in_index" | "urn:halvo:problem:update_state_failed" | "urn:halvo:problem:setup_step_done" | "urn:halvo:problem:macvlan_unavailable" | "urn:halvo:problem:network_guard_failed" | "urn:halvo:problem:force_outgoing_ip_macvlan" | "urn:halvo:problem:file_denied" | "urn:halvo:problem:name_exhausted" | "urn:halvo:problem:pull_disabled" | "urn:halvo:problem:pull_limit_reached" | "urn:halvo:problem:pull_target_forbidden" | "urn:halvo:problem:pull_too_large" | "urn:halvo:problem:pull_timeout" | "urn:halvo:problem:no_deployable_node" | "urn:halvo:problem:remote_settings_disabled" | "urn:halvo:problem:crash_locked" | "urn:halvo:problem:install_log_missing" | "urn:halvo:problem:download_session_invalid" | "urn:halvo:problem:node_maintenance";
+            type: "urn:halvo:problem:allocation_conflict" | "urn:halvo:problem:allocation_in_use" | "urn:halvo:problem:allocation_limit_reached" | "urn:halvo:problem:allocation_unavailable" | "urn:halvo:problem:archive_entry_unsafe" | "urn:halvo:problem:archive_invalid" | "urn:halvo:problem:archive_limit_exceeded" | "urn:halvo:problem:authorization_unavailable" | "urn:halvo:problem:auto_allocation_unavailable" | "urn:halvo:problem:mail_not_configured" | "urn:halvo:problem:mail_send_failed" | "urn:halvo:problem:setting_invalid" | "urn:halvo:problem:public_url_root_login_required" | "urn:halvo:problem:node_capability_missing" | "urn:halvo:problem:setting_locked" | "urn:halvo:problem:user_not_setup_pending" | "urn:halvo:problem:webhook_endpoint_refused" | "urn:halvo:problem:webhook_header_protected" | "urn:halvo:problem:webhook_header_unknown" | "urn:halvo:problem:webhook_limit_reached" | "urn:halvo:problem:webhook_template_invalid" | "urn:halvo:problem:bad_request" | "urn:halvo:problem:command_expired" | "urn:halvo:problem:command_lost" | "urn:halvo:problem:config_patch_failed" | "urn:halvo:problem:config_patch_timeout" | "urn:halvo:problem:conflict" | "urn:halvo:problem:cpu_cores_unavailable" | "urn:halvo:problem:cross_origin_rejected" | "urn:halvo:problem:disk_allocation_exceeded" | "urn:halvo:problem:disk_reserve_exceeded" | "urn:halvo:problem:disk_usage_above_limit" | "urn:halvo:problem:disk_usage_unknown" | "urn:halvo:problem:egg_fetch_failed" | "urn:halvo:problem:egg_import_invalid" | "urn:halvo:problem:egg_in_use" | "urn:halvo:problem:egg_source_invalid" | "urn:halvo:problem:egg_update_incompatible" | "urn:halvo:problem:enrollment_token_invalid" | "urn:halvo:problem:event_buffer_full" | "urn:halvo:problem:feature_unavailable" | "urn:halvo:problem:file_changed" | "urn:halvo:problem:file_exists" | "urn:halvo:problem:file_limit_exceeded" | "urn:halvo:problem:file_operation_timeout" | "urn:halvo:problem:file_too_large" | "urn:halvo:problem:file_type_unsupported" | "urn:halvo:problem:fixup_timeout" | "urn:halvo:problem:forbidden" | "urn:halvo:problem:host_requirement_failed" | "urn:halvo:problem:idempotency_key_reused" | "urn:halvo:problem:image_not_allowed" | "urn:halvo:problem:image_pull_failed" | "urn:halvo:problem:image_pull_timeout" | "urn:halvo:problem:image_too_large" | "urn:halvo:problem:image_unavailable" | "urn:halvo:problem:install_failed" | "urn:halvo:problem:install_state_overridden" | "urn:halvo:problem:install_timeout" | "urn:halvo:problem:internal" | "urn:halvo:problem:invalid_credentials" | "urn:halvo:problem:message_too_large" | "urn:halvo:problem:network_unavailable" | "urn:halvo:problem:node_auth_failed" | "urn:halvo:problem:node_capacity_exceeded" | "urn:halvo:problem:node_full" | "urn:halvo:problem:node_offline" | "urn:halvo:problem:not_found" | "urn:halvo:problem:not_implemented" | "urn:halvo:problem:operation_canceled" | "urn:halvo:problem:operation_interrupted" | "urn:halvo:problem:process_exited" | "urn:halvo:problem:provision_timeout" | "urn:halvo:problem:quota_exceeded" | "urn:halvo:problem:quota_repair_limit_exceeded" | "urn:halvo:problem:rate_limited" | "urn:halvo:problem:resource_update_timeout" | "urn:halvo:problem:runtime_failed" | "urn:halvo:problem:server_busy" | "urn:halvo:problem:server_delete_timeout" | "urn:halvo:problem:server_deleting" | "urn:halvo:problem:server_installing" | "urn:halvo:problem:server_must_be_offline" | "urn:halvo:problem:server_not_ready" | "urn:halvo:problem:server_not_running" | "urn:halvo:problem:server_suspended" | "urn:halvo:problem:session_revoked" | "urn:halvo:problem:start_canceled" | "urn:halvo:problem:start_timeout" | "urn:halvo:problem:storage_failed" | "urn:halvo:problem:storage_migration_required" | "urn:halvo:problem:storage_migration_timeout" | "urn:halvo:problem:subuser_limit_reached" | "urn:halvo:problem:template_invalid" | "urn:halvo:problem:token_expired" | "urn:halvo:problem:token_invalid" | "urn:halvo:problem:unauthorized" | "urn:halvo:problem:validation_failed" | "urn:halvo:problem:volume_failed" | "urn:halvo:problem:backup_limit_reached" | "urn:halvo:problem:backup_locked" | "urn:halvo:problem:backup_not_ready" | "urn:halvo:problem:backup_target_unavailable" | "urn:halvo:problem:backup_target_in_use" | "urn:halvo:problem:backup_repository_busy" | "urn:halvo:problem:backup_storage_limit" | "urn:halvo:problem:backup_too_large" | "urn:halvo:problem:restore_space_insufficient" | "urn:halvo:problem:restore_verification_failed" | "urn:halvo:problem:restore_incomplete" | "urn:halvo:problem:restore_timeout" | "urn:halvo:problem:backup_timeout" | "urn:halvo:problem:backup_failed" | "urn:halvo:problem:backup_ignore_invalid" | "urn:halvo:problem:backup_wrong_node" | "urn:halvo:problem:server_restoring" | "urn:halvo:problem:backup_busy" | "urn:halvo:problem:backup_interrupted" | "urn:halvo:problem:recovery_rotation_running" | "urn:halvo:problem:database_cleanup_failed" | "urn:halvo:problem:database_host_changed" | "urn:halvo:problem:database_host_unsupported" | "urn:halvo:problem:container_access_protected" | "urn:halvo:problem:console_write_uncertain" | "urn:halvo:problem:schedule_limit_reached" | "urn:halvo:problem:schedule_task_limit_reached" | "urn:halvo:problem:schedule_running" | "urn:halvo:problem:schedule_authority_lost" | "urn:halvo:problem:schedule_step_timeout" | "urn:halvo:problem:cron_invalid" | "urn:halvo:problem:database_limit_reached" | "urn:halvo:problem:database_host_unavailable" | "urn:halvo:problem:database_host_unreachable" | "urn:halvo:problem:database_host_in_use" | "urn:halvo:problem:database_busy" | "urn:halvo:problem:mfa_required" | "urn:halvo:problem:mfa_invalid" | "urn:halvo:problem:mfa_locked" | "urn:halvo:problem:sudo_required" | "urn:halvo:problem:captcha_failed" | "urn:halvo:problem:passkey_unavailable" | "urn:halvo:problem:passkey_suspect" | "urn:halvo:problem:oauth_failed" | "urn:halvo:problem:identity_last_login_method" | "urn:halvo:problem:api_key_ip_denied" | "urn:halvo:problem:api_key_limit_reached" | "urn:halvo:problem:ssh_key_invalid" | "urn:halvo:problem:ssh_key_exists" | "urn:halvo:problem:account_owns_servers" | "urn:halvo:problem:last_root_admin" | "urn:halvo:problem:email_change_limited" | "urn:halvo:problem:api_key_not_allowed" | "urn:halvo:problem:challenge_invalid" | "urn:halvo:problem:root_session_required" | "urn:halvo:problem:identity_provider_in_use" | "urn:halvo:problem:account_suspended" | "urn:halvo:problem:recovery_ticket_invalid" | "urn:halvo:problem:passkey_limit_reached" | "urn:halvo:problem:ssh_key_limit_reached" | "urn:halvo:problem:username_change_limited" | "urn:halvo:problem:mfa_last_factor" | "urn:halvo:problem:role_in_use" | "urn:halvo:problem:role_permission_not_held" | "urn:halvo:problem:role_limit_reached" | "urn:halvo:problem:target_not_dominated" | "urn:halvo:problem:logs_not_found" | "urn:halvo:problem:branding_invalid" | "urn:halvo:problem:server_transferring" | "urn:halvo:problem:transfer_committing" | "urn:halvo:problem:transfer_target_conflict" | "urn:halvo:problem:transfer_target_stale_data" | "urn:halvo:problem:transfer_target_insufficient" | "urn:halvo:problem:transfer_target_unavailable" | "urn:halvo:problem:transfer_verification_failed" | "urn:halvo:problem:transfer_exists" | "urn:halvo:problem:mount_invalid" | "urn:halvo:problem:mount_not_allowed" | "urn:halvo:problem:mount_shares_filesystem" | "urn:halvo:problem:maintenance" | "urn:halvo:problem:release_keys_missing" | "urn:halvo:problem:release_signature_invalid" | "urn:halvo:problem:update_index_expired" | "urn:halvo:problem:update_preflight_failed" | "urn:halvo:problem:update_in_progress" | "urn:halvo:problem:update_unsupported_platform" | "urn:halvo:problem:update_panel_first" | "urn:halvo:problem:setup_code_invalid" | "urn:halvo:problem:setup_completed" | "urn:halvo:problem:setup_not_initialized" | "urn:halvo:problem:schema_too_new" | "urn:halvo:problem:update_index_from_future" | "urn:halvo:problem:update_index_rollback" | "urn:halvo:problem:release_mismatch" | "urn:halvo:problem:release_not_in_index" | "urn:halvo:problem:update_state_failed" | "urn:halvo:problem:setup_step_done" | "urn:halvo:problem:macvlan_unavailable" | "urn:halvo:problem:network_guard_failed" | "urn:halvo:problem:force_outgoing_ip_macvlan" | "urn:halvo:problem:file_denied" | "urn:halvo:problem:name_exhausted" | "urn:halvo:problem:pull_disabled" | "urn:halvo:problem:pull_limit_reached" | "urn:halvo:problem:pull_target_forbidden" | "urn:halvo:problem:pull_too_large" | "urn:halvo:problem:pull_timeout" | "urn:halvo:problem:no_deployable_node" | "urn:halvo:problem:remote_settings_disabled" | "urn:halvo:problem:crash_locked" | "urn:halvo:problem:install_log_missing" | "urn:halvo:problem:download_session_invalid" | "urn:halvo:problem:node_maintenance" | "urn:halvo:problem:icon_invalid" | "urn:halvo:problem:icon_fetch_failed";
             title: string;
             /** @enum {integer} */
             status: 400 | 401 | 403 | 404 | 409 | 412 | 413 | 422 | 429 | 500 | 501 | 502 | 503 | 504 | 507;
@@ -5236,7 +5412,7 @@ export interface components {
              * @description Stable extension member from contracts/errors.yaml.
              * @enum {string}
              */
-            code: "allocation_conflict" | "allocation_in_use" | "allocation_limit_reached" | "allocation_unavailable" | "archive_entry_unsafe" | "archive_invalid" | "archive_limit_exceeded" | "authorization_unavailable" | "auto_allocation_unavailable" | "backup_busy" | "backup_failed" | "backup_ignore_invalid" | "backup_interrupted" | "backup_limit_reached" | "backup_locked" | "backup_not_ready" | "backup_repository_busy" | "backup_storage_limit" | "backup_target_in_use" | "backup_target_unavailable" | "backup_timeout" | "backup_too_large" | "backup_wrong_node" | "bad_request" | "command_expired" | "command_lost" | "config_patch_failed" | "config_patch_timeout" | "conflict" | "console_write_uncertain" | "container_access_protected" | "cpu_cores_unavailable" | "cron_invalid" | "cross_origin_rejected" | "database_busy" | "database_cleanup_failed" | "database_host_changed" | "database_host_in_use" | "database_host_unavailable" | "database_host_unreachable" | "database_host_unsupported" | "database_limit_reached" | "disk_allocation_exceeded" | "disk_reserve_exceeded" | "disk_usage_above_limit" | "disk_usage_unknown" | "egg_fetch_failed" | "egg_import_invalid" | "egg_in_use" | "egg_source_invalid" | "egg_update_incompatible" | "enrollment_token_invalid" | "event_buffer_full" | "feature_unavailable" | "file_changed" | "file_exists" | "file_limit_exceeded" | "file_operation_timeout" | "file_too_large" | "file_type_unsupported" | "fixup_timeout" | "forbidden" | "host_requirement_failed" | "idempotency_key_reused" | "image_not_allowed" | "image_pull_failed" | "image_pull_timeout" | "image_too_large" | "image_unavailable" | "install_failed" | "install_state_overridden" | "install_timeout" | "internal" | "invalid_credentials" | "mail_not_configured" | "mail_send_failed" | "message_too_large" | "network_unavailable" | "node_auth_failed" | "node_capacity_exceeded" | "node_full" | "node_offline" | "not_found" | "not_implemented" | "operation_canceled" | "operation_interrupted" | "process_exited" | "provision_timeout" | "quota_exceeded" | "quota_repair_limit_exceeded" | "rate_limited" | "recovery_rotation_running" | "resource_update_timeout" | "restore_incomplete" | "restore_space_insufficient" | "restore_timeout" | "restore_verification_failed" | "runtime_failed" | "schedule_authority_lost" | "schedule_limit_reached" | "schedule_running" | "schedule_step_timeout" | "schedule_task_limit_reached" | "server_busy" | "server_delete_timeout" | "server_deleting" | "server_installing" | "server_must_be_offline" | "server_not_ready" | "server_not_running" | "server_restoring" | "server_suspended" | "session_revoked" | "setting_invalid" | "setting_locked" | "start_canceled" | "start_timeout" | "storage_failed" | "storage_migration_required" | "storage_migration_timeout" | "subuser_limit_reached" | "template_invalid" | "token_expired" | "token_invalid" | "unauthorized" | "user_not_setup_pending" | "validation_failed" | "volume_failed" | "webhook_endpoint_refused" | "webhook_header_protected" | "webhook_header_unknown" | "webhook_limit_reached" | "webhook_template_invalid" | "mfa_required" | "mfa_invalid" | "mfa_locked" | "sudo_required" | "captcha_failed" | "passkey_unavailable" | "passkey_suspect" | "oauth_failed" | "identity_last_login_method" | "api_key_ip_denied" | "api_key_limit_reached" | "ssh_key_invalid" | "ssh_key_exists" | "account_owns_servers" | "last_root_admin" | "email_change_limited" | "api_key_not_allowed" | "challenge_invalid" | "root_session_required" | "identity_provider_in_use" | "account_suspended" | "recovery_ticket_invalid" | "passkey_limit_reached" | "ssh_key_limit_reached" | "username_change_limited" | "mfa_last_factor" | "role_in_use" | "role_permission_not_held" | "role_limit_reached" | "target_not_dominated" | "logs_not_found" | "branding_invalid" | "server_transferring" | "transfer_committing" | "transfer_target_conflict" | "transfer_target_stale_data" | "transfer_target_insufficient" | "transfer_target_unavailable" | "transfer_verification_failed" | "transfer_exists" | "mount_invalid" | "mount_not_allowed" | "mount_shares_filesystem" | "maintenance" | "release_keys_missing" | "release_signature_invalid" | "update_index_expired" | "update_preflight_failed" | "update_in_progress" | "update_unsupported_platform" | "update_panel_first" | "setup_code_invalid" | "setup_completed" | "setup_not_initialized" | "schema_too_new" | "update_index_from_future" | "update_index_rollback" | "release_mismatch" | "release_not_in_index" | "update_state_failed" | "setup_step_done" | "macvlan_unavailable" | "network_guard_failed" | "force_outgoing_ip_macvlan" | "file_denied" | "name_exhausted" | "pull_disabled" | "pull_limit_reached" | "pull_target_forbidden" | "pull_too_large" | "pull_timeout" | "no_deployable_node" | "remote_settings_disabled" | "crash_locked" | "install_log_missing" | "download_session_invalid" | "node_maintenance" | "public_url_root_login_required" | "node_capability_missing";
+            code: "allocation_conflict" | "allocation_in_use" | "allocation_limit_reached" | "allocation_unavailable" | "archive_entry_unsafe" | "archive_invalid" | "archive_limit_exceeded" | "authorization_unavailable" | "auto_allocation_unavailable" | "backup_busy" | "backup_failed" | "backup_ignore_invalid" | "backup_interrupted" | "backup_limit_reached" | "backup_locked" | "backup_not_ready" | "backup_repository_busy" | "backup_storage_limit" | "backup_target_in_use" | "backup_target_unavailable" | "backup_timeout" | "backup_too_large" | "backup_wrong_node" | "bad_request" | "command_expired" | "command_lost" | "config_patch_failed" | "config_patch_timeout" | "conflict" | "console_write_uncertain" | "container_access_protected" | "cpu_cores_unavailable" | "cron_invalid" | "cross_origin_rejected" | "database_busy" | "database_cleanup_failed" | "database_host_changed" | "database_host_in_use" | "database_host_unavailable" | "database_host_unreachable" | "database_host_unsupported" | "database_limit_reached" | "disk_allocation_exceeded" | "disk_reserve_exceeded" | "disk_usage_above_limit" | "disk_usage_unknown" | "egg_fetch_failed" | "egg_import_invalid" | "egg_in_use" | "egg_source_invalid" | "egg_update_incompatible" | "enrollment_token_invalid" | "event_buffer_full" | "feature_unavailable" | "file_changed" | "file_exists" | "file_limit_exceeded" | "file_operation_timeout" | "file_too_large" | "file_type_unsupported" | "fixup_timeout" | "forbidden" | "host_requirement_failed" | "idempotency_key_reused" | "image_not_allowed" | "image_pull_failed" | "image_pull_timeout" | "image_too_large" | "image_unavailable" | "install_failed" | "install_state_overridden" | "install_timeout" | "internal" | "invalid_credentials" | "mail_not_configured" | "mail_send_failed" | "message_too_large" | "network_unavailable" | "node_auth_failed" | "node_capacity_exceeded" | "node_full" | "node_offline" | "not_found" | "not_implemented" | "operation_canceled" | "operation_interrupted" | "process_exited" | "provision_timeout" | "quota_exceeded" | "quota_repair_limit_exceeded" | "rate_limited" | "recovery_rotation_running" | "resource_update_timeout" | "restore_incomplete" | "restore_space_insufficient" | "restore_timeout" | "restore_verification_failed" | "runtime_failed" | "schedule_authority_lost" | "schedule_limit_reached" | "schedule_running" | "schedule_step_timeout" | "schedule_task_limit_reached" | "server_busy" | "server_delete_timeout" | "server_deleting" | "server_installing" | "server_must_be_offline" | "server_not_ready" | "server_not_running" | "server_restoring" | "server_suspended" | "session_revoked" | "setting_invalid" | "setting_locked" | "start_canceled" | "start_timeout" | "storage_failed" | "storage_migration_required" | "storage_migration_timeout" | "subuser_limit_reached" | "template_invalid" | "token_expired" | "token_invalid" | "unauthorized" | "user_not_setup_pending" | "validation_failed" | "volume_failed" | "webhook_endpoint_refused" | "webhook_header_protected" | "webhook_header_unknown" | "webhook_limit_reached" | "webhook_template_invalid" | "mfa_required" | "mfa_invalid" | "mfa_locked" | "sudo_required" | "captcha_failed" | "passkey_unavailable" | "passkey_suspect" | "oauth_failed" | "identity_last_login_method" | "api_key_ip_denied" | "api_key_limit_reached" | "ssh_key_invalid" | "ssh_key_exists" | "account_owns_servers" | "last_root_admin" | "email_change_limited" | "api_key_not_allowed" | "challenge_invalid" | "root_session_required" | "identity_provider_in_use" | "account_suspended" | "recovery_ticket_invalid" | "passkey_limit_reached" | "ssh_key_limit_reached" | "username_change_limited" | "mfa_last_factor" | "role_in_use" | "role_permission_not_held" | "role_limit_reached" | "target_not_dominated" | "logs_not_found" | "branding_invalid" | "server_transferring" | "transfer_committing" | "transfer_target_conflict" | "transfer_target_stale_data" | "transfer_target_insufficient" | "transfer_target_unavailable" | "transfer_verification_failed" | "transfer_exists" | "mount_invalid" | "mount_not_allowed" | "mount_shares_filesystem" | "maintenance" | "release_keys_missing" | "release_signature_invalid" | "update_index_expired" | "update_preflight_failed" | "update_in_progress" | "update_unsupported_platform" | "update_panel_first" | "setup_code_invalid" | "setup_completed" | "setup_not_initialized" | "schema_too_new" | "update_index_from_future" | "update_index_rollback" | "release_mismatch" | "release_not_in_index" | "update_state_failed" | "setup_step_done" | "macvlan_unavailable" | "network_guard_failed" | "force_outgoing_ip_macvlan" | "file_denied" | "name_exhausted" | "pull_disabled" | "pull_limit_reached" | "pull_target_forbidden" | "pull_too_large" | "pull_timeout" | "no_deployable_node" | "remote_settings_disabled" | "crash_locked" | "install_log_missing" | "download_session_invalid" | "node_maintenance" | "public_url_root_login_required" | "node_capability_missing" | "icon_invalid" | "icon_fetch_failed";
             /** @description Field errors; present only with validation_failed (422). */
             errors?: components["schemas"]["FieldError"][];
             /** @description SPEC-0014 D21, D65; present only with no_deployable_node (422). */
@@ -5659,8 +5835,13 @@ export interface components {
             io_weight_state?: components["schemas"]["IoWeightState"] | null;
             /** @description SPEC-0014 D2, D37; the daemon lost the console attach stream after its reattach backoff while the container runs. */
             console_detached?: boolean;
-            /** @description SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11. */
+            /** @description SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11. TASK-0510 (SPEC-0002 D72): true also when the server's egg uses shell mode, a writable installer, stop kind native, SIGABRT or SIGKILL, the hytale_oauth feature, when_current_matches, an array path or path_template, and the node has no negotiated NodeLink v1.13; create, start, install and reinstall of such a server answer 503 feature_unavailable and the node receives none of these fields. */
             node_outdated?: boolean;
+            /**
+             * Format: date-time
+             * @description TASK-0510 (F2-UI-01): the time the server icon was last set; null without a server icon (getServerIcon then serves the egg icon, if any).
+             */
+            icon_updated_at?: string | null;
             /** @description SPEC-0014 D70, D73 (TASK-0183): the server's node is in maintenance mode (Node.maintenance_mode), so the client operations that are x-halvo-node-maintenance: refused answer 409 node_maintenance for every caller, root included. It never names the node or carries other node state. */
             node_maintenance?: boolean;
         };
@@ -5733,16 +5914,16 @@ export interface components {
         EggImportID: string;
         /** @description A startup argv element or config edit value with {{key}} placeholders, rendered once by the daemon (contracts/egg/template.yaml). At most 4096 bytes of UTF-8; maxLength bounds characters, the panel checks bytes. */
         Template: string;
-        /** @description [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). */
+        /** @description [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). TASK-0510 (F1-05, for TASK-0556): a reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry. */
         ImageRef: string;
         /** @enum {string} */
         EggFormat: "halvo.egg/v1";
         EggTag: string;
         /**
-         * @description Stored in SPEC-0002; SPEC-0013 D10-D12 activates them: the daemon matches the fixed patterns of contracts/egg/features.yaml for the ids the server's egg enables (NodeLink ServerSpec.features) and emits the console event feature_detected; eggs never supply patterns (S-12).
+         * @description Stored in SPEC-0002; SPEC-0013 D10-D12 activates them: the daemon matches the fixed patterns of contracts/egg/features.yaml for the ids the server's egg enables (NodeLink ServerSpec.features) and emits the console event feature_detected; eggs never supply patterns (S-12). SPEC-0013 D35 (TASK-0510) adds hytale_oauth, the Hytale device sign-in prompt (Pterodactyl 1.12.1's id): its event carries params.user_code; NodeLink v1.13 only, never sent to an older node.
          * @enum {string}
          */
-        EggFeature: "eula" | "java_version" | "gsl_token" | "pid_limit" | "steam_disk_space";
+        EggFeature: "eula" | "java_version" | "gsl_token" | "pid_limit" | "steam_disk_space" | "hytale_oauth";
         EggLabel: string;
         EggImage: {
             label: components["schemas"]["EggLabel"];
@@ -5750,21 +5931,25 @@ export interface components {
             /** @description Required iff EggDefinition.runtime is jvm; forbidden without runtime. */
             java_major?: number;
         };
-        /** @description An argv without a shell (SPEC-0002 D34); argv[0] follows the program rule (D50). With runtime jvm, exactly one whole JVM_OPTS splice is required at index >= 1 after options only; no planner-owned heap, processor count, GC or THP flags outside the splice, including after rendering (D59). */
+        /** @description An argv without a shell (SPEC-0002 D34); argv[0] follows the program rule (D50). With runtime jvm, exactly one whole JVM_OPTS splice is required at index >= 1 after options only; no planner-owned heap, processor count, GC or THP flags outside the splice, including after rendering (D59). TASK-0510 (D63, Q15): when EggDefinition.startup_mode is shell, argv holds exactly one element, the startup line, rendered in the template location startup_shell (D65) and never tokenized; § Startup tokenization and § Program rule do not apply to it, and it contains no newline, NUL or control character other than tab. */
         EggStartupCommand: {
             label: components["schemas"]["EggLabel"];
+            /** @description Argv mode: 1–64 templates. Shell mode (SPEC-0002 D63): exactly one element, the startup line. */
             argv: components["schemas"]["Template"][];
         };
-        /** @description kind signal requires signal and a null command; kind command the reverse. */
+        /** @description kind signal requires signal and a null command; kind command the reverse. TASK-0510 (F1-05, Wings ProcessStopNativeStop): kind native requires a null signal and a null command and stops the container with the runtime's own stop (Docker ContainerStop: the image's STOPSIGNAL, SIGTERM by default), escalating to SIGKILL after stop_timeout_seconds like every stop. Imports use it for an empty or missing stop. NodeLink v1.13 only: a server whose egg uses native, SIGABRT or SIGKILL is never sent to an older node (create, start, install and reinstall answer 503 feature_unavailable, Server.node_outdated true). */
         EggStop: {
             /** @enum {string} */
-            kind: "signal" | "command";
+            kind: "signal" | "command" | "native";
             signal: components["schemas"]["EggStopSignal"] | null;
             /** @description A console line, 1–2048 bytes without control characters. */
             command: string | null;
         };
-        /** @enum {string} */
-        EggStopSignal: "SIGTERM" | "SIGINT";
+        /**
+         * @description TASK-0510 (F1-05) adds SIGABRT and SIGKILL, the signals Wings honours besides SIGINT and SIGTERM (environment/docker/power.go); Wings sends SIGKILL for every other ^SIG value, and imports map such values to SIGKILL with a stop_unsupported warning.
+         * @enum {string}
+         */
+        EggStopSignal: "SIGTERM" | "SIGINT" | "SIGABRT" | "SIGKILL";
         /** @description At least one substring or regex in total; regexes are RE2. */
         EggStarted: {
             substrings: string[];
@@ -5772,23 +5957,28 @@ export interface components {
             strip_ansi: boolean;
         };
         EggConfigEdit: {
-            /** @description A parser key (SPEC-0002 § Behavior 8); dot paths for json and yaml. */
+            /** @description A parser key (SPEC-0002 § Behavior 8); dot paths for json and yaml. TASK-0510 (F1-06, Wings parser/helpers.go, for TASK-0562 and TASK-0563): in json and yaml a path segment may end in [n] (the element at index n, 0–9999) or [] (every element of the array); in toml a table array is addressed as name[n] and an inline table by its dot path; in xml the dot path names nested elements, and missing elements on the path are created before the value is set (Wings parity). A daemon below NodeLink v1.13 never receives an edit whose key uses [n] or [] (SPEC-0014 D56 pattern: create, start, install and reinstall answer 503 feature_unavailable). */
             key: string;
             value: components["schemas"]["Template"];
             /** @enum {string} */
             type: "string" | "integer" | "boolean" | "auto";
             /** @description Literal; compared with the value in the file as read. */
             when_current_equals: string | null;
+            /** @description TASK-0510 (F1-06; Wings if_value with the regex: prefix, parser/helpers.go): an RE2 pattern (≤ 1024 bytes, compiled with the daemon's size and time bounds, S-07). The edit applies only when the current value matches; then every match in the current value is replaced by the rendered value, in which $1, ${1} and ${name} refer to the pattern's groups. Group references are taken only from the egg's literal text: a $ in a substituted variable value is inserted literally. Absent or null: no regex. At most one of when_current_equals and when_current_matches is non-null. NodeLink v1.13 only (ConfigEdit.when_current_matches). */
+            when_current_matches?: string | null;
         };
         EggConfigFile: {
-            /** @description Literal path relative to the server volume; never a template (S-12). */
+            /** @description Literal path relative to the server volume; never a template (S-12) unless path_template is true. */
             path: string;
             /**
              * @description SPEC-0014 D17, D35, D58 (TASK-0136 format and importer, TASK-0134 editors) adds ini, xml and toml (NodeLink ConfigParser 5–7, never sent to a v1.9 node, D56).
              * @enum {string}
              */
             parser: "properties" | "file" | "json" | "yaml" | "ini" | "xml" | "toml";
+            /** @description Create the file when it is missing (Wings default true). TASK-0510 (F1-05): imports keep a source create_file false as false. */
             create: boolean;
+            /** @description TASK-0510 (F1-06, interpolated config file names, for TASK-0563): true makes path a template rendered in the location config_path of contracts/egg/template.yaml (single pass, S-05): every substituted value must be one path segment matching ^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$ (no slash, no leading dot), the literal text must be a valid relative path, and the daemon opens the result only through internal/daemon/fs, refusing .., absolute paths and symlink escapes (S-12). A refused rendering skips that file with the start warning config_patch_failed. Absent or false: path is literal. NodeLink v1.13 only (ConfigFile.path_template). */
+            path_template?: boolean;
             edits: components["schemas"]["EggConfigEdit"][];
         };
         /** @description The install script is literal and never templated (SPEC-0002 D3). */
@@ -5798,6 +5988,8 @@ export interface components {
             shell: "bash" | "ash" | "sh";
             script: string;
             timeout_seconds: number;
+            /** @description SPEC-0002 D68 (TASK-0510): absent means read_only; canonical JSON writes it only for writable, so stored eggs and goldens stay byte-identical. NodeLink v1.13 only (InstallSpec.rootfs). */
+            rootfs?: components["schemas"]["EggInstallRootfs"];
         };
         /**
          * @description hidden is not secret against the container (SPEC-0002 D19).
@@ -5823,6 +6015,7 @@ export interface components {
             env_name: string;
             name: string;
             description: string;
+            /** @description TASK-0510 (F1-05, for TASK-0565): an imported default that violates the variable's rules is kept with a default_invalid warning (Pterodactyl and Pelican check a value only when a server is created or the variable is changed); server creation and variable updates still validate the value (validation_failed). */
             default: string;
             user_access: components["schemas"]["EggVariableAccess"];
             rules: components["schemas"]["EggVariableRules"];
@@ -5841,7 +6034,9 @@ export interface components {
             startup: components["schemas"]["EggStartupCommand"][];
             default_port: number;
             stop: components["schemas"]["EggStop"];
+            /** @description Seconds from the stop method to SIGKILL. TASK-0510 (F1-05, for TASK-0556): imports default to 600, the 10 minutes Wings waits (WaitForStop) before it kills, instead of 30 s, so a large world can finish saving. */
             stop_timeout_seconds: number;
+            /** @description Seconds the daemon waits for the started detection. TASK-0510 (F1-05, for TASK-0556, Wings has no forced stop): on a NodeLink v1.13 daemon a server still starting at the deadline is not stopped; it stays starting until a started line matches or it exits, and the daemon logs the console line [halvo] no started line after <n> s once. Older daemons keep the forced stop. */
             startup_timeout_seconds: number;
             started: components["schemas"]["EggStarted"];
             config_files: components["schemas"]["EggConfigFile"][];
@@ -5851,10 +6046,194 @@ export interface components {
             /** @description Stored for D-FS-12; not enforced in SPEC-0002. */
             file_denylist: string[];
             /**
-             * @description JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer.
+             * @description JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer. TASK-0510 (SPEC-0002 D63): jvm requires startup_mode argv.
              * @enum {string}
              */
             runtime?: "jvm";
+            /** @description SPEC-0002 D63 (TASK-0510): absent means argv; canonical JSON writes it only for shell, so stored eggs and goldens stay byte-identical. Shell mode: every startup command has exactly one argv element, no runtime, and no variable named in shell_reserved_env of contracts/egg/template.yaml (D66). A mode change is an egg update (D17). NodeLink v1.13 only (ServerSpec.startup_mode). */
+            startup_mode?: components["schemas"]["EggStartupMode"];
+        };
+        /**
+         * @description SPEC-0002 D63 (TASK-0510): argv (default; D34 unchanged) runs startup argv without a shell; shell keeps one startup line per command and runs it through the image's own ENTRYPOINT and CMD with the rendered line in STARTUP (D64, D65), inside the unchanged container hardening. Only admin.eggs.manage sets it (egg editor, egg API, or a confirmed import preview that shows it, D67); no server, client or subuser endpoint accepts it.
+         * @enum {string}
+         */
+        EggStartupMode: "argv" | "shell";
+        /**
+         * @description SPEC-0002 D68 (TASK-0510): read_only (default; D12, D32 unchanged) or writable: the installer gets its own writable container layer, bounded by the daemon's --installer-scratch budget (D69), and CapAdd SETUID and SETGID in addition; every other installer control stays. The layer is removed after the install and never committed; only the volume carries over to the runtime (D70). Only admin.eggs.manage sets it; imported eggs with an install script get writable (Q11).
+         * @enum {string}
+         */
+        EggInstallRootfs: "read_only" | "writable";
+        /**
+         * @description ADR-0048 §1 (TASK-0510): halvo (EggExportFile, lossless), ptdl_v2 (Pterodactyl, JSON only) or plcn_v3 (Pelican).
+         * @enum {string}
+         */
+        EggExportFormat: "halvo" | "ptdl_v2" | "plcn_v3";
+        /** @enum {string} */
+        EggExportEncoding: "json" | "yaml";
+        /** @description ADR-0048 §1 (TASK-0510): the export file of format halvo. Importing it gives back the same canonical definition, with source.format halvo.egg/v1, source_uuid uuid and update_url. It holds egg-level data only (AC-06): never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults. */
+        EggExportFile: {
+            /** @enum {string} */
+            format: "halvo.egg-export/v1";
+            /** Format: date-time */
+            exported_at: string;
+            uuid: components["schemas"]["EggExportUUID"];
+            update_url: components["schemas"]["EggExportUpdateURL"];
+            icon: components["schemas"]["EggExportIconDataURI"];
+            definition: components["schemas"]["EggDefinition"];
+        };
+        /** @description ADR-0048 §1.4 (TASK-0510): the export file of format ptdl_v2, the PTDL_v2 document of Pterodactyl 1.12's egg export (app/Services/Eggs/Sharing/EggExporterService.php), JSON only. Pterodactyl imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. uuid is Halvo's addition so a re-export upserts in Pelican and Halvo; Pterodactyl ignores it. Egg-level data only, under the same AC-06 rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults. */
+        EggExportPtdlV2File: {
+            _comment: string;
+            meta: components["schemas"]["EggExportPtdlV2Meta"];
+            /** Format: date-time */
+            exported_at: string;
+            uuid: components["schemas"]["EggExportUUID"];
+            name: string;
+            author: string;
+            description: string;
+            features: components["schemas"]["EggFeature"][];
+            docker_images: components["schemas"]["EggExportDockerImages"];
+            file_denylist: components["schemas"]["EggExportFileDenylist"];
+            /** @description The default startup command as one upstream command line (placeholders in upstream form); further startup commands are left out (startup_extra_dropped). */
+            startup: string;
+            config: components["schemas"]["EggExportUpstreamConfig"];
+            scripts: components["schemas"]["EggExportUpstreamScripts"];
+            variables: components["schemas"]["EggExportPtdlV2Variable"][];
+        };
+        EggExportPtdlV2Meta: {
+            /** @enum {string} */
+            version: "PTDL_v2";
+            update_url: components["schemas"]["EggExportUpdateURL"];
+        };
+        EggExportPtdlV2Variable: {
+            name: string;
+            description: string;
+            env_variable: string;
+            /** @description Empty for a hidden variable unless include_hidden_defaults is true. */
+            default_value: string;
+            user_viewable: boolean;
+            user_editable: boolean;
+            /** @description Laravel rules, pipe-separated. */
+            rules: string;
+            sort: number;
+            /** @enum {string} */
+            field_type: "text";
+        };
+        /** @description ADR-0048 §1.4 (TASK-0510): the export file of format plcn_v3, the PLCN_v3 document of Pelican 1.0's egg export (app/Services/Eggs/Sharing/EggExporterService.php), in JSON or, with encoding yaml, the same document as YAML. Pelican imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. Egg-level data only, under the same AC-06 rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults. */
+        EggExportPlcnV3File: {
+            _comment: string;
+            meta: components["schemas"]["EggExportPlcnV3Meta"];
+            /** Format: date-time */
+            exported_at: string;
+            name: string;
+            author: string;
+            uuid: components["schemas"]["EggExportUUID"];
+            description: string;
+            image: components["schemas"]["EggExportIconDataURI"];
+            tags: string[];
+            features: components["schemas"]["EggFeature"][];
+            docker_images: components["schemas"]["EggExportDockerImages"];
+            file_denylist: components["schemas"]["EggExportFileDenylist"];
+            /** @description Startup label to upstream command line, in definition order. */
+            startup_commands: {
+                [key: string]: string;
+            };
+            config: components["schemas"]["EggExportUpstreamConfig"];
+            scripts: components["schemas"]["EggExportUpstreamScripts"];
+            variables: components["schemas"]["EggExportPlcnV3Variable"][];
+        };
+        EggExportPlcnV3Meta: {
+            /** @enum {string} */
+            version: "PLCN_v3";
+            update_url: components["schemas"]["EggExportUpdateURL"];
+        };
+        EggExportPlcnV3Variable: {
+            name: string;
+            description: string;
+            env_variable: string;
+            /** @description Empty for a hidden variable unless include_hidden_defaults is true. */
+            default_value: string;
+            user_viewable: boolean;
+            user_editable: boolean;
+            /** @description Laravel rules, one per item. */
+            rules: string[];
+            sort: number;
+        };
+        /** @description The upstream config block; each value is the JSON text upstream stores (files, startup with done, logs) or the stop command (^C, ^SIGINT, ^SIGTERM or a console command). */
+        EggExportUpstreamConfig: {
+            files: string;
+            startup: string;
+            logs: string;
+            stop: string;
+        };
+        EggExportUpstreamScripts: {
+            installation: {
+                script: string;
+                container: components["schemas"]["ImageRef"];
+                entrypoint: string;
+            };
+        };
+        /** @description Image label to image reference, in definition order. */
+        EggExportDockerImages: {
+            [key: string]: components["schemas"]["ImageRef"];
+        };
+        EggExportFileDenylist: string[];
+        /** @description The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination. */
+        EggExportUUID: string;
+        EggExportUpdateURL: string | null;
+        /** @description The egg icon as a PNG data URI; null without an icon. The bound is the 22-byte prefix data:image/png;base64, plus the base64 form of the largest stored icon (IconInfo.size_bytes at most 1048576, so ceil(1048576 / 3) × 4 = 1398104 characters): 1398126. */
+        EggExportIconDataURI: string | null;
+        /**
+         * @description ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks), hidden_default_blanked.
+         * @enum {string}
+         */
+        EggExportReportCode: "startup_extra_dropped" | "rule_unrepresentable" | "parser_unsupported" | "stop_unrepresentable" | "started_regex_dropped" | "field_unsupported" | "hidden_default_blanked";
+        EggExportLossyEntry: {
+            /** @description RFC 6901 JSON Pointer into the stored definition. */
+            pointer: string;
+            code: components["schemas"]["EggExportReportCode"];
+            /** @description A catalog key the SPA renders in the user's language; never stored text. */
+            message_key: string;
+        };
+        EggExportReport: {
+            format: components["schemas"]["EggExportFormat"];
+            lossy: components["schemas"]["EggExportLossyEntry"][];
+            /** @description env_name of every hidden variable whose default the export blanks. */
+            hidden_defaults: string[];
+        };
+        EggDuplicateRequest: {
+            /** @description The copy's name; the same rules as EggDefinition.name. */
+            name: string;
+        };
+        EggBulkUpdateRequest: {
+            egg_ids: components["schemas"]["EggID"][];
+        };
+        /** @enum {string} */
+        EggBulkUpdateOutcome: "updated" | "unchanged" | "needs_review" | "failed";
+        EggBulkUpdateItem: {
+            egg_id: components["schemas"]["EggID"];
+            outcome: components["schemas"]["EggBulkUpdateOutcome"];
+            /** @description The egg's version after this item; null for an unknown egg. */
+            version: number | null;
+            /** @description The problem code of a failed item (see applyEggUpdates); null otherwise. */
+            error_code: string | null;
+        };
+        EggBulkUpdateResult: {
+            results: components["schemas"]["EggBulkUpdateItem"][];
+        };
+        IconURLRequest: {
+            /** @description An https URL, fetched through safehttp only; never stored. */
+            url: string;
+        };
+        /** @description F2-UI-01 (TASK-0510): a stored server or egg icon, always a re-encoded PNG of at most 512 × 512. */
+        IconInfo: {
+            /** @enum {string} */
+            content_type: "image/png";
+            width: number;
+            height: number;
+            size_bytes: number;
+            /** Format: date-time */
+            updated_at: string;
         };
         /**
          * @description Supported egg import markers; PLCN_v1 and PLCN_v2 added by Jonas on 2026-12-02 (TASK-0414).
@@ -5883,6 +6262,18 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /** @description TASK-0510 (F2-ER-19, for TASK-0570; Pelican 1.0 CheckEggUpdatesCommand): true when the daily update check (once per 24 h for every egg with source.update_url, fetched through safehttp) or applyEggUpdates found that update_url yields a canonical definition different from the stored one; false when it matched. A failed check keeps the previous value. Absent for an egg without update_url or before its first check. */
+            update_available?: boolean;
+            /**
+             * Format: date-time
+             * @description TASK-0510: the time of the last update check of this egg, successful or not; null before the first one.
+             */
+            update_checked_at?: string | null;
+            /**
+             * Format: date-time
+             * @description TASK-0510 (F2-UI-01): the time the egg icon was last set; null without an icon (getEggIcon answers 404).
+             */
+            icon_updated_at?: string | null;
             /** @description SPEC-0014 D35 (TASK-0136): parser_reimport when the egg's import record lists parser_unsupported entries (dropped ini, xml or toml config files); re-import the egg to restore them. Re-import is an explicit admin action; the egg is never changed automatically. */
             import_warnings?: components["schemas"]["EggImportWarning"][];
         };
@@ -5897,6 +6288,15 @@ export interface components {
             source_format: components["schemas"]["EggSourceFormat"] | null;
             /** Format: date-time */
             updated_at: string;
+            /** @description TASK-0510 (F2-ER-19), as EggRecord.update_available; the egg list's update marker. */
+            update_available?: boolean;
+            /**
+             * Format: date-time
+             * @description TASK-0510 (F2-UI-01), as EggRecord.icon_updated_at.
+             */
+            icon_updated_at?: string | null;
+            /** @description TASK-0510 (SPEC-0002 D67), as EggDefinition.startup_mode; absent means argv. */
+            startup_mode?: components["schemas"]["EggStartupMode"];
         };
         EggSummaryList: {
             data: components["schemas"]["EggSummary"][];
@@ -5913,17 +6313,22 @@ export interface components {
         EggImportRequest: {
             /** @enum {string} */
             source_kind: "content" | "url";
-            /** @description The source file text, 1–1048576 bytes. */
+            /** @description The source file text, 1–2097152 bytes (TASK-0510: raised from 1 MiB to the exportEgg bound, so every export imports back; the importer ceiling follows in TASK-0569). Accepted: PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs, a halvo.egg/v1 definition, and an exportEgg file: the envelope halvo.egg-export/v1 (EggExportFile) in JSON or YAML, imported as its definition with source.format halvo.egg/v1, source_uuid its uuid and its update_url. */
             content: string | null;
             /** @description An https URL, fetched through safehttp (SPEC-0002 D27). */
             url: string | null;
+            /** @description TASK-0510 (F1-07, for TASK-0566; Pterodactyl's Copy Settings From and Copy Script From, the config_from and copy_script_from egg columns): a stored egg whose definition the importer copies into the parts the source inherits (config_from or config.extends: stop, started detection, config files and the startup command only where the source has none; copy_script_from: the install script, image and shell). The copy is self-contained (D48): later changes of the parent never reach it. Without parent_egg_id, or when the parent lacks an inherited part, inheritance_unresolved stays an error; an unknown parent is 422 validation_failed. Absent or null: no parent. */
+            parent_egg_id?: components["schemas"]["EggID"] | null;
         };
         /** @description The existing egg with the same source UUID, or the refreshed egg. */
         EggImportMatch: {
             egg_id: components["schemas"]["EggID"];
             version: number;
         };
-        /** @enum {string} */
+        /**
+         * @description TASK-0510 severity changes (SPEC-0002 D67 and F1-05 to F1-07): startup_shell_construct and startup_shell_interpreter are warnings ("imported in shell mode") when the egg is imported in shell mode; script_references_renamed also covers shell startup lines ($NAME or ${NAME} of a renamed variable, at /startup/<i>/argv/0); stop_unsupported is a warning when an empty or missing stop becomes kind native or another ^SIG value becomes SIGKILL; default_invalid is a warning (the default is kept, EggVariable.default); edit_unsupported no longer covers regex: values and [n] or [] keys, which translate to when_current_matches and array paths; path_invalid no longer covers {{…}} placeholders of declared variables in a config file name, which translate to path_template; inheritance_unresolved is resolved from EggImportRequest.parent_egg_id. A shell_reserved_env name is renamed with variable_renamed in shell mode or with a writable installer. No code is removed or renamed.
+         * @enum {string}
+         */
         EggImportIssueCode: "limit_exceeded" | "field_missing" | "field_invalid" | "field_ignored" | "duplicate" | "image_invalid" | "path_invalid" | "placeholder_rewritten" | "placeholder_unknown" | "startup_shell_construct" | "startup_shell_interpreter" | "stop_unsupported" | "parser_unsupported" | "edit_unsupported" | "rule_untranslatable" | "rule_conflict" | "default_invalid" | "variable_renamed" | "variable_access_adjusted" | "inheritance_dropped" | "inheritance_unresolved" | "script_normalized" | "script_references_renamed" | "feature_unknown" | "runtime_suggested";
         EggImportIssue: {
             /** @enum {string} */
@@ -9788,6 +10193,10 @@ export interface components {
         ServerID: components["schemas"]["ServerID"];
         EggID: components["schemas"]["EggID"];
         EggImportID: components["schemas"]["EggImportID"];
+        EggExportFormat: components["schemas"]["EggExportFormat"];
+        EggExportEncoding: components["schemas"]["EggExportEncoding"];
+        /** @description Export the defaults of hidden variables too (ADR-0048 §1.3); false blanks them. */
+        EggExportIncludeHiddenDefaults: boolean;
         AllocationID: components["schemas"]["AllocationID"];
         SubuserID: components["schemas"]["SubuserID"];
         /** @description Only allocations on this address. */
@@ -9829,6 +10238,8 @@ export interface components {
         AccountExportContentDisposition: string;
         /** @description attachment; filename="panel-YYYY-MM-DD.jsonl" (SPEC-0010 D12), built from the validated date only. */
         LogContentDisposition: string;
+        /** @description attachment; filename="egg-<slug>.<json|yaml>" (ADR-0048 §1.6, S-12), the slug derived from the egg name as [a-z0-9-]{1,64}. */
+        EggExportContentDisposition: string;
         /** @description Always default-src 'none' (SPEC-0010 D17). */
         BrandingContentSecurityPolicy: "default-src 'none'";
         /** @description Seconds until a rate-limited request may be retried. */
@@ -10529,6 +10940,214 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EggImportPreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportEgg: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["EggExportFormat"];
+                encoding?: components["parameters"]["EggExportEncoding"];
+                /** @description Export the defaults of hidden variables too (ADR-0048 §1.3); false blanks them. */
+                include_hidden_defaults?: components["parameters"]["EggExportIncludeHiddenDefaults"];
+            };
+            header?: never;
+            path: {
+                egg_id: components["parameters"]["EggID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export file. application/json for encoding json (EggExportFile for format halvo, EggExportPtdlV2File for ptdl_v2, EggExportPlcnV3File for plcn_v3), application/yaml for encoding yaml (halvo or plcn_v3). */
+            200: {
+                headers: {
+                    "Content-Disposition": components["headers"]["EggExportContentDisposition"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EggExportFile"] | components["schemas"]["EggExportPtdlV2File"] | components["schemas"]["EggExportPlcnV3File"];
+                    "application/yaml": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getEggExportReport: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["EggExportFormat"];
+                /** @description Export the defaults of hidden variables too (ADR-0048 §1.3); false blanks them. */
+                include_hidden_defaults?: components["parameters"]["EggExportIncludeHiddenDefaults"];
+            };
+            header?: never;
+            path: {
+                egg_id: components["parameters"]["EggID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EggExportReport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    duplicateEgg: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                egg_id: components["parameters"]["EggID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EggDuplicateRequest"];
+            };
+        };
+        responses: {
+            /** @description The new egg. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EggRecord"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getEggIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                egg_id: components["parameters"]["EggID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The icon. */
+            200: {
+                headers: {
+                    "Content-Security-Policy": components["headers"]["BrandingContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadEggIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                egg_id: components["parameters"]["EggID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The stored, re-encoded icon. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IconInfo"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteEggIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                egg_id: components["parameters"]["EggID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    fetchEggIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                egg_id: components["parameters"]["EggID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IconURLRequest"];
+            };
+        };
+        responses: {
+            /** @description The stored, re-encoded icon. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IconInfo"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    applyEggUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EggBulkUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description One result per requested egg, in request order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EggBulkUpdateResult"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -11520,6 +12139,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerSettingsResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getServerIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The icon. */
+            200: {
+                headers: {
+                    "Content-Security-Policy": components["headers"]["BrandingContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadServerIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The stored, re-encoded icon. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IconInfo"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteServerIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    fetchServerIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IconURLRequest"];
+            };
+        };
+        responses: {
+            /** @description The stored, re-encoded icon. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IconInfo"];
                 };
             };
             default: components["responses"]["Problem"];

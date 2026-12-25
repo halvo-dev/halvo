@@ -35,6 +35,7 @@ type AdminCreate struct {
 	Username string
 	Email    string
 	Password *secret.Secret
+	AdminIdentityUpdate
 }
 
 // Create creates an account inside the caller's transaction tx, so the
@@ -62,7 +63,7 @@ type AdminCreate struct {
 func (a Admin) Create(ctx context.Context, tx pgx.Tx, actor AdminActor, in AdminCreate) (User, error) {
 	username := NormalizeIdentifier(in.Username)
 	email := NormalizeIdentifier(in.Email)
-	var fields []problem.FieldError
+	fields := in.Validate()
 	if ValidateUsername(username) != nil {
 		fields = append(fields, problem.Field("/username", apierrors.ValidationFailed))
 	}
@@ -87,14 +88,14 @@ func (a Admin) Create(ctx context.Context, tx pgx.Tx, actor AdminActor, in Admin
 		}
 		hash = &h
 	}
-	u, err := a.create(ctx, tx, actor, r, User{ID: ids.New(ids.User), Username: username, Email: email}, hash)
+	u, err := a.create(ctx, tx, actor, r, User{ID: ids.New(ids.User), Username: username, Email: email}, hash, in.AdminIdentityUpdate)
 	if err != nil {
 		return User{}, adminErr(err)
 	}
 	return u, nil
 }
 
-func (a Admin) create(ctx context.Context, tx pgx.Tx, actor AdminActor, r adminRule, u User, hash *string) (User, error) {
+func (a Admin) create(ctx context.Context, tx pgx.Tx, actor AdminActor, r adminRule, u User, hash *string, identity AdminIdentityUpdate) (User, error) {
 	q := store.New(tx)
 	source := SourceAPI
 	if actor.System {
@@ -126,15 +127,24 @@ func (a Admin) create(ctx context.Context, tx pgx.Tx, actor AdminActor, r adminR
 	}
 	err := savepoint(ctx, tx, func(sp pgx.Tx) error {
 		sq := store.New(sp)
+		var err error
 		if pending {
-			return sq.InsertPasswordlessAccount(ctx, store.InsertPasswordlessAccountParams{
+			err = sq.InsertPasswordlessAccount(ctx, store.InsertPasswordlessAccountParams{
 				ID: u.ID, Username: u.Username, Email: u.Email, CreatedAt: now,
 			})
+		} else {
+			err = sq.CreateUser(ctx, store.CreateUserParams{
+				ID: u.ID, Username: u.Username, Email: u.Email, PasswordHash: hash, CreatedAt: now,
+			})
 		}
-		return sq.CreateUser(ctx, store.CreateUserParams{
-			ID: u.ID, Username: u.Username, Email: u.Email, PasswordHash: hash, CreatedAt: now,
-		})
+		if err != nil || !identity.Present() {
+			return err
+		}
+		return sq.SetUserIdentity(ctx, identity.params(u.ID))
 	})
+	if userExternalIDTaken(err) {
+		return User{}, ErrUserExternalIDTaken
+	}
 	if db.IsUniqueViolation(err) {
 		return User{}, ErrAccountTaken
 	}

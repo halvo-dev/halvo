@@ -367,6 +367,8 @@ func ClassAccess(class RouteClass, credential Credential) (Access, bool) {
 // OperationClass returns the x-halvo-access route class of an operation.
 func OperationClass(operationID string) (RouteClass, bool) {
 	switch operationID {
+	case "applyEggUpdates":
+		return ClassApplication, true
 	case "beginMfaPasskey":
 		return ClassMfaChallenge, true
 	case "beginPasskeyLogin":
@@ -515,6 +517,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "deleteEgg":
 		return ClassApplication, true
+	case "deleteEggIcon":
+		return ClassApplication, true
 	case "deleteEggIndexSource":
 		return ClassApplication, true
 	case "deleteIdentityProvider":
@@ -539,6 +543,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "deleteServerAllocation":
 		return ClassClient, true
+	case "deleteServerIcon":
+		return ClassClient, true
 	case "deleteServerWebhook":
 		return ClassClient, true
 	case "deleteSshKey":
@@ -553,6 +559,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassAccountSettings, true
 	case "downloadPanelLog":
 		return ClassApplication, true
+	case "duplicateEgg":
+		return ClassApplication, true
 	case "enableEmailMfa":
 		return ClassAccountMutation, true
 	case "enterSudo":
@@ -563,7 +571,13 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassAccountMutation, true
 	case "exportAdminUser":
 		return ClassAccountMutation, true
+	case "exportEgg":
+		return ClassApplication, true
 	case "exportSchedule":
+		return ClassClient, true
+	case "fetchEggIcon":
+		return ClassApplication, true
+	case "fetchServerIcon":
 		return ClassClient, true
 	case "finishPasskeyLogin":
 		return ClassPrimaryLogin, true
@@ -631,6 +645,10 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassClient, true
 	case "getEgg":
 		return ClassApplication, true
+	case "getEggExportReport":
+		return ClassApplication, true
+	case "getEggIcon":
+		return ClassApplication, true
 	case "getEggImport":
 		return ClassApplication, true
 	case "getHealth":
@@ -662,6 +680,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 	case "getSchedule":
 		return ClassClient, true
 	case "getServer":
+		return ClassClient, true
+	case "getServerIcon":
 		return ClassClient, true
 	case "getServerResourceHistory":
 		return ClassClient, true
@@ -991,6 +1011,10 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassAccountSettings, true
 	case "uploadBrandingAsset":
 		return ClassApplication, true
+	case "uploadEggIcon":
+		return ClassApplication, true
+	case "uploadServerIcon":
+		return ClassClient, true
 	case "verifyMfaEmailCode":
 		return ClassMfaChallenge, true
 	case "verifyMfaPasskey":

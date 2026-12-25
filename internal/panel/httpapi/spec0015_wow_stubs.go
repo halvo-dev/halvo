@@ -22,19 +22,7 @@ func (s *wowStubs) CreateConsoleLogToken(w http.ResponseWriter, r *http.Request,
 	s.notImplemented(w, r)
 }
 
-func (s *wowStubs) SendServerCommand(w http.ResponseWriter, r *http.Request, _ openapi.ServerID, _ openapi.SendServerCommandParams) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) GetServerResources(w http.ResponseWriter, r *http.Request, _ openapi.ServerID) {
-	s.notImplemented(w, r)
-}
-
 func (s *wowStubs) ListPermissions(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) GetSubuser(w http.ResponseWriter, r *http.Request, _ openapi.ServerID, _ openapi.SubuserID) {
 	s.notImplemented(w, r)
 }
 
@@ -50,22 +38,6 @@ func (s *wowStubs) GetDatabase(w http.ResponseWriter, r *http.Request, _ openapi
 	s.notImplemented(w, r)
 }
 
-func (s *wowStubs) UpdateServerDescription(w http.ResponseWriter, r *http.Request, _ openapi.ServerID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) GetAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) UploadAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) DeleteAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented(w, r)
-}
-
 func (s *wowStubs) BulkUpdateNodeAllocationIP(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
 	s.notImplemented(w, r)
 }
@@ -75,14 +47,6 @@ func (s *wowStubs) DeleteAdminUserApiKey(w http.ResponseWriter, r *http.Request,
 }
 
 func (s *wowStubs) DeleteAdminUserSshKey(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID, _ openapi.SshKeyID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) GetAdminServerByExternalID(w http.ResponseWriter, r *http.Request, _ string) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) GetAdminUserByExternalID(w http.ResponseWriter, r *http.Request, _ string) {
 	s.notImplemented(w, r)
 }
 

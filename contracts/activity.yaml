@@ -945,6 +945,62 @@
       "emitted_by": "panel/eggs"
     },
     {
+      "name": "admin:egg.duplicate",
+      "scope": "admin",
+      "subjects": [
+        "egg"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "max_len": 191
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Egg duplicate.",
+      "description_de": "Egg: Duplizieren.",
+      "node_allowed": false,
+      "emitted_by": "panel/eggs"
+    },
+    {
+      "name": "admin:egg.icon-delete",
+      "scope": "admin",
+      "subjects": [
+        "egg"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Egg icon removed.",
+      "description_de": "Egg-Icon: Entfernt.",
+      "node_allowed": false,
+      "emitted_by": "panel/eggs"
+    },
+    {
+      "name": "admin:egg.icon-update",
+      "scope": "admin",
+      "subjects": [
+        "egg"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "max_len": 6,
+          "values": [
+            "upload",
+            "url"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Egg icon set.",
+      "description_de": "Egg-Icon: Gesetzt.",
+      "node_allowed": false,
+      "emitted_by": "panel/eggs"
+    },
+    {
       "name": "admin:egg.import",
       "scope": "admin",
       "subjects": [
@@ -3643,6 +3699,43 @@
       "mail": null,
       "description_en": "Settings description.",
       "description_de": "Einstellungen: Beschreibung ändern.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:settings.icon-delete",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": null,
+      "description_en": "Server icon removed.",
+      "description_de": "Server-Icon: Entfernt.",
+      "node_allowed": false,
+      "emitted_by": "panel/servers"
+    },
+    {
+      "name": "server:settings.icon-update",
+      "scope": "server",
+      "subjects": [
+        "server"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "max_len": 6,
+          "values": [
+            "upload",
+            "url"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Server icon set.",
+      "description_de": "Server-Icon: Gesetzt.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },

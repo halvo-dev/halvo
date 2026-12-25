@@ -21,9 +21,10 @@ class StartPointTests(unittest.TestCase):
             path.write_text(text)
             return gate.start_points(path)
 
-    def test_no_published_version_yet(self):
+    def test_committed_list_starts_with_the_first_published_version(self):
         """Task: TASK-0518 AC-01: the committed list holds no dev-build start point."""
-        self.assertEqual(gate.start_points(Path(__file__).with_name("start-points.txt")), [])
+        self.assertEqual(gate.start_points(Path(__file__).with_name("start-points.txt"))[:1],
+                         [("v1.0.0-beta.1", "52aa34bd439bc2dd52754869adbd0b14a4ab59b9")])
         self.assertEqual(gate.REINSTALL_REQUIRED, {})
 
     def test_dev_builds_short_shas_and_duplicates_are_refused(self):
@@ -93,6 +94,23 @@ class StartPointTests(unittest.TestCase):
             runner.record("Published/v1.0.0-beta.1", "pass")
             event = json.loads(runner.log.read_text())
             self.assertEqual(runner.results, [(event["Package"], event["Test"], event["Action"])])
+
+    def test_compatibility_test_must_run_and_pass(self):
+        name = "TestOldDaemonRefusedUntilUpgraded"
+        for action in (None, "skip", "pass"):
+            with self.subTest(action=action):
+                runner = gate.Gate.__new__(gate.Gate)
+                runner.results = []
+                stdout = ""
+                if action:
+                    stdout = json.dumps({"Package": gate.PACKAGE, "Test": name, "Action": action})
+                with patch.object(runner, "run", return_value=subprocess.CompletedProcess([], 0, stdout)):
+                    if action == "pass":
+                        runner.go_tests(["./test/upgrade"], required=name)
+                        self.assertEqual(runner.results, [(gate.PACKAGE, name, "pass")])
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, f"{name} must run and pass"):
+                            runner.go_tests(["./test/upgrade"], required=name)
 
     def test_report_is_whitespace_clean_without_changing_raw_log_hash(self):
         with tempfile.TemporaryDirectory() as directory:

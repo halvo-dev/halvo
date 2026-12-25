@@ -319,6 +319,9 @@ func gitCommit(t *testing.T, dir, msg string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
 		run(t, dir, "git", "init", "-q")
+		// No background maintenance: it changes .git while tests copy it.
+		run(t, dir, "git", "config", "maintenance.auto", "false")
+		run(t, dir, "git", "config", "gc.auto", "0")
 	}
 	run(t, dir, "git", "add", "-A")
 	run(t, dir, "git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", msg)
@@ -345,7 +348,9 @@ func fakeBackupBinaries(t *testing.T, arches []string) (string, map[string]binar
 	return dir, pins
 }
 
-// buildFixtureRelease builds a release of src into a new output directory.
+// buildFixtureRelease builds a release of src into a new output directory,
+// in the shape of release.yml's draft: with the panel images and, added
+// after the build as syft does, their SBOMs.
 func buildFixtureRelease(t *testing.T, src, version string, arches []string, backup string, pins map[string]binaries.Pin) string {
 	t.Helper()
 	out := t.TempDir()
@@ -362,10 +367,15 @@ func buildFixtureRelease(t *testing.T, src, version string, arches []string, bac
 		buildSpec: buildSpec{Src: src, Version: version, Commit: commit, Epoch: epoch},
 		Out:       out, Arches: arches, Distros: []string{"noble", "trixie"},
 		BackupBinaries: backup, Pins: pins, Validity: 30 * 24 * time.Hour, Now: time.Now,
+		Images: true, buildImage: fixtureImage(t, true),
 	}
 	if _, err := buildRelease(ctx, o, io.Discard); err != nil {
 		t.Fatal(err)
 	}
+	for _, arch := range arches {
+		writeFixtureImageSBOM(t, releaseDir(out, version), version, arch)
+	}
+	reassemble(t, src, out, version)
 	return out
 }
 

@@ -717,7 +717,11 @@ func (a *actor) root(ctx context.Context) (*fs.Root, error) {
 // evaluate against that snapshot, stage the results and journal the plan.
 func (a *actor) startConfigure(c *store.Command) error {
 	storage := a.manager.options.Egg.Storage
-	if len(a.spec.GetConfigFiles()) == 0 && storage == nil {
+	chown, err := a.chownOnStart()
+	if err != nil {
+		return a.fail(c, err)
+	}
+	if len(a.spec.GetConfigFiles()) == 0 && storage == nil && !chown {
 		return a.startApply(c)
 	}
 	if c.ConfigDeadline.IsZero() {
@@ -761,14 +765,24 @@ func (a *actor) startConfigure(c *store.Command) error {
 				return nil, err
 			}
 		}
-		if len(targets) == 0 {
+		if len(targets) == 0 && !chown {
 			return []configfile.Entry{}, nil
 		}
 		root, err := a.root(ctx)
+		if err != nil && len(targets) == 0 {
+			logChown(logger, id, fs.OwnershipReport{}, err) // chown on start never fails the start
+			return []configfile.Entry{}, nil
+		}
 		if err != nil {
 			return nil, err
 		}
 		defer func() { _ = root.Close(context.Background()) }()
+		if chown {
+			chownStart(ctx, logger, id, root)
+		}
+		if len(targets) == 0 {
+			return []configfile.Entry{}, nil
+		}
 		// SPEC-0014 D46, D75: a refused ini/xml/toml patch leaves its file
 		// unchanged and is a start warning, never a start failure.
 		plan, err := configfile.PlanWarn(ctx, root, staging, targets, func(w configfile.Warning) {

@@ -37,25 +37,35 @@ func (q *Queries) FindUserID(ctx context.Context, identifier string) (string, er
 
 const getAdminUser = `-- name: GetAdminUser :one
 SELECT id, username, email, email_verified, root_admin, suspended_at, setup_pending,
-       (password_hash IS NOT NULL)::boolean AS has_password, created_at
-FROM auth.users WHERE id = $1
+       (password_hash IS NOT NULL)::boolean AS has_password, created_at,
+       external_id, is_managed_externally, first_name, last_name
+FROM auth.users WHERE id = $1 OR external_id = $2
 `
 
+type GetAdminUserParams struct {
+	ID         *string
+	ExternalID *string
+}
+
 type GetAdminUserRow struct {
-	ID            string
-	Username      string
-	Email         string
-	EmailVerified bool
-	RootAdmin     bool
-	SuspendedAt   *time.Time
-	SetupPending  bool
-	HasPassword   bool
-	CreatedAt     time.Time
+	ID                  string
+	Username            string
+	Email               string
+	EmailVerified       bool
+	RootAdmin           bool
+	SuspendedAt         *time.Time
+	SetupPending        bool
+	HasPassword         bool
+	CreatedAt           time.Time
+	ExternalID          *string
+	IsManagedExternally bool
+	FirstName           string
+	LastName            string
 }
 
 // One user as admins see it (D8); never a credential column.
-func (q *Queries) GetAdminUser(ctx context.Context, id string) (GetAdminUserRow, error) {
-	row := q.db.QueryRow(ctx, getAdminUser, id)
+func (q *Queries) GetAdminUser(ctx context.Context, arg GetAdminUserParams) (GetAdminUserRow, error) {
+	row := q.db.QueryRow(ctx, getAdminUser, arg.ID, arg.ExternalID)
 	var i GetAdminUserRow
 	err := row.Scan(
 		&i.ID,
@@ -67,6 +77,10 @@ func (q *Queries) GetAdminUser(ctx context.Context, id string) (GetAdminUserRow,
 		&i.SetupPending,
 		&i.HasPassword,
 		&i.CreatedAt,
+		&i.ExternalID,
+		&i.IsManagedExternally,
+		&i.FirstName,
+		&i.LastName,
 	)
 	return i, err
 }
@@ -286,4 +300,23 @@ func (q *Queries) UpsertBranding(ctx context.Context, arg UpsertBrandingParams) 
 		arg.UpdatedAt,
 	)
 	return err
+}
+
+const userExternalIDTaken = `-- name: UserExternalIDTaken :one
+
+SELECT EXISTS (SELECT 1 FROM auth.users WHERE external_id = $1
+               AND id <> $2)::boolean
+`
+
+type UserExternalIDTakenParams struct {
+	ExternalID *string
+	ID         string
+}
+
+// TASK-0544
+func (q *Queries) UserExternalIDTaken(ctx context.Context, arg UserExternalIDTakenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, userExternalIDTaken, arg.ExternalID, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }

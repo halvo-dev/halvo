@@ -250,10 +250,25 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 		s.SettingsRevision = revision
 	}
 	validated, refusal := c.guard.ValidatedSettings(s, c.ownPorts)
+	if !runtime.ValidContainerDefaults(validated) {
+		return c.applied, runtime.Failure("validation_failed")
+	}
+	dns, err := c.guard.ValidateDNS(validated)
+	if err != nil {
+		return c.applied, runtime.Failure("validation_failed")
+	}
+	validated.DnsServers = nil
+	for _, addr := range dns {
+		validated.DnsServers = append(validated.DnsServers, addr.String())
+	}
+	if validated.GetBridgeMtu() != previous.GetBridgeMtu() {
+		c.guard.SuspendSettings()
+	}
 	if err = c.db.SetNodeSettings(ctx, validated); err != nil {
 		_ = c.guard.SetContainerAccess(ctx, nil, c.ownPorts)
 		return c.applied, err
 	}
+	c.guard.SetBridgeMTU(validated.GetBridgeMtu())
 	if c.origins != nil {
 		if err := c.origins.Replace(validated.GetPanelOrigins()); err != nil {
 			return c.applied, err

@@ -804,6 +804,235 @@ paths:
                 $ref: '#/components/schemas/EggImportPreview'
         default:
           $ref: '#/components/responses/Problem'
+  /api/application/eggs/{egg_id}/export:
+    get:
+      operationId: exportEgg
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Export an egg as a Halvo, Pterodactyl (PTDL_v2) or Pelican (PLCN_v3) file
+      description: "TASK-0510 contract for TASK-0569 (F2-ER-17; ADR-0048 §1, SPEC-0013 D36). Upstream: Pelican GET /api/application/eggs/{egg}/export and its admin egg page (PLCN_v3, JSON or YAML), Pterodactyl's admin egg export (PTDL_v2 JSON). The file is a download (Content-Disposition attachment, Cache-Control no-store) of at most 2 MiB (S-07), the same 2 MiB createEggImport accepts as a source, so every export imports back (ADR-0048 §1.5; the importer side is TASK-0569). Format halvo is an EggExportFile (envelope marker halvo.egg-export/v1, JSON or YAML), ptdl_v2 an EggExportPtdlV2File and plcn_v3 an EggExportPlcnV3File (JSON or YAML). ptdl_v2 with encoding yaml is 422 validation_failed. Only egg-level data is exported: name, author, description, tags, features, images, startup commands and startup mode, stop, started detection, config files, install script, image and rootfs, variables with rules and user access, file denylist, update_url, the egg's uuid (the imported source_uuid, else a random UUID kept from the egg's first export) and the icon as a data URI where the format has a field for it (halvo, plcn_v3; EggExportIconDataURI holds the largest stored icon). Never exported (AC-06): server variable values or any other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and update_url, settings, and the defaults of hidden variables unless include_hidden_defaults is true (getEggExportReport lists each blanked default). Whatever the target format cannot carry is left out and listed by getEggExportReport; nothing is dropped silently. A read: records no activity event. Until implemented, returns 501."
+      x-halvo-permission: admin.eggs.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, feature_unavailable, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+        - $ref: '#/components/parameters/EggExportFormat'
+        - $ref: '#/components/parameters/EggExportEncoding'
+        - $ref: '#/components/parameters/EggExportIncludeHiddenDefaults'
+      responses:
+        '200':
+          description: The export file. application/json for encoding json (EggExportFile for format halvo, EggExportPtdlV2File for ptdl_v2, EggExportPlcnV3File for plcn_v3), application/yaml for encoding yaml (halvo or plcn_v3).
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/EggExportContentDisposition'
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/EggExportFile'
+                  - $ref: '#/components/schemas/EggExportPtdlV2File'
+                  - $ref: '#/components/schemas/EggExportPlcnV3File'
+            application/yaml:
+              schema:
+                description: The same EggExportFile or EggExportPlcnV3File document as YAML, under the same rules.
+                type: string
+                maxLength: 2097152
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/eggs/{egg_id}/export/report:
+    get:
+      operationId: getEggExportReport
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: List what an egg export in a format cannot carry
+      description: "TASK-0510 contract for TASK-0569 (ADR-0048 §1, SPEC-0013 D36). Shown before the download: every field of the stored definition that the chosen format cannot carry (lossy, at most 256, in definition order) and the env names of hidden variables whose defaults the export blanks (hidden_defaults, empty when include_hidden_defaults is true). exportEgg with the same parameters leaves out exactly these fields. A read: records no activity event. Until implemented, returns 501."
+      x-halvo-permission: admin.eggs.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, feature_unavailable, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+        - $ref: '#/components/parameters/EggExportFormat'
+        - $ref: '#/components/parameters/EggExportIncludeHiddenDefaults'
+      responses:
+        '200':
+          description: The export report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggExportReport'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/eggs/{egg_id}/duplicate:
+    post:
+      operationId: duplicateEgg
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Duplicate an egg under a new name
+      description: "TASK-0510 contract for TASK-0569 (F2-ER-18; upstream: Pelican 1.0's replicate action on the admin egg list). Creates an independent egg from the stored definition with name replaced: version 1, no servers, source null (an import upsert or update check never matches the copy), no export uuid (the copy gets its own at its first export), update marker absent; the definition keeps startup_mode and install.rootfs, the icon is copied. The source egg is unchanged. Records admin:egg.duplicate. Until implemented, returns 501."
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, feature_unavailable, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EggDuplicateRequest'
+      responses:
+        '201':
+          description: The new egg.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggRecord'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/eggs/{egg_id}/icon:
+    get:
+      operationId: getEggIcon
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Read the egg icon
+      description: "TASK-0510 contract for TASK-0571 (F2-UI-01). The stored, re-encoded PNG with Content-Type image/png, X-Content-Type-Options nosniff, Content-Security-Policy default-src 'none', Cache-Control private, no-cache and an ETag; 404 not_found while the egg has no icon. Until implemented, returns 501."
+      x-halvo-permission: admin.eggs.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, feature_unavailable, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      responses:
+        '200':
+          description: The icon.
+          headers:
+            Content-Security-Policy:
+              $ref: '#/components/headers/BrandingContentSecurityPolicy'
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      operationId: uploadEggIcon
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Upload the egg icon
+      description: "TASK-0510 contract for TASK-0571 (F2-UI-01). The body is the raw image, handled exactly as uploadServerIcon describes (format from the bytes, bounded decode, PNG re-encode, 422 icon_invalid). Replaces an existing icon. Records admin:egg.icon-update with source upload. Until implemented, returns 501."
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, feature_unavailable, forbidden, icon_invalid, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: The stored, re-encoded icon.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IconInfo'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteEggIcon
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Remove the egg icon
+      description: "TASK-0510 contract for TASK-0571 (F2-UI-01). Idempotent: removing an unset icon answers 204 and records nothing; otherwise records admin:egg.icon-delete. Until implemented, returns 501."
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, feature_unavailable, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      responses:
+        '204':
+          description: Removed.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/eggs/{egg_id}/icon/fetch:
+    post:
+      operationId: fetchEggIcon
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Set the egg icon from an https URL
+      description: "TASK-0510 contract for TASK-0571 (F2-UI-01). Fetches the URL exactly as fetchServerIcon describes (safehttp SSRF guard, bounds, 502 icon_fetch_failed, 422 icon_invalid); the URL is not stored. Records admin:egg.icon-update with source url. Until implemented, returns 501."
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, feature_unavailable, forbidden, icon_fetch_failed, icon_invalid, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/EggID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IconURLRequest'
+      responses:
+        '200':
+          description: The stored, re-encoded icon.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IconInfo'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/egg-updates:
+    post:
+      operationId: applyEggUpdates
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Update several eggs from their update_url
+      description: "TASK-0510 contract for TASK-0570 (F2-ER-19; upstream: Pelican 1.0's daily egg update check (CheckEggUpdatesCommand) and the bulk update action of its admin egg list). Each listed egg is handled on its own and in its own transaction, in request order: its update_url is fetched through safehttp and translated as refreshEgg does, then the result is compared with the stored definition. unchanged: the canonical definitions are equal. updated: the result has no import error and keeps startup_mode and install.rootfs; it is saved as an egg update with expected_version the stored version (generations increase as for updateEgg, D17). needs_review: the result has an import error, or it would change startup_mode or install.rootfs, which only a confirmed import preview may change (SPEC-0002 D67, D68): nothing is saved, use refreshEgg and confirmEggImport. failed: nothing is saved; error_code is egg_fetch_failed, egg_source_invalid, egg_update_incompatible, server_busy, conflict, not_found, or validation_failed for an egg without update_url. Every outcome refreshes the egg's update marker (EggRecord.update_available). 1–50 unique egg IDs. Records admin:egg.update for each updated egg. Until implemented, returns 501."
+      x-halvo-permission: admin.eggs.manage
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, feature_unavailable, forbidden, internal, mfa_required, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EggBulkUpdateRequest'
+      responses:
+        '200':
+          description: One result per requested egg, in request order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EggBulkUpdateResult'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/application/egg-imports:
     post:
       operationId: createEggImport
@@ -812,7 +1041,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Import a Pterodactyl, Pelican or Halvo egg into a preview
-      description: Request body at most 2 MiB; nothing is saved before confirm (SPEC-0002 D6).
+      description: "Request body at most 4 MiB, the source at most 2 MiB (EggImportRequest.content, JSON-escaped in the body, or the file fetched from url); nothing is saved before confirm (SPEC-0002 D6). TASK-0510 raised the source bound from 1 MiB to the exportEgg bound so every export imports back (ADR-0048 §1.5); the router limit (2 MiB until then), the importer ceiling and the halvo.egg-export/v1 decoder follow in TASK-0569."
       x-halvo-permission: admin.eggs.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
@@ -2008,6 +2237,116 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ServerSettingsResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/icon:
+    get:
+      operationId: getServerIcon
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Read the server icon
+      description: "TASK-0510 contract for TASK-0571 (F2-UI-01; upstream: Pelican 1.0 server icons, pelican-dev/panel#1906). The server's stored, re-encoded PNG, else its egg's icon (Pelican shows the egg image when a server has none), with Content-Type image/png, X-Content-Type-Options nosniff, Content-Security-Policy default-src 'none', Cache-Control private, no-cache and an ETag; 404 not_found when neither exists. Until implemented, returns 501."
+      x-halvo-permission: server.details.read
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, internal, mfa_required, not_found, not_implemented, rate_limited, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: The icon.
+          headers:
+            Content-Security-Policy:
+              $ref: '#/components/headers/BrandingContentSecurityPolicy'
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      operationId: uploadServerIcon
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Upload the server icon
+      description: "TASK-0510 contract for TASK-0571 (F2-UI-01; Pelican's subuser permission settings.change-icon is server.settings.change_icon). The body is the raw image; its format is detected from its bytes, never from Content-Type or a file name: PNG, JPEG, GIF (first frame) or WebP, at most 1 MiB; SVG and every other format are refused. The body is read into a bounded buffer, image.DecodeConfig checks width, height (each 16–4096) and width × height ≤ 4194304 before image.Decode of the same bytes (2 s CPU deadline, at most 2 concurrent decodes panel-wide); the image is downscaled to fit 512 × 512, re-encoded as PNG without metadata and stored in the database; any failure, including an oversize body or the deadline, is 422 icon_invalid. Replaces an existing icon; panel data only, so it needs no node contact. Records server:settings.icon-update with source upload. Until implemented, returns 501."
+      x-halvo-permission: server.settings.change_icon
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-node-maintenance: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, icon_invalid, internal, mfa_required, not_found, not_implemented, rate_limited, server_restoring, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: The stored, re-encoded icon.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IconInfo'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteServerIcon
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Remove the server icon
+      description: "TASK-0510 contract for TASK-0571 (F2-UI-01). Idempotent: removing an unset icon answers 204 and records nothing; otherwise records server:settings.icon-delete. The egg icon, if any, shows again. Until implemented, returns 501."
+      x-halvo-permission: server.settings.change_icon
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-node-maintenance: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, server_restoring, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '204':
+          description: Removed.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/servers/{server_id}/icon/fetch:
+    post:
+      operationId: fetchServerIcon
+      tags: [client]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Set the server icon from an https URL
+      description: "TASK-0510 contract for TASK-0571 (F2-UI-01). The panel fetches the URL through internal/shared/safehttp only (SSRF guard and S-07 bounds: https only; loopback, private, link-local, unique-local, CGNAT, multicast and cloud metadata addresses and the panel's own and every node's addresses are refused, also after each redirect; at most 3 redirects; 5 s total timeout; at most 1 MiB body; no cookies or credentials sent) and then handles the bytes exactly as uploadServerIcon. The URL is never stored, logged in full or echoed. At most 10 fetches per caller per 10 minutes (429 rate_limited). A refused or failed fetch is 502 icon_fetch_failed without detail on the target; an unusable image is 422 icon_invalid. Records server:settings.icon-update with source url. Until implemented, returns 501."
+      x-halvo-permission: server.settings.change_icon
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-node-maintenance: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, icon_fetch_failed, icon_invalid, internal, mfa_required, not_found, not_implemented, rate_limited, server_restoring, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IconURLRequest'
+      responses:
+        '200':
+          description: The stored, re-encoded icon.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IconInfo'
         default:
           $ref: '#/components/responses/Problem'
   /api/client/servers/{server_id}/settings:
@@ -8986,6 +9325,12 @@ components:
         type: string
         maxLength: 64
         pattern: '^attachment; filename="panel-[0-9]{4}-[0-9]{2}-[0-9]{2}\.jsonl"$'
+    EggExportContentDisposition:
+      description: attachment; filename="egg-<slug>.<json|yaml>" (ADR-0048 §1.6, S-12), the slug derived from the egg name as [a-z0-9-]{1,64}.
+      schema:
+        type: string
+        maxLength: 96
+        pattern: '^attachment; filename="egg-[a-z0-9-]{1,64}\.(json|yaml)"$'
     BrandingContentSecurityPolicy:
       description: Always default-src 'none' (SPEC-0010 D17).
       schema:
@@ -9228,6 +9573,25 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/EggImportID'
+    EggExportFormat:
+      name: format
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/EggExportFormat'
+    EggExportEncoding:
+      name: encoding
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/EggExportEncoding'
+    EggExportIncludeHiddenDefaults:
+      name: include_hidden_defaults
+      in: query
+      required: false
+      description: Export the defaults of hidden variables too (ADR-0048 §1.3); false blanks them.
+      schema:
+        type: boolean
     AllocationID:
       name: allocation_id
       in: path
@@ -9769,6 +10133,8 @@ components:
             - urn:halvo:problem:install_log_missing
             - urn:halvo:problem:download_session_invalid
             - urn:halvo:problem:node_maintenance
+            - urn:halvo:problem:icon_invalid
+            - urn:halvo:problem:icon_fetch_failed
         title:
           type: string
         status:
@@ -9783,7 +10149,7 @@ components:
         code:
           description: Stable extension member from contracts/errors.yaml.
           type: string
-          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing]
+          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing, icon_invalid, icon_fetch_failed]
           x-go-type: apierrors.Code
           x-go-type-import:
             path: github.com/halvo/halvo/gen/errors
@@ -10695,8 +11061,12 @@ components:
           description: SPEC-0014 D2, D37; the daemon lost the console attach stream after its reattach backoff while the container runs.
           type: boolean
         node_outdated:
-          description: "SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11."
+          description: "SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11. TASK-0510 (SPEC-0002 D72): true also when the server's egg uses shell mode, a writable installer, stop kind native, SIGABRT or SIGKILL, the hytale_oauth feature, when_current_matches, an array path or path_template, and the node has no negotiated NodeLink v1.13; create, start, install and reinstall of such a server answer 503 feature_unavailable and the node receives none of these fields."
           type: boolean
+        icon_updated_at:
+          description: "TASK-0510 (F2-UI-01): the time the server icon was last set; null without a server icon (getServerIcon then serves the egg icon, if any)."
+          type: [string, 'null']
+          format: date-time
         node_maintenance:
           description: "SPEC-0014 D70, D73 (TASK-0183): the server's node is in maintenance mode (Node.maintenance_mode), so the client operations that are x-halvo-node-maintenance: refused answer 409 node_maintenance for every caller, root included. It never names the node or carries other node state."
           type: boolean
@@ -10847,6 +11217,13 @@ components:
       description: >-
         [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest
         (SPEC-0002 § Egg validation rules, rule 7; checked by the panel).
+        TASK-0510 (F1-05, for TASK-0556): a reference without a registry host
+        resolves like Docker and Wings, name to docker.io/library/name and
+        user/name to docker.io/user/name; the image allowlist (D15, D46) is
+        checked on the resolved name only. The daemon's default trusted
+        prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers
+        (the renamed parkervcp organization); Docker Hub images still need an
+        operator --allowed-image-prefix entry.
       type: string
       minLength: 1
       maxLength: 255
@@ -10858,10 +11235,10 @@ components:
       type: string
       pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
     EggFeature:
-      description: "Stored in SPEC-0002; SPEC-0013 D10-D12 activates them: the daemon matches the fixed patterns of contracts/egg/features.yaml for the ids the server's egg enables (NodeLink ServerSpec.features) and emits the console event feature_detected; eggs never supply patterns (S-12)."
+      description: "Stored in SPEC-0002; SPEC-0013 D10-D12 activates them: the daemon matches the fixed patterns of contracts/egg/features.yaml for the ids the server's egg enables (NodeLink ServerSpec.features) and emits the console event feature_detected; eggs never supply patterns (S-12). SPEC-0013 D35 (TASK-0510) adds hytale_oauth, the Hytale device sign-in prompt (Pterodactyl 1.12.1's id): its event carries params.user_code; NodeLink v1.13 only, never sent to an older node."
       type: string
-      enum: [eula, java_version, gsl_token, pid_limit, steam_disk_space]
-      x-enum-varnames: [EggFeatureEula, EggFeatureJavaVersion, EggFeatureGslToken, EggFeaturePidLimit, EggFeatureSteamDiskSpace]
+      enum: [eula, java_version, gsl_token, pid_limit, steam_disk_space, hytale_oauth]
+      x-enum-varnames: [EggFeatureEula, EggFeatureJavaVersion, EggFeatureGslToken, EggFeaturePidLimit, EggFeatureSteamDiskSpace, EggFeatureHytaleOauth]
     EggLabel:
       type: string
       minLength: 1
@@ -10881,7 +11258,7 @@ components:
           maximum: 99
           description: "Required iff EggDefinition.runtime is jvm; forbidden without runtime."
     EggStartupCommand:
-      description: An argv without a shell (SPEC-0002 D34); argv[0] follows the program rule (D50). With runtime jvm, exactly one whole JVM_OPTS splice is required at index >= 1 after options only; no planner-owned heap, processor count, GC or THP flags outside the splice, including after rendering (D59).
+      description: "An argv without a shell (SPEC-0002 D34); argv[0] follows the program rule (D50). With runtime jvm, exactly one whole JVM_OPTS splice is required at index >= 1 after options only; no planner-owned heap, processor count, GC or THP flags outside the splice, including after rendering (D59). TASK-0510 (D63, Q15): when EggDefinition.startup_mode is shell, argv holds exactly one element, the startup line, rendered in the template location startup_shell (D65) and never tokenized; § Startup tokenization and § Program rule do not apply to it, and it contains no newline, NUL or control character other than tab."
       type: object
       additionalProperties: false
       required: [label, argv]
@@ -10889,21 +11266,22 @@ components:
         label:
           $ref: '#/components/schemas/EggLabel'
         argv:
+          description: "Argv mode: 1–64 templates. Shell mode (SPEC-0002 D63): exactly one element, the startup line."
           type: array
           minItems: 1
           maxItems: 64
           items:
             $ref: '#/components/schemas/Template'
     EggStop:
-      description: kind signal requires signal and a null command; kind command the reverse.
+      description: "kind signal requires signal and a null command; kind command the reverse. TASK-0510 (F1-05, Wings ProcessStopNativeStop): kind native requires a null signal and a null command and stops the container with the runtime's own stop (Docker ContainerStop: the image's STOPSIGNAL, SIGTERM by default), escalating to SIGKILL after stop_timeout_seconds like every stop. Imports use it for an empty or missing stop. NodeLink v1.13 only: a server whose egg uses native, SIGABRT or SIGKILL is never sent to an older node (create, start, install and reinstall answer 503 feature_unavailable, Server.node_outdated true)."
       type: object
       additionalProperties: false
       required: [kind, signal, command]
       properties:
         kind:
           type: string
-          enum: [signal, command]
-          x-enum-varnames: [EggStopKindSignal, EggStopKindCommand]
+          enum: [signal, command, native]
+          x-enum-varnames: [EggStopKindSignal, EggStopKindCommand, EggStopKindNative]
         signal:
           oneOf:
             - $ref: '#/components/schemas/EggStopSignal'
@@ -10914,9 +11292,10 @@ components:
           minLength: 1
           maxLength: 2048
     EggStopSignal:
+      description: "TASK-0510 (F1-05) adds SIGABRT and SIGKILL, the signals Wings honours besides SIGINT and SIGTERM (environment/docker/power.go); Wings sends SIGKILL for every other ^SIG value, and imports map such values to SIGKILL with a stop_unsupported warning."
       type: string
-      enum: [SIGTERM, SIGINT]
-      x-enum-varnames: [EggStopSignalSIGTERM, EggStopSignalSIGINT]
+      enum: [SIGTERM, SIGINT, SIGABRT, SIGKILL]
+      x-enum-varnames: [EggStopSignalSIGTERM, EggStopSignalSIGINT, EggStopSignalSIGABRT, EggStopSignalSIGKILL]
     EggStarted:
       description: At least one substring or regex in total; regexes are RE2.
       type: object
@@ -10945,7 +11324,7 @@ components:
       required: [key, value, type, when_current_equals]
       properties:
         key:
-          description: A parser key (SPEC-0002 § Behavior 8); dot paths for json and yaml.
+          description: "A parser key (SPEC-0002 § Behavior 8); dot paths for json and yaml. TASK-0510 (F1-06, Wings parser/helpers.go, for TASK-0562 and TASK-0563): in json and yaml a path segment may end in [n] (the element at index n, 0–9999) or [] (every element of the array); in toml a table array is addressed as name[n] and an inline table by its dot path; in xml the dot path names nested elements, and missing elements on the path are created before the value is set (Wings parity). A daemon below NodeLink v1.13 never receives an edit whose key uses [n] or [] (SPEC-0014 D56 pattern: create, start, install and reinstall answer 503 feature_unavailable)."
           type: string
           minLength: 1
           maxLength: 255
@@ -10959,13 +11338,18 @@ components:
           description: Literal; compared with the value in the file as read.
           type: [string, 'null']
           maxLength: 4096
+        when_current_matches:
+          description: "TASK-0510 (F1-06; Wings if_value with the regex: prefix, parser/helpers.go): an RE2 pattern (≤ 1024 bytes, compiled with the daemon's size and time bounds, S-07). The edit applies only when the current value matches; then every match in the current value is replaced by the rendered value, in which $1, ${1} and ${name} refer to the pattern's groups. Group references are taken only from the egg's literal text: a $ in a substituted variable value is inserted literally. Absent or null: no regex. At most one of when_current_equals and when_current_matches is non-null. NodeLink v1.13 only (ConfigEdit.when_current_matches)."
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 1024
     EggConfigFile:
       type: object
       additionalProperties: false
       required: [path, parser, create, edits]
       properties:
         path:
-          description: Literal path relative to the server volume; never a template (S-12).
+          description: "Literal path relative to the server volume; never a template (S-12) unless path_template is true."
           type: string
           minLength: 1
           maxLength: 255
@@ -10975,6 +11359,10 @@ components:
           enum: [properties, file, json, yaml, ini, xml, toml]
           x-enum-varnames: [EggConfigFileParserProperties, EggConfigFileParserFile, EggConfigFileParserJson, EggConfigFileParserYaml, EggConfigFileParserIni, EggConfigFileParserXml, EggConfigFileParserToml]
         create:
+          description: "Create the file when it is missing (Wings default true). TASK-0510 (F1-05): imports keep a source create_file false as false."
+          type: boolean
+        path_template:
+          description: "TASK-0510 (F1-06, interpolated config file names, for TASK-0563): true makes path a template rendered in the location config_path of contracts/egg/template.yaml (single pass, S-05): every substituted value must be one path segment matching ^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$ (no slash, no leading dot), the literal text must be a valid relative path, and the daemon opens the result only through internal/daemon/fs, refusing .., absolute paths and symlink escapes (S-12). A refused rendering skips that file with the start warning config_patch_failed. Absent or false: path is literal. NodeLink v1.13 only (ConfigFile.path_template)."
           type: boolean
         edits:
           type: array
@@ -11002,6 +11390,9 @@ components:
           type: integer
           minimum: 60
           maximum: 3600
+        rootfs:
+          description: "SPEC-0002 D68 (TASK-0510): absent means read_only; canonical JSON writes it only for writable, so stored eggs and goldens stay byte-identical. NodeLink v1.13 only (InstallSpec.rootfs)."
+          $ref: '#/components/schemas/EggInstallRootfs'
     EggVariableAccess:
       description: hidden is not secret against the container (SPEC-0002 D19).
       type: string
@@ -11073,6 +11464,7 @@ components:
           type: string
           maxLength: 1024
         default:
+          description: "TASK-0510 (F1-05, for TASK-0565): an imported default that violates the variable's rules is kept with a default_invalid warning (Pterodactyl and Pelican check a value only when a server is created or the variable is changed); server creation and variable updates still validate the value (validation_failed)."
           type: string
           maxLength: 4096
         user_access:
@@ -11111,7 +11503,7 @@ components:
             $ref: '#/components/schemas/EggTag'
         features:
           type: array
-          maxItems: 5
+          maxItems: 6
           uniqueItems: true
           items:
             $ref: '#/components/schemas/EggFeature'
@@ -11134,10 +11526,12 @@ components:
         stop:
           $ref: '#/components/schemas/EggStop'
         stop_timeout_seconds:
+          description: "Seconds from the stop method to SIGKILL. TASK-0510 (F1-05, for TASK-0556): imports default to 600, the 10 minutes Wings waits (WaitForStop) before it kills, instead of 30 s, so a large world can finish saving."
           type: integer
           minimum: 1
           maximum: 600
         startup_timeout_seconds:
+          description: "Seconds the daemon waits for the started detection. TASK-0510 (F1-05, for TASK-0556, Wings has no forced stop): on a NodeLink v1.13 daemon a server still starting at the deadline is not stopped; it stays starting until a started line matches or it exits, and the daemon logs the console line [halvo] no started line after <n> s once. Older daemons keep the forced stop."
           type: integer
           minimum: 1
           maximum: 600
@@ -11169,7 +11563,446 @@ components:
         runtime:
           type: "string"
           enum: ["jvm"]
-          description: "JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer."
+          description: "JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer. TASK-0510 (SPEC-0002 D63): jvm requires startup_mode argv."
+        startup_mode:
+          description: "SPEC-0002 D63 (TASK-0510): absent means argv; canonical JSON writes it only for shell, so stored eggs and goldens stay byte-identical. Shell mode: every startup command has exactly one argv element, no runtime, and no variable named in shell_reserved_env of contracts/egg/template.yaml (D66). A mode change is an egg update (D17). NodeLink v1.13 only (ServerSpec.startup_mode)."
+          $ref: '#/components/schemas/EggStartupMode'
+    EggStartupMode:
+      description: "SPEC-0002 D63 (TASK-0510): argv (default; D34 unchanged) runs startup argv without a shell; shell keeps one startup line per command and runs it through the image's own ENTRYPOINT and CMD with the rendered line in STARTUP (D64, D65), inside the unchanged container hardening. Only admin.eggs.manage sets it (egg editor, egg API, or a confirmed import preview that shows it, D67); no server, client or subuser endpoint accepts it."
+      type: string
+      enum: [argv, shell]
+      x-enum-varnames: [EggStartupModeArgv, EggStartupModeShell]
+    EggInstallRootfs:
+      description: "SPEC-0002 D68 (TASK-0510): read_only (default; D12, D32 unchanged) or writable: the installer gets its own writable container layer, bounded by the daemon's --installer-scratch budget (D69), and CapAdd SETUID and SETGID in addition; every other installer control stays. The layer is removed after the install and never committed; only the volume carries over to the runtime (D70). Only admin.eggs.manage sets it; imported eggs with an install script get writable (Q11)."
+      type: string
+      enum: [read_only, writable]
+      x-enum-varnames: [EggInstallRootfsReadOnly, EggInstallRootfsWritable]
+    EggExportFormat:
+      description: "ADR-0048 §1 (TASK-0510): halvo (EggExportFile, lossless), ptdl_v2 (Pterodactyl, JSON only) or plcn_v3 (Pelican)."
+      type: string
+      enum: [halvo, ptdl_v2, plcn_v3]
+      x-enum-varnames: [EggExportFormatHalvo, EggExportFormatPtdlV2, EggExportFormatPlcnV3]
+    EggExportEncoding:
+      type: string
+      enum: [json, yaml]
+      x-enum-varnames: [EggExportEncodingJson, EggExportEncodingYaml]
+    EggExportFile:
+      description: "ADR-0048 §1 (TASK-0510): the export file of format halvo. Importing it gives back the same canonical definition, with source.format halvo.egg/v1, source_uuid uuid and update_url. It holds egg-level data only (AC-06): never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults."
+      type: object
+      additionalProperties: false
+      required: [format, exported_at, uuid, update_url, icon, definition]
+      properties:
+        format:
+          type: string
+          enum: [halvo.egg-export/v1]
+          x-enum-varnames: [EggExportFileFormatHalvoEggExportV1]
+        exported_at:
+          type: string
+          format: date-time
+        uuid:
+          $ref: '#/components/schemas/EggExportUUID'
+        update_url:
+          $ref: '#/components/schemas/EggExportUpdateURL'
+        icon:
+          $ref: '#/components/schemas/EggExportIconDataURI'
+        definition:
+          $ref: '#/components/schemas/EggDefinition'
+    EggExportPtdlV2File:
+      description: "ADR-0048 §1.4 (TASK-0510): the export file of format ptdl_v2, the PTDL_v2 document of Pterodactyl 1.12's egg export (app/Services/Eggs/Sharing/EggExporterService.php), JSON only. Pterodactyl imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. uuid is Halvo's addition so a re-export upserts in Pelican and Halvo; Pterodactyl ignores it. Egg-level data only, under the same AC-06 rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults."
+      type: object
+      additionalProperties: false
+      required: [_comment, meta, exported_at, uuid, name, author, description, features, docker_images, file_denylist, startup, config, scripts, variables]
+      properties:
+        _comment:
+          type: string
+          maxLength: 256
+        meta:
+          $ref: '#/components/schemas/EggExportPtdlV2Meta'
+        exported_at:
+          type: string
+          format: date-time
+        uuid:
+          $ref: '#/components/schemas/EggExportUUID'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        author:
+          type: string
+          maxLength: 254
+        description:
+          type: string
+          maxLength: 4096
+        features:
+          type: array
+          maxItems: 6
+          items:
+            $ref: '#/components/schemas/EggFeature'
+        docker_images:
+          $ref: '#/components/schemas/EggExportDockerImages'
+        file_denylist:
+          $ref: '#/components/schemas/EggExportFileDenylist'
+        startup:
+          description: The default startup command as one upstream command line (placeholders in upstream form); further startup commands are left out (startup_extra_dropped).
+          type: string
+          maxLength: 16384
+        config:
+          $ref: '#/components/schemas/EggExportUpstreamConfig'
+        scripts:
+          $ref: '#/components/schemas/EggExportUpstreamScripts'
+        variables:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/EggExportPtdlV2Variable'
+    EggExportPtdlV2Meta:
+      type: object
+      additionalProperties: false
+      required: [version, update_url]
+      properties:
+        version:
+          type: string
+          enum: [PTDL_v2]
+          x-enum-varnames: [EggExportPtdlV2MetaVersionPTDLV2]
+        update_url:
+          $ref: '#/components/schemas/EggExportUpdateURL'
+    EggExportPtdlV2Variable:
+      type: object
+      additionalProperties: false
+      required: [name, description, env_variable, default_value, user_viewable, user_editable, rules, sort, field_type]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        description:
+          type: string
+          maxLength: 1024
+        env_variable:
+          type: string
+          pattern: '^[A-Z_][A-Z0-9_]{0,63}$'
+        default_value:
+          description: Empty for a hidden variable unless include_hidden_defaults is true.
+          type: string
+          maxLength: 4096
+        user_viewable:
+          type: boolean
+        user_editable:
+          type: boolean
+        rules:
+          description: Laravel rules, pipe-separated.
+          type: string
+          maxLength: 8192
+        sort:
+          type: integer
+          minimum: 1
+          maximum: 64
+        field_type:
+          type: string
+          enum: [text]
+          x-enum-varnames: [EggExportPtdlV2VariableFieldTypeText]
+    EggExportPlcnV3File:
+      description: "ADR-0048 §1.4 (TASK-0510): the export file of format plcn_v3, the PLCN_v3 document of Pelican 1.0's egg export (app/Services/Eggs/Sharing/EggExporterService.php), in JSON or, with encoding yaml, the same document as YAML. Pelican imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. Egg-level data only, under the same AC-06 rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults."
+      type: object
+      additionalProperties: false
+      required: [_comment, meta, exported_at, name, author, uuid, description, image, tags, features, docker_images, file_denylist, startup_commands, config, scripts, variables]
+      properties:
+        _comment:
+          type: string
+          maxLength: 256
+        meta:
+          $ref: '#/components/schemas/EggExportPlcnV3Meta'
+        exported_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        author:
+          type: string
+          maxLength: 254
+        uuid:
+          $ref: '#/components/schemas/EggExportUUID'
+        description:
+          type: string
+          maxLength: 4096
+        image:
+          $ref: '#/components/schemas/EggExportIconDataURI'
+        tags:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            maxLength: 64
+        features:
+          type: array
+          maxItems: 6
+          items:
+            $ref: '#/components/schemas/EggFeature'
+        docker_images:
+          $ref: '#/components/schemas/EggExportDockerImages'
+        file_denylist:
+          $ref: '#/components/schemas/EggExportFileDenylist'
+        startup_commands:
+          description: Startup label to upstream command line, in definition order.
+          type: object
+          maxProperties: 16
+          propertyNames:
+            minLength: 1
+            maxLength: 64
+          additionalProperties:
+            type: string
+            maxLength: 16384
+        config:
+          $ref: '#/components/schemas/EggExportUpstreamConfig'
+        scripts:
+          $ref: '#/components/schemas/EggExportUpstreamScripts'
+        variables:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/EggExportPlcnV3Variable'
+    EggExportPlcnV3Meta:
+      type: object
+      additionalProperties: false
+      required: [version, update_url]
+      properties:
+        version:
+          type: string
+          enum: [PLCN_v3]
+          x-enum-varnames: [EggExportPlcnV3MetaVersionPLCNV3]
+        update_url:
+          $ref: '#/components/schemas/EggExportUpdateURL'
+    EggExportPlcnV3Variable:
+      type: object
+      additionalProperties: false
+      required: [name, description, env_variable, default_value, user_viewable, user_editable, rules, sort]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        description:
+          type: string
+          maxLength: 1024
+        env_variable:
+          type: string
+          pattern: '^[A-Z_][A-Z0-9_]{0,63}$'
+        default_value:
+          description: Empty for a hidden variable unless include_hidden_defaults is true.
+          type: string
+          maxLength: 4096
+        user_viewable:
+          type: boolean
+        user_editable:
+          type: boolean
+        rules:
+          description: Laravel rules, one per item.
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 2048
+        sort:
+          type: integer
+          minimum: 1
+          maximum: 64
+    EggExportUpstreamConfig:
+      description: The upstream config block; each value is the JSON text upstream stores (files, startup with done, logs) or the stop command (^C, ^SIGINT, ^SIGTERM or a console command).
+      type: object
+      additionalProperties: false
+      required: [files, startup, logs, stop]
+      properties:
+        files:
+          type: string
+          maxLength: 524288
+        startup:
+          type: string
+          maxLength: 65536
+        logs:
+          type: string
+          maxLength: 1024
+        stop:
+          type: string
+          maxLength: 255
+    EggExportUpstreamScripts:
+      type: object
+      additionalProperties: false
+      required: [installation]
+      properties:
+        installation:
+          type: object
+          additionalProperties: false
+          required: [script, container, entrypoint]
+          properties:
+            script:
+              type: string
+              maxLength: 262144
+            container:
+              $ref: '#/components/schemas/ImageRef'
+            entrypoint:
+              type: string
+              minLength: 1
+              maxLength: 64
+    EggExportDockerImages:
+      description: Image label to image reference, in definition order.
+      type: object
+      maxProperties: 16
+      propertyNames:
+        minLength: 1
+        maxLength: 64
+      additionalProperties:
+        $ref: '#/components/schemas/ImageRef'
+    EggExportFileDenylist:
+      type: array
+      maxItems: 128
+      items:
+        type: string
+        maxLength: 255
+    EggExportUUID:
+      description: The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination.
+      type: string
+      pattern: '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+    EggExportUpdateURL:
+      type: [string, 'null']
+      maxLength: 2048
+      pattern: '^https://'
+    EggExportIconDataURI:
+      description: "The egg icon as a PNG data URI; null without an icon. The bound is the 22-byte prefix data:image/png;base64, plus the base64 form of the largest stored icon (IconInfo.size_bytes at most 1048576, so ceil(1048576 / 3) × 4 = 1398104 characters): 1398126."
+      type: [string, 'null']
+      maxLength: 1398126
+      pattern: '^data:image/png;base64,[A-Za-z0-9+/]*={0,2}$'
+    EggExportReportCode:
+      description: "ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks), hidden_default_blanked."
+      type: string
+      enum: [startup_extra_dropped, rule_unrepresentable, parser_unsupported, stop_unrepresentable, started_regex_dropped, field_unsupported, hidden_default_blanked]
+      x-enum-varnames: [EggExportReportCodeStartupExtraDropped, EggExportReportCodeRuleUnrepresentable, EggExportReportCodeParserUnsupported, EggExportReportCodeStopUnrepresentable, EggExportReportCodeStartedRegexDropped, EggExportReportCodeFieldUnsupported, EggExportReportCodeHiddenDefaultBlanked]
+    EggExportLossyEntry:
+      type: object
+      additionalProperties: false
+      required: [pointer, code, message_key]
+      properties:
+        pointer:
+          description: RFC 6901 JSON Pointer into the stored definition.
+          type: string
+          maxLength: 1024
+        code:
+          $ref: '#/components/schemas/EggExportReportCode'
+        message_key:
+          description: A catalog key the SPA renders in the user's language; never stored text.
+          type: string
+          maxLength: 128
+          pattern: '^[a-z][a-z0-9_.]{0,127}$'
+    EggExportReport:
+      type: object
+      additionalProperties: false
+      required: [format, lossy, hidden_defaults]
+      properties:
+        format:
+          $ref: '#/components/schemas/EggExportFormat'
+        lossy:
+          type: array
+          maxItems: 256
+          items:
+            $ref: '#/components/schemas/EggExportLossyEntry'
+        hidden_defaults:
+          description: env_name of every hidden variable whose default the export blanks.
+          type: array
+          maxItems: 64
+          items:
+            type: string
+            pattern: '^[A-Z_][A-Z0-9_]{0,63}$'
+    EggDuplicateRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          description: The copy's name; the same rules as EggDefinition.name.
+          type: string
+          minLength: 1
+          maxLength: 64
+    EggBulkUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [egg_ids]
+      properties:
+        egg_ids:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/EggID'
+    EggBulkUpdateOutcome:
+      type: string
+      enum: [updated, unchanged, needs_review, failed]
+      x-enum-varnames: [EggBulkUpdateOutcomeUpdated, EggBulkUpdateOutcomeUnchanged, EggBulkUpdateOutcomeNeedsReview, EggBulkUpdateOutcomeFailed]
+    EggBulkUpdateItem:
+      type: object
+      additionalProperties: false
+      required: [egg_id, outcome, version, error_code]
+      properties:
+        egg_id:
+          $ref: '#/components/schemas/EggID'
+        outcome:
+          $ref: '#/components/schemas/EggBulkUpdateOutcome'
+        version:
+          description: The egg's version after this item; null for an unknown egg.
+          type: [integer, 'null']
+          minimum: 1
+        error_code:
+          description: The problem code of a failed item (see applyEggUpdates); null otherwise.
+          type: [string, 'null']
+          maxLength: 64
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+    EggBulkUpdateResult:
+      type: object
+      additionalProperties: false
+      required: [results]
+      properties:
+        results:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/EggBulkUpdateItem'
+    IconURLRequest:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          description: An https URL, fetched through safehttp only; never stored.
+          type: string
+          minLength: 9
+          maxLength: 2048
+          pattern: '^https://[!-~]+$'
+    IconInfo:
+      description: "F2-UI-01 (TASK-0510): a stored server or egg icon, always a re-encoded PNG of at most 512 × 512."
+      type: object
+      additionalProperties: false
+      required: [content_type, width, height, size_bytes, updated_at]
+      properties:
+        content_type:
+          type: string
+          enum: [image/png]
+          x-enum-varnames: [IconInfoContentTypePNG]
+        width:
+          type: integer
+          minimum: 1
+          maximum: 512
+        height:
+          type: integer
+          minimum: 1
+          maximum: 512
+        size_bytes:
+          type: integer
+          minimum: 1
+          maximum: 1048576
+        updated_at:
+          type: string
+          format: date-time
     EggSourceFormat:
       type: string
       description: Supported egg import markers; PLCN_v1 and PLCN_v2 added by Jonas on 2026-12-02 (TASK-0414).
@@ -11224,6 +12057,17 @@ components:
         updated_at:
           type: string
           format: date-time
+        update_available:
+          description: "TASK-0510 (F2-ER-19, for TASK-0570; Pelican 1.0 CheckEggUpdatesCommand): true when the daily update check (once per 24 h for every egg with source.update_url, fetched through safehttp) or applyEggUpdates found that update_url yields a canonical definition different from the stored one; false when it matched. A failed check keeps the previous value. Absent for an egg without update_url or before its first check."
+          type: boolean
+        update_checked_at:
+          description: "TASK-0510: the time of the last update check of this egg, successful or not; null before the first one."
+          type: [string, 'null']
+          format: date-time
+        icon_updated_at:
+          description: "TASK-0510 (F2-UI-01): the time the egg icon was last set; null without an icon (getEggIcon answers 404)."
+          type: [string, 'null']
+          format: date-time
         import_warnings:
           description: "SPEC-0014 D35 (TASK-0136): parser_reimport when the egg's import record lists parser_unsupported entries (dropped ini, xml or toml config files); re-import the egg to restore them. Re-import is an explicit admin action; the egg is never changed automatically."
           type: array
@@ -11265,6 +12109,16 @@ components:
         updated_at:
           type: string
           format: date-time
+        update_available:
+          description: TASK-0510 (F2-ER-19), as EggRecord.update_available; the egg list's update marker.
+          type: boolean
+        icon_updated_at:
+          description: TASK-0510 (F2-UI-01), as EggRecord.icon_updated_at.
+          type: [string, 'null']
+          format: date-time
+        startup_mode:
+          description: TASK-0510 (SPEC-0002 D67), as EggDefinition.startup_mode; absent means argv.
+          $ref: '#/components/schemas/EggStartupMode'
     EggSummaryList:
       type: object
       additionalProperties: false
@@ -11307,15 +12161,20 @@ components:
           enum: [content, url]
           x-enum-varnames: [EggImportRequestSourceKindContent, EggImportRequestSourceKindUrl]
         content:
-          description: The source file text, 1–1048576 bytes.
+          description: "The source file text, 1–2097152 bytes (TASK-0510: raised from 1 MiB to the exportEgg bound, so every export imports back; the importer ceiling follows in TASK-0569). Accepted: PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs, a halvo.egg/v1 definition, and an exportEgg file: the envelope halvo.egg-export/v1 (EggExportFile) in JSON or YAML, imported as its definition with source.format halvo.egg/v1, source_uuid its uuid and its update_url."
           type: [string, 'null']
           minLength: 1
-          maxLength: 1048576
+          maxLength: 2097152
         url:
           description: An https URL, fetched through safehttp (SPEC-0002 D27).
           type: [string, 'null']
           maxLength: 2048
           pattern: '^https://'
+        parent_egg_id:
+          description: "TASK-0510 (F1-07, for TASK-0566; Pterodactyl's Copy Settings From and Copy Script From, the config_from and copy_script_from egg columns): a stored egg whose definition the importer copies into the parts the source inherits (config_from or config.extends: stop, started detection, config files and the startup command only where the source has none; copy_script_from: the install script, image and shell). The copy is self-contained (D48): later changes of the parent never reach it. Without parent_egg_id, or when the parent lacks an inherited part, inheritance_unresolved stays an error; an unknown parent is 422 validation_failed. Absent or null: no parent."
+          oneOf:
+            - $ref: '#/components/schemas/EggID'
+            - type: 'null'
     EggImportMatch:
       description: The existing egg with the same source UUID, or the refreshed egg.
       type: object
@@ -11328,6 +12187,7 @@ components:
           type: integer
           minimum: 1
     EggImportIssueCode:
+      description: "TASK-0510 severity changes (SPEC-0002 D67 and F1-05 to F1-07): startup_shell_construct and startup_shell_interpreter are warnings (\"imported in shell mode\") when the egg is imported in shell mode; script_references_renamed also covers shell startup lines ($NAME or ${NAME} of a renamed variable, at /startup/<i>/argv/0); stop_unsupported is a warning when an empty or missing stop becomes kind native or another ^SIG value becomes SIGKILL; default_invalid is a warning (the default is kept, EggVariable.default); edit_unsupported no longer covers regex: values and [n] or [] keys, which translate to when_current_matches and array paths; path_invalid no longer covers {{…}} placeholders of declared variables in a config file name, which translate to path_template; inheritance_unresolved is resolved from EggImportRequest.parent_egg_id. A shell_reserved_env name is renamed with variable_renamed in shell mode or with a writable installer. No code is removed or renamed."
       type: string
       enum: [limit_exceeded, field_missing, field_invalid, field_ignored, duplicate, image_invalid, path_invalid, placeholder_rewritten, placeholder_unknown, startup_shell_construct, startup_shell_interpreter, stop_unsupported, parser_unsupported, edit_unsupported, rule_untranslatable, rule_conflict, default_invalid, variable_renamed, variable_access_adjusted, inheritance_dropped, inheritance_unresolved, script_normalized, script_references_renamed, feature_unknown, runtime_suggested]
       x-enum-varnames: [EggImportIssueCodeLimitExceeded, EggImportIssueCodeFieldMissing, EggImportIssueCodeFieldInvalid, EggImportIssueCodeFieldIgnored, EggImportIssueCodeDuplicate, EggImportIssueCodeImageInvalid, EggImportIssueCodePathInvalid, EggImportIssueCodePlaceholderRewritten, EggImportIssueCodePlaceholderUnknown, EggImportIssueCodeStartupShellConstruct, EggImportIssueCodeStartupShellInterpreter, EggImportIssueCodeStopUnsupported, EggImportIssueCodeParserUnsupported, EggImportIssueCodeEditUnsupported, EggImportIssueCodeRuleUntranslatable, EggImportIssueCodeRuleConflict, EggImportIssueCodeDefaultInvalid, EggImportIssueCodeVariableRenamed, EggImportIssueCodeVariableAccessAdjusted, EggImportIssueCodeInheritanceDropped, EggImportIssueCodeInheritanceUnresolved, EggImportIssueCodeScriptNormalized, EggImportIssueCodeScriptReferencesRenamed, EggImportIssueCodeFeatureUnknown, EggImportIssueCodeRuntimeSuggested]

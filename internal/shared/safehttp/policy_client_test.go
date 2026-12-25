@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -153,6 +154,10 @@ type redirectEnv struct {
 	seen     []seenRequest // every request the server answered
 	srv      string        // real listener address behind the fake dialer
 	pool     *x509.CertPool
+
+	// beforeAnswer, when set, runs in the handler after a request is recorded
+	// and before it is answered.
+	beforeAnswer atomic.Pointer[func(*http.Request)]
 }
 
 type seenRequest struct {
@@ -193,6 +198,9 @@ func newRedirectServer(t *testing.T) *redirectEnv {
 			authorization: r.Header.Get("Authorization"), cookie: r.Header.Get("Cookie"), referer: r.Header.Get("Referer"),
 		})
 		e.mu.Unlock()
+		if f := e.beforeAnswer.Load(); f != nil {
+			(*f)(r)
+		}
 		switch {
 		case r.URL.Path == "/307":
 			http.Redirect(w, r, e.location.Load().(string), http.StatusTemporaryRedirect)
@@ -299,21 +307,103 @@ func TestAttackPolicyClientRebindingBetweenHops(t *testing.T) {
 	if lookups(e.resolver, "public.example.com") != 1 || !slices.Contains(e.dialer.dials(), "8.8.8.8:443") {
 		t.Fatal("public hop not resolved and dialed through the policy", e.dialer.dials())
 	}
-	// rebind.example.com answers the exception first, then a private address
-	// outside the policy. The first hop closes its connection, so the second
-	// hop to the same host must be resolved and checked again.
+	// A fresh client per address: no connection or dial of an earlier case
+	// can serve or resolve this one.
 	for _, rebound := range []string{"10.0.0.2", "169.254.169.254", "127.0.0.1"} {
-		e.client.CloseIdleConnections()
-		e.resolver.set("rebind.example.com", "10.0.0.1", rebound)
-		resetLookups(e.resolver, "rebind.example.com")
-		before := e.hits.Load()
-		e.location.Store("/hop/0")
-		_, err := get(t, e.client, "https://rebind.example.com/close")
-		if !errors.Is(err, ErrBlockedAddress) {
-			t.Fatalf("rebind to %s: err = %v, want ErrBlockedAddress", rebound, err)
+		t.Run(rebound, func(t *testing.T) {
+			rebindBetweenHops(t, newRedirectEnv(t, 3), rebound, 1)
+		})
+	}
+}
+
+// TASK-0494: net/http does not tie a dial to one request. A dial keeps
+// running when its request stops waiting for it, for later requests. In CI
+// the first hop was handed a dead pooled HTTP/2 connection while its own dial
+// ran, so it dialed again: the abandoned dial took the answer a scripted
+// resolver held for the first hop, and the hop got the rebound address. Here
+// an earlier request is canceled while its dial is held after the lookup; the
+// extra lookup must not change what the policy decides.
+func TestAttackPolicyClientRebindingWithDetachedDial(t *testing.T) {
+	e := newRedirectEnv(t, 3)
+	e.resolver.set("rebind.example.com", "10.0.0.1")
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	e.dialer.setGate(func(string) error {
+		held := false
+		once.Do(func() { held = true; close(entered) })
+		if !held {
+			return nil
 		}
-		if e.hits.Load() != before+1 || lookups(e.resolver, "rebind.example.com") != 2 {
-			t.Fatalf("rebind to %s: hits %d, lookups %d", rebound, e.hits.Load()-before, lookups(e.resolver, "rebind.example.com"))
+		<-release
+		return errors.New("held dial released")
+	})
+	defer close(release)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://rebind.example.com/", nil)
+		if err == nil {
+			var resp *http.Response
+			if resp, err = e.client.Do(req); err == nil {
+				_ = resp.Body.Close()
+			}
+		}
+		done <- err
+	}()
+	select {
+	case <-entered:
+	case err := <-done:
+		t.Fatalf("earlier request ended before its dial was held: %v", err)
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("earlier request: err = %v, want context.Canceled", err)
+	}
+	// The held dial and the first hop each resolved the exception.
+	rebindBetweenHops(t, e, "169.254.169.254", 2)
+}
+
+// rebindBetweenHops requests https://rebind.example.com/close, which closes
+// its connection (HTTP/2: GOAWAY) and redirects to /hop/0 on the same host.
+// The name resolves to the exception 10.0.0.1 until the server answers the
+// first hop and to rebound from then on, so the second hop must be resolved
+// and checked again. The change is tied to the hop, not to a lookup count:
+// net/http may dial a host more than once per request (see
+// TestAttackPolicyClientRebindingWithDetachedDial), so only the lookups
+// before the first answer have a fixed count. wantFirst is that count.
+func rebindBetweenHops(t *testing.T, e *redirectEnv, rebound string, wantFirst int) {
+	t.Helper()
+	const host = "rebind.example.com"
+	e.resolver.set(host, "10.0.0.1")
+	var rebinds atomic.Int32
+	var first atomic.Int64
+	rebind := func(r *http.Request) {
+		if r.Host == host && r.URL.Path == "/close" {
+			rebinds.Add(1)
+			first.Store(int64(e.resolver.rebind(host, rebound)))
+		}
+	}
+	e.beforeAnswer.Store(&rebind)
+	e.location.Store("/hop/0")
+	_, err := get(t, e.client, "https://"+host+"/close")
+	var hopErr *url.Error
+	if !errors.Is(err, ErrBlockedAddress) || !errors.As(err, &hopErr) || hopErr.URL != "https://"+host+"/hop/0" ||
+		!strings.Contains(err.Error(), " "+rebound+" ") {
+		t.Fatalf("rebind to %s: err = %v, want ErrBlockedAddress for %s on /hop/0", rebound, err, rebound)
+	}
+	if seen := e.requests(); len(seen) != 1 || seen[0].host != host || seen[0].path != "/close" || rebinds.Load() != 1 {
+		t.Fatalf("rebind to %s: server answered %+v, want only the first hop", rebound, seen)
+	}
+	if n := first.Load(); n != int64(wantFirst) {
+		t.Fatalf("rebind to %s: %d lookups before the first answer, want %d", rebound, n, wantFirst)
+	}
+	if lookups(e.resolver, host) == 0 {
+		t.Fatalf("rebind to %s: second hop was not resolved again", rebound)
+	}
+	for _, d := range e.dialer.dials() {
+		if d != "10.0.0.1:443" {
+			t.Fatalf("rebind to %s: dialed %s outside the policy", rebound, d)
 		}
 	}
 }
@@ -322,12 +412,6 @@ func lookups(r *fakeResolver, host string) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.calls[host]
-}
-
-func resetLookups(r *fakeResolver, host string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.calls[host] = 0
 }
 
 // AC 3: plain http and other unsafe requests fail before any lookup; a

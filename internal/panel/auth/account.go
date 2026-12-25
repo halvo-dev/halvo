@@ -14,6 +14,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/auth/store"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/profile"
 	"github.com/halvo/halvo/internal/shared/units"
 )
 
@@ -35,6 +36,7 @@ const (
 	DefaultConsoleFontSize    = 14
 	DefaultConsoleScrollback  = 5000
 	DefaultGraphPeriodMinutes = 5
+	DefaultServersPerPage     = 25
 
 	changeUsername     = "username"
 	changeEmailRequest = "email_request"
@@ -93,27 +95,37 @@ func (s *Service) defaults(ctx context.Context) (AccountDefaults, error) {
 // the instance's app.units, which InstanceUnits carries (SPEC-0014 D40:
 // the SPA of an account without admin.settings.read reads it here).
 type Preferences struct {
-	Navigation         string
-	ConsoleFontFamily  string
-	ConsoleFontSize    int
-	ConsoleScrollback  int
-	GraphPeriodMinutes int
-	Units              string
-	InstanceUnits      string
+	Navigation           string
+	ConsoleFontFamily    string
+	ConsoleFontSize      int
+	ConsoleScrollback    int
+	GraphPeriodMinutes   int
+	Units                string
+	InstanceUnits        string
+	ContentWidth         string
+	DashboardLayout      string
+	ButtonStyle          string
+	RedirectToAdmin      bool
+	ServersPerPage       int
+	HasCustomConsoleFont bool
+	UseCustomConsoleFont bool
 }
 
 // Account is the own account as GET /api/client/account shows it.
 type Account struct {
-	ID              string
-	Username        string
-	Email           string
-	EmailVerified   bool
-	RootAdmin       bool
-	HasPassword     bool
-	Timezone        string
-	Language        string
-	Preferences     Preferences
-	SecurityNotices bool
+	ID                  string
+	Username            string
+	Email               string
+	EmailVerified       bool
+	FirstName           string
+	LastName            string
+	IsManagedExternally bool
+	RootAdmin           bool
+	HasPassword         bool
+	Timezone            string
+	Language            string
+	Preferences         Preferences
+	SecurityNotices     bool
 	// SftpPasswordLogin is the D23 key-only switch (false: key-only SFTP;
 	// auth.account_preferences, TASK-0151).
 	SftpPasswordLogin bool
@@ -137,12 +149,17 @@ func (s *Service) Account(ctx context.Context, userID string) (Account, error) {
 	}
 	return Account{
 		ID: row.ID, Username: row.Username, Email: row.Email, EmailVerified: row.EmailVerified, RootAdmin: row.RootAdmin,
+		FirstName: row.FirstName, LastName: row.LastName, IsManagedExternally: row.IsManagedExternally,
 		HasPassword: row.HasPassword, Timezone: or(row.Timezone, DefaultTimezone), Language: or(row.Language, DefaultLanguage),
 		Preferences: Preferences{
 			Navigation: or(row.Navigation, d.Navigation), ConsoleFontFamily: or(row.ConsoleFontFamily, d.ConsoleFont),
 			ConsoleFontSize: orInt(row.ConsoleFontSize, DefaultConsoleFontSize), ConsoleScrollback: orInt(row.ConsoleScrollback, DefaultConsoleScrollback),
 			GraphPeriodMinutes: orInt(row.GraphPeriodMinutes, DefaultGraphPeriodMinutes), Units: deref(row.Units),
 			InstanceUnits: d.Units,
+			ContentWidth:  or(row.ContentWidth, "default"), DashboardLayout: or(row.DashboardLayout, "grid"),
+			ButtonStyle: deref(row.ButtonStyle), RedirectToAdmin: row.RedirectToAdmin,
+			ServersPerPage:       orInt(row.ServersPerPage, DefaultServersPerPage),
+			HasCustomConsoleFont: row.HasCustomConsoleFont, UseCustomConsoleFont: row.UseCustomConsoleFont,
 		},
 		SecurityNotices: row.SecurityNotices, SftpPasswordLogin: row.SftpPasswordLogin, CreatedAt: row.CreatedAt,
 		LastVisitAt: row.LastVisitAt, DashboardSeenAt: row.DashboardSeenAt,
@@ -195,17 +212,23 @@ func (s *Service) mailPreferences(ctx context.Context, q db.DBTX, userID string)
 // fields stay unchanged. Units: UnitsSet with Units "" sets "follow the
 // instance" (null).
 type AccountUpdate struct {
-	Username           *string
-	Timezone           *string
-	Language           *string
-	Navigation         *string
-	ConsoleFontFamily  *string
-	ConsoleFontSize    *int
-	ConsoleScrollback  *int
-	GraphPeriodMinutes *int
-	UnitsSet           bool
-	Units              string
-	SecurityNotices    *bool
+	Username             *string
+	Timezone             *string
+	Language             *string
+	Navigation           *string
+	ConsoleFontFamily    *string
+	ConsoleFontSize      *int
+	ConsoleScrollback    *int
+	GraphPeriodMinutes   *int
+	UnitsSet             bool
+	Units                string
+	SecurityNotices      *bool
+	ContentWidth         *string
+	DashboardLayout      *string
+	ButtonStyle          *string
+	RedirectToAdmin      *bool
+	ServersPerPage       *int
+	UseCustomConsoleFont *bool
 }
 
 // UpdateAccount applies in to the session user's account (PATCH
@@ -232,12 +255,15 @@ func (s *Service) UpdateAccount(ctx context.Context, sess Session, in AccountUpd
 			return err
 		}
 		now := s.clock.Now()
-		if in.Username != nil {
+		if in.Username != nil && !u.IsManagedExternally {
 			if err := s.requireSudo(ctx, tx, sess, u.AuthVersion, now); err != nil {
 				return err
 			}
 		} else if err := s.requireSession(ctx, tx, sess, u.AuthVersion, now); err != nil {
 			return err
+		}
+		if in.Username != nil && u.IsManagedExternally {
+			return errManagedAccount
 		}
 		if in.Username != nil && *in.Username != u.Username {
 			if err := s.changeUsername(ctx, tx, u, *in.Username, c, now); err != nil {
@@ -258,6 +284,71 @@ func (s *Service) UpdateAccount(ctx context.Context, sess Session, in AccountUpd
 		return Account{}, fmt.Errorf("auth: update account: %w", err)
 	}
 	return s.Account(ctx, userID)
+}
+
+// AccountConsoleFont reads the signed-in user's uploaded font from the same
+// row that carries the account's display preferences.
+func (s *Service) AccountConsoleFont(ctx context.Context, sess Session) (data []byte, mime string, err error) {
+	if sess.ID == 0 || sess.User.ID == "" {
+		return nil, "", ErrUnauthorized
+	}
+	row, err := store.New(s.pool).GetAccountConsoleFont(ctx, sess.User.ID)
+	if db.IsNoRows(err) {
+		return nil, "", problem.New(apierrors.NotFound, "No custom console font is uploaded.")
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("auth: read console font: %w", err)
+	}
+	return row.ConsoleFont, row.Mime, nil
+}
+
+// UploadAccountConsoleFont validates and replaces the account's font.
+// The existing selection survives replacement.
+func (s *Service) UploadAccountConsoleFont(ctx context.Context, sess Session, data []byte) error {
+	if sess.ID == 0 || sess.User.ID == "" {
+		return ErrUnauthorized
+	}
+	mime := profile.ConsoleFontMIME(ctx, data)
+	if mime == "" {
+		return problem.Validation(problem.Field("", apierrors.ValidationFailed))
+	}
+	return s.changeAccountConsoleFont(ctx, sess, func(q *store.Queries, now time.Time) error {
+		return q.PutAccountConsoleFont(ctx, store.PutAccountConsoleFontParams{
+			UserID: sess.User.ID, ConsoleFont: data, ConsoleFontMime: &mime, UpdatedAt: now,
+		})
+	})
+}
+
+// DeleteAccountConsoleFont clears the font and its selection atomically.
+func (s *Service) DeleteAccountConsoleFont(ctx context.Context, sess Session) error {
+	return s.changeAccountConsoleFont(ctx, sess, func(q *store.Queries, now time.Time) error {
+		return q.DeleteAccountConsoleFont(ctx, store.DeleteAccountConsoleFontParams{UserID: sess.User.ID, UpdatedAt: now})
+	})
+}
+
+// Take the same user row lock as UpdateAccount before changing the font.
+func (s *Service) changeAccountConsoleFont(ctx context.Context, sess Session, change func(*store.Queries, time.Time) error) error {
+	if sess.ID == 0 || sess.User.ID == "" {
+		return ErrUnauthorized
+	}
+	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		version, err := q.LockUserForUpdate(ctx, sess.User.ID)
+		if db.IsNoRows(err) {
+			return ErrUnauthorized
+		}
+		if err != nil {
+			return fmt.Errorf("auth: lock console font owner: %w", err)
+		}
+		now := s.clock.Now()
+		if err := s.requireSession(ctx, tx, sess, version, now); err != nil {
+			return err
+		}
+		if err := change(q, now); err != nil {
+			return fmt.Errorf("auth: change console font: %w", err)
+		}
+		return nil
+	})
 }
 
 // requireSession re-validates the acting session inside a transaction that
@@ -356,6 +447,21 @@ func (s *Service) mergePreferences(ctx context.Context, tx pgx.Tx, userID string
 	setInt("preferences.console_font_size", &next.ConsoleFontSize, in.ConsoleFontSize)
 	setInt("preferences.console_scrollback", &next.ConsoleScrollback, in.ConsoleScrollback)
 	setInt("preferences.graph_period_minutes", &next.GraphPeriodMinutes, in.GraphPeriodMinutes)
+	setStr("preferences.content_width", &next.ContentWidth, in.ContentWidth)
+	setStr("preferences.dashboard_layout", &next.DashboardLayout, in.DashboardLayout)
+	setStr("preferences.button_style", &next.ButtonStyle, in.ButtonStyle)
+	setInt("preferences.servers_per_page", &next.ServersPerPage, in.ServersPerPage)
+	if in.RedirectToAdmin != nil && *in.RedirectToAdmin != cur.RedirectToAdmin {
+		next.RedirectToAdmin = *in.RedirectToAdmin
+		changed = append(changed, "preferences.redirect_to_admin")
+	}
+	if in.UseCustomConsoleFont != nil && *in.UseCustomConsoleFont != cur.UseCustomConsoleFont {
+		if *in.UseCustomConsoleFont && !cur.HasCustomConsoleFont {
+			return nil, problem.Validation(problem.Field("/preferences/use_custom_console_font", apierrors.ValidationFailed))
+		}
+		next.UseCustomConsoleFont = *in.UseCustomConsoleFont
+		changed = append(changed, "preferences.use_custom_console_font")
+	}
 	if in.UnitsSet && deref(cur.Units) != in.Units {
 		next.Units = optString(in.Units)
 		changed = append(changed, "preferences.units")
@@ -371,8 +477,17 @@ func (s *Service) mergePreferences(ctx context.Context, tx pgx.Tx, userID string
 		UserID: userID, Timezone: next.Timezone, Language: next.Language, Navigation: next.Navigation,
 		ConsoleFontFamily: next.ConsoleFontFamily, ConsoleFontSize: next.ConsoleFontSize, ConsoleScrollback: next.ConsoleScrollback,
 		GraphPeriodMinutes: next.GraphPeriodMinutes, Units: next.Units, SecurityNotices: next.SecurityNotices, UpdatedAt: now,
+		ContentWidth: next.ContentWidth, DashboardLayout: next.DashboardLayout, ButtonStyle: next.ButtonStyle,
+		RedirectToAdmin: next.RedirectToAdmin, ServersPerPage: next.ServersPerPage,
 	}); err != nil {
 		return nil, fmt.Errorf("auth: store preferences: %w", err)
+	}
+	if next.UseCustomConsoleFont != cur.UseCustomConsoleFont {
+		if err := q.SetAccountConsoleFontUse(ctx, store.SetAccountConsoleFontUseParams{
+			UserID: userID, Enabled: next.UseCustomConsoleFont, UpdatedAt: now,
+		}); err != nil {
+			return nil, fmt.Errorf("auth: select console font: %w", err)
+		}
 	}
 	return changed, nil
 }

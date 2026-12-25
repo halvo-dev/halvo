@@ -3,7 +3,7 @@ package harness
 // ProfileArtifacts keeps smoke independent of every Pelican fixture, including
 // stock eggs. The full lock is still validated before selecting this subset.
 func ProfileArtifacts(artifacts []Artifact, p Profile) []Artifact {
-	if p.Name != "smoke" {
+	if !p.halvoOnly() {
 		return artifacts
 	}
 	var selected []Artifact

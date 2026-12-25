@@ -77,6 +77,27 @@ message SystemInfo {
   // SPEC-0005 D3: the daemon's data-path (API) port, 1–65535; allocations
   // never use it nor the SFTP port (T-C10).
   uint32 api_port = 18;
+  // SPEC-0002 D69 (TASK-0510, v1.13): how the daemon bounds the writable
+  // layer of package-mode installers, chosen once at daemon start; unset on
+  // daemons below v1.13 (no writable installers).
+  InstallerScratch installer_scratch = 19;
+}
+
+// SPEC-0002 D69 (TASK-0510, v1.13): the installer scratch budget
+// (--installer-scratch, 256 MiB–64 GiB, default 4 GiB) and how it is enforced.
+message InstallerScratch {
+  InstallerScratchMode mode = 1;
+  uint64 limit_bytes = 2;
+}
+
+// SPEC-0002 D69: kernel = the StorageOpt size probe succeeded (for example
+// overlay2 on xfs with pquota), writes beyond the budget fail with ENOSPC;
+// measured = SizeRw and the data-root's free space are read every 5 s and
+// the installer is killed above the budget.
+enum InstallerScratchMode {
+  INSTALLER_SCRATCH_MODE_UNSPECIFIED = 0;
+  INSTALLER_SCRATCH_MODE_KERNEL = 1;
+  INSTALLER_SCRATCH_MODE_MEASURED = 2;
 }
 
 // Ed25519 public key, 32 bytes.
@@ -133,6 +154,13 @@ message ServerObservation {
 // Unsupported server overrides fail only that server (feature_unavailable).
 // A v1.11 daemon applies the rest of each snapshot and reports unsupported
 // node fields in NodeRuntimeReport, independently of the revision ack.
+// TASK-0510 reserves v1.13 (SPEC-0002 D72) for SystemInfo 19, ServerSpec 33,
+// InstallSpec 5, ConfigEdit 5, ConfigFile 5, StopMethod 3, StopSignal 3–4
+// and EggFeature 6. No negotiated version receives them yet: the panel
+// strips a v1.13 field only where it carries the legacy meaning (ARGV,
+// READ_ONLY) and refuses every other v1.13 field or enum value for a node
+// below v1.13 (create, start, install and reinstall answer 503
+// feature_unavailable, Server.node_outdated).
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -658,14 +686,26 @@ enum StopSignal {
   STOP_SIGNAL_UNSPECIFIED = 0;
   STOP_SIGNAL_SIGTERM = 1;
   STOP_SIGNAL_SIGINT = 2;
+  // TASK-0510 (F1-05, v1.13): the other signals Wings honours
+  // (environment/docker/power.go). Never sent to a node below v1.13.
+  STOP_SIGNAL_SIGABRT = 3;
+  STOP_SIGNAL_SIGKILL = 4;
 }
 
 message StopMethod {
   oneof method {
     StopSignal signal = 1;
     string stdin_command = 2;
+    // TASK-0510 (F1-05, v1.13; Wings ProcessStopNativeStop): the runtime's
+    // own stop (Docker ContainerStop with the image's STOPSIGNAL, SIGTERM by
+    // default), escalating to SIGKILL after stop_timeout_seconds. Never sent
+    // to a node below v1.13.
+    NativeStop native = 3;
   }
 }
+
+// TASK-0510: the native stop has no parameters.
+message NativeStop {}
 
 enum ConfigParser {
   CONFIG_PARSER_UNSPECIFIED = 0;
@@ -709,11 +749,23 @@ message StartedDetection {
 }
 
 // One edit of a config file; value is a template (SPEC-0002 § Behavior 8).
+// TASK-0510 (F1-06, v1.13): in JSON and YAML a key segment may end in [n]
+// (index 0–9999) or [] (every element); TOML addresses table arrays as
+// name[n]; XML creates missing elements on the path. A node below v1.13
+// never receives such a key.
 message ConfigEdit {
   string key = 1;
   string value = 2;
   ConfigValueType type = 3;
   optional string when_current_equals = 4;
+  // TASK-0510 (F1-06, v1.13; Wings if_value with regex:): an RE2 pattern of
+  // at most 1024 bytes, compiled with the daemon's bounds (S-07); the edit
+  // applies only when the current value matches, and every match is replaced
+  // by value, whose $1, ${1} and ${name} group references come only from the
+  // egg's literal text (a $ inside a substituted variable value is literal).
+  // At most one of when_current_equals and when_current_matches is set; a
+  // spec with both is validation_failed.
+  optional string when_current_matches = 5;
 }
 
 // A config file patched before every start. path is literal and relative to
@@ -724,6 +776,12 @@ message ConfigFile {
   ConfigParser parser = 2;
   bool create = 3;
   repeated ConfigEdit edits = 4;
+  // TASK-0510 (F1-06, v1.13): path is a template rendered by the daemon in
+  // the location config_path of contracts/egg/template.yaml (single pass,
+  // S-05); every substituted value is one path segment, and the result is
+  // opened only through internal/daemon/fs, never outside the volume (S-12).
+  // A refused rendering skips the file with config_patch_failed.
+  bool path_template = 5;
 }
 
 // The egg's install script; the script is literal, never templated.
@@ -732,6 +790,27 @@ message InstallSpec {
   InstallShell shell = 2;
   string script = 3;
   uint32 timeout_seconds = 4;
+  // SPEC-0002 D68, D72 (TASK-0510, v1.13): UNSPECIFIED reads as READ_ONLY;
+  // a value the daemon does not know is validation_failed.
+  InstallRootfs rootfs = 5;
+}
+
+// SPEC-0002 D68: WRITABLE (package mode) adds only the container layer,
+// bounded by SystemInfo.installer_scratch (D69), and SETUID, SETGID; the
+// layer is removed and never committed (D70).
+enum InstallRootfs {
+  INSTALL_ROOTFS_UNSPECIFIED = 0;
+  INSTALL_ROOTFS_READ_ONLY = 1;
+  INSTALL_ROOTFS_WRITABLE = 2;
+}
+
+// SPEC-0002 D63, D64: SHELL runs the image's own entrypoint with STARTUP =
+// startup_argv[0] rendered in the location startup_shell (D65); ARGV runs the
+// rendered argv as the entrypoint (D34).
+enum StartupMode {
+  STARTUP_MODE_UNSPECIFIED = 0;
+  STARTUP_MODE_ARGV = 1;
+  STARTUP_MODE_SHELL = 2;
 }
 
 // Memory 128–65536 MiB; CPU 10–6400 percent; disk 256–1048576 MiB.
@@ -811,8 +890,8 @@ message ServerSpec {
   // port set (PortSetRef of no bindings, D31(1)). The panel never sends a
   // MACVLAN spec to an installer (installers stay on the bridge).
   ServerNetwork network = 25;
-  // SPEC-0013 D10, D11: the egg feature ids this server enables (≤ 5,
-  // unique, never UNSPECIFIED). The daemon matches only the fixed patterns of
+  // SPEC-0013 D10, D11: the egg feature ids this server enables (≤ 5, ≤ 6
+  // with v1.13; unique, never UNSPECIFIED). The daemon matches only the fixed patterns of
   // contracts/egg/features.yaml (gen/egg MatchFeature, S-12) and emits the
   // console event feature_detected once per feature per start; it never acts.
   // A value the daemon does not know is ignored (never matched, never refused).
@@ -847,6 +926,11 @@ message ServerSpec {
   optional uint32 tmpfs_size_mib = 31;
   // TASK-0508 F2-ER-08: absent inherits the node default (noexec).
   optional bool tmpfs_exec = 32;
+  // SPEC-0002 D63, D72 (TASK-0510, v1.13): UNSPECIFIED reads as ARGV; a
+  // value the daemon does not know is validation_failed. In SHELL mode
+  // startup_argv holds exactly one template, runtime is unset, and no
+  // environment key is in reserved_env or shell_reserved_env (D66).
+  StartupMode startup_mode = 33;
 }
 
 // SPEC-0014 D1, D38 (v1.10): what the daemon does when the server crashes.
@@ -1051,6 +1135,10 @@ enum EggFeature {
   EGG_FEATURE_GSL_TOKEN = 3;
   EGG_FEATURE_PID_LIMIT = 4;
   EGG_FEATURE_STEAM_DISK_SPACE = 5;
+  // SPEC-0013 D35 (TASK-0510, v1.13): the Hytale device sign-in prompt; its
+  // pattern captures user_code (contracts/egg/features.yaml). Never sent to a
+  // node below v1.13.
+  EGG_FEATURE_HYTALE_OAUTH = 6;
 }
 
 // SPEC-0013 D1, D2, D23, D28, D29, D32(2): the node's macvlan pool, set by an
@@ -1237,7 +1325,9 @@ message JvmPlan {
 
 // Redacted effective argv: at most 128 elements and 16 KiB total (D24).
 message StartOutcome {
-  repeated string effective_argv = 1; // redacted (D41), ≤ 128 elements, ≤ 16 KiB
+  // Redacted (D41), ≤ 128 elements, ≤ 16 KiB. SPEC-0002 D64 (v1.13): one
+  // element in shell mode, the rendered STARTUP line.
+  repeated string effective_argv = 1;
   bool argv_truncated = 2;
   JvmPlan jvm = 3; // unset without runtime
   repeated uint32 cpuset = 4; // effective logical CPUs; empty = all

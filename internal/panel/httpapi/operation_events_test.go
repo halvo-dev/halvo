@@ -45,7 +45,6 @@ func (o operationEvents) since(t *testing.T, pool *pgxpool.Pool, op string, befo
 // there (each change records only what changed, D3). The
 // list is closed: an entry that records an event in the matrix fails.
 var matrixNoOp = map[string]string{
-	"sendServerCommand":          "TASK-0508 contract stub",
 	"setNodeBackupTarget":        "unbinds a node without a binding",
 	"setPrimaryServerAllocation": "sets the current primary allocation",
 	"setServerSuspension":        "unsuspends a server that is not suspended",
@@ -53,7 +52,6 @@ var matrixNoOp = map[string]string{
 	"updateEgg":                  "writes the stored definition",
 	"updateNodeSettings":         "writes the stored node settings",
 	"updateServerFeatureLimits":  "writes the stored backup limit",
-	"updateServerDescription":    "TASK-0508 contract stub",
 	"updateServerSettings":       "renames to the current name",
 	"updateServerStartup":        "changes no variable",
 	"updateSubuser":              "writes the stored permissions",
@@ -95,9 +93,9 @@ func (o operationEvents) check(t *testing.T) {
 	for op := range activitytest.OperationEvents {
 		_, noOp := matrixNoOp[op]
 		switch {
-		case len(o[op]) == 0 && !noOp && !task0509StubbedOperations[op]:
+		case len(o[op]) == 0 && !noOp && !task0509StubbedOperations[op] && !task0510StubbedOperations[op]:
 			t.Errorf("%s recorded no event in the matrix", op)
-		case len(o[op]) > 0 && (noOp || task0509StubbedOperations[op]):
+		case len(o[op]) > 0 && (noOp || task0509StubbedOperations[op] || task0510StubbedOperations[op]):
 			t.Errorf("%s was marked as a no-op but recorded %v; remove its exemption", op, o[op])
 		}
 	}

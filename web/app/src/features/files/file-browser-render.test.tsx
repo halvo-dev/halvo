@@ -2,7 +2,7 @@
 // not re-render every row (INP). Every row calls useNavigate on each render
 // (a hook, so React Compiler cannot cache it); this test counts the calls.
 import { screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeEntry, makeEntryList } from "@/mocks/fixtures";
 import { renderApp, signIn } from "@/test/app";
 import { FILES_URL, serveFiles } from "@/test/files";
@@ -23,6 +23,16 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 const ROWS = 300;
 
 describe("file list rendering (WEB-12)", () => {
+  // The rows show relative times, so all of them re-render once per minute
+  // (lib/format.ts, subscribeMinute). Start 30 s before the next tick, or a
+  // tick during the click counts every row (PR #64: 304 calls).
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T12:00:30Z") });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("re-renders only the toggled row when one entry is selected", async () => {
     signIn();
     serveFiles({

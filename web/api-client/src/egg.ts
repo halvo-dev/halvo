@@ -49,6 +49,15 @@ export const templateBaseEnv: readonly string[] = ["SERVER_MEMORY", "SERVER_IP",
 /** Environment names no egg variable may use. */
 export const templateReservedEnv: readonly string[] = ["STARTUP", "MODIFIED_STARTUP", "SERVER_MEMORY", "SERVER_IP", "SERVER_PORT", "SERVER_UUID", "P_SERVER_UUID", "P_SERVER_ALLOCATION_LIMIT", "UUID", "INTERNAL_IP", "ENV", "HOME", "USER", "HOSTNAME", "TERM", "LANG", "PWD", "TZ", "TIMEZONE", "PATH", "SHELL", "LD_PRELOAD", "LD_LIBRARY_PATH"];
 
+/** SPEC-0002 D66: names a shell-mode egg or an egg with a writable installer may not use. */
+export const templateShellReservedEnv: readonly string[] = ["BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4", "IFS", "CDPATH", "GLOBIGNORE", "EXECIGNORE", "PROMPT_COMMAND", "BASH_XTRACEFD", "BASH_LOADABLES_PATH", "POSIXLY_CORRECT"];
+
+/** Locations whose rendering differs (TASK-0510); every substituted value matches valuePattern (u flag). */
+export const templateLocations = [
+  { name: "startup_shell", variablesAsReferences: true, valuePattern: "^[A-Za-z0-9._:-]{0,255}$" },
+  { name: "config_path", variablesAsReferences: false, valuePattern: "^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$" },
+] as const;
+
 /** Versioned JVM planner profile IDs (SPEC-0004). */
 export const jvmProfileIds = ["g1-aikar", "g1-aikar-large", "zgc"] as const;
 export type JvmProfileID = (typeof jvmProfileIds)[number];

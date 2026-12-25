@@ -30,7 +30,11 @@ export type ServerNoticeCode = "output_dropped" | "output_throttled";
 export const ServerNoticeCountMinimum = 1;
 export const ServerNoticeCountMaximum = 9007199254740991;
 
-export type ServerFeatureDetectedFeature = "eula" | "java_version" | "gsl_token" | "pid_limit" | "steam_disk_space";
+export type ServerFeatureDetectedFeature = "eula" | "java_version" | "gsl_token" | "pid_limit" | "steam_disk_space" | "hytale_oauth";
+
+export const ServerFeatureDetectedParamsUserCodeMinBytes = 1;
+export const ServerFeatureDetectedParamsUserCodeMaxBytes = 32;
+export const ServerFeatureDetectedParamsUserCodePattern = "^[A-Za-z0-9-]{1,32}$";
 
 export const ServerStatsSampledAtMinBytes = 20;
 export const ServerStatsSampledAtMaxBytes = 30;
@@ -130,11 +134,19 @@ export interface ServerNotice {
   count: number;
 }
 
-/** SPEC-0013 D10-D12 (TASK-0122): a console line matched a fixed pattern of contracts/egg/features.yaml for an egg feature id the server enables (ServerSpec.features). Sent at most once per feature per server start to every connected console client, whatever its perms; it carries no line text and triggers nothing by itself: every dialog action is an ordinary API call with the viewer's own permissions and an explicit click (T-E01). */
+/** SPEC-0013 D35 (TASK-0510): present only for a capture pattern of contracts/egg/features.yaml and absent otherwise; an older daemon never sends it. The browser links only to the fixed verify URL of features.yaml with the code appended, never to console text (S-12); the daemon never logs the code (S-13). */
+export interface ServerFeatureDetectedParams {
+  /** The captured Hytale device sign-in code: 1-32 ASCII letters, digits and hyphens (features.yaml capture user_code). 1–32 bytes */
+  user_code: string;
+}
+
+/** SPEC-0013 D10-D12 (TASK-0122): a console line matched a fixed pattern of contracts/egg/features.yaml for an egg feature id the server enables (ServerSpec.features). Sent at most once per feature per server start to every connected console client, whatever its perms; a capture feature (D35, TASK-0510: hytale_oauth) is sent once per distinct captured code instead, at most one per 30 s and 20 per start. It carries no line text and triggers nothing by itself: every dialog action is an ordinary API call with the viewer's own permissions and an explicit click (T-E01). */
 export interface ServerFeatureDetected {
   type: "feature_detected";
   /** An EggFeature id of contracts/openapi/panel.yaml. */
   feature: ServerFeatureDetectedFeature;
+  /** Optional; absent when not set. */
+  params?: ServerFeatureDetectedParams;
 }
 
 /** SPEC-0014 D22, D57 (TASK-0132): the server's resource sample from the SPEC-0004 D15 sampler, sent every 10 s while a client is attached (the same sample as the NodeLink ResourceReport, not a new event source) to every console client. The browser keeps a ring buffer over the user's graph_period_minutes; there is no history. */

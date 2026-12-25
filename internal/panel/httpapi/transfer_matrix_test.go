@@ -218,8 +218,8 @@ func TestTransferConflictMatrix(t *testing.T) {
 			before := commandCount(t, p)
 			res := p.Do(req)
 			wantStatus, wantCode := http.StatusConflict, apierrors.ServerTransferring
-			if (op == "sendServerCommand" && task0508StubbedOperations[op]) || task0509StubbedOperations[op] {
-				// TASK-0508 and TASK-0509 AC-03: stubs cannot inspect transfer state.
+			if task0509StubbedOperations[op] {
+				// TASK-0509 AC-03: stubs cannot inspect transfer state.
 				wantStatus, wantCode = http.StatusNotImplemented, apierrors.NotImplemented
 			}
 			if res.Status != wantStatus || res.Code() != string(wantCode) {

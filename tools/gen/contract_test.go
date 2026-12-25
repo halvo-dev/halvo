@@ -47,7 +47,7 @@ func TestGeneratedErrorCatalogM1(t *testing.T) {
 		"server_not_running": 409, "message_too_large": 413,
 	}
 	all := catalogerrors.All()
-	if len(all) != len(task0003)+len(m1)+len(spec0002ErrorStatuses)+len(spec0003ErrorStatuses)+len(spec0004ErrorStatuses)+len(spec0005ErrorStatuses)+len(spec0006ErrorStatuses)+len(spec0007ErrorStatuses)+len(spec0008ErrorStatuses)+len(spec0009ErrorStatuses)+len(spec0010ErrorStatuses)+len(spec0011ErrorStatuses)+len(spec0012ErrorStatuses)+len(spec0013ErrorStatuses)+len(spec0014ErrorStatuses)+len(spec0012D58ErrorStatuses) || !slices.IsSorted(all) {
+	if len(all) != len(task0003)+len(m1)+len(spec0002ErrorStatuses)+len(spec0003ErrorStatuses)+len(spec0004ErrorStatuses)+len(spec0005ErrorStatuses)+len(spec0006ErrorStatuses)+len(spec0007ErrorStatuses)+len(spec0008ErrorStatuses)+len(spec0009ErrorStatuses)+len(spec0010ErrorStatuses)+len(spec0011ErrorStatuses)+len(spec0012ErrorStatuses)+len(spec0013ErrorStatuses)+len(spec0014ErrorStatuses)+len(spec0012D58ErrorStatuses)+len(task0510ErrorStatuses) || !slices.IsSorted(all) {
 		t.Fatalf("catalog = %v", all)
 	}
 	for code, want := range task0003 {
@@ -75,7 +75,7 @@ func TestGeneratedPermissionsM1(t *testing.T) {
 		"server.power.stop":      {Key: "server.power.stop", Group: "power", Action: "stop", Scope: "server", DescriptionEN: "Stop the server.", DescriptionDE: "Server stoppen.", GrantableTo: []permissions.GrantTarget{"admin_role", "api_key", "subuser"}},
 		"admin.nodes.manage":     {Key: "admin.nodes.manage", Group: "nodes", Action: "manage", Scope: "admin", DescriptionEN: "Manage daemon nodes.", DescriptionDE: "Daemon-Knoten verwalten.", GrantableTo: []permissions.GrantTarget{"admin_role", "api_key"}},
 	}
-	if len(permissions.All()) != len(want)+len(spec0002Permissions)+len(spec0003Permissions)+2+len(spec0005Permissions)+len(spec0006PermissionKeys)+len(spec0007PermissionKeys)+len(spec0008PermissionKeys)+len(spec0009PermissionKeys)+len(spec0010PermissionKeys)+len(spec0011PermissionKeys)+len(spec0012PermissionKeys)+len(spec0014PermissionKeys)+len(task0491PermissionKeys)+len(task0508PermissionKeys)+len(task0509PermissionKeys) {
+	if len(permissions.All()) != len(want)+len(spec0002Permissions)+len(spec0003Permissions)+2+len(spec0005Permissions)+len(spec0006PermissionKeys)+len(spec0007PermissionKeys)+len(spec0008PermissionKeys)+len(spec0009PermissionKeys)+len(spec0010PermissionKeys)+len(spec0011PermissionKeys)+len(spec0012PermissionKeys)+len(spec0014PermissionKeys)+len(task0491PermissionKeys)+len(task0508PermissionKeys)+len(task0509PermissionKeys)+len(task0510PermissionKeys) {
 		t.Fatalf("permissions = %v", permissions.All())
 	}
 	for key, description := range want {
@@ -183,7 +183,7 @@ func TestGeneratedOperationTable(t *testing.T) {
 	}
 	op := task0491Operation
 	want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, false})
-	for _, op := range append(slices.Clone(task0508Operations), task0509Operations...) {
+	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations) {
 		want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, op.Permission == ""})
 	}
 	// SPEC-0010 D2, D3: the sanctioned manage → read re-annotations.
@@ -418,14 +418,14 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 	for message, want := range map[string][]string{
 		"ServerSpec": {"server_id", "generation", "image", "startup_argv", "environment", "limits", "stop", "stop_timeout_seconds", "started_pattern", "startup_timeout_seconds",
 			"started", "config_files", "install", "container_port", "redacted_variables", "runtime", "cpu", "jvm",
-			"ports", "suspended", "egress_ip", "mounts", "network", "features", "crash_policy", "io_weight", "file_denylist", "docker_labels", "tmpfs_size_mib", "tmpfs_exec"},
+			"ports", "suspended", "egress_ip", "mounts", "network", "features", "crash_policy", "io_weight", "file_denylist", "docker_labels", "tmpfs_size_mib", "tmpfs_exec", "startup_mode"},
 		"PortBinding":      {"host_ip", "host_port", "container_port", "primary"},
 		"ServerPorts":      {"server_id", "container_id", "ports"},
 		"ServerLimits":     {"memory_bytes", "cpu_percent", "disk_bytes", "pids", "unlimited_disk", "unlimited_cpu", "swap_mib"},
 		"StartedDetection": {"substrings", "regexes", "strip_ansi"},
-		"ConfigFile":       {"path", "parser", "create", "edits"},
-		"ConfigEdit":       {"key", "value", "type", "when_current_equals"},
-		"InstallSpec":      {"image", "shell", "script", "timeout_seconds"},
+		"ConfigFile":       {"path", "parser", "create", "edits", "path_template"},
+		"ConfigEdit":       {"key", "value", "type", "when_current_equals", "when_current_matches"},
+		"InstallSpec":      {"image", "shell", "script", "timeout_seconds", "rootfs"},
 		"InstallServer":    {"server_id", "generation", "reinstall"},
 		"InstallOutcome":   {"exit_code", "log_tail", "log_truncated"},
 	} {
@@ -495,6 +495,9 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 		"NodeRuntimeReport.unsupported_node_settings":    "read-only daemon report of up to eight allowlisted field names (TASK-0508)",
 		"NodeSettings.sftp_max_sessions_per_user_server": "numeric SFTP session cap per panel user/server pair, not an OS user selector (TASK-0509)",
 		"NodeSettings.dns_servers":                       "up to three literal container resolvers, no loopback or link-local targets and no firewall changes (TASK-0508 F2-ER-10)",
+		// TASK-0510 (F1-06, v1.13): a flag, not a path; the rendered path is
+		// one segment per value and opened only through internal/daemon/fs.
+		"ConfigFile.path_template": "a flag that renders ConfigFile.path in the config_path template location (one path segment per value), opened only through internal/daemon/fs (S-05, S-12)",
 	}
 	forbidden := []string{"mount", "volume", "bind", "network", "port", "privileged", "capabilit", "cap_add", "device", "host", "path", "security_opt", "seccomp", "apparmor", "user", "sysctl", "ulimit", "dns"}
 	used := map[string]bool{}

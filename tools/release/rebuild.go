@@ -44,7 +44,7 @@ type rebuildReport struct {
 	ManifestSHA256   string            `json:"manifest_sha256"`
 	IndexSHA256      string            `json:"index_sha256"`
 	AdvisoriesSHA256 string            `json:"advisories_sha256"`
-	Artifacts        map[string]string `json:"artifacts"` // name → SHA-256, every one equal to the rebuild
+	Artifacts        map[string]string `json:"artifacts"` // name → SHA-256, every one compared with the rebuild (image SBOMs with their image)
 	Binaries         map[string]string `json:"binaries"`  // "<arch>/<binary>" → SHA-256
 	Images           map[string]string `json:"images"`    // artifact → manifest digest
 	KeyIDs           []string          `json:"key_ids"`

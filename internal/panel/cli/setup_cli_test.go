@@ -221,8 +221,8 @@ func TestDoctorCommand(t *testing.T) {
 	}
 	// Slot 1 holds Jonas's production key (TASK-0334).
 	// Task: TASK-0334 AC-01
-	if c := byID["/release_keys"]; !strings.Contains(c.Detail, "FA2FB7405E648E08") {
-		t.Errorf("release_keys: %+v, want key FA2FB7405E648E08", c)
+	if c := byID["/release_keys"]; !strings.Contains(c.Detail, "CDE318EA2269FB9C") {
+		t.Errorf("release_keys: %+v, want key CDE318EA2269FB9C", c)
 	}
 	// The test database is a single login: D43's warning.
 	if c := byID["/database_logins"]; c.Status != doctor.Warning || !strings.Contains(c.Detail, "single-login") {

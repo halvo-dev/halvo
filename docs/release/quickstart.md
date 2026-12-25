@@ -118,7 +118,7 @@ the tag `v1.2.3`.
      go build -trimpath -o ~/halvo-release .
    codesign --force -s - -o runtime ~/halvo-release
 
-   hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-OFFLINE.dmg
+   hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-RELEASE-KEY.dmg
    cd ~/halvo/tools/release
    ~/halvo-release sign -version V -repo halvo-dev/halvo \
      -pubkeys ~/halvo-key/release-keys/halvo-1.pub \
