@@ -398,7 +398,7 @@ function KeyRow({ sshKey, onRemove }: { sshKey: SshKey; onRemove: () => void }) 
       <TableCell data-label={t`Type`} className={cn(stack.cell, "whitespace-nowrap")}>
         <Badge>{typeLabel(sshKey.type)}</Badge>
       </TableCell>
-      <TableCell data-label={t`Fingerprint`} className={stack.cell}>
+      <TableCell data-label={t`Fingerprint`} className={cn(stack.cell, stack.wide)}>
         {/* Truncated in the middle on wide tables (the start and the end are what
             people compare); the whole text stays in the DOM for copying and
             screen readers, and wraps in full in the stacked layout. */}
@@ -611,13 +611,13 @@ function AddKeyForm({
   return (
     <section
       aria-labelledby={`${id}-heading`}
-      className="flex max-w-3xl min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm sm:p-5"
+      className="flex max-w-3xl min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 sm:px-[1.4375rem] sm:py-5"
     >
       <h2
         id={`${id}-heading`}
         ref={headingRef}
         tabIndex={-1}
-        className={cn("text-lg font-semibold", headingFocusClass)}
+        className={cn("text-section", headingFocusClass)}
       >
         {t`Add an SSH key`}
       </h2>

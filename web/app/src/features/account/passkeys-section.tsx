@@ -154,6 +154,7 @@ export function PasskeysSection() {
               {list.data.map((passkey) => (
                 <SectionRow
                   key={passkey.id}
+                  inline
                   actions={
                     <>
                       {!passkey.suspect && (

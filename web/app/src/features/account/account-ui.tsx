@@ -101,14 +101,22 @@ export function AccountColumns({
 export function SectionRow({
   icon,
   actions,
+  inline = false,
   children,
 }: {
   icon?: ReactNode;
   actions?: ReactNode;
+  /** Small icon actions stay at the right on phones too. */
+  inline?: boolean;
   children: ReactNode;
 }) {
   return (
-    <li className="flex min-w-0 flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between sm:gap-5">
+    <li
+      className={cn(
+        "flex min-w-0 gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between sm:gap-5",
+        inline ? "items-start justify-between" : "flex-col",
+      )}
+    >
       <div className="flex min-w-0 flex-1 items-start gap-3">
         {icon !== undefined && (
           <span className="mt-0.5 text-muted-foreground [&_svg]:size-5">{icon}</span>
@@ -116,7 +124,9 @@ export function SectionRow({
         <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div>
       </div>
       {actions !== undefined && actions !== false && (
-        <div className="flex shrink-0 flex-wrap items-center gap-1 sm:-my-1">{actions}</div>
+        <div className={cn("flex shrink-0 items-center gap-1 sm:-my-1", inline && "-my-1 -mr-2")}>
+          {actions}
+        </div>
       )}
     </li>
   );
