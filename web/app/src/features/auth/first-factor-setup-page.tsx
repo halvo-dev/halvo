@@ -35,7 +35,7 @@ export function FirstFactorSetupPage({ next }: { next: string | undefined }) {
   if (ended) return <StepEnded title={title} />;
   if (codes !== undefined) {
     return (
-      <AuthCardPage title={t`Second factor set up`}>
+      <AuthCardPage title={t`Second factor set up`} crop="fox">
         <RecoveryCodesPanel
           codes={codes}
           doneLabel={t`I have stored the codes, continue`}
@@ -54,6 +54,7 @@ export function FirstFactorSetupPage({ next }: { next: string | undefined }) {
       next={next}
       render={(state) => (
         <AuthCardPage
+          crop="fox"
           title={title}
           description={
             <Trans>

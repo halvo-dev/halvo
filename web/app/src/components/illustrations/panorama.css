@@ -151,6 +151,8 @@
     height: 100lvh;
     overflow: hidden;
     pointer-events: none;
+    /* The ground goes on below the picture (overscroll, printed long pages). */
+    box-shadow: 0 100lvh 0 100lvh var(--night-soft);
   }
 
   .panorama-scene > .panorama-image {
@@ -166,8 +168,8 @@
     );
   }
 
-  /* The calmer crop (setup, small auth pages): mountains and mist, without the
-     sun and the fox, one step further back. */
+  /* The calmer crop (setup, small auth pages): mountains and mist without the
+     fox, one step further back. */
   .panorama-scene[data-crop="calm"] > .panorama-image {
     object-position: 24% center;
   }
@@ -190,6 +192,42 @@
     .panorama-scene > .panorama-scrim,
     .panorama-scene[data-crop="calm"] > .panorama-scrim {
       background: linear-gradient(180deg, transparent 15%, var(--night-soft) 45%);
+    }
+
+    /* Above the tall sign-in card there is only a fifth of the screen: the
+       whole picture gets smaller, so fox and sun still fit in. */
+    .panorama-scene[data-crop="sign-in"] > .panorama-image {
+      height: 27lvh;
+    }
+
+    .panorama-scene[data-crop="sign-in"] > .panorama-scrim {
+      background: linear-gradient(180deg, transparent 17%, var(--night-soft) 27%);
+    }
+  }
+
+  /* The card on the scene: a dark glass plate at night, plain paper by day. */
+  .panorama-card {
+    min-width: 0;
+    padding: 30px;
+    border: 1px solid rgb(255 255 255 / 0.125);
+    border-radius: 20px;
+    background-color: var(--card);
+    color: var(--card-foreground);
+    box-shadow: 0 20px 70px rgb(0 0 0 / 0.27);
+  }
+
+  .dark .panorama-card {
+    background-color: rgb(from var(--card) r g b / 0.94);
+  }
+
+  .klarsicht .panorama-card {
+    border-color: var(--border-strong);
+    background-color: var(--card);
+  }
+
+  @media (width <= 580px) {
+    .panorama-card {
+      padding: 24px;
     }
   }
 
