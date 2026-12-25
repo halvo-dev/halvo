@@ -104,31 +104,50 @@ const labelColor: Record<MapState, string> = {
   offline: "text-muted-foreground",
 }
 
+/** The tinted capsule of a state (Alpenglow); each pair is contrast-checked. */
+const pillColor: Record<MapState, string> = {
+  running: "bg-success-soft text-success",
+  starting: "bg-warning-soft text-warning",
+  installing: "bg-info-soft text-info",
+  error: "bg-danger-soft text-destructive",
+  offline: "bg-secondary text-muted-foreground",
+}
+
 /**
  * Symbol plus label, the one way to show a state in a row, a header or a
  * legend. The label is required: it is what assistive technology reads.
+ * `variant="pill"` sets it in a tinted capsule (server rows and the server
+ * header); the map symbol stays, so the state never depends on the tint.
  */
 function StateLabel({
   state,
   pulse,
+  variant,
   className,
   children,
   ...props
 }: React.ComponentProps<"span"> & {
   state: MapState
   pulse?: boolean | undefined
+  variant?: "plain" | "pill" | undefined
 }) {
+  const pill = variant === "pill"
   return (
     <span
       data-slot="state-label"
+      data-variant={pill ? "pill" : undefined}
       className={cn(
-        "inline-flex max-w-full items-center gap-[7px] text-[0.84375rem] leading-5 font-medium break-words",
-        labelColor[state],
+        "inline-flex max-w-full items-center gap-[7px] text-[13px] leading-5 font-medium break-words",
+        pill ? ["rounded-full px-2.5 py-1", pillColor[state]] : labelColor[state],
         className
       )}
       {...props}
     >
-      <StateMark state={state} pulse={pulse ?? state === "starting"} />
+      <StateMark
+        state={state}
+        pulse={pulse ?? state === "starting"}
+        className={pill ? "size-2.5" : undefined}
+      />
       <span className="min-w-0">{children}</span>
     </span>
   )

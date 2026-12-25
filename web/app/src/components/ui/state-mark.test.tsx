@@ -54,6 +54,18 @@ describe("StateLabel", () => {
     render(<StateLabel state="error">Fehler</StateLabel>);
     expect(screen.getByText("Fehler")).toBeVisible();
   });
+
+  // Alpenglow: the pill is a tint around the same cue, never a replacement for it.
+  it.each(states)("keeps the map symbol and the label in the %s pill", (state) => {
+    const { container } = render(
+      <StateLabel state={state} variant="pill">
+        Zustand
+      </StateLabel>,
+    );
+    expect(container.querySelector('[data-variant="pill"]')).not.toBeNull();
+    expect(container.querySelector('[data-slot="state-mark"]')).toHaveAttribute("data-state", state);
+    expect(screen.getByText("Zustand")).toBeVisible();
+  });
 });
 
 describe("Badge with dot", () => {
