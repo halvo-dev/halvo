@@ -238,7 +238,7 @@ func writesEnvFile(script string) bool {
 const acResultsDigest = "eb99a4482baa5a8ecd2c12d82248a97c530576fb47090db3c03c8a93a7b0d5cd"
 
 // aptInstallDigest covers one script; its callers differ in the packages.
-const aptInstallDigest = "c6a2d506faa397766a76918c14eb872ed61dd17277adf8828b23358df9de90f7"
+const aptInstallDigest = "7d900a3e6b3eecdd13f69f578f2200a2a78dabd3d045f73a378d4a4b08aec7ad"
 
 var reviewedScripts = map[string]string{
 	"bash tools/ci/prepare-host.sh":                                       "68ae253ac531ca146ebf044e0be17914d76d494738db4bf6dfcefc9fbaf9a01f",

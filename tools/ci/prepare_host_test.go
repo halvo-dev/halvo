@@ -467,6 +467,51 @@ func TestBrowserPackagesAreInstalledWithRootLimits(t *testing.T) {
 	}
 }
 
+// Task: TASK-0626 AC-02
+//
+// After a failed first attempt apt-install.sh leaves the first mirror of the
+// hosted image out, but never the only one.
+func TestSecondMirrorAfterAFailedAttempt(t *testing.T) {
+	const first, others = "http://one.example/ubuntu/\tpriority:1\n", "https://two.example/ubuntu/\tpriority:2\nhttps://three.example/ubuntu/\tpriority:3\n"
+	for _, tc := range []struct {
+		name           string
+		failures       int
+		mirrors, after string
+	}{
+		{"no failure", 0, first + others, first + others},
+		{"one failure", 1, first + others, others},
+		{"two failures", 2, first + others, others},
+		{"only mirror", 1, first, first},
+		{"no list of mirrors", 1, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			calls, mirrors := filepath.Join(bin, "calls"), filepath.Join(bin, "mirrors.txt")
+			if tc.mirrors != "" {
+				if err := os.WriteFile(mirrors, []byte(tc.mirrors), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("APT_MIRRORS", mirrors)
+			mockCommands(t, bin, map[string]string{
+				"sudo":    `if [ "$1" = grep ]; then exit 1; fi; "$@"`,
+				"sleep":   "exit 0",
+				"timeout": fmt.Sprintf(`echo x >> "%[1]s"; test "$(grep -c x "%[1]s")" -gt %[2]d`, calls, tc.failures),
+			})
+			if out, err := exec.CommandContext(t.Context(), "bash", "apt-install.sh", "--update").CombinedOutput(); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			data, err := os.ReadFile(mirrors) //nolint:gosec // this test's private temporary directory
+			if err != nil && tc.mirrors != "" {
+				t.Fatal(err)
+			}
+			if string(data) != tc.after {
+				t.Errorf("mirrors are now %q, want %q", data, tc.after)
+			}
+		})
+	}
+}
+
 func mockCommands(t *testing.T, bin string, commands map[string]string) {
 	t.Helper()
 	for name, body := range commands {

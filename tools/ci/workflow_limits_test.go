@@ -31,9 +31,10 @@ type limitedWorkflow struct {
 	Env         map[string]string
 	Concurrency yaml.Node
 	Jobs        map[string]struct {
-		If      string
-		Timeout int `yaml:"timeout-minutes"`
-		Steps   []limitedStep
+		If              string
+		Timeout         int       `yaml:"timeout-minutes"`
+		ContinueOnError yaml.Node `yaml:"continue-on-error"`
+		Steps           []limitedStep
 	}
 }
 
@@ -320,8 +321,9 @@ func TestReleaseWorkflowsRestoreNoCache(t *testing.T) {
 // Task: TASK-0626 AC-06
 //
 // Each of these checks runs in one place only, so a condition or a tolerated
-// failure on its step would leave the change without it. The job itself is
-// guarded elsewhere: TestRequiredGoGate, tools/release/protection_test.go.
+// failure on its step or on the job would leave the change without it. The
+// condition of each job is pinned elsewhere: TestRequiredGatesFollowThePlan
+// and, for every planned job, tools/ci/testselect.
 func TestChecksThatRunOnceAlwaysCount(t *testing.T) {
 	for _, tc := range []struct{ workflow, job, run string }{
 		{"ci.yml", "go-lint", "task lint"},
@@ -331,7 +333,11 @@ func TestChecksThatRunOnceAlwaysCount(t *testing.T) {
 		{"release-gates.yml", "release-gates", "task license:audit"},
 	} {
 		found := 0
-		for _, step := range readLimitedWorkflow(t, tc.workflow).Jobs[tc.job].Steps {
+		job := readLimitedWorkflow(t, tc.workflow).Jobs[tc.job]
+		if job.ContinueOnError.Kind != 0 {
+			t.Errorf("%s: job %s must not have continue-on-error", tc.workflow, tc.job)
+		}
+		for _, step := range job.Steps {
 			if strings.TrimSpace(step.Run) != tc.run {
 				continue
 			}
