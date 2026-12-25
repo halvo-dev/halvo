@@ -291,6 +291,7 @@ func TestPlannerWiring(t *testing.T) {
 		"ci.yml": {[]string{matrices, jobs}, map[string]string{
 			"distro": matrix("distro"), "root_matrix": matrix("root_matrix"), "tier_matrix": matrix("tier_matrix"),
 			"full": "${{ steps.jobs.outputs.full }}", "jobs": "${{ steps.jobs.outputs.jobs }}",
+			"go_cache": "${{ steps.jobs.outputs.go_cache }}",
 		}},
 		"e2e-eggs.yml":      {[]string{matrices}, map[string]string{"egg_userns": matrix("egg_userns")}},
 		"release-gates.yml": {[]string{jobs}, map[string]string{"jobs": "${{ steps.jobs.outputs.jobs }}"}},
