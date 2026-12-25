@@ -150,3 +150,9 @@ export function formatUptime(since: string, now: number, locale: string): string
   }
   return unit(Math.floor(hours / 24), "day");
 }
+
+/** A restart decision precedes the attempt. Confirm it against the running container. */
+export function restartObserved(server: Server, crashAt: string): boolean {
+  const started = runningSince(server);
+  return started !== undefined && Date.parse(started) > Date.parse(crashAt);
+}

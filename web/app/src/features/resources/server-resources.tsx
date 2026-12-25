@@ -4,7 +4,8 @@
 // (server.details.read); everything from the daemon is rendered as text (T-B07).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRightIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ChevronRightIcon, HistoryIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -28,6 +29,8 @@ import {
   useExitReasonLabel,
   useMigrationPhaseLabel,
 } from "@/features/resources/resource-ui";
+import { useCrashDecisionLabel } from "@/features/servers/runtime-notices";
+import { restartObserved, runningSince } from "@/features/servers/server-overview-model";
 import type { Server, ServerResources } from "@/lib/api";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
@@ -315,7 +318,7 @@ export function ServerDiagnostics({ server }: { server: Server }) {
     <details
       id={RESOURCES_ANCHOR}
       open={hasOpenResourceWork(server) || undefined}
-      className="group min-w-0 scroll-mt-4 rounded-xl border bg-card shadow-sm"
+      className="group min-w-0 scroll-mt-4 rounded-xl border bg-panel"
       data-diagnostics=""
     >
       <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl px-4 py-3 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
@@ -340,35 +343,91 @@ export function ServerDiagnostics({ server }: { server: Server }) {
   );
 }
 
-/**
- * A short last-exit line for the Power card, so an OOM kill is visible at the
- * top of the page, also at 320 px (the full section sits below the console).
- */
+/** The most recent recorded exit or crash. The exit code alone says nothing about a crash. */
 export function LastExitSummary({ server }: { server: Server }) {
-  const { i18n } = useLingui();
+  const { t, i18n } = useLingui();
   const exitLabel = useExitReasonLabel();
-  const exit = server.last_exit;
-  if (exit === null || exit === undefined) return null;
-  const reason = exitLabel(exit.reason);
-  const when = formatDateTime(exit.occurred_at, i18n.locale);
+  const crashLabel = useCrashDecisionLabel();
+  const user = useCurrentUser();
+  const exit = server.last_exit ?? undefined;
+  const crash = server.last_crash ?? undefined;
+  if (exit === undefined && crash === undefined) return null;
+  const showCrash =
+    crash !== undefined &&
+    (exit === undefined ||
+      Date.parse(crash.at) >= Date.parse(exit.occurred_at) ||
+      (exit.reason !== "stopped" &&
+        exit.reason !== "killed" &&
+        exit.exit_code === crash.exit_code &&
+        Math.abs(Date.parse(crash.at) - Date.parse(exit.occurred_at)) < 1000));
+  const when = showCrash ? crash.at : exit?.occurred_at;
+  const code = showCrash ? crash.exit_code : exit?.exit_code;
+  const confirmed =
+    showCrash && crash.decision === "restarted" && restartObserved(server, crash.at);
+  const startedAt = confirmed ? runningSince(server) : undefined;
+  const text = showCrash
+    ? crashLabel(crash.decision, confirmed)
+    : exit !== undefined
+      ? exitLabel(exit.reason)
+      : "";
+  const exitTime = when !== undefined ? formatDateTime(when, i18n.locale) : undefined;
+  const history =
+    showCrash && crash.oom
+      ? t`Last crash: out of memory`
+      : showCrash
+        ? t`Last crash`
+        : t`Last exit: ${text}`;
   return (
-    <p className="text-sm" data-last-exit={exit.reason}>
-      <span
-        className={exit.reason === "out_of_memory" ? "font-medium text-destructive" : undefined}
-      >
-        <Trans>
-          Last exit: {reason} ({when}).
-        </Trans>
-      </span>{" "}
+    <div
+      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg border bg-panel px-3 py-1.5 sm:px-4"
+      data-exit-history=""
+    >
+      <div className="flex min-w-0 flex-1 items-baseline gap-2 text-sm [overflow-wrap:anywhere]">
+        <HistoryIcon
+          aria-hidden="true"
+          className="size-4 shrink-0 self-start mt-0.5 text-muted-foreground"
+        />
+        <p data-last-exit={exit?.reason} data-last-crash={showCrash ? crash.decision : undefined}>
+          {history}
+          {exitTime !== undefined && (
+            <>
+              {" "}
+              · <time dateTime={when}>{exitTime}</time>
+            </>
+          )}
+          {code != null && <> · {t`Exit code ${code}`}</>}
+          {showCrash && <> · {text}</>}
+          {startedAt !== undefined && (
+            <>
+              {" "}
+              · <time dateTime={startedAt}>{formatDateTime(startedAt, i18n.locale)}</time>
+            </>
+          )}
+        </p>
+      </div>
       <a
         href={`#${RESOURCES_ANCHOR}`}
-        // TASK-0292: the section sits in the closed "Diagnostics" disclosure.
-        onClick={() => openDiagnostics()}
-        className="rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+        onClick={openDiagnostics}
+        className="inline-flex min-h-7 shrink-0 items-center rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline pointer-coarse:min-h-11"
       >
-        <Trans>Details under Resources</Trans>
+        <span aria-hidden="true">
+          <Trans>Details</Trans>
+        </span>
+        <span className="sr-only">
+          <Trans>Details under Resources</Trans>
+        </span>
       </a>
-    </p>
+      {showCrash && canPerform(user, "server.activity.read", server) && (
+        <Link
+          to="/servers/$serverId/activity"
+          params={{ serverId: server.id }}
+          search={{ event: "server:crashed" }}
+          className="inline-flex min-h-7 shrink-0 items-center rounded-sm text-sm text-muted-foreground underline-offset-4 hover:underline pointer-coarse:min-h-11"
+        >
+          <Trans>Crash history</Trans>
+        </Link>
+      )}
+    </div>
   );
 }
 

@@ -12,10 +12,10 @@ type Crash = Schemas["ServerCrash"];
 
 export function useCrashDecisionLabel() {
   const { t } = useLingui();
-  return (decision: Crash["decision"]): string => {
+  return (decision: Crash["decision"], restarted = false): string => {
     switch (decision) {
       case "restarted":
-        return t`restarted automatically`;
+        return restarted ? t`Restarted automatically` : t`Automatic restart scheduled`;
       case "crash_locked":
         return t`not restarted: crash loop`;
       case "policy_disabled":
@@ -42,7 +42,7 @@ export function CrashFacts({ crash }: { crash: Crash }) {
 
 export function RuntimeNotices({ server }: { server: Server }) {
   // TASK-0309 (density rule 10): the next step stays visible; the
-  // explanation and the last crash sit behind "Details". Both are states the
+  // explanation sits behind "Details". Both are states the
   // page loads, not reactions to an action: no live region.
   return (
     <>
@@ -63,11 +63,17 @@ export function RuntimeNotices({ server }: { server: Server }) {
                   until then.
                 </Trans>
               </p>
-              {server.last_crash !== null && server.last_crash !== undefined && (
-                <CrashFacts crash={server.last_crash} />
-              )}
             </>
           }
+        />
+      )}
+      {server.install_state === "failed" && (
+        <Callout
+          variant="destructive"
+          data-install-failed=""
+          icon={<CircleAlertIcon aria-hidden="true" />}
+          title={<Trans>Install failed</Trans>}
+          description={<Trans>The server cannot start until it is reinstalled.</Trans>}
         />
       )}
       {server.node_outdated === true && (

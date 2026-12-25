@@ -5,7 +5,7 @@ import type {
   ServerStats,
   ServerStatusState,
 } from "@halvo/ws-types";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { appendSample, periodMs, trimToWindow } from "@/components/charts/chart-model";
 import { useTerminalStream } from "@/features/console/use-terminal-stream";
 import { useRefreshServerAccess } from "@/features/servers/server-access-refresh";
@@ -27,6 +27,40 @@ export type StatsSample = Omit<ServerStats, "type"> & { at: number };
 const MAX_SAMPLES = 400;
 /** The daemon closes with this after a permission is missing for a fatal action. */
 const PERMISSION_CLOSE_CODE = 4403;
+
+const EMPTY_SAMPLES: readonly StatsSample[] = [];
+
+function createStatsStore() {
+  let samples = EMPTY_SAMPLES;
+  const listeners = new Set<() => void>();
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    snapshot: () => samples,
+    update(next: readonly StatsSample[]) {
+      if (next === samples) return;
+      samples = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+export type ConsoleStats = ReturnType<typeof createStatsStore>;
+
+/** Only the meters and CPU profile subscribe; a sample never renders the terminal. */
+export function useConsoleStats(stats: ConsoleStats | undefined) {
+  return useSyncExternalStore(
+    stats?.subscribe ?? noStatsSubscription,
+    stats?.snapshot ?? emptyStats,
+  );
+}
+
+const noStatsSubscription = () => () => {};
+const emptyStats = () => EMPTY_SAMPLES;
 
 function isFinalTokenError(error: unknown): boolean {
   // 401: the session is gone (the global handler redirects); 403/404: no access.
@@ -58,7 +92,7 @@ export function useConsole(
   // SPEC-0014 D2: the daemon's attach state; undefined until it reported one.
   const [attach, setAttach] = useState<ServerConsoleStateState | undefined>(undefined);
   // SPEC-0014 D22, D57: the samples of the graph period, in memory only.
-  const [samples, setSamples] = useState<StatsSample[]>([]);
+  const [stats] = useState(createStatsStore);
   const [connection, setConnection] = useState<ConnectionState>({ kind: "connecting" });
   const [state, setState] = useState<ServerStatusState | undefined>(undefined);
   const [events, setEvents] = useState<ConsoleEvent[]>([]);
@@ -150,8 +184,10 @@ export function useConsole(
             const at = Date.parse(message.sampled_at);
             if (Number.isNaN(at)) break;
             const { type: _type, ...sample } = message;
-            setSamples((previous) =>
-              appendSample(previous, { ...sample, at }, windowRef.current).slice(-MAX_SAMPLES),
+            stats.update(
+              appendSample(stats.snapshot(), { ...sample, at }, windowRef.current).slice(
+                -MAX_SAMPLES,
+              ),
             );
             break;
           }
@@ -175,7 +211,7 @@ export function useConsole(
       socket.dispose();
       socketRef.current = undefined;
     };
-  }, [serverId, generation, refreshServerAccess, stream]);
+  }, [serverId, generation, refreshServerAccess, stats, stream]);
 
   const sendCommand = useCallback((line: string): CommandProblem | undefined => {
     const socket = socketRef.current;
@@ -191,11 +227,10 @@ export function useConsole(
 
   // A shorter graph period drops the older samples at once.
   useEffect(() => {
-    setSamples((previous) => {
-      const trimmed = trimToWindow(previous, windowMs);
-      return trimmed.length === previous.length ? previous : trimmed;
-    });
-  }, [windowMs]);
+    const previous = stats.snapshot();
+    const trimmed = trimToWindow(previous, windowMs);
+    if (trimmed.length !== previous.length) stats.update(trimmed);
+  }, [stats, windowMs]);
 
   return {
     connection,
@@ -208,7 +243,7 @@ export function useConsole(
     features: detected,
     dismissFeature,
     attach,
-    samples,
+    stats,
     windowMs,
   };
 }

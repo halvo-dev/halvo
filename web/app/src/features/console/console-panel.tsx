@@ -3,18 +3,20 @@ import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownIcon,
-  ArrowDownToLineIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   CircleAlertIcon,
   CopyIcon,
+  CornerDownLeftIcon,
   DownloadIcon,
   KeyRoundIcon,
+  Maximize2Icon,
   PauseIcon,
+  PlayIcon,
   RotateCwIcon,
   ScrollTextIcon,
   SearchIcon,
-  SendHorizontalIcon,
+  TerminalIcon,
   UnplugIcon,
 } from "lucide-react";
 import {
@@ -48,7 +50,12 @@ import type { ConsoleFilter } from "@/features/console/console-log";
 import { CpuProfile } from "@/features/console/cpu-profile";
 import { consumeDeliberateStop, dropStart, peekStart } from "@/features/console/power-intent";
 import { TerminalView } from "@/features/console/terminal-view";
-import { type ConsoleEvent, useConsole } from "@/features/console/use-console";
+import {
+  type ConsoleEvent,
+  type ConsoleStats,
+  useConsole,
+  useConsoleStats,
+} from "@/features/console/use-console";
 import { type ConsoleView, useConsoleView } from "@/features/console/use-console-view";
 import { FeatureNotices } from "@/features/egg-features/feature-dialogs";
 import { useExitReasonLabel } from "@/features/resources/resource-ui";
@@ -56,6 +63,7 @@ import { ErrorCodeDisclosure, RestartAfterCrashAction } from "@/features/servers
 import { serverKeys } from "@/features/servers/server-queries";
 import { isApiError, type Server } from "@/lib/api";
 import { saveTextFile } from "@/lib/download";
+import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -85,8 +93,6 @@ export type LiveConsole = ReturnType<typeof useConsole>;
  * its bottom edge resizes it (console-height.tsx).
  * TASK-0433: a toolbar above the log (find, level filter, follow, copy) and a
  * crash summary in place of the notice when a running server stops by itself.
- * TASK-0485: `onCrashSummary` tells the page whether that summary is shown,
- * so the page does not repeat the last exit above the console meanwhile.
  * TASK-0586: "Copy all" and "Download" in the toolbar, a command history
  * that survives a reload (console-history.ts), links in the output.
  */
@@ -94,12 +100,12 @@ export function ConsolePanel({
   server,
   live,
   notice,
-  onCrashSummary,
+  history: exitHistory,
 }: {
   server?: Server;
   live: LiveConsole;
   notice?: ReactNode;
-  onCrashSummary?: (shown: boolean) => void;
+  history?: ReactNode;
 }) {
   const { t } = useLingui();
   const headingId = useId();
@@ -118,7 +124,9 @@ export function ConsolePanel({
   const size = useConsoleHeight(boxRef, sectionRef);
   const view = useConsoleView(live.attachTerminal);
   const crash = useUnexpectedStop(server, live.state, view.lastError);
-  const history = useCommandHistory(useCurrentUser()?.id, server?.id);
+  const user = useCurrentUser();
+  const canDetails = server !== undefined && canPerform(user, "server.details.read", server);
+  const history = useCommandHistory(user?.id, server?.id);
   const logFileName = () => consoleLogFileName(server?.name, server?.id ?? "server", new Date());
   // TASK-0442 "Erstes Licht": this viewer's start (power-intent.ts) brought
   // the server up while the console watched; the head marks it once.
@@ -130,17 +138,7 @@ export function ConsolePanel({
     if (light.moment > 0 && serverId !== undefined) dropStart(serverId);
   }, [light.moment, serverId]);
 
-  const crashShown = crash !== undefined && server !== undefined;
-  // A layout effect: the page re-renders before the browser paints or runs
-  // another task, so no script ever sees the last exit twice.
-  useLayoutEffect(() => {
-    if (onCrashSummary === undefined) return;
-    onCrashSummary(crashShown);
-    return () => onCrashSummary(false);
-  }, [crashShown, onCrashSummary]);
-
-  // Narrow consoles (phones) show the find field only on request (TASK-0433).
-  const [findOpen, setFindOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(true);
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     // Ctrl/⌘+F inside the console finds in its output, not in the page.
@@ -160,6 +158,7 @@ export function ConsolePanel({
       <CrashSummary
         server={server}
         crash={crash}
+        canDetails={canDetails}
         onShowLog={() => {
           if (crash.line !== undefined) view.reveal(crash.line);
         }}
@@ -172,13 +171,12 @@ export function ConsolePanel({
     <section
       ref={sectionRef}
       aria-labelledby={headingId}
-      className="flex min-w-0 flex-col gap-2 md:gap-3"
+      className="flex min-w-0 flex-col gap-1"
       onKeyDown={handleKeyDown}
     >
       {server !== undefined && (
-        // The feature area is a live region that is always there; while it is
-        // empty it takes back the section's gap, so the console lines up with the rail.
-        <div className="has-[[data-feature-area]:empty]:-mb-2 md:has-[[data-feature-area]:empty]:-mb-3">
+        // Preserve the live region before notices arrive without adding a blank row.
+        <div className="has-[[data-feature-area]:empty]:-mb-1">
           <FeatureNotices
             server={server}
             state={live.state}
@@ -190,64 +188,53 @@ export function ConsolePanel({
       {live.connection.kind === "closed" && live.connection.untrustedNode !== undefined && (
         <NodeTrustHint origin={live.connection.untrustedNode.origin} onRetry={live.reconnect} />
       )}
-      {detached && <DetachedNotice />}
+      {shownNotice != null && (
+        <div
+          className={cn(
+            "mb-2 rounded-lg border bg-panel px-3 py-2 sm:px-4",
+            crash !== undefined && "border-destructive/35 bg-destructive/5",
+          )}
+          data-console-notice=""
+        >
+          {shownNotice}
+        </div>
+      )}
+      {crash === undefined && exitHistory}
       <div
         ref={boxRef}
         id={boxId}
         // A custom property set through the CSSOM (not an inline style
         // attribute), so the strict CSP allows it.
         style={{ "--console-height": `${size.height}px` } as CSSProperties}
-        className="@container flex h-(--console-height) min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-sm"
+        className="@container flex h-(--console-height) min-w-0 flex-col overflow-hidden rounded-xl border bg-panel"
         data-console-box=""
       >
-        {/* TASK-0433: one row in a narrow console too; the status wraps inside
-            that row, never truncated (TASK-0441: 320 px German reflow).
-            On phones a healthy connection hides the row visually (the state
-            row above says the same); the heading and status stay for screen
-            readers, and any connection problem shows the row again. */}
         <div
-          className={cn(
-            "relative flex items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-2 @md:flex-wrap @md:py-2.5",
-            connected && !detached && "max-md:sr-only",
-          )}
+          className="relative flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 pt-2 sm:px-4"
           data-console-header=""
         >
           <FirstLightSweep moment={light.moment} />
-          <h2 id={headingId} className="flex shrink-0 items-center gap-2 text-sm font-semibold">
-            <StateMark
-              state={
-                detached && live.connection.kind === "open"
-                  ? "starting"
-                  : connectionMark(live.connection, live.state)
-              }
-            />
+          <h2 id={headingId} className="text-sm font-semibold">
             <Trans>Console</Trans>
           </h2>
-          <CpuProfile
-            samples={live.samples}
-            windowMs={live.windowMs}
-            stale={!connected}
-            className="hidden max-w-72 min-w-16 flex-1 sm:block"
-          />
           <ConnectionStatus
             connection={live.connection}
-            state={live.state}
             detached={detached}
             fresh={light.fresh}
             onReconnect={live.reconnect}
           />
         </div>
-        {shownNotice !== undefined && shownNotice !== null && (
-          <div className="border-b bg-subtle px-4 py-3" data-console-notice="">
-            {shownNotice}
-          </div>
-        )}
+        {detached && <DetachedNotice />}
         <ConsoleToolbar
           view={view}
           findRef={findRef}
           findOpen={findOpen}
           onFindOpenChange={setFindOpen}
           fileName={logFileName}
+          onFit={() => size.setStored(undefined)}
+          stats={live.stats}
+          windowMs={live.windowMs}
+          stale={!connected}
         />
         <TerminalView label={t`Console output`} onReady={view.onTerminal}>
           <MatchHighlight view={view} markKey={view.markKey} />
@@ -283,7 +270,6 @@ export function ConsolePanel({
           onSend={live.sendCommand}
           history={history}
           secret={view.passwordPrompt}
-          actions={view.hasOutput && <ConsoleActionsMenu view={view} fileName={logFileName} />}
         />
       </div>
       <ConsoleResizeHandle
@@ -308,6 +294,10 @@ function ConsoleToolbar({
   findOpen,
   onFindOpenChange,
   fileName,
+  onFit,
+  stats,
+  windowMs,
+  stale,
 }: {
   view: ConsoleView;
   findRef: RefObject<HTMLInputElement | null>;
@@ -316,6 +306,10 @@ function ConsoleToolbar({
   onFindOpenChange: (open: boolean) => void;
   /** The name of a downloaded log, made when it is saved (it holds the time). */
   fileName: () => string;
+  onFit: () => void;
+  stats: ConsoleStats;
+  windowMs: number;
+  stale: boolean;
 }) {
   const { t } = useLingui();
   const id = useId();
@@ -396,21 +390,21 @@ function ConsoleToolbar({
 
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-3 py-1.5 @md:py-2"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pb-2 pt-1.5 sm:px-4"
       data-console-toolbar=""
     >
       <search
         id={`${id}-search`}
         aria-label={t`Find in the console output`}
         className={cn(
-          "flex min-w-0 items-center gap-1",
-          !findOpen && find.query === "" && "@max-md:hidden",
+          "flex min-w-40 flex-1 items-center gap-1 @max-2xl:basis-full",
+          !findOpen && find.query === "" && "@max-2xl:hidden",
         )}
       >
         <Label htmlFor={`${id}-find`} className="sr-only">
           <Trans>Find in the console output</Trans>
         </Label>
-        <div className="relative min-w-0">
+        <div className="relative min-w-0 flex-1">
           <SearchIcon
             aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -427,7 +421,7 @@ function ConsoleToolbar({
             spellCheck={false}
             aria-describedby={`${id}-count`}
             aria-keyshortcuts="Control+F Meta+F"
-            className="h-8 w-40 pl-8 text-sm sm:w-48"
+            className="h-9 w-full pl-8 text-sm"
             data-console-find=""
           />
         </div>
@@ -458,19 +452,18 @@ function ConsoleToolbar({
         <span
           id={`${id}-count`}
           aria-live="polite"
-          className="px-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+          className="px-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums empty:p-0"
           data-find-count=""
         >
           {count}
         </span>
       </search>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @max-md:w-full">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <div
           ref={toolbarRef}
           role="toolbar"
           aria-label={t`Console view`}
-          // Narrow: the chips wrap inside their group, the buttons stay beside it.
-          className="flex min-w-0 items-center gap-1 @max-md:w-full @md:flex-wrap"
+          className="flex min-w-0 flex-wrap items-center gap-1"
           onKeyDown={handleToolbarKey}
           onFocus={(event) => {
             if (!(event.target instanceof HTMLButtonElement)) return;
@@ -482,7 +475,7 @@ function ConsoleToolbar({
             ref={toggleRef}
             variant="ghost"
             size="icon"
-            className="@md:hidden"
+            className="size-8 @2xl:hidden"
             aria-label={t`Find in the console output`}
             title={t`Find in the console output`}
             aria-expanded={findOpen || find.query !== ""}
@@ -497,7 +490,10 @@ function ConsoleToolbar({
           >
             <SearchIcon aria-hidden="true" />
           </Button>
-          <FilterChipGroup label={t`Show lines`} className="@max-md:flex-1">
+          <FilterChipGroup
+            label={t`Show lines`}
+            className="gap-0.5 rounded-lg border bg-background p-0.5 [&>button]:gap-1 [&>button]:border-transparent [&>button]:bg-transparent [&>button]:px-2 [&>button]:text-xs [&>button[aria-pressed=true]]:bg-secondary klarsicht:[&>button[aria-pressed=true]]:border-primary"
+          >
             {CONSOLE_FILTERS.map((item) => (
               <FilterChip
                 key={item}
@@ -508,6 +504,17 @@ function ConsoleToolbar({
               </FilterChip>
             ))}
           </FilterChipGroup>
+          <ConsoleCpuProfile stats={stats} windowMs={windowMs} stale={stale} />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            aria-label={t`Fit console to window`}
+            title={t`Fit console to window`}
+            onClick={onFit}
+          >
+            <Maximize2Icon aria-hidden="true" />
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -517,11 +524,7 @@ function ConsoleToolbar({
             onClick={() => view.setFollow(!view.following)}
             data-console-follow={view.following ? "on" : "off"}
           >
-            {view.following ? (
-              <ArrowDownToLineIcon aria-hidden="true" />
-            ) : (
-              <PauseIcon aria-hidden="true" />
-            )}
+            {view.following ? <PauseIcon aria-hidden="true" /> : <PlayIcon aria-hidden="true" />}
             <span className="@max-2xl:sr-only">
               <Trans>Follow</Trans>
             </span>
@@ -562,9 +565,30 @@ function ConsoleToolbar({
               </Button>
             </>
           )}
+          {view.hasOutput && <ConsoleActionsMenu view={view} fileName={fileName} />}
         </div>
       </div>
     </div>
+  );
+}
+
+function ConsoleCpuProfile({
+  stats,
+  windowMs,
+  stale,
+}: {
+  stats: ConsoleStats;
+  windowMs: number;
+  stale: boolean;
+}) {
+  const samples = useConsoleStats(stats);
+  return (
+    <CpuProfile
+      samples={samples}
+      windowMs={windowMs}
+      stale={stale}
+      className="mx-1 w-16 @max-2xl:hidden"
+    />
   );
 }
 
@@ -707,9 +731,11 @@ function CrashSummary({
   server,
   crash,
   onShowLog,
+  canDetails,
 }: {
   server: Server;
   crash: UnexpectedStop;
+  canDetails: boolean;
   onShowLog: () => void;
 }) {
   const { t, i18n } = useLingui();
@@ -717,9 +743,10 @@ function CrashSummary({
   const time = new Intl.DateTimeFormat(i18n.locale, { timeStyle: "medium" }).format(crash.at);
   // The exit of this stop: reported after the change, so newer than a minute before it.
   const exit =
+    canDetails &&
     server.last_exit !== null &&
     server.last_exit !== undefined &&
-    Date.parse(server.last_exit.occurred_at) >= crash.at - 60_000
+    Math.abs(Date.parse(server.last_exit.occurred_at) - crash.at) <= 60_000
       ? server.last_exit
       : undefined;
   const code = exit?.exit_code ?? null;
@@ -783,21 +810,15 @@ function CrashSummary({
   );
 }
 
-/** The header symbol: the server's state while connected, otherwise the link's. */
-function connectionMark(
-  connection: ConnectionState,
-  state: ServerStatusState | undefined,
-): MapState {
-  if (connection.kind === "connecting" || connection.kind === "reconnecting") return "starting";
-  if (connection.kind === "closed") return "error";
-  switch (state) {
-    case "running":
-      return "running";
-    case "starting":
-    case "stopping":
+function connectionMark(connection: ConnectionState, detached: boolean): MapState {
+  switch (connection.kind) {
+    case "connecting":
+    case "reconnecting":
       return "starting";
-    default:
-      return "offline";
+    case "closed":
+      return "error";
+    case "open":
+      return detached ? "starting" : "running";
   }
 }
 
@@ -811,10 +832,10 @@ function DetachedNotice() {
   return (
     <Callout
       role="alert"
+      className="mx-3 my-1"
       data-console-detached=""
       icon={<UnplugIcon aria-hidden="true" />}
-      title={<Trans>Console output is paused</Trans>}
-      description={<Trans>Commands cannot reach the server until the node reattaches.</Trans>}
+      title={<Trans>Commands cannot reach the server until the node reattaches.</Trans>}
       detailsLabel={<Trans>Details</Trans>}
       details={
         <p>
@@ -838,52 +859,55 @@ function DetachedNotice() {
 export function ConsoleUnavailable({
   reason,
   notice,
+  history,
 }: {
   reason: "pending" | "failed" | "forbidden";
   notice?: ReactNode;
+  history?: ReactNode;
 }) {
   const headingId = useId();
   return (
-    <section
-      aria-labelledby={headingId}
-      className="min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm"
-    >
-      <h2
-        id={headingId}
-        className="flex items-center gap-2 border-b px-4 py-2.5 text-sm font-semibold"
-      >
-        <StateMark
-          state={reason === "pending" ? "installing" : reason === "failed" ? "error" : "offline"}
-        />
-        <Trans>Console</Trans>
-      </h2>
-      {notice !== undefined && notice !== null && (
-        <div className="border-b bg-subtle px-4 py-3" data-console-notice="">
+    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2">
+      {notice != null && (
+        <div className="rounded-lg border bg-panel px-3 py-2 sm:px-4" data-console-notice="">
           {notice}
         </div>
       )}
-      <p role="status" className="px-4 py-5 text-sm text-muted-foreground">
-        {reason === "pending" ? (
-          <Trans>The console is available once the server is set up on the node.</Trans>
-        ) : reason === "failed" ? (
-          <Trans>The console is unavailable because setting up the server failed.</Trans>
-        ) : (
-          <Trans>You do not have permission to read the console of this server.</Trans>
-        )}
-      </p>
+      {history}
+      <div
+        data-console-header=""
+        className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border bg-panel px-4 py-3"
+      >
+        <h2 id={headingId} className="text-sm font-semibold">
+          <Trans>Console</Trans>
+        </h2>
+        <p
+          role="status"
+          className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground"
+        >
+          <StateMark
+            state={reason === "pending" ? "installing" : reason === "failed" ? "error" : "offline"}
+          />
+          {reason === "pending" ? (
+            <Trans>The console is available once the server is set up on the node.</Trans>
+          ) : reason === "failed" ? (
+            <Trans>The console is unavailable because setting up the server failed.</Trans>
+          ) : (
+            <Trans>You do not have permission to read the console of this server.</Trans>
+          )}
+        </p>
+      </div>
     </section>
   );
 }
 
 function ConnectionStatus({
   connection,
-  state,
   detached,
   fresh,
   onReconnect,
 }: {
   connection: ConnectionState;
-  state: ServerStatusState | undefined;
   /** SPEC-0014 D2: connected, but the node lost the server's output. */
   detached: boolean;
   /** TASK-0442: within the minute after this viewer's start brought it up. */
@@ -891,25 +915,13 @@ function ConnectionStatus({
   onReconnect: () => void;
 }) {
   const { t } = useLingui();
-  const stateLabel =
-    state === "offline"
-      ? t`Offline`
-      : state === "starting"
-        ? t`Starting`
-        : state === "running"
-          ? t`Running`
-          : t`Stopping`;
   let text: string;
   switch (connection.kind) {
     case "connecting":
       text = t`Connecting…`;
       break;
     case "open":
-      text = detached
-        ? t`Connected. Output paused.`
-        : state === undefined
-          ? t`Connected`
-          : t`Connected. Server state: ${stateLabel}`;
+      text = detached ? t`Connected. Output paused.` : t`Connected`;
       break;
     case "reconnecting": {
       const seconds = Math.ceil(connection.inMs / 1000);
@@ -932,27 +944,21 @@ function ConnectionStatus({
       }
       break;
   }
-  // TASK-0442 AC-02/AC-03: for a minute the head says "Running since just
-  // now" in words (also without motion). The status line keeps its text, so
-  // it is announced once and not again when the minute ends; it is only read.
-  const justNow = fresh && connection.kind === "open" && !detached && state === "running";
+  const justNow = fresh && connection.kind === "open" && !detached;
   return (
-    <div className="flex min-w-0 items-center gap-2 @md:flex-wrap">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <StateMark state={connectionMark(connection, detached)} />
       <p
         role="status"
         data-connection={connection.kind}
-        className={cn("min-w-0 text-sm break-words text-muted-foreground", justNow && "sr-only")}
+        data-first-light-fresh={justNow ? "" : undefined}
+        className={cn(
+          "min-w-0 text-xs break-words",
+          justNow ? "first-light-fresh text-success-foreground" : "text-muted-foreground",
+        )}
       >
         {text}
       </p>
-      {justNow && (
-        <p
-          data-first-light-fresh=""
-          className="first-light-fresh min-w-0 text-sm break-words text-success-foreground"
-        >
-          {t`Connected. Running since just now`}
-        </p>
-      )}
       {connection.kind === "closed" && connection.untrustedNode === undefined && (
         <Button variant="outline" size="sm" onClick={onReconnect}>
           <RotateCwIcon aria-hidden="true" />
@@ -1006,8 +1012,7 @@ function ConsoleEvents({ events }: { events: readonly ConsoleEvent[] }) {
 
 /**
  * TASK-0586 (AC-01) in a console below @md: "Copy all" and "Download" in one
- * menu at the end of the command row, because the toolbar row has no room
- * left on a phone (TASK-0433 AC-06). From @md on they are toolbar buttons.
+ * menu in the toolbar at narrow widths. Wider toolbars show separate buttons.
  */
 function ConsoleActionsMenu({ view, fileName }: { view: ConsoleView; fileName: () => string }) {
   const { t } = useLingui();
@@ -1043,15 +1048,12 @@ function CommandInput({
   onSend,
   history: commandHistory,
   secret,
-  actions,
 }: {
   enabled: boolean;
   disabledReason: string | undefined;
   onSend: (line: string) => CommandProblem | undefined;
   history: ReturnType<typeof useCommandHistory>;
   secret: boolean;
-  /** Shown after "Send" (the actions menu of a narrow console). */
-  actions?: ReactNode;
 }) {
   const { t } = useLingui();
   const id = useId();
@@ -1122,14 +1124,16 @@ function CommandInput({
     .join(" ");
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-2 border-t px-3 py-2.5">
+    <form
+      noValidate
+      onSubmit={handleSubmit}
+      className="flex flex-col gap-1 border-t bg-panel px-3 py-1.5 sm:px-4"
+    >
       <Label htmlFor={`${id}-command`} className="sr-only">
         <Trans>Console command</Trans>
       </Label>
       <div className="flex items-center gap-2">
-        <span aria-hidden="true" className="pl-1 font-mono text-sm font-semibold text-primary">
-          ›
-        </span>
+        <TerminalIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />
         <Input
           id={`${id}-command`}
           name="command"
@@ -1152,15 +1156,20 @@ function CommandInput({
           placeholder={
             masked ? t`Password` : enabled ? t`Command (↑ ↓ for earlier ones)` : undefined
           }
-          className="h-10 min-w-0 flex-1 font-mono placeholder:font-sans"
+          className="h-9 min-w-0 flex-1 border-transparent bg-transparent font-mono placeholder:font-sans klarsicht:border-input"
           aria-invalid={problem !== undefined}
           aria-describedby={describedBy === "" ? undefined : describedBy}
         />
-        <Button type="submit" variant="outline" disabled={!enabled}>
-          <SendHorizontalIcon aria-hidden="true" />
-          <Trans>Send</Trans>
+        <Button
+          type="submit"
+          variant="ghost"
+          size="icon"
+          aria-label={t`Send`}
+          title={t`Send`}
+          disabled={!enabled}
+        >
+          <CornerDownLeftIcon aria-hidden="true" />
         </Button>
-        {actions}
       </div>
       {disabledReason === undefined && (
         <p id={historyId} className="sr-only">

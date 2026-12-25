@@ -52,6 +52,7 @@ export function ServerStateBadge({ server }: { server: Server }) {
     <Badge
       data-state={server.provisioning === "ready" ? server.runtime_state : server.provisioning}
       tone={toneBadge[tone]}
+      className="px-2.5 py-0.5 text-xs sm:text-sm"
       dot
       pulse={tone === "busy"}
     >

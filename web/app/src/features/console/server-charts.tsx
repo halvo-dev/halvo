@@ -3,18 +3,17 @@
 // the account's graph period. There is no history: the buffer starts empty on
 // every page load. Every reading has a text alternative.
 //
-// TASK-0342 (Jonas, 2026-12-03: "nicht bündig, nicht auf den ersten Blick
-// eindeutig"): one meter list in place of the 2×2 grid of sparklines. Each
-// resource is one row of the app's usage meter (components/ui/usage-meter.tsx):
-// value / limit, a bar against the limit (amber from 85 %, red from 95 %) and a
-// tick at the period's peak; network is the last row with received and sent.
-// Before the first frame the rows show the panel's last resource sample (if
-// any); without one they show dashes, so the block keeps its height.
-// TASK-0433 (AC-01, calmer rail): the history chart with its chips sits behind
-// one "History (24 h)" disclosure that loads when first opened. AC-01 asked
-// for tiles with sparklines; the coordinator kept the meter rows (TASK-0342).
+// Alpenglow: the compact resource tiles read the console's stats ring. The
+// persisted 24-hour series is fetched only after its disclosure is opened.
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
+import {
+  ActivityIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CpuIcon,
+  HardDriveIcon,
+  MemoryStickIcon,
+} from "lucide-react";
 import { type ReactNode, useId, useState, useSyncExternalStore } from "react";
 import {
   type ChartPoint,
@@ -43,6 +42,8 @@ export function ServerMeters({
   stale: staleProp,
   fallback,
   cpuLimitPercent,
+  diskLimitBytes,
+  unavailable,
   historyServerId,
   className,
 }: {
@@ -54,6 +55,8 @@ export function ServerMeters({
   fallback?: ServerResources | null | undefined;
   /** The server's CPU limit in percent (100 % = one core); undefined = no limit. */
   cpuLimitPercent?: number | undefined;
+  diskLimitBytes?: number | undefined;
+  unavailable?: "forbidden" | "node_offline" | "pending" | "offline" | undefined;
   /** The server whose stored history the chart under the meters shows; undefined = no chart. */
   historyServerId?: string | undefined;
   className?: string;
@@ -87,7 +90,9 @@ export function ServerMeters({
   const diskLimit =
     fallback !== null && fallback !== undefined && fallback.disk_quota_bytes > 0
       ? fallback.disk_quota_bytes
-      : undefined;
+      : diskLimitBytes !== undefined && diskLimitBytes > 0
+        ? diskLimitBytes
+        : undefined;
   const cpuLimit =
     cpuLimitPercent !== undefined && cpuLimitPercent > 0 ? cpuLimitPercent : undefined;
 
@@ -151,41 +156,90 @@ export function ServerMeters({
   if (fromPanel !== undefined) {
     const at = formatDateTime(fromPanel.sampled_at, i18n.locale);
     note = <Trans>No live values yet. Shown: the panel's last sample from {at}.</Trans>;
+  } else if (last !== undefined && stale) {
+    const at = formatDateTime(last.sampled_at, i18n.locale);
+    note = <Trans>No new samples: the console is not connected. Last sample: {at}.</Trans>;
   } else if (!live) {
-    note = <Trans>Waiting for the first sample…</Trans>;
-  } else if (stale) {
-    note = <Trans>No new samples: the console is not connected.</Trans>;
+    switch (unavailable) {
+      case "forbidden":
+        note = <Trans>You do not have permission to read live usage.</Trans>;
+        break;
+      case "node_offline":
+        note = <Trans>No live values while the node is offline.</Trans>;
+        break;
+      case "pending":
+        note = <Trans>Live usage is available after setup.</Trans>;
+        break;
+      case "offline":
+        note = <Trans>No current values: the server is not running.</Trans>;
+        break;
+      default:
+        note = <Trans>Waiting for the first sample…</Trans>;
+    }
   }
   const peakShown = [cpu, memory, disk].some((item) => item?.peakText !== undefined);
-
+  const tile =
+    "grid grid-cols-1 content-start gap-y-1 rounded-xl border bg-panel px-2.5 py-2.5 sm:px-4 md:px-5 md:py-3";
+  const value = "[&>dd]:col-span-1 [&>dd]:text-start [&>dd>span]:whitespace-normal";
+  const term = "inline-flex min-w-0 items-center gap-1.5 text-xs sm:text-sm";
+  const icon = "hidden size-4 shrink-0 sm:block";
   return (
     <section
       aria-labelledby={headingId}
-      className={cn("flex min-w-0 flex-col gap-3", className)}
+      className={cn("flex min-w-0 flex-col gap-1.5", className)}
       data-live-charts=""
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id={headingId} className="text-section">
-          <Trans>Live usage</Trans>
-        </h2>
-        {/* The window is only true for live samples, not for the panel's last one. */}
-        {live && <p className="text-xs text-muted-foreground">{t`Last ${span}`}</p>}
-      </div>
-      {note !== undefined && (
-        <p className="text-sm text-muted-foreground" data-meters-note="">
-          {note}
-        </p>
-      )}
-      <dl className="flex min-w-0 flex-col gap-3">
-        <UsageMeter id="cpu" term={t`CPU`} usage={cpu} dim={stale} />
-        <UsageMeter id="memory" term={t`Memory`} usage={memory} dim={stale} />
-        <UsageMeter id="disk" term={t`Disk`} usage={disk} dim={stale} />
-        <div
-          className="grid min-w-0 grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-baseline gap-x-3"
-          data-usage="network"
-        >
-          <dt className="min-w-0 truncate text-sm text-muted-foreground">{t`Network`}</dt>
-          <dd className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-0.5 text-sm">
+      <h2 id={headingId} className="sr-only">
+        <Trans>Live usage</Trans>
+      </h2>
+      <dl className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4 md:gap-3">
+        <UsageMeter
+          id="cpu"
+          metric="cpu"
+          term={
+            <span className={term}>
+              <CpuIcon aria-hidden="true" className={icon} />
+              {t`CPU`}
+            </span>
+          }
+          usage={cpu}
+          dim={stale}
+          className={cn(tile, value)}
+        />
+        <UsageMeter
+          id="memory"
+          metric="memory"
+          term={
+            <span className={term}>
+              <MemoryStickIcon aria-hidden="true" className={icon} />
+              {t`Memory`}
+            </span>
+          }
+          usage={memory}
+          dim={stale}
+          className={cn(tile, value)}
+        />
+        <UsageMeter
+          id="disk"
+          metric="disk"
+          term={
+            <span className={term}>
+              <HardDriveIcon aria-hidden="true" className={icon} />
+              {t`Disk`}
+            </span>
+          }
+          usage={disk}
+          dim={stale}
+          className={cn(tile, value)}
+        />
+        <div className={tile} data-usage="network">
+          <dt className="text-muted-foreground">
+            <span className={term}>
+              <ActivityIcon aria-hidden="true" className={icon} />
+              {t`Network`}
+            </span>
+          </dt>
+          <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-sm">
             <Rate
               id="rx"
               label={t`Received`}
@@ -205,14 +259,14 @@ export function ServerMeters({
           </dd>
         </div>
       </dl>
-      {peakShown && (
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <svg viewBox="0 0 2 8" aria-hidden="true" className="h-2 w-0.5 shrink-0">
-            <rect x={0} y={0} width={2} height={8} className="fill-muted-foreground" />
-          </svg>
-          {t`Peak of the last ${span}`}
+      {note !== undefined && (
+        <p className="text-xs text-muted-foreground" data-meters-note="">
+          {note}
         </p>
       )}
+      <p className="sr-only">
+        {peakShown ? t`Peak of the last ${span}` : live ? t`Last ${span}` : ""}
+      </p>
       {historyServerId !== undefined ? (
         // TASK-0433 (AC-01, density rule 5): the stored history with its range
         // and metric chips waits behind one disclosure and loads when first opened.

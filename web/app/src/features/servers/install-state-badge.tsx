@@ -33,7 +33,7 @@ export function InstallStateBadge({ state }: { state: InstallState }) {
           : // DESIGN.md "Status": installing is the dashed ring (info).
             "info";
   return (
-    <Badge data-install-state={state} tone={tone} dot>
+    <Badge data-install-state={state} className="px-2.5 py-0.5" tone={tone} dot>
       {label(state)}
     </Badge>
   );

@@ -1,10 +1,14 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   CircleAlertIcon,
+  CopyIcon,
   EllipsisIcon,
+  KeyRoundIcon,
   PlayIcon,
   RotateCwIcon,
+  ShieldIcon,
   SkullIcon,
   SquareIcon,
 } from "lucide-react";
@@ -12,10 +16,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useMenuCopy } from "@/components/ui/copy-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLinkItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -180,18 +186,7 @@ function PowerStatus({ server, sent }: { server: Server; sent: SentCommand | und
  * permission and disabled by the panel rules, but every request still handles
  * the panel's 403/404/409 answers (S-01).
  */
-export function PowerControls({
-  server,
-  phoneRow: phoneRowProp,
-}: {
-  server: Server;
-  /**
-   * TASK-0433: below md the parent is a two-column grid; the buttons join the
-   * state's row (column 2) and the lines under them span both columns.
-   */
-  phoneRow?: boolean;
-}) {
-  const phoneRow = phoneRowProp ?? false;
+export function PowerControls({ server, header }: { server: Server; header?: boolean }) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
   const reasonId = useId();
@@ -261,16 +256,17 @@ export function PowerControls({
   const restartReasonId = `${reasonId}-restart`;
   const killReasonId = `${reasonId}-kill`;
 
-  if (!canStart && !canStop && !canRestart) {
-    return (
-      <p
-        className={cn("text-sm text-muted-foreground", phoneRow && "col-span-2")}
-        data-power="none"
-      >
-        <Trans>You do not have permission to start or stop this server.</Trans>
-      </p>
-    );
-  }
+  const hasPower = canStart || canStop || canRestart;
+  const hasSftp = header === true && canPerform(user, "server.files.sftp", server);
+  const hasAdmin = header === true && canPerform(user, "admin.servers.read", server);
+  const canCopyId =
+    header === true && (hasAdmin || canPerform(user, "server.details.read", server));
+  const noPower = (
+    <p className="text-sm text-muted-foreground" data-power="none" role="status">
+      <Trans>You do not have permission to start or stop this server.</Trans>
+    </p>
+  );
+  if (!hasPower && !hasSftp && !hasAdmin && !canCopyId) return noPower;
 
   // P-02 (TASK-0298): Start and Stop are one toggle, the primary action of
   // the group. An offline server offers Start, a running, starting or stopping
@@ -283,19 +279,18 @@ export function PowerControls({
     server.runtime_state !== "stopping";
   const showStop = canStop && server.runtime_state !== "offline";
 
+  const restartInMenu = header === true && showStart && server.runtime_state === "offline";
+  const restartDescribedBy =
+    blocks.restart === undefined
+      ? undefined
+      : restartReason !== undefined
+        ? restartReasonId
+        : reasonId;
+
   return (
-    <div
-      className={
-        phoneRow
-          ? "contents md:flex md:min-w-0 md:flex-col md:gap-2"
-          : "flex min-w-0 flex-col gap-2"
-      }
-    >
+    <div className="flex min-w-0 flex-col gap-1.5 lg:items-end">
       <div
-        className={cn(
-          "flex flex-wrap gap-2",
-          phoneRow && "col-start-2 row-start-1 justify-end md:justify-start",
-        )}
+        className="flex min-w-0 flex-wrap items-center gap-2"
         data-power-toggle={showStart ? (showStop ? "both" : "start") : showStop ? "stop" : "none"}
       >
         {showStart && (
@@ -314,6 +309,7 @@ export function PowerControls({
         {showStop && (
           <Button
             variant="outline"
+            className={header ? "text-destructive" : undefined}
             onClick={() => void send("stop")}
             disabled={blocks.stop !== undefined}
             {...pendingProps(pending, "stop")}
@@ -323,51 +319,50 @@ export function PowerControls({
             {pending === "stop" ? <Trans>Stopping…</Trans> : <Trans>Stop</Trans>}
           </Button>
         )}
-        {canRestart && (
+        {canRestart && !restartInMenu && (
           <Button
             variant="outline"
             onClick={() => void send("restart")}
-            title={phoneRow ? t`Restart` : undefined}
             disabled={blocks.restart !== undefined}
             {...pendingProps(pending, "restart")}
-            aria-describedby={
-              blocks.restart === undefined
-                ? undefined
-                : restartReason !== undefined
-                  ? restartReasonId
-                  : reasonId
-            }
+            aria-describedby={restartDescribedBy}
           >
             <RotateCwIcon aria-hidden="true" />
-            {/* Phones: the icon with its name for assistive technology and as a tooltip. */}
-            <span className={cn(phoneRow && "max-sm:sr-only")}>
-              {pending === "restart" ? <Trans>Restarting…</Trans> : <Trans>Restart</Trans>}
-            </span>
+            {pending === "restart" ? <Trans>Restarting…</Trans> : <Trans>Restart</Trans>}
           </Button>
         )}
-        {canKill && (
-          <KillMenu
+        {(canKill || (canRestart && restartInMenu) || canCopyId || hasAdmin || hasSftp) && (
+          <ServerActionMenu
             server={server}
-            disabled={blocks.kill !== undefined || pending !== undefined}
-            describedBy={
+            header={header === true}
+            canKill={canKill}
+            killDisabled={blocks.kill !== undefined || pending !== undefined}
+            killDescribedBy={
               blocks.kill === undefined
                 ? undefined
                 : killReason !== undefined
                   ? killReasonId
                   : reasonId
             }
-            onConfirm={() => send("kill")}
+            onKill={() => send("kill")}
+            onRestart={canRestart && restartInMenu ? () => void send("restart") : undefined}
+            restartDisabled={blocks.restart !== undefined || pending !== undefined}
+            restartDescribedBy={restartDescribedBy}
+            canCopyId={canCopyId}
+            hasAdmin={hasAdmin}
+            hasSftp={hasSftp}
           />
         )}
       </div>
-      <div className={phoneRow ? "col-span-2 flex min-w-0 flex-col gap-2 md:contents" : "contents"}>
-        {reason !== undefined && (
-          <p id={reasonId} className="text-sm text-muted-foreground">
+      <div className="contents">
+        {!hasPower && noPower}
+        {hasPower && reason !== undefined && (
+          <p id={reasonId} role="status" className="text-sm text-muted-foreground">
             {blockText(reason)}
           </p>
         )}
         {restartReason !== undefined && (
-          <p id={restartReasonId} className="text-sm text-muted-foreground">
+          <p id={restartReasonId} role="status" className="text-sm text-muted-foreground">
             {blockText(restartReason)}
           </p>
         )}
@@ -408,20 +403,39 @@ function pendingProps(
  * The overflow of the power group (MWG `menu`): "Kill" as a menu item that
  * opens the confirmation. The dialog returns the focus to the menu button.
  */
-function KillMenu({
+function ServerActionMenu({
   server,
-  disabled,
-  describedBy,
-  onConfirm,
+  header,
+  canKill,
+  killDisabled,
+  killDescribedBy,
+  onKill,
+  onRestart,
+  restartDisabled,
+  restartDescribedBy,
+  canCopyId,
+  hasAdmin,
+  hasSftp,
 }: {
   server: Server;
-  disabled: boolean;
-  describedBy: string | undefined;
-  onConfirm: () => Promise<string | undefined>;
+  header: boolean;
+  canKill: boolean;
+  killDisabled: boolean;
+  killDescribedBy: string | undefined;
+  onKill: () => Promise<string | undefined>;
+  onRestart: (() => void) | undefined;
+  restartDisabled: boolean;
+  restartDescribedBy: string | undefined;
+  canCopyId: boolean;
+  hasAdmin: boolean;
+  hasSftp: boolean;
 }) {
   const { t } = useLingui();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const { copy, status } = useMenuCopy();
+  const label = canKill ? t`More power actions` : t`More server actions`;
+  const params = { serverId: server.id };
 
   return (
     <>
@@ -430,44 +444,85 @@ function KillMenu({
           ref={triggerRef}
           render={
             <Button
-              variant="outline"
+              variant={header ? "ghost" : "outline"}
               size="icon"
               className="size-10"
-              aria-label={t`More power actions`}
-              title={t`More power actions`}
+              aria-label={label}
+              title={label}
             />
           }
         >
           <EllipsisIcon aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto min-w-48">
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={disabled}
-            aria-describedby={describedBy}
-            onClick={() => setOpen(true)}
-          >
-            <SkullIcon aria-hidden="true" />
-            <Trans>Kill</Trans>
-          </DropdownMenuItem>
+          {onRestart !== undefined && (
+            <DropdownMenuItem
+              onClick={onRestart}
+              disabled={restartDisabled}
+              aria-describedby={restartDescribedBy}
+            >
+              <RotateCwIcon aria-hidden="true" />
+              <Trans>Restart</Trans>
+            </DropdownMenuItem>
+          )}
+          {canKill && (
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={killDisabled}
+              aria-describedby={killDescribedBy}
+              onClick={() => setOpen(true)}
+            >
+              <SkullIcon aria-hidden="true" />
+              <Trans>Kill</Trans>
+            </DropdownMenuItem>
+          )}
+          {canCopyId && (
+            <DropdownMenuItem onClick={() => copy(server.id)}>
+              <CopyIcon aria-hidden="true" />
+              <Trans>Copy the server ID</Trans>
+            </DropdownMenuItem>
+          )}
+          {hasSftp && (
+            <DropdownMenuLinkItem
+              render={<Link to="/servers/$serverId/settings" params={params} />}
+              data-rail-link="sftp"
+            >
+              <KeyRoundIcon aria-hidden="true" />
+              <Trans>Connection (SFTP)</Trans>
+            </DropdownMenuLinkItem>
+          )}
+          {hasAdmin && (
+            <DropdownMenuLinkItem
+              render={
+                <Link to="/servers/$serverId/settings" params={params} hash="server-install" />
+              }
+              data-rail-link="admin"
+            >
+              <ShieldIcon aria-hidden="true" />
+              <Trans>Install and lifecycle (admin)</Trans>
+            </DropdownMenuLinkItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <ConfirmDialog
-        open={open}
-        onOpenChange={setOpen}
-        finalFocus={triggerRef}
-        title={t`Kill ${server.name}?`}
-        description={
-          <Trans>
-            The server process ends at once, without saving. Use it only when a normal stop does not
-            work; unsaved progress is lost.
-          </Trans>
-        }
-        confirmLabel={t`Kill now`}
-        pendingLabel={t`Killing…`}
-        destructive
-        onConfirm={onConfirm}
-      />
+      {canCopyId && status}
+      {canKill && (
+        <ConfirmDialog
+          open={open}
+          onOpenChange={setOpen}
+          finalFocus={triggerRef}
+          title={t`Kill ${server.name}?`}
+          description={
+            <Trans>
+              The server process ends at once, without saving. Use it only when a normal stop does
+              not work; unsaved progress is lost.
+            </Trans>
+          }
+          confirmLabel={t`Kill now`}
+          pendingLabel={t`Killing…`}
+          destructive
+          onConfirm={onKill}
+        />
+      )}
     </>
   );
 }

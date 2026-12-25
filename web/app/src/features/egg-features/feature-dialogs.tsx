@@ -119,14 +119,18 @@ export function FeatureNotices({
         ref={areaRef}
         tabIndex={-1}
         aria-live="polite"
-        className="flex flex-col gap-3 outline-none"
+        className="flex flex-col gap-2 outline-none"
         data-feature-area=""
       >
         {features.map((feature) => (
-          <Alert key={feature} data-feature={feature}>
+          <Alert
+            key={feature}
+            className="rounded-lg bg-panel px-3 py-2.5 sm:px-4"
+            data-feature={feature}
+          >
             <PuzzleIcon aria-hidden="true" />
             <AlertTitle>{title(feature)}</AlertTitle>
-            <AlertDescription className="flex flex-col items-start gap-3">
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <p>{noticeText(feature)}</p>
               {/* The buttons are shrink-0; max-w-full lets a long label wrap at 320 px. */}
               <div className="flex max-w-full flex-wrap gap-2">
