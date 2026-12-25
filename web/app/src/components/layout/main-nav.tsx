@@ -68,13 +68,12 @@ export interface NavEntry {
  * The main navigation of the signed-in user. Permission filtering is
  * unchanged from the flat list: an entry shows when its check holds, and a
  * group without any permitted entry is not shown (hidden only, S-01).
- * `context` names the area of the current page for the header; it does not
- * depend on the permissions, because the page itself says "no access".
+ * `places` are all entries, for the header's page context: it does not depend
+ * on the permissions, because the page itself says "no access".
  */
-export function useMainNav(): { sections: NavSection<NavEntry>[]; context: string | undefined } {
+export function useMainNav(): { sections: NavSection<NavEntry>[]; places: NavEntry[] } {
   const { t } = useLingui();
   const user = useCurrentUser();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const can = (key: Parameters<typeof canPerform>[1]) => canPerform(user, key);
   const candidates: NavCandidate<NavEntry>[] = [
     // Everyone: admins see their permitted widgets, others their own servers (D14, D31).
@@ -175,13 +174,43 @@ export function useMainNav(): { sections: NavSection<NavEntry>[]; context: strin
       entry: { to: "/admin/settings", label: t`Settings`, icon: SettingsIcon },
     },
   ];
-  const context = pathMatches(pathname, "/account")
-    ? t`Account`
-    : entryLabelOf(
-        candidates.map((candidate) => candidate.entry),
-        pathname,
-      );
-  return { sections: groupNavEntries(candidates), context };
+  return {
+    sections: groupNavEntries(candidates),
+    places: candidates.map((candidate) => candidate.entry),
+  };
+}
+
+/**
+ * The area of the current page in the header: plain text, the page has its own
+ * h1. Only this text follows the route. The shell itself must not: after a 401
+ * the cache is cleared before the route leaves the shell, and a shell that
+ * renders again on that change would load the session and account back into it.
+ */
+export function PageContext({
+  places,
+  className,
+}: {
+  places: NavEntry[];
+  className?: string | undefined;
+}) {
+  const { t } = useLingui();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const label = pathMatches(pathname, "/account") ? t`Account` : entryLabelOf(places, pathname);
+  if (label === undefined) return null;
+  return (
+    <>
+      <span aria-hidden="true" className="h-5 w-px shrink-0 bg-sidebar-border max-sm:hidden" />
+      <p
+        data-shell="context"
+        className={cn(
+          "min-w-0 text-[0.9375rem] leading-tight font-semibold tracking-[-0.025em] hyphens-auto break-words sm:text-base min-[78.1875rem]:text-[1.0625rem]",
+          className,
+        )}
+      >
+        {label}
+      </p>
+    </>
+  );
 }
 
 function useGroupLabel(): (id: NavGroupId) => string {

@@ -9,6 +9,7 @@ import {
   NavDrawer,
   type NavEntry,
   navItemClass,
+  PageContext,
   Sidebar,
   SidebarToggle,
   useMainNav,
@@ -251,24 +252,6 @@ function useStickyTop(
   }, [shell, top]);
 }
 
-/** The area of the current page in the header: plain text, the page has its own h1. */
-function PageContext({ label, className }: { label: string; className?: string | undefined }) {
-  return (
-    <>
-      <span aria-hidden="true" className="h-5 w-px shrink-0 bg-sidebar-border max-sm:hidden" />
-      <p
-        data-shell="context"
-        className={cn(
-          "min-w-0 text-[0.9375rem] leading-tight font-semibold tracking-[-0.025em] hyphens-auto break-words sm:text-base min-[78.1875rem]:text-[1.0625rem]",
-          className,
-        )}
-      >
-        {label}
-      </p>
-    </>
-  );
-}
-
 /**
  * The signed-in frame (Alpenglow B2): the sidebar has the full height, the
  * header belongs to the main column. In the top layout the header spans the
@@ -288,7 +271,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useAccountChangeSync();
   useAccountRegion();
   useStickyTop(shellRef, topRef);
-  const { sections, context } = useMainNav();
+  const { sections, places } = useMainNav();
   const entries = sections.flatMap((section) => section.entries);
   const leave = () => void signOut.signOut();
   return (
@@ -334,10 +317,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <BrandMark />
                 </div>
               )}
-              {context !== undefined && (
-                // The top layout has one button more: no room for the text on a phone.
-                <PageContext label={context} className={inSidebar ? undefined : "max-sm:hidden"} />
-              )}
+              {/* The top layout has one button more: no room for the text on a phone. */}
+              <PageContext places={places} className={inSidebar ? undefined : "max-sm:hidden"} />
               <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2.5">
                 {/* TASK-0443: the Wegweiser palette (Ctrl/⌘ K). */}
                 <PaletteTrigger pages={entries} />
