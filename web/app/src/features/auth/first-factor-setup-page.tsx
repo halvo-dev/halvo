@@ -12,6 +12,7 @@ import { AuthCardPage } from "@/features/auth/auth-card-page";
 import { isExpiredStep, stepFailureText } from "@/features/auth/auth-state";
 import {
   CodeForm,
+  type FormFooter,
   PendingExpiry,
   RecoveryCodesPanel,
   StepButton,
@@ -254,11 +255,14 @@ export function PasskeyNameForm({
   submitLabel,
   onSubmit,
   defaultName,
+  footer,
   children,
 }: {
   submitLabel: string;
   onSubmit: (name: string) => Promise<void>;
   defaultName?: string;
+  /** Places the submit button in the footer of a dialog; `children` is not used then. */
+  footer?: FormFooter | undefined;
   children?: ReactNode;
 }) {
   const { t, i18n } = useLingui();
@@ -287,6 +291,12 @@ export function PasskeyNameForm({
     }
   }
 
+  const submit = (
+    <Button type="submit" disabled={pending} aria-busy={pending}>
+      <FingerprintIcon aria-hidden="true" />
+      {pending ? t`Waiting for your passkey…` : submitLabel}
+    </Button>
+  );
   return (
     <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-3">
       <div className="flex flex-col gap-2">
@@ -311,13 +321,14 @@ export function PasskeyNameForm({
           </p>
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={pending} aria-busy={pending}>
-          <FingerprintIcon aria-hidden="true" />
-          {pending ? t`Waiting for your passkey…` : submitLabel}
-        </Button>
-        {children}
-      </div>
+      {footer !== undefined ? (
+        footer(submit)
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {submit}
+          {children}
+        </div>
+      )}
     </form>
   );
 }

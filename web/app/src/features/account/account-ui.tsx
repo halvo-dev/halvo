@@ -3,6 +3,7 @@
 // confirmation dialog whose action may fail (the failure stays in the dialog).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { type ComponentProps, type ReactNode, type Ref, useId, useState } from "react";
+import { useMinuteNow } from "@/components/incident-callout";
 import { LoadError, RetryingNote } from "@/components/load-error";
 import {
   AlertDialog,
@@ -19,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { stepFailureText } from "@/features/auth/auth-state";
 import { SudoCancelled, useSudo } from "@/features/auth/sudo";
 import { headingFocusClass } from "@/lib/focus";
+import { formatDateTime, formatListTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export function SectionCard({
@@ -89,6 +91,45 @@ export function AccountColumns({
       <div className="flex min-w-0 flex-col gap-5">{first}</div>
       <div className="flex min-w-0 flex-col gap-5">{second}</div>
     </div>
+  );
+}
+
+/**
+ * One item of a section's list: what it is on the left, its actions on the
+ * right, level with the name. On phones the actions stand below the text.
+ */
+export function SectionRow({
+  icon,
+  actions,
+  children,
+}: {
+  icon?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <li className="flex min-w-0 flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between sm:gap-5">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        {icon !== undefined && (
+          <span className="mt-0.5 text-muted-foreground [&_svg]:size-5">{icon}</span>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div>
+      </div>
+      {actions !== undefined && actions !== false && (
+        <div className="flex shrink-0 flex-wrap items-center gap-1 sm:-my-1">{actions}</div>
+      )}
+    </li>
+  );
+}
+
+/** A moment in a list: short to read, the full stamp in its title. */
+export function ListTime({ at }: { at: string }) {
+  const { i18n } = useLingui();
+  const now = useMinuteNow();
+  return (
+    <time dateTime={at} title={formatDateTime(at, i18n.locale)}>
+      {formatListTime(at, i18n.locale, now)}
+    </time>
   );
 }
 

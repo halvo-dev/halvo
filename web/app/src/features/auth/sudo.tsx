@@ -308,12 +308,21 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
           />
         </div>
       )}
-      <DialogFooter>
-        <DialogClose render={<Button type="button" variant="outline" />}>
-          <Trans>Cancel</Trans>
-        </DialogClose>
-      </DialogFooter>
+      {/* A method brings its own footer, so its button submits its own form. */}
+      {(loading || failed || method === undefined) && sudoFooter(undefined)}
     </DialogContent>
+  );
+}
+
+/** The one action row of the dialog: Cancel, then the method's own button. */
+function sudoFooter(submit: ReactNode): ReactNode {
+  return (
+    <DialogFooter>
+      <DialogClose render={<Button type="button" variant="outline" />}>
+        <Trans>Cancel</Trans>
+      </DialogClose>
+      {submit}
+    </DialogFooter>
   );
 }
 
@@ -348,6 +357,7 @@ function SudoMethodForm({
           submitLabel={t`Confirm`}
           pendingLabel={t`Checking…`}
           autoFocus
+          footer={sudoFooter}
           onSubmit={(code) => onEnter({ method: "totp", code })}
         />
       );
@@ -360,6 +370,7 @@ function SudoMethodForm({
           submitLabel={t`Confirm`}
           pendingLabel={t`Checking…`}
           autoFocus
+          footer={sudoFooter}
           onSubmit={(code) => onEnter({ method: "recovery_code", code })}
         />
       );
@@ -369,6 +380,7 @@ function SudoMethodForm({
           icon={<FingerprintIcon aria-hidden="true" />}
           label={t`Use passkey`}
           pendingLabel={t`Waiting for your passkey…`}
+          footer={sudoFooter}
           onRun={async () => {
             const options = await unwrap(api.POST("/api/client/auth/sudo/passkey/options"));
             const credential = await getPasskeyAssertion(options.public_key);
@@ -383,6 +395,7 @@ function SudoMethodForm({
             variant={emailSent ? "outline" : "default"}
             label={emailSent ? t`Send a new code` : t`Send code by email`}
             pendingLabel={t`Sending…`}
+            footer={emailSent ? undefined : sudoFooter}
             onRun={async () => {
               await unwrap(api.POST("/api/client/auth/sudo/email/request"));
               setEmailSent(true);
@@ -395,6 +408,7 @@ function SudoMethodForm({
               submitLabel={t`Confirm`}
               pendingLabel={t`Checking…`}
               autoFocus
+              footer={sudoFooter}
               onSubmit={async (code) => {
                 await unwrap(api.POST("/api/client/auth/sudo/email/verify", { body: { code } }));
                 onConfirmed();
@@ -406,7 +420,7 @@ function SudoMethodForm({
     case "idp": {
       const name = method.identity.idp_name;
       return (
-        <div className="flex min-w-0 flex-col items-start gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
           <p className="text-sm break-words">
             <Trans>
               You leave this page to sign in at {name}; afterwards Halvo opens your security
@@ -414,13 +428,15 @@ function SudoMethodForm({
               confirmation stays valid for 15 minutes.
             </Trans>
           </p>
-          <a
-            href={sudoOAuthHref(method.identity)}
-            className={buttonVariants({ size: "wrap", className: "max-w-full text-left" })}
-          >
-            <LogInIcon aria-hidden="true" />
-            <span className="min-w-0 break-words">{t`Continue with ${name}`}</span>
-          </a>
+          {sudoFooter(
+            <a
+              href={sudoOAuthHref(method.identity)}
+              className={buttonVariants({ size: "wrap", className: "max-w-full" })}
+            >
+              <LogInIcon aria-hidden="true" />
+              <span className="min-w-0 break-words">{t`Continue with ${name}`}</span>
+            </a>,
+          )}
         </div>
       );
     }
@@ -493,9 +509,11 @@ function SudoPasswordForm({
           </p>
         )}
       </div>
-      <Button type="submit" className="self-start" disabled={pending} aria-busy={pending}>
-        {pending ? t`Checking…` : t`Confirm`}
-      </Button>
+      {sudoFooter(
+        <Button type="submit" disabled={pending} aria-busy={pending}>
+          {pending ? t`Checking…` : t`Confirm`}
+        </Button>,
+      )}
     </form>
   );
 }

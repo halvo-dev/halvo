@@ -9,7 +9,14 @@ import { CircleAlertIcon, MailIcon, ShieldCheckIcon, SmartphoneIcon } from "luci
 import { type ReactNode, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   accountQueryKey,
   accountQueryOptions,
@@ -20,6 +27,7 @@ import {
   changeFailureText,
   QueryFrame,
   SectionCard,
+  SectionRow,
   SudoConfirmDialog,
 } from "@/features/account/account-ui";
 import { RecoveryCodesPanel, TotpEnrollment } from "@/features/auth/factor-ui";
@@ -158,17 +166,20 @@ export function FactorsSection() {
             )}
             <ul className="flex min-w-0 flex-col divide-y">
               <FactorRow
-                icon={<SmartphoneIcon aria-hidden="true" className="size-5 shrink-0" />}
+                icon={<SmartphoneIcon aria-hidden="true" />}
                 name={t`Authenticator app`}
                 detail={<Trans>A 6-digit code from an app on your phone.</Trans>}
                 enabled={status.factors.includes("totp")}
                 onEnable={() => void startTotp()}
                 onDisable={() => void askRemoval("totp")}
+                primary={status.factors.length === 0}
+                enableText={t`Set up`}
                 enableLabel={t`Set up authenticator app`}
+                disableText={t`Remove`}
                 disableLabel={t`Remove authenticator app`}
               />
               <FactorRow
-                icon={<MailIcon aria-hidden="true" className="size-5 shrink-0" />}
+                icon={<MailIcon aria-hidden="true" />}
                 name={t`Codes by email`}
                 detail={
                   status.email_verified ? (
@@ -183,38 +194,39 @@ export function FactorsSection() {
                 canEnable={status.email_verified}
                 onEnable={() => void enableEmail()}
                 onDisable={() => void askRemoval("email")}
+                enableText={t`Turn on`}
                 enableLabel={t`Turn on codes by email`}
+                disableText={t`Turn off`}
                 disableLabel={t`Turn off codes by email`}
               />
-              <li className="flex min-w-0 flex-wrap items-start justify-between gap-3 py-3">
-                <div className="flex min-w-0 items-start gap-3">
-                  <ShieldCheckIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <p className="font-medium">
-                      <Trans>Recovery codes</Trans>
-                    </p>
-                    <p className="text-sm break-words text-muted-foreground">
-                      {status.factors.length === 0 ? (
-                        <Trans>You receive recovery codes when you set up a second factor.</Trans>
-                      ) : (
-                        <Trans>
-                          {status.recovery_codes_remaining} of 10 codes left. Each code works once.
-                        </Trans>
-                      )}
-                    </p>
-                  </div>
-                </div>
-                {status.factors.length > 0 && (
-                  <Button
-                    ref={createCodesRef}
-                    size="wrap"
-                    variant="outline"
-                    onClick={() => void askRegenerate()}
-                  >
-                    <Trans>Create new codes</Trans>
-                  </Button>
-                )}
-              </li>
+              <SectionRow
+                icon={<ShieldCheckIcon aria-hidden="true" />}
+                actions={
+                  status.factors.length > 0 && (
+                    <Button
+                      ref={createCodesRef}
+                      size="wrap"
+                      variant="outline"
+                      onClick={() => void askRegenerate()}
+                    >
+                      <Trans>Create new codes</Trans>
+                    </Button>
+                  )
+                }
+              >
+                <p className="font-medium">
+                  <Trans>Recovery codes</Trans>
+                </p>
+                <p className="text-sm break-words text-muted-foreground">
+                  {status.factors.length === 0 ? (
+                    <Trans>You receive recovery codes when you set up a second factor.</Trans>
+                  ) : (
+                    <Trans>
+                      {status.recovery_codes_remaining} of 10 codes left. Each code works once.
+                    </Trans>
+                  )}
+                </p>
+              </SectionRow>
             </ul>
           </div>
         )}
@@ -235,6 +247,14 @@ export function FactorsSection() {
             </DialogDescription>
             <TotpEnrollment
               setup={totp}
+              footer={(submit) => (
+                <DialogFooter>
+                  <DialogClose render={<Button type="button" variant="outline" />}>
+                    <Trans>Cancel</Trans>
+                  </DialogClose>
+                  {submit}
+                </DialogFooter>
+              )}
               onConfirm={async (code) => {
                 const result = await sudo.retryInDialog(
                   () =>
@@ -321,7 +341,10 @@ function FactorRow({
   canEnable = true,
   onEnable,
   onDisable,
+  primary = false,
+  enableText,
   enableLabel,
+  disableText,
   disableLabel,
 }: {
   icon: ReactNode;
@@ -331,33 +354,42 @@ function FactorRow({
   canEnable?: boolean;
   onEnable: () => void;
   onDisable: () => void;
+  /** The one filled action: set up the first factor of an unprotected account. */
+  primary?: boolean;
+  /** The short words on the button; the label also names the factor. */
+  enableText: string;
   enableLabel: string;
+  disableText: string;
   disableLabel: string;
 }) {
   const { t } = useLingui();
   return (
-    <li className="flex min-w-0 flex-wrap items-start justify-between gap-3 py-3">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="mt-0.5">{icon}</span>
-        <div className="flex min-w-0 flex-col gap-1">
-          <p className="flex flex-wrap items-center gap-2 font-medium">
-            {name}
-            {enabled ? <Badge tone="success">{t`On`}</Badge> : <Badge state>{t`Off`}</Badge>}
-          </p>
-          <p className="text-sm break-words text-muted-foreground">{detail}</p>
-        </div>
-      </div>
-      {enabled ? (
-        <Button size="wrap" variant="outline" onClick={onDisable}>
-          {disableLabel}
-        </Button>
-      ) : (
-        canEnable && (
-          <Button size="wrap" onClick={onEnable}>
-            {enableLabel}
+    <SectionRow
+      icon={icon}
+      actions={
+        enabled ? (
+          <Button size="wrap" variant="outline" aria-label={disableLabel} onClick={onDisable}>
+            {disableText}
           </Button>
+        ) : (
+          canEnable && (
+            <Button
+              size="wrap"
+              variant={primary ? "default" : "outline"}
+              aria-label={enableLabel}
+              onClick={onEnable}
+            >
+              {enableText}
+            </Button>
+          )
         )
-      )}
-    </li>
+      }
+    >
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+        {name}
+        {enabled ? <Badge tone="success">{t`On`}</Badge> : <Badge state>{t`Off`}</Badge>}
+      </p>
+      <p className="text-sm break-words text-muted-foreground">{detail}</p>
+    </SectionRow>
   );
 }
