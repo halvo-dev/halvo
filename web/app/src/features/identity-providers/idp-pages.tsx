@@ -18,6 +18,7 @@ import { StateLabel } from "@/components/ui/state-mark";
 import { QueryFrame, SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
 import {
   AdminQueryFrame,
+  BackLink,
   framedItemClass,
   framedListClass,
   ListSkeleton,
@@ -137,7 +138,7 @@ export function IdentityProvidersPage() {
                         </div>
                         {canManage && (
                           <Button
-                            variant="outline"
+                            variant="destructive"
                             aria-label={t`Delete provider ${provider.name}`}
                             onClick={() => {
                               setNotice(undefined);
@@ -194,6 +195,9 @@ export function NewIdentityProviderPage() {
   const queryClient = useQueryClient();
   return (
     <>
+      <BackLink to="/admin/identity-providers">
+        <Trans>All sign-in providers</Trans>
+      </BackLink>
       <PageHeader title={t`New sign-in provider`} />
       {!canPerform(user, "admin.settings.manage") ? (
         <NoAccess />
@@ -238,11 +242,14 @@ export function EditIdentityProviderPage({ idpId }: { idpId: string }) {
   });
   return (
     <>
+      <BackLink to="/admin/identity-providers">
+        <Trans>All sign-in providers</Trans>
+      </BackLink>
       <PageHeader title={provider.data?.name ?? t`Sign-in provider`} />
       {!canRead ? (
         <NoAccess />
       ) : (
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-5">
           <QueryFrame
             query={provider}
             loadingLabel={t`Loading the provider…`}
