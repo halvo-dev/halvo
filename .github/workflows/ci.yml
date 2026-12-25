@@ -109,11 +109,15 @@ jobs:
           persist-credentials: false
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - id: go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/go-lint
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -138,6 +142,9 @@ jobs:
           done
       - run: task gen:check
       - run: task lint
+        env:
+          # Inside the saved Go cache: results keyed by file content.
+          GOLANGCI_LINT_CACHE: ${{ steps.go.outputs.GOCACHE }}/golangci-lint
       - run: task vuln
         timeout-minutes: 15
       - run: task build
@@ -196,6 +203,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/go-tests-1
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -254,6 +264,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/go-tests-2
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -312,6 +325,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/go-tests-3
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -371,6 +387,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/go-attack
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -378,6 +397,10 @@ jobs:
       # task attack also executes the SPEC-0006 real-restic fuzz corpus.
       - run: go run ./tools/binaries fetch
       - run: task attack
+      # New fuzz inputs stay out of the saved Go cache: every run starts from
+      # the corpus in the repository.
+      - name: Drop the generated fuzz corpus
+        run: go clean -fuzzcache
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -533,6 +556,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/dbhost
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -543,6 +569,10 @@ jobs:
       # build tag halvo_acme, a missing Docker fails, nothing skips).
       - name: ACME suites against Pebble
         run: go run ./tools/ci/testselect go -tags halvo_acme -- ./internal/shared/acmecert/... ./internal/panel/tlsacme/... ./internal/daemon/platform/...
+      # New fuzz inputs stay out of the saved Go cache: every run starts from
+      # the corpus in the repository.
+      - name: Drop the generated fuzz corpus
+        run: go clean -fuzzcache
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
       - name: Upload AC results
@@ -639,6 +669,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/daemon-root-userns-${{ matrix.userns }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -759,6 +792,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -827,6 +863,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -896,6 +935,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -961,6 +1003,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -1027,6 +1072,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -1089,6 +1137,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -1153,6 +1204,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -1218,6 +1272,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -1283,6 +1340,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -1355,6 +1415,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:

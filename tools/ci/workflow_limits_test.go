@@ -225,3 +225,59 @@ func TestHarnessUnitTestsRunInOneJob(t *testing.T) {
 		t.Errorf("e2e-eggs.yml may leave the harness unit tests to ci.yml on pull requests only, has %q", eggs)
 	}
 }
+
+// Task: TASK-0626 AC-07
+//
+// setup-go never overwrites a cache, so jobs that share a key get what the
+// first of them to finish had built. A job family that builds much has a key
+// of its own: go.sum plus one file of tools/ci/go-cache, whose number is
+// raised to refill that cache from main.
+func TestGoCacheKeys(t *testing.T) {
+	used := map[string][]string{}
+	for _, name := range []string{"ci.yml", "e2e-eggs.yml"} {
+		for jobName, job := range readLimitedWorkflow(t, name).Jobs {
+			for _, step := range job.Steps {
+				dependency, ok := step.With["cache-dependency-path"]
+				if !ok {
+					continue
+				}
+				value := strings.ReplaceAll(dependency.Value, "${{ matrix.userns }}", "on")
+				lines := strings.Fields(value)
+				if len(lines) != 2 || lines[0] != "go.sum" {
+					t.Errorf("%s: job %s: cache key %q must be go.sum plus one file", name, jobName, lines)
+					continue
+				}
+				key, ok := strings.CutPrefix(value, "go.sum\ntools/ci/go-cache/")
+				if !ok {
+					t.Errorf("%s: job %s: cache key %q must be go.sum plus one file of tools/ci/go-cache", name, jobName, lines)
+					continue
+				}
+				key = strings.TrimSpace(key)
+				used[key] = append(used[key], jobName)
+				if key != "e2e" && len(used[key]) > 1 {
+					t.Errorf("jobs %v share the cache key %s; the first to finish decides its content", used[key], key)
+				}
+			}
+		}
+	}
+	used["daemon-root-userns-off"] = used["daemon-root-userns-on"]
+	entries, err := os.ReadDir("go-cache")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	for _, entry := range entries {
+		files = append(files, entry.Name())
+		data, err := os.ReadFile(filepath.Join("go-cache", entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// setup-go hashes contents, not names: equal files are equal keys.
+		if !strings.HasPrefix(string(data), entry.Name()+" ") {
+			t.Errorf("tools/ci/go-cache/%s must start with its own name, or two keys can be equal", entry.Name())
+		}
+	}
+	if want := slices.Sorted(maps.Keys(used)); !slices.Equal(files, want) {
+		t.Errorf("tools/ci/go-cache has %v, the workflows use %v", files, want)
+	}
+}
