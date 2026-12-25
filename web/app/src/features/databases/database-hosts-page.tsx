@@ -66,6 +66,7 @@ import {
   parseWhole,
   TLS_MODES,
 } from "@/features/databases/database-model";
+import { HostDatabases } from "@/features/databases/host-databases";
 import { Fact, Facts } from "@/features/eggs/egg-preview";
 import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
 import { useAllNodes } from "@/features/nodes/node-queries";
@@ -493,6 +494,7 @@ function HostRow({
                   </p>
                 )}
                 <HostFacts host={host} nodes={nodes} />
+                <HostDatabases host={host} />
               </>
             )}
           </div>

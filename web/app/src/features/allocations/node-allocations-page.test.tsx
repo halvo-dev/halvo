@@ -86,7 +86,7 @@ describe("/admin/nodes/$nodeId/allocations (§ Behavior 1, AC-32, P-09)", () => 
     expect(groups).toHaveLength(2);
     expect(
       within(groups[0] as HTMLElement).getByRole("rowheader", { name: /ports, 1 assigned/ }),
-    ).toHaveTextContent("203.0.113.53 ports, 1 assigned");
+    ).toHaveTextContent(/^203\.0\.113\.53 ports, 1 assigned/);
     expect(within(table).getByText("<b>x</b>")).toBeInTheDocument();
     expect(within(table).getByText("Java Edition")).toBeInTheDocument();
     expect(within(table).getByRole("link", { name: "Lobby" })).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe("/admin/nodes/$nodeId/allocations (§ Behavior 1, AC-32, P-09)", () => 
     // Task: TASK-0314 AC-03 (row actions live in the row menu)
     await user.click(within(table).getByRole("button", { name: "Actions for 203.0.113.5:25565" }));
     const menu = await screen.findByRole("menu");
-    expect(within(menu).getByRole("menuitem", { name: "Edit alias" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Edit port" })).toBeInTheDocument();
     expect(within(menu).queryByRole("menuitem", { name: "Delete" })).toBeNull();
     await user.keyboard("{Escape}");
   });

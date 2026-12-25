@@ -22,13 +22,16 @@ import { Fact, Facts, PreviewSection } from "@/features/eggs/egg-preview";
 import { DiskQuotaWarning } from "@/features/nodes/disk-quota-warning";
 import { MacvlanPoolForm } from "@/features/nodes/macvlan-pool-form";
 import { RuntimeAdvisoryAlert } from "@/features/nodes/node-advisories";
+import { NodeBulkPower } from "@/features/nodes/node-bulk-power";
 import { NodeDecommissionSection } from "@/features/nodes/node-decommission";
 import { FirewallCommands } from "@/features/nodes/node-firewall";
+import { NodeGeneralForm } from "@/features/nodes/node-general-form";
 import { NodeMaintenanceSection } from "@/features/nodes/node-maintenance";
 import { nodeQueryOptions } from "@/features/nodes/node-queries";
 import { NodeReachability } from "@/features/nodes/node-reachability";
 import { NodeCharts, NodeRuntimeSection, NodeTagsForm } from "@/features/nodes/node-remainder";
 import { NodeSettingsForm } from "@/features/nodes/node-settings-form";
+import { NodeSftpForm } from "@/features/nodes/node-sftp-form";
 import { NodeStatusBadge } from "@/features/nodes/node-status-badge";
 import { RepointNode } from "@/features/nodes/repoint-node";
 import { SameHostWarning, usePanelUrls } from "@/features/nodes/same-host-warning";
@@ -136,6 +139,7 @@ export function NodePage({
           query.data !== undefined ? (
             <span className="flex flex-wrap items-center gap-2">
               <NodeStatusBadge status={query.data.status} />
+              {query.data.public === false && <Pill data-badge="not-public">{t`Not public`}</Pill>}
               <span className="break-all">{query.data.public_url}</span>
             </span>
           ) : undefined
@@ -256,11 +260,18 @@ function NodeDetails({
                 <MacvlanPoolForm node={node} />
               </div>
             )}
-            {id === "servers" && <NodeServers node={node} />}
+            {id === "servers" && (
+              <div className="flex min-w-0 flex-col gap-6">
+                <NodeBulkPower node={node} />
+                <NodeServers node={node} />
+              </div>
+            )}
             {id === "settings" && (
               <div className="card-row grid min-w-0 gap-6 xl:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-6">
+                  <NodeGeneralForm node={node} />
                   <NodeSettingsForm node={node} />
+                  <NodeSftpForm node={node} />
                   <NodeRuntimeSection node={node} />
                   <NodeBackups node={node} />
                 </div>
@@ -315,6 +326,11 @@ function HostFacts({ node }: { node: Node }) {
   return (
     <PreviewSection title={t`Host`}>
       <Facts>
+        {node.description !== null && node.description !== undefined && node.description !== "" && (
+          <Fact label={t`Description`}>
+            <span className="break-words">{node.description}</span>
+          </Fact>
+        )}
         <Fact label={t`Disk quotas`}>
           {quota}
           {mode !== null && mode !== undefined && mode !== "project_quota" && (
