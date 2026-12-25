@@ -8338,7 +8338,6 @@ type EggExportPtdlV2Variable struct {
 
 	// Rules Laravel rules, pipe-separated.
 	Rules        string `json:"rules"`
-	Sort         int    `json:"sort"`
 	UserEditable bool   `json:"user_editable"`
 	UserViewable bool   `json:"user_viewable"`
 }

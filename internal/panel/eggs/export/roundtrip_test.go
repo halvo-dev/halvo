@@ -290,6 +290,14 @@ func TestExportedFiles(t *testing.T) {
 					errs = append(errs, "the YAML export is JSON")
 				}
 				m, _ := doc.(map[string]any)
+				if vars, _ := m["variables"].([]any); v.opt.Format == export.FormatPTDLv2 {
+					for i, e := range vars {
+						o, _ := e.(map[string]any)
+						if _, has := o["sort"]; has {
+							errs = append(errs, fmt.Sprintf("variable %d has a sort member", i))
+						}
+					}
+				}
 				if m["exported_at"] != "2026-12-25T09:30:00Z" {
 					errs = append(errs, fmt.Sprintf("exported_at %v", m["exported_at"]))
 				}

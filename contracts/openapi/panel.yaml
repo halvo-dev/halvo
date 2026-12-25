@@ -11669,7 +11669,7 @@ components:
     EggExportPtdlV2Variable:
       type: object
       additionalProperties: false
-      required: [name, description, env_variable, default_value, user_viewable, user_editable, rules, sort, field_type]
+      required: [name, description, env_variable, default_value, user_viewable, user_editable, rules, field_type]
       properties:
         name:
           type: string
@@ -11693,10 +11693,6 @@ components:
           description: Laravel rules, pipe-separated.
           type: string
           maxLength: 8192
-        sort:
-          type: integer
-          minimum: 1
-          maximum: 64
         field_type:
           type: string
           enum: [text]

@@ -75,10 +75,11 @@ type (
 		UserViewable bool   `json:"user_viewable"`
 		UserEditable bool   `json:"user_editable"`
 	}
+	// ptdlVariable has no sort: Pterodactyl writes every member to a database
+	// column and has none for it. The position in the list is the order.
 	ptdlVariable struct {
 		variable
 		Rules     string `json:"rules"`
-		Sort      int    `json:"sort"`
 		FieldType string `json:"field_type"`
 	}
 	plcnVariable struct {
@@ -161,7 +162,7 @@ func (x *exporter) foreign(in Input) any {
 		f.Startup, _ = startup[0].value.(string)
 	}
 	for i, v := range vars {
-		f.Variables = append(f.Variables, ptdlVariable{variable: v, Rules: strings.Join(rules[i], "|"), Sort: i + 1, FieldType: "text"})
+		f.Variables = append(f.Variables, ptdlVariable{variable: v, Rules: strings.Join(rules[i], "|"), FieldType: "text"})
 	}
 	return f
 }

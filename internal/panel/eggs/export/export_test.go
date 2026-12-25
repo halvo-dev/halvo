@@ -167,6 +167,36 @@ func TestVariableRules(t *testing.T) {
 	}
 }
 
+// The variables keep their order. PLCN_v3 also numbers them; a PTDL_v2
+// variable has no sort member, because Pterodactyl 1.12 would insert it as
+// a database column it does not have and refuse the file.
+//
+// Task: TASK-0569 AC-01
+func TestVariableOrder(t *testing.T) {
+	def := base()
+	first := def.Variables[0]
+	def.Variables = nil
+	names := []string{"ZULU", "ALPHA", "MIKE", "BRAVO"} // not alphabetical
+	for _, n := range names {
+		v := first
+		v.EnvName, v.Name = n, n
+		def.Variables = append(def.Variables, v)
+	}
+	for _, f := range []string{export.FormatPTDLv2, export.FormatPLCNv3} {
+		list, _ := member(t, def, f, "variables").([]any)
+		if len(list) != len(names) {
+			t.Fatalf("%s: %d variables", f, len(list))
+		}
+		for i, v := range list {
+			m, _ := v.(map[string]any)
+			sort, has := m["sort"]
+			if m["env_variable"] != names[i] || has != (f == export.FormatPLCNv3) || (has && sort != float64(i+1)) {
+				t.Errorf("%s: variable %d is %v with sort %v", f, i, m["env_variable"], sort)
+			}
+		}
+	}
+}
+
 // A hidden default is in the file only if the admin asks for it.
 //
 // Task: TASK-0569 AC-01

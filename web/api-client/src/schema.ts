@@ -6115,7 +6115,6 @@ export interface components {
             user_editable: boolean;
             /** @description Laravel rules, pipe-separated. */
             rules: string;
-            sort: number;
             /** @enum {string} */
             field_type: "text";
         };
