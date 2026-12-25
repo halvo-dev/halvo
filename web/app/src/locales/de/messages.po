@@ -61,10 +61,6 @@ msgstr "(nach {wait})"
 msgid "(any address)"
 msgstr "(jede Adresse)"
 
-#: src/features/files/file-browser.tsx
-msgid "(as of <0>{when}</0>)"
-msgstr "(Stand: <0>{when}</0>)"
-
 #: src/features/admin-users/user-page.tsx
 msgid "(confirmed)"
 msgstr "(bestätigt)"
@@ -132,10 +128,6 @@ msgstr "(kein Secret gespeichert)"
 #: src/features/activity/activity-model.ts
 msgid "(none)"
 msgstr "(keine)"
-
-#: src/features/files/file-browser.tsx
-msgid "(not checked yet)"
-msgstr "(noch nicht geprüft)"
 
 #: src/features/admin-users/user-page.tsx
 msgid "(not confirmed)"
@@ -658,6 +650,11 @@ msgstr "{0} von höchstens {1} Servern ausgewählt"
 #: src/features/resources/server-resources.tsx
 msgid "{0} of periods ({1} ms)"
 msgstr "{0} der Perioden ({1} ms)"
+
+#. placeholder {0}: reading.age
+#: src/features/servers/server-row-cells.tsx
+msgid "{0} old"
+msgstr ""
 
 #. placeholder {0}: format(after - allowed)
 #: src/features/admin-servers/admin-server-create-summary.tsx
@@ -2915,15 +2912,14 @@ msgstr "Variable hinzufügen"
 msgid "Added"
 msgstr "Hinzugefügt"
 
-#. placeholder {0}: formatDateTime(passkey.created_at, i18n.locale)
-#: src/features/account/passkeys-section.tsx
-msgid "Added {0}"
-msgstr "Hinzugefügt am {0}"
-
 #. placeholder {0}: formatAddress(created.ip, created.port)
 #: src/features/network/network-page.tsx
 msgid "Added {0}."
 msgstr "{0} hinzugefügt."
+
+#: src/features/account/passkeys-section.tsx
+msgid "Added <0/>"
+msgstr "Hinzugefügt: <0/>"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Added as a subuser"
@@ -3644,6 +3640,10 @@ msgstr "Argument {n}"
 msgid "Arguments"
 msgstr "Argumente"
 
+#: src/features/files/file-browser.tsx
+msgid "As of <0>{when}</0>"
+msgstr "Stand: <0>{when}</0>"
+
 #: src/features/account/preferences-page.tsx
 msgid "As set for this panel"
 msgstr "Wie für dieses Panel eingestellt"
@@ -4220,6 +4220,7 @@ msgstr "Kann sehen"
 #: src/features/account/account-ui.tsx
 #: src/features/account/api-keys-page.tsx
 #: src/features/account/delete-account-section.tsx
+#: src/features/account/factors-section.tsx
 #: src/features/account/passkeys-section.tsx
 #: src/features/account/ssh-keys-page.tsx
 #: src/features/admin-roles/role-editor.tsx
@@ -5326,6 +5327,7 @@ msgid "Continuing…"
 msgstr "Es geht weiter …"
 
 #: src/components/ui/copy-button.tsx
+#: src/features/servers/server-address.tsx
 msgid "Copied"
 msgstr "Kopiert"
 
@@ -5374,6 +5376,10 @@ msgstr "Auswahl kopieren"
 msgid "Copy the address of {name}"
 msgstr "Adresse von {name} kopieren"
 
+#: src/features/servers/server-address.tsx
+msgid "Copy the address of {serverName}"
+msgstr ""
+
 #: src/features/resources/server-resources.tsx
 msgid "Copy the bridge address"
 msgstr "Bridge-Adresse kopieren"
@@ -5415,6 +5421,7 @@ msgstr "Zeile kopieren"
 msgid "Copy the secret now and store it with the receiver. It is shown only this once; Halvo keeps it encrypted and cannot show it again."
 msgstr "Kopieren Sie das Geheimnis jetzt und hinterlegen Sie es beim Empfänger. Es wird nur dieses eine Mal angezeigt; Halvo speichert es verschlüsselt und kann es nicht erneut anzeigen."
 
+#: src/features/servers/server-address.tsx
 #: src/features/servers/server-page.tsx
 msgid "Copy the server address"
 msgstr "Serveradresse kopieren"
@@ -5456,6 +5463,7 @@ msgid "Copying failed. Select the text instead."
 msgstr "Kopieren fehlgeschlagen. Markieren Sie den Text stattdessen."
 
 #: src/components/ui/copy-button.tsx
+#: src/features/servers/server-address.tsx
 msgid "Copying failed. The text is selected: copy it with your keyboard."
 msgstr "Kopieren fehlgeschlagen. Der Text ist markiert: Kopieren Sie ihn mit der Tastatur."
 
@@ -6687,10 +6695,6 @@ msgstr "Speicherbelegung"
 #: src/features/nodes/node-page.tsx
 msgid "Disk usage is measured; the kernel does not enforce the limits. A server over its limit is stopped at the next measurement."
 msgstr "Die Speicherbelegung wird gemessen; der Kernel setzt die Limits nicht durch. Ein Server über seinem Limit wird bei der nächsten Messung gestoppt."
-
-#: src/features/files/file-browser.tsx
-msgid "Disk usage: {used} of {quota}"
-msgstr "Speicherbelegung: {used} von {quota}"
 
 #: src/features/nodes/node-remainder.tsx
 msgid "Disk used"
@@ -9746,10 +9750,9 @@ msgstr "letzte 6 Stunden"
 msgid "Last 7 days"
 msgstr "Letzte 7 Tage"
 
-#. placeholder {0}: formatDateTime(session.last_seen_at, i18n.locale)
 #: src/features/account/sessions-section.tsx
-msgid "Last active {0}"
-msgstr "Zuletzt aktiv am {0}"
+msgid "Last active <0/>"
+msgstr "Zuletzt aktiv: <0/>"
 
 #: src/features/webhooks/delivery-log.tsx
 msgid "Last attempt"
@@ -9844,10 +9847,9 @@ msgstr "Letzte Übertragung"
 msgid "Last used"
 msgstr "Zuletzt verwendet"
 
-#. placeholder {0}: formatDateTime(passkey.last_used_at, i18n.locale)
 #: src/features/account/passkeys-section.tsx
-msgid "Last used {0}"
-msgstr "Zuletzt verwendet am {0}"
+msgid "Last used <0/>"
+msgstr "Zuletzt verwendet: <0/>"
 
 #: src/features/updates/updates-page.tsx
 msgid "Latest updates"
@@ -10040,10 +10042,9 @@ msgstr "Weiteres Konto verknüpfen"
 msgid "Link by confirmed email address"
 msgstr "Über die bestätigte E-Mail-Adresse verknüpfen"
 
-#. placeholder {0}: formatDateTime(identity.created_at, i18n.locale)
 #: src/features/account/identities-section.tsx
-msgid "Linked {0}"
-msgstr "Verknüpft am {0}"
+msgid "Linked <0/>"
+msgstr "Verknüpft: <0/>"
 
 #: src/features/account/identities-section.tsx
 msgid "Linked accounts"
@@ -11542,6 +11543,10 @@ msgstr "Noch keine Aktivität. Starts, Stopps, Dateiänderungen und Backups ersc
 msgid "No address"
 msgstr "Keine Adresse"
 
+#: src/features/servers/server-address.tsx
+msgid "No address assigned"
+msgstr ""
+
 #: src/features/activity/activity-sentences.ts
 msgid "no automatic restart"
 msgstr "kein automatischer Neustart"
@@ -11622,6 +11627,7 @@ msgstr "Keine eigenen Header."
 #: src/components/ui/usage-meter.tsx
 #: src/features/admin-dashboard/dashboard-network.tsx
 #: src/features/nodes/node-card.tsx
+#: src/features/servers/server-row-cells.tsx
 msgid "No data"
 msgstr "Keine Daten"
 
@@ -11763,6 +11769,7 @@ msgid "no live values"
 msgstr "keine Live-Werte"
 
 #: src/features/servers/server-list.tsx
+#: src/features/servers/server-row-cells.tsx
 msgid "No live values"
 msgstr "Keine Live-Werte"
 
@@ -11949,6 +11956,10 @@ msgstr "Kein Schutz, wenn der Knoten kompromittiert ist: Backups liegen auf dem 
 #: src/features/identity-providers/idp-pages.tsx
 msgid "No provider is set up. Users sign in with their password or a passkey."
 msgstr "Kein Anbieter ist eingerichtet. Die Anmeldung erfolgt mit Passwort oder Passkey."
+
+#: src/features/servers/server-address.tsx
+msgid "No public address set"
+msgstr ""
 
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "No range is set yet. Owners cannot add ports on this node."
@@ -12370,6 +12381,7 @@ msgstr "Noch nicht verfügbar."
 msgid "Not bound"
 msgstr "Nicht gebunden"
 
+#: src/features/files/file-browser.tsx
 #: src/features/updates/update-model.ts
 msgid "Not checked yet"
 msgstr "Noch nicht geprüft"
@@ -12690,9 +12702,10 @@ msgstr "offline"
 #: src/features/admin-servers/admin-server-overview.tsx
 #: src/features/console/console-panel.tsx
 #: src/features/nodes/node-status-badge.tsx
-#: src/features/servers/server-list.tsx
+#: src/features/servers/server-row-cells.tsx
 #: src/features/servers/server-state-badge.tsx
 #: src/features/servers/server-summary-strip.tsx
+#: src/features/servers/server-ui.tsx
 #: src/features/settings/settings-page.tsx
 #: src/features/updates/updates-page.tsx
 msgid "Offline"
@@ -15020,9 +15033,9 @@ msgstr "läuft"
 #: src/features/console/console-panel.tsx
 #: src/features/files/operations-panel.tsx
 #: src/features/schedules/schedule-ui.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-state-badge.tsx
 #: src/features/servers/server-summary-strip.tsx
+#: src/features/servers/server-ui.tsx
 #: src/features/transfers/transfer-pages.tsx
 #: src/features/updates/update-model.ts
 msgid "Running"
@@ -16039,6 +16052,10 @@ msgstr "Jetzt einrichten"
 msgid "Set transparent huge pages to madvise so Java servers can use them."
 msgstr "Stellen Sie Transparent Huge Pages auf madvise, damit Java-Server sie nutzen können."
 
+#: src/features/account/factors-section.tsx
+msgid "Set up"
+msgstr "Einrichten"
+
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Set up a backup target"
 msgstr "Backup-Ziel einrichten"
@@ -16096,8 +16113,8 @@ msgid "Set up your account"
 msgstr "Richten Sie Ihr Konto ein"
 
 #: src/components/command-palette/command-palette.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-state-badge.tsx
+#: src/features/servers/server-ui.tsx
 msgid "Setting up"
 msgstr "Wird eingerichtet"
 
@@ -16143,8 +16160,8 @@ msgid "Setup code"
 msgstr "Einrichtungscode"
 
 #: src/components/command-palette/command-palette.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-state-badge.tsx
+#: src/features/servers/server-ui.tsx
 msgid "Setup failed"
 msgstr "Einrichtung fehlgeschlagen"
 
@@ -16542,11 +16559,10 @@ msgstr "Signal {0}"
 msgid "Signed"
 msgstr "Signiert"
 
-#. placeholder {0}: formatDateTime(session.created_at, i18n.locale)
-#. placeholder {1}: methodLabel(session.auth_method)
+#. placeholder {0}: methodLabel(session.auth_method)
 #: src/features/account/sessions-section.tsx
-msgid "Signed in {0} with {1}"
-msgstr "Angemeldet am {0} mit {1}"
+msgid "Signed in <0/> with {0}"
+msgstr "Angemeldet: <0/> mit {0}"
 
 #: src/features/admin-settings/mail-status.tsx
 msgid "signing in"
@@ -16951,8 +16967,8 @@ msgstr "Gestartet, wenn die Ausgabe passt zu"
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/console/console-panel.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-state-badge.tsx
+#: src/features/servers/server-ui.tsx
 msgid "Starting"
 msgstr "Startet"
 
@@ -17063,8 +17079,8 @@ msgstr "Zustand & Steuerung"
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 #: src/features/admin-dashboard/dashboard-page.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-state-badge.tsx
+#: src/features/servers/server-ui.tsx
 msgid "State unknown"
 msgstr "Status unbekannt"
 
@@ -17241,8 +17257,8 @@ msgstr "Gestoppt."
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/console/console-panel.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-state-badge.tsx
+#: src/features/servers/server-ui.tsx
 msgid "Stopping"
 msgstr "Stoppt"
 
@@ -22363,6 +22379,10 @@ msgstr "Codes per E-Mail ausschalten?"
 #: src/features/nodes/node-maintenance.tsx
 msgid "Turn off maintenance mode"
 msgstr "Wartungsmodus ausschalten"
+
+#: src/features/account/factors-section.tsx
+msgid "Turn on"
+msgstr "Einschalten"
 
 #: src/features/account/factors-section.tsx
 msgid "Turn on codes by email"
