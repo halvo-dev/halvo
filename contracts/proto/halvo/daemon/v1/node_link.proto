@@ -169,7 +169,11 @@ message ServerObservation {
 // validation_failed and changes nothing. For a node below v1.13 the panel
 // strips NodeSettings 29–33 from every snapshot (reported as node_outdated,
 // like 17–28) and PrepareBackupDownload.resumable_export (the download then
-// streams, SPEC-0006 D124), and refuses ServerSpec 34.
+// streams, SPEC-0006 D124), and refuses ServerSpec 34. From such a node it
+// strips BackupOutcome 11 and SnapshotInfo 5 (tree_id, informative only; a
+// daemon rolled back from v1.13 still has it in its journal) and applies the
+// rest of the result; a stream message or a Hello command entry with any other
+// v1.13 field is dropped, and so are SystemInfo 19 and HelloRequest 16–17.
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the

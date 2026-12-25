@@ -59,17 +59,19 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 	"halvo.daemon.v1.CommandResult":  {20: 0, 21: 0, 22: 0, 23: 0},
 	"halvo.daemon.v1.HelloRequest":   {16: 0, 17: 0},
 	"halvo.daemon.v1.OperationEvent": {5: 0, 6: 0},
-	"halvo.daemon.v1.BackupOutcome":  {11: 0},
-	"halvo.daemon.v1.SnapshotInfo":   {5: 0},
 }
 
 // v113Dropped are the v1.13 fields of TASK-0511 that ForContract strips with
 // any value: node setting overrides, which never refuse a snapshot (the panel
-// reports them as node_outdated), and resumable_export, without which the
-// node streams the download (SPEC-0006 D124).
+// reports them as node_outdated), resumable_export, without which the node
+// streams the download (SPEC-0006 D124), and the informative tree_id: a daemon
+// rolled back from v1.13 still sends it from its journal, and the result of a
+// finished backup must not be lost over it.
 var v113Dropped = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33},
 	"halvo.daemon.v1.PrepareBackupDownload": {10},
+	"halvo.daemon.v1.BackupOutcome":         {11},
+	"halvo.daemon.v1.SnapshotInfo":          {5},
 }
 
 // v113Values are the enum values TASK-0510 adds to existing enums.

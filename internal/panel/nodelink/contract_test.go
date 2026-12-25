@@ -532,8 +532,6 @@ func TestTASK0511V113MessagesNeverReachOlderNodes(t *testing.T) {
 		"supports backup exports": &daemonv1.HelloRequest{SupportsBackupExports: true},
 		"export progress":         &daemonv1.OperationEvent{Event: &daemonv1.OperationEvent_ExportProgress{ExportProgress: &daemonv1.BackupExportProgress{DownloadId: "bdl_x"}}},
 		"export ready":            &daemonv1.OperationEvent{Event: &daemonv1.OperationEvent_ExportReady{ExportReady: &daemonv1.BackupExportReady{DownloadId: "bdl_x"}}},
-		"backup tree":             &daemonv1.BackupOutcome{TreeId: "ab"},
-		"snapshot tree":           &daemonv1.SnapshotInfo{TreeId: "ab"},
 	} {
 		original := proto.Clone(msg)
 		for _, version := range SupportedContractVersions {
@@ -553,8 +551,9 @@ func TestTASK0511V113MessagesNeverReachOlderNodes(t *testing.T) {
 }
 
 // A new node setting never refuses the snapshot that carries it, and a
-// resumable download falls back to the stream: both are stripped, with any
-// value, and everything else stays.
+// resumable download falls back to the stream. The tree_id of a daemon rolled
+// back from v1.13 never costs the result that carries it. All of them are
+// stripped, with any value, and everything else stays.
 //
 // Task: TASK-0511 AC-01 AC-03 (SPEC-0014 D78, SPEC-0006 D124 and D125)
 func TestTASK0511V113SettingsAreStrippedForOlderNodes(t *testing.T) {
@@ -572,7 +571,17 @@ func TestTASK0511V113SettingsAreStrippedForOlderNodes(t *testing.T) {
 		return &daemonv1.Command{CommandId: "cmd_x", Action: &daemonv1.Command_PrepareBackupDownload{
 			PrepareBackupDownload: &daemonv1.PrepareBackupDownload{DownloadId: "bdl_x", TokenJti: "jti", ResumableExport: resumable}}}
 	}
+	backup := func(tree string) proto.Message {
+		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: &daemonv1.CommandResult{
+			CommandId: "cmd_x", Backup: &daemonv1.BackupOutcome{SnapshotId: "ab", Files: 2, TreeId: tree}}}}
+	}
+	listing := func(tree string) proto.Message {
+		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: &daemonv1.CommandResult{
+			CommandId: "cmd_x", Snapshots: &daemonv1.SnapshotList{Snapshots: []*daemonv1.SnapshotInfo{{Id: "a", TreeId: tree}, {Id: "b", TotalBytes: 3, TreeId: tree}}}}}}
+	}
 	for name, c := range map[string]struct{ sent, want proto.Message }{
+		"backup tree":     {backup("ab"), backup("")},
+		"snapshot trees":  {listing("ab"), listing("")},
 		"hello response":  {&daemonv1.HelloResponse{NodeSettings: settings}, &daemonv1.HelloResponse{NodeSettings: legacy}},
 		"apply settings":  {apply(settings), apply(legacy)},
 		"backup download": {prepare(true), prepare(false)},
@@ -792,12 +801,13 @@ func TestTASK0511EveryPathToEveryNewShape(t *testing.T) {
 }
 
 // Whatever new shape a Hello carries, it is dropped and the rest is still
-// processed: a node with a supported version is never locked out by it.
+// processed: a node with a supported version is never locked out by it. An
+// entry whose only new field is tree_id stays, without the field.
 //
 // Task: TASK-0511 AC-01 (review finding 3)
 func TestTASK0511HelloDropsEveryNewShape(t *testing.T) {
 	shapes := v113Shapes()
-	hello := &daemonv1.HelloRequest{}
+	hello, trees := &daemonv1.HelloRequest{}, 0
 	probes := eachNewShape(hello, shapes, func(path string) {
 		original := proto.CloneOf(hello)
 		for _, version := range SupportedContractVersions {
@@ -806,7 +816,12 @@ func TestTASK0511HelloDropsEveryNewShape(t *testing.T) {
 				t.Errorf("%s locks a %s node out", path, version)
 				continue
 			}
-			if shape := newShape(got.ProtoReflect(), shapes); shape != "" || len(newer.fields)+newer.entries.count != 1 {
+			dropped := 1
+			if strings.HasSuffix(path, ".tree_id") {
+				dropped = 0
+				trees++
+			}
+			if shape := newShape(got.ProtoReflect(), shapes); shape != "" || len(newer.fields)+newer.entries.count != dropped {
 				t.Errorf("%s for %s: %q left, dropped %+v", path, version, shape, newer)
 			}
 			if want := len(original.GetCommands()) - newer.entries.count; len(got.GetCommands()) != want {
@@ -817,8 +832,8 @@ func TestTASK0511HelloDropsEveryNewShape(t *testing.T) {
 			t.Fatalf("%s: helloForContract changed its input", path)
 		}
 	})
-	if probes < 8 {
-		t.Fatalf("the walk found only %d paths", probes)
+	if probes < 8 || trees != 2*len(SupportedContractVersions) {
+		t.Fatalf("the walk found only %d paths and %d checks of a tree_id", probes, trees)
 	}
 	if _, _, ok := helloForContract(&daemonv1.HelloRequest{}, "v1.13"); ok {
 		t.Error("v1.13 is negotiated before its implementation")

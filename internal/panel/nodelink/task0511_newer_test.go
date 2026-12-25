@@ -177,8 +177,11 @@ func TestTASK0511HelloDropsWhatTheStreamDrops(t *testing.T) {
 			update := row(`UPDATE servers.resource_updates SET state='uncertain' WHERE server_id=$1 RETURNING command_id`, server)
 
 			entries := []*daemonv1.CommandStatus{{CommandId: command, Result: result}, {CommandId: valid, Result: paneltest.ResultMsg(valid, "")}}
+			// Two dropped entries, then two that are kept: tree_id is only
+			// stripped, so they count as unknown commands, not as newer ones.
 			for _, shape := range []func(*daemonv1.CommandResult){
 				func(r *daemonv1.CommandResult) { r.DeleteServerFiles = &daemonv1.DeleteServerFilesOutcome{} },
+				func(r *daemonv1.CommandResult) { r.ReleaseSharedServer = &daemonv1.ReleaseSharedServerOutcome{} },
 				func(r *daemonv1.CommandResult) {
 					r.Backup = &daemonv1.BackupOutcome{TreeId: strings.Repeat("z", 1000)}
 				},
@@ -222,8 +225,8 @@ func TestTASK0511HelloDropsWhatTheStreamDrops(t *testing.T) {
 					got = append(got, w)
 				}
 			}
-			if len(got) != 1 || got[0].Count != 5 || len(got[0].Sample) != 5 || !slices.Equal(got[0].Fields, []string{"storage_pool", "supports_backup_exports", "installer_scratch"}) {
-				t.Errorf("warnings = %+v, want one with five entries and the three fields", got)
+			if len(got) != 1 || got[0].Count != 4 || !slices.Equal(got[0].Sample, []string{command, entries[2].GetCommandId(), entries[3].GetCommandId(), update}) || !slices.Equal(got[0].Fields, []string{"storage_pool", "supports_backup_exports", "installer_scratch"}) {
+				t.Errorf("warnings = %+v, want one with the four entries and the three fields", got)
 			}
 		})
 	}
