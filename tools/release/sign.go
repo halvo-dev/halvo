@@ -59,6 +59,7 @@ type signOptions struct {
 	BackupBinaries   string
 	Pins             map[string]binaries.Pin
 	noBackupBinaries bool
+	buildImage       imageBuilder // replaces the Docker build (tests)
 	// trustAnyTool skips the ownership and PATH checks of the signing
 	// context (tests run fake tools from temporary directories).
 	trustAnyTool bool
@@ -465,8 +466,9 @@ type rebuildSummary struct {
 // rebuildAndCompare rebuilds the whole release from the tag (binaries,
 // tarballs, SBOMs, packages, scripts and, with Docker, the panel images)
 // and refuses any difference from the checked manifest (D32, review F1):
-// every non-image artifact must be byte-identical, every image identical
-// in config and flattened file system.
+// every image must be identical in config and flattened file system and have
+// an SBOM that describes it (checkImageSBOM), every other artifact must be
+// byte-identical.
 func rebuildAndCompare(ctx context.Context, o signOptions, src, draft string, m *release.Manifest) (rebuildSummary, error) {
 	var sum rebuildSummary
 	commit, err := gitOutput(ctx, src, "rev-parse", "HEAD")
@@ -492,6 +494,7 @@ func rebuildAndCompare(ctx context.Context, o signOptions, src, draft string, m 
 		buildSpec: buildSpec{Src: src, Version: o.Version, Commit: commit, Epoch: sum.Epoch, Env: o.BuildEnv},
 		Out:       out, Arches: arches, Distros: distros, BackupBinaries: backup, Pins: o.Pins,
 		Images: images, WebUI: o.WebUI, Validity: release.MaxIndexValidity, Now: o.Now,
+		buildImage: o.buildImage,
 	}
 	if _, err := buildRelease(ctx, bo, io.Discard); err != nil {
 		return sum, fmt.Errorf("sign: rebuild: %w", err)
@@ -664,7 +667,7 @@ func confirm(o signOptions, cd *checkedDraft, s rebuildSummary, ids []string) er
 	p := func(f string, a ...any) { _, _ = fmt.Fprintf(w, f, a...) }
 	p("Halvo %s (%s), contract %s, released %s (SOURCE_DATE_EPOCH %d)\n", m.Version, m.Channel, m.ContractVersion, m.ReleasedAt.Format(time.RFC3339), s.Epoch.Unix())
 	p("production key IDs: %s\n", strings.Join(ids, ", "))
-	p("every tarball, package, SBOM and script equals the local rebuild byte for byte; every image equals it in config and files\n")
+	p("every tarball, package, SBOM and script equals the local rebuild byte for byte; every image equals it in config and files, and its SBOM describes it\n")
 	keys := make([]string, 0, len(s.Binaries))
 	for k := range s.Binaries {
 		keys = append(keys, k)

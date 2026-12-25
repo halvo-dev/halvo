@@ -42,8 +42,22 @@ var (
 	contextKeyPattern = regexp.MustCompile(`^([a-z][a-z0-9]*)\.([a-z][a-z0-9_]*)$`)
 	vectorNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,95}$`)
 	canonicalInteger  = regexp.MustCompile(`^-?(0|[1-9][0-9]{0,17})$`)
-	vectorErrorKinds  = []string{"syntax", "unknown_key", "undeclared_variable", "too_long"}
+	vectorErrorKinds  = []string{"syntax", "unknown_key", "undeclared_variable", "too_long", "value_invalid"}
 )
+
+// Template locations whose rendering differs from the default substitution
+// (TASK-0510): SPEC-0002 D65 startup_shell keeps {{var.X}} as the literal
+// reference {{X}} and checks every other value; config_path (F1-06,
+// interpolated config file names) substitutes every value and checks it.
+// The generator knows exactly these two locations and their variable rule.
+const (
+	locationStartupShell = "startup_shell"
+	locationConfigPath   = "config_path"
+	variablesReference   = "reference"
+	variablesValue       = "value"
+)
+
+var knownLocations = map[string]string{locationStartupShell: variablesReference, locationConfigPath: variablesValue}
 
 // templateKey is one allowlist entry: a full key, or the variable prefix.
 type templateKey struct {
@@ -68,6 +82,20 @@ type templateContract struct {
 	ReservedEnv   []string
 	SplicePattern string
 	Splices       []templateSplice
+	// ShellReservedEnv is SPEC-0002 D66: names no variable of a shell-mode
+	// egg or of an egg with a writable installer may use.
+	ShellReservedEnv []string
+	// Locations are the special template locations in contract order.
+	Locations []templateLocation
+}
+
+// templateLocation is one special location: Variables is "reference" (a
+// declared var.X renders as the literal text {{X}}, its value is never
+// read) or "value" (the value is substituted). Every substituted value must
+// match ValuePattern, else the template fails with value_invalid.
+type templateLocation struct {
+	Name, Variables, ValuePattern string
+	valuePattern                  *regexp.Regexp
 }
 
 type templateSplice struct {
@@ -257,7 +285,7 @@ func parseTemplateContract(ctx context.Context, data []byte) (*templateContract,
 	if err != nil {
 		return nil, err
 	}
-	top, err := fields(root, "template contract", []string{"version", "placeholder", "keys", "limits", "base_env", "reserved_env", "splices", "splice_pattern"}, nil)
+	top, err := fields(root, "template contract", []string{"version", "placeholder", "keys", "limits", "base_env", "reserved_env", "splices", "splice_pattern", "shell_reserved_env", "locations"}, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +338,68 @@ func parseTemplateContract(ctx context.Context, data []byte) (*templateContract,
 			return nil, fmt.Errorf("base_env name %s is missing from reserved_env", name)
 		}
 	}
+	if c.ShellReservedEnv, err = envNames(top["shell_reserved_env"], "shell_reserved_env"); err != nil {
+		return nil, err
+	}
+	if err := c.parseLocations(top["locations"]); err != nil {
+		return nil, err
+	}
 	return c, ctx.Err()
+}
+
+// parseLocations reads the special locations: each known location exactly
+// once with its fixed variable rule and an anchored value pattern that Go
+// and the SPA read the same way.
+func (c *templateContract) parseLocations(n *yaml.Node) error {
+	if n == nil || n.Kind != yaml.MappingNode || len(n.Content) != 2*len(knownLocations) {
+		return fmt.Errorf("locations must be a mapping of exactly %d entries", len(knownLocations))
+	}
+	for i := 0; i < len(n.Content); i += 2 {
+		name := n.Content[i].Value
+		where := "locations." + name
+		rule, known := knownLocations[name]
+		if !known {
+			return fmt.Errorf("%s: unknown location", where)
+		}
+		entry, err := fields(n.Content[i+1], where, []string{"variables", "value_pattern"}, nil)
+		if err != nil {
+			return err
+		}
+		loc := templateLocation{Name: name}
+		if loc.Variables, err = yamlString(entry["variables"], where+".variables"); err != nil {
+			return err
+		}
+		if loc.Variables != rule {
+			return fmt.Errorf("%s.variables must be %s", where, rule)
+		}
+		if loc.ValuePattern, err = yamlString(entry["value_pattern"], where+".value_pattern"); err != nil {
+			return err
+		}
+		if !strings.HasPrefix(loc.ValuePattern, "^") || !strings.HasSuffix(loc.ValuePattern, "$") {
+			return fmt.Errorf("%s.value_pattern must be anchored with ^ and $", where)
+		}
+		if err := checkWSPattern(loc.ValuePattern); err != nil {
+			return fmt.Errorf("%s.value_pattern: %w", where, err)
+		}
+		loc.valuePattern = regexp.MustCompile(loc.ValuePattern)
+		// A value pattern must never admit the placeholder delimiters, so a
+		// substituted value cannot look like a placeholder to a later reader.
+		if loc.valuePattern.MatchString(c.Open) || loc.valuePattern.MatchString(c.Close) {
+			return fmt.Errorf("%s.value_pattern admits placeholder delimiters", where)
+		}
+		c.Locations = append(c.Locations, loc)
+	}
+	return nil
+}
+
+// location returns the special location of a vector, if any.
+func (c *templateContract) location(name string) *templateLocation {
+	for i := range c.Locations {
+		if c.Locations[i].Name == name {
+			return &c.Locations[i]
+		}
+	}
+	return nil
 }
 
 func (c *templateContract) parseKeys(ctx context.Context, n *yaml.Node) error {
@@ -459,17 +548,25 @@ func (c *templateContract) parseVector(ctx context.Context, n *yaml.Node, where 
 			}
 		}
 	}
-	if v.Spec != "" && v.Spec != "SPEC-0004" && v.Spec != "SPEC-0005" {
+	if v.Spec != "" && v.Spec != "SPEC-0002" && v.Spec != "SPEC-0004" && v.Spec != "SPEC-0005" {
 		return v, fmt.Errorf("%s: unsupported spec", where)
 	}
-	if v.Spec != "SPEC-0004" && (members["location"] != nil || members["runtime"] != nil) {
+	// SPEC-0002 vectors (TASK-0510) exist only for the special locations,
+	// which no other vector set may use; they carry no runtime.
+	switch {
+	case v.Spec == "SPEC-0002":
+		if c.location(v.Location) == nil || members["runtime"] != nil {
+			return v, fmt.Errorf("%s: spec SPEC-0002 requires a special location and no runtime", where)
+		}
+	case v.Spec != "SPEC-0004" && (members["location"] != nil || members["runtime"] != nil):
 		return v, fmt.Errorf("%s: location and runtime require spec SPEC-0004", where)
-	}
-	if v.Location == "" {
-		v.Location = "config_value"
-	}
-	if v.Location != "startup_element" && v.Location != "config_value" {
-		return v, fmt.Errorf("%s: invalid location", where)
+	default:
+		if v.Location == "" {
+			v.Location = "config_value"
+		}
+		if v.Location != "startup_element" && v.Location != "config_value" {
+			return v, fmt.Errorf("%s: invalid location", where)
+		}
 	}
 	if v.Runtime != "" && v.Runtime != "jvm" {
 		return v, fmt.Errorf("%s: invalid runtime", where)
@@ -654,7 +751,13 @@ func placeholderKeys(c *templateContract, template string) []string {
 //     not match key_pattern, or matches it without being in keys);
 //   - undeclared_variable: var.X whose X is not in the vector's vars;
 //   - too_long: the template, the placeholder count or the rendering exceeds
-//     its limit.
+//     its limit;
+//   - value_invalid: in a special location, a substituted value does not
+//     match the location's value pattern.
+//
+// In startup_shell a declared var.X renders as the literal text {{X}}
+// (SPEC-0002 D65): its value is never read, so the output is the same for
+// every choice of variable values.
 //
 // Every negative vector has exactly one defect, so the order of these checks
 // does not decide a vector's class. A server or node key without a context
@@ -676,6 +779,15 @@ func (c *templateContract) classify(ctx context.Context, v templateVector) (stri
 		out.WriteString(text)
 	}
 	count := 0
+	loc := c.location(v.Location)
+	// substitute writes one value, checked against the location's pattern.
+	substitute := func(value string) bool {
+		if loc != nil && !loc.valuePattern.MatchString(value) {
+			return false
+		}
+		write(value)
+		return true
+	}
 	allowed := map[string]bool{} // placeholder texts already matched against key_pattern
 	for i := 0; i < len(v.Template); {
 		if err := ctx.Err(); err != nil {
@@ -711,20 +823,27 @@ func (c *templateContract) classify(ctx context.Context, v templateVector) (stri
 			return "", "too_long", nil
 		}
 		if key.Prefix {
-			value, declared := v.Vars[strings.TrimPrefix(text, key.Name)]
-			if !declared {
+			name := strings.TrimPrefix(text, key.Name)
+			value, declared := v.Vars[name]
+			switch {
+			case !declared:
 				return "", "undeclared_variable", nil
+			case loc != nil && loc.Variables == variablesReference:
+				write(c.Open + name + c.Close)
+			case !substitute(value):
+				return "", "value_invalid", nil
 			}
-			write(value)
 		} else {
 			value, present := v.Values[key.Name]
 			if !present {
 				return "", "", fmt.Errorf("context lacks a value for %s", key.Name)
 			}
+			rendered := value.Str
 			if value.Integer {
-				write(strconv.FormatInt(value.Int, 10))
-			} else {
-				write(value.Str)
+				rendered = strconv.FormatInt(value.Int, 10)
+			}
+			if !substitute(rendered) {
+				return "", "value_invalid", nil
 			}
 		}
 		i += len(c.Open) + end + len(c.Close)

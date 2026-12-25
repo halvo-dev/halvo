@@ -62,11 +62,22 @@ func (w *TransferWorker) Work(ctx context.Context, job *river.Job[servers.Transf
 	return w.Service.Advance(ctx, job.Args.TransferID)
 }
 
+// CompletionStartWorker queues the start after provisioning has completed.
+type CompletionStartWorker struct {
+	river.WorkerDefaults[servers.CompletionStartArgs]
+	Service *servers.Service
+}
+
+func (w *CompletionStartWorker) Work(ctx context.Context, job *river.Job[servers.CompletionStartArgs]) error {
+	return w.Service.StartOnCompletion(ctx, job.Args)
+}
+
 // Register adds the workers.
 func Register(workers *river.Workers, svc *servers.Service) {
 	river.AddWorker(workers, &DeliverWorker{Service: svc})
 	river.AddWorker(workers, &SweepWorker{Service: svc})
 	river.AddWorker(workers, &TransferWorker{Service: svc})
+	river.AddWorker(workers, &CompletionStartWorker{Service: svc})
 }
 
 // Periodic returns the periodic jobs of the module.

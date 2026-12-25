@@ -89,6 +89,8 @@ test.describe("files toolbar", () => {
     await expect(menu.getByRole("menuitem")).toHaveText(["Folder", "File"]);
     await page.keyboard.press("Escape");
     await expect(create).toBeFocused();
+    // The closing animation keeps the menu in the DOM for a moment.
+    await expect(page.getByRole("menu")).toHaveCount(0);
 
     // Upload is the one primary action: Files, Folder (and "From a URL" on
     // nodes with the parity remainder, which this mock server lacks).
@@ -99,6 +101,7 @@ test.describe("files toolbar", () => {
     await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Files", "Folder"]);
     await page.keyboard.press("Escape");
     await expect(upload).toBeFocused();
+    await expect(page.getByRole("menu")).toHaveCount(0);
 
     // New → Folder opens the dialog; Escape brings the focus back to "New".
     await create.click();

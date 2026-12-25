@@ -83,12 +83,41 @@ func ReservedEnv() []string {
 	return []string{"STARTUP", "MODIFIED_STARTUP", "SERVER_MEMORY", "SERVER_IP", "SERVER_PORT", "SERVER_UUID", "P_SERVER_UUID", "P_SERVER_ALLOCATION_LIMIT", "UUID", "INTERNAL_IP", "ENV", "HOME", "USER", "HOSTNAME", "TERM", "LANG", "PWD", "TZ", "TIMEZONE", "PATH", "SHELL", "LD_PRELOAD", "LD_LIBRARY_PATH"}
 }
 
+// ShellReservedEnv returns the shell-sensitive environment names of SPEC-0002
+// D66: an egg whose startup mode is shell or whose installer rootfs is
+// writable declares no variable with one of these names.
+func ShellReservedEnv() []string {
+	return []string{"BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4", "IFS", "CDPATH", "GLOBIGNORE", "EXECIGNORE", "PROMPT_COMMAND", "BASH_XTRACEFD", "BASH_LOADABLES_PATH", "POSIXLY_CORRECT"}
+}
+
+// Location is a template location whose rendering differs from the default
+// substitution (TASK-0510). With VariablesAsReferences a declared var.NAME
+// renders as the literal text {{NAME}} and its value is never read
+// (startup_shell, SPEC-0002 D65); otherwise the value is substituted
+// (config_path). Every substituted value must match ValuePattern (RE2 and
+// ECMA-262), else the template fails with ErrorValueInvalid.
+type Location struct {
+	Name                  string
+	VariablesAsReferences bool
+	ValuePattern          string
+}
+
+// Locations returns fresh copies of the special locations in contract order.
+func Locations() []Location {
+	return []Location{
+		{Name: "startup_shell", VariablesAsReferences: true, ValuePattern: "^[A-Za-z0-9._:-]{0,255}$"},
+		{Name: "config_path", VariablesAsReferences: false, ValuePattern: "^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$"},
+	}
+}
+
 // ErrorKind is the expected failure class of a negative vector:
 //   - ErrorSyntax: an unterminated or empty placeholder, or a nested {{;
 //   - ErrorUnknownKey: placeholder text that is not an allowlisted key;
 //   - ErrorUndeclaredVariable: var.NAME whose NAME the egg does not declare;
 //   - ErrorTooLong: the template, the placeholder count or the rendering
-//     exceeds its limit.
+//     exceeds its limit;
+//   - ErrorValueInvalid: in a special Location, a substituted value does not
+//     match the location's ValuePattern.
 type ErrorKind string
 
 const (
@@ -96,6 +125,7 @@ const (
 	ErrorUnknownKey         ErrorKind = "unknown_key"
 	ErrorUndeclaredVariable ErrorKind = "undeclared_variable"
 	ErrorTooLong            ErrorKind = "too_long"
+	ErrorValueInvalid       ErrorKind = "value_invalid"
 )
 
 // Context is the template context of a vector: one optional field per full
@@ -1403,6 +1433,319 @@ func NetworkVectors() []Vector {
 				Vars:              map[string]string{},
 			},
 			Error: "unknown_key",
+		},
+	}
+}
+
+// LocationVectors returns fresh copies of the TASK-0510 vectors of the special locations (startup_shell, SPEC-0002 D65; config_path).
+func LocationVectors() []Vector {
+	return []Vector{
+		{
+			Name:     "shell.var.reference",
+			Template: "./RustDedicated -batchmode +server.port {{var.SERVER_PORT_GAME}} +server.hostname \"{{var.HOSTNAME_TEXT}}\"",
+			Context: Context{
+				Vars: map[string]string{
+					"HOSTNAME_TEXT":    "My server",
+					"SERVER_PORT_GAME": "28015",
+				},
+			},
+			Location: "startup_shell",
+			Output:   "./RustDedicated -batchmode +server.port {{SERVER_PORT_GAME}} +server.hostname \"{{HOSTNAME_TEXT}}\"",
+		},
+		{
+			Name:     "shell.var.hostile_value",
+			Template: "java -jar {{var.JAR}}",
+			Context: Context{
+				Vars: map[string]string{
+					"JAR": "$(touch /home/container/pwned); `id`; {{server.id}} {{config.token}}",
+				},
+			},
+			Location: "startup_shell",
+			Output:   "java -jar {{JAR}}",
+		},
+		{
+			Name:     "shell.var.other_values",
+			Template: "java -jar {{var.JAR}}",
+			Context: Context{
+				Vars: map[string]string{
+					"JAR": "server.jar",
+				},
+			},
+			Location: "startup_shell",
+			Output:   "java -jar {{JAR}}",
+		},
+		{
+			Name:     "shell.var.repeated",
+			Template: "{{var.A}}{{var.A}}-{{var.B}}",
+			Context: Context{
+				Vars: map[string]string{
+					"A": "x",
+					"B": "'\"",
+				},
+			},
+			Location: "startup_shell",
+			Output:   "{{A}}{{A}}-{{B}}",
+		},
+		{
+			Name:     "shell.literal.shell_code",
+			Template: "if [ -f ./update.sh ]; then ./update.sh && echo $(date); fi; exec ./srcds_run ${SRCDS_ARGS} | tee log.txt",
+			Context: Context{
+				Vars: map[string]string{},
+			},
+			Location: "startup_shell",
+			Output:   "if [ -f ./update.sh ]; then ./update.sh && echo $(date); fi; exec ./srcds_run ${SRCDS_ARGS} | tee log.txt",
+		},
+		{
+			Name:     "shell.server.values",
+			Template: "--ip {{server.ip}} --port {{server.container_port}} --mem {{server.memory_mib}} --id {{server.id}} --gw {{node.gateway_ipv4}}",
+			Context: Context{
+				ServerId:            text("srv_01jd5m3w9q8k7c6v5b4n3x2z1a"),
+				ServerMemoryMib:     integer(1024),
+				ServerContainerPort: integer(25565),
+				ServerIp:            text("0.0.0.0"),
+				NodeGatewayIpv4:     text("172.29.0.1"),
+				Vars:                map[string]string{},
+			},
+			Location: "startup_shell",
+			Output:   "--ip 0.0.0.0 --port 25565 --mem 1024 --id srv_01jd5m3w9q8k7c6v5b4n3x2z1a --gw 172.29.0.1",
+		},
+		{
+			Name:     "shell.server.ipv6_and_empty",
+			Template: "[{{server.primary_ip}}]:{{server.primary_port}} {{server.bridge_host}}",
+			Context: Context{
+				ServerBridgeHost:  text(""),
+				ServerPrimaryIp:   text("2001:db8::5"),
+				ServerPrimaryPort: integer(0),
+				Vars:              map[string]string{},
+			},
+			Location: "startup_shell",
+			Output:   "[2001:db8::5]:0 ",
+		},
+		{
+			Name:     "shell.value_invalid.blank",
+			Template: "--host {{server.bridge_host}}",
+			Context: Context{
+				ServerBridgeHost: text("a b"),
+				Vars:             map[string]string{},
+			},
+			Location: "startup_shell",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "shell.value_invalid.substitution",
+			Template: "--ip {{server.ip}}",
+			Context: Context{
+				ServerIp: text("$(id)"),
+				Vars:     map[string]string{},
+			},
+			Location: "startup_shell",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "shell.value_invalid.semicolon",
+			Template: "--ip {{server.primary_ip}}",
+			Context: Context{
+				ServerPrimaryIp: text("1.2.3.4;id"),
+				Vars:            map[string]string{},
+			},
+			Location: "startup_shell",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "shell.value_invalid.placeholder",
+			Template: "--id {{server.id}}",
+			Context: Context{
+				ServerId: text("{{server.ip}}"),
+				Vars:     map[string]string{},
+			},
+			Location: "startup_shell",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "shell.value_invalid.too_long",
+			Template: "--id {{server.id}}",
+			Context: Context{
+				ServerId: text("srv_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+				Vars:     map[string]string{},
+			},
+			Location: "startup_shell",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "shell.jvm_opts",
+			Template: "java {{JVM_OPTS}} -jar server.jar",
+			Context: Context{
+				Vars: map[string]string{},
+			},
+			Location: "startup_shell",
+			Error:    "unknown_key",
+		},
+		{
+			Name:     "shell.unknown_key",
+			Template: "./start {{config.token}}",
+			Context: Context{
+				Vars: map[string]string{},
+			},
+			Location: "startup_shell",
+			Error:    "unknown_key",
+		},
+		{
+			Name:     "shell.env_form_unknown",
+			Template: "./start {{SERVER_PORT}}",
+			Context: Context{
+				Vars: map[string]string{},
+			},
+			Location: "startup_shell",
+			Error:    "unknown_key",
+		},
+		{
+			Name:     "shell.undeclared_variable",
+			Template: "./start {{var.MISSING}}",
+			Context: Context{
+				Vars: map[string]string{
+					"PRESENT": "x",
+				},
+			},
+			Location: "startup_shell",
+			Error:    "undeclared_variable",
+		},
+		{
+			Name:     "shell.syntax",
+			Template: "./start {{var.A",
+			Context: Context{
+				Vars: map[string]string{
+					"A": "x",
+				},
+			},
+			Location: "startup_shell",
+			Error:    "syntax",
+		},
+		{
+			Name:     "path.var",
+			Template: "worlds/{{var.LEVEL_NAME}}/server.properties",
+			Context: Context{
+				Vars: map[string]string{
+					"LEVEL_NAME": "survival_1",
+				},
+			},
+			Location: "config_path",
+			Output:   "worlds/survival_1/server.properties",
+		},
+		{
+			Name:     "path.server",
+			Template: "logs/{{server.id}}-{{server.container_port}}.cfg",
+			Context: Context{
+				ServerId:            text("srv_01jd5m3w9q8k7c6v5b4n3x2z1a"),
+				ServerContainerPort: integer(27015),
+				Vars:                map[string]string{},
+			},
+			Location: "config_path",
+			Output:   "logs/srv_01jd5m3w9q8k7c6v5b4n3x2z1a-27015.cfg",
+		},
+		{
+			Name:     "path.value_invalid.slash",
+			Template: "worlds/{{var.LEVEL_NAME}}/level.dat",
+			Context: Context{
+				Vars: map[string]string{
+					"LEVEL_NAME": "../../etc",
+				},
+			},
+			Location: "config_path",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "path.value_invalid.dotdot",
+			Template: "worlds/{{var.LEVEL_NAME}}/level.dat",
+			Context: Context{
+				Vars: map[string]string{
+					"LEVEL_NAME": "..",
+				},
+			},
+			Location: "config_path",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "path.value_invalid.hidden",
+			Template: "{{var.LEVEL_NAME}}",
+			Context: Context{
+				Vars: map[string]string{
+					"LEVEL_NAME": ".ssh",
+				},
+			},
+			Location: "config_path",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "path.value_invalid.empty",
+			Template: "worlds/{{var.LEVEL_NAME}}/level.dat",
+			Context: Context{
+				Vars: map[string]string{
+					"LEVEL_NAME": "",
+				},
+			},
+			Location: "config_path",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "path.value_invalid.backslash",
+			Template: "worlds/{{var.LEVEL_NAME}}",
+			Context: Context{
+				Vars: map[string]string{
+					"LEVEL_NAME": "a\\b",
+				},
+			},
+			Location: "config_path",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "path.value_invalid.placeholder",
+			Template: "worlds/{{var.LEVEL_NAME}}",
+			Context: Context{
+				Vars: map[string]string{
+					"LEVEL_NAME": "{{server.id}}",
+				},
+			},
+			Location: "config_path",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "path.value_invalid.too_long",
+			Template: "worlds/{{var.LEVEL_NAME}}",
+			Context: Context{
+				Vars: map[string]string{
+					"LEVEL_NAME": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				},
+			},
+			Location: "config_path",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "path.value_invalid.ip",
+			Template: "{{server.ip}}.cfg",
+			Context: Context{
+				ServerIp: text("2001:db8::5"),
+				Vars:     map[string]string{},
+			},
+			Location: "config_path",
+			Error:    "value_invalid",
+		},
+		{
+			Name:     "path.unknown_key",
+			Template: "{{config.file}}",
+			Context: Context{
+				Vars: map[string]string{},
+			},
+			Location: "config_path",
+			Error:    "unknown_key",
+		},
+		{
+			Name:     "path.undeclared_variable",
+			Template: "worlds/{{var.MISSING}}",
+			Context: Context{
+				Vars: map[string]string{},
+			},
+			Location: "config_path",
+			Error:    "undeclared_variable",
 		},
 	}
 }

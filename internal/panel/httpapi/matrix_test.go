@@ -635,6 +635,11 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 	for key, fn := range w.task0509StubRequests() {
 		requests[key] = fn
 	}
+	w.exec("UPDATE auth.users SET external_id = 'billing-123' WHERE id = $1", w.owner.ID)
+	w.exec("UPDATE servers.servers SET external_id = 'billing-123' WHERE id = $1", w.serverID)
+	for key, fn := range w.task0510StubRequests() {
+		requests[key] = fn
+	}
 	for key, fn := range w.roleRequests() {
 		requests[key] = fn
 	}
@@ -727,6 +732,14 @@ func expect(rule permissions.Rule, who string, removed permissions.Permission) s
 	}
 	if rule.OperationID == "createApplicationApiKey" && removed == matrixApplicationKeyScope {
 		return "403"
+	}
+	// TASK-0546: the generated matrix sends an empty upload and runs GET
+	// after DELETE. The font lifecycle has its own successful upload test.
+	switch rule.OperationID {
+	case "getAccountConsoleFont":
+		return "404"
+	case "uploadAccountConsoleFont":
+		return "status 422"
 	}
 	if rule.None {
 		return "allow"
@@ -940,7 +953,7 @@ func permissionMatrixShard(t *testing.T, removals []permissions.Permission, unau
 				if after := w.after[r.OperationID]; after != nil {
 					after(users[who])
 				}
-				if spec0009StubbedOperations[r.OperationID] || spec0010StubbedOperations[r.OperationID] || spec0011StubbedOperations[r.OperationID] || spec0012StubbedOperations[r.OperationID] || spec0013StubbedOperations[r.OperationID] || spec0014StubbedOperations[r.OperationID] || spec0015WowStubbedOperations[r.OperationID] || task0508StubbedOperations[r.OperationID] || task0509StubbedOperations[r.OperationID] {
+				if spec0009StubbedOperations[r.OperationID] || spec0010StubbedOperations[r.OperationID] || spec0011StubbedOperations[r.OperationID] || spec0012StubbedOperations[r.OperationID] || spec0013StubbedOperations[r.OperationID] || spec0014StubbedOperations[r.OperationID] || spec0015WowStubbedOperations[r.OperationID] || task0508StubbedOperations[r.OperationID] || task0509StubbedOperations[r.OperationID] || task0510StubbedOperations[r.OperationID] {
 					// SPEC-0009 D32, D37: reachable through the generated router,
 					// 501 for every caller until the owner replaces the stub —
 					// after the access decision of the caller's session (D38,
@@ -1245,6 +1258,14 @@ func TestNoContractStubsLeft(t *testing.T) {
 		if filepath.ToSlash(path) == "../nodelink/service.go" {
 			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
 				t.Errorf("%s has %d capability refusals, want exactly one", path, count)
+			}
+			return nil
+		}
+		// TASK-0538: the node settings contract answers 503 feature_unavailable
+		// below NodeLink v1.12 or when the daemon reports the override unsupported.
+		if filepath.ToSlash(path) == "../nodesettings/upload_sftp.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 2 {
+				t.Errorf("%s has %d capability refusals, want exactly two", path, count)
 			}
 			return nil
 		}
@@ -1566,9 +1587,12 @@ var spec0010ImplementedOperations = map[string]bool{
 }
 
 // adminHandlerExtras are the exported methods of adminhttp.Handlers that
-// are no SPEC-0010 operation: the wiring and listUsers, which moved there
-// from the servers module (SPEC-0010 D50, TASK-0092).
-var adminHandlerExtras = map[string]bool{"WithRoles": true, "WithUsers": true, "WithBranding": true, "ListUsers": true}
+// are no SPEC-0010 operation: wiring, listUsers (SPEC-0010 D50, TASK-0092)
+// and the external ID lookup (TASK-0544).
+var adminHandlerExtras = map[string]bool{
+	"WithRoles": true, "WithUsers": true, "WithBranding": true, "ListUsers": true,
+	"GetAdminUserByExternalID": true,
+}
 
 // spec0010PendingReadOperations are the earlier admin reads whose contract
 // permission SPEC-0010 moved from a manage key to the read key it implies
@@ -1688,7 +1712,8 @@ func (w *world) adminUserRequests() map[string]func(string, paneltest.User) pane
 		"createAdminUser": func(c string, _ paneltest.User) paneltest.Request {
 			n++
 			return paneltest.Request{Method: http.MethodPost, Path: "/api/application/users", Cookie: c, Body: map[string]any{ //nolint:gosec // a test password
-				"username": fmt.Sprintf("created%d", n), "email": fmt.Sprintf("created%d@example.test", n), "password": "a created account password"}}
+				"username": fmt.Sprintf("created%d", n), "email": fmt.Sprintf("created%d@example.test", n), "password": "a created account password",
+				"external_id": fmt.Sprintf("created-%d", n)}}
 		},
 		"updateAdminUser": func(c string, _ paneltest.User) paneltest.Request {
 			if suspendee.ID == "" {
@@ -2862,7 +2887,7 @@ func adminRoleMatrixShard(t *testing.T, removals []permissions.Permission) {
 	cookie := p.Login(delegate)
 	var adminRules []permissions.Rule
 	for _, r := range permissions.Rules() {
-		if d, _ := permissions.Describe(r.Permission); d.Scope == permissions.AdminScope && !spec0010StubbedOperations[r.OperationID] && !spec0009StubbedOperations[r.OperationID] && !spec0011StubbedOperations[r.OperationID] && !spec0012StubbedOperations[r.OperationID] && !spec0013StubbedOperations[r.OperationID] && !spec0014StubbedOperations[r.OperationID] && !spec0015WowStubbedOperations[r.OperationID] && !task0508StubbedOperations[r.OperationID] && !task0509StubbedOperations[r.OperationID] {
+		if d, _ := permissions.Describe(r.Permission); d.Scope == permissions.AdminScope && !spec0010StubbedOperations[r.OperationID] && !spec0009StubbedOperations[r.OperationID] && !spec0011StubbedOperations[r.OperationID] && !spec0012StubbedOperations[r.OperationID] && !spec0013StubbedOperations[r.OperationID] && !spec0014StubbedOperations[r.OperationID] && !spec0015WowStubbedOperations[r.OperationID] && !task0508StubbedOperations[r.OperationID] && !task0509StubbedOperations[r.OperationID] && !task0510StubbedOperations[r.OperationID] {
 			adminRules = append(adminRules, r)
 		}
 	}

@@ -420,8 +420,8 @@ func TestZZTestKeysIgnored(t *testing.T) {
 	}
 }
 
-// productionKeyID is Jonas's first production key (slot 1, TASK-0334).
-const productionKeyID = "FA2FB7405E648E08"
+// productionKeyID is Jonas's production key (slot 1).
+const productionKeyID = "CDE318EA2269FB9C"
 
 // The real installers list exactly the production slots compiled into this
 // tool: one source of truth for the trust roots (D4).
@@ -491,7 +491,7 @@ func TestReleaseKeyListCheckRefuses(t *testing.T) {
 
 // release verify takes the source's keys: this source has slot 1 filled, so
 // a layout signed by any other key is refused, and so is one without a
-// signature by FA2FB7405E648E08 (D4, D6).
+// signature by CDE318EA2269FB9C (D4, D6).
 // Task: TASK-0334 AC-03
 func TestVerifyRequiresProductionKeySignature(t *testing.T) {
 	keys, err := sourceKeys()

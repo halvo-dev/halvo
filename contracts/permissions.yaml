@@ -788,3 +788,11 @@ permissions:
     description_de: Sperren oder entsperren Sie alle Server eines Benutzers.
     grantable_to: [admin_role]
     implies: [admin.users.read]
+  # TASK-0510 server icon (F2-UI-01; Pelican 1.0 server icon, settings.change-icon).
+  - key: server.settings.change_icon
+    group: settings
+    action: change_icon
+    scope: server
+    description_en: Upload, fetch or remove the server icon.
+    description_de: Laden Sie das Server-Icon hoch, rufen Sie es per URL ab oder entfernen Sie es.
+    grantable_to: [subuser, admin_role, api_key]

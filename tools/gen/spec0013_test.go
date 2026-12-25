@@ -117,7 +117,7 @@ func TestSPEC0013OperationsAndCatalogs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// SPEC-0014 D66 and TASK-0491 add their permissions after this baseline.
-	if want := len(frozen) + len(spec0014PermissionKeys) + len(task0491PermissionKeys) + len(task0508PermissionKeys) + len(task0509PermissionKeys); len(permissions.All()) != want {
+	if want := len(frozen) + len(spec0014PermissionKeys) + len(task0491PermissionKeys) + len(task0508PermissionKeys) + len(task0509PermissionKeys) + len(task0510PermissionKeys); len(permissions.All()) != want {
 		t.Errorf("%d permissions, want %d", len(permissions.All()), want)
 	}
 }
@@ -189,7 +189,7 @@ func TestSPEC0013NodeLinkNumbers(t *testing.T) {
 	}
 	for enum, want := range map[string][]protoreflect.Name{
 		"NetworkMode": {"NETWORK_MODE_UNSPECIFIED", "NETWORK_MODE_BRIDGE", "NETWORK_MODE_MACVLAN"},
-		"EggFeature":  {"EGG_FEATURE_UNSPECIFIED", "EGG_FEATURE_EULA", "EGG_FEATURE_JAVA_VERSION", "EGG_FEATURE_GSL_TOKEN", "EGG_FEATURE_PID_LIMIT", "EGG_FEATURE_STEAM_DISK_SPACE"},
+		"EggFeature":  {"EGG_FEATURE_UNSPECIFIED", "EGG_FEATURE_EULA", "EGG_FEATURE_JAVA_VERSION", "EGG_FEATURE_GSL_TOKEN", "EGG_FEATURE_PID_LIMIT", "EGG_FEATURE_STEAM_DISK_SPACE", "EGG_FEATURE_HYTALE_OAUTH"}, // TASK-0510 adds hytale_oauth
 	} {
 		values := file.Enums().ByName(protoreflect.Name(enum)).Values()
 		var got []protoreflect.Name
@@ -245,9 +245,10 @@ func TestSPEC0013NodeLinkNumbers(t *testing.T) {
 	}
 	// SPEC-0011 D39: no task of M6 after TASK-0103 names another version;
 	// SPEC-0014 D55 ships v1.10 and TASK-0508 ships v1.11.
-	// TASK-0509 reserves v1.12 for the next settings fields.
-	if strings.Contains(text, "v1.13") {
-		t.Error("proto names an unassigned NodeLink v1.13")
+	// TASK-0509 reserves v1.12 for the next settings fields and TASK-0510
+	// v1.13 for the egg runtime fields.
+	if strings.Contains(text, "v1.14") {
+		t.Error("proto names an unassigned NodeLink v1.14")
 	}
 }
 
@@ -262,7 +263,7 @@ func TestSPEC0013FeaturePatterns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(ids, []string{"eula", "java_version", "gsl_token", "pid_limit", "steam_disk_space"}) || egg.FeatureMaxLineBytes != 4096 || egg.FeaturePatternsVersion != 1 {
+	if !slices.Equal(ids, []string{"eula", "java_version", "gsl_token", "pid_limit", "steam_disk_space", "hytale_oauth"}) || egg.FeatureMaxLineBytes != 4096 || egg.FeaturePatternsVersion != 1 {
 		t.Fatalf("ids %v", ids)
 	}
 	sets := egg.FeaturePatterns()
@@ -274,7 +275,7 @@ func TestSPEC0013FeaturePatterns(t *testing.T) {
 			t.Fatalf("generated set %d = %+v", i, sets[i])
 		}
 		for j, p := range f.Patterns {
-			if sets[i].Patterns[j] != (egg.FeaturePattern{Prefix: p.Prefix, Contains: p.Contains}) {
+			if sets[i].Patterns[j] != (egg.FeaturePattern{Prefix: p.Prefix, Contains: p.Contains, Capture: p.Capture}) {
 				t.Errorf("%s pattern %d", f.ID, j)
 			}
 		}
@@ -326,6 +327,8 @@ func TestSPEC0013FeaturePatterns(t *testing.T) {
 			{Prefix: "Error! App '", Contains: "state is 0x202"},
 			{Prefix: "Error! App '", Contains: "Not enough disk space"},
 		},
+		// SPEC-0013 D35 (TASK-0510): the device sign-in prompt with its code.
+		"hytale_oauth": {{Contains: "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=", Capture: "user_code"}},
 	}
 	for _, set := range egg.FeaturePatterns() {
 		if !slices.Equal(set.Patterns, want[set.ID]) {

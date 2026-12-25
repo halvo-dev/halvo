@@ -81,6 +81,8 @@ const messages: Record<string, MessageDescriptor> = {
   forbidden: msg`You do not have permission to do this.`,
   force_outgoing_ip_macvlan: msg`A server in macvlan mode has its own address, so the outgoing IP cannot be forced. Turn that option off first.`,
   host_requirement_failed: msg`The node does not meet a requirement for this action.`,
+  icon_fetch_failed: msg`The icon could not be downloaded from the URL.`,
+  icon_invalid: msg`The icon was not accepted. Use a PNG, JPEG, GIF or WebP image within the size limit.`,
   idempotency_key_reused: msg`The request was already sent with different content. Reload and try again.`,
   identity_last_login_method: msg`This is the last way to sign in to the account. Set up a password, a passkey or another linked account first.`,
   identity_provider_in_use: msg`Accounts are linked to this provider, so its issuer and discovery URL cannot change. Create a new provider instead.`,

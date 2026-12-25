@@ -326,6 +326,14 @@ func runPublishChannel(ctx context.Context, args []string, stdout io.Writer) err
 	if err != nil {
 		return err
 	}
+	// All checks precede any shared mutation (publishChannel).
+	scripts, err := filepath.Abs(releaseDir(*dir, *version))
+	if err != nil {
+		return err
+	}
+	if err := verifyChannelScripts(v, scripts); err != nil {
+		return err
+	}
 	repairBase, err := filepath.Abs(*dir)
 	if err != nil {
 		return err
@@ -341,12 +349,12 @@ func runPublishChannel(ctx context.Context, args []string, stdout io.Writer) err
 		return output.Bytes(), err
 	}
 	// A successful list query distinguishes absence from transport failures.
-	b, err := g.run(ctx, "release", "list", "--repo", *repo, "--limit", "1000", "--json", "tagName")
+	b, err := g.run(ctx, "release", "list", "--repo", *repo, "--limit", "1000", "--json", "tagName,isDraft")
 	if err != nil {
 		_ = os.RemoveAll(work)
 		return err
 	}
-	var releases []struct{ TagName string }
+	var releases []githubRelease
 	if err := json.Unmarshal(b, &releases); err != nil {
 		_ = os.RemoveAll(work)
 		return err
@@ -354,6 +362,11 @@ func runPublishChannel(ctx context.Context, args []string, stdout io.Writer) err
 	if len(releases) >= 1000 {
 		_ = os.RemoveAll(work)
 		return errors.New("release list reached its limit")
+	}
+	newest, err := newestRelease(*version, releases)
+	if err != nil {
+		_ = os.RemoveAll(work)
+		return err
 	}
 	for _, r := range releases {
 		if r.TagName == "channels" {
@@ -379,6 +392,16 @@ func runPublishChannel(ctx context.Context, args []string, stdout io.Writer) err
 	}
 	err = publishChannel(ctx, g, v, channel, index, adv, stdout)
 	if err == nil {
+		if newest {
+			// The index is published: a failure here needs no repair of the
+			// signed pairs, only another run of the job.
+			if err := g.UploadScripts(ctx, v, scripts, stdout); err != nil {
+				_ = os.RemoveAll(work)
+				return fmt.Errorf("the release and its index are published, the scripts of the channels release are not; retry the job: %w", err)
+			}
+		} else if _, err := fmt.Fprintln(stdout, "install.sh, node.sh: keep (a newer version is published)"); err != nil {
+			return err
+		}
 		return os.RemoveAll(work)
 	}
 	// Preserve only signed public metadata for repair. Never guess which half

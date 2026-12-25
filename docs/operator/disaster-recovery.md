@@ -78,8 +78,12 @@ The package never replaces an existing master key, so the installer uses this on
 ### 2. Install the same version
 
 ```sh
-curl -fsSL https://get.halvo.dev/install.sh | sudo bash -s -- --version "$(cat /root/halvo-restore/halvo-version.txt)" --public-url https://panel.example.com
+HALVO_VERSION="$(sudo cat /root/halvo-restore/halvo-version.txt | tr '~' '-')"
+case "$HALVO_VERSION" in *-*) HALVO_CHANNEL=beta ;; *) HALVO_CHANNEL=stable ;; esac
+curl -fsSL "https://get.halvo.dev/releases/$HALVO_VERSION/install.sh" | sudo bash -s -- --channel "$HALVO_CHANNEL" --version "$HALVO_VERSION" --public-url https://panel.example.com
 ```
+
+This runs the installer of exactly that release. The Debian package writes a prerelease as `1.0.0~beta.1`, the release is called `1.0.0-beta.1`, and prereleases are published in the `beta` channel; the first two lines take care of both.
 
 Pass the same options as for the original installation: `--public-url` only if you used it then, and the same `--https-port`, `--http-port` and `--acme-email`. The installer creates the logins `halvo_owner` and `halvo` with new passwords (`Database login halvo_owner ready`, `Database login halvo ready`), an empty database, runs `halvo migrate` and starts the panel. It prints a setup URL, a setup code and a new certificate fingerprint for the empty database: ignore all three, and do not open the wizard.
 

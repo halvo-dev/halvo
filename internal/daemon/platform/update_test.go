@@ -356,7 +356,7 @@ func TestUninstallHostUsesDocker(t *testing.T) {
 }
 
 // SPEC-0012 D32, D45(2): halvod version --json reports the contract and the
-// built-in key IDs (slot 1: Jonas's production key FA2FB7405E648E08, slot 2
+// built-in key IDs (slot 1: Jonas's production key CDE318EA2269FB9C, slot 2
 // empty, TASK-0334) without a leading v.
 // Task: TASK-0334 AC-01
 func TestVersionJSON(t *testing.T) {
@@ -368,10 +368,10 @@ func TestVersionJSON(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &v); err != nil {
 		t.Fatal(err)
 	}
-	if v.Product != "halvo" || v.Binary != "halvod" || v.ContractVersion != "v1.11" || !slices.Equal(v.ReleaseKeyIDs, []string{"FA2FB7405E648E08"}) || v.TestKeys || strings.HasPrefix(v.Version, "v") {
+	if v.Product != "halvo" || v.Binary != "halvod" || v.ContractVersion != "v1.11" || !slices.Equal(v.ReleaseKeyIDs, []string{"CDE318EA2269FB9C"}) || v.TestKeys || strings.HasPrefix(v.Version, "v") {
 		t.Fatalf("version %+v", v)
 	}
-	if !strings.Contains(out.String(), `"release_key_ids":["FA2FB7405E648E08"]`) {
+	if !strings.Contains(out.String(), `"release_key_ids":["CDE318EA2269FB9C"]`) {
 		t.Fatalf("json %s", out.String())
 	}
 	out.Reset()
