@@ -30,8 +30,11 @@ type limitedWorkflow struct {
 	On          map[string]yaml.Node
 	Env         map[string]string
 	Concurrency yaml.Node
+	Permissions map[string]string
 	Jobs        map[string]struct {
+		Name            string
 		If              string
+		Permissions     yaml.Node
 		Needs           yaml.Node // a string or a list
 		Outputs         map[string]string
 		Timeout         int       `yaml:"timeout-minutes"`
@@ -282,10 +285,11 @@ func TestHarnessUnitTestsRunInOneJob(t *testing.T) {
 // Task: TASK-0627 AC-10
 //
 // A cache restored into a release build could carry content of another run.
+// egg-catalog.yml builds the catalog that is signed offline.
 // setup-node restores one on its own unless it is told not to.
 func TestReleaseWorkflowsRestoreNoCache(t *testing.T) {
 	setups := 0
-	for _, name := range []string{"release.yml", "release-candidate.yml", "release-evidence.yml"} {
+	for _, name := range []string{"release.yml", "release-candidate.yml", "release-evidence.yml", "egg-catalog.yml"} {
 		for jobName, job := range readLimitedWorkflow(t, name).Jobs {
 			for _, step := range job.Steps {
 				where := fmt.Sprintf("%s: job %s: %s", name, jobName, step.Uses)
@@ -315,7 +319,7 @@ func TestReleaseWorkflowsRestoreNoCache(t *testing.T) {
 			}
 		}
 	}
-	if setups < 9 {
+	if setups < 11 {
 		t.Errorf("found only %d toolchain setups; the matcher is stale", setups)
 	}
 }
@@ -387,6 +391,49 @@ func TestPlanStepBlocks(t *testing.T) {
 		if found != 1 {
 			t.Errorf("%s has %d plan steps, want 1", name, found)
 		}
+	}
+}
+
+// Task: TASK-0627 AC-03
+// Task: TASK-0627 AC-10
+//
+// A tolerated failure looks like a success to the required checks and to the
+// verdict of a full run, so ci.yml may have only these. No job gets more
+// than the read-only token; tools/accheck pins the one of ac-coverage and the
+// harness tests the empty one of in-repo.
+func TestResultsAndTokenOfCI(t *testing.T) {
+	const quarantine = "Report quarantined tests (one attempt)"
+	want := []string{
+		"ac-coverage: AC coverage of this run", // TestEvidenceGatesBlockOnFullRuns
+		"ac-coverage: Same-commit e2e-eggs run",
+		"ac-coverage: actions/download-artifact",
+		"ac-coverage: actions/download-artifact",
+		"go-tests-1: " + quarantine,
+		"go-tests-2: " + quarantine,
+		"go-tests-3: " + quarantine,
+		"release-evidence: Threat model, walk-through and S-rule evidence", // the same test
+	}
+	workflow := readLimitedWorkflow(t, "ci.yml")
+	if len(workflow.Permissions) != 1 || workflow.Permissions["contents"] != "read" {
+		t.Errorf("ci.yml has the permissions %v, want contents: read", workflow.Permissions)
+	}
+	var got []string
+	for name, job := range workflow.Jobs {
+		if job.Permissions.Kind != 0 && name != "ac-coverage" && name != "in-repo" {
+			t.Errorf("job %s has permissions of its own", name)
+		}
+		if job.ContinueOnError.Kind != 0 {
+			t.Errorf("job %s tolerates its failure", name)
+		}
+		for _, step := range job.Steps {
+			if step.ContinueOnError.Kind != 0 {
+				action, _, _ := strings.Cut(step.Uses, "@")
+				got = append(got, name+": "+step.Name+action)
+			}
+		}
+	}
+	if slices.Sort(got); !slices.Equal(got, want) {
+		t.Errorf("steps with continue-on-error\n got %q\nwant %q", got, want)
 	}
 }
 
