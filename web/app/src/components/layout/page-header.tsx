@@ -18,9 +18,9 @@ const titleClass = cn(
  * it (or next to the title without a description).
  *
  * Pages that share tabs by route pass the tab row as `tabs` (TASK-0320): the
- * title row comes first, the tabs right under it, and the description and
- * the action of the current tab below the tabs. What changes from tab to tab
- * then never moves the tab row.
+ * title row with the current tab's action comes first, the tabs right under
+ * it, and the tab's description below them. The title row is as high as a
+ * button, so the tab row stays in place with and without an action.
  */
 export function PageHeader({
   title,
@@ -66,22 +66,22 @@ export function PageHeader({
       {infoButton}
     </div>
   );
+  const titleRow = (
+    <div className="flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      {heading}
+      {action !== undefined && (
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{action}</div>
+      )}
+    </div>
+  );
   if (tabs !== undefined) {
     return (
       <div data-slot="page-header" data-tabbed="" className="mb-5 flex min-w-0 flex-col">
-        <div className="flex min-h-12 min-w-0 items-center">{heading}</div>
+        {titleRow}
         <div className="mt-2 min-w-0">{tabs}</div>
-        {(description !== undefined || action !== undefined) && (
-          <div
-            data-slot="page-header-intro"
-            className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
-          >
+        {description !== undefined && (
+          <div data-slot="page-header-intro" className="mt-4">
             {intro}
-            {action !== undefined && (
-              <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2">
-                {action}
-              </div>
-            )}
           </div>
         )}
       </div>
@@ -89,12 +89,7 @@ export function PageHeader({
   }
   return (
     <div data-slot="page-header" className="mb-5 flex min-w-0 flex-col gap-1">
-      <div className="flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        {heading}
-        {action !== undefined && (
-          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{action}</div>
-        )}
-      </div>
+      {titleRow}
       {intro}
     </div>
   );

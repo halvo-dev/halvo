@@ -757,7 +757,7 @@ function TargetDialog({ target }: { target?: BackupTarget }) {
           editing ? (
             <Button variant="outline" size="sm" className="pointer-coarse:h-11" />
           ) : (
-            <Button size="lg" />
+            <Button />
           )
         }
       >
