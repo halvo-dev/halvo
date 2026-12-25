@@ -30,10 +30,12 @@ func command(args []string, out, stderr io.Writer) int {
 	fs := flag.NewFlagSet("attackcheck", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	root := fs.String("root", ".", "repository root")
-	results := fs.String("results", "", "CI artifact directory containing commit.txt and ac-results-JOB directories")
+	results := fs.String("results", "", "CI artifact directory containing commit.txt, ci-verdict and ac-results-JOB directories")
 	release := fs.Bool("release", false, "require passing CI tests for every priority-h threat (D28)")
 	fuzztime := fs.Duration("fuzztime", 10*time.Minute, "long-run budget per fuzz target")
 	shard := fs.String("shard", "1/1", "deterministic 1-based shard i/n")
+	needsEnv := fs.String("needs-env", "", "verdict: environment variable holding toJSON(needs) of the CI job")
+	verdictOut := fs.String("out", "", "verdict: file to write")
 	jobs := fs.Int("jobs", 2, "concurrent fuzz targets (each uses two workers)")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return 2
@@ -94,6 +96,16 @@ func command(args []string, out, stderr io.Writer) int {
 			_, _ = fmt.Fprintln(stderr, err)
 			return 1
 		}
+	case "verdict":
+		if *needsEnv == "" || *results == "" || *verdictOut == "" {
+			_, _ = fmt.Fprintln(stderr, "verdict needs -needs-env, -results and -out")
+			return 2
+		}
+		if err := writeVerdict(abs, os.Getenv(*needsEnv), *results, *verdictOut, os.Getenv); err != nil {
+			_, _ = fmt.Fprintln(stderr, "no verdict:", err)
+			return 1
+		}
+		_, _ = fmt.Fprintln(out, "verdict of a green full run written to", *verdictOut)
 	default:
 		_, _ = fmt.Fprintln(stderr, "unknown mode:", mode)
 		return 2

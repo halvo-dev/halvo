@@ -15,6 +15,14 @@
 // successful run to read: no trusted run for the commit, the newest one did
 // not succeed, or it did not finish within -wait. accheck then reports the
 // gap; a D24 e2e-eggs evidence file of the same tree still counts.
+//
+// With -into it answers another question (TASK-0627): was the newest ci.yml
+// run of this pull request and head commit planned for this base branch? An
+// edited pull request starts no ci.yml run, so after a changed base branch
+// the old results still sit on the head commit. The required check
+// `task scope` then fails until a run for the new base exists. The base of a
+// run is the start of its title, "#<number> into <base>: " (run-name of
+// ci.yml); the title of the pull request comes after it and cannot fake it.
 package main
 
 import (
@@ -38,7 +46,13 @@ type Repo struct {
 
 // PullRequest is a pull request a workflow run belongs to.
 type PullRequest struct {
-	Number int `json:"number"`
+	Number int  `json:"number"`
+	Base   Base `json:"base"`
+}
+
+// Base is the pull request's base branch now, not when the run started.
+type Base struct {
+	Ref string `json:"ref"`
 }
 
 // Run is the part of a workflow run the selection needs.
@@ -46,6 +60,7 @@ type Run struct {
 	ID             int64         `json:"id"`
 	HeadSHA        string        `json:"head_sha"`
 	HeadBranch     string        `json:"head_branch"`
+	DisplayTitle   string        `json:"display_title"`
 	Path           string        `json:"path"`
 	Status         string        `json:"status"`
 	Conclusion     string        `json:"conclusion"`
@@ -259,6 +274,49 @@ func Await(ctx context.Context, f Finder, c Context, wait, interval time.Duratio
 	}
 }
 
+// ranInto reports whether r was started for the base branch into, and
+// whether the pull request still has that base. The second part refuses an
+// outdated run of the check that someone starts again.
+func (c Context) ranInto(r Run, into string) bool {
+	if !strings.HasPrefix(r.DisplayTitle, fmt.Sprintf("#%d into %s: ", c.PR, into)) {
+		return false
+	}
+	for _, pr := range r.PullRequests {
+		if pr.Number == c.PR {
+			return pr.Base.Ref == into
+		}
+	}
+	return false
+}
+
+// AwaitBase waits until the newest trusted run was started for the base
+// branch into. This check and ci.yml start on the same event, so the run can
+// appear a little later. Whether that run passes is for its own checks.
+func AwaitBase(ctx context.Context, f Finder, c Context, into string, wait, interval time.Duration, clock Clock, log io.Writer) error {
+	deadline := clock.Now().Add(wait)
+	for {
+		runs, err := f.Runs(ctx, c)
+		r, found := Pick(runs, c)
+		switch {
+		case err != nil:
+		case !found:
+			err = fmt.Errorf("no %s run of commit %s for this pull request", c.Workflow, c.SHA)
+		case !c.ranInto(r, into):
+			err = fmt.Errorf("the newest %s run %d of commit %s, titled %q, was not started for the base branch %q", c.Workflow, r.ID, c.SHA, r.DisplayTitle, into)
+		default:
+			_, _ = fmt.Fprintf(log, "%s run %d was started for the base branch %q: %s\n", c.Workflow, r.ID, into, r.HTMLURL)
+			return nil
+		}
+		now := clock.Now()
+		if !now.Before(deadline) {
+			return err
+		}
+		if err := clock.Wait(ctx, min(interval, deadline.Sub(now))); err != nil {
+			return err
+		}
+	}
+}
+
 func main() {
 	os.Exit(cli(context.Background(), os.Args[1:], os.Getenv, realClock{}, os.Stdout, os.Stderr))
 }
@@ -272,6 +330,7 @@ func cli(ctx context.Context, args []string, getenv func(string) string, clock C
 	ref := fs.String("ref", "", "the pull request's head branch, or the pushed or dispatched ref name")
 	pr := fs.Int("pr", 0, "the pull request number (pull_request only)")
 	wait := fs.Duration("wait", 40*time.Minute, "how long to wait for a running run")
+	into := fs.String("into", "", "pull_request only: fail unless the newest run was started for this base branch")
 	interval := fs.Duration("interval", 30*time.Second, "time between two queries")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -303,12 +362,27 @@ func cli(ctx context.Context, args []string, getenv func(string) string, clock C
 	case (*event == "pull_request") != (*pr > 0):
 		_, _ = fmt.Fprintln(stderr, "peerrun: -pr is required for pull_request and only there")
 		return 2
+	case *into != "" && *event != "pull_request" || len(*into) > 255 || strings.ContainsAny(*into, " \t\n"):
+		_, _ = fmt.Fprintf(stderr, "peerrun: -into %q is not the base branch of a pull request\n", *into)
+		return 2
 	case *wait < 0 || *interval <= 0:
 		_, _ = fmt.Fprintln(stderr, "peerrun: -wait must not be negative and -interval must be positive")
 		return 2
 	}
 	f := Finder{API: api, Repo: repo, Workflow: *workflow, Token: getenv("GITHUB_TOKEN"), Client: &http.Client{Timeout: time.Minute}}
 	c := Context{Repo: repo, Workflow: *workflow, SHA: *sha, Event: *event, Ref: *ref, PR: *pr}
+	if intoSet(fs) {
+		if *into == "" {
+			_, _ = fmt.Fprintln(stderr, "peerrun: -into names no base branch")
+			return 2
+		}
+		if err := AwaitBase(ctx, f, c, *into, *wait, *interval, clock, stdout); err != nil {
+			_, _ = fmt.Fprintf(stderr, "peerrun: %v\n", err)
+			_, _ = fmt.Fprintf(stdout, "::error title=No CI run for this base branch::%s has no results for the base branch %q yet. Close and reopen the pull request, or push a commit, to start CI.\n", c.Workflow, *into)
+			return 1
+		}
+		return 0
+	}
 	r, ok, err := Await(ctx, f, c, *wait, *interval, clock, stdout)
 	id := ""
 	if ok {
@@ -325,6 +399,13 @@ func cli(ctx context.Context, args []string, getenv func(string) string, clock C
 		return 1
 	}
 	return 0
+}
+
+// intoSet: an empty -into is a missing value, not another mode.
+func intoSet(fs *flag.FlagSet) bool {
+	set := false
+	fs.Visit(func(f *flag.Flag) { set = set || f.Name == "into" })
+	return set
 }
 
 func appendOutput(path, line string) error {

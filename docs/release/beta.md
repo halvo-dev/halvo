@@ -287,11 +287,15 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
 
 1. Normal user: the release commit's CI artifacts into `RESULTS`. The
    `ci.yml` run of the push to `main` and the dispatched `e2e-eggs.yml` run at
-   `CANDIDATE_SHA` must be green; their `ac-results-*` artifacts are the CI
-   evidence, and `commit.txt` names the SHA they belong to.
+   `CANDIDATE_SHA` must be green, and so must the `release-gates.yml` run of
+   that push. Their `ac-results-*` artifacts are the CI evidence, `ci-verdict`
+   proves that the `ci.yml` run was a full one, and `commit.txt` names the SHA
+   they belong to. If a later merge replaced the waiting run of this commit,
+   start all three by hand ([CI in two stages](../dev/ci.md#main)).
 
    ```sh
    gh run list --repo halvo-dev/halvo --workflow ci.yml --commit "$CANDIDATE_SHA"      --json databaseId,event,conclusion
+   gh run list --repo halvo-dev/halvo --workflow release-gates.yml --commit "$CANDIDATE_SHA" --json databaseId,event,conclusion
    gh run list --repo halvo-dev/halvo --workflow e2e-eggs.yml --commit "$CANDIDATE_SHA" --json databaseId,event,conclusion
    CI_RUN='fill in: databaseId of the green push run above'
    EGGS_RUN='fill in: databaseId of the green e2e-eggs run above'
@@ -299,6 +303,7 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
    for run in "$CI_RUN" "$EGGS_RUN"; do
      gh run download "$run" --repo halvo-dev/halvo --pattern 'ac-results-*' --dir "$RESULTS"
    done
+   gh run download "$CI_RUN" --repo halvo-dev/halvo --name ci-verdict --dir "$RESULTS/ci-verdict"
    printf '%s\n' "$CANDIDATE_SHA" > "$RESULTS/commit.txt"
    ```
 

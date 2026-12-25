@@ -57,63 +57,111 @@ func execute(args []string) error {
 	return c.Run()
 }
 
-func changes(base string, force bool) ([]string, bool, error) {
-	if force || os.Getenv("HALVO_CI_FULL") == "1" || os.Getenv("HALVO_EVIDENCE_BLOCKING") == "true" || os.Getenv("GITHUB_REF_TYPE") == "tag" || strings.HasPrefix(os.Getenv("GITHUB_REF"), "refs/tags/") {
+// pullRequest reads the draft flag, the base commit and the head commit of
+// the event.
+func pullRequest() (draft bool, base, head string, err error) {
+	file := os.Getenv("GITHUB_EVENT_PATH")
+	root, err := os.OpenRoot(filepath.Dir(file))
+	if err != nil {
+		return false, "", "", err
+	}
+	defer func() { _ = root.Close() }()
+	data, err := root.ReadFile(filepath.Base(file))
+	if err != nil {
+		return false, "", "", err
+	}
+	var event struct {
+		PullRequest struct {
+			Draft *bool
+			Base  struct{ SHA string }
+			Head  struct{ SHA string }
+		} `json:"pull_request"`
+	}
+	if err := json.Unmarshal(data, &event); err != nil {
+		return false, "", "", err
+	}
+	if event.PullRequest.Draft == nil {
+		return false, "", "", errors.New("missing PR draft flag")
+	}
+	base = event.PullRequest.Base.SHA
+	if len(base) != 40 && len(base) != 64 {
+		return false, "", "", errors.New("invalid PR base SHA")
+	}
+	for _, c := range base {
+		if !strings.ContainsRune("0123456789abcdef", c) {
+			return false, "", "", errors.New("invalid PR base SHA")
+		}
+	}
+	return *event.PullRequest.Draft, base, event.PullRequest.Head.SHA, nil
+}
+
+func draftPullRequest() (bool, error) {
+	if os.Getenv("GITHUB_EVENT_NAME") != "pull_request" {
+		return false, nil
+	}
+	draft, _, _, err := pullRequest()
+	return draft, err
+}
+
+// testedBase is the commit a pull request run compares with. GitHub tests a
+// merge commit of the base branch and the head; its first parent can be newer
+// than the base the event names. A change that main contained and reverted in
+// between would be missing from the diff with the older one. Any other
+// checkout compares with the base of the event.
+func testedBase() (string, error) {
+	_, base, head, err := pullRequest()
+	if err != nil {
+		return "", err
+	}
+	parents, err := output("git", "rev-parse", "HEAD^@")
+	if err != nil {
+		return "", fmt.Errorf("parents of the tested commit: %w", err)
+	}
+	if p := strings.Fields(string(parents)); len(p) == 2 && p[1] == head {
+		return p[0], nil
+	}
+	return base, nil
+}
+
+// changes returns the paths a pull request changes, or full for every other
+// event. A missing base commit or a failing diff is an error, never "nothing".
+func changes(base string, force bool) (changed []string, full bool, err error) {
+	if force || os.Getenv("HALVO_CI_FULL") == "1" || os.Getenv("GITHUB_REF_TYPE") == "tag" || strings.HasPrefix(os.Getenv("GITHUB_REF"), "refs/tags/") {
 		return nil, true, nil
 	}
 	if base == "" {
 		if os.Getenv("GITHUB_EVENT_NAME") != "pull_request" {
 			return nil, true, nil
 		}
-		file := os.Getenv("GITHUB_EVENT_PATH")
-		root, err := os.OpenRoot(filepath.Dir(file))
-		if err != nil {
+		if base, err = testedBase(); err != nil {
 			return nil, false, err
-		}
-		defer func() { _ = root.Close() }()
-		data, err := root.ReadFile(filepath.Base(file))
-		if err != nil {
-			return nil, false, err
-		}
-		var event struct {
-			PullRequest struct {
-				Draft *bool
-				Base  struct{ SHA string }
-			} `json:"pull_request"`
-		}
-		if err := json.Unmarshal(data, &event); err != nil {
-			return nil, false, err
-		}
-		if event.PullRequest.Draft == nil {
-			return nil, false, errors.New("missing PR draft flag")
-		}
-		if !*event.PullRequest.Draft {
-			return nil, true, nil
-		}
-		base = event.PullRequest.Base.SHA
-		if len(base) != 40 && len(base) != 64 {
-			return nil, false, errors.New("invalid PR base SHA")
-		}
-		for _, c := range base {
-			if !strings.ContainsRune("0123456789abcdef", c) {
-				return nil, false, errors.New("invalid PR base SHA")
-			}
 		}
 	}
 	data, err := output("git", "diff", "--no-renames", "--name-only", "-z", base+"...HEAD", "--")
 	if err != nil {
-		return nil, false, err
+		return nil, false, fmt.Errorf("changed paths since %s: %w", base, err)
+	}
+	if len(data) == 0 {
+		return nil, false, nil
 	}
 	return strings.Split(strings.TrimSuffix(string(data), "\x00"), "\x00"), false, nil
 }
 
-func listPackages(tags string, patterns []string) ([]Package, error) {
+func listPackages(tags string, patterns []string, env ...string) ([]Package, error) {
 	args := []string{"list", "-deps", "-test", "-json"}
 	if tags != "" {
 		args = append(args, "-tags", tags)
 	}
 	args = append(args, patterns...)
-	data, err := output("go", args...)
+	c, err := command("go", args...)
+	if err != nil {
+		return nil, err
+	}
+	c.Stderr = os.Stderr
+	if len(env) > 0 {
+		c.Env = append(os.Environ(), env...)
+	}
+	data, err := c.Output()
 	if err != nil {
 		return nil, err
 	}
@@ -141,28 +189,25 @@ func goTests(args []string, entries []quarantine) error {
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
 	}
-	changed, all, err := changes(*base, *full)
-	if err != nil {
-		return err
-	}
-	packages, err := listPackages(*tags, []string{"./..."})
-	if err != nil {
-		return err
-	}
 	root, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	selected := selectPackages(root, packages, changed, all)
-	requested, err := listPackages(*tags, patterns)
+	// The same decision as the CI plan: a package runs here exactly when the
+	// plan needs its job for it.
+	plan, err := planRun(*base, *full, func() (inputs, error) { return loadInputs(root) })
 	if err != nil {
 		return err
 	}
-	wanted := map[string]bool{}
-	for _, p := range requested {
-		if !p.DepOnly && p.ForTest == "" {
-			wanted[p.ImportPath] = true
-		}
+	all := plan.All
+	packages, err := listPackages(*tags, []string{"./..."})
+	if err != nil {
+		return err
+	}
+	selected := selectPackages(root, packages, plan)
+	wanted, err := requestedPackages(root, *tags, patterns)
+	if err != nil {
+		return err
 	}
 	type group struct {
 		external bool
@@ -195,6 +240,7 @@ func goTests(args []string, entries []quarantine) error {
 		}
 		return strings.Compare(a.skip, b.skip)
 	})
+	started := time.Now()
 	for i, key := range keys {
 		pkgs := groups[key]
 		policy := "cached"
@@ -214,7 +260,57 @@ func goTests(args []string, entries []quarantine) error {
 			return err
 		}
 	}
+	if plan.Full && !*dry && *tags == "" && *run == "" {
+		times, err := loadTimes()
+		if err != nil {
+			return err
+		}
+		// ShardSetup starts with the job, this clock with the first package.
+		if warning := shardDrift(os.Getenv("GITHUB_JOB"), time.Since(started)+shardPreparation, times); warning != "" {
+			fmt.Println(warning)
+		}
+	}
 	return nil
+}
+
+// shardPreparation is the time of a shard's steps before `testselect go`
+// starts its first test command, measured at 70 s (TASK-0627).
+const shardPreparation = 70 * time.Second
+
+// requestedPackages resolves package patterns to import paths. go list knows
+// no exclusions, so it gets the other patterns and "!" is applied to the
+// result; without an exclusion every form go list understands works.
+func requestedPackages(root, tags string, patterns []string) (map[string]bool, error) {
+	var include []string
+	for _, p := range patterns {
+		if !strings.HasPrefix(p, "!") {
+			include = append(include, p)
+		}
+	}
+	if len(include) == 0 {
+		return nil, fmt.Errorf("the patterns %q name no package", patterns)
+	}
+	listed, err := listPackages(tags, include)
+	if err != nil {
+		return nil, err
+	}
+	wanted := map[string]bool{}
+	for _, p := range listed {
+		if p.DepOnly || p.ForTest != "" {
+			continue
+		}
+		if len(include) < len(patterns) {
+			dir, err := filepath.Rel(root, p.Dir)
+			if err != nil {
+				return nil, err
+			}
+			if !matchPackages(patterns, filepath.ToSlash(dir)) {
+				continue
+			}
+		}
+		wanted[p.ImportPath] = true
+	}
+	return wanted, nil
 }
 
 func defaultTestTimeout(tags string) time.Duration {
@@ -323,7 +419,7 @@ func playwright(args []string) error {
 	if err != nil {
 		return err
 	}
-	specs := playwrightSpecs(changed, all)
+	specs := playwrightSpecs(changed, all || len(changed) == 0)
 	if *dry {
 		if specs == nil {
 			fmt.Println("all")
@@ -401,11 +497,7 @@ func quarantineTests(args []string, entries []quarantine) error {
 		if e.Kind == "node" {
 			return !*node
 		}
-		pkg := "./" + filepath.ToSlash(filepath.Dir(e.File))
-		return !slices.ContainsFunc(fs.Args(), func(pattern string) bool {
-			dir, subtree := strings.CutSuffix(pattern, "/...")
-			return pkg == dir || subtree && strings.HasPrefix(pkg, dir+"/")
-		})
+		return !matchPackages(fs.Args(), filepath.ToSlash(filepath.Dir(e.File)))
 	})
 	return runQuarantine(selected)
 }
@@ -434,7 +526,13 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: testselect go|harness|playwright|quarantine|check")
+		return errors.New("usage: testselect plan|go|harness|playwright|quarantine|check|times")
+	}
+	if args[0] == "plan" {
+		return planCommand(args[1:])
+	}
+	if args[0] == "times" {
+		return timesCommand(args[1:], os.Stdout)
 	}
 	if args[0] == "wiring" {
 		return emitWiringPlan()
@@ -456,5 +554,5 @@ func run(args []string) error {
 		fmt.Printf("quarantine checked: %d entries\n", len(entries))
 		return nil
 	}
-	return fmt.Errorf("unknown command %q (want %s)", args[0], strings.Join(slices.Clone([]string{"go", "harness", "playwright", "quarantine", "check"}), ", "))
+	return fmt.Errorf("unknown command %q (want %s)", args[0], strings.Join(slices.Clone([]string{"plan", "go", "harness", "playwright", "quarantine", "check", "times"}), ", "))
 }
