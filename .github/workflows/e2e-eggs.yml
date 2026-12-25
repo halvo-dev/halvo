@@ -153,9 +153,6 @@ jobs:
             echo "The online suite wrote no summary (it failed before the first egg)." >> "$GITHUB_STEP_SUMMARY"
           fi
       # results.tsv only; the raw Playwright report never leaves the job.
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

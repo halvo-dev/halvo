@@ -231,9 +231,6 @@ jobs:
         run: go run ./tools/ci/testselect quarantine -node -- ./cmd/... ./deploy/... ./internal/daemon/... ./internal/shared/... ./test/...
         env:
           GOFLAGS: -p=2
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -295,9 +292,6 @@ jobs:
         run: go run ./tools/ci/testselect quarantine -- ./internal/panel/...
         env:
           GOFLAGS: -p=2
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -364,9 +358,6 @@ jobs:
         run: go run ./tools/ci/testselect quarantine -- ./gen/... ./tools/...
         env:
           GOFLAGS: -p=2
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -410,9 +401,6 @@ jobs:
       # the corpus in the repository.
       - name: Drop the generated fuzz corpus
         run: go clean -fuzzcache
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -452,9 +440,6 @@ jobs:
       - run: go run ./tools/ci/testselect go -tags halvo_restic -- ./internal/shared/restic
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -495,9 +480,6 @@ jobs:
           GOFLAGS: -p=2
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -539,9 +521,6 @@ jobs:
       - run: sudo --preserve-env=AC_RESULTS_DIR,GITHUB_EVENT_NAME,GITHUB_EVENT_PATH,HALVO_CI_FULL env "PATH=$PATH" "GOCACHE=${HALVO_CI_ROOT_GOCACHE:-/root/.cache/go-build}" "GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}" go run ./tools/ci/testselect go -tags halvo_root,halvo_restic -- ./internal/daemon/archive ./internal/daemon/backup ./internal/daemon/transfer
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -596,9 +575,6 @@ jobs:
         run: go clean -fuzzcache
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -746,9 +722,6 @@ jobs:
           if-no-files-found: warn
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -845,9 +818,6 @@ jobs:
       # run's secrets before this step; they are kept only for failed runs.
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -917,9 +887,6 @@ jobs:
       - run: task e2e:backups
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -992,9 +959,6 @@ jobs:
       - run: task e2e:sched-db
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1063,9 +1027,6 @@ jobs:
       - run: task e2e:activity
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1135,9 +1096,6 @@ jobs:
       - run: task e2e:auth
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1203,9 +1161,6 @@ jobs:
       - run: task e2e:admin
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1273,9 +1228,6 @@ jobs:
       - run: task e2e:transfers
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1344,9 +1296,6 @@ jobs:
       - run: task e2e:network
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1415,9 +1364,6 @@ jobs:
       - run: task e2e:parity
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1504,9 +1450,6 @@ jobs:
         run: task e2e:tier DATA_FS="$DATA_FS"
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
-      - name: Measure the free disk space (temporary, TASK-0626)
-        if: ${{ !cancelled() }}
-        run: df -h /
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
