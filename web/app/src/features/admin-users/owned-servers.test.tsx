@@ -182,6 +182,8 @@ describe("owner filter on /admin/servers (J-13)", () => {
     expect(await screen.findByRole("link", { name: "Lobby" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Creative" })).toBeNull();
     expect(queries.at(-1)?.get("owner_id")).toBe(USER_ID);
+    // The owner filter is in the "Filters" panel.
+    await user.click(screen.getByRole("button", { name: /^Filters/ }));
     expect(await screen.findByText(/Owner: leaver <leaver@example.com>/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show the servers of every owner" }));
     expect(await screen.findByRole("link", { name: "Creative" })).toBeInTheDocument();
@@ -203,6 +205,7 @@ describe("owner filter on /admin/servers (J-13)", () => {
       ),
     );
     const { user, router } = renderApp("/admin/servers");
+    await user.click(await screen.findByRole("button", { name: /^Filters/ }));
     await user.click(await screen.findByRole("button", { name: "Owner" }));
     await user.type(screen.getByLabelText("Find a user by name or email"), "le");
     await user.click(await screen.findByRole("button", { name: "leaver <leaver@example.com>" }));
