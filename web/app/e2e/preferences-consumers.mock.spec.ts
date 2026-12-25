@@ -62,7 +62,8 @@ async function visibleLinkNames(nav: Locator): Promise<string[]> {
 test("the top bar shows the sidebar's entries, switches without a reload and works by keyboard", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1024, height: 800 });
+  // Wide enough for the sidebar (from 1081 px), too narrow for every entry in one bar.
+  await page.setViewportSize({ width: 1200, height: 800 });
   await page.goto(PREFERENCES);
   const shell = page.locator("[data-navigation]");
   await expect(shell).toHaveAttribute("data-navigation", "sidebar");
@@ -248,10 +249,10 @@ test("the console uses the saved bundled font and size, loaded only there and on
   const violations = await recordCspViolations(page);
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
-  // The UI faces of the shell (TASK-0277: Overpass, Overpass Mono) load on every
+  // The UI faces of the shell (Inter, Overpass Mono) load on every
   // page; the console fonts are the ones that must stay console-only.
   const uiFace =
-    /\/(assets\/overpass(-mono)?-latin(-ext)?-[\w-]+|fonts\/overpass(-mono)?-symbols)\.woff2$/;
+    /\/(assets\/(inter|overpass-mono)-latin(-ext)?-[\w-]+|fonts\/overpass-mono-symbols)\.woff2$/;
   const fontRequests = () =>
     requests.filter((url) => /\.(woff2?|ttf|otf)(\?|$)/.test(url) && !uiFace.test(url));
 

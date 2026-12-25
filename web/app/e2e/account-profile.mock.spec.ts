@@ -45,7 +45,8 @@ test("changes the username and the email address through the fragment link, keyb
     "Your username is now panel-admin. Use it for the next sign-in and for SFTP.",
   );
   // The page header shows the session's username.
-  await expect(page.getByText("panel-admin", { exact: true })).toBeVisible();
+  const identity = page.getByRole("region", { name: "Your account" });
+  await expect(identity.getByText("panel-admin", { exact: true })).toBeVisible();
 
   // The sudo window is open now: the email request needs no second confirmation.
   const email = profile.getByLabel("New email address");

@@ -3,11 +3,10 @@ import { cn } from "@/lib/utils";
 import { Illustration } from "./illustration";
 import type { IllustrationName } from "./illustration-model";
 
-// TASK-0272 AC-02: the spot art of the empty states. A small contour island
-// (three rings, like a node on the dashboard relief, with no load) and a map
-// symbol in its middle that names the place: a peak for servers, a beacon for
-// nodes, a camp for backups and so on. Always decorative; the empty state's
-// own heading and text carry the meaning.
+// TASK-0272 AC-02: the spot art of the empty states. A plain map symbol in a
+// quiet tile that names the place: a peak for servers, a beacon for nodes, a
+// camp for backups and so on. Always decorative; the empty state's own heading
+// and text carry the meaning.
 
 export type VignetteKind =
   | "servers"
@@ -21,52 +20,14 @@ export type VignetteKind =
   /** The finished setup: a summit with a flag. */
   | "summit";
 
-const W = 96;
-const H = 72;
-/** The island's rings, coast first. */
-const RINGS = ["coast", "slope", "top"] as const;
-
-/** A seed per kind, so every island has its own coastline. */
-const SEEDS: Record<VignetteKind, number> = {
-  servers: 0.4,
-  nodes: 1.9,
-  backups: 3.1,
-  schedules: 4.4,
-  databases: 5.2,
-  subusers: 2.6,
-  users: 0.9,
-  search: 3.8,
-  summit: 5.9,
-};
-
-/** The raster illustration that replaces the vignette once Jonas adds it. */
+/** The kinds with a drawn scene of their own; the symbol is their fallback. */
 const RASTER: Partial<Record<VignetteKind, IllustrationName>> = {
   servers: "empty-servers",
   nodes: "empty-nodes",
   backups: "empty-backups",
 };
 
-/** Ring `index` (0 = coast) of an island, as SVG points. */
-export function islandPoints(index: number, seed: number): string {
-  const cx = W / 2;
-  const cy = H / 2 + 2;
-  const base = 40 * (1 - index * 0.27);
-  const points: string[] = [];
-  for (let step = 0; step < 48; step += 1) {
-    const angle = (step / 48) * 2 * Math.PI;
-    const r =
-      base *
-      (1 +
-        0.11 * Math.sin(3 * angle + seed + index * 0.5) +
-        0.06 * Math.sin(5 * angle + seed * 1.7 - index * 0.3));
-    points.push(
-      `${(cx + r * Math.cos(angle)).toFixed(1)},${(cy + r * Math.sin(angle) * 0.62).toFixed(1)}`,
-    );
-  }
-  return points.join(" ");
-}
-
-/** The map symbol in the island's middle (centre 48, 38). */
+/** The map symbol, drawn around (48, 36). */
 function MapSymbol({ kind }: { kind: VignetteKind }): ReactNode {
   const ink = "fill-muted-foreground";
   const glow = "fill-primary";
@@ -153,41 +114,28 @@ function MapSymbol({ kind }: { kind: VignetteKind }): ReactNode {
   }
 }
 
-/** The code-native island. */
+/** The code-drawn symbol tile. */
 export function ReliefVignette({ kind, className }: { kind: VignetteKind; className?: string }) {
-  const seed = SEEDS[kind];
   return (
     <svg
-      viewBox={`0 0 ${W} ${H}`}
+      viewBox="30 18 36 36"
       aria-hidden="true"
       focusable="false"
       data-vignette={kind}
-      className={cn("block h-auto w-[5.5rem] shrink-0 sm:w-28", className)}
+      className={cn("block size-14 shrink-0 rounded-lg bg-secondary", className)}
     >
-      {RINGS.map((ring, index) => (
-        <polygon
-          key={ring}
-          points={islandPoints(index, seed)}
-          className={cn(
-            "fill-none [stroke-linejoin:round]",
-            index === 0
-              ? "stroke-border-strong [stroke-width:1.1] [stroke-dasharray:3_3]"
-              : "stroke-border-strong [stroke-width:1.1]",
-          )}
-        />
-      ))}
       <MapSymbol kind={kind} />
     </svg>
   );
 }
 
 /**
- * The art of an empty state: the raster illustration where layer B has one
- * (servers, nodes, backups) and the file exists, else the island.
+ * The art of an empty state: the drawn scene where there is one (servers,
+ * nodes, backups) and the file exists, else the symbol tile.
  */
 export function EmptyStateArt({ kind }: { kind: VignetteKind }) {
   const vignette = <ReliefVignette kind={kind} />;
   const raster = RASTER[kind];
   if (raster === undefined) return vignette;
-  return <Illustration name={raster} fallback={vignette} className="w-32 sm:w-40" />;
+  return <Illustration name={raster} fallback={vignette} className="w-36 shrink-0 sm:w-45" />;
 }
