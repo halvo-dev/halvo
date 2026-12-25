@@ -43,9 +43,10 @@ var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 }
 
 // v113Fields are the fields TASK-0510 and TASK-0511 reserve for v1.13 (SPEC-0002 D72),
-// with the enum value that keeps the legacy meaning (0: none). No negotiated
-// version has them yet: ForContract strips a field set to that value and
-// refuses any other value, as it does v113Values in existing enum fields.
+// with the enum value that keeps the legacy meaning (0: none). ForContract
+// strips a field set to that value and refuses any other value, as it does
+// v113Values in existing enum fields: for every older version, and for v1.13
+// itself until the field is in v113Built.
 var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoreflect.EnumNumber{
 	"halvo.daemon.v1.SystemInfo":  {19: 0},
 	"halvo.daemon.v1.ServerSpec":  {33: protoreflect.EnumNumber(daemonv1.StartupMode_STARTUP_MODE_ARGV), 34: 0},
@@ -59,6 +60,14 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 	"halvo.daemon.v1.CommandResult":  {20: 0, 21: 0, 22: 0, 23: 0},
 	"halvo.daemon.v1.HelloRequest":   {16: 0, 17: 0},
 	"halvo.daemon.v1.OperationEvent": {5: 0, 6: 0},
+}
+
+// v113Built are the v113Fields whose feature exists: a v1.13 node sends and
+// receives them, no other node does. The task that builds another feature adds
+// its fields here. TASK-0622: DeleteServerFiles and its outcome.
+var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
+	"halvo.daemon.v1.Command":       {48},
+	"halvo.daemon.v1.CommandResult": {20},
 }
 
 // v113Dropped are the v1.13 fields of TASK-0511 that ForContract strips with
@@ -86,18 +95,23 @@ var v113Values = map[protoreflect.FullName][]protoreflect.EnumNumber{
 // Strip node overrides from every snapshot. Only unsupported server
 // overrides or an unknown contract version refuse the message. v1.13
 // fields (TASK-0510, TASK-0511) are stripped where they keep the legacy
-// meaning or are in v113Dropped, and refuse the message otherwise, for every
-// negotiated version.
+// meaning or are in v113Dropped, and refuse the message otherwise. Only a
+// v1.13 node, once that version is negotiated, gets those of v113Built.
 func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 	var zero M
-	if found, _ := withoutV113(msg.ProtoReflect(), false); found {
+	if found, _ := withoutV113(msg.ProtoReflect(), contract, false); found {
 		out := proto.CloneOf(msg)
-		if _, ok := withoutV113(out.ProtoReflect(), true); !ok {
+		if _, ok := withoutV113(out.ProtoReflect(), contract, true); !ok {
 			return zero, false
 		}
 		msg = out
 	}
 	switch contract {
+	case infra.DeleteFilesContractVersion:
+		if !SupportedContract(contract) {
+			return zero, false
+		}
+		return msg, true
 	case infra.UploadSFTPContractVersion:
 		return msg, true
 	case ContractVersion:
@@ -131,8 +145,8 @@ func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 // run (apply false) never changes m and stops at the first find; with apply
 // it clears the v1.13 fields set to their legacy value and those of
 // v113Dropped, and ok is false when
-// one carries a meaning no negotiated node knows.
-func withoutV113(m protoreflect.Message, apply bool) (found, ok bool) {
+// one carries a meaning a node on contract does not know.
+func withoutV113(m protoreflect.Message, contract string, apply bool) (found, ok bool) {
 	if !m.IsValid() {
 		return false, true
 	}
@@ -140,7 +154,9 @@ func withoutV113(m protoreflect.Message, apply bool) (found, ok bool) {
 	var clear []protoreflect.FieldDescriptor
 	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		var f, k bool
-		if slices.Contains(v113Dropped[fd.ContainingMessage().FullName()], fd.Number()) {
+		if contract == infra.DeleteFilesContractVersion && slices.Contains(v113Built[fd.ContainingMessage().FullName()], fd.Number()) {
+			f, k = v113Within(fd, v, contract, apply)
+		} else if slices.Contains(v113Dropped[fd.ContainingMessage().FullName()], fd.Number()) {
 			f, k = true, true
 			clear = append(clear, fd)
 		} else if legacy, reserved := v113Fields[fd.ContainingMessage().FullName()][fd.Number()]; reserved {
@@ -149,7 +165,7 @@ func withoutV113(m protoreflect.Message, apply bool) (found, ok bool) {
 				clear = append(clear, fd)
 			}
 		} else {
-			f, k = v113Within(fd, v, apply)
+			f, k = v113Within(fd, v, contract, apply)
 		}
 		found, ok = found || f, ok && k
 		return apply && ok || !apply && !found
@@ -163,8 +179,8 @@ func withoutV113(m protoreflect.Message, apply bool) (found, ok bool) {
 }
 
 // v113Within is withoutV113 for the value v of a field that is not itself
-// reserved for v1.13.
-func v113Within(fd protoreflect.FieldDescriptor, v protoreflect.Value, apply bool) (found, ok bool) {
+// reserved for v1.13, or is in v113Built.
+func v113Within(fd protoreflect.FieldDescriptor, v protoreflect.Value, contract string, apply bool) (found, ok bool) {
 	ok = true
 	switch {
 	case fd.Kind() == protoreflect.EnumKind && fd.IsList():
@@ -179,17 +195,17 @@ func v113Within(fd protoreflect.FieldDescriptor, v protoreflect.Value, apply boo
 		}
 	case fd.IsList() && fd.Message() != nil:
 		for i := 0; i < v.List().Len() && (apply && ok || !apply && !found); i++ {
-			f, k := withoutV113(v.List().Get(i).Message(), apply)
+			f, k := withoutV113(v.List().Get(i).Message(), contract, apply)
 			found, ok = found || f, ok && k
 		}
 	case fd.IsMap() && fd.MapValue().Message() != nil:
 		v.Map().Range(func(_ protoreflect.MapKey, mv protoreflect.Value) bool {
-			f, k := withoutV113(mv.Message(), apply)
+			f, k := withoutV113(mv.Message(), contract, apply)
 			found, ok = found || f, ok && k
 			return apply && ok || !apply && !found
 		})
 	case fd.Message() != nil && !fd.IsMap():
-		return withoutV113(v.Message(), apply)
+		return withoutV113(v.Message(), contract, apply)
 	}
 	return found, ok
 }
