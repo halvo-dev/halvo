@@ -14,18 +14,15 @@ import (
 // task0510StubbedOperations are the TASK-0510 contract operations that
 // answer 501 until their owner tasks implement them.
 var task0510StubbedOperations = map[string]bool{
-	"applyEggUpdates":    true,
-	"deleteEggIcon":      true,
-	"deleteServerIcon":   true,
-	"duplicateEgg":       true,
-	"exportEgg":          true,
-	"fetchEggIcon":       true,
-	"fetchServerIcon":    true,
-	"getEggExportReport": true,
-	"getEggIcon":         true,
-	"getServerIcon":      true,
-	"uploadEggIcon":      true,
-	"uploadServerIcon":   true,
+	"applyEggUpdates":  true,
+	"deleteEggIcon":    true,
+	"deleteServerIcon": true,
+	"fetchEggIcon":     true,
+	"fetchServerIcon":  true,
+	"getEggIcon":       true,
+	"getServerIcon":    true,
+	"uploadEggIcon":    true,
+	"uploadServerIcon": true,
 }
 
 func (w *world) task0510StubRequests() map[string]func(string, paneltest.User) paneltest.Request {

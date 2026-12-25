@@ -12,6 +12,7 @@ package eggs
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +32,7 @@ import (
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/activity"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/eggs/export"
 	"github.com/halvo/halvo/internal/panel/eggs/format"
 	"github.com/halvo/halvo/internal/panel/eggs/importer"
 	"github.com/halvo/halvo/internal/panel/eggs/store"
@@ -48,9 +50,9 @@ const (
 	ImportsPerMinute   = 30
 	PreviewTTL         = time.Hour
 	FetchTimeout       = 20 * time.Second
-	MaxFetchBytes      = 1 << 20
+	MaxFetchBytes      = importer.MaxSourceBytes
 	MaxURLBytes        = 2048
-	MaxContentBytes    = 1 << 20
+	MaxContentBytes    = importer.MaxSourceBytes
 	TestServerEggID    = "egg_01m82v7m00ee9a1gxjf9j38rc5"
 	importLimiterClass = "egg-import"
 )
@@ -416,6 +418,85 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, def format.Def
 	return e, err
 }
 
+// Duplicate stores a copy of an egg's definition under a new name
+// (admin.eggs.manage, TASK-0569): an independent egg at version 1 without
+// servers, import source or export UUID.
+func (s *Service) Duplicate(ctx context.Context, subj authz.Subject, eggID, name string) (Egg, error) {
+	if err := s.check(ctx, subj, permissions.AdminEggsManage); err != nil {
+		return Egg{}, err
+	}
+	var out Egg
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		src, err := s.LockForShare(ctx, tx, eggID)
+		if err != nil {
+			return err
+		}
+		def := src.Definition.Clone()
+		def.Name = name
+		// The stored definition is valid, so only the name can fail: by its
+		// own rule, or by growing the definition over its size bound.
+		for _, e := range format.Validate(def) {
+			if e.Pointer == "/name" || e.Pointer == "" {
+				return problem.Validation(problem.Field("/name", apierrors.ValidationFailed))
+			}
+		}
+		if out, err = s.insert(ctx, tx, def, nil); err != nil {
+			return err
+		}
+		if err := s.record(ctx, tx, subj, genactivity.AdminEggDuplicate, map[string]any{"name": name}, out.ID); err != nil {
+			return err
+		}
+		if out, err = s.withCount(ctx, tx, out); err != nil {
+			return err
+		}
+		return s.hook(ctx, tx)
+	})
+	return out, err
+}
+
+// Export renders an egg as an export file (admin.eggs.read, ADR-0048 §1) and
+// returns it with the egg's name. It is a read for the audit log; it only
+// stores the export UUID of an egg without a source UUID, once.
+func (s *Service) Export(ctx context.Context, subj authz.Subject, eggID string, opt export.Options, encoding string) ([]byte, string, error) {
+	e, err := s.Get(ctx, subj, eggID)
+	if err != nil {
+		return nil, "", err
+	}
+	in := export.Input{Definition: e.Definition, ExportedAt: s.Clock.Now()}
+	if in.UUID, err = s.exportUUID(ctx, e.ID); err != nil {
+		return nil, "", err
+	}
+	// A URL with user info is a credential, and no import can fetch it.
+	if e.Source != nil && e.Source.UpdateURL != nil && ValidURL(*e.Source.UpdateURL) {
+		in.UpdateURL = e.Source.UpdateURL
+	}
+	data, err := export.File(in, opt, encoding)
+	return data, e.Definition.Name, err
+}
+
+// exportUUID returns the UUID of an egg's export files: the imported
+// source_uuid, else a random version 4 UUID stored at the first export.
+func (s *Service) exportUUID(ctx context.Context, eggID string) (string, error) {
+	var b [16]byte
+	_, _ = rand.Read(b[:]) // never fails
+	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+	candidate := fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+	id, err := store.New(s.Pool).EnsureEggExportUUID(ctx, store.EnsureEggExportUUIDParams{ID: eggID, Candidate: candidate})
+	if db.IsNoRows(err) {
+		return "", errNotFound // deleted since the read
+	}
+	return id, err
+}
+
+// ExportReport lists what Export with opt leaves out (admin.eggs.read).
+func (s *Service) ExportReport(ctx context.Context, subj authz.Subject, eggID string, opt export.Options) (export.Report, error) {
+	e, err := s.Get(ctx, subj, eggID)
+	if err != nil {
+		return export.Report{}, err
+	}
+	return export.ReportOf(e.Definition, opt), nil
+}
+
 func (s *Service) at(name string) {
 	if fn := s.point.Load(); fn != nil && *fn != nil {
 		(*fn)(name)
@@ -628,7 +709,7 @@ func ValidURL(raw string) bool {
 }
 
 // fetch runs one URL fetch outside any transaction: https only, ≤ 3
-// redirects rechecked per hop (the client), 20 s in total, ≤ 1 MiB. The URL
+// redirects rechecked per hop (the client), 20 s in total, ≤ 2 MiB. The URL
 // is never logged (it may carry a token, AC-43).
 func (s *Service) fetch(ctx context.Context, raw string) ([]byte, error) {
 	if !ValidURL(raw) || s.Fetcher == nil {
@@ -708,7 +789,7 @@ func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, 
 		case match != nil:
 			matchID = match.EggID
 		case p.SourceUUID != nil:
-			m, err := q.EggBySourceUUID(ctx, p.SourceUUID)
+			m, err := q.EggBySourceUUID(ctx, *p.SourceUUID)
 			switch {
 			case err == nil:
 				matchID = m.ID

@@ -80,7 +80,7 @@ func TestFormatDetection(t *testing.T) {
 		t.Fatalf("embedded config strings not decoded: %+v %+v", d.ConfigFiles, d.Started)
 	}
 	rejectWith(t, []byte(`{"meta":{"version":"PTDL_v3"}}`),
-		"The source has no supported format marker (PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2, PLCN_v3 or halvo.egg/v1).")
+		"The source has no supported format marker (PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2, PLCN_v3, halvo.egg/v1 or halvo.egg-export/v1).")
 }
 
 // AC: SPEC-0002 AC-08
@@ -501,9 +501,13 @@ func TestTranslationFormatRows(t *testing.T) {
 	if res.SourceUUID != nil {
 		t.Error("invalid uuid kept")
 	}
-	// PTDL eggs have no source UUID even with a uuid member.
-	if res := run(t, source(t, func(m map[string]any) { m["uuid"] = "5da37ef6-58da-4169-90a6-e683e1721247" })); res.SourceUUID != nil {
-		t.Error("PTDL uuid used as source UUID")
+	// Upstream PTDL files have no uuid; Halvo's own PTDL_v2 exports do, so
+	// that a second import updates the egg (TASK-0569).
+	if res := run(t, source(t, func(m map[string]any) { m["uuid"] = "5da37ef6-58da-4169-90a6-e683e1721247" })); deref(res.SourceUUID) != "5da37ef6-58da-4169-90a6-e683e1721247" {
+		t.Errorf("PTDL uuid: %v", res.SourceUUID)
+	}
+	if res := run(t, source(t, nil)); res.SourceUUID != nil {
+		t.Error("a PTDL file without uuid has a source UUID")
 	}
 
 	yamlSrc := `meta:

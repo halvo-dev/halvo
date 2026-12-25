@@ -61,7 +61,10 @@ func (q *Queries) DeletePreview(ctx context.Context, id string) error {
 }
 
 const eggBySourceUUID = `-- name: EggBySourceUUID :one
-SELECT id, version FROM eggs.eggs WHERE source_uuid = $1
+SELECT id, version FROM eggs.eggs
+WHERE source_uuid = $1::text OR export_uuid = $1::text
+ORDER BY (source_uuid = $1::text) DESC NULLS LAST
+LIMIT 1
 `
 
 type EggBySourceUUIDRow struct {
@@ -69,11 +72,34 @@ type EggBySourceUUIDRow struct {
 	Version int64
 }
 
-func (q *Queries) EggBySourceUUID(ctx context.Context, sourceUuid *string) (EggBySourceUUIDRow, error) {
-	row := q.db.QueryRow(ctx, eggBySourceUUID, sourceUuid)
+// An export of this panel's own egg matches it too (TASK-0569).
+func (q *Queries) EggBySourceUUID(ctx context.Context, uuid string) (EggBySourceUUIDRow, error) {
+	row := q.db.QueryRow(ctx, eggBySourceUUID, uuid)
 	var i EggBySourceUUIDRow
 	err := row.Scan(&i.ID, &i.Version)
 	return i, err
+}
+
+const ensureEggExportUUID = `-- name: EnsureEggExportUUID :one
+UPDATE eggs.eggs SET export_uuid = coalesce(export_uuid, CASE WHEN source_uuid IS NULL THEN $1::text END)
+WHERE id = $2
+RETURNING coalesce(source_uuid, export_uuid)::text AS uuid
+`
+
+type EnsureEggExportUUIDParams struct {
+	Candidate string
+	ID        string
+}
+
+// TASK-0569
+// The UUID of an egg's export files: the imported source_uuid, else the one
+// stored at the first export. The row lock makes concurrent first exports
+// agree on one value; the egg's version and updated_at do not change.
+func (q *Queries) EnsureEggExportUUID(ctx context.Context, arg EnsureEggExportUUIDParams) (string, error) {
+	row := q.db.QueryRow(ctx, ensureEggExportUUID, arg.Candidate, arg.ID)
+	var uuid string
+	err := row.Scan(&uuid)
+	return uuid, err
 }
 
 const ensureQuotaRow = `-- name: EnsureQuotaRow :exec

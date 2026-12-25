@@ -397,23 +397,23 @@ func TestImportRequestAndBodyLimits(t *testing.T) {
 			t.Errorf("%s: %d %s", name, res.Status, res.Body)
 		}
 	}
-	// Content of 1 MiB + 1 is rejected, 1 MiB of content fits the 2 MiB route.
+	// Content of 2 MiB + 1 is rejected, 2 MiB of content fits the 4 MiB route.
 	big := strings.Repeat("a", eggs.MaxContentBytes+1)
 	if res := e.importContent(big); res.Status != http.StatusUnprocessableEntity || !strings.Contains(string(res.Body), "/content") {
-		t.Errorf("content over 1 MiB: %d", res.Status)
+		t.Errorf("content over 2 MiB: %d", res.Status)
 	}
 	if res := e.importContent(big[:eggs.MaxContentBytes]); res.Status != http.StatusUnprocessableEntity || res.Code() != "egg_source_invalid" {
-		t.Errorf("1 MiB of content: %d %s", res.Status, res.Body)
+		t.Errorf("2 MiB of content: %d %s", res.Status, res.Body)
 	}
 	over := `{"source_kind":"content","url":null,"content":"` + strings.Repeat("a", httpapi.ImportBodyLimit) + `"}`
 	if res := e.do(http.MethodPost, "/api/application/egg-imports", over); res.Status != http.StatusBadRequest {
-		t.Errorf("body over 2 MiB: %d", res.Status)
+		t.Errorf("body over 4 MiB: %d", res.Status)
 	}
 	overEgg := `{"definition":{"name":"` + strings.Repeat("a", httpapi.EggBodyLimit) + `"}}`
 	if res := e.do(http.MethodPost, "/api/application/eggs", overEgg); res.Status != http.StatusBadRequest {
 		t.Errorf("egg body over 1 MiB: %d", res.Status)
 	}
-	for op, want := range map[string]int64{"createEgg": 1 << 20, "updateEgg": 1 << 20, "createEggImport": 2 << 20,
+	for op, want := range map[string]int64{"createEgg": 1 << 20, "updateEgg": 1 << 20, "createEggImport": 4 << 20,
 		"confirmEggImport": 1 << 20, "getEgg": 64 << 10, "refreshEgg": 64 << 10, "reinstallServer": 64 << 10, "login": 8 << 10} {
 		if got := httpapi.BodyLimit(op); got != want {
 			t.Errorf("body limit of %s: %d, want %d", op, got, want)
@@ -459,7 +459,7 @@ func TestURLImport(t *testing.T) {
 		"redirect to metadata": "https://" + host + "/to/169.254.169.254",
 		"redirect to DNS loop": "https://" + host + "/to/loop.example",
 		"fourth redirect":      "https://" + host + "/redirect/4",
-		"body over 1 MiB":      "https://" + host + "/big",
+		"body over 2 MiB":      "https://" + host + "/big",
 		"non-200":              "https://" + host + "/missing",
 		"user info":            "https://user:token@" + host + "/egg.json",
 		"unknown host":         "https://nowhere.example/egg.json",
@@ -857,5 +857,320 @@ func TestPreviewDeleteLockOrder(t *testing.T) {
 	p := e.previewOf(<-imported)
 	if p.Match != nil {
 		t.Fatalf("preview matches a deleted egg: %+v", p.Match)
+	}
+}
+
+func (e *env) export(eggID, query string) paneltest.Response {
+	e.t.Helper()
+	res := e.do(http.MethodGet, "/api/application/eggs/"+eggID+"/export"+query, nil)
+	if res.Status != http.StatusOK {
+		e.t.Fatalf("export %s: %d %s", query, res.Status, res.Body)
+	}
+	return res
+}
+
+// ADR-0048 §1: the export is a bounded download with a safe name, leaves the
+// egg as it is, records no event and imports back into the same egg.
+//
+// Task: TASK-0569 AC-01
+// AC: SPEC-0013 AC-09
+func TestEggExport(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	def := paneltest.EggDefinition()
+	def.Name = `Ünsafe/../"Egg"`
+	egg := e.p.CreateEgg(e.root, def)
+	row := func() string {
+		var s string
+		if err := e.p.Pool.QueryRow(ctx, "SELECT (to_jsonb(g) - 'export_uuid')::text FROM eggs.eggs g WHERE id = $1", egg.ID).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before, last := row(), activitytest.LastID(t, e.p.Pool)
+	canon, _ := format.Canonical(def)
+
+	// Concurrent first exports agree on one stored UUID.
+	var wg sync.WaitGroup
+	uuids := make([]string, 8)
+	for i := range uuids {
+		wg.Go(func() {
+			var f struct {
+				UUID string `json:"uuid"`
+			}
+			res := e.p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/eggs/" + egg.ID + "/export", Cookie: e.admin})
+			_ = json.Unmarshal(res.Body, &f)
+			uuids[i] = f.UUID
+		})
+	}
+	wg.Wait()
+	var stored string
+	if err := e.p.Pool.QueryRow(ctx, "SELECT export_uuid FROM eggs.eggs WHERE id = $1", egg.ID).Scan(&stored); err != nil || len(stored) != 36 {
+		t.Fatalf("stored UUID %q: %v", stored, err)
+	}
+	for _, u := range uuids {
+		if u != stored {
+			t.Errorf("exported UUIDs %v, stored %s", uuids, stored)
+			break
+		}
+	}
+
+	for _, c := range []struct{ query, contentType, file, format string }{
+		{"", "application/json", "egg-nsafe-egg.json", "halvo.egg/v1"},
+		{"?format=halvo&encoding=yaml", "application/yaml", "egg-nsafe-egg.yaml", "halvo.egg/v1"},
+		{"?format=ptdl_v2", "application/json", "egg-nsafe-egg.json", "PTDL_v2"},
+		{"?format=plcn_v3&encoding=json", "application/json", "egg-nsafe-egg.json", "PLCN_v3"},
+		{"?format=plcn_v3&encoding=yaml&include_hidden_defaults=true", "application/yaml", "egg-nsafe-egg.yaml", "PLCN_v3"},
+	} {
+		res := e.export(egg.ID, c.query)
+		for name, want := range map[string]string{"Content-Type": c.contentType, "Content-Disposition": `attachment; filename="` + c.file + `"`,
+			"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"} {
+			if got := res.Header.Get(name); got != want {
+				t.Errorf("%s: %s is %q, want %q", c.query, name, got, want)
+			}
+		}
+		// The import matches this egg by the exported UUID (upsert).
+		p := e.previewOf(e.importContent(string(res.Body)))
+		if p.Format != c.format || p.Match == nil || p.Match.EggID != egg.ID || p.SourceUUID == nil || *p.SourceUUID != stored {
+			t.Errorf("%s: imported as %s, match %+v, UUID %v", c.query, p.Format, p.Match, p.SourceUUID)
+		}
+		if c.format == "halvo.egg/v1" && string(p.Definition) != string(canon) {
+			t.Errorf("%s: another definition: %s", c.query, p.Definition)
+		}
+	}
+	for query, ptr := range map[string]string{"?format=ptdl_v2&encoding=yaml": "/encoding", "?encoding=toml": "/encoding", "?format=ptdl_v1": "/format"} {
+		res := e.do(http.MethodGet, "/api/application/eggs/"+egg.ID+"/export"+query, nil)
+		if res.Status != http.StatusUnprocessableEntity || res.Code() != "validation_failed" || !strings.Contains(string(res.Body), `"pointer":"`+ptr+`"`) {
+			t.Errorf("%s: %d %s", query, res.Status, res.Body)
+		}
+	}
+	if after := row(); after != before {
+		t.Errorf("the export changed the egg:\n%s\n%s", before, after)
+	}
+	for _, name := range []genactivity.Name{genactivity.AdminEggUpdate, genactivity.AdminEggDuplicate, genactivity.AdminEggCreate} {
+		activitytest.AssertNotRecorded(t, e.p.Pool, name, activitytest.After(last))
+	}
+
+	// An imported egg keeps the UUID and update URL it came with.
+	imported := e.confirm(e.previewOf(e.importContent(sourceEgg("Imported", "X"))).ID, nil)
+	var r record
+	imported.JSON(t, &r)
+	body := string(e.export(r.ID, "?format=plcn_v3").Body)
+	if !strings.Contains(body, plcnUUID) || !strings.Contains(body, "https://example.com/egg.json") {
+		t.Errorf("provenance of the imported egg: %s", body)
+	}
+	var none *string
+	if err := e.p.Pool.QueryRow(ctx, "SELECT export_uuid FROM eggs.eggs WHERE id = $1", r.ID).Scan(&none); err != nil || none != nil {
+		t.Errorf("an imported egg got the export UUID %v: %v", none, err)
+	}
+	missing := strings.Replace(egg.ID, egg.ID[4:], "01m82v7m00ee9a1gxjf9j38rc6", 1)
+	for _, path := range []string{"/export", "/export/report"} {
+		if res := e.do(http.MethodGet, "/api/application/eggs/"+missing+path, nil); res.Status != http.StatusNotFound || res.Code() != "not_found" {
+			t.Errorf("%s of an unknown egg: %d %s", path, res.Status, res.Body)
+		}
+	}
+}
+
+// The report names what the download leaves out before the admin takes it.
+//
+// Task: TASK-0569 AC-01
+// AC: SPEC-0013 AC-09
+func TestEggExportReport(t *testing.T) {
+	e := newEnv(t)
+	var r record
+	e.confirm(e.previewOf(e.importContent(sourceEgg("Report", "SRC-MARKER"))).ID, nil).JSON(t, &r)
+	report := func(query string) string {
+		res := e.do(http.MethodGet, "/api/application/eggs/"+r.ID+"/export/report"+query, nil)
+		if res.Status != http.StatusOK {
+			t.Fatalf("report %s: %d %s", query, res.Status, res.Body)
+		}
+		return strings.TrimSpace(string(res.Body))
+	}
+	blanked := `"lossy":[{"code":"hidden_default_blanked","message_key":"egg.export.hidden_default_blanked","pointer":"/variables/1/default"}],"hidden_defaults":["TOKEN"]`
+	for query, want := range map[string]string{
+		"":                               `{"format":"halvo",` + blanked + `}`,
+		"?format=plcn_v3":                `{"format":"plcn_v3",` + blanked + `}`,
+		"?include_hidden_defaults=true":  `{"format":"halvo","lossy":[],"hidden_defaults":[]}`,
+		"?include_hidden_defaults=false": `{"format":"halvo",` + blanked + `}`,
+	} {
+		var got, exp any
+		if err := json.Unmarshal([]byte(report(query)), &got); err != nil {
+			t.Fatal(err)
+		}
+		_ = json.Unmarshal([]byte(want), &exp)
+		if fmt.Sprint(got) != fmt.Sprint(exp) {
+			t.Errorf("%s: %v, want %v", query, got, exp)
+		}
+	}
+	if res := e.do(http.MethodGet, "/api/application/eggs/"+r.ID+"/export/report?format=x", nil); res.Status != http.StatusUnprocessableEntity || !strings.Contains(string(res.Body), "/format") {
+		t.Errorf("unknown format: %d %s", res.Status, res.Body)
+	}
+}
+
+// S-13 (AC-06): an export holds egg data only. Every value of the panel that
+// must not leave it is a canary here, and none is in any export or log line.
+//
+// Task: TASK-0569 AC-01
+// AC: SPEC-0013 AC-09
+func TestEggExportHoldsNoSecret(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	var r record
+	src := strings.Replace(sourceEgg("Canary", "HIDDEN-CANARY"), `"name":"Jar"`, `"name":"Greeting","env_variable":"HALVO_TEST_GREETING","default_value":"hi","user_viewable":true,"user_editable":true,"rules":["nullable","string"]},{"name":"Jar"`, 1)
+	e.confirm(e.previewOf(e.importContent(src)).ID, nil).JSON(t, &r)
+	// A stored URL with user info (an older import) is a credential.
+	if _, err := e.p.Pool.Exec(ctx, "UPDATE eggs.eggs SET source_update_url = 'https://user:URL-CANARY@example.com/egg.json' WHERE id = $1", r.ID); err != nil {
+		t.Fatal(err)
+	}
+	d := e.p.EnrollNode("NODE-CANARY")
+	d.MustHello(t)
+	server := e.server(d.NodeID, r.ID, "SERVER-VALUE-CANARY")
+	var sha, created string
+	if err := e.p.Pool.QueryRow(ctx, "SELECT source_sha256, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') FROM eggs.eggs WHERE id = $1", r.ID).Scan(&sha, &created); err != nil {
+		t.Fatal(err)
+	}
+	canaries := []string{r.ID, r.ID[4:], server, d.NodeID, e.root.ID, sha, created, "URL-CANARY", "NODE-CANARY", "SERVER-VALUE-CANARY", "egg_", "srv_", "usr_", "node_", "127.0.0.1", "localhost"}
+	for _, q := range []string{"?format=halvo", "?format=halvo&encoding=yaml", "?format=ptdl_v2", "?format=plcn_v3", "?format=plcn_v3&encoding=yaml"} {
+		body := string(e.export(r.ID, q).Body)
+		for _, c := range append(canaries, "HIDDEN-CANARY") {
+			if strings.Contains(body, c) {
+				t.Errorf("%s contains %q", q, c)
+			}
+		}
+		body = string(e.export(r.ID, q+"&include_hidden_defaults=true").Body)
+		if !strings.Contains(body, "HIDDEN-CANARY-hidden") {
+			t.Errorf("%s: the requested hidden default is missing", q)
+		}
+		for _, c := range canaries {
+			if strings.Contains(body, c) {
+				t.Errorf("%s with hidden defaults contains %q", q, c)
+			}
+		}
+	}
+	for _, c := range []string{"HIDDEN-CANARY", "URL-CANARY", "SERVER-VALUE-CANARY"} {
+		if strings.Contains(e.p.Logs.String(), c) {
+			t.Errorf("the log contains %q", c)
+		}
+	}
+}
+
+// AC-02: the copy is an independent egg with the new name and no servers.
+//
+// Task: TASK-0569 AC-02
+func TestEggDuplicate(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	var src record
+	e.confirm(e.previewOf(e.importContent(strings.Replace(sourceEgg("Original", "X"), "SERVER_JARFILE", "HALVO_TEST_GREETING", 2))).ID, nil).JSON(t, &src)
+	d := e.p.EnrollNode("dup")
+	d.MustHello(t)
+	e.server(d.NodeID, src.ID, "Hello")
+	duplicate := func(body any) paneltest.Response {
+		return e.do(http.MethodPost, "/api/application/eggs/"+src.ID+"/duplicate", body)
+	}
+
+	res := duplicate(map[string]any{"name": "Copy"})
+	if res.Status != http.StatusCreated {
+		t.Fatalf("duplicate: %d %s", res.Status, res.Body)
+	}
+	var dup record
+	res.JSON(t, &dup)
+	want := strings.Replace(string(src.Definition), `"name":"Original"`, `"name":"Copy"`, 1)
+	if dup.ID == src.ID || dup.Version != 1 || dup.ServerCount != 0 || dup.Source != nil || string(dup.Definition) != want {
+		t.Fatalf("copy: %s", res.Body)
+	}
+	activitytest.AssertOne(t, e.p.Pool, genactivity.AdminEggDuplicate, activitytest.Actor(genactivity.UserActor, e.root.ID),
+		activitytest.HasSubject("egg", dup.ID), activitytest.Props(map[string]any{"name": "Copy"}))
+
+	// Independent: own export UUID, own servers and variables; changing or
+	// deleting one leaves the other.
+	if body := string(e.export(dup.ID, "").Body); strings.Contains(body, plcnUUID) || strings.Contains(body, "example.com") {
+		t.Errorf("the copy exports the original's provenance: %s", body)
+	}
+	e.server(d.NodeID, dup.ID, "Copy server")
+	var changed map[string]any
+	_ = json.Unmarshal(dup.Definition, &changed)
+	changed["description"] = "changed"
+	if res := e.do(http.MethodPut, "/api/application/eggs/"+dup.ID, map[string]any{"expected_version": 1, "definition": changed}); res.Status != http.StatusOK {
+		t.Fatalf("update of the copy: %d %s", res.Status, res.Body)
+	}
+	var now record
+	e.do(http.MethodGet, "/api/application/eggs/"+src.ID, nil).JSON(t, &now)
+	if string(now.Definition) != string(src.Definition) || now.Version != 1 || now.ServerCount != 1 || now.Source == nil {
+		t.Errorf("the original changed: %+v", now)
+	}
+	second := duplicate(map[string]any{"name": "Copy"}) // names are not unique
+	var again record
+	second.JSON(t, &again)
+	if second.Status != http.StatusCreated || again.ID == dup.ID {
+		t.Fatalf("second copy: %d %s", second.Status, second.Body)
+	}
+	if res := e.do(http.MethodDelete, "/api/application/eggs/"+again.ID, nil); res.Status != http.StatusNoContent {
+		t.Errorf("delete of a copy: %d %s", res.Status, res.Body)
+	}
+
+	var before, after int
+	_ = e.p.Pool.QueryRow(ctx, "SELECT count(*) FROM eggs.eggs").Scan(&before)
+	for name, body := range map[string]any{"empty name": map[string]any{"name": ""}, "long name": map[string]any{"name": strings.Repeat("n", 65)},
+		"control character": map[string]any{"name": "a\nb"}, "no name": map[string]any{}, "no text": map[string]any{"name": 1}} {
+		if res := duplicate(body); res.Status != http.StatusUnprocessableEntity || !strings.Contains(string(res.Body), `"pointer":"/name"`) {
+			t.Errorf("%s: %d %s", name, res.Status, res.Body)
+		}
+	}
+	if res := duplicate(map[string]any{"name": "x", "extra": 1}); res.Status != http.StatusUnprocessableEntity || !strings.Contains(string(res.Body), `"pointer":"/extra"`) {
+		t.Errorf("unknown member: %d %s", res.Status, res.Body)
+	}
+	if res := e.do(http.MethodPost, "/api/application/eggs/egg_01m82v7m00ee9a1gxjf9j38rc6/duplicate", map[string]any{"name": "x"}); res.Status != http.StatusNotFound {
+		t.Errorf("unknown egg: %d %s", res.Status, res.Body)
+	}
+	_ = e.p.Pool.QueryRow(ctx, "SELECT count(*) FROM eggs.eggs").Scan(&after)
+	if after != before {
+		t.Errorf("a refused duplicate left %d eggs, before %d", after, before)
+	}
+}
+
+// S-01: export and report need admin.eggs.read, duplicate admin.eggs.manage;
+// a user without a role and a delegated admin without the key are refused.
+//
+// Task: TASK-0569 AC-01 AC-02
+// AC: SPEC-0013 AC-09
+func TestEggExportPermissions(t *testing.T) {
+	e := newEnv(t)
+	egg := e.p.CreateEgg(e.root, format.TestServer())
+	delegate := func(name string, keys ...string) string {
+		res := e.do(http.MethodPost, "/api/application/roles", map[string]any{"name": name, "permissions": keys})
+		var role struct {
+			ID string `json:"id"`
+		}
+		res.JSON(t, &role)
+		if res.Status != http.StatusCreated {
+			t.Fatalf("role %s: %d %s", name, res.Status, res.Body)
+		}
+		u := e.p.CreateUser(name, false)
+		if _, err := e.p.App.Roles.AssignRoles(context.Background(), paneltest.Subject(e.root), u.ID, []string{role.ID}); err != nil {
+			t.Fatal(err)
+		}
+		return e.p.Login(u)
+	}
+	for _, c := range []struct {
+		name, cookie      string
+		export, duplicate int
+	}{
+		{"user", e.p.Login(e.p.CreateUser("user", false)), http.StatusForbidden, http.StatusForbidden},
+		{"other role", delegate("nodes", "admin.nodes.read"), http.StatusForbidden, http.StatusForbidden},
+		{"egg reader", delegate("reader", "admin.eggs.read"), http.StatusOK, http.StatusForbidden},
+		{"egg manager", delegate("manager", "admin.eggs.read", "admin.eggs.manage"), http.StatusOK, http.StatusCreated},
+		{"no session", "", http.StatusUnauthorized, http.StatusUnauthorized},
+	} {
+		for _, path := range []string{"/export", "/export?format=ptdl_v2&include_hidden_defaults=true", "/export/report"} {
+			res := e.p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/eggs/" + egg.ID + path, Cookie: c.cookie})
+			if res.Status != c.export || (c.export != http.StatusOK && strings.Contains(string(res.Body), format.TestServerEggName)) {
+				t.Errorf("%s %s: %d %s", c.name, path, res.Status, res.Body)
+			}
+		}
+		res := e.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/eggs/" + egg.ID + "/duplicate", Cookie: c.cookie, Body: map[string]any{"name": c.name}})
+		if res.Status != c.duplicate {
+			t.Errorf("%s duplicate: %d %s", c.name, res.Status, res.Body)
+		}
 	}
 }

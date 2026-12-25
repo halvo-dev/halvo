@@ -34,7 +34,11 @@ FROM eggs.eggs WHERE id = $1 FOR SHARE;
 SELECT id, version FROM eggs.eggs WHERE id = $1 FOR KEY SHARE;
 
 -- name: EggBySourceUUID :one
-SELECT id, version FROM eggs.eggs WHERE source_uuid = $1;
+-- An export of this panel's own egg matches it too (TASK-0569).
+SELECT id, version FROM eggs.eggs
+WHERE source_uuid = sqlc.arg(uuid)::text OR export_uuid = sqlc.arg(uuid)::text
+ORDER BY (source_uuid = sqlc.arg(uuid)::text) DESC NULLS LAST
+LIMIT 1;
 
 -- name: ListEggs :many
 SELECT id, version, (definition->>'name')::text AS name, (definition->'tags')::jsonb AS tags,
@@ -104,3 +108,12 @@ DELETE FROM eggs.import_previews WHERE id = $1;
 
 -- name: PrunePreviews :execrows
 DELETE FROM eggs.import_previews WHERE expires_at <= $1;
+
+-- TASK-0569
+-- name: EnsureEggExportUUID :one
+-- The UUID of an egg's export files: the imported source_uuid, else the one
+-- stored at the first export. The row lock makes concurrent first exports
+-- agree on one value; the egg's version and updated_at do not change.
+UPDATE eggs.eggs SET export_uuid = coalesce(export_uuid, CASE WHEN source_uuid IS NULL THEN sqlc.arg(candidate)::text END)
+WHERE id = sqlc.arg(id)
+RETURNING coalesce(source_uuid, export_uuid)::text AS uuid;

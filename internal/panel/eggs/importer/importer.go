@@ -34,6 +34,10 @@ const (
 	FormatPLCNv2 = "PLCN_v2"
 	FormatPLCNv3 = "PLCN_v3"
 	FormatHalvo  = format.FormatV1
+	// FormatEnvelope marks the native export file (ADR-0048 §1): the
+	// definition with its uuid, update_url and icon. It imports as its
+	// definition, so the result's format is FormatHalvo.
+	FormatEnvelope = "halvo.egg-export/v1"
 
 	EncodingJSON = "json"
 	EncodingYAML = "yaml"
@@ -147,18 +151,26 @@ func Import(data []byte, opt Options) (Result, error) {
 		return Result{}, invalid("The source is not an object.")
 	}
 	t := &translator{b: b, root: root}
-	if f, ok := root.Get("format").Str(); ok && f == FormatHalvo && !root.Has("meta") {
+	marker, _ := root.Get("format").Str()
+	switch {
+	case marker == FormatHalvo && !root.Has("meta"):
 		if res.Encoding != EncodingJSON {
 			return Result{}, invalid("halvo.egg/v1 sources must be JSON.")
 		}
 		res.Format, t.format = FormatHalvo, FormatHalvo
-		res.Definition = t.native()
-	} else {
+		res.Definition = t.native(root, "")
+	case marker == FormatEnvelope && !root.Has("meta"):
+		res.Format, t.format = FormatHalvo, FormatHalvo
+		if res.Definition, err = t.envelope(); err != nil {
+			return Result{}, err
+		}
+		res.SourceUUID, res.UpdateURL = t.sourceUUID, t.updateURL
+	default:
 		version, _ := root.Get("meta").Get("version").Str()
 		switch version {
 		case FormatPTDLv1, FormatPTDLv2, FormatPLCNv1, FormatPLCNv2, FormatPLCNv3:
 		default:
-			return Result{}, invalid("The source has no supported format marker (PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2, PLCN_v3 or halvo.egg/v1).")
+			return Result{}, invalid("The source has no supported format marker (PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2, PLCN_v3, halvo.egg/v1 or halvo.egg-export/v1).")
 		}
 		res.Format = version
 		t.format = version

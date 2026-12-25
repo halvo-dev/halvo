@@ -32,6 +32,8 @@ type translator struct {
 	issues     []Issue
 	sourceUUID *string
 	updateURL  *string
+	// srcPrefix is the source pointer of a native definition.
+	srcPrefix string
 	// rename maps a source variable name to its Halvo env_name.
 	rename map[string]string
 }
@@ -63,17 +65,40 @@ func (t *translator) infof(code, src, tgt, f string, a ...any) {
 	t.add(SeverityInfo, code, src, tgt, fmt.Sprintf(f, a...))
 }
 
-// native decodes a halvo.egg/v1 source strictly as an EggDefinition,
-// without translation; decode failures leave no definition.
-func (t *translator) native() *format.Definition {
-	def, errs := format.Decode("", toJSONTree(t.root))
+// native decodes a halvo.egg/v1 definition at src strictly as an
+// EggDefinition, without translation; decode failures leave no definition.
+func (t *translator) native(n *Node, src string) *format.Definition {
+	t.srcPrefix = src
+	def, errs := format.Decode("", toJSONTree(n))
 	if len(errs) > 0 {
 		for _, e := range errs {
-			t.errorf(CodeFieldInvalid, e.Pointer, e.Pointer, "The definition does not match the schema at %s.", quote(e.Pointer))
+			t.errorf(CodeFieldInvalid, src+e.Pointer, e.Pointer, "The definition does not match the schema at %s.", quote(src+e.Pointer))
 		}
 		return nil
 	}
 	return &def
+}
+
+// envelope reads the native export file halvo.egg-export/v1 (ADR-0048 §1):
+// the definition strictly, its uuid as the source UUID and its update_url.
+func (t *translator) envelope() (*format.Definition, error) {
+	n := t.root.Get("definition")
+	if n == nil || n.Kind != Object {
+		return nil, invalid("The halvo.egg-export/v1 source has no definition object.")
+	}
+	t.readUpdateURL(t.root, "")
+	t.readUUID()
+	if t.root.Get("icon") != nil && t.root.Get("icon").Kind != Null {
+		t.infof(CodeFieldIgnored, "/icon", "", "The egg icon is not imported.")
+	}
+	for _, k := range t.root.Keys {
+		switch k {
+		case "format", "exported_at", "uuid", "update_url", "icon", "definition":
+		default:
+			t.warnf(CodeFieldIgnored, pointer("", k), "", "The member %s is unknown and was ignored.", quote(k))
+		}
+	}
+	return t.native(n, "/definition"), nil
 }
 
 // toJSONTree converts the ordered tree into jsonbody values (duplicate keys
@@ -139,7 +164,7 @@ func (t *translator) validate(def format.Definition) {
 		}
 		src := ""
 		if t.format == FormatHalvo {
-			src = e.Pointer
+			src = t.srcPrefix + e.Pointer
 		}
 		where := e.Pointer
 		if where == "" {
@@ -213,18 +238,26 @@ func (t *translator) translate() (format.Definition, error) {
 	return def, t.b.tick()
 }
 
-// meta reads source.update_url and the Pelican source UUID.
+// meta reads source.update_url and the source UUID: Pelican's, and the one
+// Halvo's own PTDL_v2 export adds so a re-export upserts (ADR-0048 §1.2).
 func (t *translator) meta() {
-	if u, ok := t.str(t.root.Get("meta"), "update_url", "/meta"); ok && u != "" {
+	t.readUpdateURL(t.root.Get("meta"), "/meta")
+	if t.pelican() || t.format == FormatPTDLv2 {
+		t.readUUID()
+	}
+}
+
+func (t *translator) readUpdateURL(n *Node, src string) {
+	if u, ok := t.str(n, "update_url", src); ok && u != "" {
 		if strings.HasPrefix(u, "https://") && len(u) <= MaxUpdateURLBytes && format.ValidValueText(u) {
 			t.updateURL = &u
 		} else {
-			t.warnf(CodeFieldInvalid, "/meta/update_url", "", "The update URL is not an https URL of at most 2048 bytes and was dropped.")
+			t.warnf(CodeFieldInvalid, src+"/update_url", "", "The update URL is not an https URL of at most 2048 bytes and was dropped.")
 		}
 	}
-	if !t.pelican() {
-		return
-	}
+}
+
+func (t *translator) readUUID() {
 	if u, ok := t.str(t.root, "uuid", ""); ok {
 		if uuidRe.MatchString(u) {
 			l := strings.ToLower(u)
@@ -896,13 +929,13 @@ var parserMap = map[string]string{"properties": "properties", "file": "file", "j
 // S-07 limits of an ini, xml or toml file entry at import (SPEC-0014 D35):
 // at most 64 KiB of find keys and values and 100 edits per file.
 const (
-	maxPatchEntryBytes = 64 << 10
-	maxPatchEntries    = 100
+	MaxPatchEntryBytes = 64 << 10
+	MaxPatchEntries    = 100
 )
 
-// patchBounded reports whether parser is one of the SPEC-0014 editors
+// PatchBounded reports whether parser is one of the SPEC-0014 editors
 // whose file entries have the D35 import limits.
-func patchBounded(parser string) bool { return parser == "ini" || parser == "xml" || parser == "toml" }
+func PatchBounded(parser string) bool { return parser == "ini" || parser == "xml" || parser == "toml" }
 
 // entryBytes is the byte size of a find object's keys and scalar values.
 func entryBytes(n *Node) int {
@@ -951,7 +984,7 @@ func (t *translator) files(def *format.Definition, c config) error {
 		tgt := pointerIdx("/config_files", len(def.ConfigFiles))
 		f := format.ConfigFile{Path: path, Parser: parser, Create: true, Edits: []format.ConfigEdit{}}
 		find := entry.Get("find")
-		if patchBounded(parser) && entryBytes(find) > maxPatchEntryBytes {
+		if PatchBounded(parser) && entryBytes(find) > MaxPatchEntryBytes {
 			t.warnf(CodeLimitExceeded, src+"/find", "/config_files", "The config file %s has more than 64 KiB of edits and was dropped.", quote(path))
 			continue
 		}
@@ -963,7 +996,7 @@ func (t *translator) files(def *format.Definition, c config) error {
 				esrc := pointer(src+"/find", key)
 				edits := t.edits(parser, key, find.Vals[j], esrc, tgt, len(f.Edits))
 				for _, e := range edits {
-					if patchBounded(parser) && len(f.Edits) >= maxPatchEntries {
+					if PatchBounded(parser) && len(f.Edits) >= MaxPatchEntries {
 						t.warnf(CodeLimitExceeded, esrc, tgt+"/edits", "Too many edits (100 per ini, xml or toml file); the rest was dropped.")
 						break
 					}
