@@ -100,6 +100,10 @@ msgstr "(in progress)"
 msgid "(last {0})"
 msgstr "(last {0})"
 
+#: src/features/admin-dashboard/dashboard-network.tsx
+msgid "(last reading <0/>)"
+msgstr "(last reading <0/>)"
+
 #: src/features/notifications/notification-center.tsx
 msgid "(marks it as read)"
 msgstr "(marks it as read)"
@@ -365,8 +369,8 @@ msgstr "{0} active"
 msgid "{0} addresses"
 msgstr "{0} addresses"
 
-#. placeholder {0}: n(count)
-#: src/features/admin-dashboard/dashboard-page.tsx
+#. placeholder {0}: n(withoutMfa)
+#: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "{0} admins have no second factor"
 msgstr "{0} admins have no second factor"
 
@@ -382,6 +386,7 @@ msgstr "{0} back"
 
 #. placeholder {0}: n(data.health.failed_count)
 #. placeholder {0}: n(failed)
+#: src/features/admin-dashboard/dashboard-notices.tsx
 #: src/features/admin-dashboard/dashboard-page.tsx
 #: src/features/admin-health/health-model.ts
 msgid "{0} checks failed"
@@ -427,11 +432,6 @@ msgstr "{0} free of {1}"
 #: src/features/backups/server-backups-page.tsx
 msgid "{0} goes back to this waymark."
 msgstr "{0} goes back to this waymark."
-
-#. placeholder {0}: n(servers.total)
-#: src/features/admin-dashboard/dashboard-page.tsx
-msgid "{0} in total"
-msgstr "{0} in total"
 
 #. placeholder {0}: target.username
 #: src/features/admin-users/user-page.tsx
@@ -551,15 +551,9 @@ msgstr "{0} of {1} loaded deliveries shown."
 msgid "{0} of {1} loaded lines match."
 msgstr "{0} of {1} loaded lines match."
 
-#. placeholder {0}: formatBytes(memory.used, i18n.locale, units)
-#. placeholder {1}: formatBytes(memory.total, i18n.locale, units)
-#: src/features/admin-dashboard/dashboard-network.tsx
-msgid "{0} of {1} memory"
-msgstr "{0} of {1} memory"
-
-#. placeholder {0}: n(counts.online)
-#. placeholder {1}: n(counts.total)
-#: src/features/admin-dashboard/dashboard-page.tsx
+#. placeholder {0}: n(nodes.online)
+#. placeholder {1}: n(nodes.total)
+#: src/features/admin-dashboard/dashboard-banner.tsx
 msgid "{0} of {1} nodes online"
 msgstr "{0} of {1} nodes online"
 
@@ -589,6 +583,12 @@ msgstr "{0} of {1} schedules"
 msgid "{0} of {1} selected"
 msgstr "{0} of {1} selected"
 
+#. placeholder {0}: n(servers.running)
+#. placeholder {1}: n(servers.total)
+#: src/features/admin-dashboard/dashboard-banner.tsx
+msgid "{0} of {1} servers running"
+msgstr "{0} of {1} servers running"
+
 #. placeholder {0}: n(health.succeeded)
 #. placeholder {1}: n(health.finished)
 #: src/features/webhooks/delivery-log.tsx
@@ -614,10 +614,15 @@ msgstr "{0} of {1} webhooks"
 msgid "{0} of {SSH_KEY_LIMIT} SSH keys"
 msgstr "{0} of {SSH_KEY_LIMIT} SSH keys"
 
-#. placeholder {0}: n(counts.online)
-#: src/features/admin-dashboard/dashboard-page.tsx
+#. placeholder {0}: n(nodes.online)
+#: src/features/admin-dashboard/dashboard-banner.tsx
 msgid "{0} of 1 node online"
 msgstr "{0} of 1 node online"
+
+#. placeholder {0}: n(servers.running)
+#: src/features/admin-dashboard/dashboard-banner.tsx
+msgid "{0} of 1 server running"
+msgstr "{0} of 1 server running"
 
 #. placeholder {0}: status.recovery_codes_remaining
 #: src/features/account/factors-section.tsx
@@ -658,6 +663,11 @@ msgstr "{0} of at most {1} servers chosen"
 #: src/features/resources/server-resources.tsx
 msgid "{0} of periods ({1} ms)"
 msgstr "{0} of periods ({1} ms)"
+
+#. placeholder {0}: reading.age
+#: src/features/servers/server-row-cells.tsx
+msgid "{0} old"
+msgstr "{0} old"
 
 #. placeholder {0}: format(after - allowed)
 #: src/features/admin-servers/admin-server-create-summary.tsx
@@ -1693,10 +1703,6 @@ msgstr "{object} was restored"
 msgid "{outcome, select, failed {Restoring a backup of {server_name} failed.} other {A backup of {server_name} was restored.}}"
 msgstr "{outcome, select, failed {Restoring a backup of {server_name} failed.} other {A backup of {server_name} was restored.}}"
 
-#: src/features/admin-dashboard/dashboard-network.tsx
-msgid "{percent} CPU"
-msgstr "{percent} CPU"
-
 #: src/features/console/console-height.tsx
 msgid "{pixels} pixels"
 msgstr "{pixels} pixels"
@@ -1712,6 +1718,10 @@ msgstr "{profile_failing, plural, one {The panel profile could not be written to
 #: src/features/nodes/node-decommission.tsx
 msgid "{purged, plural, one {# server was deleted.} other {# servers were deleted.}}"
 msgstr "{purged, plural, one {# server was deleted.} other {# servers were deleted.}}"
+
+#: src/features/admin-dashboard/dashboard-network.tsx
+msgid "{readingNodes} of {totalNodes} nodes"
+msgstr "{readingNodes} of {totalNodes} nodes"
 
 #: src/lib/notification-messages.ts
 msgid "{server_name} was moved to its new node."
@@ -1756,6 +1766,14 @@ msgstr "{unread, plural, one {# unread notification} other {# unread notificatio
 #: src/features/nodes/node-card.tsx
 msgid "{used} of {total}"
 msgstr "{used} of {total}"
+
+#: src/features/admin-dashboard/dashboard-network.tsx
+msgid "{used} of {total} cores"
+msgstr "{used} of {total} cores"
+
+#: src/features/admin-dashboard/dashboard-network.tsx
+msgid "{used} of 1 core"
+msgstr "{used} of 1 core"
 
 #: src/components/incident-callout.tsx
 msgid "{value, plural, one {# day} other {# days}}"
@@ -1901,7 +1919,7 @@ msgstr "0 turns the backup throttle off."
 msgid "0 uses the default of the database host."
 msgstr "0 uses the default of the database host."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "1 admin has no second factor"
 msgstr "1 admin has no second factor"
 
@@ -1913,6 +1931,7 @@ msgstr "1 admin has no second factor."
 msgid "1 backup repository is not covered by the recovery key yet."
 msgstr "1 backup repository is not covered by the recovery key yet."
 
+#: src/features/admin-dashboard/dashboard-notices.tsx
 #: src/features/admin-dashboard/dashboard-page.tsx
 #: src/features/admin-health/health-model.ts
 msgid "1 check failed"
@@ -2444,10 +2463,6 @@ msgstr "A setting was locked by an environment variable in the meantime. The pag
 msgid "A source with this name or address exists, or there are already 32 sources."
 msgstr "A source with this name or address exists, or there are already 32 sources."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
-msgid "A stolen password is enough to take over these accounts. Ask them to add a second factor, or require one for admins in the security settings."
-msgstr "A stolen password is enough to take over these accounts. Ask them to add a second factor, or require one for admins in the security settings."
-
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/admin-users/user-page.tsx
 msgid "A user can hold at most 20 roles."
@@ -2670,6 +2685,7 @@ msgstr "Action"
 
 #: src/features/account/api-keys-page.tsx
 #: src/features/account/ssh-keys-page.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/backups/admin-backups-table.tsx
 #: src/features/backups/backup-targets-page.tsx
@@ -2691,6 +2707,7 @@ msgstr "Actions"
 
 #. placeholder {0}: entry.name
 #. placeholder {0}: server.name
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/files/file-browser.tsx
 msgid "Actions for {0}"
@@ -2781,8 +2798,7 @@ msgstr "Add a database host"
 msgid "Add a database host first."
 msgstr "Add a database host first."
 
-#: src/features/admin-dashboard/dashboard-network.tsx
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 #: src/features/nodes/node-enroll-dialog.tsx
 #: src/features/nodes/nodes-page.tsx
 msgid "Add a node"
@@ -3173,7 +3189,7 @@ msgstr "All global webhooks"
 msgid "All mounts"
 msgstr "All mounts"
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-network.tsx
 #: src/features/admin-roles/role-pages.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/admin-users/role-checklist.tsx
@@ -3205,7 +3221,6 @@ msgid "All server permissions"
 msgstr "All server permissions"
 
 #: src/components/layout/main-nav.tsx
-#: src/features/admin-dashboard/dashboard-page.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/backups/admin-backups-page.tsx
 msgid "All servers"
@@ -3248,10 +3263,6 @@ msgstr "All your other sessions were signed out, and open SFTP connections, file
 #: src/features/subusers/subusers-page.tsx
 msgid "All your permissions in detail"
 msgstr "All your permissions in detail"
-
-#: src/features/admin-dashboard/dashboard-page.tsx
-msgid "All your servers"
-msgstr "All your servers"
 
 #: src/features/nodes/node-page.tsx
 msgid "Allocation"
@@ -3396,7 +3407,7 @@ msgstr "An admin is working on the node. Until the maintenance has finished you 
 msgid "An admin set a custom image for this server, so the egg's images cannot be chosen here. Ask an admin to change the image."
 msgstr "An admin set a custom image for this server, so the egg's images cannot be chosen here. Ask an admin to change the image."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "An egg describes how a game server is installed and started. Import one first."
 msgstr "An egg describes how a game server is installed and started. Import one first."
 
@@ -3646,6 +3657,10 @@ msgstr "As set for this panel"
 msgid "Ask the owner of a server for more rights if an action you need is missing."
 msgstr "Ask the owner of a server for more rights if an action you need is missing."
 
+#: src/features/admin-dashboard/dashboard-notices.tsx
+msgid "Ask these admins to add a second factor to protect their accounts."
+msgstr "Ask these admins to add a second factor to protect their accounts."
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Asked before sign-in, password reset and account setup mails."
 msgstr "Asked before sign-in, password reset and account setup mails."
@@ -3760,7 +3775,6 @@ msgstr "Audience"
 #: src/components/layout/main-nav.tsx
 #: src/features/account/api-keys-page.tsx
 #: src/features/activity/admin-activity-page.tsx
-#: src/features/admin-dashboard/dashboard-page.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/nodes/nodes-rail.tsx
 #: src/features/servers/servers-rail.tsx
@@ -5320,6 +5334,7 @@ msgid "Continuing…"
 msgstr "Continuing…"
 
 #: src/components/ui/copy-button.tsx
+#: src/features/servers/server-address.tsx
 msgid "Copied"
 msgstr "Copied"
 
@@ -5368,6 +5383,10 @@ msgstr "Copy selection"
 msgid "Copy the address of {name}"
 msgstr "Copy the address of {name}"
 
+#: src/features/servers/server-address.tsx
+msgid "Copy the address of {serverName}"
+msgstr "Copy the address of {serverName}"
+
 #: src/features/resources/server-resources.tsx
 msgid "Copy the bridge address"
 msgstr "Copy the bridge address"
@@ -5409,6 +5428,7 @@ msgstr "Copy the line"
 msgid "Copy the secret now and store it with the receiver. It is shown only this once; Halvo keeps it encrypted and cannot show it again."
 msgstr "Copy the secret now and store it with the receiver. It is shown only this once; Halvo keeps it encrypted and cannot show it again."
 
+#: src/features/servers/server-address.tsx
 #: src/features/servers/server-page.tsx
 msgid "Copy the server address"
 msgstr "Copy the server address"
@@ -5450,6 +5470,7 @@ msgid "Copying failed. Select the text instead."
 msgstr "Copying failed. Select the text instead."
 
 #: src/components/ui/copy-button.tsx
+#: src/features/servers/server-address.tsx
 msgid "Copying failed. The text is selected: copy it with your keyboard."
 msgstr "Copying failed. The text is selected: copy it with your keyboard."
 
@@ -5483,6 +5504,7 @@ msgid "Counts only the loaded entries. Choose an entry to see who did what, from
 msgstr "Counts only the loaded entries. Choose an entry to see who did what, from where, and the raw data."
 
 #: src/features/admin-dashboard/dashboard-network.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/console/server-charts.tsx
 #: src/features/console/server-history.tsx
@@ -5505,6 +5527,10 @@ msgstr "CPU (100 % = one core)"
 #: src/features/nodes/node-page.tsx
 msgid "CPU and memory limits can be enforced."
 msgstr "CPU and memory limits can be enforced."
+
+#: src/features/admin-dashboard/dashboard-network.tsx
+msgid "CPU and memory usage, last hour"
+msgstr "CPU and memory usage, last hour"
 
 #: src/features/nodes/node-page.tsx
 #: src/features/resources/server-resources.tsx
@@ -5712,6 +5738,7 @@ msgstr "Create role"
 msgid "Create schedule"
 msgstr "Create schedule"
 
+#: src/features/admin-dashboard/dashboard-banner.tsx
 #: src/features/servers/create-server-page.tsx
 #: src/features/servers/servers-page.tsx
 msgid "Create server"
@@ -5948,7 +5975,7 @@ msgid "Dark"
 msgstr "Dark"
 
 #: src/components/layout/main-nav.tsx
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-banner.tsx
 msgid "Dashboard"
 msgstr "Dashboard"
 
@@ -6632,6 +6659,7 @@ msgstr "Discord was chosen because the endpoint is a Discord webhook URL."
 msgid "Discovery URL (optional)"
 msgstr "Discovery URL (optional)"
 
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/console/server-charts.tsx
 #: src/features/nodes/node-page.tsx
@@ -6860,10 +6888,6 @@ msgstr "Each admin can run the checks by hand once a minute."
 #: src/features/eggs/egg-editor.tsx
 msgid "Each command is a list of arguments without a shell. Placeholders such as <0>{memoryPlaceholder}</0> or <1>{variablePlaceholder}</1> become exactly one argument each."
 msgstr "Each command is a list of arguments without a shell. Placeholders such as <0>{memoryPlaceholder}</0> or <1>{variablePlaceholder}</1> become exactly one argument each."
-
-#: src/features/admin-dashboard/dashboard-page.tsx
-msgid "Each contour line stands for 12.5 % of a node's CPU capacity."
-msgstr "Each contour line stands for 12.5 % of a node's CPU capacity."
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "Each entry needs a node, a local IP address of that node and a port. At most 16 entries; with bound nodes only those nodes."
@@ -8250,7 +8274,7 @@ msgstr "Finish"
 msgid "Finish signing in with your second factor. The setup continues here afterwards."
 msgstr "Finish signing in with your second factor. The setup continues here afterwards."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 #: src/features/setup/setup-page.tsx
 msgid "Finish the setup"
 msgstr "Finish the setup"
@@ -8805,6 +8829,10 @@ msgstr "Health"
 msgid "Health check"
 msgstr "Health check"
 
+#: src/features/admin-dashboard/dashboard-notices.tsx
+msgid "Health details"
+msgstr "Health details"
+
 #: src/features/resources/server-resources.tsx
 msgid "Heap"
 msgstr "Heap"
@@ -9121,7 +9149,7 @@ msgstr "Import {0}"
 msgid "Import a Pterodactyl or Pelican egg. You see everything it contains before anything is saved."
 msgstr "Import a Pterodactyl or Pelican egg. You see everything it contains before anything is saved."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 #: src/features/eggs/egg-list-page.tsx
 msgid "Import an egg"
 msgstr "Import an egg"
@@ -9809,6 +9837,10 @@ msgstr "Last failure"
 msgid "last hour"
 msgstr "last hour"
 
+#: src/features/admin-dashboard/dashboard-network.tsx
+msgid "Last hour"
+msgstr "Last hour"
+
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "Last port"
 msgstr "Last port"
@@ -10206,6 +10238,11 @@ msgstr "Loading nodes…"
 msgid "Loading orphaned databases…"
 msgstr "Loading orphaned databases…"
 
+#: src/features/admin-dashboard/dashboard-network.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
+msgid "Loading resource usage…"
+msgstr "Loading resource usage…"
+
 #: src/features/admin-roles/role-pages.tsx
 #: src/features/admin-users/role-checklist.tsx
 msgid "Loading roles…"
@@ -10215,6 +10252,7 @@ msgstr "Loading roles…"
 msgid "Loading servers …"
 msgstr "Loading servers …"
 
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/backups/admin-backups-dialogs.tsx
 #: src/features/servers/server-list.tsx
@@ -10248,7 +10286,7 @@ msgid "Loading the admin sections…"
 msgstr "Loading the admin sections…"
 
 #: src/features/activity/admin-activity-page.tsx
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-activity.tsx
 #: src/features/nodes/nodes-rail.tsx
 msgid "Loading the audit log…"
 msgstr "Loading the audit log…"
@@ -10356,6 +10394,10 @@ msgstr "Loading the nodes…"
 #: src/features/notifications/notification-center.tsx
 msgid "Loading the notifications…"
 msgstr "Loading the notifications…"
+
+#: src/features/admin-dashboard/dashboard-banner.tsx
+msgid "Loading the overview…"
+msgstr "Loading the overview…"
 
 #: src/features/databases/database-list.tsx
 msgid "Loading the password…"
@@ -10514,7 +10556,6 @@ msgid "Loading your SSH keys…"
 msgstr "Loading your SSH keys…"
 
 #: src/components/ui/load-more.tsx
-#: src/features/admin-dashboard/dashboard-network.tsx
 #: src/features/databases/database-list.tsx
 #: src/features/databases/database-ui.tsx
 #: src/features/eggs/egg-list-page.tsx
@@ -10641,7 +10682,7 @@ msgstr "Mail"
 msgid "Mail delivery is paused after repeated failures. Check the mail settings."
 msgstr "Mail delivery is paused after repeated failures. Check the mail settings."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 #: src/features/admin-settings/settings-pages.tsx
 msgid "Mail is not set up"
 msgstr "Mail is not set up"
@@ -10880,6 +10921,7 @@ msgid "Member since <0>{since}</0>"
 msgstr "Member since <0>{since}</0>"
 
 #: src/features/admin-dashboard/dashboard-network.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/console/server-charts.tsx
 #: src/features/console/server-history.tsx
@@ -11274,7 +11316,6 @@ msgid "Needs attention."
 msgstr "Needs attention."
 
 #: src/components/command-palette/command-palette.tsx
-#: src/features/admin-dashboard/dashboard-page.tsx
 #: src/features/console/server-charts.tsx
 #: src/features/console/server-history.tsx
 #: src/features/servers/server-tabs.tsx
@@ -11289,6 +11330,10 @@ msgstr "Network and API"
 #: src/features/startup/startup-page.tsx
 msgid "Network mode"
 msgstr "Network mode"
+
+#: src/features/admin-dashboard/dashboard-banner.tsx
+msgid "Network overview"
+msgstr "Network overview"
 
 #: src/features/nodes/node-page.tsx
 msgid "never"
@@ -11518,7 +11563,7 @@ msgstr "No active ufw or firewalld blocks the daemon's ports. Game ports publish
 msgid "No activity recorded yet"
 msgstr "No activity recorded yet"
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-activity.tsx
 msgid "No activity recorded yet."
 msgstr "No activity recorded yet."
 
@@ -11530,6 +11575,10 @@ msgstr "No activity yet. Starts, stops, file changes and backups appear here."
 #: src/features/servers/server-list.tsx
 msgid "No address"
 msgstr "No address"
+
+#: src/features/servers/server-address.tsx
+msgid "No address assigned"
+msgstr "No address assigned"
 
 #: src/features/activity/activity-sentences.ts
 msgid "no automatic restart"
@@ -11543,7 +11592,7 @@ msgstr "No backup matches the filters"
 msgid "No backup recovery key is set up. Backups cannot be restored after losing the panel."
 msgstr "No backup recovery key is set up. Backups cannot be restored after losing the panel."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "No backup target"
 msgstr "No backup target"
 
@@ -11611,6 +11660,7 @@ msgstr "No custom headers."
 #: src/components/ui/usage-meter.tsx
 #: src/features/admin-dashboard/dashboard-network.tsx
 #: src/features/nodes/node-card.tsx
+#: src/features/servers/server-row-cells.tsx
 msgid "No data"
 msgstr "No data"
 
@@ -11666,7 +11716,7 @@ msgstr "No egg is listed. Turn on a source or wait until it was fetched."
 msgid "No egg selected."
 msgstr "No egg selected."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "No egg yet"
 msgstr "No egg yet"
 
@@ -11734,6 +11784,7 @@ msgstr "No install output yet."
 msgid "No job is waiting for a retry."
 msgstr "No job is waiting for a retry."
 
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/console/server-charts.tsx
 #: src/features/servers/server-usage.tsx
 msgid "no limit"
@@ -11752,6 +11803,7 @@ msgid "no live values"
 msgstr "no live values"
 
 #: src/features/servers/server-list.tsx
+#: src/features/servers/server-row-cells.tsx
 msgid "No live values"
 msgstr "No live values"
 
@@ -11852,10 +11904,15 @@ msgstr "No node carries all of these tags."
 msgid "No node is set up yet."
 msgstr "No node is set up yet."
 
+#: src/features/admin-dashboard/dashboard-banner.tsx
 #: src/features/admin-dashboard/dashboard-network.tsx
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "No node yet"
 msgstr "No node yet"
+
+#: src/features/admin-dashboard/dashboard-network.tsx
+msgid "No nodes are online."
+msgstr "No nodes are online."
 
 #: src/features/nodes/nodes-page.tsx
 msgid "No nodes yet"
@@ -11939,9 +11996,17 @@ msgstr "No protection if the node is compromised: backups are stored on the node
 msgid "No provider is set up. Users sign in with their password or a passkey."
 msgstr "No provider is set up. Users sign in with their password or a passkey."
 
+#: src/features/servers/server-address.tsx
+msgid "No public address set"
+msgstr "No public address set"
+
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "No range is set yet. Owners cannot add ports on this node."
 msgstr "No range is set yet. Owners cannot add ports on this node."
+
+#: src/features/admin-dashboard/dashboard-network.tsx
+msgid "No reading"
+msgstr "No reading"
 
 #: src/features/backups/recovery-page.tsx
 msgid "No recovery words are set up"
@@ -12012,6 +12077,7 @@ msgid "No sample yet. Values appear about 30 seconds after the start."
 msgstr "No sample yet. Values appear about 30 seconds after the start."
 
 #: src/components/charts/usage-history-chart.tsx
+#: src/features/admin-dashboard/dashboard-network.tsx
 msgid "No samples in this range yet."
 msgstr "No samples in this range yet."
 
@@ -12070,6 +12136,8 @@ msgstr "No server runs on these nodes."
 msgid "No server uses an old loop volume."
 msgstr "No server uses an old loop volume."
 
+#: src/features/admin-dashboard/dashboard-banner.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/servers/server-list.tsx
 msgid "No servers yet"
 msgstr "No servers yet"
@@ -12129,6 +12197,11 @@ msgstr "No update has run yet."
 #: src/features/servers/create-server-page.tsx
 msgid "No usable host port is available. Refresh the ports, choose another node, or add allocations to this node."
 msgstr "No usable host port is available. Refresh the ports, choose another node, or add allocations to this node."
+
+#. placeholder {0}: missing.join(", ")
+#: src/features/admin-dashboard/dashboard-network.tsx
+msgid "No usable samples: {0}"
+msgstr "No usable samples: {0}"
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "No user matches these filters."
@@ -12673,15 +12746,16 @@ msgstr "offline"
 
 #: src/components/command-palette/command-palette.tsx
 #: src/features/admin-dashboard/dashboard-incidents.tsx
-#: src/features/admin-dashboard/dashboard-network.tsx
 #: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/admin-servers/admin-server-overview.tsx
 #: src/features/console/console-panel.tsx
 #: src/features/nodes/node-status-badge.tsx
-#: src/features/servers/server-list.tsx
+#: src/features/servers/server-row-cells.tsx
 #: src/features/servers/server-state-badge.tsx
 #: src/features/servers/server-summary-strip.tsx
+#: src/features/servers/server-ui.tsx
 #: src/features/settings/settings-page.tsx
 #: src/features/updates/updates-page.tsx
 msgid "Offline"
@@ -12867,7 +12941,6 @@ msgstr "One pattern per line, like in .gitignore. At the backup limit the oldest
 msgid "online"
 msgstr "online"
 
-#: src/features/admin-dashboard/dashboard-network.tsx
 #: src/features/admin-servers/admin-server-overview.tsx
 #: src/features/nodes/node-status-badge.tsx
 #: src/features/settings/settings-page.tsx
@@ -14109,7 +14182,7 @@ msgctxt "palette group"
 msgid "Recent"
 msgstr "Recent"
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-activity.tsx
 #: src/features/servers/servers-rail.tsx
 msgid "Recent activity"
 msgstr "Recent activity"
@@ -14647,6 +14720,15 @@ msgstr "Reset to default: {label}"
 msgid "Reset your password"
 msgstr "Reset your password"
 
+#: src/features/admin-dashboard/dashboard-network.tsx
+msgid "Resource usage"
+msgstr "Resource usage"
+
+#: src/features/admin-dashboard/dashboard-network.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
+msgid "Resource usage could not be loaded."
+msgstr "Resource usage could not be loaded."
+
 #: src/features/resources/server-resources.tsx
 #: src/features/servers/create-server-page.tsx
 msgid "Resources"
@@ -14798,6 +14880,10 @@ msgstr "Retry"
 #: src/features/databases/orphaned-databases-page.tsx
 msgid "Retry cleanup"
 msgstr "Retry cleanup"
+
+#: src/features/admin-dashboard/dashboard-network.tsx
+msgid "Retry failed readings"
+msgstr "Retry failed readings"
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Retry the deletion"
@@ -15003,15 +15089,16 @@ msgstr "running"
 #: src/components/command-palette/command-palette.tsx
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 #: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/backups/backup-ui.tsx
 #: src/features/backups/recovery-page.tsx
 #: src/features/console/console-panel.tsx
 #: src/features/files/operations-panel.tsx
 #: src/features/schedules/schedule-ui.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-state-badge.tsx
 #: src/features/servers/server-summary-strip.tsx
+#: src/features/servers/server-ui.tsx
 #: src/features/transfers/transfer-pages.tsx
 #: src/features/updates/update-model.ts
 msgid "Running"
@@ -15473,7 +15560,7 @@ msgstr "Security check progress (estimate)"
 msgid "Security notices"
 msgstr "Security notices"
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Security settings"
 msgstr "Security settings"
 
@@ -15764,6 +15851,7 @@ msgstr "Separated by spaces. openid is always needed; email allows linking by em
 #: src/components/upload-tray/upload-tray.tsx
 #: src/features/activity/activity-model.ts
 #: src/features/activity/admin-activity-page.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/backups/admin-backups-dialogs.tsx
 #: src/features/backups/admin-backups-page.tsx
 #: src/features/backups/admin-backups-table.tsx
@@ -15855,6 +15943,10 @@ msgstr "Server sections"
 msgid "Server state only"
 msgstr "Server state only"
 
+#: src/features/admin-dashboard/dashboard-page.tsx
+msgid "Server states"
+msgstr "Server states"
+
 #: src/features/transfers/transfer-model.ts
 msgid "Server stopped"
 msgstr "Server stopped"
@@ -15874,6 +15966,7 @@ msgstr "Server, page or action"
 #: src/components/layout/main-nav.tsx
 #: src/features/account/api-keys-page.tsx
 #: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/eggs/egg-list-page.tsx
 #: src/features/nodes/node-card.tsx
@@ -15910,10 +16003,6 @@ msgstr "Servers could not be loaded"
 msgid "Servers could not be loaded."
 msgstr "Servers could not be loaded."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
-msgid "servers in total"
-msgstr "servers in total"
-
 #: src/features/nodes/node-advisories.tsx
 msgid "Servers keep running, but a container escape may be possible."
 msgstr "Servers keep running, but a container escape may be possible."
@@ -15946,8 +16035,7 @@ msgstr "Servers on this node cannot create backups: no target applies."
 msgid "Servers on this node need ports so players can connect. Create them with \"Create ports\" above, for example 25565-25600 on the node's address."
 msgstr "Servers on this node need ports so players can connect. Create them with \"Create ports\" above, for example 25565-25600 on the node's address."
 
-#: src/features/admin-dashboard/dashboard-network.tsx
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Servers run on nodes. Add a node and run the shown command on that machine."
 msgstr "Servers run on nodes. Add a node and run the shown command on that machine."
 
@@ -16033,7 +16121,7 @@ msgstr "Set one up"
 msgid "Set transparent huge pages to madvise so Java servers can use them."
 msgstr "Set transparent huge pages to madvise so Java servers can use them."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Set up a backup target"
 msgstr "Set up a backup target"
 
@@ -16069,7 +16157,7 @@ msgstr "Set up database hosts"
 msgid "Set up Halvo"
 msgstr "Set up Halvo"
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Set up mail"
 msgstr "Set up mail"
 
@@ -16090,8 +16178,8 @@ msgid "Set up your account"
 msgstr "Set up your account"
 
 #: src/components/command-palette/command-palette.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-state-badge.tsx
+#: src/features/servers/server-ui.tsx
 msgid "Setting up"
 msgstr "Setting up"
 
@@ -16137,8 +16225,8 @@ msgid "Setup code"
 msgstr "Setup code"
 
 #: src/components/command-palette/command-palette.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-state-badge.tsx
+#: src/features/servers/server-ui.tsx
 msgid "Setup failed"
 msgstr "Setup failed"
 
@@ -16324,7 +16412,7 @@ msgstr "Show the command"
 msgid "Show the command for {name}"
 msgstr "Show the command for {name}"
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-network.tsx
 msgid "Show the nodes as a table"
 msgstr "Show the nodes as a table"
 
@@ -16942,10 +17030,11 @@ msgstr "Started when the output matches"
 
 #: src/components/command-palette/command-palette.tsx
 #: src/features/admin-dashboard/dashboard-incidents.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/console/console-panel.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-state-badge.tsx
+#: src/features/servers/server-ui.tsx
 msgid "Starting"
 msgstr "Starting"
 
@@ -17055,9 +17144,10 @@ msgstr "State and controls"
 #: src/components/command-palette/command-palette.tsx
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 #: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-state-badge.tsx
+#: src/features/servers/server-ui.tsx
 msgid "State unknown"
 msgstr "State unknown"
 
@@ -17065,6 +17155,7 @@ msgstr "State unknown"
 msgid "States update live"
 msgstr "States update live"
 
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-logs/log-table.tsx
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/backups/recovery-page.tsx
@@ -17232,10 +17323,11 @@ msgstr "Stopped."
 
 #: src/components/command-palette/command-palette.tsx
 #: src/features/admin-dashboard/dashboard-incidents.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/console/console-panel.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-state-badge.tsx
+#: src/features/servers/server-ui.tsx
 msgid "Stopping"
 msgstr "Stopping"
 
@@ -17372,6 +17464,7 @@ msgstr "Suspend user"
 
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 #: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/servers/server-ui.tsx
@@ -17745,7 +17838,7 @@ msgid "The archive is too large or contains too many files."
 msgstr "The archive is too large or contains too many files."
 
 #: src/features/activity/admin-activity-page.tsx
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-activity.tsx
 #: src/features/nodes/nodes-rail.tsx
 msgid "The audit log could not be loaded"
 msgstr "The audit log could not be loaded"
@@ -19033,6 +19126,10 @@ msgstr "The last install failed."
 msgid "The last install succeeded."
 msgstr "The last install succeeded."
 
+#: src/features/admin-dashboard/dashboard-notices.tsx
+msgid "The last panel health check found a problem."
+msgstr "The last panel health check found a problem."
+
 #: src/features/resources/server-resources.tsx
 msgid "The last resource change failed"
 msgstr "The last resource change failed"
@@ -19461,6 +19558,7 @@ msgstr "The node is offline (last seen {seen}). Power actions are unavailable."
 msgid "The node is offline and has never connected. Power actions are unavailable."
 msgstr "The node is offline and has never connected. Power actions are unavailable."
 
+#: src/features/admin-dashboard/dashboard-network.tsx
 #: src/features/console/console-panel.tsx
 #: src/lib/problem-messages.ts
 msgid "The node is offline."
@@ -20754,6 +20852,7 @@ msgstr "The server's storage on the node could not be set up."
 msgid "The server's storage on the node failed."
 msgstr "The server's storage on the node failed."
 
+#: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/transfers/transfer-pages.tsx
 msgid "The servers could not be loaded"
 msgstr "The servers could not be loaded"
@@ -22913,6 +23012,10 @@ msgstr "Uploads to {names} are still running"
 msgid "Uppercase letters, digits and underscores, for example SERVER_JARFILE."
 msgstr "Uppercase letters, digits and underscores, for example SERVER_JARFILE."
 
+#: src/features/admin-dashboard/dashboard-servers.tsx
+msgid "Uptime"
+msgstr "Uptime"
+
 #: src/features/resources/server-resources.tsx
 msgid "Usage not measured yet"
 msgstr "Usage not measured yet"
@@ -23199,6 +23302,23 @@ msgstr "Version {previous} runs again."
 #: src/features/updates/update-run.tsx
 msgid "Version {to} is running and can be used. Halvo watches it for about 30 seconds and restores the previous version automatically if it fails."
 msgstr "Version {to} is running and can be used. Halvo watches it for about 30 seconds and restores the previous version automatically if it fails."
+
+#: src/features/admin-dashboard/dashboard-activity.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
+msgid "View all"
+msgstr "View all"
+
+#: src/features/admin-dashboard/dashboard-activity.tsx
+msgid "View all activity"
+msgstr "View all activity"
+
+#: src/features/admin-dashboard/dashboard-servers.tsx
+msgid "View all servers"
+msgstr "View all servers"
+
+#: src/features/admin-dashboard/dashboard-servers.tsx
+msgid "View all your servers"
+msgstr "View all your servers"
 
 #: src/features/subusers/permission-summary.tsx
 msgid "View only"
@@ -23518,7 +23638,7 @@ msgstr "with recovery code"
 msgid "with Steam"
 msgstr "with Steam"
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Without a backup target, no server can be backed up."
 msgstr "Without a backup target, no server can be backed up."
 
@@ -23558,7 +23678,7 @@ msgstr "Without a node the panel cannot run any game server. If you skip this st
 msgid "Without a template, Halvo sends its standard JSON (or a Discord message). A template is a JSON document whose text values may contain placeholders such as <0>{placeholderExample}</0>; each is replaced once with the event's value, never evaluated."
 msgstr "Without a template, Halvo sends its standard JSON (or a Discord message). A template is a JSON document whose text values may contain placeholders such as <0>{placeholderExample}</0>; each is replaced once with the event's value, never evaluated."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Without an SMTP server, Halvo sends no password reset, setup or notification mails."
 msgstr "Without an SMTP server, Halvo sends no password reset, setup or notification mails."
 
@@ -24019,6 +24139,10 @@ msgstr "You do not have permission to see updates."
 msgid "You do not have permission to start or stop this server."
 msgstr "You do not have permission to start or stop this server."
 
+#: src/features/admin-dashboard/dashboard-network.tsx
+msgid "You do not have permission to view node resource usage."
+msgstr "You do not have permission to view node resource usage."
+
 #: src/features/schedules/schedule-dialog.tsx
 msgid "You do not have the permission for this task."
 msgstr "You do not have the permission for this task."
@@ -24047,7 +24171,7 @@ msgstr "You have already added this SSH key."
 msgid "You have no passkeys yet."
 msgstr "You have no passkeys yet."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 msgid "You have no servers yet. An admin can create one for you."
 msgstr "You have no servers yet. An admin can create one for you."
 
@@ -24313,7 +24437,7 @@ msgstr "Your second factors could not be loaded"
 msgid "Your second factors were removed. Choose a new password to sign in again; afterwards set up a second factor."
 msgstr "Your second factors were removed. Choose a new password to sign in again; afterwards set up a second factor."
 
-#: src/features/admin-dashboard/dashboard-page.tsx
+#: src/features/admin-dashboard/dashboard-servers.tsx
 msgid "Your servers"
 msgstr "Your servers"
 

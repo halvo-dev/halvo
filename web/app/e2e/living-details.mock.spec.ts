@@ -22,56 +22,22 @@ async function recordLayoutShifts(page: Page): Promise<() => Promise<number>> {
     );
 }
 
-const backdropPages = [
-  { url: "/login?mock=fresh", seed: "signin", heading: "Sign in to Halvo" },
-  { url: "/password-reset?mock=fresh", seed: "auth", heading: /password/i },
-  { url: "/setup?mock=setup", seed: "setup", heading: "Set up Halvo" },
-  { url: "/no-such-page?mock=servers", seed: "not-found", heading: "Page not found" },
-] as const;
-
+// Alpenglow: the status pages stand on the flat page ground (the panorama of
+// sign-in and setup is covered in auth-flows.mock.spec.ts).
 for (const scheme of ["dark", "light"] as const) {
-  test.describe(`contour backdrop (${scheme})`, () => {
-    for (const { url, seed, heading } of backdropPages) {
-      test(`${seed}: decorative, no layout shift, no CSP violation, axe clean`, async ({
-        page,
-      }) => {
-        await page.emulateMedia({ colorScheme: scheme });
-        const violations = await recordCspViolations(page);
-        const shifts = await recordLayoutShifts(page);
-        await page.goto(url);
-        await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
-        const backdrop = page.locator(`[data-contour-backdrop="${seed}"]`);
-        await expect(backdrop).toHaveAttribute("data-ready", "");
-        await expect(backdrop).toHaveAttribute("aria-hidden", "true");
-        expect(await backdrop.locator("path").count()).toBeGreaterThan(5);
-        // Out of flow and behind everything: it cannot take clicks or move content.
-        expect(
-          await backdrop.evaluate((element) => {
-            const style = getComputedStyle(element);
-            return [style.position, style.pointerEvents, style.zIndex];
-          }),
-        ).toEqual(["fixed", "none", "-10"]);
-        // AC-01: it drifts very slowly, on the compositor only.
-        expect(
-          await backdrop.locator("svg").evaluate((svg) => getComputedStyle(svg).animationName),
-        ).toBe("contour-drift");
-        expect(await shifts()).toBe(0);
-        await expectNoAxeViolations(page);
-        await expectNoHorizontalScroll(page);
-        expect(await violations()).toEqual([]);
-      });
-    }
+  test(`not found (${scheme}): no layout shift, no CSP violation, axe clean`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    const violations = await recordCspViolations(page);
+    const shifts = await recordLayoutShifts(page);
+    await page.goto("/no-such-page?mock=servers");
+    await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+    await expect(page.locator('[data-illustration="not-found"] img')).toHaveAttribute("alt", "");
+    expect(await shifts()).toBe(0);
+    await expectNoAxeViolations(page);
+    await expectNoHorizontalScroll(page);
+    expect(await violations()).toEqual([]);
   });
 }
-
-test("the backdrop stands still under reduced motion", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/login?mock=fresh");
-  const svg = page.locator('[data-contour-backdrop="signin"] svg');
-  await expect(page.locator('[data-contour-backdrop="signin"]')).toHaveAttribute("data-ready", "");
-  expect(await svg.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
-  expect(await svg.evaluate((element) => getComputedStyle(element).transform)).toBe("none");
-});
 
 // Empty states show Jonas's raster illustration where layer B delivered one
 // (servers, backups, nodes) and the code-native relief vignette everywhere
