@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { UsageHistoryChart } from "@/components/charts/usage-history-chart";
 import { LoadError } from "@/components/load-error";
 import { selectClass } from "@/components/ui/control";
@@ -213,7 +213,7 @@ export function ResourceUsage({
                 ? t`The node is offline.`
                 : t`No nodes are online.`
               : t`No samples in this range yet.`;
-  const several = list.allowed && list.nodes.length > 1;
+  const several = list.nodes.length > 1;
   const readingNodes = formatNumber(contributors.size, i18n.locale);
   const totalNodes = formatNumber(list.nodes.length, i18n.locale);
   const missing = charted
@@ -229,17 +229,15 @@ export function ResourceUsage({
     <DashboardPanel
       title={t`Resource usage`}
       note={
-        list.allowed ? (
-          <>
-            {t`Last hour`}
-            {several && node === undefined && !nodes.loading && (
-              <span data-usage-coverage="">
-                {" · "}
-                {t`${readingNodes} of ${totalNodes} nodes`}
-              </span>
-            )}
-          </>
-        ) : undefined
+        <>
+          {t`Last hour`}
+          {several && node === undefined && !nodes.loading && (
+            <span data-usage-coverage="">
+              {" · "}
+              {t`${readingNodes} of ${totalNodes} nodes`}
+            </span>
+          )}
+        </>
       }
       action={
         several ? (
@@ -263,11 +261,7 @@ export function ResourceUsage({
       }
       className={className}
     >
-      {!list.allowed ? (
-        <p className="text-sm text-muted-foreground" data-usage-state="forbidden">
-          {t`You do not have permission to view node resource usage.`}
-        </p>
-      ) : list.failed ? (
+      {list.failed ? (
         <LoadError
           compact
           title={t`The nodes could not be loaded`}
@@ -275,13 +269,12 @@ export function ResourceUsage({
           onRetry={list.retry}
         />
       ) : nodes.loading && !hasHistory ? (
-        // As high as the chart that replaces it.
-        <div aria-busy="true" className="flex flex-col gap-3" data-usage-state="loading">
-          <Skeleton className="h-6 w-52 max-w-full" />
-          <Skeleton className="h-[168px] w-full" />
-          <p role="status" className="text-xs text-muted-foreground">
-            {list.loading ? t`Loading the nodes…` : t`Loading resource usage…`}
-          </p>
+        <div aria-busy="true" data-usage-state="loading">
+          <UsageSkeleton>
+            <span role="status">
+              {list.loading ? t`Loading the nodes…` : t`Loading resource usage…`}
+            </span>
+          </UsageSkeleton>
         </div>
       ) : (
         <div className="flex min-w-0 flex-col gap-2">
@@ -358,6 +351,19 @@ export function ResourceUsage({
         </div>
       )}
     </DashboardPanel>
+  );
+}
+
+/** As high as the readout, the chart with its axis, and the line below that replace it. */
+export function UsageSkeleton({ children }: { children?: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex h-[182px] flex-col gap-3 min-[581px]:h-[202px] min-[1650px]:h-[237px]">
+        <Skeleton className="h-5 w-52 max-w-full shrink-0" />
+        <Skeleton className="w-full flex-1" />
+      </div>
+      <p className="min-h-4 text-xs text-muted-foreground">{children}</p>
+    </div>
   );
 }
 

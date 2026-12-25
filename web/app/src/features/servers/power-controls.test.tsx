@@ -233,11 +233,19 @@ describe("PowerControls (AC-46)", () => {
   ] as const)("the power toggle of a %s server offers %o", async (state, shown, hidden) => {
     signIn();
     serveServer([makeServer({ runtime_state: state })]);
-    renderApp(`/servers/${SERVER_ID}`);
-    await screen.findByRole("button", { name: "Restart" });
+    const { user } = renderApp(`/servers/${SERVER_ID}`);
+    const more = await screen.findByRole("button", { name: "More power actions" });
     for (const name of shown) expect(screen.getByRole("button", { name })).toBeInTheDocument();
     for (const name of hidden) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    // Restart stays reachable: beside Stop, or in the menu while offline.
+    if (state === "offline") {
+      expect(screen.queryByRole("button", { name: "Restart" })).not.toBeInTheDocument();
+      await user.click(more);
+      expect(await screen.findByRole("menuitem", { name: "Restart" })).toBeInTheDocument();
+    } else {
+      expect(screen.getByRole("button", { name: "Restart" })).toBeInTheDocument();
     }
   });
 

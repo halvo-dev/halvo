@@ -94,6 +94,11 @@ function serve(
 
 const banner = () => document.querySelector("[data-slot=panorama-banner]") as HTMLElement;
 
+const findBanner = async () => {
+  await screen.findByRole("heading", { level: 1, name: "Network overview" });
+  return banner();
+};
+
 describe("the banner's line", () => {
   it.each([
     [0, 0, 0, 0, "No servers yet", "No node yet"],
@@ -109,13 +114,59 @@ describe("the banner's line", () => {
         nodes: { total: nodeTotal, online },
       });
       renderApp("/admin");
-      expect(await screen.findByText(servers)).toBeVisible();
+      expect(await within(await findBanner()).findByText(servers)).toBeVisible();
       expect(within(banner()).getByText(nodes)).toBeVisible();
       expect(screen.getByRole("heading", { level: 1, name: "Network overview" })).toBeVisible();
       // Nothing in these three is all right: no servers, one stopped, nodes missing.
       expect(document.querySelector("[data-dashboard-all-clear]")).toBeNull();
     },
   );
+
+  it.each([
+    [0, 0, "You have no servers yet"],
+    [1, 1, "Your server is running"],
+    [1, 0, "Your server is not running"],
+    [1234, 1200, "1,200 of your 1,234 servers running"],
+  ])("words %i own servers and %i running without admin rights", async (total, running, line) => {
+    signIn(makeUser({ root_admin: false }));
+    network.use(
+      onGet("/api/application/dashboard", () => problem("forbidden")),
+      onGet("/api/client/dashboard", () => json({ servers: counts(total, running) })),
+      onGet("/api/client/servers", () => json({ data: [], next_cursor: null })),
+    );
+    renderApp("/admin");
+    expect(await within(await findBanner()).findByText(line)).toBeVisible();
+    expect(banner()).not.toHaveTextContent(/node/i);
+    expect(within(banner()).queryByRole("link")).toBeNull();
+    expect(document.querySelector("[data-dashboard-all-clear]")).toBeNull();
+  });
+
+  it("does not call an own server stopped when its state is unknown", async () => {
+    signIn(makeUser({ root_admin: false }));
+    network.use(
+      onGet("/api/application/dashboard", () => problem("forbidden")),
+      onGet("/api/client/dashboard", () =>
+        json({ servers: { ...counts(1, 0), offline: 0, unknown: 1 } }),
+      ),
+      onGet("/api/client/servers", () => json({ data: [], next_cursor: null })),
+    );
+    renderApp("/admin");
+    expect(
+      await within(await findBanner()).findByText("The state of your server is unknown"),
+    ).toBeVisible();
+  });
+
+  it("says nothing about own servers when their counts fail", async () => {
+    signIn(makeUser({ root_admin: false }));
+    network.use(
+      onGet("/api/application/dashboard", () => problem("forbidden")),
+      onGet("/api/client/dashboard", () => problem("internal")),
+      onGet("/api/client/servers", () => json({ data: [], next_cursor: null })),
+    );
+    renderApp("/admin");
+    expect(await screen.findByText("Your servers could not be loaded")).toBeVisible();
+    await waitFor(() => expect(banner()).not.toHaveTextContent(/overview…|server/i));
+  });
 
   it("shows the green dot only when every part is known and fine", async () => {
     signIn();
@@ -193,7 +244,7 @@ describe("resource usage", () => {
     );
   });
 
-  it("says that the permission is missing and asks for nothing", async () => {
+  it("leaves the usage out without the permission and asks for nothing", async () => {
     signIn(makeUser({ root_admin: false }), [
       { permission: "admin.users.read", scope: { all: true, node_ids: [] } },
     ]);
@@ -203,13 +254,58 @@ describe("resource usage", () => {
       users: { total: 2, suspended: 0 },
     });
     renderApp("/admin");
-    expect(
-      await screen.findByText("You do not have permission to view node resource usage."),
-    ).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Users" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Resource usage" })).toBeNull();
+    expect(screen.queryByText(/do not have permission/)).toBeNull();
     expect(screen.queryByRole("region", { name: "Recent activity" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Nodes" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Servers" })).toBeNull();
     expect(asked).toEqual([]);
+  });
+
+  it("puts the activity beside the servers when there is no usage", async () => {
+    signIn(makeUser({ root_admin: false }), [
+      { permission: "admin.audit.read", scope: { all: true, node_ids: [] } },
+    ]);
+    serve({ panel_version: "1.0.0", help_links: [] });
+    network.use(onGet("/api/client/dashboard", () => json({ servers: counts(3, 2) })));
+    renderApp("/admin");
+    const activity = await screen.findByRole("region", { name: "Recent activity" });
+    const servers = screen.getByRole("region", { name: "Your servers" });
+    expect(screen.queryByRole("region", { name: "Resource usage" })).toBeNull();
+    expect(await within(servers).findByText("3")).toBeVisible();
+    // Their banner is about the network they administer, not about their own servers.
+    expect(banner()).not.toHaveTextContent(/server/i);
+    // Not a full row of its own: that would leave the place beside the activity empty.
+    expect(servers.className).not.toMatch(/col-span-full|row-start/);
+    expect(
+      servers.compareDocumentPosition(activity) & window.Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+});
+
+describe("the page while it loads", () => {
+  const loading = () => document.querySelector("[data-dashboard=loading]") as HTMLElement;
+  const titles = () => [...loading().querySelectorAll("h2")].map((title) => title.textContent);
+
+  it("keeps the place of usage, servers and activity, and of no notice", async () => {
+    signIn();
+    network.use(onGet("/api/application/dashboard", () => new Promise<never>(() => {})));
+    renderApp("/admin");
+    expect(await screen.findByText("Loading the dashboard…")).toHaveAttribute("role", "status");
+    expect(loading()).toHaveAttribute("aria-busy", "true");
+    expect(titles()).toEqual(["Resource usage", "Servers", "Recent activity"]);
+    // Placeholders only: nothing in them for a screen reader or the keyboard.
+    expect(within(loading()).queryByRole("region")).toBeNull();
+    expect(loading().querySelector("a, button, select, input")).toBeNull();
+  });
+
+  it("promises only their own servers to somebody without admin rights", async () => {
+    signIn(makeUser({ root_admin: false }));
+    network.use(onGet("/api/application/dashboard", () => new Promise<never>(() => {})));
+    renderApp("/admin");
+    await screen.findByText("Loading the dashboard…");
+    expect(titles()).toEqual(["Your servers"]);
   });
 });
 

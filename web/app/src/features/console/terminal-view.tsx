@@ -194,7 +194,7 @@ export function TerminalView({
       style={{ "--halvo-terminal-font-size": `${fontSize}px` } as CSSProperties}
       // TASK-0322: the console box sets the height; the output takes what the
       // header, notices and the command field leave.
-      className="halvo-terminal relative min-h-24 min-w-0 flex-1 overflow-hidden bg-[#070b0e] px-3 py-2 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+      className="halvo-terminal relative min-h-24 min-w-0 flex-1 overflow-hidden rounded-t-lg px-2.5 py-2 sm:px-4 sm:py-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
     >
       <div ref={containerRef} className="size-full" />
       {children}

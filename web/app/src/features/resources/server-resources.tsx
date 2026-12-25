@@ -4,8 +4,9 @@
 // (server.details.read); everything from the daemon is rendered as text (T-B07).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRightIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { ChevronRightIcon, HistoryIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Argv, Fact, Facts, PreviewSection } from "@/features/eggs/egg-preview";
@@ -28,11 +29,20 @@ import {
   useExitReasonLabel,
   useMigrationPhaseLabel,
 } from "@/features/resources/resource-ui";
+import { useCrashDecisionLabel } from "@/features/servers/runtime-notices";
+import { restartOutcome } from "@/features/servers/server-overview-model";
 import type { Server, ServerResources } from "@/lib/api";
-import { formatBytes, formatDateTime } from "@/lib/format";
+import {
+  formatBytes,
+  formatDateTime,
+  formatListTime,
+  getMinute,
+  subscribeMinute,
+} from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 /** Throttled share from which the page says "the server reached its CPU limit". */
 const THROTTLED_HINT_PERCENT = 1;
@@ -315,10 +325,10 @@ export function ServerDiagnostics({ server }: { server: Server }) {
     <details
       id={RESOURCES_ANCHOR}
       open={hasOpenResourceWork(server) || undefined}
-      className="group min-w-0 scroll-mt-4 rounded-xl border bg-card shadow-sm"
+      className="group min-w-0 scroll-mt-4 rounded-xl border bg-panel"
       data-diagnostics=""
     >
-      <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl px-4 py-3 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl px-4 py-2.5 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
         <span className="flex items-center gap-1.5 text-section">
           <ChevronRightIcon
             aria-hidden="true"
@@ -341,36 +351,113 @@ export function ServerDiagnostics({ server }: { server: Server }) {
 }
 
 /**
- * A short last-exit line for the Power card, so an OOM kill is visible at the
- * top of the page, also at 320 px (the full section sits below the console).
+ * The one line about the past above the console: the newest recorded exit or
+ * crash, calmer than a current problem. An exit code alone never makes a
+ * crash; only the node's own crash report does. What became of an automatic
+ * restart follows restartOutcome.
  */
 export function LastExitSummary({ server }: { server: Server }) {
-  const { i18n } = useLingui();
+  const { t, i18n } = useLingui();
   const exitLabel = useExitReasonLabel();
-  const exit = server.last_exit;
-  if (exit === null || exit === undefined) return null;
-  const reason = exitLabel(exit.reason);
-  const when = formatDateTime(exit.occurred_at, i18n.locale);
+  const crashLabel = useCrashDecisionLabel();
+  const user = useCurrentUser();
+  // The labels move on ("5 min. ago") while the page stays open.
+  useSyncExternalStore(subscribeMinute, getMinute);
+  const exit = server.last_exit ?? undefined;
+  const crash = server.last_crash ?? undefined;
+  if (exit === undefined && crash === undefined) return null;
+  const showCrash =
+    crash !== undefined &&
+    (exit === undefined ||
+      Date.parse(crash.at) >= Date.parse(exit.occurred_at) ||
+      (exit.reason !== "stopped" &&
+        exit.reason !== "killed" &&
+        exit.exit_code === crash.exit_code &&
+        Math.abs(Date.parse(crash.at) - Date.parse(exit.occurred_at)) < 1000));
+  const when = showCrash ? crash.at : exit?.occurred_at;
+  const code = showCrash ? crash.exit_code : exit?.exit_code;
+  const outcome =
+    showCrash && crash.decision === "restarted" ? restartOutcome(server, crash.at) : undefined;
+  const time = (iso: string) => (
+    <time dateTime={iso} title={formatDateTime(iso, i18n.locale)} className="whitespace-nowrap">
+      {formatListTime(iso, i18n.locale, Date.now())}
+    </time>
+  );
+  const reason = exit !== undefined ? exitLabel(exit.reason) : "";
+  const event = !showCrash
+    ? t`Last exit: ${reason}`
+    : crash.oom
+      ? t`Last crash: out of memory`
+      : t`Last crash`;
   return (
-    <p className="text-sm" data-last-exit={exit.reason}>
-      <span
-        className={exit.reason === "out_of_memory" ? "font-medium text-destructive" : undefined}
+    // Below sm the links take a line of their own under the text.
+    <div className="rounded-[10px] border bg-panel px-3 py-2 text-sm sm:px-4" data-exit-history="">
+      <p
+        className="flex min-w-0 flex-wrap items-start gap-x-2.5 gap-y-1 [overflow-wrap:anywhere] sm:flex-nowrap"
+        data-last-exit={exit?.reason}
+        data-last-crash={showCrash ? crash.decision : undefined}
       >
-        <Trans>
-          Last exit: {reason} ({when}).
-        </Trans>
-      </span>{" "}
-      <a
-        href={`#${RESOURCES_ANCHOR}`}
-        // TASK-0292: the section sits in the closed "Diagnostics" disclosure.
-        onClick={() => openDiagnostics()}
-        className="rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
-        <Trans>Details under Resources</Trans>
-      </a>
-    </p>
+        <HistoryIcon aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 py-0.5">
+          {outcome !== undefined && outcome.kind !== "scheduled" && (
+            <>
+              {outcome.kind === "restarted" ? t`Restarted automatically` : t`Started again`}{" "}
+              {time(outcome.startedAt)}
+              {" · "}
+            </>
+          )}
+          {event}
+          {when !== undefined && (
+            <>
+              {/* "Last crash 6 min. ago", but "Last exit: Out of memory · Nov 23". */}
+              {showCrash && !crash.oom ? " " : " · "}
+              {time(when)}
+            </>
+          )}
+          {code != null && (
+            <>
+              {" · "}
+              {t`Exit code ${code}`}
+            </>
+          )}
+          {showCrash && (outcome === undefined || outcome.kind === "scheduled") && (
+            <>
+              {" · "}
+              {crashLabel(crash.decision)}
+            </>
+          )}
+        </span>
+        <span className="flex shrink-0 flex-wrap items-center gap-x-4 max-sm:basis-full max-sm:ps-[26px]">
+          <a
+            href={`#${RESOURCES_ANCHOR}`}
+            onClick={openDiagnostics}
+            className={cn(historyLinkClass, "font-medium text-primary")}
+          >
+            <span aria-hidden="true">
+              <Trans>Details</Trans>
+            </span>
+            <span className="sr-only">
+              <Trans>Details under Resources</Trans>
+            </span>
+          </a>
+          {crash !== undefined && canPerform(user, "server.activity.read", server) && (
+            <Link
+              to="/servers/$serverId/activity"
+              params={{ serverId: server.id }}
+              search={{ event: "server:crashed" }}
+              className={cn(historyLinkClass, "text-muted-foreground hover:text-foreground")}
+            >
+              <Trans>Crash history</Trans>
+            </Link>
+          )}
+        </span>
+      </p>
+    </div>
   );
 }
+
+const historyLinkClass =
+  "inline-flex min-h-6 shrink-0 items-center rounded-sm underline-offset-4 hover:underline pointer-coarse:min-h-11";
 
 /** The whole resources section of the server page. */
 export function ServerResourcesSection({
