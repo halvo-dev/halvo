@@ -64,18 +64,18 @@ and remove every item that has been finished since.
 
 ## Upgrade path
 
-beta.1 is the first published version. `test/upgrade/start-points.txt` is
-empty until then, so the upgrade gate (criterion 7) of beta.1 runs between
-two locally built candidates and records `NoPublishedStartPoint`
-([ADR-0049](../decisions/0049-release-gate-simplification.md) §4). After
-publishing, beta.1 becomes the first start point:
+beta.1 is the first published version (2026-12-24). It passed criterion 7
+with an upgrade between two locally built candidates and the record
+`NoPublishedStartPoint`
+([ADR-0049](../decisions/0049-release-gate-simplification.md) §4). Since then
+it is the first entry of `test/upgrade/start-points.txt`:
 
 ```text
-v1.0.0-beta.1 CANDIDATE_SHA
+v1.0.0-beta.1 52aa34bd439bc2dd52754869adbd0b14a4ab59b9
 ```
 
-From then on every beta, rc and stable release must upgrade from beta.1, so
-its database schema is a published state: later schema changes follow the
+Every later beta, rc and stable release must upgrade from beta.1, so its
+database schema is a published state: later schema changes follow the
 expand/contract rule (AGENTS.md §8). Operators update a beta install to
 later betas and to v1.0.0 from the **Updates** page.
 
@@ -204,7 +204,7 @@ days before `expires_at` (TASK-0516), and `install.sh` refuses an expired
 index.
 
 - Expiry: `expires_at` of the published `channels/beta.json` = `issued_at` + 30 days.
-- Re-issue date: **`issued_at` + 20 days**, the day the `release:check` warning starts. For a draft assembled on 2026-12-20 that is 2027-01-09 (expiry 2027-01-19); read the real values with the `jq` line above right after publishing and put the date in the calendar.
+- Re-issue date: **`issued_at` + 20 days**, the day the `release:check` warning starts. For the index of beta.1 that is 2027-01-13 (expiry 2027-01-23). After a later release, read the values with the `jq` line above and put the new date in the calendar.
 - How: [Re-issuing the channel index](../release.md#re-issuing-the-channel-index), as normal user and `halvo-sign`, with `-previous` set to the current `beta.json`. A later beta publishes a new index and resets the date.
 
 ## Post-publish smoke install

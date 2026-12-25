@@ -21,6 +21,7 @@ The daemon connects outbound to the panel (ADR-0019); browsers talk to the node 
 | A Velocity proxy with Paper backends from the default eggs | [Velocity networks](velocity-network.md) |
 | Backup targets, recovery words, the master key and restore drills | [Backups and recovery](backups.md) |
 | Rebuild a lost panel host from the database dump, the master key and the configuration | [Panel disaster recovery](disaster-recovery.md) |
+| API keys, externally managed accounts and console commands for billing systems and scripts | [API automation](api.md) |
 | Panel and node updates, maintenance mode and rollback | [Updates and rollback](updates.md) |
 | `halvo doctor` and `halvod doctor` output | [Doctor output reference](doctor.md) |
 | Removing Halvo | [Uninstall](uninstall.md) |
