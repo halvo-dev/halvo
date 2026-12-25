@@ -2,8 +2,8 @@
 // settings and the account tabs. A sticky section nav on the left with
 // scrollspy (MWG `scrollspy`: `scroll-target-group` + `:target-current` where
 // supported, IntersectionObserver elsewhere, `aria-current` mirrored for
-// assistive technology), each setting as a row (label and description left,
-// control right from 1024 px, stacked below) and one sticky save bar that
+// assistive technology), each setting as a row (label and description left and
+// control right in a wide panel, stacked in a narrow one) and one sticky save bar that
 // appears on change instead of a save button per section.
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { ChevronDownIcon, CircleAlertIcon, CircleCheckIcon } from "lucide-react";
@@ -283,7 +283,8 @@ export function SettingsPanel({ className, ...props }: ComponentProps<"div">) {
 /**
  * One setting: what it is (label, description, lock tags) on the left, the
  * control and its messages on the right; stacked while its panel is narrower
- * than 32 rem (a container query, so a half-width column stacks too).
+ * than 42 rem (a container query, so the half-width columns of the mail page
+ * stack too): below that, badges and help text would break every few words.
  */
 export function SettingsRow({
   label,
@@ -299,7 +300,7 @@ export function SettingsRow({
   return (
     <div
       className={cn(
-        "grid min-w-0 gap-x-8 gap-y-2 px-4 py-3.5 transition-shadow duration-200 data-dirty:shadow-[inset_2px_0_0_var(--primary)] sm:px-[1.4375rem] @lg/settings:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] motion-reduce:transition-none",
+        "grid min-w-0 gap-x-8 gap-y-2 px-4 py-3.5 transition-shadow duration-200 data-dirty:shadow-[inset_2px_0_0_var(--primary)] sm:px-[1.4375rem] @2xl/settings:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] motion-reduce:transition-none",
         className,
       )}
       {...props}
