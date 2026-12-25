@@ -157,7 +157,8 @@ describe("restart and kill (D31, P-UI-02)", () => {
     const kill = await screen.findByRole("menuitem", { name: "Kill" });
     expect(kill).toHaveAttribute("aria-disabled", "true");
     expect(kill).toHaveAccessibleDescription("The server is offline; there is nothing to kill.");
-    expect(screen.getByRole("button", { name: "Restart" })).toBeEnabled();
+    // Alpenglow: an offline server shows only Start; Restart waits in the menu.
+    expect(screen.getByRole("menuitem", { name: "Restart" })).not.toHaveAttribute("aria-disabled");
   });
 
   // AC: SPEC-0005 AC-34

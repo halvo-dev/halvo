@@ -1,4 +1,3 @@
-import { Trans } from "@lingui/react/macro";
 import {
   ConsolePanel,
   ConsoleUnavailable,
@@ -43,28 +42,24 @@ function OverviewLayout({ server, live }: { server: Server; live?: LiveConsole }
   const user = useCurrentUser();
   const canDetails = canPerform(user, "server.details.read", server);
   const canConsole = canPerform(user, "server.console.read", server);
-  const offline = server.provisioning === "ready" && server.runtime_state === "offline";
   const history = canDetails ? <LastExitSummary server={server} /> : undefined;
-  const notice =
-    offline && server.install_state !== "failed" && !server.crash_locked ? (
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <p className="text-sm">
-          <Trans>Start the server to send commands.</Trans>
-        </p>
-        <StartServerAction server={server} />
-      </div>
-    ) : undefined;
   return (
-    <div className="flex min-w-0 flex-col gap-3 md:gap-4">
+    // The negative margin takes back a part of the page's end padding, so the
+    // console and the diagnostics line stay close to one screen at 1440×900.
+    <div className="-mb-4 flex min-w-0 flex-col gap-3 md:-mb-6 md:gap-4">
       <OverviewMeters server={server} live={live} />
       {live !== undefined ? (
-        <ConsolePanel server={server} live={live} notice={notice} history={history} />
+        <ConsolePanel
+          server={server}
+          live={live}
+          startAction={<StartServerAction server={server} />}
+          history={history}
+        />
       ) : (
         <ConsoleUnavailable
           reason={
             !canConsole ? "forbidden" : server.provisioning === "failed" ? "failed" : "pending"
           }
-          notice={notice}
           history={history}
         />
       )}

@@ -179,20 +179,22 @@ export function ServerMeters({
   }
   const peakShown = [cpu, memory, disk].some((item) => item?.peakText !== undefined);
   const tile =
-    "grid grid-cols-1 content-start gap-y-1 rounded-xl border bg-panel px-2.5 py-2.5 sm:px-4 md:px-5 md:py-3";
+    "grid grid-cols-1 content-start gap-y-1 rounded-xl border bg-panel px-3 py-2.5 sm:px-4 md:px-5 md:py-3";
   const value = "[&>dd]:col-span-1 [&>dd]:text-start [&>dd>span]:whitespace-normal";
   const term = "inline-flex min-w-0 items-center gap-1.5 text-xs sm:text-sm";
   const icon = "hidden size-4 shrink-0 sm:block";
   return (
     <section
       aria-labelledby={headingId}
-      className={cn("flex min-w-0 flex-col gap-1.5", className)}
+      // The tiles go by the page's own width: beside the sidebar a tablet has no
+      // room for four of them.
+      className={cn("@container flex min-w-0 flex-col gap-2", className)}
       data-live-charts=""
     >
       <h2 id={headingId} className="sr-only">
         <Trans>Live usage</Trans>
       </h2>
-      <dl className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4 md:gap-3">
+      <dl className="grid min-w-0 grid-cols-2 gap-2 md:gap-4 @2xl:grid-cols-4">
         <UsageMeter
           id="cpu"
           metric="cpu"
@@ -259,27 +261,32 @@ export function ServerMeters({
           </dd>
         </div>
       </dl>
-      {note !== undefined && (
-        <p className="text-xs text-muted-foreground" data-meters-note="">
-          {note}
-        </p>
-      )}
       <p className="sr-only">
         {peakShown ? t`Peak of the last ${span}` : live ? t`Last ${span}` : ""}
       </p>
-      {historyServerId !== undefined ? (
-        // TASK-0433 (AC-01, density rule 5): the stored history with its range
-        // and metric chips waits behind one disclosure and loads when first opened.
-        <LazyDisclosure summary={<Trans>History (24 h)</Trans>}>
-          <ServerUsageHistory serverId={historyServerId} samples={samples} />
-          <AboutValues />
-        </LazyDisclosure>
-      ) : (
-        /* TASK-0303 (density rule 5): help read once sits behind a disclosure. */
-        <OverviewDisclosure summary={<Trans>About these values</Trans>}>
-          <AboutValues />
-        </OverviewDisclosure>
-      )}
+      {/* One line under the tiles: the history's disclosure, and at its end why
+          the values are missing or old. An open history takes the full width
+          and the note moves above it. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 [&>details[open]]:basis-full [&:has(>details[open])>p]:order-first">
+        {historyServerId !== undefined ? (
+          // TASK-0433 (AC-01, density rule 5): the stored history with its range
+          // and metric chips waits behind one disclosure and loads when first opened.
+          <LazyDisclosure summary={<Trans>History (24 h)</Trans>}>
+            <ServerUsageHistory serverId={historyServerId} samples={samples} />
+            <AboutValues />
+          </LazyDisclosure>
+        ) : (
+          /* TASK-0303 (density rule 5): help read once sits behind a disclosure. */
+          <OverviewDisclosure summary={<Trans>About these values</Trans>}>
+            <AboutValues />
+          </OverviewDisclosure>
+        )}
+        {note !== undefined && (
+          <p className="text-xs text-muted-foreground" data-meters-note="">
+            {note}
+          </p>
+        )}
+      </div>
     </section>
   );
 }

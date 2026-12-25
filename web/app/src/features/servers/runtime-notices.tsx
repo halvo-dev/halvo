@@ -3,19 +3,24 @@
 // last crash and the outdated node (v1.9), whose daemon applies neither the
 // file denylist nor the crash policy nor the IO weight.
 import { Trans, useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import type { Schemas, Server } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { canPerform } from "@/lib/permissions";
+import { useCurrentUser } from "@/lib/session";
 
 type Crash = Schemas["ServerCrash"];
 
 export function useCrashDecisionLabel() {
   const { t } = useLingui();
-  return (decision: Crash["decision"], restarted = false): string => {
+  return (decision: Crash["decision"]): string => {
     switch (decision) {
       case "restarted":
-        return restarted ? t`Restarted automatically` : t`Automatic restart scheduled`;
+        // The daemon records this before it tries the start (restartOutcome).
+        return t`Automatic restart scheduled`;
       case "crash_locked":
         return t`not restarted: crash loop`;
       case "policy_disabled":
@@ -40,7 +45,11 @@ export function CrashFacts({ crash }: { crash: Crash }) {
   );
 }
 
+/** The gap every banner above a server page keeps to what follows. */
+const bannerGap = "mb-3 md:mb-4";
+
 export function RuntimeNotices({ server }: { server: Server }) {
+  const user = useCurrentUser();
   // TASK-0309 (density rule 10): the next step stays visible; the
   // explanation sits behind "Details". Both are states the
   // page loads, not reactions to an action: no live region.
@@ -49,35 +58,49 @@ export function RuntimeNotices({ server }: { server: Server }) {
       {server.crash_locked === true && (
         <Callout
           variant="destructive"
+          className={bannerGap}
           data-crash-loop=""
           icon={<CircleAlertIcon aria-hidden="true" />}
           title={<Trans>Crash loop: the server stays offline</Trans>}
           description={<Trans>Find the cause in the console, then start the server by hand.</Trans>}
           detailsLabel={<Trans>Details</Trans>}
           details={
-            <>
-              <p>
-                <Trans>
-                  The server crashed twice within a minute, so it was not restarted again. Find the
-                  cause in the console, then start the server by hand. Scheduled starts are skipped
-                  until then.
-                </Trans>
-              </p>
-            </>
+            <p>
+              <Trans>
+                The server crashed twice within a minute, so it was not restarted again. Find the
+                cause in the console, then start the server by hand. Scheduled starts are skipped
+                until then.
+              </Trans>
+            </p>
           }
         />
       )}
       {server.install_state === "failed" && (
         <Callout
           variant="destructive"
+          className={bannerGap}
           data-install-failed=""
           icon={<CircleAlertIcon aria-hidden="true" />}
-          title={<Trans>Install failed</Trans>}
+          title={<Trans>The installation failed</Trans>}
           description={<Trans>The server cannot start until it is reinstalled.</Trans>}
+          {...(canPerform(user, "server.settings.reinstall", server)
+            ? {
+                actions: (
+                  <Link
+                    to="/servers/$serverId/settings"
+                    params={{ serverId: server.id }}
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    <Trans>Open the settings</Trans>
+                  </Link>
+                ),
+              }
+            : {})}
         />
       )}
       {server.node_outdated === true && (
         <Callout
+          className={bannerGap}
           data-node-outdated=""
           icon={<TriangleAlertIcon aria-hidden="true" />}
           title={<Trans>Node outdated: denylist, crash policy and IO weight are not applied</Trans>}

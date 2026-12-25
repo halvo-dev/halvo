@@ -23,6 +23,7 @@ import {
   type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -37,10 +38,10 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { CopyButton, useMenuCopy } from "@/components/ui/copy-button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { FilterChip, FilterChipGroup } from "@/components/ui/filter-chips";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RowMenu } from "@/components/ui/row-menu";
+import { SegmentedControl } from "@/components/ui/segmented";
 import { type MapState, StateMark } from "@/components/ui/state-mark";
 import { useGraphPeriodMinutes } from "@/features/account/applied-preferences";
 import { consoleLogFileName } from "@/features/console/console-export";
@@ -66,6 +67,7 @@ import { saveTextFile } from "@/lib/download";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
+import { useHighContrast } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import type { CommandProblem, ConnectionState } from "@/lib/ws";
 
@@ -87,24 +89,28 @@ export type LiveConsole = ReturnType<typeof useConsole>;
  * Browser console of one server (SPEC-0001 § Behavior 6, 05 §3). With the
  * server resource it also shows the egg features the daemon detected
  * (SPEC-0013 D11, D34), each with its dialog. TASK-0292 (P-02): the page owns
- * the connection, so the rail's meters read the same `stats` frames; `notice`
- * is shown inside the frame above the log (the offline start call).
+ * the connection, so the tiles above read the same `stats` frames;
+ * `startAction` stands in the command row of an offline server.
+ * Alpenglow: one head row names the connection to the log stream (the process
+ * state is the pill in the page header) and holds the view controls;
+ * `history` is the one line about the last exit or crash above the console.
  * TASK-0322: the frame fills the page down to the bottom of the viewport and
  * its bottom edge resizes it (console-height.tsx).
  * TASK-0433: a toolbar above the log (find, level filter, follow, copy) and a
- * crash summary in place of the notice when a running server stops by itself.
+ * crash summary in place of the history line when a running server stops by
+ * itself.
  * TASK-0586: "Copy all" and "Download" in the toolbar, a command history
  * that survives a reload (console-history.ts), links in the output.
  */
 export function ConsolePanel({
   server,
   live,
-  notice,
+  startAction,
   history: exitHistory,
 }: {
   server?: Server;
   live: LiveConsole;
-  notice?: ReactNode;
+  startAction?: ReactNode;
   history?: ReactNode;
 }) {
   const { t } = useLingui();
@@ -123,8 +129,10 @@ export function ConsolePanel({
   const boxId = useId();
   const size = useConsoleHeight(boxRef, sectionRef);
   const view = useConsoleView(live.attachTerminal);
-  const crash = useUnexpectedStop(server, live.state, view.lastError);
+  const unexpectedStop = useUnexpectedStop(server, live.state, view.lastError);
+  const crash = server?.crash_locked === true ? undefined : unexpectedStop;
   const user = useCurrentUser();
+  const highContrast = useHighContrast();
   const canDetails = server !== undefined && canPerform(user, "server.details.read", server);
   const history = useCommandHistory(user?.id, server?.id);
   const logFileName = () => consoleLogFileName(server?.name, server?.id ?? "server", new Date());
@@ -138,7 +146,7 @@ export function ConsolePanel({
     if (light.moment > 0 && serverId !== undefined) dropStart(serverId);
   }, [light.moment, serverId]);
 
-  const [findOpen, setFindOpen] = useState(true);
+  const [findOpen, setFindOpen] = useState(false);
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     // Ctrl/⌘+F inside the console finds in its output, not in the page.
@@ -153,30 +161,16 @@ export function ConsolePanel({
     }
   }
 
-  const shownNotice =
-    crash !== undefined && server !== undefined ? (
-      <CrashSummary
-        server={server}
-        crash={crash}
-        canDetails={canDetails}
-        onShowLog={() => {
-          if (crash.line !== undefined) view.reveal(crash.line);
-        }}
-      />
-    ) : (
-      notice
-    );
-
   return (
     <section
       ref={sectionRef}
       aria-labelledby={headingId}
-      className="flex min-w-0 flex-col gap-1"
+      className="flex min-w-0 flex-col gap-3 md:gap-4"
       onKeyDown={handleKeyDown}
     >
       {server !== undefined && (
         // Preserve the live region before notices arrive without adding a blank row.
-        <div className="has-[[data-feature-area]:empty]:-mb-1">
+        <div className="has-[[data-feature-area]:empty]:-mb-3 md:has-[[data-feature-area]:empty]:-mb-4">
           <FeatureNotices
             server={server}
             state={live.state}
@@ -188,96 +182,106 @@ export function ConsolePanel({
       {live.connection.kind === "closed" && live.connection.untrustedNode !== undefined && (
         <NodeTrustHint origin={live.connection.untrustedNode.origin} onRetry={live.reconnect} />
       )}
-      {shownNotice != null && (
-        <div
-          className={cn(
-            "mb-2 rounded-lg border bg-panel px-3 py-2 sm:px-4",
-            crash !== undefined && "border-destructive/35 bg-destructive/5",
-          )}
-          data-console-notice=""
-        >
-          {shownNotice}
-        </div>
-      )}
-      {crash === undefined && exitHistory}
-      <div
-        ref={boxRef}
-        id={boxId}
-        // A custom property set through the CSSOM (not an inline style
-        // attribute), so the strict CSP allows it.
-        style={{ "--console-height": `${size.height}px` } as CSSProperties}
-        className="@container flex h-(--console-height) min-w-0 flex-col overflow-hidden rounded-xl border bg-panel"
-        data-console-box=""
-      >
-        <div
-          className="relative flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 pt-2 sm:px-4"
-          data-console-header=""
-        >
-          <FirstLightSweep moment={light.moment} />
-          <h2 id={headingId} className="text-sm font-semibold">
-            <Trans>Console</Trans>
-          </h2>
-          <ConnectionStatus
-            connection={live.connection}
-            detached={detached}
-            fresh={light.fresh}
-            onReconnect={live.reconnect}
-          />
-        </div>
-        {detached && <DetachedNotice />}
-        <ConsoleToolbar
-          view={view}
-          findRef={findRef}
-          findOpen={findOpen}
-          onFindOpenChange={setFindOpen}
-          fileName={logFileName}
-          onFit={() => size.setStored(undefined)}
-          stats={live.stats}
-          windowMs={live.windowMs}
-          stale={!connected}
+      {crash !== undefined && server !== undefined ? (
+        <CrashSummary
+          server={server}
+          crash={crash}
+          canDetails={canDetails}
+          onShowLog={() => {
+            if (crash.line !== undefined) view.reveal(crash.line);
+          }}
         />
-        <TerminalView label={t`Console output`} onReady={view.onTerminal}>
-          <MatchHighlight view={view} markKey={view.markKey} />
-          {!view.following && view.newLines > 0 && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-              <Button
-                variant="outline"
-                size="sm"
-                className="pointer-events-auto h-8 shadow-md"
-                onClick={() => view.setFollow(true)}
-                data-new-lines={view.newLines}
-              >
-                <ArrowDownIcon aria-hidden="true" />
-                <Plural value={view.newLines} one="# new line" other="# new lines" />
-              </Button>
+      ) : (
+        exitHistory
+      )}
+      <div className="flex min-w-0 flex-col gap-1">
+        <div
+          ref={boxRef}
+          id={boxId}
+          // A custom property set through the CSSOM (not an inline style
+          // attribute), so the strict CSP allows it.
+          style={{ "--console-height": `${size.height}px` } as CSSProperties}
+          className="@container flex h-(--console-height) min-w-0 flex-col overflow-hidden rounded-xl border bg-panel"
+          data-console-box=""
+        >
+          {/* One row; the toolbar moves below by itself when it does not fit
+            beside the connection (a narrow console, a long message). */}
+          <div className="relative flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 sm:px-4">
+            <div
+              className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1"
+              data-console-header=""
+            >
+              {/* Drawn along the top of the whole row (the positioned parent). */}
+              <FirstLightSweep moment={light.moment} />
+              <h2 id={headingId} className="text-sm font-semibold">
+                <Trans>Console</Trans>
+              </h2>
+              <ConnectionStatus
+                connection={live.connection}
+                detached={detached}
+                fresh={light.fresh}
+                onReconnect={live.reconnect}
+              />
+              <ConsoleCpuProfile stats={live.stats} windowMs={live.windowMs} stale={!connected} />
             </div>
-          )}
-        </TerminalView>
-        <ConsoleEvents events={live.events} />
-        <CommandInput
-          enabled={commandsEnabled}
-          disabledReason={
-            !connected
-              ? t`Commands can be sent once the console is connected.`
-              : !live.canCommand
-                ? t`You can read this console but not send commands.`
-                : detached
-                  ? t`Commands cannot be sent while the console output is paused.`
-                  : offline
-                    ? t`Start the server to send commands.`
-                    : undefined
-          }
-          onSend={live.sendCommand}
-          history={history}
-          secret={view.passwordPrompt}
+            <ConsoleToolbar
+              view={view}
+              findRef={findRef}
+              findOpen={findOpen}
+              onFindOpenChange={setFindOpen}
+              fileName={logFileName}
+              onFit={size.stored === undefined ? undefined : () => size.setStored(undefined)}
+            />
+          </div>
+          {detached && <DetachedNotice />}
+          <TerminalView label={t`Console output`} onReady={view.onTerminal}>
+            <MatchHighlight view={view} markKey={view.markKey} />
+            {!view.following && view.newLines > 0 && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="pointer-events-auto h-8 shadow-md"
+                  onClick={() => view.setFollow(true)}
+                  data-new-lines={view.newLines}
+                >
+                  <ArrowDownIcon aria-hidden="true" />
+                  <Plural value={view.newLines} one="# new line" other="# new lines" />
+                </Button>
+              </div>
+            )}
+          </TerminalView>
+          {/* The log is dark in both themes; its messages and the command row are
+              part of it, so they read the dark tokens (of Klarsicht as well). */}
+          <div className={cn("dark text-foreground", highContrast && "klarsicht")}>
+            <ConsoleEvents events={live.events} />
+            <CommandInput
+              enabled={commandsEnabled}
+              disabledReason={
+                !connected
+                  ? t`Commands can be sent once the console is connected.`
+                  : !live.canCommand
+                    ? t`You can read this console but not send commands.`
+                    : detached
+                      ? t`Commands cannot be sent while the console output is paused.`
+                      : offline
+                        ? t`Start the server to send commands.`
+                        : undefined
+              }
+              onSend={live.sendCommand}
+              history={history}
+              secret={view.passwordPrompt}
+              startAction={crash === undefined ? startAction : undefined}
+            />
+          </div>
+        </div>
+        <ConsoleResizeHandle
+          height={size.height}
+          controls={boxId}
+          onChange={size.setStored}
+          onReset={() => size.setStored(undefined)}
         />
       </div>
-      <ConsoleResizeHandle
-        height={size.height}
-        controls={boxId}
-        onChange={size.setStored}
-        onReset={() => size.setStored(undefined)}
-      />
     </section>
   );
 }
@@ -295,9 +299,6 @@ function ConsoleToolbar({
   onFindOpenChange,
   fileName,
   onFit,
-  stats,
-  windowMs,
-  stale,
 }: {
   view: ConsoleView;
   findRef: RefObject<HTMLInputElement | null>;
@@ -306,10 +307,8 @@ function ConsoleToolbar({
   onFindOpenChange: (open: boolean) => void;
   /** The name of a downloaded log, made when it is saved (it holds the time). */
   fileName: () => string;
-  onFit: () => void;
-  stats: ConsoleStats;
-  windowMs: number;
-  stale: boolean;
+  /** Undefined while the console already fills the window. */
+  onFit: (() => void) | undefined;
 }) {
   const { t } = useLingui();
   const id = useId();
@@ -368,7 +367,11 @@ function ConsoleToolbar({
     } else if (event.key === "Escape" && find.query !== "") {
       event.preventDefault();
       view.setQuery("");
-    } else if (event.key === "Escape" && findOpen) {
+    } else if (
+      event.key === "Escape" &&
+      findOpen &&
+      toggleRef.current?.checkVisibility() === true
+    ) {
       // An empty field closes again in a narrow console; the toggle takes the focus.
       event.preventDefault();
       onFindOpenChange(false);
@@ -390,7 +393,7 @@ function ConsoleToolbar({
 
   return (
     <div
-      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pb-2 pt-1.5 sm:px-4"
+      className="flex min-w-0 grow basis-[34rem] flex-wrap items-center gap-x-3 gap-y-1.5"
       data-console-toolbar=""
     >
       <search
@@ -421,7 +424,7 @@ function ConsoleToolbar({
             spellCheck={false}
             aria-describedby={`${id}-count`}
             aria-keyshortcuts="Control+F Meta+F"
-            className="h-9 w-full pl-8 text-sm"
+            className="h-10 w-full pl-8 text-sm"
             data-console-find=""
           />
         </div>
@@ -463,8 +466,15 @@ function ConsoleToolbar({
           ref={toolbarRef}
           role="toolbar"
           aria-label={t`Console view`}
-          className="flex min-w-0 flex-wrap items-center gap-1"
+          className="flex min-w-0 flex-wrap items-center gap-1 @max-md:gap-0.5"
           onKeyDown={handleToolbarKey}
+          onMouseDown={(event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest("fieldset button, [data-console-follow]") !== null
+            )
+              retainInputFocus(event);
+          }}
           onFocus={(event) => {
             if (!(event.target instanceof HTMLButtonElement)) return;
             const index = toolbarItems(toolbarRef.current).indexOf(event.target);
@@ -490,42 +500,25 @@ function ConsoleToolbar({
           >
             <SearchIcon aria-hidden="true" />
           </Button>
-          <FilterChipGroup
+          <SegmentedControl
             label={t`Show lines`}
-            className="gap-0.5 rounded-lg border bg-background p-0.5 [&>button]:gap-1 [&>button]:border-transparent [&>button]:bg-transparent [&>button]:px-2 [&>button]:text-xs [&>button[aria-pressed=true]]:bg-secondary klarsicht:[&>button[aria-pressed=true]]:border-primary"
-          >
-            {CONSOLE_FILTERS.map((item) => (
-              <FilterChip
-                key={item}
-                pressed={view.filter === item}
-                onClick={() => view.setFilter(item)}
-              >
-                {filterName[item]}
-              </FilterChip>
-            ))}
-          </FilterChipGroup>
-          <ConsoleCpuProfile stats={stats} windowMs={windowMs} stale={stale} />
+            className="@2xl:me-1 @max-md:[&>button]:px-1.5 @max-md:[&>button]:text-[13px]"
+            items={CONSOLE_FILTERS.map((item) => ({ value: item, label: filterName[item] }))}
+            value={view.filter}
+            onValueChange={view.setFilter}
+          />
           <Button
             variant="ghost"
-            size="icon"
-            className="size-8"
-            aria-label={t`Fit console to window`}
-            title={t`Fit console to window`}
-            onClick={onFit}
-          >
-            <Maximize2Icon aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8"
+            size={view.following ? "icon" : "sm"}
+            className={view.following ? "size-8" : "h-8"}
             aria-pressed={view.following}
             title={t`Follow new output`}
             onClick={() => view.setFollow(!view.following)}
             data-console-follow={view.following ? "on" : "off"}
           >
             {view.following ? <PauseIcon aria-hidden="true" /> : <PlayIcon aria-hidden="true" />}
-            <span className="@max-2xl:sr-only">
+            {/* The word shows only while paused, when it is the way back. */}
+            <span className={cn(view.following && "sr-only")}>
               <Trans>Follow</Trans>
             </span>
           </Button>
@@ -537,21 +530,24 @@ function ConsoleToolbar({
               </span>
             </CopyButton>
           )}
-          {/* TASK-0586 (AC-01): only with output, like "Copy selection" only with a selection. */}
+          {/* TASK-0586 (AC-01): only with output, like "Copy selection" only with a selection.
+              Icons as in the reference; the names are "Copy all" and "Download". */}
           {view.hasOutput && (
             <>
               {/* The text is read on click only: the output can hold thousands of lines. */}
               {/* Below @md both sit in the command row's menu (ConsoleActionsMenu): the
                   chips would wrap and take console height on a phone (TASK-0433 AC-06). */}
-              <CopyButton variant="ghost" value={view.shownText} className="@max-md:hidden">
-                <span className="@max-2xl:sr-only">
-                  <Trans>Copy all</Trans>
-                </span>
-              </CopyButton>
+              <CopyButton
+                iconOnly
+                label={t`Copy all`}
+                value={view.shownText}
+                className="gap-0 @max-md:hidden [&>button]:size-8 [&>[role=status]:not(:empty)]:px-1.5"
+              />
               <Button
                 variant="ghost"
-                size="sm"
-                className="h-8 @max-md:hidden"
+                size="icon"
+                className="size-8 @max-md:hidden"
+                aria-label={t`Download`}
                 title={t`Download the console output as a log file`}
                 onClick={() =>
                   saveTextFile(fileName(), view.shownText(), "text/plain;charset=utf-8")
@@ -559,17 +555,36 @@ function ConsoleToolbar({
                 data-console-download=""
               >
                 <DownloadIcon aria-hidden="true" />
-                <span className="@max-2xl:sr-only">
-                  <Trans>Download</Trans>
-                </span>
               </Button>
             </>
           )}
-          {view.hasOutput && <ConsoleActionsMenu view={view} fileName={fileName} />}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 @max-md:hidden"
+            aria-label={t`Fit console to window`}
+            title={t`Fit console to window`}
+            aria-disabled={onFit === undefined || undefined}
+            onClick={onFit}
+          >
+            <Maximize2Icon aria-hidden="true" />
+          </Button>
+          {(view.hasOutput || onFit !== undefined) && (
+            <ConsoleActionsMenu view={view} fileName={fileName} onFit={onFit} />
+          )}
         </div>
       </div>
     </div>
   );
+}
+
+/** Pointer actions can change the view while the command or search field stays active. */
+function retainInputFocus(event: MouseEvent<HTMLElement>) {
+  if (
+    event.button === 0 &&
+    document.activeElement?.matches("[data-console-find], [data-console-command]") === true
+  )
+    event.preventDefault();
 }
 
 function ConsoleCpuProfile({
@@ -587,7 +602,8 @@ function ConsoleCpuProfile({
       samples={samples}
       windowMs={windowMs}
       stale={stale}
-      className="mx-1 w-16 @max-2xl:hidden"
+      // Its place is kept while there is nothing to draw, so nothing moves later.
+      className="w-16 data-[cpu-profile=empty]:invisible @max-2xl:hidden"
     />
   );
 }
@@ -723,7 +739,7 @@ function useUnexpectedStop(
 }
 
 /**
- * TASK-0433 (AC-03): the compact crash callout in the console header: when,
+ * TASK-0433 (AC-03): the compact crash callout above the console: when,
  * the exit code once the panel reports it, the last error line, and the next
  * steps. No motion (it simply appears), so reduced motion needs no variant.
  */
@@ -763,7 +779,11 @@ function CrashSummary({
         : t`Last exit: ${reason} (${time}).`;
   }
   return (
-    <div className="flex flex-col gap-2" data-crash-summary="">
+    <div
+      className="flex flex-col gap-2 rounded-xl border border-danger-solid/30 bg-danger-soft px-4 py-3 klarsicht:border-danger-line"
+      data-console-notice=""
+      data-crash-summary=""
+    >
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <div className="flex min-w-0 items-start gap-2">
           <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
@@ -832,7 +852,7 @@ function DetachedNotice() {
   return (
     <Callout
       role="alert"
-      className="mx-3 my-1"
+      className="mx-3 mb-2 w-auto sm:mx-4"
       data-console-detached=""
       icon={<UnplugIcon aria-hidden="true" />}
       title={<Trans>Commands cannot reach the server until the node reattaches.</Trans>}
@@ -858,21 +878,14 @@ function DetachedNotice() {
  */
 export function ConsoleUnavailable({
   reason,
-  notice,
   history,
 }: {
   reason: "pending" | "failed" | "forbidden";
-  notice?: ReactNode;
   history?: ReactNode;
 }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2">
-      {notice != null && (
-        <div className="rounded-lg border bg-panel px-3 py-2 sm:px-4" data-console-notice="">
-          {notice}
-        </div>
-      )}
+    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3 md:gap-4">
       {history}
       <div
         data-console-header=""
@@ -960,7 +973,7 @@ function ConnectionStatus({
         {text}
       </p>
       {connection.kind === "closed" && connection.untrustedNode === undefined && (
-        <Button variant="outline" size="sm" onClick={onReconnect}>
+        <Button variant="outline" size="sm" onClick={onReconnect} data-console-reconnect="">
           <RotateCwIcon aria-hidden="true" />
           <Trans>Reconnect</Trans>
         </Button>
@@ -975,7 +988,7 @@ function ConsoleEvents({ events }: { events: readonly ConsoleEvent[] }) {
     <div
       role="log"
       aria-label={t`Console messages`}
-      className="border-t px-4 py-2 empty:sr-only empty:border-0 empty:p-0"
+      className="border-t bg-panel px-3 py-2 sm:px-4 empty:sr-only empty:border-0 empty:p-0"
     >
       {events.length > 0 && (
         <ul className="flex flex-col gap-1 text-sm">
@@ -1011,27 +1024,45 @@ function ConsoleEvents({ events }: { events: readonly ConsoleEvent[] }) {
 }
 
 /**
- * TASK-0586 (AC-01) in a console below @md: "Copy all" and "Download" in one
- * menu in the toolbar at narrow widths. Wider toolbars show separate buttons.
+ * TASK-0586 (AC-01) in a console below @md: "Copy all", "Download" and, once
+ * the height was changed, "Fit console to window" in one menu of the toolbar. Wider toolbars show separate buttons.
  */
-function ConsoleActionsMenu({ view, fileName }: { view: ConsoleView; fileName: () => string }) {
+function ConsoleActionsMenu({
+  view,
+  fileName,
+  onFit,
+}: {
+  view: ConsoleView;
+  fileName: () => string;
+  onFit: (() => void) | undefined;
+}) {
   const { t } = useLingui();
   const { copy, status } = useMenuCopy();
   return (
     <div className="flex shrink-0 items-center @md:hidden" data-console-actions="">
       {status}
       <RowMenu label={t`More console actions`}>
-        <DropdownMenuItem onClick={() => copy(view.shownText)}>
-          <CopyIcon aria-hidden="true" />
-          <Trans>Copy all</Trans>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => saveTextFile(fileName(), view.shownText(), "text/plain;charset=utf-8")}
-          data-console-download=""
-        >
-          <DownloadIcon aria-hidden="true" />
-          <Trans>Download</Trans>
-        </DropdownMenuItem>
+        {view.hasOutput && (
+          <>
+            <DropdownMenuItem onClick={() => copy(view.shownText)}>
+              <CopyIcon aria-hidden="true" />
+              <Trans>Copy all</Trans>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => saveTextFile(fileName(), view.shownText(), "text/plain;charset=utf-8")}
+              data-console-download=""
+            >
+              <DownloadIcon aria-hidden="true" />
+              <Trans>Download</Trans>
+            </DropdownMenuItem>
+          </>
+        )}
+        {onFit !== undefined && (
+          <DropdownMenuItem onClick={onFit}>
+            <Maximize2Icon aria-hidden="true" />
+            <Trans>Fit console to window</Trans>
+          </DropdownMenuItem>
+        )}
       </RowMenu>
     </div>
   );
@@ -1048,21 +1079,44 @@ function CommandInput({
   onSend,
   history: commandHistory,
   secret,
+  startAction,
 }: {
   enabled: boolean;
   disabledReason: string | undefined;
   onSend: (line: string) => CommandProblem | undefined;
   history: ReturnType<typeof useCommandHistory>;
   secret: boolean;
+  /** Offline: the start call stands where the command would be typed. */
+  startAction: ReactNode;
 }) {
   const { t } = useLingui();
   const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const wantsCommandFocus = useRef(false);
   const [value, setValue] = useState("");
   const history = commandHistory.entries;
   // Position in `history` while browsing with ↑/↓; undefined = editing a new line.
   const [cursor, setCursor] = useState<number | undefined>(undefined);
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<CommandProblem | undefined>(undefined);
+
+  // A lost connection disables the field and drops its focus to the page. Once
+  // it is enabled again the focus returns, unless the person went elsewhere
+  // meanwhile ("Reconnect" counts as staying).
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (enabled && wantsCommandFocus.current && document.activeElement === document.body) {
+      input?.focus({ preventScroll: true });
+    }
+    function onFocusIn(event: FocusEvent) {
+      if (!(event.target instanceof HTMLElement)) return;
+      if (event.target === input) wantsCommandFocus.current = true;
+      else if (event.target.closest("[data-console-reconnect]") === null)
+        wantsCommandFocus.current = false;
+    }
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, [enabled]);
 
   function problemText(value: CommandProblem): string {
     switch (value) {
@@ -1132,9 +1186,11 @@ function CommandInput({
       <Label htmlFor={`${id}-command`} className="sr-only">
         <Trans>Console command</Trans>
       </Label>
-      <div className="flex items-center gap-2">
+      <div className="relative flex min-w-0 items-center gap-2">
         <TerminalIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />
         <Input
+          ref={inputRef}
+          data-console-command=""
           id={`${id}-command`}
           name="command"
           type={masked ? "password" : "text"}
@@ -1156,10 +1212,21 @@ function CommandInput({
           placeholder={
             masked ? t`Password` : enabled ? t`Command (↑ ↓ for earlier ones)` : undefined
           }
-          className="h-9 min-w-0 flex-1 border-transparent bg-transparent font-mono placeholder:font-sans klarsicht:border-input"
+          // Without commands the reason takes the field's place in the row; the
+          // disabled field stays for assistive technology and names the reason.
+          className={cn(
+            "h-10 min-w-0 flex-1 border-transparent bg-transparent font-mono text-ellipsis placeholder:font-sans dark:bg-transparent klarsicht:border-input",
+            disabledReason !== undefined && "sr-only",
+          )}
           aria-invalid={problem !== undefined}
           aria-describedby={describedBy === "" ? undefined : describedBy}
         />
+        {disabledReason !== undefined && (
+          <p id={hintId} className="min-w-0 flex-1 px-1 py-2 text-sm text-muted-foreground">
+            {disabledReason}
+          </p>
+        )}
+        {startAction}
         <Button
           type="submit"
           variant="ghost"
@@ -1174,11 +1241,6 @@ function CommandInput({
       {disabledReason === undefined && (
         <p id={historyId} className="sr-only">
           <Trans>Use the up and down arrow keys to go through previous commands.</Trans>
-        </p>
-      )}
-      {disabledReason !== undefined && (
-        <p id={hintId} className="px-1 text-sm text-muted-foreground">
-          {disabledReason}
         </p>
       )}
       {masked && (

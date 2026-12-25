@@ -21,7 +21,6 @@ import {
 } from "@/components/incident-callout";
 import { LoadError } from "@/components/load-error";
 import { buttonVariants } from "@/components/ui/button";
-import { CopyButton } from "@/components/ui/copy-button";
 import { ServerThumb } from "@/components/ui/server-thumb";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RestoreBanner } from "@/features/backups/backup-ui";
@@ -32,6 +31,7 @@ import { InstallStateBadge } from "@/features/servers/install-state-badge";
 import { NodeMaintenanceBanner } from "@/features/servers/node-maintenance-banner";
 import { PowerControls } from "@/features/servers/power-controls";
 import { RuntimeNotices } from "@/features/servers/runtime-notices";
+import { ServerAddress } from "@/features/servers/server-address";
 import { formatUptime, runningSince } from "@/features/servers/server-overview-model";
 import {
   serverKeys,
@@ -40,12 +40,7 @@ import {
 } from "@/features/servers/server-queries";
 import { ServerStateBadge } from "@/features/servers/server-state-badge";
 import { ServerTabs } from "@/features/servers/server-tabs";
-import {
-  ConfigPendingBadge,
-  formatAddress,
-  SuspendedBadge,
-  SuspendedBanner,
-} from "@/features/servers/server-ui";
+import { ConfigPendingBadge, SuspendedBadge, SuspendedBanner } from "@/features/servers/server-ui";
 import { TransferringBanner } from "@/features/transfers/transfer-banner";
 import { TransferringBadge } from "@/features/transfers/transfer-ui";
 import { api, isApiError, type Server, unwrap } from "@/lib/api";
@@ -120,7 +115,7 @@ export function ServerFrame({
 
   return (
     <>
-      <ServerHeader title={title} server={query.data} action={action} />
+      <ServerHeader title={title} server={query.data} pending={query.isPending} action={action} />
       {/* Review B1: keyed by server and node, so an earlier server's recovery
           never shows on the next one. */}
       {query.data !== undefined && (
@@ -268,24 +263,25 @@ export interface ServerCrumb {
 }
 
 /**
- * TASK-0292/0298 (P-02): the header of every server page, the frame's tabs and
- * the files tab and editor alike. TASK-0322 (Jonas, 2026-12-01): no header
- * block under the breadcrumb any more; the breadcrumb is the header and its
- * current item (the server's name, or the page's own title) is the page's one
- * `<h1>`, styled like the breadcrumb. Badges follow it only for what needs
- * attention (setup not finished, suspended, transferring, a restart pending)
- * and, outside the overview (whose rail shows it), the state. The address,
- * image and access level are on the overview's rail and in Settings.
+ * The header of every server page, the frame's tabs and the files tab and
+ * editor alike. Alpenglow: the server's picture, its name as the page's one
+ * `<h1>` (or the page's own title after a trail), the process state with the
+ * uptime, what else needs attention (setup not finished, suspended,
+ * transferring, a restart pending) and the copyable address; on the right the
+ * power actions the viewer may use and a menu for the rarer ones.
  */
 export function ServerHeader({
   title,
   server,
   serverName: serverNameProp,
   trail: trailProp,
+  pending,
   action,
 }: {
   title: string;
   server: Server | undefined;
+  /** The server is still loading: its picture's place is held. */
+  pending?: boolean | undefined;
   /** The name in the breadcrumb; the title by default. */
   serverName?: string;
   /** Steps after the server's name; the last one is the current page. */
@@ -313,12 +309,17 @@ export function ServerHeader({
       <title>{`${title} · ${BRAND_NAME}`}</title>
       <section
         aria-label={t`State and controls`}
-        className="flex min-w-0 flex-wrap items-start justify-between gap-x-5 gap-y-2 lg:flex-nowrap"
+        className="relative flex min-w-0 flex-wrap items-start justify-between gap-x-5 gap-y-3 lg:flex-nowrap"
         data-state-panel=""
       >
         <div className="min-w-0 flex-1 basis-full lg:basis-auto">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <nav aria-label={t`Breadcrumb`} className="shrink-0">
+          <div className="flex min-w-0 items-start gap-2.5 sm:gap-3">
+            {/* From xl on the way back sits in the page gutter, so the tile starts
+                on the same edge as the tabs and the tiles below. */}
+            <nav
+              aria-label={t`Breadcrumb`}
+              className="mt-3 -ml-1 shrink-0 xl:absolute xl:mt-0 xl:top-3 xl:-left-7 xl:ml-0"
+            >
               <Link
                 to="/servers"
                 aria-label={t`Back to servers`}
@@ -328,7 +329,13 @@ export function ServerHeader({
                 <ArrowLeftIcon aria-hidden="true" className="size-4" />
               </Link>
             </nav>
-            {server !== undefined && <ServerThumb serverId={server.id} size="lg" />}
+            {server !== undefined ? (
+              <ServerThumb serverId={server.id} size="lg" className="mt-1.5" />
+            ) : (
+              pending === true && (
+                <Skeleton aria-hidden="true" className="mt-1.5 size-12 rounded-lg" />
+              )
+            )}
             <div className="min-w-0">
               {trail.length > 0 && (
                 <nav aria-label={t`Server path`} className="text-sm text-muted-foreground">
@@ -354,8 +361,12 @@ export function ServerHeader({
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                 {heading(trail.at(-1)?.label ?? title)}
                 {server !== undefined && (
-                  <span className="flex flex-wrap items-center gap-1.5" data-header-badges="">
+                  <span
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1.5"
+                    data-header-badges=""
+                  >
                     <ServerStateBadge server={server} />
+                    {startedAt !== undefined && <Uptime key={startedAt} since={startedAt} />}
                     {server.install_state !== undefined && server.install_state !== "succeeded" && (
                       <InstallStateBadge state={server.install_state} />
                     )}
@@ -367,9 +378,8 @@ export function ServerHeader({
                 )}
               </div>
               {server !== undefined && (
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 text-sm text-muted-foreground">
-                  <HeaderAddress server={server} />
-                  {startedAt !== undefined && <Uptime since={startedAt} />}
+                <div className="mt-0.5 min-w-0" data-fact="game-address">
+                  <ServerAddress allocation={server.primary_allocation} className="text-sm" />
                 </div>
               )}
             </div>
@@ -377,45 +387,14 @@ export function ServerHeader({
         </div>
         {server !== undefined && (
           <div className="flex min-w-0 flex-wrap items-start gap-2 lg:justify-end">
+            <h2 className="sr-only">
+              <Trans>State and controls</Trans>
+            </h2>
             <PowerControls key={server.id} server={server} header />
             {action?.(server)}
           </div>
         )}
       </section>
-    </div>
-  );
-}
-
-function HeaderAddress({ server }: { server: Server }) {
-  const { t } = useLingui();
-  const primary = server.primary_allocation;
-  if (primary == null || primary.ip === "0.0.0.0" || primary.ip === "::") {
-    return (
-      <span data-fact="game-address">
-        <Trans>Address unavailable</Trans>
-      </span>
-    );
-  }
-  const address = formatAddress(primary.ip, primary.port);
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-1" data-fact="game-address">
-      <span className="break-all tabular-nums" translate="no">
-        <span className="sr-only">
-          <Trans>Address:</Trans>{" "}
-        </span>
-        {primary.show_port === false ? primary.ip : address}
-      </span>
-      {primary.alias != null && primary.alias !== "" && (
-        <span data-fact="alias" className="break-all" translate="no">
-          ({primary.alias})
-        </span>
-      )}
-      <CopyButton
-        iconOnly
-        value={address}
-        label={t`Copy the server address`}
-        className="[&>button]:size-7 pointer-coarse:[&>button]:size-11"
-      />
     </div>
   );
 }
@@ -429,14 +408,15 @@ function Uptime({ since }: { since: string }) {
   }, []);
   const span = formatUptime(since, now, i18n.locale);
   if (span === undefined) return null;
+  const fresh = now - Date.parse(since) < 60_000;
   return (
     <time
-      className="max-md:sr-only"
+      className="text-[13px] whitespace-nowrap text-muted-foreground max-md:sr-only"
       data-fact="uptime"
       dateTime={since}
       title={formatDateTime(since, i18n.locale)}
     >
-      {t`for ${span}`}
+      {fresh ? t`since just now` : t`for ${span}`}
     </time>
   );
 }

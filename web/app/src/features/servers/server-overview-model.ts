@@ -151,8 +151,25 @@ export function formatUptime(since: string, now: number, locale: string): string
   return unit(Math.floor(hours / 24), "day");
 }
 
-/** A restart decision precedes the attempt. Confirm it against the running container. */
-export function restartObserved(server: Server, crashAt: string): boolean {
-  const started = runningSince(server);
-  return started !== undefined && Date.parse(started) > Date.parse(crashAt);
+/**
+ * What is known after a crash whose policy decided to restart. The daemon
+ * records the decision before it tries the start, so the decision alone is
+ * only a plan ("scheduled"). "restarted" needs a process that runs and started
+ * after the crash; when a person's start or restart came after the crash,
+ * that start may be theirs, so the panel only says that it runs again.
+ */
+export type RestartOutcome =
+  | { kind: "scheduled" }
+  | { kind: "restarted" | "running-again"; startedAt: string };
+
+export function restartOutcome(server: Server, crashAt: string): RestartOutcome {
+  const crashed = Date.parse(crashAt);
+  const startedAt = runningSince(server);
+  if (startedAt === undefined || !(Date.parse(startedAt) > crashed)) return { kind: "scheduled" };
+  const command = server.last_command;
+  const byHand =
+    command !== null &&
+    (command.action === "start" || command.action === "restart") &&
+    Date.parse(command.created_at) > crashed;
+  return { kind: byHand ? "running-again" : "restarted", startedAt };
 }

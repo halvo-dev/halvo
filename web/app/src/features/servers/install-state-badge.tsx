@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { type MapState, StateLabel } from "@/components/ui/state-mark";
 import type { InstallState } from "@/lib/api";
 
 /** The install state of a server (SPEC-0002 § Behavior 5), separate from provisioning and runtime. */
@@ -21,20 +21,20 @@ export function useInstallStateLabel() {
   };
 }
 
+/** The pill's map symbol: installing is the dashed ring (DESIGN.md "Status"). */
+const installMark: Record<InstallState, MapState> = {
+  pending: "installing",
+  running: "installing",
+  succeeded: "running",
+  failed: "error",
+  skipped: "offline",
+};
+
 export function InstallStateBadge({ state }: { state: InstallState }) {
   const label = useInstallStateLabel();
-  const tone: BadgeTone =
-    state === "succeeded"
-      ? "success"
-      : state === "failed"
-        ? "danger"
-        : state === "skipped"
-          ? "neutral"
-          : // DESIGN.md "Status": installing is the dashed ring (info).
-            "info";
   return (
-    <Badge data-install-state={state} className="px-2.5 py-0.5" tone={tone} dot>
+    <StateLabel state={installMark[state]} variant="pill" data-install-state={state}>
       {label(state)}
-    </Badge>
+    </StateLabel>
   );
 }

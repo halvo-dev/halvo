@@ -123,19 +123,17 @@ export function FeatureNotices({
         data-feature-area=""
       >
         {features.map((feature) => (
-          <Alert
-            key={feature}
-            className="rounded-lg bg-panel px-3 py-2.5 sm:px-4"
-            data-feature={feature}
-          >
+          <Alert key={feature} className="rounded-xl bg-panel px-4 py-3" data-feature={feature}>
             <PuzzleIcon aria-hidden="true" />
             <AlertTitle>{title(feature)}</AlertTitle>
             <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <p>{noticeText(feature)}</p>
               {/* The buttons are shrink-0; max-w-full lets a long label wrap at 320 px. */}
               <div className="flex max-w-full flex-wrap gap-2">
+                {/* Outline: the header's power action is the page's one filled button. */}
                 <Button
                   size="wrap"
+                  variant="outline"
                   className="max-w-full"
                   ref={(element) => {
                     if (element === null) reviewButtons.current.delete(feature);
@@ -151,7 +149,7 @@ export function FeatureNotices({
                 </Button>
                 <Button
                   size="wrap"
-                  variant="outline"
+                  variant="ghost"
                   className="max-w-full"
                   onClick={() => onDismiss(feature)}
                 >

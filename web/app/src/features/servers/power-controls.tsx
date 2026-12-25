@@ -181,8 +181,8 @@ function PowerStatus({ server, sent }: { server: Server; sent: SentCommand | und
 /**
  * Start/stop buttons (SPEC-0001 § Behavior 5, § State machine panel rules),
  * restart and kill (SPEC-0005 D31, P-UI-02; kill asks for confirmation).
- * TASK-0292 (P-02): one group in the overview's rail; the next step carries
- * the accent, kill sits in the overflow menu. Buttons are hidden without
+ * Alpenglow: one group at the end of the page header; the next step carries
+ * the accent, kill sits in the overflow menu with the other rare actions. Buttons are hidden without
  * permission and disabled by the panel rules, but every request still handles
  * the panel's 403/404/409 answers (S-01).
  */
@@ -288,7 +288,7 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
         : reasonId;
 
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 lg:items-end">
+    <div className="flex min-w-0 flex-col gap-1.5 lg:max-w-md lg:items-end lg:text-end">
       <div
         className="flex min-w-0 flex-wrap items-center gap-2"
         data-power-toggle={showStart ? (showStop ? "both" : "start") : showStop ? "stop" : "none"}
@@ -306,19 +306,6 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
             {pending === "start" ? <Trans>Starting…</Trans> : <Trans>Start</Trans>}
           </Button>
         )}
-        {showStop && (
-          <Button
-            variant="outline"
-            className={header ? "text-destructive" : undefined}
-            onClick={() => void send("stop")}
-            disabled={blocks.stop !== undefined}
-            {...pendingProps(pending, "stop")}
-            aria-describedby={blocks.stop !== undefined ? reasonId : undefined}
-          >
-            <SquareIcon aria-hidden="true" />
-            {pending === "stop" ? <Trans>Stopping…</Trans> : <Trans>Stop</Trans>}
-          </Button>
-        )}
         {canRestart && !restartInMenu && (
           <Button
             variant="outline"
@@ -329,6 +316,19 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
           >
             <RotateCwIcon aria-hidden="true" />
             {pending === "restart" ? <Trans>Restarting…</Trans> : <Trans>Restart</Trans>}
+          </Button>
+        )}
+        {showStop && (
+          <Button
+            variant="outline"
+            className={header === true ? "text-destructive" : undefined}
+            onClick={() => void send("stop")}
+            disabled={blocks.stop !== undefined}
+            {...pendingProps(pending, "stop")}
+            aria-describedby={blocks.stop !== undefined ? reasonId : undefined}
+          >
+            <SquareIcon aria-hidden="true" />
+            {pending === "stop" ? <Trans>Stopping…</Trans> : <Trans>Stop</Trans>}
           </Button>
         )}
         {(canKill || (canRestart && restartInMenu) || canCopyId || hasAdmin || hasSftp) && (
@@ -528,9 +528,10 @@ function ServerActionMenu({
 }
 
 /**
- * TASK-0292 (P-02): the start call to action inside an offline console. Shown
- * only while starting is the obvious next step; its name differs from the
- * group's "Start" so both stay findable.
+ * TASK-0292 (P-02): the start call to action inside an offline console, at the
+ * end of its command row. Shown only while starting is the obvious next step
+ * (not in a crash loop); its name differs from the group's "Start" so both
+ * stay findable.
  */
 export function StartServerAction({ server }: { server: Server }) {
   const user = useCurrentUser();
@@ -539,15 +540,18 @@ export function StartServerAction({ server }: { server: Server }) {
   if (
     !canPerform(user, "server.power.start", server) ||
     blocks.start !== undefined ||
+    server.crash_locked === true ||
     server.runtime_state !== "offline"
   ) {
     return null;
   }
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex shrink-0 flex-col items-end gap-1">
       {/* Outline: the power group's Start already carries the page's one accent. */}
       <Button
         variant="outline"
+        size="sm"
+        className="h-8"
         onClick={() => void send("start")}
         {...pendingProps(pending, "start")}
       >
