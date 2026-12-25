@@ -9,27 +9,47 @@ export const TERMINAL_FOREGROUND = "#d8e2e7";
 
 type Rgb = readonly [number, number, number];
 
-/** xterm.js's default 16 colours (Tango), so classes and theme agree. */
-const ANSI_16: readonly string[] = [
-  "#2e3436",
-  "#cc0000",
-  "#4e9a06",
-  "#c4a000",
-  "#3465a4",
-  "#75507b",
-  "#06989a",
-  "#d3d7cf",
-  "#555753",
-  "#ef2929",
-  "#8ae234",
-  "#fce94f",
-  "#729fcf",
-  "#ad7fa8",
-  "#34e2e2",
-  "#eeeeec",
-];
+/**
+ * The 16 ANSI colours, tuned to the Alpenglow tokens of the dark scheme: the
+ * bright row is the tokens' coral, green, amber and blue, the normal row the
+ * same hues darker. As text every colour but black has at least 4.5:1 on the
+ * terminal ground, which also holds for dark text on it (inverse output). Red,
+ * blue and magenta stay near that limit, so white text on them is readable too.
+ * The colours 16 to 255 are fixed by the 256-colour standard and stay as sent.
+ */
+const ANSI = {
+  black: "#1b252c",
+  red: "#cc5058",
+  green: "#3a9c7b",
+  yellow: "#b98a3c",
+  blue: "#3f7ec3",
+  magenta: "#a261b5",
+  cyan: "#3496a6",
+  white: "#bfcbd2",
+  brightBlack: "#7f8e98",
+  brightRed: "#ff858a",
+  brightGreen: "#56dfb2",
+  brightYellow: "#ffd078",
+  brightBlue: "#77b6fc",
+  brightMagenta: "#dba6ee",
+  brightCyan: "#74dbe8",
+  brightWhite: "#f4f8fa",
+} as const;
 
-function hexToRgb(hex: string): Rgb {
+/** In the order of the colour codes 0 to 15. */
+const ANSI_16: readonly string[] = Object.values(ANSI);
+
+/** The same colours as xterm.js options, so its theme and the classes agree. */
+export const TERMINAL_THEME = {
+  background: TERMINAL_BACKGROUND,
+  foreground: TERMINAL_FOREGROUND,
+  ...ANSI,
+} as const;
+
+/** ANSI backgrounds that uncoloured text cannot stand on in the light default colour. */
+const LIGHT_GROUNDS = Array.from({ length: 15 }, (_, index) => index + 1);
+
+export function hexToRgb(hex: string): Rgb {
   const value = Number.parseInt(hex.slice(1), 16);
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
@@ -38,7 +58,7 @@ function rgbToHex([r, g, b]: Rgb): string {
   return `#${[r, g, b].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** The 256-colour palette exactly as xterm.js builds it: 16 + 6×6×6 cube + 24 greys. */
+/** The 256-colour palette: our 16, then the 6×6×6 cube and 24 greys exactly as xterm.js builds them. */
 export const PALETTE_256: readonly Rgb[] = (() => {
   const colors: Rgb[] = ANSI_16.map(hexToRgb);
   const levels = [0, 95, 135, 175, 215, 255];
@@ -56,6 +76,7 @@ export const PALETTE_256: readonly Rgb[] = (() => {
   return colors;
 })();
 
+/** Relative luminance (WCAG 2). */
 function luminance(color: Rgb): number {
   const [r, g, b] = color.map((value) => {
     const channel = value / 255;
@@ -64,13 +85,19 @@ function luminance(color: Rgb): number {
   return (r ?? 0) * 0.2126 + (g ?? 0) * 0.7152 + (b ?? 0) * 0.0722;
 }
 
+/** The WCAG 2 contrast ratio of two colours. */
+export function contrast(a: Rgb, b: Rgb): number {
+  const [high = 0, low = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
 /** Preserve each ANSI hue, lifting only the foreground until it reaches AAA. */
 export const KLARSICHT_PALETTE_256: readonly Rgb[] = PALETTE_256.map((color) => {
-  const background = luminance(hexToRgb(TERMINAL_BACKGROUND));
+  const background = hexToRgb(TERMINAL_BACKGROUND);
   for (let amount = 0; amount <= 255; amount += 1) {
     const mix = (channel: number) => Math.round(channel + ((255 - channel) * amount) / 255);
     const adjusted: Rgb = [mix(color[0]), mix(color[1]), mix(color[2])];
-    if ((luminance(adjusted) + 0.05) / (background + 0.05) >= 7) return adjusted;
+    if (contrast(adjusted, background) >= 7) return adjusted;
   }
   return [255, 255, 255];
 });
@@ -122,6 +149,12 @@ export function terminalColorsCss(): string {
       `${scope} .xterm-bg-${index} { background-color: ${hex}; }`,
     );
   });
+  // Text without a colour of its own (the server set only a background).
+  for (const index of LIGHT_GROUNDS) {
+    lines.push(
+      `${scope} .xterm-bg-${index}:not([class*="xterm-fg-"]) { color: ${TERMINAL_BACKGROUND}; }`,
+    );
+  }
   // 257 is xterm's "inverse of the default colours".
   lines.push(
     `${scope} .xterm-fg-257 { color: ${TERMINAL_BACKGROUND}; }`,
