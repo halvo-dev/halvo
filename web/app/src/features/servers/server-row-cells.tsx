@@ -26,7 +26,7 @@ export const serverRowsContainer = "@container/servers min-w-0";
 
 /** The name link (24 px target, also beside the copy button); its `::after` covers the nearest `relative` ancestor (row or card). */
 export const serverNameLinkClass =
-  "min-h-6 min-w-0 content-center rounded-sm text-[15px] leading-5 font-[560] break-words text-foreground after:absolute after:inset-0 after:content-[''] hover:text-primary @max-[40rem]/servers:text-sm";
+  "min-h-6 max-w-full min-w-0 content-center rounded-sm text-[15px] leading-5 font-[560] break-words text-foreground after:absolute after:inset-0 after:content-[''] hover:text-primary @max-[40rem]/servers:text-sm";
 
 /** The picture, the name as the row's link, and the lines below it. */
 export function ServerNameCell({

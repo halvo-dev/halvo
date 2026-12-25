@@ -33,7 +33,7 @@ export function ServersPage() {
           <>
             {/* Narrow on phones, so the action keeps its place beside the title. */}
             <span className="block max-sm:max-w-40">
-              <Trans>Your own servers and those shared with you.</Trans>
+              <Trans>All game servers you have access to.</Trans>
             </span>
             {(visit.status === "loading" || visit.status === "ready") && (
               <span className="mt-0.5 block">
