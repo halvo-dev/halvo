@@ -69,13 +69,13 @@ function ServerSettings({ server }: { server: Server }) {
       ? { kind: "admin", installState: admin.install.state, onChanged: view.onChanged }
       : undefined;
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {admin !== undefined && <DeletionNotice admin={admin} />}
       <AboutServer server={server} />
       {/* Name and description: the owner's form; an admin without the owner's
           rights edits them with the admin details below instead. */}
       {(!canAdminDetails || canRename || reinstall !== undefined) && (
-        <div className="card-row grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="card-row grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           {canRename ? (
             <RenameForm server={server} />
           ) : !canAdminDetails ? (
@@ -187,7 +187,7 @@ function AboutServer({ server }: { server: Server }) {
     <Card role="region" aria-labelledby={headingId}>
       <CardHeader>
         <CardTitle>
-          <h2 id={headingId} className="text-lg font-semibold">
+          <h2 id={headingId} className="text-section">
             {t`About this server`}
           </h2>
         </CardTitle>
@@ -196,7 +196,9 @@ function AboutServer({ server }: { server: Server }) {
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:gap-x-8 xl:grid-cols-4">
           <Fact term={t`Address`}>
             {primary !== null && primary !== undefined ? (
-              <Mono>{formatAddress(primary.ip, primary.port)}</Mono>
+              <span translate="no" className="break-all select-all">
+                {formatAddress(primary.ip, primary.port)}
+              </span>
             ) : (
               <span className="text-muted-foreground">{t`No port assigned`}</span>
             )}
@@ -208,7 +210,7 @@ function AboutServer({ server }: { server: Server }) {
           </Fact>
           <Fact term={t`Image`}>
             {server.image_label !== undefined && server.image_label !== "" ? (
-              <Mono>{server.image_label}</Mono>
+              <span translate="no">{server.image_label}</span>
             ) : (
               <span className="text-muted-foreground">{t`Not reported`}</span>
             )}
@@ -339,11 +341,11 @@ function DangerZone({ server, via }: { server: Server; via: ReinstallVia }) {
   return (
     <section
       aria-labelledby={headingId}
-      className="flex min-w-0 flex-col rounded-xl border border-danger-line bg-panel shadow-sm"
+      className="flex min-w-0 flex-col rounded-xl border border-danger-line bg-card"
     >
-      <div className="flex items-center gap-2 border-b border-danger-line px-5 py-4">
+      <div className="flex items-center gap-2 px-4 pt-4 sm:px-[1.4375rem] sm:pt-5">
         <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-destructive" />
-        <h2 id={headingId} className="text-lg font-semibold">
+        <h2 id={headingId} className="text-section">
           {t`Danger zone`}
         </h2>
       </div>
@@ -542,7 +544,10 @@ export function ReinstallSection({ server, via: viaProp }: { server: Server; via
   }
 
   return (
-    <div className="flex flex-col items-start gap-2 px-5 py-4" data-danger="reinstall">
+    <div
+      className="flex flex-col items-start gap-2 px-4 py-4 sm:px-[1.4375rem] sm:pb-5"
+      data-danger="reinstall"
+    >
       <h3 className="text-sm font-semibold">{t`Reinstall`}</h3>
       <p className="text-sm text-muted-foreground">
         <Trans>

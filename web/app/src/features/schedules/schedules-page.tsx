@@ -173,10 +173,7 @@ function ServerSchedules({ server }: { server: Server }) {
         {status}
       </p>
       {query.isPending ? (
-        <div
-          aria-busy="true"
-          className="flex flex-col divide-y rounded-xl border bg-card shadow-sm"
-        >
+        <div aria-busy="true" className="flex flex-col divide-y rounded-xl border bg-card">
           <p role="status" className="sr-only">
             {t`Loading the schedules…`}
           </p>
@@ -381,13 +378,16 @@ function ScheduleRow({
             "min-w-36 py-2 text-sm font-normal whitespace-normal text-foreground",
           )}
         >
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-semibold break-words" data-schedule-name="">
-              {name}
+          <span className="flex min-w-0 items-start gap-x-2">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-semibold break-words" data-schedule-name="">
+                {name}
+              </span>
+              <ScheduleBadges schedule={schedule} withState={false} />
             </span>
-            <ScheduleBadges schedule={schedule} withState={false} />
+            {/* Outside the wrapping group, so a long name does not push it below. */}
             {flagged && (
-              <span className="inline-flex items-center" data-row-flag="">
+              <span className="mt-0.5 inline-flex shrink-0 items-center" data-row-flag="">
                 <ShieldAlertIcon
                   aria-hidden="true"
                   className={cn("size-4", authorityLost ? "text-destructive" : "text-warning")}
@@ -455,7 +455,11 @@ function ScheduleRow({
               aria-controls={detailsId}
               aria-label={t`Details of ${name}`}
               onClick={() => setExpanded((open) => !open)}
-              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), stack.toggle)}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "icon" }),
+                stack.toggle,
+                "@max-3xl/rows:first:-ml-2.5",
+              )}
             >
               <ChevronDownIcon
                 aria-hidden="true"

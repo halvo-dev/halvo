@@ -181,10 +181,7 @@ function ServerDatabases({ server }: { server: Server }) {
           {status}
         </p>
         {query.isPending ? (
-          <div
-            aria-busy="true"
-            className="flex flex-col divide-y rounded-xl border bg-card shadow-sm"
-          >
+          <div aria-busy="true" className="flex flex-col divide-y rounded-xl border bg-card">
             <p role="status" className="sr-only">
               {t`Loading the databases…`}
             </p>
