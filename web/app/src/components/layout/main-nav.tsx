@@ -35,6 +35,7 @@ import {
 import {
   Fragment,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -366,6 +367,56 @@ function NavGroup({
   );
 }
 
+/** Room between the current entry and the edge of the list. */
+const REVEAL_MARGIN = 8;
+
+/**
+ * Keeps the current entry fully in view of its scroll box, when a page opens
+ * and when its group opens (`shown`); the list follows the group as it grows.
+ * Only the sidebar's own boxes scroll, at once and without moving the focus.
+ * As soon as the user does anything in the panel, it is theirs again.
+ */
+function useCurrentEntryInView(
+  content: RefObject<HTMLElement | null>,
+  pathname: string,
+  shown: boolean,
+) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page starts it again
+  useEffect(() => {
+    const inner = content.current;
+    const list = inner?.closest<HTMLElement>("[data-nav-scroll]");
+    const panel = inner?.closest<HTMLElement>("[data-nav-panel]");
+    if (!shown || inner == null || list == null || panel == null) return;
+    const reveal = () => {
+      const entry = panel.querySelector("nav a[data-status=active]");
+      if (entry === null || entry.getClientRects().length === 0) return;
+      // In a very low window the whole panel scrolls instead of the list.
+      for (const box of [list, panel]) {
+        if (!box.contains(entry) || box.scrollHeight <= box.clientHeight) continue;
+        const { top, bottom } = entry.getBoundingClientRect();
+        const start = box.getBoundingClientRect().top + REVEAL_MARGIN;
+        const end = start + box.clientHeight - 2 * REVEAL_MARGIN;
+        if (top < start) box.scrollTop += top - start;
+        else if (bottom > end) box.scrollTop += bottom - end;
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(inner);
+    observer.observe(list);
+    const release = () => observer.disconnect();
+    const byUser = ["wheel", "pointerdown", "keydown", "click"] as const;
+    for (const type of byUser) panel.addEventListener(type, release, { passive: true });
+    list.addEventListener("focusin", release);
+    return () => {
+      release();
+      for (const type of byUser) panel.removeEventListener(type, release);
+      list.removeEventListener("focusin", release);
+    };
+  }, [content, pathname, shown]);
+}
+
 /** The top entries and the groups; the foot is `NavPanel`'s. */
 function GroupedNav({
   sections,
@@ -375,10 +426,17 @@ function GroupedNav({
   onNavigate?: (() => void) | undefined;
 }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const [state, setOpen] = useGroupState(activeGroupOf(sections, pathname));
+  const activeGroup = activeGroupOf(sections, pathname);
+  const [state, setOpen] = useGroupState(activeGroup);
+  const content = useRef<HTMLDivElement>(null);
+  useCurrentEntryInView(
+    content,
+    pathname,
+    activeGroup === undefined || isGroupOpen(state, activeGroup),
+  );
   return (
     // Folded headings sit close together; the top entries and an open group get room.
-    <div className="flex flex-col gap-1">
+    <div ref={content} className="flex flex-col gap-1">
       {sections.map(({ id, entries }) => {
         if (id === "foot") return null;
         if (id === undefined) {
@@ -425,7 +483,10 @@ function NavPanel({
   const { t } = useLingui();
   const foot = sections.find((section) => section.id === "foot");
   return (
-    <div className="flex h-full min-h-0 flex-col [@media(max-height:24rem)]:overflow-y-auto">
+    <div
+      data-nav-panel=""
+      className="flex h-full min-h-0 flex-col [@media(max-height:24rem)]:overflow-y-auto"
+    >
       <div className="flex h-17 shrink-0 items-center justify-between gap-2 pr-2 pl-[1.4375rem]">
         {brand}
       </div>
