@@ -28,6 +28,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/panel/servers/transferstate"
 	"github.com/halvo/halvo/internal/shared/cron"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
@@ -64,14 +65,15 @@ type Schedule struct {
 
 // Service dependencies are bound once by the composition root.
 type Service struct {
-	Pool     *pgxpool.Pool
-	Clock    clock.Clock
-	Authz    *authz.Authorizer
-	TxGrants func(db.DBTX) authz.GrantSource
-	Servers  *servers.Service
-	Backups  *backups.Service
-	Inserter servers.Inserter
-	Logger   *slog.Logger
+	Pool      *pgxpool.Pool
+	Clock     clock.Clock
+	Authz     *authz.Authorizer
+	TxGrants  func(db.DBTX) authz.GrantSource
+	Servers   *servers.Service
+	Backups   *backups.Service
+	Inserter  servers.Inserter
+	Logger    *slog.Logger
+	TaskLimit func(context.Context, db.DBTX) (int64, error)
 	// Recorder records the module's activity events in the change's
 	// transaction (SPEC-0008 D6, D57); nil records nothing.
 	Recorder genactivity.Recorder
@@ -385,6 +387,25 @@ func storeTasks(ctx context.Context, tx pgx.Tx, id string, tasks []Task) error {
 
 // Save atomically replaces the effective schedule after all action checks.
 func (s *Service) Save(ctx context.Context, sub authz.Subject, server, id string, obj jsonbody.Object) (Schedule, error) {
+	return s.save(ctx, sub, server, id, obj, false)
+}
+
+func (s *Service) checkTaskLimit(ctx context.Context, tx pgx.Tx, count int) error {
+	limit := int64(10)
+	if s.TaskLimit != nil {
+		var err error
+		limit, err = s.TaskLimit(ctx, tx)
+		if err != nil {
+			return err
+		}
+	}
+	if int64(count) > limit {
+		return problem.New(apierrors.ScheduleTaskLimitReached, "")
+	}
+	return nil
+}
+
+func (s *Service) save(ctx context.Context, sub authz.Subject, server, id string, obj jsonbody.Object, importing bool) (Schedule, error) {
 	create := id == ""
 	perm := permissions.ServerSchedulesUpdate
 	if create {
@@ -395,6 +416,11 @@ func (s *Service) Save(ctx context.Context, sub authz.Subject, server, id string
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		if err := s.check(ctx, tx, sub, server, perm, true); err != nil {
 			return err
+		}
+		if importing {
+			if err := transferstate.Conflict(ctx, tx, server); err != nil {
+				return err
+			}
 		}
 		v := Schedule{ID: id, ServerID: server, Active: true, Timezone: "UTC", Tasks: []Task{}, Version: 1, Created: s.Clock.Now().UTC()}
 		if !create {
@@ -424,6 +450,12 @@ func (s *Service) Save(ctx context.Context, sub authz.Subject, server, id string
 		if err := s.actionChecks(ctx, tx, sub, server, v.Tasks); err != nil {
 			return err
 		}
+		_, replaceTasks := obj["tasks"]
+		if create || replaceTasks {
+			if err := s.checkTaskLimit(ctx, tx, len(v.Tasks)); err != nil {
+				return err
+			}
+		}
 		if create {
 			var count int
 			if err := tx.QueryRow(ctx, `SELECT count(*) FROM schedules.schedules WHERE server_id=$1`, server).Scan(&count); err != nil {
@@ -451,8 +483,10 @@ func (s *Service) Save(ctx context.Context, sub authz.Subject, server, id string
 		if err != nil {
 			return err
 		}
-		if err := storeTasks(ctx, tx, id, v.Tasks); err != nil {
-			return err
+		if replaceTasks {
+			if err := storeTasks(ctx, tx, id, v.Tasks); err != nil {
+				return err
+			}
 		}
 		slices.SortFunc(v.Tasks, func(a, b Task) int { return a.Sequence - b.Sequence })
 		out = v
@@ -527,8 +561,10 @@ func (s *Service) ChangeTask(ctx context.Context, sub authz.Subject, server, id,
 		if !create && index < 0 {
 			return missing()
 		}
-		if create && len(v.Tasks) >= 10 {
-			return problem.New(apierrors.ScheduleTaskLimitReached, "")
+		if create {
+			if err := s.checkTaskLimit(ctx, tx, len(v.Tasks)+1); err != nil {
+				return err
+			}
 		}
 		var previous Task
 		if remove {

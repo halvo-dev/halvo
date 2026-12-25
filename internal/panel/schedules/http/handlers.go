@@ -87,6 +87,32 @@ func (h *Handlers) GetSchedule(w http.ResponseWriter, r *http.Request, server op
 	}
 }
 
+// ExportSchedule returns the versioned schedule document.
+func (h *Handlers) ExportSchedule(w http.ResponseWriter, r *http.Request, server openapi.ServerID, id openapi.ScheduleID) {
+	if !h.check(w, r, server, permissions.ServerSchedulesRead) || !validID(w, r, h, ids.Schedule, id) {
+		return
+	}
+	out, err := h.svc.Export(r.Context(), authz.SubjectFrom(r.Context()), server, id)
+	if !h.fail(w, r, err) {
+		jsonbody.Write(w, 200, out)
+	}
+}
+
+// ImportSchedule creates a schedule and all of its tasks from a document.
+func (h *Handlers) ImportSchedule(w http.ResponseWriter, r *http.Request, server openapi.ServerID) {
+	if !h.check(w, r, server, permissions.ServerSchedulesCreate) {
+		return
+	}
+	obj, ok := h.body(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.svc.Import(r.Context(), authz.SubjectFrom(r.Context()), server, obj)
+	if !h.fail(w, r, err) {
+		jsonbody.Write(w, 201, out)
+	}
+}
+
 // UpdateSchedule merges a partial update and checks every resulting task.
 func (h *Handlers) UpdateSchedule(w http.ResponseWriter, r *http.Request, server openapi.ServerID, id openapi.ScheduleID) {
 	if !h.check(w, r, server, permissions.ServerSchedulesUpdate) || !validID(w, r, h, ids.Schedule, id) {

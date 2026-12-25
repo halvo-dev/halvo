@@ -159,6 +159,13 @@ func (h *Handlers) DeleteBackup(w http.ResponseWriter, r *http.Request, server o
 	}
 }
 
+// DeleteAllServerBackups accepts a batch only if all its backups can be deleted.
+func (h *Handlers) DeleteAllServerBackups(w http.ResponseWriter, r *http.Request, server openapi.ServerID) {
+	if !h.fail(w, r, h.svc.DeleteAll(r.Context(), authz.SubjectFrom(r.Context()), server)) {
+		w.WriteHeader(202)
+	}
+}
+
 // DeleteAdminBackup applies the same lock and process-end rules to orphans.
 func (h *Handlers) DeleteAdminBackup(w http.ResponseWriter, r *http.Request, id openapi.BackupID) {
 	if !h.admin(w, r, permissions.AdminBackupsManage) {

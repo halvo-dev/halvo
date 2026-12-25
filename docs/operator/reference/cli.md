@@ -35,6 +35,8 @@ usage:
   halvo serve [--listen ADDR] [--tls-cert FILE --tls-key FILE] [--master-key-file PATH] [--log-dir DIR] [--dev]
   halvo health [--dev]   (exit 0 ok, 1 warning, 2 failed or stale)
   halvo health token rotate [--dev]   (prints the /health token once)
+  halvo schedules run-due [--dev]   (queues due runs for the panel worker)
+  halvo backups prune --older-than DURATION [--dev]   (reconciles overdue backup attempts, e.g. 6h)
   halvo recovery init|rotate [--accept-risk]
   halvo recover --repository R --recovery-file F [--password-fd N]
   halvo recover --profile F   (prints a panel profile; words on stdin)
@@ -75,6 +77,8 @@ Commands:
 - [`halvo serve`](#halvo-serve)
 - [`halvo health`](#halvo-health)
 - [`halvo health token rotate`](#halvo-health-token-rotate)
+- [`halvo schedules run-due`](#halvo-schedules-run-due)
+- [`halvo backups prune`](#halvo-backups-prune)
 - [`halvo recovery init`](#halvo-recovery-init)
 - [`halvo recovery rotate`](#halvo-recovery-rotate)
 - [`halvo recover`](#halvo-recover)
@@ -400,6 +404,28 @@ flag: help requested
 Usage of health token rotate:
   -dev
         dev mode
+```
+
+### halvo schedules run-due
+
+`halvo schedules run-due -h`:
+
+```text
+Usage of schedules run-due:
+  -dev
+        development database configuration
+```
+
+### halvo backups prune
+
+`halvo backups prune -h`:
+
+```text
+Usage of backups prune:
+  -dev
+        development database configuration
+  -older-than duration
+        minimum attempt age (Go duration, e.g. 6h)
 ```
 
 ### halvo recovery init

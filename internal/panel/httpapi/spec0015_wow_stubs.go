@@ -46,18 +46,6 @@ func (s *wowStubs) DeleteAdminUserSshKey(w http.ResponseWriter, r *http.Request,
 	s.notImplemented(w, r)
 }
 
-func (s *wowStubs) DeleteAllServerBackups(w http.ResponseWriter, r *http.Request, _ openapi.ServerID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) ExportSchedule(w http.ResponseWriter, r *http.Request, _ openapi.ServerID, _ openapi.ScheduleID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) ImportSchedule(w http.ResponseWriter, r *http.Request, _ openapi.ServerID) {
-	s.notImplemented(w, r)
-}
-
 func (s *wowStubs) ListAdminUserApiKeys(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID, _ openapi.ListAdminUserApiKeysParams) {
 	s.notImplemented(w, r)
 }
