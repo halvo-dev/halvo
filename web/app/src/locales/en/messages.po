@@ -2608,6 +2608,7 @@ msgstr "Access key ID"
 msgid "access removed"
 msgstr "access removed"
 
+#: src/components/layout/main-nav.tsx
 #: src/features/account/account-page.tsx
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/admin-users/user-page.tsx
@@ -3035,6 +3036,7 @@ msgstr "Admin role"
 msgid "Admin sections"
 msgstr "Admin sections"
 
+#: src/components/layout/user-menu.tsx
 #: src/features/account/account-identity.tsx
 msgid "Admin through a role"
 msgstr "Admin through a role"
@@ -3042,6 +3044,10 @@ msgstr "Admin through a role"
 #: src/features/databases/database-hosts-page.tsx
 msgid "Admin user"
 msgstr "Admin user"
+
+#: src/components/layout/user-menu.tsx
+msgid "Administrator"
+msgstr "Administrator"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Admins (root admins and role holders)"
@@ -10749,6 +10755,11 @@ msgstr "Manage backups"
 msgid "Manage node allocations"
 msgstr "Manage node allocations"
 
+#: src/components/layout/main-nav.tsx
+msgctxt "navigation group"
+msgid "Management"
+msgstr "Management"
+
 #: src/features/admin-roles/role-editor.tsx
 msgid "Managing something includes seeing it. A role never makes anyone a root admin."
 msgstr "Managing something includes seeing it. A role never makes anyone a root admin."
@@ -15891,11 +15902,6 @@ msgctxt "palette group"
 msgid "Servers"
 msgstr "Servers"
 
-#: src/components/layout/main-nav.tsx
-msgctxt "navigation group"
-msgid "Servers & games"
-msgstr "Servers & games"
-
 #: src/features/databases/database-hosts-page.tsx
 msgid "Servers cannot get databases until a host exists. Add a MySQL 8.0 or MariaDB 10.6 (or newer) server with an admin user that may create users and databases."
 msgstr "Servers cannot get databases until a host exists. Add a MySQL 8.0 or MariaDB 10.6 (or newer) server with an admin user that may create users and databases."
@@ -16389,6 +16395,7 @@ msgstr "Shown to users who may switch the mount on."
 msgid "Shown until"
 msgstr "Shown until"
 
+#: src/components/layout/main-nav.tsx
 #: src/features/admin-settings/settings-text.ts
 msgid "Sidebar"
 msgstr "Sidebar"
@@ -23032,6 +23039,7 @@ msgstr "Used for visitors and new users until they pick their own language."
 msgid "Used until a user picks their own font."
 msgstr "Used until a user picks their own font."
 
+#: src/components/layout/user-menu.tsx
 #: src/features/account/account-identity.tsx
 #: src/features/activity/activity-model.ts
 #: src/features/admin-users/user-list-pages.tsx
