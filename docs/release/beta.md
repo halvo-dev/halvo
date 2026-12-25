@@ -311,10 +311,13 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
    [Fresh-VPS evidence](#fresh-vps-evidence)); its sibling `commit.txt` names
    the same SHA.
 2. Normal user, in a clean checkout at `CANDIDATE_SHA` with the internal
-   notes: the release check. It must fail only on rows awaiting Jonas.
+   notes: the reproducible build, then the release check. The check needs the
+   evidence of `release:repro` for this commit (SPEC-0012 AC-03) and must fail
+   only on rows awaiting Jonas.
 
    ```sh
    git fetch origin main && git switch --detach "$CANDIDATE_SHA"
+   task release:repro
    task release:check RELEASE_VERSION=1.0.0-beta.1 RESULTS="$RESULTS" FRESH_VM="$FRESH_VM"
    ```
 
@@ -340,7 +343,9 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
    If the list shows `cancelled`, a later push to `main` superseded the
    build: start it again with `gh run rerun <run id>`, which nothing cancels.
 
-5. Normal user: push the signed tag on that commit; `release.yml` starts.
+5. Normal user: push the signed tag on that commit; `release.yml` starts. If
+   Git signs with an SSH key, that key must also be registered on GitHub as a
+   signing key; an authentication key alone shows the tag as unverified.
 
    ```sh
    git fetch origin main && git tag -s v1.0.0-beta.1 -m "Halvo 1.0.0-beta.1" "$CANDIDATE_SHA"
@@ -355,7 +360,8 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
    with `/usr/local/bin/gh auth login --hostname github.com --git-protocol https`
    and check `/usr/local/bin/gh auth status`.
 8. Normal user, never `halvo-sign`: rebuild. `PUBKEYS` must be an absolute
-   path (the task runs in `tools/release`).
+   path (the task runs in `tools/release`). It can run on another machine, for
+   example a throwaway server; copy its report to the path below.
 
    ```sh
    task release:rebuild RELEASE_VERSION=1.0.0-beta.1 REPO=halvo-dev/halvo \
