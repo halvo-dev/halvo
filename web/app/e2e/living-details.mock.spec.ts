@@ -77,7 +77,7 @@ for (const { url, kind, art, heading } of emptyStates) {
         await expect(image).toBeVisible();
         await expect(image).toHaveAttribute("alt", "");
         await expect(image).toHaveAttribute("width", "400");
-        await expect(image).toHaveAttribute("height", "300");
+        await expect(image).toHaveAttribute("height", "267");
         await expect
           .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
           .toBeGreaterThan(0);
