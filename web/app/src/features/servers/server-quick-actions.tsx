@@ -451,6 +451,15 @@ export function ServerRowMenu({
   );
 }
 
+/** The outcome of copying from a row menu (`useMenuCopy`), left of the menu button. */
+export function RowCopyStatus({ children }: { children: ReactNode }) {
+  return (
+    <span className="absolute top-1/2 right-full z-10 mr-1 w-max max-w-40 -translate-y-1/2 rounded-md bg-card text-right has-[>span:empty]:sr-only">
+      {children}
+    </span>
+  );
+}
+
 /**
  * "Copy address" for a row menu, with its feedback left of the menu button.
  * A narrow table shows no address, so it stays reachable here. No item
@@ -477,10 +486,6 @@ export function useCopyAddressItem(allocation: AddressAllocation | null | undefi
         </DropdownMenuItem>
       </DropdownMenuGroup>
     ),
-    status: (
-      <span className="absolute top-1/2 right-full z-10 mr-1 w-max max-w-40 -translate-y-1/2 rounded-md bg-card text-right has-[>span:empty]:sr-only">
-        {status}
-      </span>
-    ),
+    status: <RowCopyStatus>{status}</RowCopyStatus>,
   };
 }

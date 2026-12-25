@@ -5447,6 +5447,7 @@ msgstr "Copy the secret now and store it with the receiver. It is shown only thi
 msgid "Copy the server address"
 msgstr "Copy the server address"
 
+#: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/servers/power-controls.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Copy the server ID"

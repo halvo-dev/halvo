@@ -14,6 +14,7 @@ import { Link } from "@tanstack/react-router";
 import {
   ChevronDownIcon,
   CircleAlertIcon,
+  CopyIcon,
   PencilIcon,
   PlusIcon,
   SettingsIcon,
@@ -25,6 +26,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useMenuCopy } from "@/components/ui/copy-button";
 import { CountBadge } from "@/components/ui/count-badge";
 import { DropdownMenuItem, DropdownMenuLinkItem } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -60,7 +62,7 @@ import {
 } from "@/features/servers/server-list";
 import type { ServerTone } from "@/features/servers/server-overview-model";
 import { useAllPages } from "@/features/servers/server-queries";
-import { useCopyAddressItem } from "@/features/servers/server-quick-actions";
+import { RowCopyStatus, useCopyAddressItem } from "@/features/servers/server-quick-actions";
 import { ServerStateCell } from "@/features/servers/server-row-cells";
 import { ServerSummaryStrip } from "@/features/servers/server-summary-strip";
 import {
@@ -886,11 +888,13 @@ export function AdminServerRowMenu({
   const [editing, setEditing] = useState(false);
   const deleting = server.deletion_state !== null;
   const copyAddress = useCopyAddressItem(server.primary_allocation);
+  const copyId = useMenuCopy();
   const canEdit =
     !deleting && canPerform(user, "admin.servers.details", { nodeId: server.node_id });
   return (
     <span className="relative inline-flex">
       {copyAddress.status}
+      <RowCopyStatus>{copyId.status}</RowCopyStatus>
       <RowMenu label={t`Actions for ${server.name}`} triggerRef={trigger}>
         <AdvisoryMenuGroup advisories={advisories ?? []} />
         {canEdit && (
@@ -920,6 +924,11 @@ export function AdminServerRowMenu({
             <Trans>Open console</Trans>
           </DropdownMenuLinkItem>
         )}
+        {/* The row's link covers the ID, so it cannot be selected there. */}
+        <DropdownMenuItem onClick={() => copyId.copy(server.id)}>
+          <CopyIcon aria-hidden="true" />
+          <Trans>Copy the server ID</Trans>
+        </DropdownMenuItem>
         {copyAddress.item}
       </RowMenu>
       {canEdit && (
