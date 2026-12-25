@@ -1547,6 +1547,7 @@ const (
 	EggExportReportCodeStartedRegexDropped  EggExportReportCode = "started_regex_dropped"
 	EggExportReportCodeStartupExtraDropped  EggExportReportCode = "startup_extra_dropped"
 	EggExportReportCodeStopUnrepresentable  EggExportReportCode = "stop_unrepresentable"
+	EggExportReportCodeUpdateURLHasQuery    EggExportReportCode = "update_url_has_query"
 )
 
 // Valid indicates whether the value is a known member of the EggExportReportCode enum.
@@ -1565,6 +1566,8 @@ func (e EggExportReportCode) Valid() bool {
 	case EggExportReportCodeStartupExtraDropped:
 		return true
 	case EggExportReportCodeStopUnrepresentable:
+		return true
+	case EggExportReportCodeUpdateURLHasQuery:
 		return true
 	default:
 		return false
@@ -8228,13 +8231,13 @@ type EggExportIconDataURI = string
 
 // EggExportLossyEntry defines model for EggExportLossyEntry.
 type EggExportLossyEntry struct {
-	// Code ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks), hidden_default_blanked.
+	// Code ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks; also an update URL no file may hold, because it carries user info), hidden_default_blanked, update_url_has_query (nothing is left out: the file holds the update URL in full, and the URL has parameters or a fragment, which may contain an access token; check it before you pass the file on).
 	Code EggExportReportCode `json:"code"`
 
 	// MessageKey A catalog key the SPA renders in the user's language; never stored text.
 	MessageKey string `json:"message_key"`
 
-	// Pointer RFC 6901 JSON Pointer into the stored definition.
+	// Pointer RFC 6901 JSON Pointer into the stored definition. The update URL is not part of it and is always /source/update_url (EggRecord). An entry never holds a value of the field.
 	Pointer string `json:"pointer"`
 }
 
@@ -8338,7 +8341,6 @@ type EggExportPtdlV2Variable struct {
 
 	// Rules Laravel rules, pipe-separated.
 	Rules        string `json:"rules"`
-	Sort         int    `json:"sort"`
 	UserEditable bool   `json:"user_editable"`
 	UserViewable bool   `json:"user_viewable"`
 }
@@ -8356,7 +8358,7 @@ type EggExportReport struct {
 	Lossy          []EggExportLossyEntry `json:"lossy"`
 }
 
-// EggExportReportCode ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks), hidden_default_blanked.
+// EggExportReportCode ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks; also an update URL no file may hold, because it carries user info), hidden_default_blanked, update_url_has_query (nothing is left out: the file holds the update URL in full, and the URL has parameters or a fragment, which may contain an access token; check it before you pass the file on).
 type EggExportReportCode string
 
 // EggExportUUID The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -18,7 +19,7 @@ import (
 
 // Limits of import parsing (SPEC-0002 § Limits, S-07).
 const (
-	MaxSourceBytes   = 1 << 20
+	MaxSourceBytes   = 2 << 20 // the exportEgg bound, so every export imports back (ADR-0048 §1.5)
 	MaxDepth         = 32
 	MaxNodes         = 20000
 	MaxEmbeddedBytes = 256 << 10
@@ -289,37 +290,99 @@ func parseYAML(data []byte, b *budget) (*Node, error) {
 	return yamlValue(doc.Content[0], 1, b)
 }
 
-// flowDepth is a cheap upper-bound scan of YAML flow nesting ([ and {
-// outside quotes and comments), so a deeply nested flow document is
-// rejected before the YAML parser builds it. Block nesting needs
-// indentation, which 1 MiB bounds to well under the parser's own limit;
-// the tree walk enforces the exact depth.
+// flowDepth is a cheap scan of YAML flow nesting ([ and { outside quotes,
+// comments and block scalars), so a deeply nested flow document is rejected
+// before the YAML parser builds it. The text of a block scalar (an install
+// script) is skipped: its quotes and brackets are not YAML structure. The
+// scan is only a pre-check; a document that misleads it still meets the
+// parser's own limit, and the tree walk enforces the exact depth.
 func flowDepth(data []byte) int {
 	depth, maxDepth := 0, 0
 	var quote byte
-	comment := false
-	for i, c := range data {
-		switch {
-		case comment:
-			if c == '\n' {
-				comment = false
+	for len(data) > 0 {
+		line := data
+		if i := bytes.IndexByte(data, '\n'); i >= 0 {
+			line, data = data[:i], data[i+1:]
+		} else {
+			data = nil
+		}
+		if quote == 0 && depth == 0 {
+			if indent, ok := blockScalar(line); ok {
+				data = skipBlockScalar(data, indent)
+				continue
 			}
-		case quote != 0:
-			if c == quote && (quote == '\'' || i == 0 || data[i-1] != '\\') {
-				quote = 0
+		}
+	scan:
+		for i := 0; i < len(line); i++ {
+			c := line[i]
+			switch {
+			case quote == '"' && c == '\\':
+				i++ // the escaped character never closes the string
+			case quote == '\'' && c == '\'' && i+1 < len(line) && line[i+1] == '\'':
+				i++ // '' is an escaped quote
+			case quote != 0:
+				if c == quote {
+					quote = 0
+				}
+			case (c == '\'' || c == '"') && tokenStart(line, i):
+				quote = c
+			case c == '#' && (i == 0 || line[i-1] == ' ' || line[i-1] == '\t'):
+				break scan
+			case c == '[' || c == '{':
+				depth++
+				maxDepth = max(maxDepth, depth)
+			case (c == ']' || c == '}') && depth > 0:
+				depth--
 			}
-		case c == '\'' || c == '"':
-			quote = c
-		case c == '#' && (i == 0 || data[i-1] == ' ' || data[i-1] == '\t' || data[i-1] == '\n'):
-			comment = true
-		case c == '[' || c == '{':
-			depth++
-			maxDepth = max(maxDepth, depth)
-		case (c == ']' || c == '}') && depth > 0:
-			depth--
 		}
 	}
 	return maxDepth
+}
+
+// tokenStart reports whether a quote at line[i] opens a quoted scalar: one
+// inside a plain scalar (don't) is text.
+func tokenStart(line []byte, i int) bool {
+	return i == 0 || bytes.IndexByte([]byte(" \t[]{},:"), line[i-1]) >= 0
+}
+
+var blockHeader = regexp.MustCompile(`^((?:[ ]|-[ ])*)(?:[^#'"\[{][^#]*:[ ]+|"(?:[^"\\]|\\.)*":[ ]+|'[^']*':[ ]+)?[|>][-+0-9]{0,2}[ ]*(?:[ ]#.*)?\r?$`)
+
+// blockScalar reports whether line introduces a literal or folded block
+// scalar, and the indentation of the node that holds it; the scalar's lines
+// are indented deeper.
+func blockScalar(line []byte) (int, bool) {
+	trimmed := bytes.TrimRight(line, " \t\r")
+	if len(trimmed) == 0 || !bytes.ContainsAny(trimmed, "|>") {
+		return 0, false
+	}
+	m := blockHeader.FindSubmatch(line)
+	if m == nil {
+		return 0, false
+	}
+	if c := line[len(m[1])]; c == '|' || c == '>' {
+		// "- |": the scalar is the sequence entry itself.
+		return max(0, bytes.LastIndexByte(m[1], '-')), true
+	}
+	return len(m[1]), true
+}
+
+func skipBlockScalar(data []byte, indent int) []byte {
+	for len(data) > 0 {
+		end := bytes.IndexByte(data, '\n')
+		line := data
+		if end >= 0 {
+			line = data[:end]
+		}
+		text := bytes.TrimLeft(line, " ")
+		if len(bytes.TrimSpace(line)) > 0 && len(line)-len(text) <= indent {
+			return data
+		}
+		if end < 0 {
+			return nil
+		}
+		data = data[end+1:]
+	}
+	return nil
 }
 
 func yamlError(err error) error {

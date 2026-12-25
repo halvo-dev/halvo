@@ -640,6 +640,10 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 	for key, fn := range w.task0510StubRequests() {
 		requests[key] = fn
 	}
+	// ADR-0048 §1 (TASK-0569): egg export and duplicate.
+	for key, fn := range w.eggExportRequests() {
+		requests[key] = fn
+	}
 	for key, fn := range w.roleRequests() {
 		requests[key] = fn
 	}

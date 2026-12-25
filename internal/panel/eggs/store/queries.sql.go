@@ -10,6 +10,22 @@ import (
 	"time"
 )
 
+const copyEggImportWarning = `-- name: CopyEggImportWarning :exec
+UPDATE eggs.eggs SET parser_reimport = (SELECT o.parser_reimport FROM eggs.eggs o WHERE o.id = $1)
+WHERE eggs.eggs.id = $2
+`
+
+type CopyEggImportWarningParams struct {
+	OriginalID string
+	ID         string
+}
+
+// A copy lacks the same config files as its original (SPEC-0014 D35).
+func (q *Queries) CopyEggImportWarning(ctx context.Context, arg CopyEggImportWarningParams) error {
+	_, err := q.db.Exec(ctx, copyEggImportWarning, arg.OriginalID, arg.ID)
+	return err
+}
+
 const countOpenPreviews = `-- name: CountOpenPreviews :one
 SELECT count(*)::bigint FROM eggs.import_previews WHERE created_by = $1 AND expires_at > $2
 `
@@ -61,7 +77,10 @@ func (q *Queries) DeletePreview(ctx context.Context, id string) error {
 }
 
 const eggBySourceUUID = `-- name: EggBySourceUUID :one
-SELECT id, version FROM eggs.eggs WHERE source_uuid = $1
+SELECT id, version FROM eggs.eggs
+WHERE source_uuid = $1::text OR export_uuid = $1::text
+ORDER BY (source_uuid = $1::text) DESC NULLS LAST
+LIMIT 1
 `
 
 type EggBySourceUUIDRow struct {
@@ -69,10 +88,52 @@ type EggBySourceUUIDRow struct {
 	Version int64
 }
 
-func (q *Queries) EggBySourceUUID(ctx context.Context, sourceUuid *string) (EggBySourceUUIDRow, error) {
-	row := q.db.QueryRow(ctx, eggBySourceUUID, sourceUuid)
+// An export of this panel's own egg matches it too (TASK-0569).
+func (q *Queries) EggBySourceUUID(ctx context.Context, uuid string) (EggBySourceUUIDRow, error) {
+	row := q.db.QueryRow(ctx, eggBySourceUUID, uuid)
 	var i EggBySourceUUIDRow
 	err := row.Scan(&i.ID, &i.Version)
+	return i, err
+}
+
+const eggForExport = `-- name: EggForExport :one
+SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
+       created_at, updated_at, export_uuid
+FROM eggs.eggs WHERE id = $1
+`
+
+type EggForExportRow struct {
+	ID               string
+	Version          int64
+	Definition       []byte
+	SourceFormat     *string
+	SourceUuid       *string
+	SourceUpdateUrl  *string
+	SourceSha256     *string
+	SourceImportedAt *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	ExportUuid       *string
+}
+
+// TASK-0569
+// Definition, source and UUID as one state of the row.
+func (q *Queries) EggForExport(ctx context.Context, id string) (EggForExportRow, error) {
+	row := q.db.QueryRow(ctx, eggForExport, id)
+	var i EggForExportRow
+	err := row.Scan(
+		&i.ID,
+		&i.Version,
+		&i.Definition,
+		&i.SourceFormat,
+		&i.SourceUuid,
+		&i.SourceUpdateUrl,
+		&i.SourceSha256,
+		&i.SourceImportedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ExportUuid,
+	)
 	return i, err
 }
 
@@ -474,6 +535,22 @@ func (q *Queries) LockQuotaRow(ctx context.Context, userID string) (string, erro
 	return user_id, err
 }
 
+const otherEggExportsUUID = `-- name: OtherEggExportsUUID :one
+SELECT EXISTS (SELECT 1 FROM eggs.eggs WHERE export_uuid = $1::text AND id <> $2::text)
+`
+
+type OtherEggExportsUUIDParams struct {
+	Uuid  string
+	EggID string
+}
+
+func (q *Queries) OtherEggExportsUUID(ctx context.Context, arg OtherEggExportsUUIDParams) (bool, error) {
+	row := q.db.QueryRow(ctx, otherEggExportsUUID, arg.Uuid, arg.EggID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const prunePreviews = `-- name: PrunePreviews :execrows
 DELETE FROM eggs.import_previews WHERE expires_at <= $1
 `
@@ -484,6 +561,22 @@ func (q *Queries) PrunePreviews(ctx context.Context, expiresAt time.Time) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setEggExportUUID = `-- name: SetEggExportUUID :exec
+UPDATE eggs.eggs SET export_uuid = $1::text WHERE id = $2
+`
+
+type SetEggExportUUIDParams struct {
+	ExportUuid string
+	ID         string
+}
+
+// The first export of an egg without a source UUID, under its row lock; the
+// egg's version and updated_at do not change.
+func (q *Queries) SetEggExportUUID(ctx context.Context, arg SetEggExportUUIDParams) error {
+	_, err := q.db.Exec(ctx, setEggExportUUID, arg.ExportUuid, arg.ID)
+	return err
 }
 
 const updateEgg = `-- name: UpdateEgg :exec

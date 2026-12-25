@@ -139,11 +139,11 @@ func TestAttackLimits(t *testing.T) {
 		b := source(t, func(m map[string]any) { m["_comment"] = "" })
 		return []byte(strings.Replace(string(b), `"_comment":""`, `"_comment":"`+strings.Repeat("x", n-len(b))+`"`, 1))
 	}
-	if b := padded(1 << 20); len(b) != 1<<20 {
+	if b := padded(2 << 20); len(b) != 2<<20 {
 		t.Fatalf("padding: %d", len(b))
 	}
-	accept(t, padded(1<<20))
-	rejectWith(t, padded(1<<20+1), "larger than 1 MiB")
+	accept(t, padded(2<<20))
+	rejectWith(t, padded(2<<20+1), "larger than 2 MiB")
 	// Depth: the deepest node of root(1) → x(2) → k arrays → 0 is k + 2.
 	nest := func(k int) []byte {
 		return []byte(`{"meta":{"version":"PTDL_v2"},"x":` + strings.Repeat("[", k) + "0" + strings.Repeat("]", k) + "}")

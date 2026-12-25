@@ -33,7 +33,6 @@ var noCodePath = map[genactivity.Name]string{
 	genactivity.AdminUserServersSuspension: "TASK-0509 contract stub",
 	genactivity.AdminUserSshKeyDelete:      "TASK-0509 contract stub",
 	genactivity.AdminUserSshKeysRead:       "TASK-0509 contract stub",
-	genactivity.AdminEggDuplicate:          "TASK-0510 contract stub",
 	genactivity.AdminEggIconDelete:         "TASK-0510 contract stub",
 	genactivity.AdminEggIconUpdate:         "TASK-0510 contract stub",
 	genactivity.ServerSettingsIconDelete:   "TASK-0510 contract stub",
