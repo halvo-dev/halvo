@@ -57,14 +57,14 @@ the SPA (200).
 | Change | Jobs besides `go lint` | Minutes |
 |---|---|---|
 | documents | shard 3 | 20 |
-| one SPA component | shard 3, web tests, all E2E jobs, accessibility | 177 |
-| one SPA unit test | shard 3, web tests, release evidence | 32 |
-| one E2E spec | shard 3, all E2E jobs (the changed spec and the smoke flow), accessibility, release evidence | 173 |
-| one daemon package | the shards, release tool, attack, database host, daemon root, all E2E jobs | 197 |
+| one SPA component | shard 3, web tests, all E2E jobs, accessibility | 182 |
+| one SPA unit test | shard 3, web tests, release evidence | 33 |
+| one E2E spec | shard 3, all E2E jobs (the changed spec and the smoke flow), accessibility, release evidence | 179 |
+| one daemon package | the shards, release tool, attack, database host, daemon root, all E2E jobs | 201 |
 | one test file of it | the shards, attack, database host, daemon root, release evidence | 76 |
-| one panel package | as for the daemon, and restic panel, release gates | 217 |
-| the release tool | shards 1 and 3, release tool, attack | 52 |
-| security-critical path, migration, contract, installer, workflow, lockfile, unknown path | every job | 301 |
+| one panel package | as for the daemon, and restic panel, release gates | 220 |
+| the release tool | shards 1 and 3, release tool, attack | 53 |
+| security-critical path, migration, contract, installer, workflow, lockfile, unknown path | every job | 303 |
 
 E2E jobs count with their full time here, so an E2E spec costs less than shown.
 Shard 3 holds the repository's own checks, which read documents and all sources,
@@ -120,7 +120,26 @@ gh run view <run id> --log > run.log
 go run ./tools/ci/testselect times -source '<run id>, <date>' run.log
 ```
 
-@@SHARDS@@
+On 2026-12-25 the split was:
+
+| Shard | Packages | Package seconds | Of an even share |
+|---|---|---|---|
+| 1 | `cmd`, `deploy`, `internal/daemon`, `internal/panel/auth`, `internal/shared`, `test` | 1209 | 111 % |
+| 2 | the rest of `internal/panel` | 924 | 85 % |
+| 3 | `gen`, `tools`, `internal/panel/httpapi` | 1131 | 104 % |
+
+The shards test three packages at a time (`-p=3`). Seconds of the test step on
+the hosted runner (4 cores, 16 GiB), two runs each, without a build cache except
+for shard 3, and with `internal/panel/auth` still in shard 3:
+
+| Shard | `-p=2` | `-p=3` | `-p=4` | Least free memory with `-p=3` |
+|---|---|---|---|---|
+| 1 | 770, 715 | 470, 483 | 492, 691 | 11.1 GiB |
+| 2 | 697, 897 | 509, 440 | 412, 729 | 10.7 GiB |
+| 3 | 1062, 888 | 811, 594 | 769, 978 | 11.2 GiB |
+
+`-p=3` was faster than `-p=2` in every pair, by 28 to 40 % on average, and never
+used swap. `-p=4` varied more and was slower than `-p=3` on average.
 
 ### Restic jobs
 

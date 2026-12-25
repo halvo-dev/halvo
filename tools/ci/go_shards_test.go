@@ -130,6 +130,7 @@ func TestGoShardPartition(t *testing.T) {
 				patterns = args
 			}
 			if _, ok := taskRuns[command]; ok {
+				// TASK-0627: only the shards were measured with -p=3.
 				if step.If != "" || step.ContinueOnError != "" || step.Env["GOFLAGS"] != "-p=2" {
 					t.Fatalf("%s must run %q as a blocking step with -p=2", name, command)
 				}
@@ -140,8 +141,8 @@ func TestGoShardPartition(t *testing.T) {
 					nodeReports++
 					args = rest
 				}
-				if step.If != "${{ !cancelled() }}" || step.ContinueOnError != "true" || step.Env["GOFLAGS"] != "-p=2" {
-					t.Fatalf("%s quarantine report must run once, even after failure, with -p=2", name)
+				if step.If != "${{ !cancelled() }}" || step.ContinueOnError != "true" || step.Env["GOFLAGS"] != "-p=3" {
+					t.Fatalf("%s quarantine report must run once, even after failure, with -p=3", name)
 				}
 				reportPatterns = strings.TrimPrefix(args, " -- ")
 			}

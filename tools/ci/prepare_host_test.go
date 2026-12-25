@@ -256,25 +256,27 @@ func TestGoJobBoundsTestPackageConcurrency(t *testing.T) {
 	if err := yaml.Unmarshal(data, &workflow); err != nil {
 		t.Fatal(err)
 	}
-	for job, prefix := range map[string]string{
-		"go-tests-1":   "go run ./tools/ci/testselect go -- ",
-		"go-tests-2":   "go run ./tools/ci/testselect go -- ",
-		"go-tests-3":   "go run ./tools/ci/testselect go -- ",
-		"go-release":   "go run ./tools/accheck run -name go-release ",
-		"restic-panel": "go run ./tools/ci/testselect go -tags halvo_restic ",
+	// TASK-0627 AC-10: the shards were measured with -p=2, 3 and 4 on the
+	// hosted runner (docs/dev/ci-selection.md); the other two were not.
+	for job, want := range map[string]struct{ prefix, flags string }{
+		"go-tests-1":   {"go run ./tools/ci/testselect go -- ", "-p=3"},
+		"go-tests-2":   {"go run ./tools/ci/testselect go -- ", "-p=3"},
+		"go-tests-3":   {"go run ./tools/ci/testselect go -- ", "-p=3"},
+		"go-release":   {"go run ./tools/accheck run -name go-release ", "-p=2"},
+		"restic-panel": {"go run ./tools/ci/testselect go -tags halvo_restic ", "-p=2"},
 	} {
 		found := false
 		for _, step := range workflow.Jobs[job].Steps {
-			if step.Run != prefix && !strings.HasPrefix(step.Run, prefix) {
+			if !strings.HasPrefix(step.Run, want.prefix) {
 				continue
 			}
 			found = true
-			if step.Env["GOFLAGS"] != "-p=2" {
-				t.Errorf("%s job: %q runs with GOFLAGS %q, want -p=2", job, step.Run, step.Env["GOFLAGS"])
+			if step.Env["GOFLAGS"] != want.flags {
+				t.Errorf("%s job: %q runs with GOFLAGS %q, want %s", job, step.Run, step.Env["GOFLAGS"], want.flags)
 			}
 		}
 		if !found {
-			t.Errorf("%s job: no %q step", job, prefix)
+			t.Errorf("%s job: no %q step", job, want.prefix)
 		}
 	}
 }

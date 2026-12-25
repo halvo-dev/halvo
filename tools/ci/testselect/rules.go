@@ -166,9 +166,9 @@ type goJob struct {
 }
 
 var goJobs = []goJob{
-	{"go-tests-1", []string{"./cmd/...", "./deploy/...", "./internal/daemon/...", "./internal/shared/...", "./test/..."}},
+	{"go-tests-1", []string{"./cmd/...", "./deploy/...", "./internal/daemon/...", "./internal/panel/auth/...", "./internal/shared/...", "./test/..."}},
 	{"go-tests-2", []string{"./internal/panel/...", "!./internal/panel/auth/...", "!./internal/panel/httpapi/..."}},
-	{"go-tests-3", []string{"./gen/...", "./tools/...", "./internal/panel/auth/...", "./internal/panel/httpapi/..."}},
+	{"go-tests-3", []string{"./gen/...", "./tools/...", "./internal/panel/httpapi/..."}},
 	{"restic-shared", []string{"./internal/shared/restic"}},
 	{"restic-panel", []string{"./internal/panel/backups"}},
 	{"restic-daemon-root", []string{"./internal/daemon/archive", "./internal/daemon/backup", "./internal/daemon/transfer"}},

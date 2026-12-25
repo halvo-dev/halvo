@@ -1,65 +1,42 @@
 {
-  "source": "pull request runs 51820023020 and 51823120259 of ci.yml with their release-gates runs, 2026-12-25; packages: the mean, jobs: the slower one per matrix leg; go-release and every: estimated from their former parts",
-  "parallel": 2,
+  "source": "packages: mean of the pull request runs 51831384698 and 51835556334 and of the two -p=3 rounds of the measuring run 51836144533; jobs: the slowest of the pull request runs 51820023020, 51823120259 and 51835556334 with their release-gates runs, per matrix leg; go-release and every: estimated from their former parts; 2026-12-25",
+  "parallel": 3,
   "shardSetup": 170,
   "every": {
     "CI plan (ci.yml)": 60,
     "CI plan (release-gates.yml)": 60,
-    "lint and test": 5,
-    "web checks": 5,
-    "task scope": 45,
+    "acceptance-criteria coverage": 10,
     "in-repo branch": 5,
-    "acceptance-criteria coverage": 10
+    "lint and test": 5,
+    "task scope": 45,
+    "web checks": 5
   },
   "jobs": {
-    "go-lint": [
-      534
-    ],
-    "go-release": [
-      960
-    ],
-    "go-attack": [
-      703
-    ],
-    "restic-shared": [
-      68
-    ],
-    "restic-panel": [
-      345
-    ],
-    "restic-daemon-root": [
-      258
-    ],
-    "dbhost": [
-      392
+    "a11y": [
+      1090,
+      1339
     ],
     "daemon-root": [
       864,
       533
     ],
-    "web": [
-      427
+    "dbhost": [
+      392
     ],
     "e2e": [
       606
     ],
-    "e2e-backups": [
-      1118
-    ],
-    "e2e-sched-db": [
-      396
-    ],
     "e2e-activity": [
-      328
-    ],
-    "e2e-auth": [
-      314
+      373
     ],
     "e2e-admin": [
-      196
+      225
     ],
-    "e2e-transfers": [
-      1101
+    "e2e-auth": [
+      361
+    ],
+    "e2e-backups": [
+      1118
     ],
     "e2e-network": [
       234
@@ -67,15 +44,30 @@
     "e2e-parity": [
       405
     ],
+    "e2e-sched-db": [
+      396
+    ],
     "e2e-tiers": [
       730,
-      699
+      785
+    ],
+    "e2e-transfers": [
+      1136
+    ],
+    "go-attack": [
+      703
+    ],
+    "go-lint": [
+      534
+    ],
+    "go-release": [
+      960
     ],
     "install-scripts": [
-      136,
+      165,
       223,
       173,
-      187
+      235
     ],
     "release-evidence": [
       202
@@ -83,20 +75,28 @@
     "release-gates": [
       231
     ],
-    "a11y": [
-      1090,
-      1309
+    "restic-daemon-root": [
+      258
+    ],
+    "restic-panel": [
+      503
+    ],
+    "restic-shared": [
+      75
+    ],
+    "web": [
+      427
     ]
   },
   "packages": {
     "cmd/halvod": 1,
     "deploy/install": 1,
     "internal/daemon/accounts": 1,
-    "internal/daemon/activity": 5,
+    "internal/daemon/activity": 6,
     "internal/daemon/advisory": 1,
-    "internal/daemon/api": 21,
-    "internal/daemon/archive": 82,
-    "internal/daemon/backup": 32,
+    "internal/daemon/api": 24,
+    "internal/daemon/archive": 105,
+    "internal/daemon/backup": 37,
     "internal/daemon/connlimit": 1,
     "internal/daemon/console": 1,
     "internal/daemon/datadir": 1,
@@ -105,103 +105,103 @@
     "internal/daemon/egg/configfile": 4,
     "internal/daemon/egg/template": 1,
     "internal/daemon/enroll": 1,
-    "internal/daemon/fileops": 11,
-    "internal/daemon/fs": 47,
+    "internal/daemon/fileops": 12,
+    "internal/daemon/fs": 50,
     "internal/daemon/idmap": 1,
     "internal/daemon/image": 1,
-    "internal/daemon/install": 1,
+    "internal/daemon/install": 2,
     "internal/daemon/layout": 2,
     "internal/daemon/legacyvolume": 1,
-    "internal/daemon/link": 46,
+    "internal/daemon/link": 60,
     "internal/daemon/migrate": 4,
     "internal/daemon/mounts": 1,
-    "internal/daemon/network": 1,
+    "internal/daemon/network": 2,
     "internal/daemon/network/macvlan": 2,
     "internal/daemon/network/nfttest": 1,
-    "internal/daemon/platform": 5,
+    "internal/daemon/platform": 6,
     "internal/daemon/platform/config": 1,
     "internal/daemon/quota": 1,
     "internal/daemon/resources": 1,
     "internal/daemon/revocation": 2,
     "internal/daemon/roots": 2,
     "internal/daemon/runtime": 1,
-    "internal/daemon/runtime/docker": 36,
-    "internal/daemon/selfupdate": 15,
-    "internal/daemon/server": 79,
-    "internal/daemon/sftp": 5,
-    "internal/daemon/store": 212,
-    "internal/daemon/transfer": 12,
-    "internal/panel/activity": 60,
-    "internal/panel/admin": 35,
-    "internal/panel/admin/health": 13,
-    "internal/panel/admin/http": 73,
+    "internal/daemon/runtime/docker": 39,
+    "internal/daemon/selfupdate": 14,
+    "internal/daemon/server": 98,
+    "internal/daemon/sftp": 6,
+    "internal/daemon/store": 265,
+    "internal/daemon/transfer": 20,
+    "internal/panel/activity": 55,
+    "internal/panel/admin": 31,
+    "internal/panel/admin/health": 12,
+    "internal/panel/admin/http": 66,
     "internal/panel/admin/logs": 3,
-    "internal/panel/app": 6,
-    "internal/panel/auth": 115,
+    "internal/panel/app": 5,
+    "internal/panel/auth": 156,
     "internal/panel/auth/clientip": 1,
-    "internal/panel/auth/http": 58,
+    "internal/panel/auth/http": 77,
     "internal/panel/auth/store": 1,
     "internal/panel/auth/totp": 1,
-    "internal/panel/authz": 18,
+    "internal/panel/authz": 16,
     "internal/panel/authz/jobs": 1,
     "internal/panel/authz/store": 1,
-    "internal/panel/backups": 116,
+    "internal/panel/backups": 107,
     "internal/panel/backups/gatewayctl": 2,
-    "internal/panel/backups/gatewayproxy": 7,
-    "internal/panel/cli": 38,
-    "internal/panel/databases": 10,
+    "internal/panel/backups/gatewayproxy": 6,
+    "internal/panel/cli": 34,
+    "internal/panel/databases": 9,
     "internal/panel/databases/http": 12,
     "internal/panel/doctor": 1,
     "internal/panel/eggindex": 6,
     "internal/panel/eggs": 16,
     "internal/panel/eggs/defaults": 1,
-    "internal/panel/eggs/export": 89,
-    "internal/panel/eggs/format": 3,
-    "internal/panel/eggs/importer": 5,
-    "internal/panel/httpapi": 415,
+    "internal/panel/eggs/export": 72,
+    "internal/panel/eggs/format": 2,
+    "internal/panel/eggs/importer": 4,
+    "internal/panel/httpapi": 472,
     "internal/panel/i18n": 1,
-    "internal/panel/infra": 17,
-    "internal/panel/infra/http": 12,
-    "internal/panel/infra/nodemaint": 9,
-    "internal/panel/mail": 40,
-    "internal/panel/mail/http": 10,
-    "internal/panel/migrations": 93,
-    "internal/panel/nodelink": 91,
-    "internal/panel/nodesettings": 11,
-    "internal/panel/notifications": 11,
-    "internal/panel/paneltest": 10,
+    "internal/panel/infra": 12,
+    "internal/panel/infra/http": 9,
+    "internal/panel/infra/nodemaint": 6,
+    "internal/panel/mail": 32,
+    "internal/panel/mail/http": 7,
+    "internal/panel/migrations": 62,
+    "internal/panel/nodelink": 74,
+    "internal/panel/nodesettings": 10,
+    "internal/panel/notifications": 10,
+    "internal/panel/paneltest": 9,
     "internal/panel/platform/config": 1,
-    "internal/panel/platform/db": 7,
-    "internal/panel/platform/http": 11,
+    "internal/panel/platform/db": 6,
+    "internal/panel/platform/http": 10,
     "internal/panel/platform/jsonbody": 1,
     "internal/panel/platform/keys": 1,
     "internal/panel/platform/page": 1,
     "internal/panel/platform/problem": 1,
-    "internal/panel/platform/updates": 14,
-    "internal/panel/platform/updates/helper": 5,
+    "internal/panel/platform/updates": 13,
+    "internal/panel/platform/updates/helper": 4,
     "internal/panel/profile": 1,
-    "internal/panel/schedules": 47,
-    "internal/panel/servers": 100,
-    "internal/panel/servers/http": 19,
-    "internal/panel/settings": 11,
-    "internal/panel/setup": 10,
+    "internal/panel/schedules": 44,
+    "internal/panel/servers": 85,
+    "internal/panel/servers/http": 18,
+    "internal/panel/settings": 9,
+    "internal/panel/setup": 8,
     "internal/panel/tlsacme": 3,
-    "internal/panel/webhooks": 25,
+    "internal/panel/webhooks": 23,
     "internal/panel/webui": 1,
     "internal/shared/acmecert": 1,
     "internal/shared/atomicfile": 1,
     "internal/shared/backoff": 1,
     "internal/shared/binaries": 1,
     "internal/shared/connlimit": 2,
-    "internal/shared/cron": 8,
+    "internal/shared/cron": 10,
     "internal/shared/envfile": 1,
     "internal/shared/httpserver": 2,
     "internal/shared/ids": 1,
     "internal/shared/jvm": 1,
     "internal/shared/logredact": 1,
-    "internal/shared/recovery": 4,
-    "internal/shared/release": 5,
-    "internal/shared/restic": 98,
+    "internal/shared/recovery": 5,
+    "internal/shared/release": 6,
+    "internal/shared/restic": 107,
     "internal/shared/safehttp": 2,
     "internal/shared/secret": 1,
     "internal/shared/servicedestinations": 1,
@@ -210,32 +210,32 @@
     "internal/shared/units": 1,
     "internal/shared/version": 1,
     "test/e2e/tools/backuppanel": 1,
-    "test/e2e/tools/fakeidp": 1,
+    "test/e2e/tools/fakeidp": 4,
     "test/e2e/tools/lanlisten": 1,
     "test/e2e/tools/nodenet": 1,
     "test/e2e/tools/portprobe": 1,
-    "test/e2e/tools/schedpanel": 16,
+    "test/e2e/tools/schedpanel": 13,
     "test/e2e/tools/sftpclient": 1,
     "test/e2e/tools/transferprobe": 1,
     "test/images/halvo-test-server": 2,
     "test/install/freshvm": 2,
-    "test/perf/harness": 9,
-    "test/upgrade": 5,
-    "tools/accheck": 3,
-    "tools/attackcheck": 34,
+    "test/perf/harness": 11,
+    "test/upgrade": 6,
+    "tools/accheck": 6,
+    "tools/attackcheck": 73,
     "tools/binaries": 1,
-    "tools/ci": 3,
+    "tools/ci": 13,
     "tools/ci/peerrun": 1,
-    "tools/ci/testselect": 1,
+    "tools/ci/testselect": 27,
     "tools/deps": 2,
     "tools/docsref": 1,
-    "tools/eggcatalog": 4,
-    "tools/gen": 307,
+    "tools/eggcatalog": 7,
+    "tools/gen": 354,
     "tools/gen/checkjvm": 1,
-    "tools/i18ncheck": 9,
+    "tools/i18ncheck": 13,
     "tools/internal/notes": 1,
     "tools/licaudit": 1,
-    "tools/releasecheck": 5,
-    "tools/repocheck": 96
+    "tools/releasecheck": 8,
+    "tools/repocheck": 150
   }
 }

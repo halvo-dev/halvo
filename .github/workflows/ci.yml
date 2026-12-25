@@ -203,8 +203,10 @@ jobs:
   # (tools/ci/testselect/times.json, TestShardsAreBalanced), and testselect
   # runs the affected packages of its shard. Literal package patterns also
   # let the release evidence checker resolve the build behind each artifact.
-  # TASK-0225: keep -p=2 so race binaries and their PostgreSQL containers
-  # fit the self-hosted runner's memory.
+  # TASK-0627: -p=3 took 20 to 40 % less time than -p=2 on the hosted runner,
+  # -p=4 was slower again, and 11 of 16 GiB stayed free (ci-selection.md). An
+  # 8 GiB self-hosted runner ran out of memory with -p=4 (TASK-0225); before
+  # these jobs move to one, measure there or go back to -p=2.
   go-tests-1:
     name: go tests (shard 1/3)
     needs: [changes]
@@ -243,18 +245,18 @@ jobs:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 5
-      - run: go run ./tools/ci/testselect go -- ./cmd/... ./deploy/... ./internal/daemon/... ./internal/shared/... ./test/...
+      - run: go run ./tools/ci/testselect go -- ./cmd/... ./deploy/... ./internal/daemon/... ./internal/panel/auth/... ./internal/shared/... ./test/...
         env:
-          GOFLAGS: -p=2
+          GOFLAGS: -p=3
       - name: Validate quarantine policy
         if: ${{ !cancelled() }}
         run: go run ./tools/ci/testselect check
       - name: Report quarantined tests (one attempt)
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: go run ./tools/ci/testselect quarantine -node -- ./cmd/... ./deploy/... ./internal/daemon/... ./internal/shared/... ./test/...
+        run: go run ./tools/ci/testselect quarantine -node -- ./cmd/... ./deploy/... ./internal/daemon/... ./internal/panel/auth/... ./internal/shared/... ./test/...
         env:
-          GOFLAGS: -p=2
+          GOFLAGS: -p=3
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -304,7 +306,7 @@ jobs:
         timeout-minutes: 5
       - run: go run ./tools/ci/testselect go -- ./internal/panel/... '!./internal/panel/auth/...' '!./internal/panel/httpapi/...'
         env:
-          GOFLAGS: -p=2
+          GOFLAGS: -p=3
       - name: Validate quarantine policy
         if: ${{ !cancelled() }}
         run: go run ./tools/ci/testselect check
@@ -313,7 +315,7 @@ jobs:
         continue-on-error: true
         run: go run ./tools/ci/testselect quarantine -- ./internal/panel/... '!./internal/panel/auth/...' '!./internal/panel/httpapi/...'
         env:
-          GOFLAGS: -p=2
+          GOFLAGS: -p=3
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -364,18 +366,18 @@ jobs:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 5
-      - run: go run ./tools/ci/testselect go -- ./gen/... ./tools/... ./internal/panel/auth/... ./internal/panel/httpapi/...
+      - run: go run ./tools/ci/testselect go -- ./gen/... ./tools/... ./internal/panel/httpapi/...
         env:
-          GOFLAGS: -p=2
+          GOFLAGS: -p=3
       - name: Validate quarantine policy
         if: ${{ !cancelled() }}
         run: go run ./tools/ci/testselect check
       - name: Report quarantined tests (one attempt)
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: go run ./tools/ci/testselect quarantine -- ./gen/... ./tools/... ./internal/panel/auth/... ./internal/panel/httpapi/...
+        run: go run ./tools/ci/testselect quarantine -- ./gen/... ./tools/... ./internal/panel/httpapi/...
         env:
-          GOFLAGS: -p=2
+          GOFLAGS: -p=3
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
