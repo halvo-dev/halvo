@@ -13,20 +13,29 @@ it("hands out distinct ports below every ephemeral range", async () => {
 });
 
 it("skips a port that is in use and one it handed out before", async () => {
-  const busy = await freePort();
-  const free = await freePort();
-  const next = await freePort();
+  const handedOut = await freePort();
   const server = createServer();
-  await new Promise<void>((accept) => server.listen(busy, "127.0.0.1", accept));
+  // The kernel picks this port, so freePort never handed it out itself.
+  await new Promise<void>((accept) => server.listen(0, "127.0.0.1", accept));
   try {
-    // free was handed out already; fresh is neither used nor handed out.
-    let fresh = next;
-    while ([busy, free, next].includes(fresh)) {
-      fresh = 10_000 + ((fresh + 1) % 10_000);
-    }
-    const candidates = [busy, free, fresh];
-    assert.equal(await freePort(() => candidates.shift() ?? fresh), fresh);
+    const address = server.address();
+    assert.ok(address !== null && typeof address === "object");
+    const busy = address.port;
+    // Afterwards one port after the other: any single one may be in use or
+    // handed out by an earlier test.
+    const candidates = [busy, handedOut];
+    let last = handedOut;
+    const port = await freePort(() => {
+      const first = candidates.shift();
+      if (first !== undefined) {
+        return first;
+      }
+      last = last === 19_999 ? 10_000 : last + 1;
+      return last;
+    });
     assert.equal(candidates.length, 0);
+    assert.equal(port, last);
+    assert.ok(port !== busy && port !== handedOut);
   } finally {
     await new Promise((done) => server.close(done));
   }
