@@ -294,9 +294,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 layout={inSidebar ? "sidebar" : "top"}
                 {...(inSidebar && {
                   account: (close: () => void) => (
+                    // A failed sign-out or language save is reported in the page
+                    // behind the drawer, so both close it.
                     <AccountBlock
+                      onLanguageSwitch={close}
                       onSignOut={() => {
-                        // A failed sign-out is reported in the page behind the drawer.
                         close();
                         leave();
                       }}
