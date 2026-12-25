@@ -24,6 +24,7 @@ import (
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/network"
+	"github.com/halvo/halvo/internal/daemon/network/nfttest"
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -117,6 +118,7 @@ func newPortNode(t *testing.T) *portNode {
 	if os.Geteuid() != 0 {
 		t.Fatal("halvo_root tests must run as root")
 	}
+	nfttest.LockHostTable(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer cancel()
 	policy, err := runtime.NewPolicy([]string{"halvo/test-server:m1"}, nil)
