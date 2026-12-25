@@ -414,7 +414,7 @@ export default function CommandPalette({
               // Phones: a full-height sheet from the top (AC-04).
               "fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden bg-popover text-sm text-popover-foreground outline-none",
               // From md: 640 px under the header, the list scrolls inside (mockup).
-              "md:inset-x-auto md:top-22 md:bottom-auto md:left-1/2 md:h-auto md:max-h-[calc(100dvh-7rem)] md:w-[min(40rem,calc(100vw-2rem))] md:-translate-x-1/2 md:rounded-lg md:border md:border-border-strong md:shadow-lg",
+              "md:inset-x-auto md:top-22 md:bottom-auto md:left-1/2 md:h-auto md:max-h-[calc(100dvh-7rem)] md:w-[min(40rem,calc(100vw-2rem))] md:-translate-x-1/2 md:rounded-xl md:border md:shadow-lg",
               "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 max-md:data-open:slide-in-from-top-4 md:data-open:zoom-in-[0.98] motion-reduce:animate-none",
             )}
           >
@@ -432,7 +432,7 @@ export default function CommandPalette({
               autoHighlight="always"
               keepHighlight
             >
-              <div className="flex h-14 shrink-0 items-center gap-2.5 border-b px-3.5">
+              <div className="flex h-14 shrink-0 items-center gap-3 border-b pr-3 pl-4.5">
                 <SearchIcon
                   aria-hidden="true"
                   className="size-[18px] shrink-0 text-muted-foreground"
@@ -444,7 +444,7 @@ export default function CommandPalette({
                   spellCheck={false}
                   enterKeyHint="go"
                   data-palette-input=""
-                  className="h-full min-w-0 flex-1 bg-transparent text-base font-medium outline-none placeholder:text-faint-foreground focus-visible:outline-none"
+                  className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-faint-foreground focus-visible:outline-none"
                 />
                 {/* The visible Esc doubles as the close button on touch screens. */}
                 <Dialog.Close className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:-outline-offset-2 md:size-auto">
@@ -508,11 +508,11 @@ export default function CommandPalette({
               </Autocomplete.Empty>
               <Autocomplete.List
                 aria-label={t`Results`}
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pt-1.5 pb-2 outline-none data-empty:hidden md:max-h-[26.25rem]"
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-2 outline-none data-empty:hidden md:max-h-[26.25rem]"
               >
                 {(section: PaletteSection) => (
                   <Autocomplete.Group key={section.group} items={section.items}>
-                    <Autocomplete.GroupLabel className="px-2.5 pt-3 pb-1 text-xs font-bold tracking-[0.02em] text-muted-foreground">
+                    <Autocomplete.GroupLabel className="px-2.5 pt-3 pb-1.5 text-xs font-medium tracking-[0.07em] text-muted-foreground uppercase">
                       {groupLabel(section.group)}
                     </Autocomplete.GroupLabel>
                     <Autocomplete.Collection>
@@ -542,7 +542,7 @@ export default function CommandPalette({
               </Autocomplete.List>
               <div
                 aria-hidden="true"
-                className="mt-auto flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-t bg-subtle px-3.5 py-2.5 text-[0.78125rem] text-muted-foreground"
+                className="mt-auto flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-t px-4.5 py-2.5 text-xs text-muted-foreground"
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Kbd>↑</Kbd>
@@ -636,7 +636,7 @@ function PaletteRow({
       <Icon
         aria-hidden="true"
         strokeWidth={1.75}
-        className="size-3.5 text-muted-foreground group-data-highlighted:text-primary"
+        className="size-4 text-muted-foreground group-data-highlighted:text-primary"
       />
     );
   }
@@ -665,14 +665,14 @@ function PaletteRow({
       onClick={onChoose}
       className={cn(
         "group grid min-h-10 cursor-pointer grid-cols-[1.25rem_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md px-2.5 py-1.5 outline-none select-none pointer-coarse:min-h-11",
-        "data-highlighted:bg-accent data-highlighted:shadow-[inset_0_0_0_1px_var(--border-strong)]",
+        "data-highlighted:bg-accent forced-colors:data-highlighted:outline-2 forced-colors:data-highlighted:-outline-offset-2",
         danger && "[&_[data-palette-title]]:text-destructive",
         busy && "cursor-progress",
       )}
     >
       <span className="flex items-center justify-center">{lead}</span>
       <Title item={item} tokens={tokens} comma={meta !== null} />
-      <span className="inline-flex items-center gap-1.5 text-[0.78125rem] whitespace-nowrap text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5 text-[0.8125rem] whitespace-nowrap text-muted-foreground">
         {meta}
       </span>
       <Kbd aria-hidden="true" className="invisible group-data-highlighted:visible">

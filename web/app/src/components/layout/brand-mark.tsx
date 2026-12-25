@@ -106,8 +106,8 @@ export function BrandLockup({
 /** The header brand: the lockup as a link to the server list. */
 export function BrandMark() {
   return (
-    <Link to="/servers" className="flex items-center rounded-md py-1 pr-1.5">
-      <BrandLockup />
+    <Link to="/servers" className="flex items-center rounded-md py-1 pr-1.5 text-foreground">
+      <BrandLockup size="lg" className="gap-2.5" />
     </Link>
   );
 }

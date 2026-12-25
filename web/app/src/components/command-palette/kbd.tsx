@@ -1,12 +1,12 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-/** A key cap (TASK-0443 mockup): mono, a firmer bottom edge, on the card surface. */
+/** A key cap: the UI face on the card surface with a hairline. */
 export function Kbd({ className, ...props }: ComponentProps<"kbd">) {
   return (
     <kbd
       className={cn(
-        "inline-grid h-[22px] min-w-[22px] place-items-center rounded-[5px] border border-b-2 border-border-strong bg-card px-[5px] font-mono text-[0.71875rem] leading-none font-medium text-muted-foreground",
+        "inline-grid h-5.5 min-w-5.5 place-items-center rounded-sm border bg-card px-1.5 font-sans text-xs leading-none font-medium tracking-[0.02em] whitespace-nowrap text-muted-foreground",
         className,
       )}
       {...props}

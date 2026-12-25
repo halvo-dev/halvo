@@ -64,6 +64,8 @@ export function CopyButton({
         <Button
           variant="ghost"
           size="icon"
+          // 32 px: with the usual -my-1.5 it does not stretch a 20 px text line.
+          className="size-8"
           onClick={() => void run()}
           aria-label={label}
           title={label}

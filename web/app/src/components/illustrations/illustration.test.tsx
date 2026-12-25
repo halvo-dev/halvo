@@ -21,7 +21,7 @@ describe("Illustration", () => {
     expect(img).toHaveAttribute("alt", "");
     expect(img).toHaveAttribute("loading", "lazy");
     expect(img).toHaveAttribute("width", "600");
-    expect(img).toHaveAttribute("height", "450");
+    expect(img).toHaveAttribute("height", "400");
     expect(container.querySelector("source")).toHaveAttribute("type", "image/avif");
     expect(screen.queryByText("fallback")).toBeNull();
   });
