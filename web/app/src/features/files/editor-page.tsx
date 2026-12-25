@@ -71,8 +71,8 @@ type Loaded =
  * the page itself does not scroll; a small window keeps a usable height.
  */
 const editorVarClass =
-  "min-w-0 [--code-editor-height:max(20rem,calc(100svh-20rem))] max-sm:[--code-editor-height:max(18rem,72svh)]";
-const editorHeightClass = "h-[max(20rem,calc(100svh-20rem))] max-sm:h-[max(18rem,72svh)]";
+  "min-w-0 [--code-editor-height:max(20rem,calc(100svh-24rem))] max-sm:[--code-editor-height:max(18rem,72svh)]";
+const editorHeightClass = "h-[max(20rem,calc(100svh-24rem))] max-sm:h-[max(18rem,72svh)]";
 
 /** Saves a text as a local file ("Download my version"); no token or server involved. */
 function saveLocally(text: string, name: string): void {
