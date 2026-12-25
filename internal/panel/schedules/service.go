@@ -213,6 +213,8 @@ func actionPermission(t Task) permissions.Permission {
 		return permissions.ServerConsoleCommand
 	case "backup":
 		return permissions.ServerBackupsCreate
+	case servers.ActionDeleteFiles:
+		return permissions.ServerFilesDelete
 	default:
 		var p struct {
 			Power string `json:"power"`
@@ -223,7 +225,10 @@ func actionPermission(t Task) permissions.Permission {
 	}
 }
 
-func parseTask(obj jsonbody.Object, old Task, create bool, prefix string) (Task, error) {
+// parseTask applies obj to old. deleteFiles reports whether the server's node
+// can run a delete_files task; without it the action is as unknown as any
+// other. It is called for that action only.
+func parseTask(obj jsonbody.Object, old Task, create bool, prefix string, deleteFiles func() (bool, error)) (Task, error) {
 	var f jsonbody.Fields
 	f.Only(prefix, obj, "action", "payload", "sequence", "offset_seconds", "continue_on_failure")
 	if v, ok := f.String(prefix, obj, "action", create); ok {
@@ -254,7 +259,17 @@ func parseTask(obj jsonbody.Object, old Task, create bool, prefix string) (Task,
 	if err != nil {
 		return old, invalid(prefix + "/payload")
 	}
-	switch old.Action {
+	action := old.Action
+	if action == servers.ActionDeleteFiles {
+		ok, err := deleteFiles()
+		if err != nil {
+			return old, err
+		}
+		if !ok {
+			action = ""
+		}
+	}
+	switch action {
 	case "power":
 		f.Only(prefix+"/payload", p, "power")
 		v, ok := f.String(prefix+"/payload", p, "power", true)
@@ -286,10 +301,38 @@ func parseTask(obj jsonbody.Object, old Task, create bool, prefix string) (Task,
 				}
 			}
 		}
+	case servers.ActionDeleteFiles:
+		f.Only(prefix+"/payload", p, "delete_files")
+		paths, ok := p["delete_files"].([]any)
+		if !ok || len(paths) < 1 || len(paths) > servers.MaxDeletePaths {
+			f.Add(prefix+"/payload/delete_files", apierrors.ValidationFailed)
+			break
+		}
+		seen := map[string]bool{}
+		for i, v := range paths {
+			path, ok := v.(string)
+			if !ok || !servers.ValidDeletePath(path) || seen[path] {
+				f.Add(fmt.Sprintf("%s/payload/delete_files/%d", prefix, i), apierrors.ValidationFailed)
+			}
+			seen[path] = true
+		}
 	default:
 		f.Add(prefix+"/action", apierrors.ValidationFailed)
 	}
 	return old, f.Err()
+}
+
+// deleteFilesSupport returns the check of parseTask for the node of server, as
+// of tx.
+func (s *Service) deleteFilesSupport(ctx context.Context, tx pgx.Tx, server string) func() (bool, error) {
+	return func() (bool, error) {
+		var node string
+		if err := tx.QueryRow(ctx, `SELECT node_id FROM servers.servers WHERE id=$1`, server).Scan(&node); err != nil {
+			return false, err
+		}
+		n, err := s.Servers.Infra.GetNode(ctx, tx, node)
+		return err == nil && n.SupportsDeleteFiles(), err
+	}
 }
 
 // ValidCommand enforces the console byte and control-character limits.
@@ -297,7 +340,7 @@ func ValidCommand(v string) bool {
 	return len(v) > 0 && len(v) <= 1024 && utf8.ValidString(v) && !strings.ContainsFunc(v, unicode.IsControl)
 }
 
-func parseSchedule(obj jsonbody.Object, v Schedule, create bool) (Schedule, error) {
+func parseSchedule(obj jsonbody.Object, v Schedule, create bool, deleteFiles func() (bool, error)) (Schedule, error) {
 	var f jsonbody.Fields
 	f.Only("", obj, "name", "cron", "timezone", "active", "only_when_online", "tasks")
 	if name, ok := f.String("", obj, "name", create); ok {
@@ -336,7 +379,7 @@ func parseSchedule(obj jsonbody.Object, v Schedule, create bool) (Schedule, erro
 				if !ok {
 					return v, invalid(p)
 				}
-				t, err := parseTask(o, Task{ID: ids.New(ids.Task)}, true, p)
+				t, err := parseTask(o, Task{ID: ids.New(ids.Task)}, true, p, deleteFiles)
 				if err != nil {
 					return v, err
 				}
@@ -435,7 +478,7 @@ func (s *Service) save(ctx context.Context, sub authz.Subject, server, id string
 		before.Tasks = slices.Clone(v.Tasks)
 		previousCron, previousZone, previousActive := v.Cron, v.Timezone, v.Active
 		var err error
-		v, err = parseSchedule(obj, v, create)
+		v, err = parseSchedule(obj, v, create, s.deleteFilesSupport(ctx, tx, server))
 		if err != nil {
 			return err
 		}
@@ -576,7 +619,7 @@ func (s *Service) ChangeTask(ctx context.Context, sub authz.Subject, server, id,
 				old = v.Tasks[index]
 			}
 			previous = old
-			changed, err = parseTask(obj, old, create, "")
+			changed, err = parseTask(obj, old, create, "", s.deleteFilesSupport(ctx, tx, server))
 			if err != nil {
 				return err
 			}
