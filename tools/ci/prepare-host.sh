@@ -41,19 +41,24 @@ codename=$(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release | tr -d '"')
 test "$os_id" = ubuntu
 test -n "$codename"
 sudo install -d -m 0755 /etc/apt/keyrings
+# A file, not a pipe: when a transfer breaks, curl starts again and truncates
+# the file, but a pipe would keep the first part.
+key=$(mktemp)
 curl --fail --silent --show-error --proto '=https' \
   --connect-timeout 10 --max-time 30 --retry 3 --retry-all-errors \
-  https://download.docker.com/linux/ubuntu/gpg | sudo tee /etc/apt/keyrings/docker.asc > /dev/null
-sudo chmod 0644 /etc/apt/keyrings/docker.asc
+  -o "$key" https://download.docker.com/linux/ubuntu/gpg
+sudo install -m 0644 "$key" /etc/apt/keyrings/docker.asc
+rm -f -- "$key"
 printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' \
   "$(dpkg --print-architecture)" "$codename" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
 # Every download has a time limit and three attempts (TASK-0626); the
-# installation below needs no network, so nothing interrupts dpkg.
+# installation below needs no network, so nothing interrupts dpkg. The limits
+# let a slow mirror finish; apt-install.sh says what they are based on.
 packages=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
 apt=(apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
 for attempt in 1 2 3; do
-  if sudo timeout -k 10 60 "${apt[@]}" update &&
-    sudo timeout -k 10 90 "${apt[@]}" install --download-only -y --no-install-recommends "${packages[@]}"; then
+  if sudo timeout -k 10 90 "${apt[@]}" update &&
+    sudo timeout -k 10 240 "${apt[@]}" install --download-only -y --no-install-recommends "${packages[@]}"; then
     break
   fi
   if ((attempt == 3)); then

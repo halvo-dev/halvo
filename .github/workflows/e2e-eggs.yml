@@ -99,7 +99,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -123,7 +123,7 @@ jobs:
           node-version-file: .nvmrc
       # SPEC-0002 D47: nft and mkfs.ext4 are host requirements of halvod.
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs jq
       - name: Configure Docker userns-remap
         env:
@@ -136,8 +136,8 @@ jobs:
       - run: task web:install
         timeout-minutes: 5
       - name: Install the Playwright browser
-        timeout-minutes: 10
-        run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - name: Online egg suite
         env:
           HALVO_E2E_USERNS_REMAP: ${{ matrix.userns }}

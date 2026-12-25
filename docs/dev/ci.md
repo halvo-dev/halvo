@@ -91,13 +91,29 @@ whose build shows `cancelled`, run `gh run rerun <run id>`.
 ## Time limits and retries
 
 Every job has a `timeout-minutes`, and so has every step that downloads tools
-or packages. `tools/ci/apt-install.sh`, `tools/ci/retry.sh` and
-`tools/ci/prepare-host.sh` limit each attempt and stop after three. The two apt
-scripts download first and install without the network, so no limit interrupts
-dpkg; `retry.sh` (Playwright) repairs dpkg before the next attempt.
-Use them for new steps; `TestJobsAndNetworkStepsHaveTimeLimits` refuses a
-download without a limit or a retry. `release-candidate.yml` has limits per job
-only, because the release checks allow no other step fields.
+or packages, with two exceptions: `release.yml` has no limits, and
+`release-candidate.yml` has them per job only, because the release checks allow
+no other step fields. `TestJobsAndNetworkStepsHaveTimeLimits` refuses a download
+without a limit or a retry; only Syft (`task release:sbom`) has no retry.
+
+Use these scripts for new steps. Each makes three attempts:
+
+| Script | Downloads | Limits per attempt |
+|---|---|---|
+| `tools/ci/apt-install.sh` | Ubuntu packages | lists 90 s, packages 450 s |
+| `tools/ci/install-chromium.sh` | Playwright's Chromium | its packages through `apt-install.sh`, browser 180 s |
+| `tools/ci/prepare-host.sh` | Docker, if the image's is too old | lists 90 s, packages 240 s |
+
+- The limits let a slow mirror finish. In 137 green runs of December 2026 the
+  browser's 22.7 MB of packages took more than 150 s in 23 of 1506 steps, and
+  19 minutes once. apt continues partial files, so the attempts add up.
+- A mirror that never answers fails after about five minutes (3 x 90 s). One
+  that sends lists but no packages fails after 23 minutes at most.
+- `sudo timeout ... apt-get`, never `timeout ... sudo apt-get`: a normal user's
+  `timeout` cannot stop the root process, which then keeps apt's lock. For the
+  same reason do not use `playwright install --with-deps` in CI.
+- The scripts download first and install without the network, so no limit
+  interrupts dpkg.
 
 `prepare-host.sh` deletes the preinstalled SDKs of a hosted runner only when
 less than `min_free_gib` (40 GiB) is free. It prints `df` before and after. In

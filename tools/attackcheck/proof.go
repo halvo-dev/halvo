@@ -236,22 +236,23 @@ func writesEnvFile(script string) bool {
 const acResultsDigest = "eb99a4482baa5a8ecd2c12d82248a97c530576fb47090db3c03c8a93a7b0d5cd"
 
 // aptInstallDigest covers one script; its callers differ in the packages.
-const aptInstallDigest = "7c2b8db5809e4d4df8d2d04949eea45ab701e28ccc9555d8c9e90e64f971cc48"
+const aptInstallDigest = "c6a2d506faa397766a76918c14eb872ed61dd17277adf8828b23358df9de90f7"
 
 var reviewedScripts = map[string]string{
-	"bash tools/ci/prepare-host.sh":                                                           "9056aadf34d589fe0320b6cf88467122d76b5dbacc9fdab98b4743e7242a0c05",
-	"bash tools/ci/ac-results.sh":                                                             acResultsDigest,
-	"bash tools/ci/ac-results.sh AC_SYSTEMD_RESULTS_DIR":                                      acResultsDigest,
-	"bash tools/ci/apt-install.sh make gcc libc6-dev zlib1g-dev xz-utils":                     aptInstallDigest,
-	"bash tools/ci/apt-install.sh nftables e2fsprogs":                                         aptInstallDigest,
-	"bash tools/ci/apt-install.sh nftables e2fsprogs jq":                                      aptInstallDigest,
-	"bash tools/ci/apt-install.sh nftables e2fsprogs util-linux iproute2":                     aptInstallDigest,
-	"bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup":                        aptInstallDigest,
-	"bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup jq":                     aptInstallDigest,
-	"bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs jq":                             aptInstallDigest,
-	"bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium": "4c6ec79738093b880660bbe718987950b304ee22af8bb0163d0145c0b9fe982c",
-	`.github/workflows/scripts/docker-userns.sh "$USERNS"`:                                    "5742114cbd3816a3bb9a3697c7a9f44587191ee499a19d067dc13843d4222d88",
-	`.github/workflows/scripts/docker-userland-proxy.sh "$USERLAND_PROXY"`:                    "0c226625c42a1f7ca02624a0ea8a2550998bdef2b9e96e33eff954c7622b3e8e",
+	"bash tools/ci/prepare-host.sh":                                       "68ae253ac531ca146ebf044e0be17914d76d494738db4bf6dfcefc9fbaf9a01f",
+	"bash tools/ci/ac-results.sh":                                         acResultsDigest,
+	"bash tools/ci/ac-results.sh AC_SYSTEMD_RESULTS_DIR":                  acResultsDigest,
+	"bash tools/ci/apt-install.sh make gcc libc6-dev zlib1g-dev xz-utils": aptInstallDigest,
+	"bash tools/ci/apt-install.sh nftables e2fsprogs":                     aptInstallDigest,
+	"bash tools/ci/apt-install.sh nftables e2fsprogs jq":                  aptInstallDigest,
+	"bash tools/ci/apt-install.sh nftables e2fsprogs util-linux iproute2": aptInstallDigest,
+	"bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup":    aptInstallDigest,
+	"bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup jq": aptInstallDigest,
+	"bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs jq":         aptInstallDigest,
+	// It installs its packages through apt-install.sh, reviewed above.
+	"bash tools/ci/install-chromium.sh":                                    "dad2e23b4f8534fe3d54952b1d06440b267d0587448f3512597bb1a35add6e34",
+	`.github/workflows/scripts/docker-userns.sh "$USERNS"`:                 "5742114cbd3816a3bb9a3697c7a9f44587191ee499a19d067dc13843d4222d88",
+	`.github/workflows/scripts/docker-userland-proxy.sh "$USERLAND_PROXY"`: "0c226625c42a1f7ca02624a0ea8a2550998bdef2b9e96e33eff954c7622b3e8e",
 }
 
 func setupAction(uses string, with yaml.Node) bool {

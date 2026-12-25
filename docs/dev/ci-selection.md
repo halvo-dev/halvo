@@ -133,13 +133,16 @@ cache of their own did not make those two faster.
 - Pull requests read the entries `main` wrote. One that changes `go.sum` or a
   key file misses, and saves entries only its own branch can read.
 - The content ages as the code changes. To refill a cache from `main`, raise the
-  number in its key file. A `go.sum` change does the same for all of them.
+  number in its key file. A `go.sum` change refills every cache with a key file.
+  The default key follows `go.mod` instead.
 - Root test commands keep their own uncached directories below `/root`.
 - `task lint` keeps golangci-lint's results in the same directory. The jobs that
   fuzz drop the generated corpus before the cache is saved.
 - GitHub evicts the least recently used entries above 10 GB per repository. In
-  December 2026 the entries of `main` took about 5 GB; a pull request that
-  changes `go.sum` adds as much until it is merged. Check the total with
+  December 2026 the entries of `main` took 0.8 GB, before the key files existed.
+  With them about 5 GB are expected, estimated from the entries of the pull
+  request that added them; a pull request that changes `go.sum` adds as much
+  until it is merged. Check the total with
   `gh cache list` before you add a key.
 
 ## Quarantine
