@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -15,6 +17,7 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/activity"
+	"github.com/halvo/halvo/internal/daemon/backup"
 	"github.com/halvo/halvo/internal/daemon/fileops"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
@@ -468,5 +471,46 @@ func TestDeleteServerFilesRollbackDuringTheDeletion(t *testing.T) {
 		if h.state(t) != daemonv1.ServerState_SERVER_STATE_RUNNING || f.count() != 1 {
 			t.Fatal("the server does not start", f.calls)
 		}
+	})
+}
+
+func restoreCommand(id string) *daemonv1.Command {
+	return &daemonv1.Command{CommandId: ids.New(ids.Command), ExpiresAt: timestamppb.New(time.Now().Add(time.Minute)), Action: &daemonv1.Command_RestoreBackup{RestoreBackup: &daemonv1.RestoreBackup{ServerId: id, RestoreId: ids.New(ids.Restore), BackupId: ids.New(ids.Backup), SnapshotId: strings.Repeat("a", 64), Mode: daemonv1.RestoreMode_RESTORE_MODE_REPLACE, RestoreSize: 8, Repository: &daemonv1.RepositoryAccess{RepositoryId: ids.New(ids.BackupRepository), Kind: daemonv1.RepositoryKind_REPOSITORY_KIND_NODE_LOCAL, Password: "public-test-password"}, Lease: &daemonv1.RepositoryLease{LeaseId: ids.New(ids.RepositoryLease), DurationSeconds: 3600}}}}
+}
+
+// A restore is refused while a deletion runs, so no deletion of the old tree
+// goes on in the restored one. The deletion is the only reason: afterwards the
+// same restore is accepted.
+//
+// Task: TASK-0622 AC-02
+func TestAttackRestoreRefusedDuringDeleteServerFiles(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, f := deleteFilesHarness(t)
+		defer h.close()
+		id := h.spec.GetServerId()
+		b, err := backup.New(t.Context(), backup.Options{Store: h.s, BackupsDir: t.TempDir(), Groups: restoreGroups{t.TempDir()}, Factory: func(backup.Mounts, *os.File) (backup.Runner, func(), error) { return nil, func() {}, nil }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer b.Close()
+		h.o.Backups = b
+		h.m.Close()
+		spec, err := proto.Marshal(h.spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = h.s.Commit(t.Context(), &store.Server{ID: id, Spec: spec, State: daemonv1.ServerState_SERVER_STATE_OFFLINE, VolumeReady: true, DataDir: true}, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		h.reopen(t)
+		f.block = make(chan struct{})
+		h.submit(t, deleteFilesCommand(id, "world"))
+		h.refused(t, restoreCommand(id), "server_busy")
+		close(f.block)
+		synctest.Wait()
+		if _, err = h.m.Submit(t.Context(), restoreCommand(id)); err != nil {
+			t.Fatal("restore after the deletion", err)
+		}
+		synctest.Wait()
 	})
 }

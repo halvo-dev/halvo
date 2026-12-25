@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -269,4 +270,159 @@ func TestRemoveTreeFenced(t *testing.T) {
 	wantError(t, err, ErrFenced)
 	wantCount(t, n, 0, 0)
 	wantNames(t, dir, "w", "w/a")
+}
+
+// randomTree writes a tree at dir/top and a file next to it. The same rnd
+// gives the same tree. unnamed adds names the path policy rejects.
+func randomTree(t testing.TB, rnd *rand.Rand, dir, outside string, unnamed bool) {
+	t.Helper()
+	names := []string{"a", "b", "secret.yml", "SECRET.yml", "keys", "plugins", "config", "token.txt", "logs", "x y", ".hidden", "ü", "u\u0308", "-rf", "*"}
+	if unnamed {
+		names = append(names, "bad\nname", "worse\x01", `back\slash`)
+	}
+	var files []string
+	var fill func(parent string, depth int)
+	fill = func(parent string, depth int) {
+		for range rnd.IntN(6) {
+			full := filepath.Join(parent, names[rnd.IntN(len(names))])
+			if _, err := os.Lstat(full); err == nil {
+				continue
+			}
+			switch k := rnd.IntN(10); {
+			case k < 4 && depth < 5:
+				must(t, os.Mkdir(full, 0o700))
+				fill(full, depth+1)
+			case k < 5:
+				must(t, os.Symlink(outside, full))
+			case k < 6 && len(files) > 0:
+				must(t, os.Link(files[rnd.IntN(len(files))], full))
+			default:
+				must(t, os.WriteFile(full, make([]byte, rnd.IntN(9000)), 0o600))
+				files = append(files, full)
+			}
+		}
+	}
+	top := filepath.Join(dir, "top")
+	must(t, os.Mkdir(top, 0o700))
+	must(t, os.WriteFile(filepath.Join(dir, "sibling"), []byte("s"), 0o600))
+	fill(top, 0)
+}
+
+// deniedDepth is the number of leading segments of the shortest denied prefix
+// of name, 0 if neither name nor an ancestor is denied. It asks the list about
+// every prefix on its own instead of walking a cursor like RemoveTree.
+func deniedDepth(t testing.TB, d *Denylist, dir, name string) int {
+	t.Helper()
+	info, err := os.Lstat(filepath.Join(dir, name))
+	must(t, err)
+	parts := strings.Split(name, "/")
+	for i := range parts {
+		if d.Match(strings.Join(parts[:i+1], "/"), i < len(parts)-1 || info.IsDir()) {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// randomRemovals runs check on seeds random trees, one subtest per seed: the
+// subtest's name is the seed that reproduces it.
+func randomRemovals(t *testing.T, seeds int, unnamed bool, check func(t *testing.T, r *Root, dir string, d *Denylist)) {
+	outside := outsideTree(t)
+	before := snapshot(t, outside)
+	denied := [][]string{
+		nil,
+		{"secret.yml"},
+		{"/top/a/"},
+		{"top/*/secret.yml", "token.txt"},
+		{"keys/", "!keys/a"},
+		{"*.yml", "!SECRET.yml"},
+		{"top/**/config"},
+		{"**/plugins/**/a"},
+		{"*", "!top", "!a", "!b", "!logs"},
+		{"ü"},
+		{`\*`},
+		{"back*", "bad*"},
+	}
+	for seed := range seeds {
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			patterns := denied[seed%len(denied)]
+			d, err := CompileDenylist(patterns)
+			must(t, err)
+			r, dir := fixture(t, Config{QuotaBytes: 1 << 30})
+			setDenylist(r, d)
+			randomTree(t, rand.New(rand.NewPCG(uint64(seed), 622)), dir, outside, unnamed) //nolint:gosec // reproducible test data
+			t.Logf("patterns %q, tree %q", patterns, treeNames(t, dir))
+			check(t, r, dir, d)
+		})
+	}
+	assertSnapshot(t, outside, before)
+}
+
+// Random trees against a reference: exactly the denied entries and their
+// ancestors stay, both counts are right and the accounted usage equals a fresh
+// scan.
+func TestAttackRemoveTreeRandom(t *testing.T) {
+	randomRemovals(t, 240, false, func(t *testing.T, r *Root, dir string, d *Denylist) {
+		_, err := r.DiskUsage(t.Context())
+		must(t, err)
+		all := treeNames(t, dir)
+		stay := map[string]bool{"sibling": true}
+		var kept int64
+		for _, name := range all {
+			depth := deniedDepth(t, d, dir, name)
+			if depth == 0 || name == "sibling" {
+				continue
+			}
+			for p := name; p != "."; p = filepath.Dir(p) {
+				stay[p] = true
+			}
+			// A denied directory counts once, a denied request not at all.
+			if depth == strings.Count(name, "/")+1 && depth > 1 {
+				kept++
+			}
+		}
+		n, err := r.RemoveTree(t.Context(), "top", RemoveOptions{KeepDenied: true})
+		if stay["top"] {
+			wantDenied(t, "tree with denied entries", err)
+		} else {
+			must(t, err)
+		}
+		var want []string
+		for _, name := range all {
+			if stay[name] {
+				want = append(want, name)
+			}
+		}
+		wantNames(t, dir, want...)
+		wantCount(t, n, int64(len(all)-len(want)), kept)
+		_, used, _ := r.UsageState()
+		fresh, err := r.DiskUsage(t.Context())
+		must(t, err)
+		if used != fresh {
+			t.Fatalf("accounted usage %d, fresh scan %d", used, fresh)
+		}
+	})
+}
+
+// The same with names that no request can address: nothing denied goes, and
+// without a denied entry everything goes.
+func TestAttackRemoveTreeRandomUnnamed(t *testing.T) {
+	randomRemovals(t, 180, true, func(t *testing.T, r *Root, dir string, d *Denylist) {
+		var denied []string
+		for _, name := range treeNames(t, dir) {
+			if deniedDepth(t, d, dir, name) > 0 {
+				denied = append(denied, name)
+			}
+		}
+		_, err := r.RemoveTree(t.Context(), "top", RemoveOptions{KeepDenied: true})
+		left := treeNames(t, dir)
+		for _, name := range denied {
+			if !slices.Contains(left, name) {
+				t.Fatalf("denied %q removed (%v)", name, err)
+			}
+		}
+		if len(denied) == 0 && !slices.Equal(left, []string{"sibling"}) {
+			t.Fatalf("left %q (%v)", left, err)
+		}
+	})
 }
