@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	netmail "net/mail"
+	"os/exec"
 	"slices"
 	"strconv"
 	"sync"
@@ -60,8 +62,8 @@ var Backoff = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 
 var MaxAttempts = len(Backoff) + 1
 
 // Delivery sends outbox rows (D12, D35, D41, D63). Every send runs outside
-// any transaction: a short claim transaction leases one row, the SMTP
-// session follows, and a new transaction settles the row only if the lease
+// any transaction: a short claim transaction leases one row, delivery
+// follows, and a new transaction settles the row only if the lease
 // still matches (TASK-0069 re-check R1).
 type Delivery struct {
 	Pool      *pgxpool.Pool
@@ -73,6 +75,9 @@ type Delivery struct {
 	Transport *Transport
 	// AuthPoll overrides the reserved lane's poll interval (tests).
 	AuthPoll time.Duration
+
+	providerDo  func(*http.Request) (*http.Response, error)
+	sendmailRun func(*exec.Cmd) error
 }
 
 func (d *Delivery) now() time.Time {
@@ -302,13 +307,13 @@ func (d *Delivery) Settle(ctx context.Context, c *Claimed, sendErr error) (Outco
 	return outcome, nil
 }
 
-// Config loads the SMTP configuration.
+// Config loads the selected transport's configuration.
 func (d *Delivery) Config(ctx context.Context) (Config, error) {
 	return LoadConfig(ctx, d.Settings, d.Pool)
 }
 
-// Configured reports whether an SMTP host and a sender address are set
-// (D46 (3)); auth uses it for mail_not_configured.
+// Configured reports whether the selected transport has its required settings.
+// Auth uses it for mail_not_configured.
 func (d *Delivery) Configured(ctx context.Context) (bool, error) {
 	c, err := d.Config(ctx)
 	if err != nil {
@@ -317,41 +322,36 @@ func (d *Delivery) Configured(ctx context.Context) (bool, error) {
 	return c.Configured(), nil
 }
 
-// compose renders and composes one message.
-func (d *Delivery) compose(c Config, templateName, locale, to string, data []byte, token secret.Secret) ([]byte, error) {
-	td, err := d.Renderer.Data(templateName, locale, data, token)
-	if err != nil {
-		return nil, err
-	}
-	r, err := d.Renderer.Render(templateName, locale, td)
-	if err != nil {
-		return nil, err
-	}
-	return Compose(netmail.Address{Name: c.FromName, Address: c.FromAddress}, to, r, d.now())
-}
-
-// sendClaimed renders and sends one claimed row (outside any transaction).
+// sendClaimed renders and sends one message outside any transaction.
 func (d *Delivery) sendClaimed(ctx context.Context, cfg Config, c *Claimed) error {
-	msg, err := d.compose(cfg, c.Template, c.Locale, c.Recipient, c.Data, c.Token)
+	td, err := d.Renderer.Data(c.Template, c.Locale, c.Data, c.Token)
 	if err != nil {
-		// A row that cannot be rendered never will be: fail it.
 		return &SendError{Stage: StageData, Detail: "The mail could not be rendered."}
 	}
-	return d.Transport.Send(ctx, cfg, c.Recipient, msg)
+	rendered, err := d.Renderer.Render(c.Template, c.Locale, td)
+	if err != nil {
+		return &SendError{Stage: StageData, Detail: "The mail could not be rendered."}
+	}
+	from := netmail.Address{Name: cfg.FromName, Address: cfg.FromAddress}
+	return d.sendRendered(ctx, cfg, c, from, rendered)
 }
 
 // fingerprint identifies the effective configuration without any secret
 // (D63: a settings change resumes paused delivery): the non-secret values
-// and the last change of a stored mail.* setting (which covers the
-// password).
+// and the last change of a stored mail.* setting (which covers credentials).
 func (d *Delivery) fingerprint(ctx context.Context, c Config) ([]byte, error) {
 	changed, err := store.New(d.Pool).MailSettingsChangedAt(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("mail: settings change: %w", err)
 	}
 	h := sha256.New()
-	for _, v := range []string{c.Host, strconv.Itoa(int(c.Port)), c.Encryption, c.Username, c.FromAddress, c.FromName,
-		strconv.FormatBool(c.AllowPrivate), strconv.FormatBool(!c.Password.IsZero()), strconv.FormatInt(changed.UnixMicro(), 10)} {
+	values := []string{c.Host, strconv.Itoa(int(c.Port)), c.Encryption, c.Username, c.FromAddress, c.FromName,
+		strconv.FormatBool(c.AllowPrivate), strconv.FormatBool(!c.Password.IsZero()), strconv.FormatInt(changed.UnixMicro(), 10)}
+	// Preserve existing SMTP fingerprints across upgrades.
+	if c.transport != "" && c.transport != transportSMTP {
+		values = append(values, c.transport, c.mailgunDomain, c.mailgunRegion, strconv.FormatBool(!c.providerKey.IsZero()))
+	}
+	for _, v := range values {
 		h.Write([]byte(v))
 		h.Write([]byte{0})
 	}
@@ -410,7 +410,7 @@ func (d *Delivery) pause(ctx context.Context, se *SendError, fp []byte) error {
 		return fmt.Errorf("mail: record failure: %w", err)
 	}
 	// The detail is the scrubbed SMTP reply or a fixed class (S-13).
-	d.logger().WarnContext(ctx, "Mail delivery paused after an SMTP session failure", "error_type", errType, "stage", stage,
+	d.logger().WarnContext(ctx, "Mail delivery paused after a transport failure", "error_type", errType, "stage", stage,
 		"code", se.Code, "detail", detail, "failures", r.Failures, "paused_until", r.PausedUntil)
 	return nil
 }
@@ -636,14 +636,13 @@ type TestResult struct {
 // TestTimeout bounds the synchronous test send (D19).
 const TestTimeout = 15 * time.Second
 
-// ErrNotConfigured is returned by SendTest without an SMTP host or sender.
+// ErrNotConfigured is returned by SendTest if required settings are missing.
 var ErrNotConfigured = errors.New("mail: not configured")
 
 // SendTest sends the test template to to synchronously within TestTimeout
 // (D19) in locale ("" is "en"; the handler passes the caller's language,
-// SPEC-0013 D16): no outbox row, no transaction. The result carries the SMTP reply
-// code and text or a fixed failure class, never credentials. A successful
-// test is a successful session: it resumes paused delivery (D63).
+// SPEC-0013 D16): no outbox row, no transaction. Failure details are safe
+// to return to the caller. An accepted test resumes paused delivery (D63).
 func (d *Delivery) SendTest(ctx context.Context, to, locale string) (TestResult, error) {
 	cfg, err := d.Config(ctx)
 	if err != nil {
@@ -657,11 +656,7 @@ func (d *Delivery) SendTest(ctx context.Context, to, locale string) (TestResult,
 	if !slices.Contains(Locales, locale) {
 		locale = "en"
 	}
-	msg, err := d.compose(cfg, "test", locale, to, nil, secret.Secret{})
-	if err != nil {
-		return TestResult{OK: false, ErrorType: ErrorTypeSendFailed, Detail: "The sender or recipient address is invalid."}, nil
-	}
-	if err := d.Transport.Send(ctx, cfg, to, msg); err != nil {
+	if err := d.sendClaimed(ctx, cfg, &Claimed{Template: "test", Locale: locale, Recipient: to}); err != nil {
 		res := TestResult{OK: false, ErrorType: ErrorTypeSendFailed, Detail: "The test mail could not be sent."}
 		if se, ok := errors.AsType[*SendError](err); ok {
 			res.Detail = truncate(se.Detail, MaxDetailBytes)
@@ -671,7 +666,14 @@ func (d *Delivery) SendTest(ctx context.Context, to, locale string) (TestResult,
 	if err := d.resume(context.WithoutCancel(ctx)); err != nil {
 		return TestResult{}, err
 	}
-	return TestResult{OK: true, Detail: "The test mail was accepted by the SMTP server."}, nil
+	detail := "The test mail was accepted by the configured transport."
+	switch cfg.transport {
+	case transportSMTP:
+		detail = "The test mail was accepted by the SMTP server."
+	case transportLog:
+		detail = "The test mail delivery metadata was logged."
+	}
+	return TestResult{OK: true, Detail: detail}, nil
 }
 
 // DeliverArgs is the periodic delivery job (D12).

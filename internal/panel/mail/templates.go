@@ -288,6 +288,17 @@ func ValidAddress(s string) bool {
 	return err == nil && a.Name == "" && a.Address == s
 }
 
+func validHeader(value string) bool {
+	return !strings.ContainsAny(value, "\r\n\x00")
+}
+
+func validateMessage(from netmail.Address, to string, m Rendered) error {
+	if !ValidAddress(from.Address) || !ValidAddress(to) || !validHeader(from.Name) || !validHeader(m.Subject) {
+		return invalidMessage()
+	}
+	return nil
+}
+
 // encodeSubject RFC 2047-encodes the subject. A subject that contains
 // "=?" is always encoded, even when it is ASCII, so a user-chosen name that
 // is itself an encoded word is shown literally, never decoded by the mail
@@ -314,8 +325,8 @@ func encodeSubject(s string) string {
 // quoted-printable text and HTML parts. Header values are RFC 2047
 // encoded, so no value can add a header line.
 func Compose(from netmail.Address, to string, m Rendered, now time.Time) ([]byte, error) {
-	if !ValidAddress(from.Address) || !ValidAddress(to) {
-		return nil, errors.New("mail: invalid address")
+	if err := validateMessage(from, to, m); err != nil {
+		return nil, err
 	}
 	from.Name = plain(from.Name)
 	var buf bytes.Buffer
