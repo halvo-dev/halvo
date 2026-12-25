@@ -138,7 +138,7 @@ describe("SPEC-0009 wiring (AC-16, AC-17)", { skip: SPEC.skip }, () => {
     assert.doesNotMatch(body, /HALVO_E2E_BACKUP_FIXTURE|HALVO_E2E_SCHED_DB|HALVO_E2E_ACTIVITY/);
     assertE2ERunners("e2e:auth");
     assert.match(section(ci, "e2e-auth"), /- run: task e2e:auth\n/);
-    assert.match(section(ci, "e2e-auth"), /playwright install --with-deps chromium/);
+    assert.match(section(ci, "e2e-auth"), /^ {6}- name: .*\n {8}timeout-minutes: \d+\n {8}run: bash tools\/ci\/install-chromium\.sh\n {6}- /m);
   });
 
   it("the fake IdP and the SSH, TOTP and WebAuthn helpers use built-ins only (no new package)", () => {

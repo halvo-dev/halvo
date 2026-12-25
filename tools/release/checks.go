@@ -106,12 +106,20 @@ const (
 	candidateDir          = "dist/releases/${{ env.VERSION }}"
 	candidateVersion      = "0.0.0-candidate.${{ github.run_number }}"
 	candidateArtifactName = "release-candidate-${{ env.VERSION }}-${{ env.CANDIDATE_SHA }}"
+	// Only the first attempt of a push to main shares a group and can be
+	// superseded. Dispatched runs and re-runs are alone in theirs, so the
+	// build of a commit that is being released is never cancelled
+	// (TASK-0626).
+	candidateGroup = "release-candidate-${{ github.event_name == 'push' && github.run_attempt == 1 && github.ref || github.run_id }}"
+	// GitHub's own default is six hours.
+	candidateMaxMinutes = 60
 )
 
 type candidateWorkflowDoc struct {
 	Name        string                  `yaml:"name"`
 	RunName     string                  `yaml:"run-name"`
 	On          map[string]yaml.Node    `yaml:"on"`
+	Concurrency *publicationConcurrency `yaml:"concurrency"`
 	Permissions map[string]string       `yaml:"permissions"`
 	Env         map[string]string       `yaml:"env"`
 	Jobs        map[string]candidateJob `yaml:"jobs"`
@@ -123,6 +131,7 @@ type candidateJob struct {
 	Needs       yaml.Node          `yaml:"needs"`
 	Strategy    *candidateStrategy `yaml:"strategy"`
 	RunsOn      string             `yaml:"runs-on"`
+	Timeout     int                `yaml:"timeout-minutes"`
 	Permissions map[string]string  `yaml:"permissions"`
 	Steps       []workflowStep     `yaml:"steps"`
 }
@@ -306,6 +315,9 @@ func checkCandidateWorkflow(data []byte) []string {
 	if slices.ContainsFunc(scalars, candidateHasSecret) {
 		add("references a secret other than the implicit GITHUB_TOKEN")
 	}
+	if c := wf.Concurrency; c == nil || c.Group != candidateGroup || c.CancelInProgress == nil || !*c.CancelInProgress {
+		add("concurrency must cancel only a superseded first attempt of a push: group %q with cancel-in-progress: true", candidateGroup)
+	}
 	readOnly := map[string]string{"contents": "read"}
 	if !maps.Equal(wf.Permissions, readOnly) {
 		add("top-level permissions must be exactly contents: read")
@@ -323,6 +335,9 @@ func checkCandidateWorkflow(data []byte) []string {
 		}
 		if job.If != candidatePublic {
 			add("job %s: candidate jobs must skip private repositories", jobName)
+		}
+		if job.Timeout < 1 || job.Timeout > candidateMaxMinutes {
+			add("job %s: timeout-minutes must be between 1 and %d", jobName, candidateMaxMinutes)
 		}
 		checkCandidateRunner(jobName, job, add)
 		guarded := false

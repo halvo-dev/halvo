@@ -235,10 +235,22 @@ func writesEnvFile(script string) bool {
 // including any new commands the script calls.
 const acResultsDigest = "eb99a4482baa5a8ecd2c12d82248a97c530576fb47090db3c03c8a93a7b0d5cd"
 
+// aptInstallDigest covers one script; its callers differ in the packages.
+const aptInstallDigest = "c6a2d506faa397766a76918c14eb872ed61dd17277adf8828b23358df9de90f7"
+
 var reviewedScripts = map[string]string{
-	"bash tools/ci/prepare-host.sh":                                        "417d97430564fe789a54dc2cf18531a1349d60e80d0233376a9f67dfb59b8271",
-	"bash tools/ci/ac-results.sh":                                          acResultsDigest,
-	"bash tools/ci/ac-results.sh AC_SYSTEMD_RESULTS_DIR":                   acResultsDigest,
+	"bash tools/ci/prepare-host.sh":                                       "68ae253ac531ca146ebf044e0be17914d76d494738db4bf6dfcefc9fbaf9a01f",
+	"bash tools/ci/ac-results.sh":                                         acResultsDigest,
+	"bash tools/ci/ac-results.sh AC_SYSTEMD_RESULTS_DIR":                  acResultsDigest,
+	"bash tools/ci/apt-install.sh make gcc libc6-dev zlib1g-dev xz-utils": aptInstallDigest,
+	"bash tools/ci/apt-install.sh nftables e2fsprogs":                     aptInstallDigest,
+	"bash tools/ci/apt-install.sh nftables e2fsprogs jq":                  aptInstallDigest,
+	"bash tools/ci/apt-install.sh nftables e2fsprogs util-linux iproute2": aptInstallDigest,
+	"bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup":    aptInstallDigest,
+	"bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup jq": aptInstallDigest,
+	"bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs jq":         aptInstallDigest,
+	// It installs its packages through apt-install.sh, reviewed above.
+	"bash tools/ci/install-chromium.sh":                                    "dad2e23b4f8534fe3d54952b1d06440b267d0587448f3512597bb1a35add6e34",
 	`.github/workflows/scripts/docker-userns.sh "$USERNS"`:                 "5742114cbd3816a3bb9a3697c7a9f44587191ee499a19d067dc13843d4222d88",
 	`.github/workflows/scripts/docker-userland-proxy.sh "$USERLAND_PROXY"`: "0c226625c42a1f7ca02624a0ea8a2550998bdef2b9e96e33eff954c7622b3e8e",
 }

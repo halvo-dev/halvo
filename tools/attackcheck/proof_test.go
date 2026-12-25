@@ -127,7 +127,7 @@ func TestD35RealRunnerWiring(t *testing.T) {
 	}
 	for _, tc := range []struct{ job, pkg string }{
 		{"go-tests-1", "./internal/shared/tokens"},
-		{"restic-shared", "./internal/shared/recovery"},
+		{"restic-shared", "./internal/shared/restic"},
 		{"restic-panel", "./internal/panel/backups"},
 		{"restic-daemon-root", "./internal/daemon/backup"},
 		{"daemon-root", "./internal/daemon/fs"},

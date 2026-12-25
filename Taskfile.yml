@@ -161,19 +161,19 @@ tasks:
     desc: Shared backup suites against the pinned binaries (SPEC-0006 D70)
     deps: [binaries]
     cmds:
-      - go test -count=1 -tags halvo_restic ./internal/shared/...
+      - go test -count=1 -tags halvo_restic ./internal/shared/restic
 
   test:restic:panel:
     desc: Panel backup suites against real gateways (SPEC-0006 D70)
     deps: [binaries]
     cmds:
-      - go test -count=1 -tags halvo_restic ./internal/panel/... -timeout 25m
+      - go test -count=1 -tags halvo_restic ./internal/panel/backups -timeout 25m
 
   test:restic:daemon-root:
     desc: Root daemon backup suites against the pinned binaries (Linux; SPEC-0006 D70)
     deps: [binaries]
     cmds:
-      - sudo env "PATH=$PATH" go test -count=1 -tags halvo_root,halvo_restic ./internal/daemon/...
+      - sudo env "PATH=$PATH" go test -count=1 -tags halvo_root,halvo_restic ./internal/daemon/archive ./internal/daemon/backup ./internal/daemon/transfer
 
   test:dbhost:
     desc: Database host suites against the pinned MySQL 8.0.46, MySQL 8.0.15 and MariaDB 10.11.19 images (SPEC-0007 D57)

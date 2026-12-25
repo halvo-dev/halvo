@@ -67,7 +67,9 @@ the tag `v1.2.3`.
    and builds an unsigned candidate with the same build, image and
    assemble jobs as
    [1. Build](../release.md#1-build-releaseyml-started-by-jonass-tag).
-   Its run on the commit you want to release must be green. A candidate
+   Its run on the commit you want to release must be green. A run that
+   ended as `cancelled` was superseded by a later push to `main`: start it
+   again with `gh run rerun <run id>`, which nothing cancels. A candidate
    is never installable.
 2. Normal user: Jonas pushes a signed-off tag `vV` on that commit:
    `vX.Y.Z` for the `stable` channel, `vX.Y.Z-rc.N` for `beta` (any

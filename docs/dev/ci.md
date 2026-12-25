@@ -57,6 +57,82 @@ GitHub schedules run on the default branch. There is no nightly dispatcher for
 `integration/m5`; the explicit trigger avoids another workflow and write
 permissions. The existing online-egg schedule still runs on the default branch.
 
+## What the required checks report
+
+A newer push to a branch cancels its older run. The cancelled run must end at
+once, because its successor waits for the concurrency group. So no job in a
+workflow with a concurrency group uses `always()`, which would keep the run
+alive until that job got a runner. `!cancelled()` also runs after a failed or
+skipped job, and only the cancellation of the whole run stops it.
+
+`lint and test` is the job `go`, a gate over `go-lint`, `go-tests-1` to
+`go-tests-3` and `go-attack`:
+
+| Case | `lint and test` | `web checks`, `task scope`, `in-repo branch` |
+|---|---|---|
+| Every needed job succeeded | runs, success | own result |
+| A needed job failed or hit its time limit | runs, failure | own result |
+| A needed job was skipped | runs, failure | own result |
+| Run cancelled by a newer push | cancelled; the newer run reports on the new commit | cancelled, or the result they already had |
+| Run cancelled by hand | cancelled, blocks the merge until a re-run | cancelled, or the result they already had |
+| Pull request from a fork | skipped | skipped, but `in-repo branch` fails |
+| Push to `main`, tag, schedule or manual run | as above | as above; `task scope` runs on pull requests only |
+
+GitHub accepts success, skipped and neutral for a required check, never
+cancelled. `task scope` is also skipped for `integration/` branches.
+`TestRequiredGoGate` runs the gate's script with every result of every needed
+job; `TestCancelledRunsLeaveTheirConcurrencyGroup` refuses `always()`.
+
+A push to `main` also cancels the `release-candidate` build of the commit it
+replaces. Only the first attempt of a push run can be superseded: dispatched
+runs and re-runs have a concurrency group of their own. To release a commit
+whose build shows `cancelled`, run `gh run rerun <run id>`.
+
+## Time limits and retries
+
+Every job has a `timeout-minutes`, and so has every step that downloads tools
+or packages, with two exceptions: `release.yml` has no limits, and
+`release-candidate.yml` has them per job only, because the release checks allow
+no other step fields. `TestJobsAndNetworkStepsHaveTimeLimits` refuses a download
+without a limit or a retry. Syft (`task release:sbom`) has no retry, and
+`go run ./tools/binaries fetch` needs no step limit, because the program limits
+each download itself.
+
+Use these scripts for new steps. Each makes three attempts:
+
+| Script | Downloads | Limits per attempt |
+|---|---|---|
+| `tools/ci/apt-install.sh` | Ubuntu packages | lists 90 s, packages 450 s |
+| `tools/ci/install-chromium.sh` | Playwright's Chromium | its packages through `apt-install.sh`, browser 180 s |
+| `tools/ci/prepare-host.sh` | Docker, if the image's is too old | lists 90 s, packages 240 s |
+
+- The limits let a slow mirror finish. In 137 green runs of December 2026 the
+  browser's 22.7 MB of packages took more than 150 s in 23 of 1506 steps, and
+  19 minutes once. apt continues partial files, so the attempts add up.
+- A mirror that never answers fails after about five minutes (3 x 90 s). One
+  that sends lists but no packages fails after 23 minutes at most.
+- `sudo timeout ... apt-get`, never `timeout ... sudo apt-get`: a normal user's
+  `timeout` cannot stop the root process, which then keeps apt's lock. For the
+  same reason do not use `playwright install --with-deps` in CI.
+- The scripts download first and install without the network, so no limit
+  interrupts dpkg.
+
+`prepare-host.sh` deletes the preinstalled SDKs of a hosted runner only when
+less than `min_free_gib` (40 GiB) is free. It prints `df` before and after. In
+December 2026 a runner had 85 GiB free or more and a suite kept at most 7 GiB.
+
+## Checks that run once
+
+| Check | Runs in | Not repeated in |
+|---|---|---|
+| `task vuln` | `go lint` (part of the required `lint and test`) | release gates |
+| `task i18n:check` | `web checks` (required) and `task lint` | release gates |
+| bot licenses | release gates (`task license:audit`) on pull requests | `bot license audit`, which covers `main`, tags and the weekly run |
+| harness unit tests | the `e2e` job (`HALVO_CI_HARNESS_JOB`) | every other E2E job of the run |
+
+Online eggs start only for files the suite builds or runs. Go tests, harness
+unit tests, documents and the specs of other suites do not start it.
+
 ## Merge and release evidence
 
 A draft run is development feedback and cannot satisfy the full-run requirement

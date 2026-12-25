@@ -332,6 +332,9 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
    gh run list --repo halvo-dev/halvo --workflow release-candidate.yml --commit "$CANDIDATE_SHA"
    ```
 
+   If the list shows `cancelled`, a later push to `main` superseded the
+   build: start it again with `gh run rerun <run id>`, which nothing cancels.
+
 5. Normal user: push the signed tag on that commit; `release.yml` starts.
 
    ```sh

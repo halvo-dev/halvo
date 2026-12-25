@@ -45,6 +45,10 @@ env:
   TASK_VERSION: 3.54.0
   # SPEC-0015 D15: each test job sets AC_RESULTS_DIR and uploads its results
   # as ac-results-<job>[--<leg>] for the ac-coverage job.
+  # TASK-0626: every e2e task starts with the harness's own unit tests; in
+  # CI only this job runs them, the other e2e jobs of the run skip them
+  # (tools/ci/testselect harness).
+  HALVO_CI_HARNESS_JOB: e2e
   # Bound peak compiler/linker disk and memory use on four-core runners.
   GOFLAGS: -p=4
 
@@ -76,11 +80,15 @@ jobs:
         id: plan
         run: bash tools/release/ci-plan.sh >> "$GITHUB_OUTPUT"
 
+  # TASK-0626: !cancelled() instead of always(). A cancelled run ends at once,
+  # so its successor does not wait until this job has a runner. The table of
+  # what each required check reports is in docs/dev/ci.md.
   go:
     name: lint and test
     needs: [go-lint, go-tests-1, go-tests-2, go-tests-3, go-attack]
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (always())
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!cancelled())
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
     steps:
       - name: Require all Go jobs to succeed
         env:
@@ -93,44 +101,62 @@ jobs:
     name: go lint
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Prepare Docker and hosted disk space
-        run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - id: go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/go-lint
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       # Node and pnpm before task gen: it also generates the TS client.
       # pnpm's version comes from packageManager in package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 5
       - name: Install tools
+        timeout-minutes: 15
         run: |
-          go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
-          go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+          for attempt in 1 2 3; do
+            timeout -k 10 180 go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}" &&
+              timeout -k 10 60 go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" && break
+            if ((attempt == 3)); then exit 1; fi
+          done
       - run: task gen:check
       - run: task lint
+        env:
+          # Inside the saved Go cache: results keyed by file content.
+          GOLANGCI_LINT_CACHE: ${{ steps.go.outputs.GOCACHE }}/golangci-lint
       - run: task vuln
+        timeout-minutes: 15
       - run: task build
       # TASK-0130 AC-3: the denylist against git check-ignore as an oracle
       # (build tag halvo_gitoracle; needs only git, fails without it).
       # TASK-0226: against the pinned git of tools/ci/oracle-git.sh; distro
       # gits (2.43.0, 2.47.3) mis-match "a**/" patterns and are refused.
       - name: Install the oracle git's build requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends make gcc libc6-dev zlib1g-dev xz-utils
+        timeout-minutes: 20
+        run: bash tools/ci/apt-install.sh make gcc libc6-dev zlib1g-dev xz-utils
       - name: Denylist git oracle
+        timeout-minutes: 15
         run: |
           oracle_git=$(bash tools/ci/oracle-git.sh "${RUNNER_TEMP}/oracle-git")
           PATH="${oracle_git}:${PATH}" go run ./tools/accheck run -name gitoracle -format gotest -- go test -count=1 -tags halvo_gitoracle -run TestDenylistGitOracle ./internal/daemon/fs/
@@ -157,6 +183,7 @@ jobs:
     name: go tests (shard 1/3)
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 50
     # Match the Taskfile defaults for testcontainers (TASK-0188).
     env:
       RYUK_CONNECTION_TIMEOUT: 5m
@@ -167,22 +194,28 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       # pnpm's version comes from packageManager in package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 5
       - run: go run ./tools/ci/testselect go -- ./cmd/... ./deploy/... ./internal/daemon/... ./internal/shared/... ./test/...
         env:
           GOFLAGS: -p=2
@@ -208,6 +241,7 @@ jobs:
     name: go tests (shard 2/3)
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 50
     # Match the Taskfile defaults for testcontainers (TASK-0188).
     env:
       RYUK_CONNECTION_TIMEOUT: 5m
@@ -218,22 +252,28 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       # pnpm's version comes from packageManager in package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 5
       - run: go run ./tools/ci/testselect go -- ./internal/panel/...
         env:
           GOFLAGS: -p=2
@@ -259,6 +299,7 @@ jobs:
     name: go tests (shard 3/3)
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 50
     # Match the Taskfile defaults for testcontainers (TASK-0188).
     env:
       RYUK_CONNECTION_TIMEOUT: 5m
@@ -269,22 +310,31 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/go-tests-3
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       # pnpm's version comes from packageManager in package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 5
       - run: go run ./tools/ci/testselect go -- ./gen/... ./tools/...
         env:
           GOFLAGS: -p=2
@@ -315,25 +365,36 @@ jobs:
     name: go attack
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/go-attack
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       # task attack also executes the SPEC-0006 real-restic fuzz corpus.
       - run: go run ./tools/binaries fetch
       - run: task attack
+      # New fuzz inputs stay out of the saved Go cache: every run starts from
+      # the corpus in the repository.
+      - name: Drop the generated fuzz corpus
+        run: go clean -fuzzcache
       - name: Upload AC results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -356,15 +417,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
       - run: go run ./tools/binaries fetch
-      - run: go run ./tools/ci/testselect go -tags halvo_restic -- ./internal/shared/...
+        timeout-minutes: 10
+      # TASK-0626: only the packages with halvo_restic files; the shards and
+      # daemon-root run every other test of these trees. The test
+      # TestResticJobsCoverTaggedPackages keeps the three lists complete.
+      - run: go run ./tools/ci/testselect go -tags halvo_restic -- ./internal/shared/restic
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
       - name: Upload AC results
@@ -387,20 +454,22 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
       - run: go run ./tools/binaries fetch
-      # The sharded permission matrices alone need over ten minutes on two
-      # cores, Go's default package timeout; stay below the job's 30 minutes.
+        timeout-minutes: 10
+      # Stay below the job's 30 minutes.
       # TASK-0226: as for task test (TASK-0225), four packages at once
       # exhausted halvo-ci's 8 GiB; the kernel OOM killer ended the
       # internal/panel/httpapi binary (FAIL without a test line).
-      - run: go run ./tools/ci/testselect go -tags halvo_restic -timeout 25m -- ./internal/panel/...
+      - run: go run ./tools/ci/testselect go -tags halvo_restic -timeout 25m -- ./internal/panel/backups
         env:
           GOFLAGS: -p=2
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
@@ -429,17 +498,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs xfsprogs dmsetup
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup
       - run: go run ./tools/binaries fetch
-      - run: sudo --preserve-env=AC_RESULTS_DIR,GITHUB_EVENT_NAME,GITHUB_EVENT_PATH,HALVO_CI_FULL env "PATH=$PATH" "GOCACHE=${HALVO_CI_ROOT_GOCACHE:-/root/.cache/go-build}" "GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}" go run ./tools/ci/testselect go -tags halvo_root,halvo_restic -- ./internal/daemon/...
+        timeout-minutes: 10
+      - run: sudo --preserve-env=AC_RESULTS_DIR,GITHUB_EVENT_NAME,GITHUB_EVENT_PATH,HALVO_CI_FULL env "PATH=$PATH" "GOCACHE=${HALVO_CI_ROOT_GOCACHE:-/root/.cache/go-build}" "GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}" go run ./tools/ci/testselect go -tags halvo_root,halvo_restic -- ./internal/daemon/archive ./internal/daemon/backup ./internal/daemon/transfer
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
       - name: Upload AC results
@@ -468,14 +541,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/dbhost
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - run: task test:dbhost
@@ -484,6 +563,10 @@ jobs:
       # build tag halvo_acme, a missing Docker fails, nothing skips).
       - name: ACME suites against Pebble
         run: go run ./tools/ci/testselect go -tags halvo_acme -- ./internal/shared/acmecert/... ./internal/panel/tlsacme/... ./internal/daemon/platform/...
+      # New fuzz inputs stay out of the saved Go cache: every run starts from
+      # the corpus in the repository.
+      - name: Drop the generated fuzz corpus
+        run: go clean -fuzzcache
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
       - name: Upload AC results
@@ -499,6 +582,7 @@ jobs:
     name: web checks
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -508,17 +592,22 @@ jobs:
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - run: task web:install
+        timeout-minutes: 5
       - run: task web:check
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -561,6 +650,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -569,17 +659,23 @@ jobs:
       - name: Initialize systemd AC results
         run: bash tools/ci/ac-results.sh AC_SYSTEMD_RESULTS_DIR
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/daemon-root-userns-${{ matrix.userns }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       # SPEC-0002 D47: nft and mkfs.ext4 are host requirements of halvod;
       # SPEC-0004 D37: mkfs.xfs for the XFS test filesystems; dmsetup for the
       # delayed probe filesystem (TASK-0274).
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs xfsprogs dmsetup jq
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup jq
       - name: Configure Docker userns-remap
         env:
           USERNS: ${{ matrix.userns }}
@@ -634,7 +730,9 @@ jobs:
   # and npm's exact-version metadata. Reads the registry; installs nothing.
   bot-licenses:
     name: bot license audit
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    # TASK-0626: on pull requests `task license:audit` of release-gates.yml
+    # runs the same audit; this job covers the weekly run, tags and main.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request')
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     steps:
@@ -642,12 +740,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - run: task audit:bots
+        timeout-minutes: 5
 
   # SPEC-0001 AC-48 to AC-50, SPEC-0002 AC-39 (E), AC-40, AC-42, AC-43 and
   # SPEC-0003 AC-42 (E), AC-43 (E), AC-44 to AC-48 (test/e2e/specs/m3-files.spec.ts:
@@ -676,25 +777,36 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
+        timeout-minutes: 5
       - name: Install the Playwright browser
-        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e
       # Traces and HAR files are redacted by the harness and scanned for the
       # run's secrets before this step; they are kept only for failed runs.
@@ -736,25 +848,36 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
+        timeout-minutes: 5
       - name: Install the Playwright browser
-        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:backups
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -797,25 +920,36 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
+        timeout-minutes: 5
       - name: Install the Playwright browser
-        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:sched-db
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -854,25 +988,36 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
+        timeout-minutes: 5
       - name: Install the Playwright browser
-        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:activity
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -912,25 +1057,36 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
+        timeout-minutes: 5
       - name: Install the Playwright browser
-        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:auth
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -966,25 +1122,36 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
+        timeout-minutes: 5
       - name: Install the Playwright browser
-        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:admin
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -1022,25 +1189,36 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
+        timeout-minutes: 5
       - name: Install the Playwright browser
-        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:transfers
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -1079,25 +1257,36 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs util-linux iproute2
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs util-linux iproute2
       - run: task web:install
+        timeout-minutes: 5
       - name: Install the Playwright browser
-        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:network
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -1136,25 +1325,36 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
+        timeout-minutes: 5
       - name: Install the Playwright browser
-        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:parity
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -1200,22 +1400,31 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs xfsprogs jq
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs jq
       - name: Configure Docker userns-remap
         env:
           USERNS: ${{ matrix.userns }}
@@ -1225,8 +1434,10 @@ jobs:
           sudo systemctl reset-failed docker.service
           .github/workflows/scripts/docker-userns.sh "$USERNS"
       - run: task web:install
+        timeout-minutes: 5
       - name: Install the Playwright browser
-        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - name: Deterministic suite on the data filesystem tier
         env:
           DATA_FS: ${{ matrix.data_fs }}
@@ -1278,15 +1489,18 @@ jobs:
           bash tools/ci/ac-results.sh
           echo "AC_LEG=${DISTRO//:/-}" >> "$GITHUB_ENV"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - name: Install shellcheck (pinned)
+        timeout-minutes: 5
         run: |
-          curl -fsSL --proto '=https' -o "${RUNNER_TEMP}/shellcheck.tar.xz" \
+          curl -fsSL --proto '=https' --connect-timeout 10 --max-time 60 --retry 3 --retry-all-errors -o "${RUNNER_TEMP}/shellcheck.tar.xz" \
             "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
           echo "${SHELLCHECK_SHA256}  ${RUNNER_TEMP}/shellcheck.tar.xz" | sha256sum -c -
           tar -xJf "${RUNNER_TEMP}/shellcheck.tar.xz" -C "${RUNNER_TEMP}"
@@ -1337,14 +1551,18 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       - name: Enable KVM for the runner user
@@ -1353,6 +1571,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Install the fresh-VM tooling (exact versions, docs/licenses.md)
+        timeout-minutes: 20
         run: |
           # Use a signed archive snapshot and keep its sources and lists local to this step.
           sources="$RUNNER_TEMP/fresh-vm.sources"
@@ -1388,6 +1607,7 @@ jobs:
           sudo apt-get "${apt_options[@]}" install --no-download -y --no-install-recommends "${packages[@]}"
           dpkg-query -W qemu-system-x86 cloud-image-utils
       - run: task web:install
+        timeout-minutes: 5
       - run: task test:fresh-vm WORK="${RUNNER_TEMP}/fresh-vm"
       - name: Job summary
         if: always()
@@ -1411,12 +1631,14 @@ jobs:
     # allowlist cannot describe their combined diff. Task PRs keep this gate.
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integration/'))
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
@@ -1460,6 +1682,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
@@ -1542,6 +1765,7 @@ jobs:
             echo "No release-evidence input changed; skipped (SPEC-0015 D35)." >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         if: steps.inputs.outputs.run == 'true'
         with:
           go-version-file: go.mod

@@ -12,6 +12,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# TASK-0626: a newer push to main cancels the build of the commit it replaces.
+# Dispatched runs and re-runs get a group of their own, so nothing cancels
+# them: re-run the build of a commit you want to release.
+concurrency:
+  group: release-candidate-${{ github.event_name == 'push' && github.run_attempt == 1 && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -25,6 +32,7 @@ jobs:
     name: build artifacts
     if: toJSON(github.event.repository.private) == 'false'
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -76,6 +84,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -132,6 +141,7 @@ jobs:
     if: toJSON(github.event.repository.private) == 'false'
     needs: [build, image]
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:

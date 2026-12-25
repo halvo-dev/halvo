@@ -109,6 +109,7 @@ func TestCandidateWorkflowRefuses(t *testing.T) {
 	build := "        run: " + candidateBuild
 	trigger := "  workflow_dispatch:"
 	source := "      - name: Record candidate source\n        run: |\n          " + strings.ReplaceAll(candidateSource, "\n", "\n          ") + "\n"
+	concurrency := "concurrency:\n  group: " + candidateGroup + "\n  cancel-in-progress: true\n"
 	const deniedRun = "shell script is not approved"
 	for _, tt := range []struct {
 		name, old, new, want string
@@ -157,6 +158,19 @@ func TestCandidateWorkflowRefuses(t *testing.T) {
 		{"hidden command", build, build + " && ./publish.sh", deniedRun},
 		{"missing module verification", "          go mod verify", "          true", "release command runs before the test-build guard"},
 		{"build before guard", "      - name: Refuse test builds", "      - run: " + candidateBuild + "\n      - name: Refuse test builds", "release command runs before the test-build guard"},
+		// TASK-0626: one reviewed concurrency value and a limit per job.
+		{"no concurrency", concurrency, "", "concurrency must cancel only"},
+		{"other concurrency group", candidateGroup, "release-candidate-${{ github.ref }}", "concurrency must cancel only"},
+		{"cancelled re-run", " && github.run_attempt == 1", "", "concurrency must cancel only"},
+		{"cancelled dispatch", "github.event_name == 'push' && ", "", "concurrency must cancel only"},
+		{"no cancellation", "cancel-in-progress: true", "cancel-in-progress: false", "concurrency must cancel only"},
+		{"implicit cancellation", "  cancel-in-progress: true\n", "", "concurrency must cancel only"},
+		{"computed cancellation", "cancel-in-progress: true", "cancel-in-progress: ${{ github.run_attempt > 1 }}", "cannot unmarshal"},
+		{"second concurrency value", concurrency, concurrency + concurrency, "already defined"},
+		{"extra concurrency field", concurrency, concurrency + "  queue: max\n", "field queue not found"},
+		{"job concurrency", "    name: build artifacts\n", "    name: build artifacts\n    concurrency: release\n", "field concurrency not found"},
+		{"job without a timeout", "    timeout-minutes: 45\n", "", "job build: timeout-minutes must be"},
+		{"job with a long timeout", "    timeout-minutes: 30\n", "    timeout-minutes: 360\n", "job assemble: timeout-minutes must be"},
 		{"unguarded private job", "    if: " + candidatePublic, "    if: always()", "must skip private repositories"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -31,7 +31,7 @@ Inspect a plan without running tests:
 ```sh
 go run ./tools/ci/testselect go -dry-run -base integration/m5
 go run ./tools/ci/testselect go -dry-run -full
-go run ./tools/ci/testselect go -dry-run -tags halvo_restic -- ./internal/panel/...
+go run ./tools/ci/testselect go -dry-run -tags halvo_restic -- ./internal/panel/backups
 ```
 
 Pure packages run with `-race` and can reuse successful Go test results. Their
@@ -46,6 +46,15 @@ Wiring checks use `go run ./tools/ci/testselect wiring`. This read-only command
 emits the parsed Taskfile/workflow configuration and argv from the execution
 builders. It lets checks follow AC instrumentation and tagged-suite cache policy
 through the selector, including sudo and per-task working directories.
+
+### Restic jobs
+
+The three restic jobs run only the packages that have `halvo_restic` files:
+`internal/shared/restic`, `internal/panel/backups` and
+`internal/daemon/{archive,backup,transfer}`. The Go shards and `daemon-root` run
+every other test of these trees. A new package with such a file must be added to
+the job and to its `task test:restic:*`; `TestResticJobsCoverTaggedPackages`
+fails until it is.
 
 ### Attack proof mapping
 
@@ -109,6 +118,32 @@ then empties all four caches. The limit is checked after every job, so a single 
 job can temporarily exceed it. The disk guard remains responsible for low-space
 recovery. Provisioning and the reviewed-hook update both install the trim script;
 updating the checkout alone does not update a running runner's service settings.
+
+## Hosted Go caches
+
+On hosted runners `setup-go` restores one cache per key and saves it only if
+the key is new and the job succeeded. It never overwrites one, so with a shared
+key the first job to finish decides the content, and that was a short job with
+few packages. Each job that builds much therefore has a key of its own:
+`go.sum` plus one file in `tools/ci/go-cache/`. All E2E jobs build the same
+programs and share the key `e2e`. The other jobs keep the default key: the short
+ones, and Go shards 1 and 2, whose time goes into a few long test packages. A
+cache of their own did not make those two faster.
+
+- Pull requests read the entries `main` wrote. One that changes `go.sum` or a
+  key file misses, and saves entries only its own branch can read.
+- The content ages as the code changes. To refill a cache from `main`, raise the
+  number in its key file. A `go.sum` change refills every cache with a key file.
+  The default key follows `go.mod` instead.
+- Root test commands keep their own uncached directories below `/root`.
+- `task lint` keeps golangci-lint's results in the same directory. The jobs that
+  fuzz drop the generated corpus before the cache is saved.
+- GitHub evicts the least recently used entries above 10 GB per repository. In
+  December 2026 the entries of `main` took 0.8 GB, before the key files existed.
+  With them about 5 GB are expected, estimated from the entries of the pull
+  request that added them; a pull request that changes `go.sum` adds as much
+  until it is merged. Check the total with
+  `gh cache list` before you add a key.
 
 ## Quarantine
 

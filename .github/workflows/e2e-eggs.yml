@@ -21,7 +21,18 @@ on:
       - "test/eggs/**"
       - "test/e2e/**"
       - "Taskfile.yml"
-      - ".github/workflows/**"
+      - ".github/workflows/e2e-eggs.yml"
+      - ".github/workflows/scripts/docker-userns.sh"
+      # TASK-0626: files the suite neither builds nor runs. The last matching
+      # pattern decides.
+      - "!**/*.md"
+      - "!**/*_test.go"
+      - "!test/e2e/**/*.test.ts"
+      - "!test/e2e/a11y/**"
+      - "!test/e2e/specs/**"
+      - "test/e2e/specs/m1-flow.spec.ts"
+      - "test/e2e/specs/*-online.spec.ts"
+      - "test/e2e/specs/artifacts.spec.ts"
   schedule:
     # Nightly, off the full hour.
     - cron: "17 3 * * *"
@@ -37,6 +48,9 @@ concurrency:
 env:
   TASK_VERSION: 3.54.0
   GOFLAGS: -p=4
+  # TASK-0626: on a pull request ci.yml's e2e job runs the harness's own unit
+  # tests; no job of this workflow repeats them. Other events run them here.
+  HALVO_CI_HARNESS_JOB: ${{ github.event_name == 'pull_request' && 'none' || '' }}
   # SPEC-0015 D15, D22: the test job sets AC_RESULTS_DIR for its `E, online`
   # artifact, which supplies the results for a D24 evidence file.
 
@@ -85,23 +99,32 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
         with:
           version: ${{ env.TASK_VERSION }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version-file: .nvmrc
       # SPEC-0002 D47: nft and mkfs.ext4 are host requirements of halvod.
       - name: Install host requirements
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f -- && sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables e2fsprogs jq
+        timeout-minutes: 15
+        run: bash tools/ci/apt-install.sh nftables e2fsprogs jq
       - name: Configure Docker userns-remap
         env:
           USERNS: ${{ matrix.userns }}
@@ -111,8 +134,10 @@ jobs:
           sudo systemctl reset-failed docker.service
           .github/workflows/scripts/docker-userns.sh "$USERNS"
       - run: task web:install
+        timeout-minutes: 5
       - name: Install the Playwright browser
-        run: pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - name: Online egg suite
         env:
           HALVO_E2E_USERNS_REMAP: ${{ matrix.userns }}

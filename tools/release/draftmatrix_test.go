@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -264,7 +265,12 @@ func TestDraftEggTriggerPaths(t *testing.T) {
 	if len(pr.Paths) == 0 {
 		t.Fatal("missing online-egg trigger paths")
 	}
+	var excluded []string
 	for _, pattern := range pr.Paths {
+		if strings.HasPrefix(pattern, "!") {
+			excluded = append(excluded, pattern)
+			continue // starts nothing
+		}
 		t.Run(pattern, func(t *testing.T) {
 			path := strings.ReplaceAll(pattern, "**", "fixture/file")
 			path = strings.ReplaceAll(path, "*", "fixture")
@@ -277,6 +283,73 @@ func TestDraftEggTriggerPaths(t *testing.T) {
 			}
 		})
 	}
+	// TASK-0626: a change the suite cannot notice does not start it. Every
+	// exclusion is reviewed here; the sample paths below cannot cover them all.
+	if want := []string{"!**/*.md", "!**/*_test.go", "!test/e2e/**/*.test.ts", "!test/e2e/a11y/**", "!test/e2e/specs/**"}; !slices.Equal(excluded, want) {
+		t.Errorf("e2e-eggs.yml excludes %q, reviewed are %q", excluded, want)
+	}
+	for path, want := range map[string]bool{
+		"contracts/openapi/panel.yaml":               true,
+		"cmd/halvod/main.go":                         true,
+		"internal/panel/eggs/import.go":              true,
+		"internal/panel/servers/query.sql":           true,
+		"internal/daemon/docker/create.go":           true,
+		"test/images/fake/Dockerfile":                true,
+		"test/eggs/paper.json":                       true,
+		"test/e2e/harness/run-state.ts":              true,
+		"test/e2e/playwright.config.ts":              true,
+		"test/e2e/specs/m1-flow.spec.ts":             true,
+		"test/e2e/specs/eggs-online.spec.ts":         true,
+		"test/e2e/specs/resources-online.spec.ts":    true,
+		"test/e2e/specs/artifacts.spec.ts":           true,
+		"Taskfile.yml":                               true,
+		".github/workflows/e2e-eggs.yml":             true,
+		".github/workflows/scripts/docker-userns.sh": true,
+		".github/workflows/ci.yml":                   false,
+		".github/workflows/release-gates.yml":        false,
+		"internal/daemon/docker/create_test.go":      false,
+		"internal/panel/eggs/README.md":              false,
+		"test/e2e/harness/ci-runner.test.ts":         false,
+		"test/e2e/a11y/pages.spec.ts":                false,
+		"test/e2e/specs/backups-flow.spec.ts":        false,
+		"docs/dev/ci.md":                             false,
+		"web/src/main.tsx":                           false,
+	} {
+		if got := triggersOn(pr.Paths, path); got != want {
+			t.Errorf("online eggs start for %s: got %v, want %v", path, got, want)
+		}
+	}
+	// The specs the suite runs must never be excluded.
+	config, err := os.ReadFile(filepath.Join(repoRoot, "test", "e2e", "playwright.config.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	online := regexp.MustCompile(`[a-z0-9-]+-online\\\.spec\\\.ts`).FindAllString(string(config), -1)
+	if len(online) != 3 {
+		t.Errorf("playwright.config.ts names %d online specs, want 3: %q", len(online), online)
+	}
+	for _, spec := range append(online, `m1-flow\.spec\.ts`, `artifacts\.spec\.ts`) {
+		if !triggersOn(pr.Paths, "test/e2e/specs/"+strings.ReplaceAll(spec, `\`, "")) {
+			t.Errorf("a change to %s, which the online suite runs, does not start it", spec)
+		}
+	}
+}
+
+// triggersOn evaluates a workflow path filter: the last pattern that matches
+// decides, "!" excludes, "*" stops at a slash and "**" does not.
+func triggersOn(patterns []string, path string) bool {
+	matched := false
+	for _, pattern := range patterns {
+		glob, exclude := strings.CutPrefix(pattern, "!")
+		expr := regexp.QuoteMeta(glob)
+		expr = strings.ReplaceAll(expr, `\*\*/`, "(?:.*/)?")
+		expr = strings.ReplaceAll(expr, `\*\*`, ".*")
+		expr = strings.ReplaceAll(expr, `\*`, "[^/]*")
+		if regexp.MustCompile("^" + expr + "$").MatchString(path) {
+			matched = !exclude
+		}
+	}
+	return matched
 }
 
 // Task: TASK-0349 AC-04

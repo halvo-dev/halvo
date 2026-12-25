@@ -74,7 +74,7 @@ describe("SPEC-0013 wiring (AC-07, D26, D29)", () => {
     }
     const job = section(ci, "e2e-network");
     assert.match(job, /- run: task e2e:network\n/);
-    assert.match(job, /playwright install --with-deps chromium/);
+    assert.match(job, /^ {6}- name: .*\n {8}timeout-minutes: \d+\n {8}run: bash tools\/ci\/install-chromium\.sh\n {6}- /m);
     assert.match(job, /nftables/);
   });
 
