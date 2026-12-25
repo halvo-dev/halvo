@@ -34,6 +34,38 @@ type result struct {
 	Detail    string  `json:"detail"`
 }
 
+func TestLogMailWithoutSMTPHost(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	root := p.CreateUser("log-mail", true)
+	update(t, p, map[string]settings.Change{
+		"mail.transport": {Value: "log"}, "mail.from_address": {Value: "panel@example.test"},
+	})
+	res := p.Do(paneltest.Request{
+		Method: http.MethodPost, Path: "/api/application/settings/mail/test", Cookie: p.Login(root),
+		Body: map[string]string{"to": root.Email},
+	})
+	var test result
+	res.JSON(t, &test)
+	if res.Status != http.StatusOK || !test.OK || test.ErrorType != nil {
+		t.Fatalf("test mail: %d %s", res.Status, res.Body)
+	}
+
+	res = p.Do(paneltest.Request{
+		Method: http.MethodPost, Path: "/api/client/auth/password-reset", Body: map[string]string{"email": root.Email},
+	})
+	if res.Status != http.StatusAccepted {
+		t.Fatalf("password reset: %d %s", res.Status, res.Body)
+	}
+	sent, err := p.App.MailDelivery.Deliver(t.Context())
+	if err != nil || sent != 1 {
+		t.Fatalf("expected one password reset mail to reach the log transport, got %d: %v", sent, err)
+	}
+	logs := p.Logs.String()
+	if !strings.Contains(logs, `"template":"test"`) || !strings.Contains(logs, `"template":"password_reset"`) || strings.Contains(logs, root.Email) {
+		t.Fatal("expected metadata only for the test mail and password reset")
+	}
+}
+
 // AC-10, D19, S-13: the test mail endpoint sends synchronously through the
 // configured SMTP (TLS, AUTH), reports failures as 200 with
 // mail_send_failed and an SMTP detail without credentials, answers
