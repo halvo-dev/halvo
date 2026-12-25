@@ -22,6 +22,7 @@ import {
 import { Badge, SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
 import {
   AdminQueryFrame,
+  BackLink,
   NoAccess,
   RowMeta,
   rowLinkClass,
@@ -50,7 +51,7 @@ function ScopeBadge({ role }: { role: Role }) {
   const n = useNumber();
   if (role.nodes.all) return <Badge>{t`All nodes`}</Badge>;
   const count = role.nodes.node_ids.length;
-  return <Badge tone="warning">{count === 1 ? t`1 node` : t`${n(count)} nodes`}</Badge>;
+  return <Badge>{count === 1 ? t`1 node` : t`${n(count)} nodes`}</Badge>;
 }
 
 export function RolesPage() {
@@ -108,7 +109,7 @@ export function RolesPage() {
                 <TableHeader sticky>
                   <TableRow className="hover:bg-transparent">
                     <TableHead>{t`Role`}</TableHead>
-                    <TableHead>{t`Scope`}</TableHead>
+                    <TableHead className="hidden sm:table-cell">{t`Scope`}</TableHead>
                     <TableHead numeric className="hidden sm:table-cell">
                       {t`Permissions`}
                     </TableHead>
@@ -127,8 +128,11 @@ export function RolesPage() {
                           {role.name}
                         </Link>
                         {role.description !== "" && <RowMeta>{role.description}</RowMeta>}
+                        <div className="mt-1.5 sm:hidden">
+                          <ScopeBadge role={role} />
+                        </div>
                       </TableCell>
-                      <TableCell className="py-3">
+                      <TableCell className="hidden py-3 sm:table-cell">
                         <ScopeBadge role={role} />
                       </TableCell>
                       <TableCell numeric className="hidden py-3 sm:table-cell">
@@ -155,6 +159,9 @@ function NewRoleForm() {
   const queryClient = useQueryClient();
   return (
     <>
+      <BackLink to="/admin/roles">
+        <Trans>All roles</Trans>
+      </BackLink>
       <PageHeader title={t`New role`} />
       <div className="min-w-0">
         <RoleEditor
@@ -195,17 +202,15 @@ export function RolePage({ roleId }: { roleId: string }) {
 
   return (
     <>
+      <BackLink to="/admin/roles">
+        <Trans>All roles</Trans>
+      </BackLink>
       <PageHeader
         title={title}
-        description={
-          <Link to="/admin/roles" className="underline underline-offset-3">
-            <Trans>All roles</Trans>
-          </Link>
-        }
         action={
           role.isSuccess &&
           canManage && (
-            <Button variant="outline" onClick={() => setRemoving(true)}>
+            <Button variant="destructive" onClick={() => setRemoving(true)}>
               <Trash2Icon aria-hidden="true" />
               <Trans>Delete role</Trans>
             </Button>

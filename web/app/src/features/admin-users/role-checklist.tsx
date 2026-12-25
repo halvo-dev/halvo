@@ -91,7 +91,7 @@ export function RoleChecklist({
             {role.nodes.all ? (
               <Badge>{t`All nodes`}</Badge>
             ) : (
-              <Badge tone="warning">
+              <Badge>
                 {role.nodes.node_ids.length === 1
                   ? t`1 node`
                   : t`${n(role.nodes.node_ids.length)} nodes`}
