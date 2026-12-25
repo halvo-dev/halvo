@@ -85,6 +85,7 @@ func (w *world) updateRequests() map[string]func(string, paneltest.User) panelte
 // so every generated operation must have a class (an unclassed one would
 // stay up during maintenance).
 func TestEveryOperationHasAnAccessClass(t *testing.T) {
+	t.Parallel()
 	for _, r := range permissions.Rules() {
 		if _, ok := permissions.OperationClass(r.OperationID); !ok {
 			t.Errorf("%s has no access class", r.OperationID)

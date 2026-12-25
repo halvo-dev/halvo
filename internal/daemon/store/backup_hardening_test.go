@@ -9,6 +9,7 @@ import (
 )
 
 func TestOnlyBackupResultsGetSevenDayHelloRetention(t *testing.T) {
+	t.Parallel()
 	s := openTest(t, t.TempDir(), 1)
 	for _, fixture := range []struct {
 		id, action string
@@ -45,6 +46,7 @@ func TestOnlyBackupResultsGetSevenDayHelloRetention(t *testing.T) {
 }
 
 func TestFullOperationBufferStillPersistsTerminalProofAndRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(t.Context(), dir, 1)
 	if err != nil {

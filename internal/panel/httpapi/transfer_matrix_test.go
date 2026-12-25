@@ -158,6 +158,7 @@ func (w *world) transferRequests() map[string]func(string, paneltest.User) panel
 // with 501. Neither path may enqueue a command.
 // AC: SPEC-0011 AC-03
 func TestTransferConflictMatrix(t *testing.T) {
+	parallelPanelTest(t)
 	g := &minusGrants{}
 	p := paneltest.New(t, paneltest.Options{Grants: g})
 	root := p.CreateUser("root", true)

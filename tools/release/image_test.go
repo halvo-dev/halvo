@@ -88,6 +88,7 @@ const testImageConfig = `{"architecture":"amd64","os":"linux","config":{"User":"
 // Review F3: layers are applied in order, and a layer that does not parse is
 // an error, never skipped.
 func TestReadImage(t *testing.T) {
+	t.Parallel()
 	base := layerTar(t, tarFile{Name: "./", Type: tar.TypeDir, Mode: 0o755},
 		tarFile{Name: "usr/bin/halvo", Mode: 0o755, Body: "old"}, tarFile{Name: "etc/a", Mode: 0o644, Body: "a"},
 		tarFile{Name: "bin", Type: tar.TypeSymlink, Mode: 0o777, Link: "usr/bin"})
@@ -132,6 +133,7 @@ func TestReadImage(t *testing.T) {
 // Review F1: the image comparison refuses any difference in config, file
 // set, content, mode (setuid) or owner, and ignores nothing else.
 func TestCompareImages(t *testing.T) {
+	t.Parallel()
 	files := []tarFile{{Name: "usr/bin/halvo", Mode: 0o755, Body: "h"}, {Name: "etc/x", Mode: 0o644, Body: "x"}}
 	view := func(cfg string, fs []tarFile) *imageView {
 		v, err := readImage(imageArchive(t, cfg, [][]byte{layerTar(t, fs...)}, nil), keepSmall)
@@ -167,6 +169,7 @@ func TestCompareImages(t *testing.T) {
 
 // The runtime expectations of verify's image check match the Dockerfile.
 func TestImageDockerfileMatchesExpectation(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join(repoRoot, "packaging", "image", "Dockerfile"))
 	if err != nil {
 		t.Fatal(err)
@@ -187,6 +190,7 @@ func TestImageDockerfileMatchesExpectation(t *testing.T) {
 // directory modes: every target directory must come from an earlier step,
 // here the mkdir -p in /out that COPY --from=pg copies.
 func TestImageDockerfileCreatesCopyTargets(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join(repoRoot, "packaging", "image", "Dockerfile"))
 	if err != nil {
 		t.Fatal(err)

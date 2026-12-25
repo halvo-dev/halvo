@@ -15,6 +15,7 @@ import (
 // checkout and are release builds. release:sign relies on exactly this.
 // AC: SPEC-0012 AC-03
 func TestReproducibleBuild(t *testing.T) {
+	t.Parallel()
 	src, err := filepath.Abs(repoRoot)
 	if err != nil {
 		t.Fatal(err)
@@ -64,6 +65,7 @@ func TestReproducibleBuild(t *testing.T) {
 // that could change the output (GOFLAGS with -tags, GOEXPERIMENT, cgo, a
 // go env file, another toolchain).
 func TestBuildEnv(t *testing.T) {
+	t.Parallel()
 	env := buildEnv([]string{"PATH=/bin", "GOFLAGS=-tags=halvo_testkeys", "CGO_ENABLED=1", "GOEXPERIMENT=x", "GOTOOLCHAIN=local", "GOAMD64=v3", "HOME=/h"},
 		"go1.27.4", "linux", "arm64", nil)
 	got := map[string][]string{}
@@ -85,6 +87,7 @@ func TestBuildEnv(t *testing.T) {
 // with the halvo_testkeys build tag and one or two public key lines, and
 // only under that name. TestVerifyCLIUsesSourceKeys compiles it.
 func TestTestKeysSource(t *testing.T) {
+	t.Parallel()
 	k1, k2 := newFakeKey(t), newFakeKey(t)
 	src, err := testKeysSource([]string{k1.PublicFile, k2.PublicFile})
 	if err != nil {

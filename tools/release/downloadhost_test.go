@@ -14,6 +14,7 @@ import (
 // Task: TASK-0326 AC-01
 // Task: TASK-0326 AC-05
 func TestGitHubAssetURL(t *testing.T) {
+	t.Parallel()
 	gh := "https://github.com/halvo-dev/halvo/releases/"
 	for p, want := range map[string]string{
 		"releases/1.2.3/manifest.json":                             gh + "download/v1.2.3/manifest.json",
@@ -113,6 +114,7 @@ func getHalvoDev() http.Handler {
 // Task: TASK-0326 AC-03
 // Task: TASK-0326 AC-05
 func TestVerifyThroughDownloadHost(t *testing.T) {
+	parallelFixtureTest(t)
 	c := newVerifyCase(t, "2.0.0")
 	handlers := githubAssets(c.out)
 	handlers["get.halvo.dev"] = getHalvoDev()

@@ -8,6 +8,7 @@ import (
 )
 
 func TestRestoreFencesQuarantinesCorruptRowWithoutLosingHealthyRows(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.Context(), t.TempDir(), 1)
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +44,7 @@ func TestRestoreFencesQuarantinesCorruptRowWithoutLosingHealthyRows(t *testing.T
 }
 
 func TestAttackCorruptRestoreFenceIsLocalDuringPruning(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.Context(), t.TempDir(), 1)
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +79,7 @@ func TestAttackCorruptRestoreFenceIsLocalDuringPruning(t *testing.T) {
 }
 
 func TestRestoreFenceRetainsCommandPastNormalReceiptLifetime(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.Context(), t.TempDir(), 1)
 	if err != nil {
 		t.Fatal(err)

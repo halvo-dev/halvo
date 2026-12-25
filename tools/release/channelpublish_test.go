@@ -28,6 +28,7 @@ func publicationIndex(k *releasetest.Key, issued time.Time, latest string, versi
 // Task: TASK-0340 AC-02
 // Task: TASK-0340 AC-03
 func TestDecideChannel(t *testing.T) {
+	t.Parallel()
 	k := releasetest.NewKey(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	v, err := release.NewVerifier([]release.PublicKey{k.PublicKey()}, release.WithClock(func() time.Time { return now }))
@@ -80,6 +81,7 @@ func TestDecideChannel(t *testing.T) {
 // Task: TASK-0340 AC-02
 // Task: TASK-0340 AC-03
 func TestDecideSharedAdvisories(t *testing.T) {
+	t.Parallel()
 	k := releasetest.NewKey(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	v, err := release.NewVerifier([]release.PublicKey{k.PublicKey()})
@@ -162,6 +164,7 @@ func (m *memoryPublication) Upload(_ context.Context, name string, p publication
 // Task: TASK-0340 AC-02
 // Task: TASK-0340 AC-03
 func TestPublicationInterleaving(t *testing.T) {
+	t.Parallel()
 	for _, newerFirst := range []bool{false, true} {
 		t.Run(map[bool]string{false: "old then new both succeed", true: "new then old refuses stale draft"}[newerFirst], func(t *testing.T) {
 			k := releasetest.NewKey(t)
@@ -215,6 +218,7 @@ func TestPublicationInterleaving(t *testing.T) {
 // Task: TASK-0340 AC-02
 // Task: TASK-0340 AC-03
 func TestPublicationPreflightAndReadback(t *testing.T) {
+	t.Parallel()
 	k := releasetest.NewKey(t)
 	v, err := release.NewVerifier([]release.PublicKey{k.PublicKey()})
 	if err != nil {
@@ -258,6 +262,7 @@ func TestPublicationPreflightAndReadback(t *testing.T) {
 // Task: TASK-0340 AC-02
 // Task: TASK-0340 AC-03
 func TestGHPublicationPairs(t *testing.T) {
+	t.Parallel()
 	for _, failAt := range []int{0, 1, 2} {
 		dir := t.TempDir()
 		g := &ghPublication{repo: "halvo-dev/halvo", work: dir, assets: map[string]bool{}}
@@ -325,6 +330,7 @@ func TestGHPublicationPairs(t *testing.T) {
 // Task: TASK-0340 AC-02
 // Task: TASK-0340 AC-03
 func TestGHPublicationLatest(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		version, latest, want string
 	}{

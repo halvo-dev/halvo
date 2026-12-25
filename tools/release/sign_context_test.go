@@ -24,6 +24,7 @@ func TestSignRunsNoBuildCode(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Serial: sign must look programs up in this PATH.
 	t.Setenv("PATH", stubs)
 	if err := sign(t.Context(), c.opts); err != nil {
 		t.Fatal(err)
@@ -39,6 +40,7 @@ func TestSignRunsNoBuildCode(t *testing.T) {
 // Task: TASK-0337 AC-01
 // sign accepts the rebuild report only for exactly what it checked itself.
 func TestSignRefusesAMismatchedReport(t *testing.T) {
+	t.Parallel()
 	key := newFixtureKey(t)
 	other := newFakeKey(t)
 	fo := fixtureOptions{KeyIDs: []string{key.KeyIDString()}}
@@ -123,6 +125,7 @@ func (r *changeOnRead) Read(p []byte) (int, error) {
 // minisign is re-hashed right before it starts: a minisign replaced after
 // sign pinned it (here while Jonas reads the summary) is refused.
 func TestSignRefusesAChangedTool(t *testing.T) {
+	parallelFixtureTest(t)
 	key := newFixtureKey(t)
 	c := newRebuiltSignCase(t, "1.4.0", fixtureOptions{KeyIDs: []string{key.KeyIDString()}}, key)
 	c.opts.Yes = false
@@ -135,6 +138,7 @@ func TestSignRefusesAChangedTool(t *testing.T) {
 // Programs and PATH entries ahead of the system directories must be
 // root-owned and not group or world writable.
 func TestSigningContextChecks(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("ownership checks are meaningless as root (sign refuses root)")
 	}
@@ -182,6 +186,7 @@ func TestSigningContextChecks(t *testing.T) {
 // sign refuses to run from the rebuild tree or from a tree where npm
 // packages were installed.
 func TestCheckSignerPaths(t *testing.T) {
+	t.Parallel()
 	tree := t.TempDir()
 	writeFile(t, filepath.Join(tree, ".git", "HEAD"), "ref: refs/heads/main\n")
 	bin := filepath.Join(tree, "tools", "release", "release")

@@ -9,6 +9,7 @@ import (
 
 // Task: TASK-0345 AC-01
 func TestWorkflowWriteJobActions(t *testing.T) {
+	t.Parallel()
 	sha := strings.Repeat("a", 40)
 	for _, action := range []string{
 		"actions/github-script@" + sha,

@@ -44,6 +44,7 @@ const (
 // T-L03 (G6-2): the comparison accepts the recorded protection from either
 // source (or both combined) and reports every missing or bypassable rule.
 func TestProtectionCompare(t *testing.T) {
+	t.Parallel()
 	everything := []string{
 		"pull request before merging not required",
 		"pull request reviews: stale approvals are not dismissed on new pushes",
@@ -139,6 +140,7 @@ func TestProtectionCompare(t *testing.T) {
 // The stricter mode for a second maintainer or rc.1 still reports missing
 // approvals, code-owner review and the release-evidence checks.
 func TestProtectionCompareStrict(t *testing.T) {
+	t.Parallel()
 	strict := mainProtection
 	strict.RequiredApprovals = 1
 	strict.CodeOwnerReview = true
@@ -173,6 +175,7 @@ func TestProtectionCompareStrict(t *testing.T) {
 // The branch rules listing is read page by page until a page holds fewer
 // than rulesPerPage rules, so rules beyond the first page are not lost.
 func TestProtectionRulesPagination(t *testing.T) {
+	t.Parallel()
 	filler := make([]map[string]any, 0, rulesPerPage)
 	for range rulesPerPage {
 		filler = append(filler, map[string]any{"type": "creation", "ruleset_id": 7})
@@ -217,6 +220,7 @@ func TestProtectionRulesPagination(t *testing.T) {
 // An API failure other than a 404 (no token, no permission, rate limit) is
 // an error, never an empty protection that merely reports gaps.
 func TestProtectionAPIErrors(t *testing.T) {
+	t.Parallel()
 	for name, files := range map[string]map[string]string{
 		"classic":  {pathClassic: "error:HTTP 403"},
 		"rules":    {pathClassic: "classic-ok.json", pathRules: "error:HTTP 403"},
@@ -234,6 +238,7 @@ func TestProtectionAPIErrors(t *testing.T) {
 // The policy in code, the record in docs/release/branch-protection.md and
 // the CI job names it requires stay equal.
 func TestProtectionPolicyDocumented(t *testing.T) {
+	t.Parallel()
 	doc, err := os.ReadFile(filepath.Join(repoRoot, "docs", "release", "branch-protection.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -315,6 +320,7 @@ func normalizeWorkflowJobName(name string) string {
 }
 
 func TestProtectionWorkflowJobNamesCountDuplicateAcrossFiles(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"lint and test", "Lint and Test", "lint and test "} {
 		t.Run(fmt.Sprintf("%q", name), func(t *testing.T) {
 			files := fstest.MapFS{
@@ -335,6 +341,7 @@ func TestProtectionWorkflowJobNamesCountDuplicateAcrossFiles(t *testing.T) {
 }
 
 func TestProtectionWorkflowJobNamesRejectMultipleDocuments(t *testing.T) {
+	t.Parallel()
 	files := fstest.MapFS{
 		"lint.yml":  {Data: []byte("jobs: {review: {name: lint and test}}")},
 		"extra.yml": {Data: []byte("jobs: {first: {name: other check}}\n---\njobs: {second: {name: lint and test}}\n")},
@@ -347,6 +354,7 @@ func TestProtectionWorkflowJobNamesRejectMultipleDocuments(t *testing.T) {
 // T-L03 (G6-2): the files that decide what CI runs, the release tool and
 // the update policy need Jonas's review like the S-16 paths.
 func TestCodeOwnersCoverReleaseGates(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join(repoRoot, ".github", "CODEOWNERS"))
 	if err != nil {
 		t.Fatal(err)

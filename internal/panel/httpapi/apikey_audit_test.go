@@ -54,6 +54,7 @@ func lastEvent(t *testing.T, p *paneltest.Panel, name string) auditRow {
 // settings row's updated_by stays the key's user.
 // AC: SPEC-0009 AC-13
 func TestAPIKeyAuditActors(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	ctx := context.Background()
 	root := p.CreateUser("audit-root", true)

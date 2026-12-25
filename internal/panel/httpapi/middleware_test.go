@@ -29,6 +29,7 @@ func concretePath(path string) string {
 // included, with the problem+json deny handler.
 // AC: SPEC-0001 AC-13
 func TestCrossOriginProtectionOnEveryRoute(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	admin := p.Login(p.CreateUser("admin", true))
 	nonSafe := 0
@@ -65,6 +66,7 @@ func TestCrossOriginProtectionOnEveryRoute(t *testing.T) {
 // AC: SPEC-0001 AC-14
 // AC: SPEC-0003 AC-39
 func TestSecurityHeadersOnEveryResponse(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	admin := p.Login(p.CreateUser("admin", true))
 	d := p.EnrollNode("csp")
@@ -142,6 +144,7 @@ func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 
 // AC: SPEC-0003 AC-39
 func TestContentSecurityPolicyFiltersOrigins(t *testing.T) {
+	t.Parallel()
 	csp := httpapi.ContentSecurityPolicy([]string{"https://a.example:8443", "https://evil.example; script-src *", "https://a.example:8443", "http://127.0.0.1:1"})
 	want := "connect-src 'self' https://a.example:8443 wss://a.example:8443 http://127.0.0.1:1 ws://127.0.0.1:1;"
 	if !strings.Contains(csp, want) || strings.Contains(csp, "evil") {
@@ -162,6 +165,7 @@ func TestContentSecurityPolicyFiltersOrigins(t *testing.T) {
 // "halvo" (web/app/src/lib/trusted-types.ts) may create the values, and a
 // second policy of that name is refused.
 func TestContentSecurityPolicyRequiresTrustedTypes(t *testing.T) {
+	t.Parallel()
 	for _, turnstile := range []bool{false, true} {
 		csp := httpapi.ContentSecurityPolicyWith([]string{"https://a.example:8443"}, turnstile)
 		directives := map[string]string{}
@@ -182,6 +186,7 @@ func TestContentSecurityPolicyRequiresTrustedTypes(t *testing.T) {
 // index.html, the placeholder serves when no build exists (SPEC-0001
 // § Setup).
 func TestWebUI(t *testing.T) {
+	t.Parallel()
 	build := fstest.MapFS{
 		"index.html":    {Data: []byte("<!doctype html><script src=/assets/app.js></script>")},
 		"assets/app.js": {Data: []byte("console.log(1)")},
@@ -221,6 +226,7 @@ func TestWebUI(t *testing.T) {
 // private key or data-path token.
 // AC: SPEC-0001 AC-15
 func TestLogsContainNoSecrets(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	u := p.CreateUser("logger", true)
 	// Failed and successful logins.

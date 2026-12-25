@@ -19,6 +19,7 @@ import (
 // AC: SPEC-0006 AC-27
 // AC: SPEC-0006 AC-39
 func TestNoSPEC0006StubsLeft(t *testing.T) {
+	t.Parallel()
 	// D58's temporary 501 wiring has been replaced by the real handlers;
 	// TestPermissionMatrix exercises every generated operation through them.
 	set := "spec0006" + "StubbedOperations"
@@ -228,6 +229,7 @@ func (w *world) operationBackupPath() string {
 }
 
 func TestDeleteAllServerBackupsPreflightsWholeBatch(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root, owner := p.CreateUser("root", true), p.CreateUser("owner", false)
 	node := p.EnrollNode("bulk-backup")

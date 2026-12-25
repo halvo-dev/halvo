@@ -11,6 +11,7 @@ import (
 )
 
 func TestOperationEventsIndependentAckAndRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(t.Context(), dir, 1)
 	if err != nil {
@@ -73,6 +74,7 @@ func TestOperationEventsIndependentAckAndRestart(t *testing.T) {
 }
 
 func TestBackupReceiptHelloRetentionAndAtomicProof(t *testing.T) {
+	t.Parallel()
 	s := openTest(t, t.TempDir(), 1)
 	now := time.Now()
 	result := &daemonv1.CommandResult{CommandId: "backup", Outcome: daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED, CompletedAt: timestamppb.New(now.Add(-6 * 24 * time.Hour)), Backup: &daemonv1.BackupOutcome{Receipt: &daemonv1.BackupReceipt{SnapshotId: "snapshot", ExitCode: 3}}}

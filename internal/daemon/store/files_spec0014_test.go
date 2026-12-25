@@ -14,6 +14,7 @@ import (
 // SPEC-0014 D13: three open pulls per server, checked in one transaction;
 // pulls and compress/extract have separate slots.
 func TestInsertPullOperationSlots(t *testing.T) {
+	t.Parallel()
 	s, err := Open(context.Background(), t.TempDir(), 1)
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +57,7 @@ func TestInsertPullOperationSlots(t *testing.T) {
 // SPEC-0014 D24: the sweep lists only old records of final or unknown file
 // operations, never those of open operations or other owners.
 func TestStaleOperationTemps(t *testing.T) {
+	t.Parallel()
 	s, err := Open(context.Background(), t.TempDir(), 1)
 	if err != nil {
 		t.Fatal(err)

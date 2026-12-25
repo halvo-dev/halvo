@@ -13,6 +13,7 @@ import (
 // except the deletion record, the revocation watermark and the journal, and
 // touches no other server.
 func TestClearServerKeepsRecordWatermarkAndJournal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, err := Open(ctx, t.TempDir(), 1)
 	if err != nil {

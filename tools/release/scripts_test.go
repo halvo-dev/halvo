@@ -16,6 +16,7 @@ import (
 // TASK-0193 AC-01: assembly includes the unchanged scripts as signed-manifest
 // artifacts and never includes their detached signatures in the manifest.
 func TestAssembleIncludesInstallScripts(t *testing.T) {
+	t.Parallel()
 	src := newFixture(t, fixtureOptions{Scripts: true})
 	out := t.TempDir()
 	rel := releaseDir(out, "1.2.0")
@@ -53,6 +54,7 @@ func TestAssembleIncludesInstallScripts(t *testing.T) {
 // TASK-0193 AC-01, AC-03: both formats must verify independently, and an
 // unsigned, changed, substituted or legacy script signature cannot publish.
 func TestAttackScriptSignatures(t *testing.T) {
+	t.Parallel()
 	k := releasetest.NewKey(t)
 	other := releasetest.NewKey(t)
 	for _, name := range installScripts {
@@ -111,6 +113,7 @@ func TestAttackScriptSignatures(t *testing.T) {
 // TASK-0193 AC-01: release:verify requires the standard per-script signature
 // before running binaries or repackaging; a valid manifest alone is insufficient.
 func TestVerifyRequiresScriptMinisig(t *testing.T) {
+	parallelFixtureTest(t)
 	c := newVerifyCase(t, "2.0.0")
 	for _, n := range installScripts {
 		p := filepath.Join(releaseDir(c.out, "2.0.0"), n+".minisig")

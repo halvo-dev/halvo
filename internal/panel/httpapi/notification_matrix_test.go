@@ -91,6 +91,7 @@ func (w *world) notificationRequests() map[string]func(string, paneltest.User) p
 // handlers.
 // AC: SPEC-0013 AC-01
 func TestTask0123OperationsAreMethods(t *testing.T) {
+	t.Parallel()
 	h := reflect.ValueOf(servershttp.New(nil, nil, nil))
 	for _, id := range task0123Operations {
 		if !h.MethodByName(strings.ToUpper(id[:1]) + id[1:]).IsValid() {

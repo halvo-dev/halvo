@@ -16,6 +16,7 @@ import (
 // back to an older installer when a backport is published.
 // Task: TASK-0326 AC-03
 func TestDecideLatest(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		version, current string
 		want             bool
@@ -55,6 +56,7 @@ func advisoryList(t *testing.T, k *releasetest.Key, issued time.Time) (data, sig
 // newer one.
 // Task: TASK-0326 AC-03
 func TestDecideAdvisories(t *testing.T) {
+	t.Parallel()
 	k := releasetest.NewKey(t)
 	other := releasetest.NewKey(t)
 	v, err := release.NewVerifier([]release.PublicKey{k.PublicKey()})

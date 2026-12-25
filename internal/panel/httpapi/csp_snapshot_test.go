@@ -18,6 +18,7 @@ import (
 // snapshot that a node identity change invalidates, so the next response
 // already lists the new origin.
 func TestCSPNoPerRequestNodeLookup(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	d := p.EnrollNode("csp")
 	var lookups atomic.Int32

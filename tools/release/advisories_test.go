@@ -15,6 +15,7 @@ import (
 // channel index and writes the layout file and the draft copy; the shipped
 // list carries the three runc escapes and verifies like halvod verifies it.
 func TestAssembleWritesAdvisoryList(t *testing.T) {
+	parallelFixtureTest(t)
 	src := newFixture(t, fixtureOptions{})
 	before := time.Now().Add(-time.Second)
 	out := buildFixtureRelease(t, src, "1.2.0", []string{"amd64"}, "", nil)
@@ -62,6 +63,7 @@ func TestAssembleWritesAdvisoryList(t *testing.T) {
 
 // A malformed source list fails the build instead of shipping.
 func TestAssembleRefusesABadAdvisorySource(t *testing.T) {
+	t.Parallel()
 	for name, doc := range map[string]string{
 		"unknown field": `{"schema":1,"advisories":[],"issued_at":"2026-01-01T00:00:00Z"}`,
 		"bad severity":  `{"schema":1,"advisories":[{"id":"CVE-2025-31133","severity":"urgent","conditions":[{"component":"runc","ranges":[{"fixed":"1.2.8"}]}]}]}`,
@@ -83,6 +85,7 @@ func TestAssembleRefusesABadAdvisorySource(t *testing.T) {
 // The publish gate refuses a layout whose advisory list is unsigned,
 // tampered with or expired, or whose draft copy differs.
 func TestVerifyRefusesTheAdvisoryList(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		mutate func(t *testing.T, c *verifyCase)
 		want   string
@@ -122,6 +125,7 @@ func TestVerifyRefusesTheAdvisoryList(t *testing.T) {
 // release:sign refuses a draft without the advisory list or with an
 // expired one, before anything is signed.
 func TestSignRefusesTheDraftAdvisoryList(t *testing.T) {
+	parallelFixtureTest(t)
 	key := newFixtureKey(t)
 	c := newSignCase(t, "1.4.0", fixtureOptions{KeyIDs: []string{key.KeyIDString()}}, key)
 	p := filepath.Join(c.draft, draftAdvisoriesName)

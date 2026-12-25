@@ -105,6 +105,7 @@ func (c *signCase) mustRebuild() {
 // verifies with the production verifier and those keys.
 // AC: SPEC-0012 AC-03
 func TestSignWithTestKeys(t *testing.T) {
+	parallelFixtureTest(t)
 	key := newFixtureKey(t)
 	c := newRebuiltSignCase(t, "1.4.0", fixtureOptions{KeyIDs: []string{key.KeyIDString()}, Scripts: true}, key)
 	var out bytes.Buffer
@@ -168,6 +169,7 @@ func TestSignWithTestKeys(t *testing.T) {
 // the tag is refused before anything is signed.
 // AC: SPEC-0012 AC-03
 func TestSignRefusesANonReproducedBinary(t *testing.T) {
+	parallelFixtureTest(t)
 	key := newFixtureKey(t)
 	c := newSignCase(t, "1.4.0", fixtureOptions{KeyIDs: []string{key.KeyIDString()}}, key)
 	// The tag's source now differs from what CI built.
@@ -198,6 +200,7 @@ func TestSignRefusesANonReproducedBinary(t *testing.T) {
 // production keys are refused.
 // AC: SPEC-0012 AC-03
 func TestSignRefusesTestKeyIDs(t *testing.T) {
+	t.Parallel()
 	key := newFixtureKey(t)
 	other := newFakeKey(t)
 	for name, tc := range map[string]struct {
@@ -221,6 +224,7 @@ func TestSignRefusesTestKeyIDs(t *testing.T) {
 // draft is required; every artifact must match the manifest; only a
 // production key may sign; legacy signatures are refused; Jonas confirms.
 func TestSignRefusals(t *testing.T) {
+	t.Parallel()
 	key := newFixtureKey(t)
 	fo := fixtureOptions{KeyIDs: []string{key.KeyIDString()}}
 	t.Run("cosign identity of another ref", func(t *testing.T) {
@@ -323,6 +327,7 @@ func assertNothingSigned(t *testing.T, c *signCase) {
 // script) is refused, because every artifact is compared with the rebuild
 // from the tag byte for byte.
 func TestSignRefusesTamperedArtifacts(t *testing.T) {
+	t.Parallel()
 	key := newFixtureKey(t)
 	fo := fixtureOptions{KeyIDs: []string{key.KeyIDString()}, Scripts: true}
 	appendTo := func(rel, line string) func(*testing.T, string) {
@@ -359,6 +364,7 @@ func TestSignRefusesTamperedArtifacts(t *testing.T) {
 
 // Review F15: an empty key slot may be reported as "" or omitted.
 func TestCheckVersionInfoEmptySlots(t *testing.T) {
+	t.Parallel()
 	for _, out := range []string{
 		`{"version":"v1.0.0","release_key_ids":["ABCDEF0123456789"],"test_keys":false}`,
 		`{"version":"1.0.0","release_key_ids":["ABCDEF0123456789",""],"test_keys":false}`,

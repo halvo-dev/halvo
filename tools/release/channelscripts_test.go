@@ -15,6 +15,7 @@ import (
 )
 
 func TestNewestRelease(t *testing.T) {
+	t.Parallel()
 	published := func(tags ...string) []githubRelease {
 		var r []githubRelease
 		for _, tag := range tags {
@@ -64,6 +65,7 @@ func signedScripts(t *testing.T, k *releasetest.Key, text string) string {
 // The published assets are the verified files: the upload names every script
 // with both signatures, and the readback refuses anything else.
 func TestUploadScripts(t *testing.T) {
+	t.Parallel()
 	k := releasetest.NewKey(t)
 	v, err := release.NewVerifier([]release.PublicKey{k.PublicKey()})
 	if err != nil {
@@ -151,6 +153,7 @@ func TestUploadScripts(t *testing.T) {
 }
 
 func TestVerifyChannelScriptsRefuses(t *testing.T) {
+	t.Parallel()
 	k, other := releasetest.NewKey(t), releasetest.NewKey(t)
 	v, err := release.NewVerifier([]release.PublicKey{k.PublicKey()})
 	if err != nil {

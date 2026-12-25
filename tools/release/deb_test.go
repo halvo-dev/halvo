@@ -70,6 +70,7 @@ func controlField(control []byte, field string) string {
 // root ownership and fixed modes; the control files name the dependencies.
 // AC: SPEC-0012 AC-03
 func TestDebContents(t *testing.T) {
+	t.Parallel()
 	debs := buildTestDebs(t)
 	want := map[string]map[string]int64{
 		"halvo": {
@@ -141,6 +142,7 @@ func TestDebContents(t *testing.T) {
 // restarts nothing (the update helpers restart, D11, D16).
 // AC: SPEC-0012 AC-03
 func TestUnitsAndMaintainerScripts(t *testing.T) {
+	t.Parallel()
 	debs := buildTestDebs(t)
 	panel, daemon := parseTestDeb(t, debs["halvo"]), parseTestDeb(t, debs["halvod"])
 	// Units and scripts without their comments.
@@ -259,6 +261,7 @@ func TestUnitsAndMaintainerScripts(t *testing.T) {
 // an edited halvo.env, update.env, halvod.env and the master key; purge
 // keeps configuration and data.
 func TestDebInstallKeepsOperatorConfiguration(t *testing.T) {
+	t.Parallel()
 	debs := buildTestDebs(t)
 	dir := t.TempDir()
 	for name, data := range debs {
@@ -313,6 +316,7 @@ test -f /etc/halvo/halvo.env && test -f /etc/halvo/credentials/master.key && tes
 // symbolic link to another disk; a failed configuration write fails the
 // install instead of passing silently.
 func TestDebLifecycleWithSystemd(t *testing.T) {
+	t.Parallel()
 	debs := buildTestDebs(t)
 	dir := t.TempDir()
 	for name, data := range debs {
@@ -471,6 +475,7 @@ func gatewayUnits(t *testing.T, panel *debPackage, unit func(*debPackage, string
 // (permanently or at runtime) stays masked, also on a reinstall; a later
 // upgrade does not enable it again.
 func TestDebUpgradeActivatesGatewayPath(t *testing.T) {
+	t.Parallel()
 	debs := buildTestDebs(t)
 	bins := t.TempDir()
 	for _, c := range commands {

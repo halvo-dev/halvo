@@ -34,8 +34,10 @@ const (
 // for its PostgreSQL container (308 processes), and the kernel OOM killer
 // ended the binary. A shard waits for a slot before it builds its world and
 // frees it after the world's cleanup; which passes a world runs, and in which
-// order, does not change.
-const matrixWorlds = 8
+// order, does not change. A world mostly waits for its database, so more
+// worlds than cores pay off: with GOMAXPROCS=4 the package took 170 s with 8
+// worlds and 151 s with 12, at 0.8 GiB for the test binary (TASK-0628).
+const matrixWorlds = 12
 
 // matrixShards returns the shard count: HALVO_MATRIX_SHARDS overrides def
 // (1 runs every pass in one world, in the original order).
@@ -85,6 +87,15 @@ func acquireWorld(t *testing.T) {
 	t.Cleanup(func() { <-worldSlots })
 }
 
+// parallelPanelTest marks a test with a panel of its own (own database, own
+// clock) as parallel. It takes a world slot, so that these tests and the
+// matrix shards together stay within the memory bound of matrixWorlds.
+func parallelPanelTest(t *testing.T) {
+	t.Helper()
+	t.Parallel()
+	acquireWorld(t)
+}
+
 // shardPasses deals the removal passes round-robin over n shards: every
 // pass lands in exactly one shard, and each shard keeps the passes in
 // their original order (the full grant set "" first in shard 0).
@@ -101,7 +112,7 @@ func shardPasses(removals []permissions.Permission, n int) [][]permissions.Permi
 // matrixShards), each as its own subtest, at most matrixWorlds of the
 // package at once, and returns when every shard has finished. A shard is a marked group: its passes and rows
 // run serially on its own world. The test itself is parallel, so the
-// matrix tests overlap each other but not the package's sequential tests.
+// matrix tests overlap each other and the other parallel tests.
 func runShards(t *testing.T, removals []permissions.Permission, n int, shard func(t *testing.T, index int, passes []permissions.Permission)) {
 	t.Helper()
 	t.Parallel()
@@ -149,6 +160,7 @@ func (o operationEvents) merge(other operationEvents) {
 // TestShardPassesCoverEveryPassOnce pins the dealing: no pass is lost or
 // repeated, and each shard keeps the original order (TASK-0182 AC-02).
 func TestShardPassesCoverEveryPassOnce(t *testing.T) {
+	t.Parallel()
 	removals := append([]permissions.Permission{""}, permissions.All()...)
 	for _, n := range []int{1, 3, adminRoleMatrixShards, permissionMatrixShards, len(removals), len(removals) + 5} {
 		parts := shardPasses(removals, n)

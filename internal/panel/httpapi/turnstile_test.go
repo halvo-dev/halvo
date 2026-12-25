@@ -21,6 +21,7 @@ import (
 // responses always keep the base policy (the widget loads only in the
 // document).
 func TestTurnstileCSP(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	csp := func() string {
 		t.Helper()
@@ -56,6 +57,7 @@ func TestTurnstileCSP(t *testing.T) {
 // callback query parameter answers the same neutral 302 as any other
 // failed callback, never the router's 422.
 func TestOAuthCallbackRepeatedParameter(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	p.HTTP.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	base := "/api/client/auth/oauth/" + ids.New(ids.IdentityProvider) + "/callback"
@@ -76,6 +78,7 @@ func TestOAuthCallbackRepeatedParameter(t *testing.T) {
 // another user's bucket is untouched, the next minute allows again, and
 // API-key requests are not counted in the session bucket.
 func TestSessionRateLimit(t *testing.T) {
+	parallelPanelTest(t)
 	var p *paneltest.Panel
 	p = paneltest.New(t, paneltest.Options{SessionRate: func(ctx context.Context) (int, error) {
 		n, err := p.App.Settings.Int(ctx, nil, "api.rate_limit.session")

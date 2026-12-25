@@ -8,6 +8,7 @@ import (
 )
 
 func TestNodeSettingsRevisionPersistsFullUint64AndRejectsStale(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openTest(t, dir, 1)
 	for _, revision := range []uint64{1, math.MaxUint64, 2} {

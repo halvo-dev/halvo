@@ -149,6 +149,7 @@ func reassemble(t *testing.T, src, out, version string) {
 // constants are the CONTAINER checksums syft v1.57.0 wrote for exactly these
 // archives.
 func TestSyftDigest(t *testing.T) {
+	t.Parallel()
 	for padding, want := range map[int]string{
 		0:       "4189aaef9c95f64ff635fcfc5372d2159943a17f7d613aa18d512cf679189940",
 		9 << 10: "c41c2d646e96e0f093ee14247861a9138a833eacaf46645e4754f41e64217a0f",
@@ -181,6 +182,7 @@ func syftReferenceArchive(t *testing.T, padding int) string {
 // new syft version needs a look at this check before a tag: compare its SBOM
 // of a release candidate with checkImageSBOM, then change syftVersion.
 func TestImageSBOMSyftVersion(t *testing.T) {
+	t.Parallel()
 	for _, w := range []string{"release.yml", "release-candidate.yml"} {
 		data, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", w)) //nolint:gosec // repository file
 		if err != nil {
@@ -195,6 +197,7 @@ func TestImageSBOMSyftVersion(t *testing.T) {
 // A draft of release.yml carries image SBOMs no rebuild can repeat. Both
 // comparisons accept the right one and refuse every other.
 func TestCompareReleaseImageSBOM(t *testing.T) {
+	parallelFixtureTest(t)
 	const version = "2.0.0"
 	src, draft, _, _ := cachedFixtureRelease(t, version, fixtureOptions{Scripts: true}, false)
 	// The local rebuild: the same files without SBOMs of the images.
@@ -365,6 +368,7 @@ func TestCompareReleaseImageSBOM(t *testing.T) {
 // image SBOMs (TestSignWithTestKeys, TestVerifyWithTestKeys) and refuse one
 // whose image has none, and one whose index.json leads to another image.
 func TestImageRefusedByCommands(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		change func(t *testing.T, rel, version string)

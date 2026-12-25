@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -215,7 +216,12 @@ func fakeTool(t *testing.T, tool string, env ...string) string {
 	}
 	b.WriteString(" '" + exe + "' \"$@\"\n")
 	p := filepath.Join(t.TempDir(), tool)
-	if err := os.WriteFile(p, []byte(b.String()), 0o700); err != nil { //nolint:gosec // test or public release file
+	// A process another test starts meanwhile would inherit the open file, and
+	// Linux refuses to run a file that is open for writing.
+	syscall.ForkLock.RLock()
+	err = os.WriteFile(p, []byte(b.String()), 0o700) //nolint:gosec // test or public release file
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		t.Fatal(err)
 	}
 	return p
