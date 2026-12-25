@@ -1,8 +1,10 @@
+import type { AnyRouter } from "@tanstack/react-router";
 import { act, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FOCUS_RETURN_FRAMES,
+  focusHeadingOnNavigation,
   HEADING_FOCUS_WAIT_MS,
   useDeferredHeadingFocus,
   useFocusReturn,
@@ -255,5 +257,47 @@ describe("useDeferredHeadingFocus and useFocusReturn", () => {
     const cancel = vi.spyOn(window, "cancelAnimationFrame");
     unmount();
     expect(cancel).toHaveBeenCalledWith(1);
+  });
+});
+
+describe("focusHeadingOnNavigation", () => {
+  type Rendered = { fromLocation: object | undefined; pathChanged: boolean };
+
+  /** The one part of the router the function uses. */
+  function fakeRouter() {
+    let listener: ((event: Rendered) => void) | undefined;
+    const router = {
+      subscribe: (_event: string, next: (event: Rendered) => void) => {
+        listener = next;
+        return () => {
+          listener = undefined;
+        };
+      },
+    } as unknown as AnyRouter;
+    return { router, render: (event: Rendered) => listener?.(event) };
+  }
+
+  it("focuses the heading after each path change and leaves the scroll position to the router", () => {
+    render(
+      <main>
+        <h1>Servers</h1>
+      </main>,
+    );
+    const heading = screen.getByRole("heading", { name: "Servers" });
+    const focus = vi.spyOn(heading, "focus");
+    const { router, render: rendered } = fakeRouter();
+    const stop = focusHeadingOnNavigation(router);
+
+    rendered({ fromLocation: undefined, pathChanged: true });
+    rendered({ fromLocation: {}, pathChanged: false });
+    expect(focus).not.toHaveBeenCalled();
+
+    rendered({ fromLocation: {}, pathChanged: true });
+    expect(heading).toHaveFocus();
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+
+    stop();
+    rendered({ fromLocation: {}, pathChanged: true });
+    expect(focus).toHaveBeenCalledTimes(1);
   });
 });

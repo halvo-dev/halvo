@@ -370,7 +370,7 @@ function BannersForm({ banners }: { banners: readonly AdminBanner[] }) {
               return (
                 <li
                   key={draft.key}
-                  className="min-w-0 rounded-[10px] border bg-panel shadow-sm"
+                  className="min-w-0 rounded-xl border bg-panel"
                   data-admin-banner=""
                 >
                   <fieldset className="flex min-w-0 flex-col" disabled={!canManage}>

@@ -245,11 +245,7 @@ function TargetRow({ target }: { target: BackupTarget }) {
             <span className="font-semibold break-words" data-target-name="">
               {name}
             </span>
-            {target.is_default && (
-              <Pill tone="good" data-badge="default">
-                {t`Default`}
-              </Pill>
-            )}
+            {target.is_default && <Pill data-badge="default">{t`Default`}</Pill>}
             {warning && (
               <span className="inline-flex items-center" data-row-flag="">
                 <ShieldAlertIcon aria-hidden="true" className="size-4 text-warning" />

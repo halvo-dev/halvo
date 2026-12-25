@@ -12,6 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableFrame } from "@/components/ui/table";
+import { Disclosure } from "@/features/admin/admin-ui";
 import { AdminBackupsFrame } from "@/features/backups/admin-backups-nav";
 import { backupKeys, type RecoveryStatus } from "@/features/backups/backup-model";
 import { Fact, Facts, PreviewSection } from "@/features/eggs/egg-preview";
@@ -317,10 +318,7 @@ function RotationView({
         </TableFrame>
       )}
       {repositories.length > 0 && (
-        <details className="text-sm" data-technical-ids="">
-          <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
-            {t`Repository IDs`}
-          </summary>
+        <Disclosure className="text-sm" data-technical-ids="" label={t`Repository IDs`}>
           <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5">
             {repositories.map((repository) => (
               <li key={repository.repository_id}>
@@ -330,7 +328,7 @@ function RotationView({
               </li>
             ))}
           </ol>
-        </details>
+        </Disclosure>
       )}
       {hasMore && (
         <div>

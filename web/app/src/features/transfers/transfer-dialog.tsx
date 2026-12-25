@@ -606,7 +606,7 @@ export function StartTransferDialog({
       <SideSheetTrigger
         ref={triggerRef}
         disabled={disabled}
-        render={<Button variant="outline" size="wrap" />}
+        render={<Button variant="outline" size="wrap" className="self-start" />}
       >
         <ArrowRightLeftIcon aria-hidden="true" />
         <Trans>Move to another node</Trans>

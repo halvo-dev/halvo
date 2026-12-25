@@ -45,8 +45,7 @@ import { cn } from "@/lib/utils";
 
 const ROW_LIMIT = 5;
 const CPU_COLUMN = "hidden @min-[38rem]/servers:table-cell";
-/** The shared name link has no width limit of its own, so a long word would run into the state. */
-const NAME_CELL = "py-3.5 [&_a]:max-w-full";
+const NAME_CELL = "py-3.5";
 const DISK_COLUMN = "hidden @min-[32rem]/servers:table-cell";
 const UPTIME_COLUMN = "hidden @min-[47rem]/servers:table-cell";
 

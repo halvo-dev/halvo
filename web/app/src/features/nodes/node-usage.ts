@@ -1,17 +1,9 @@
-// TASK-0266 (direction C "Nachtrelief"): the dashboard draws each node as
-// terrain. One contour ring per 12.5 % of the node's CPU capacity, eight
-// rings in all; the rings are fixed shapes (a node's seed), only how many are
-// lit changes. Pure functions, so the geometry and the CPU share are tested
-// without a DOM (the Nachtrelief mockup's `relief`).
+// The usage of a node as numbers: CPU share, memory and data disk from its
+// samples or its last report. Pure functions, shared by the node cards, the
+// node page and the dashboard; no data stays undefined, never a zero.
 import type { Node, Schemas } from "@/lib/api";
 
 type NodeSample = Schemas["NodeStatsSample"];
-
-/** CPU share of a node that one contour ring stands for, in percent. */
-export const CONTOUR_STEP = 12.5;
-export const RING_COUNT = 8;
-/** The relief's drawing box (viewBox units). */
-export const RELIEF_SIZE = 132;
 
 /** Logical CPUs the node reported (cpu_usage_permille: 1000 = one of them); 0 when unknown. */
 export function logicalCpus(node: Pick<Node, "cpu_cores">): number {
@@ -43,49 +35,6 @@ export function nodeMemory(
     total: last.memory_total_bytes,
   };
 }
-
-/** Lit rings for a load: one per started 12.5 % above the first, at least one. */
-export function contourCount(percent: number): number {
-  if (!Number.isFinite(percent)) return 1;
-  return Math.min(RING_COUNT, Math.max(1, Math.floor(percent / CONTOUR_STEP)));
-}
-
-/** A stable seed per node, so its terrain keeps its shape between renders and visits. */
-export function reliefSeed(id: string): number {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 10_007;
-  return (hash % 628) / 100;
-}
-
-/** The SVG points of ring `index` (0 = outermost) of a relief with `seed`. */
-export function ringPoints(index: number, seed: number, size = RELIEF_SIZE): string {
-  const center = size / 2;
-  const base = size * 0.46;
-  const radius = base * (1 - (index / RING_COUNT) * 0.86);
-  const points: string[] = [];
-  for (let step = 0; step < 72; step += 1) {
-    const angle = (step / 72) * 2 * Math.PI;
-    const r =
-      radius *
-      (1 +
-        0.1 * Math.sin(3 * angle + seed + index * 0.35) +
-        0.05 * Math.sin(5 * angle + seed * 1.7 - index * 0.2));
-    const x = center + r * Math.cos(angle);
-    const y = center + r * Math.sin(angle) * 0.82;
-    points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
-  }
-  return points.join(" ");
-}
-
-/** A meter's tone: danger from 85 %, warning from 70 %, quiet below. */
-export function meterTone(percent: number): "danger" | "warning" | "neutral" {
-  if (percent >= 85) return "danger";
-  if (percent >= 70) return "warning";
-  return "neutral";
-}
-
-// TASK-0280: the node cards of /admin/nodes reuse the relief and add usage
-// bars and a CPU sparkline of the samples' hour.
 
 /** Used and total bytes of one resource. */
 export interface Usage {

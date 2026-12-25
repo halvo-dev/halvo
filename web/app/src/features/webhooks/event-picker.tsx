@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { activityLabel } from "@/features/activity/activity-model";
+import { Disclosure } from "@/features/admin/admin-ui";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import {
   subscribableEvents,
@@ -241,10 +242,11 @@ export function EventPicker({
         );
       })}
       {count > 0 && (
-        <details className="text-sm" data-technical-events="">
-          <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
-            {t`Technical names of the selected events (${n(count)})`}
-          </summary>
+        <Disclosure
+          className="text-sm"
+          data-technical-events=""
+          label={t`Technical names of the selected events (${n(count)})`}
+        >
           <p className="mt-2 text-muted-foreground">
             <Trans>A regular webhook sends these names in the event field of each delivery.</Trans>
           </p>
@@ -257,7 +259,7 @@ export function EventPicker({
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       )}
       {unknown.length > 0 && (
         <div className="flex flex-col gap-2 text-sm">

@@ -1,10 +1,10 @@
-// TASK-0280: one node on /admin/nodes as a card (direction C "Nachtrelief").
-// The node's terrain (one contour per 12.5 % of its CPU capacity, the
-// dashboard's relief model), memory and data-disk bars, its servers and port
-// allocations, the daemon version, when it last reported, and a CPU sparkline
-// of the samples of the last hour (GET …/nodes/{node_id}/stats; a panel
-// without the endpoint answers 501, which only hides the line). Everything
-// drawn is decorative: each figure has its number in text next to it.
+// TASK-0280, Alpenglow: one node on /admin/nodes as a panel. State and name
+// first, then CPU, memory and data disk as the usage meters of every other
+// page (one colour per metric, amber from 85 %, red from 95 %), the CPU line of
+// the last hour (GET …/nodes/{node_id}/stats; a panel without the endpoint
+// answers 501, which only hides the line), what an offline node needs, and
+// the quiet facts: servers, ports, daemon version, last report. The node page
+// opens with the same meters (`NodeMeters`).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -14,24 +14,22 @@ import { polylineRuns } from "@/components/charts/chart-model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { UsageMeter, type UsageValue } from "@/components/ui/usage-meter";
 import { useNumber } from "@/features/admin/admin-ui";
-import { Relief, ReliefSkeleton } from "@/features/admin-dashboard/relief";
-import {
-  contourCount,
-  cpuShareSeries,
-  meterTone,
-  nodeCpuPercent,
-  nodeDiskUsage,
-  nodeMemoryUsage,
-  reliefSeed,
-  type Usage,
-  usagePercent,
-} from "@/features/admin-dashboard/relief-model";
 import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
 import { DiskQuotaWarning } from "@/features/nodes/disk-quota-warning";
 import { nodeKeys } from "@/features/nodes/node-queries";
 import { NODE_STATS_POLL_MS, TagList } from "@/features/nodes/node-remainder";
 import { NodeStatusBadge } from "@/features/nodes/node-status-badge";
+import {
+  cpuShareSeries,
+  logicalCpus,
+  nodeCpuPercent,
+  nodeDiskUsage,
+  nodeMemoryUsage,
+  type Usage,
+  usagePercent,
+} from "@/features/nodes/node-usage";
 import { formatPercent } from "@/features/resources/resource-model";
 import { NodeSelfUpdateMark } from "@/features/updates/node-self-update";
 import { api, isApiError, type Node, unwrap } from "@/lib/api";
@@ -49,8 +47,8 @@ const SPARK_WINDOW_MS = 3_600_000;
 /** One page of allocations counts up to this many (the API's page maximum). */
 const ALLOCATION_COUNT_LIMIT = 500;
 
-/** The CPU samples of the last hour; only an online node reports any. */
-export function useNodeStats(node: Node) {
+/** The samples of the last hour; only an online node reports any. */
+export function useNodeStats(node: Node, allowed = true) {
   return useQuery({
     // The dashboard's key: both share one cache entry and one poll.
     queryKey: [...nodeKeys.detail(node.id), "stats"] as const,
@@ -60,7 +58,7 @@ export function useNodeStats(node: Node) {
           params: { path: { node_id: node.id } },
         }),
       ),
-    enabled: node.status === "online",
+    enabled: allowed && node.status === "online",
     refetchInterval: NODE_STATS_POLL_MS,
     retry: false,
   });
@@ -93,33 +91,6 @@ function useAllocationCounts(node: Node) {
   return { all, used };
 }
 
-/** A thin usage bar; decorative, the figure beside it is the text. */
-function Bar({ percent }: { percent: number }) {
-  const tone = meterTone(percent);
-  return (
-    <svg
-      viewBox="0 0 100 4"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-      focusable="false"
-      className="block h-1.5 w-full overflow-hidden rounded-full"
-    >
-      <rect width="100" height="4" className="fill-track" />
-      <rect
-        width={Math.max(percent > 0 ? 1.5 : 0, percent)}
-        height="4"
-        className={cn(
-          tone === "danger"
-            ? "fill-danger-solid"
-            : tone === "warning"
-              ? "fill-warning-solid"
-              : "fill-neutral-solid",
-        )}
-      />
-    </svg>
-  );
-}
-
 /** A fact of the card: a quiet label over its value. */
 function Fact({
   label,
@@ -132,7 +103,7 @@ function Fact({
   className?: string;
 } & Record<`data-${string}`, string>) {
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1", className)} {...props}>
+    <div className={cn("flex min-w-0 flex-col gap-0.5", className)} {...props}>
       <dt className="text-xs break-words text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-sm break-words tabular-nums">{children}</dd>
     </div>
@@ -151,43 +122,73 @@ function NoData() {
   );
 }
 
-function UsageFact({
-  label,
-  usage,
-  loading,
-  kind,
+/** One meter per line, or side by side where "200.2 GiB / 465.7 GiB · 43%" fits next to its name. */
+export const meterColumns = "@3xl:grid-cols-[3fr_5fr_5fr]";
+
+/**
+ * CPU, memory and data disk of a node as the usage meters of the app: from
+ * the newest sample, else memory and disk from the node's last report. A node
+ * without a value says so and draws no bar.
+ */
+export function NodeMeters({
+  node,
+  stats,
+  className,
 }: {
-  label: string;
-  usage: Usage | undefined;
-  loading: boolean;
-  kind: "memory" | "disk";
+  node: Node;
+  stats: Pick<ReturnType<typeof useNodeStats>, "data" | "isLoading">;
+  className?: string;
 }) {
   const { t, i18n } = useLingui();
   const units = useSyncExternalStore(subscribeUnitSystem, getUnitSystem);
-  const bytes = (value: number) => formatBytes(value, i18n.locale, units);
-  let value: ReactNode;
-  if (usage !== undefined) {
-    const used = bytes(usage.used);
-    const total = bytes(usage.total);
-    const percent = formatPercent(usagePercent(usage), i18n.locale, 0);
-    value = (
-      <span className="flex min-w-0 flex-col gap-1.5">
-        <span className="flex flex-wrap items-baseline justify-between gap-x-2">
-          <span>{t`${used} of ${total}`}</span>
-          <span className="text-muted-foreground">{percent}</span>
-        </span>
-        <Bar percent={usagePercent(usage)} />
-      </span>
-    );
-  } else if (loading) {
-    value = <Skeleton className="h-4 w-28" />;
-  } else {
-    value = <NoData />;
-  }
+  const online = node.status === "online";
+  const loading = online && stats.isLoading;
+  const samples = online ? stats.data?.samples : undefined;
+  const cpu = nodeCpuPercent(node, samples);
+  const cores = logicalCpus(node);
+  const percent = (value: number) => formatPercent(value, i18n.locale, 0);
+  const bytes = (usage: Usage | undefined): UsageValue | undefined => {
+    if (usage === undefined) return undefined;
+    const share = usagePercent(usage);
+    return {
+      value: formatBytes(usage.used, i18n.locale, units),
+      limit: `/ ${formatBytes(usage.total, i18n.locale, units)} · ${percent(share)}`,
+      share,
+    };
+  };
+  const waiting = loading ? <Skeleton className="ml-auto h-4 w-20" /> : undefined;
   return (
-    <Fact label={label} className="col-span-2" data-usage={kind}>
-      {value}
-    </Fact>
+    <dl className={cn("grid min-w-0 grid-cols-1 gap-x-6 gap-y-3.5", className)} data-node-meters="">
+      <UsageMeter
+        id="cpu"
+        term={t`CPU`}
+        metric="cpu"
+        usage={
+          cpu === undefined
+            ? undefined
+            : {
+                value: percent(cpu),
+                limit: cores === 1 ? t`of 1 core` : t`of ${cores} cores`,
+                share: cpu,
+              }
+        }
+        empty={waiting ?? <span className="text-muted-foreground">{t`No CPU data`}</span>}
+      />
+      <UsageMeter
+        id="memory"
+        term={t`Memory`}
+        metric="memory"
+        usage={bytes(nodeMemoryUsage(node, samples))}
+        empty={waiting}
+      />
+      <UsageMeter
+        id="disk"
+        term={t`Data disk`}
+        metric="disk"
+        usage={bytes(nodeDiskUsage(node, samples))}
+        empty={waiting}
+      />
+    </dl>
   );
 }
 
@@ -317,16 +318,8 @@ function CpuSparkline({ node, stats }: { node: Node; stats: ReturnType<typeof us
         preserveAspectRatio="none"
         aria-hidden="true"
         focusable="false"
-        className="block h-10 w-full overflow-visible rounded-md bg-subtle"
+        className="block h-9 w-full overflow-visible border-b"
       >
-        <line
-          x1="0"
-          x2="300"
-          y1="40"
-          y2="40"
-          className="stroke-border [stroke-dasharray:2_4]"
-          vectorEffect="non-scaling-stroke"
-        />
         {runs.map((points) => (
           <polyline
             key={points}
@@ -347,7 +340,7 @@ function NodeAttention({ node }: { node: Node }) {
   if (node.status === "pending_enrollment") {
     return (
       <p
-        className="rounded-lg border border-dashed border-border-strong bg-subtle px-3 py-2.5 text-sm break-words text-muted-foreground"
+        className="rounded-lg border border-dashed border-border-strong px-3.5 py-2.5 text-sm break-words text-muted-foreground"
         data-attention="pending"
       >
         <Trans>
@@ -361,7 +354,7 @@ function NodeAttention({ node }: { node: Node }) {
     node.last_seen_at !== null ? formatDateTime(node.last_seen_at, i18n.locale) : undefined;
   return (
     <div
-      className="flex min-w-0 flex-col gap-2 rounded-lg border border-danger-line bg-danger-soft px-3 py-2.5 text-sm"
+      className="flex min-w-0 flex-col gap-2 rounded-lg border border-danger-line bg-danger-soft px-3.5 py-3 text-sm"
       data-attention="offline"
     >
       <p className="font-semibold break-words text-foreground">
@@ -444,169 +437,124 @@ export function NodeCard({
   issuing: boolean;
   onNewToken: (node: Node, trigger: HTMLButtonElement) => void;
 }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const headingId = useId();
   const stats = useNodeStats(node);
-  const online = node.status === "online";
-  const samples = online ? stats.data?.samples : undefined;
-  const cpu = nodeCpuPercent(node, samples);
-  const statsLoading = online && stats.isPending;
   const nodeName = node.name;
-  const cpuText = cpu !== undefined ? formatPercent(cpu, i18n.locale, 0) : undefined;
 
   return (
     <article
       aria-labelledby={headingId}
       data-node={node.id}
       data-node-status={node.status}
-      className="@container flex h-full min-w-0 flex-col rounded-xl border bg-panel shadow-sm"
+      className="@container flex h-full min-w-0 flex-col gap-4 rounded-xl border bg-card px-4 py-4 sm:px-[23px] sm:pt-5"
     >
-      <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-4 p-4 @xl:grid-cols-[9rem_minmax(0,1fr)] @xl:p-5">
-        {/* The terrain and its load: the figure's text is the caption. */}
-        <figure className="m-0 flex min-w-0 items-center gap-3 @xl:row-span-2 @xl:flex-col @xl:items-stretch @xl:gap-1.5">
-          <div className="w-20 shrink-0 @xl:w-full">
-            {statsLoading ? (
-              <ReliefSkeleton seed={reliefSeed(node.id)} />
-            ) : (
-              <Relief
-                seed={reliefSeed(node.id)}
-                rings={cpu === undefined ? undefined : contourCount(cpu)}
-                quiet={node.status !== "offline"}
-              />
-            )}
-          </div>
-          <figcaption className="min-w-0 @xl:text-center" data-relief-caption="">
-            {statsLoading ? (
-              <span className="text-sm text-muted-foreground">{t`Loading…`}</span>
-            ) : cpuText !== undefined ? (
-              <span className="flex flex-col">
-                <span className="text-xl font-[650] tracking-[-0.01em] tabular-nums">
-                  {t`${cpuText} CPU`}
-                </span>
-                <span className="text-xs text-muted-foreground">{t`of the node's capacity`}</span>
-              </span>
-            ) : (
-              <span
-                className={cn(
-                  "text-sm font-semibold",
-                  node.status === "offline" ? "text-destructive" : "text-muted-foreground",
-                )}
-              >
-                {t`No CPU data`}
-              </span>
-            )}
-          </figcaption>
-        </figure>
-
-        <header className="flex min-w-0 flex-col gap-1.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <h3 id={headingId} className="min-w-0 text-base font-semibold">
-              <Link
-                to="/admin/nodes/$nodeId"
-                params={{ nodeId: node.id }}
-                translate="no"
-                className="rounded-sm font-mono break-all hyphens-none hover:text-primary hover:underline hover:underline-offset-4"
-              >
-                {node.name}
-              </Link>
-            </h3>
-            <NodeStatusBadge status={node.status} />
-            {node.maintenance_mode === true && (
-              <Badge tone="warning" data-badge="maintenance">
-                <WrenchIcon aria-hidden="true" className="size-3" />
-                {t`Maintenance`}
-              </Badge>
-            )}
-          </div>
-          <p translate="no" className="font-mono text-xs break-all text-muted-foreground">
-            {node.public_url}
-          </p>
-          {(node.tags?.length ?? 0) > 0 && (
-            <div className="mt-0.5">
-              <TagList tags={node.tags ?? []} />
-            </div>
-          )}
-        </header>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <dl className="grid min-w-0 grid-cols-2 gap-x-5 gap-y-3.5 @2xl:grid-cols-4">
-            <UsageFact
-              kind="memory"
-              label={t`Memory`}
-              usage={nodeMemoryUsage(node, samples)}
-              loading={statsLoading}
-            />
-            <UsageFact
-              kind="disk"
-              label={t`Data disk`}
-              usage={nodeDiskUsage(node, samples)}
-              loading={statsLoading}
-            />
-            <ServerCountFact node={node} />
-            <AllocationFact node={node} />
-            <Fact label={t`Daemon`} data-fact="daemon">
-              {node.daemon_version !== null ? (
-                <span translate="no" className="font-mono text-[0.8125rem] break-all">
-                  {node.daemon_version}
-                </span>
-              ) : (
-                <NoData />
-              )}
-            </Fact>
-            <SeenFact node={node} />
-          </dl>
-          <CpuSparkline node={node} stats={stats} />
-          <NodeAttention node={node} />
-          <DiskQuotaWarning node={node} />
-          <NodeSelfUpdateMark nodeId={node.id} />
-          <footer className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-3">
-            <p
-              className="min-w-0 text-xs break-words text-muted-foreground"
-              data-userns={String(node.userns_remap ?? "unknown")}
+      <header className="flex min-w-0 flex-col gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <h3 id={headingId} className="min-w-0 text-base leading-6 font-semibold">
+            <Link
+              to="/admin/nodes/$nodeId"
+              params={{ nodeId: node.id }}
+              translate="no"
+              className="rounded-sm break-words hyphens-none underline-offset-4 hover:text-primary hover:underline"
             >
-              {node.userns_remap === true
-                ? t`User namespaces: remapped`
-                : node.userns_remap === false
-                  ? t`User namespaces: not remapped`
-                  : t`User namespaces: unknown until the daemon connects`}
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={issuing}
-              onClick={(event) => onNewToken(node, event.currentTarget)}
-              aria-label={t`New enrollment token for ${nodeName}`}
-            >
-              <KeyRoundIcon aria-hidden="true" />
-              <Trans>New enrollment token</Trans>
-            </Button>
-          </footer>
+              {node.name}
+            </Link>
+          </h3>
+          <NodeStatusBadge status={node.status} />
+          {node.maintenance_mode === true && <MaintenanceBadge />}
         </div>
-      </div>
+        <p translate="no" className="text-[13px] leading-5 break-all text-muted-foreground">
+          {node.public_url}
+        </p>
+        {(node.tags?.length ?? 0) > 0 && (
+          <div className="mt-1">
+            <TagList tags={node.tags ?? []} />
+          </div>
+        )}
+      </header>
+
+      <NodeAttention node={node} />
+      <NodeMeters node={node} stats={stats} className={meterColumns} />
+      <CpuSparkline node={node} stats={stats} />
+      <DiskQuotaWarning node={node} />
+      <NodeSelfUpdateMark nodeId={node.id} />
+
+      <dl className="mt-auto grid min-w-0 grid-cols-[2fr_3fr] gap-x-5 gap-y-3 border-t pt-3.5 @xl:grid-cols-[1fr_1fr_1fr_1.8fr]">
+        <ServerCountFact node={node} />
+        <AllocationFact node={node} />
+        <Fact label={t`Daemon`} data-fact="daemon">
+          {node.daemon_version !== null ? (
+            <span translate="no" className="break-all">
+              {node.daemon_version}
+            </span>
+          ) : (
+            <NoData />
+          )}
+        </Fact>
+        <SeenFact node={node} />
+      </dl>
+      <footer className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p
+          className="min-w-0 text-xs break-words text-muted-foreground"
+          data-userns={String(node.userns_remap ?? "unknown")}
+        >
+          {node.userns_remap === true
+            ? t`User namespaces: remapped`
+            : node.userns_remap === false
+              ? t`User namespaces: not remapped`
+              : t`User namespaces: unknown until the daemon connects`}
+        </p>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-mx-2.5 text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
+          disabled={issuing}
+          onClick={(event) => onNewToken(node, event.currentTarget)}
+          aria-label={t`New enrollment token for ${nodeName}`}
+        >
+          <KeyRoundIcon aria-hidden="true" />
+          <Trans>New enrollment token</Trans>
+        </Button>
+      </footer>
     </article>
   );
 }
 
-/** A card-shaped placeholder while the list loads; `seed` varies the terrain. */
-export function NodeCardSkeleton({ seed: seedProp }: { seed?: number } = {}) {
-  const seed = seedProp ?? 11;
+/** The node takes no actions right now; the same badge on the card and the node page. */
+export function MaintenanceBadge() {
+  const { t } = useLingui();
   return (
-    <div className="flex min-w-0 flex-col gap-4 rounded-xl border bg-panel p-4 shadow-sm">
-      <div className="flex items-center gap-3">
-        {/* TASK-0434 AC-06 (G8): the terrain's contour, not a filled disc. */}
-        <ReliefSkeleton className="w-20 shrink-0" seed={seed} />
-        <div className="flex flex-1 flex-col gap-2">
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-3 w-48 max-w-full" />
-        </div>
+    <Badge tone="warning" data-badge="maintenance">
+      <WrenchIcon aria-hidden="true" className="size-3" />
+      {t`Maintenance`}
+    </Badge>
+  );
+}
+
+/** A card-shaped placeholder while the list loads. */
+export function NodeCardSkeleton() {
+  return (
+    <div className="@container flex min-w-0 flex-col gap-4 rounded-xl border bg-card px-4 py-4 sm:px-[23px] sm:py-5">
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-5 w-40 max-w-full" />
+        <Skeleton className="h-3.5 w-56 max-w-full" />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-x-6 gap-y-3.5 @3xl:grid-cols-[3fr_5fr_5fr]">
+        {["cpu", "memory", "disk"].map((key) => (
+          <div key={key} className="flex flex-col gap-2">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-[5px] w-full rounded-full" />
+          </div>
+        ))}
+      </div>
+      <Skeleton className="h-9" />
+      <div className="grid grid-cols-2 gap-3 border-t pt-3.5 @xl:grid-cols-4">
         <Skeleton className="h-8" />
         <Skeleton className="h-8" />
         <Skeleton className="h-8" />
         <Skeleton className="h-8" />
       </div>
-      <Skeleton className="h-10" />
     </div>
   );
 }

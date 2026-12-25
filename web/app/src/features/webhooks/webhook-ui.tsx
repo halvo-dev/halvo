@@ -1,9 +1,10 @@
 // Labels and badges shared by the webhook pages. Every value from the panel
 // (names, endpoints, payloads) is rendered as a React text node (T-B07).
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ChevronRightIcon, CircleCheckIcon, CircleOffIcon } from "lucide-react";
+import { CircleCheckIcon, CircleOffIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Facts } from "@/components/facts";
+import { Disclosure } from "@/features/admin/admin-ui";
 import { Pill, type Tone } from "@/features/resources/resource-ui";
 import type {
   EndpointProblem,
@@ -13,7 +14,6 @@ import type {
   WebhookDelivery,
   WebhookType,
 } from "@/features/webhooks/webhook-model";
-import { cn } from "@/lib/utils";
 
 export function useWebhookTypeLabel(): (type: WebhookType) => string {
   const { t } = useLingui();
@@ -175,17 +175,14 @@ export function TechnicalDetails({
   className?: string;
 }) {
   return (
-    <details className={cn("group rounded-md text-sm", className)} data-slot="technical-details">
-      <summary className="flex min-h-10 w-fit cursor-pointer list-none items-center gap-1.5 rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-        />
-        <Trans>Technical details</Trans>
-      </summary>
+    <Disclosure
+      className={className}
+      data-slot="technical-details"
+      label={<Trans>Technical details</Trans>}
+    >
       <div className="pt-2 pl-5.5">
         <Facts>{children}</Facts>
       </div>
-    </details>
+    </Disclosure>
   );
 }

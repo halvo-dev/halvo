@@ -200,6 +200,19 @@ which.
 - **Lists of things**: one framed list on the panel surface, name first,
   identifiers in mono, state as a symbol with its label. Numbers are
   right-aligned and tabular.
+- **Filter bar** (`features/admin/admin-filters.tsx`): every admin list filters
+  with `FilterBar`: the text search first, then `FilterSelect`s or chips, each
+  with its label above it. Below it one line with the count (`role=status`),
+  "Reset filters" while a filter is set, and facts or actions of the shown data.
+- **Way back** (`BackLink` in `features/admin/admin-ui.tsx`): detail and create
+  pages open with one quiet link to their list above the title, never a button.
+- **Disclosure** (same file): secondary or technical content sits behind one
+  quiet line with a chevron; no native triangles, no boxed summaries.
+- **Panels in panels**: a list inside a card uses `flushListClass` (hairlines
+  only). A danger zone tints the border of its cards, not a frame around them.
+- **One action leads**: section forms save with `outline`; a save button turns
+  into the primary one only while there are unsaved changes. A destructive
+  button is soft on the page and solid only in the last confirmation.
 - **States**: loading is a skeleton with the final layout plus a `role=status`
   label; an error says what failed and offers "Try again"; empty is EmptyState.
   Missing data is named and never drawn as zero or as healthy.

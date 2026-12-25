@@ -4,8 +4,9 @@
 // panel and show "no access" on its 403 instead of guessing from the session:
 // a role holder sees what its roles allow, nothing is decided here (S-01).
 import { Trans, useLingui } from "@lingui/react/macro";
-import { CircleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { createLink } from "@tanstack/react-router";
+import { ArrowLeftIcon, ChevronRightIcon, CircleAlertIcon } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
 import { RetryingNote } from "@/components/load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -184,7 +185,59 @@ export function RowMeta({ children, className }: { children: ReactNode; classNam
   );
 }
 
-/** An identifier in Overpass Mono: never translated, never hyphenated, breaks anywhere. */
+/**
+ * The way back to the list, above the page title: one quiet line with an
+ * arrow on every detail and create page. Typed like the router's `Link`.
+ */
+export const BackLink = createLink(({ className, children, ...props }: ComponentProps<"a">) => (
+  <a
+    data-slot="back-link"
+    className={cn(
+      "-mb-1 inline-flex min-h-6 max-w-full items-center gap-1.5 self-start rounded-sm text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-11 motion-reduce:transition-none",
+      className,
+    )}
+    {...props}
+  >
+    <ArrowLeftIcon aria-hidden="true" className="size-3.5 shrink-0" />
+    <span className="min-w-0 break-words">{children}</span>
+  </a>
+));
+
+/** The summary line of a disclosure; its `details` is a `group/disclosure`. */
+export function DisclosureSummary({ className, children, ...props }: ComponentProps<"summary">) {
+  return (
+    <summary
+      className={cn(
+        "flex min-h-8 w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-sm text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11 motion-reduce:transition-none [&::-webkit-details-marker]:hidden",
+        className,
+      )}
+      {...props}
+    >
+      <ChevronRightIcon
+        aria-hidden="true"
+        className="size-4 shrink-0 transition-transform group-open/disclosure:rotate-90 motion-reduce:transition-none"
+      />
+      <span className="min-w-0 break-words">{children}</span>
+    </summary>
+  );
+}
+
+/** Secondary content behind one quiet line with a chevron. */
+export function Disclosure({
+  label,
+  children,
+  className,
+  ...props
+}: Omit<ComponentProps<"details">, "children"> & { label: ReactNode; children: ReactNode }) {
+  return (
+    <details className={cn("group/disclosure min-w-0", className)} {...props}>
+      <DisclosureSummary>{label}</DisclosureSummary>
+      {children}
+    </details>
+  );
+}
+
+/** An identifier in the mono font: never translated, never hyphenated, breaks anywhere. */
 export function Mono({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <span translate="no" className={cn("font-mono text-xs break-all hyphens-none", className)}>
@@ -199,6 +252,9 @@ export function Mono({ children, className }: { children: ReactNode; className?:
  */
 export const framedListClass =
   "flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card";
+
+/** The same list inside a panel: hairlines only, no frame in a frame (entries take `px-0`). */
+export const flushListClass = "flex min-w-0 flex-col divide-y border-t";
 
 /** One entry of a framed list; the padding matches the table cells. */
 export const framedItemClass =

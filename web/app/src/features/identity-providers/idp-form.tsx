@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { changeFailureText } from "@/features/account/account-ui";
+import { changeFailureText, SectionCard } from "@/features/account/account-ui";
 import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
 import {
   ApiError,
@@ -337,218 +337,229 @@ export function IdentityProviderForm({
     <form
       noValidate
       onSubmit={(event) => void handleSubmit(event)}
-      // TASK-0304 (density rule 3): two columns of fields from 1280 px.
-      className="grid min-w-0 gap-5 xl:grid-cols-2 xl:gap-x-8"
+      className="flex min-w-0 flex-col gap-5"
     >
       {failure !== undefined && (
-        <Alert variant="destructive" className="xl:col-span-2">
+        <Alert variant="destructive">
           <CircleAlertIcon aria-hidden="true" />
           <AlertDescription className="break-words">{failure}</AlertDescription>
         </Alert>
       )}
-      <p role="status" className="text-sm empty:sr-only xl:col-span-2">
+      <p role="status" className="text-sm empty:sr-only">
         {saved ? t`The provider was saved.` : ""}
       </p>
-      <div className="flex min-w-0 flex-col gap-2">
-        <Label htmlFor={`${id}-kind`}>{t`Kind`}</Label>
-        <select
-          id={`${id}-kind`}
-          className={selectClass}
-          value={draft.kind}
-          disabled={editing || readOnly}
-          onChange={(event) => {
-            const kind = IDP_KINDS.find((value) => value === event.currentTarget.value);
-            if (kind !== undefined) set("kind", kind);
-          }}
-          aria-describedby={`${id}-kind-hint`}
-        >
-          {IDP_KINDS.map((kind) => (
-            <option key={kind} value={kind}>
-              {kindLabel(kind)}
-            </option>
-          ))}
-        </select>
-        <p id={`${id}-kind-hint`} className="text-sm break-words text-muted-foreground">
-          {editing ? (
-            <Trans>The kind cannot change. Create a new provider instead.</Trans>
-          ) : (
-            <Trans>
-              OpenID Connect covers most providers; Discord, GitHub and Steam have their own.
-            </Trans>
-          )}
-        </p>
-      </div>
-      {textField(
-        "name",
-        t`Name on the sign-in page`,
-        draft.name,
-        <Trans>Shown as “Sign in with …”.</Trans>,
-      )}
-      {draft.kind !== "steam" && (
-        <>
-          {textField("client_id", t`Client ID`, draft.client_id)}
-          {textField(
-            "client_secret",
-            t`Client secret`,
-            draft.client_secret,
-            editing ? (
-              provider.has_client_secret ? (
-                <Trans>A secret is stored. Leave the field empty to keep it.</Trans>
+      <SectionCard title={t`Connection`}>
+        {/* TASK-0304 (density rule 3): two columns of fields from 1280 px. */}
+        <div className="grid min-w-0 gap-5 xl:grid-cols-2 xl:gap-x-8">
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor={`${id}-kind`}>{t`Kind`}</Label>
+            <select
+              id={`${id}-kind`}
+              className={selectClass}
+              value={draft.kind}
+              disabled={editing || readOnly}
+              onChange={(event) => {
+                const kind = IDP_KINDS.find((value) => value === event.currentTarget.value);
+                if (kind !== undefined) set("kind", kind);
+              }}
+              aria-describedby={`${id}-kind-hint`}
+            >
+              {IDP_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {kindLabel(kind)}
+                </option>
+              ))}
+            </select>
+            <p id={`${id}-kind-hint`} className="text-sm break-words text-muted-foreground">
+              {editing ? (
+                <Trans>The kind cannot change. Create a new provider instead.</Trans>
               ) : (
-                <Trans>No secret is stored yet.</Trans>
-              )
-            ) : undefined,
-            { type: "password", autoComplete: "new-password" },
-          )}
-        </>
-      )}
-      {draft.kind === "oidc" && (
-        <>
+                <Trans>
+                  OpenID Connect covers most providers; Discord, GitHub and Steam have their own.
+                </Trans>
+              )}
+            </p>
+          </div>
           {textField(
-            "issuer",
-            t`Issuer`,
-            draft.issuer,
-            issuerLocked ? (
+            "name",
+            t`Name on the sign-in page`,
+            draft.name,
+            <Trans>Shown as “Sign in with …”.</Trans>,
+          )}
+          {draft.kind !== "steam" && (
+            <>
+              {textField("client_id", t`Client ID`, draft.client_id)}
+              {textField(
+                "client_secret",
+                t`Client secret`,
+                draft.client_secret,
+                editing ? (
+                  provider.has_client_secret ? (
+                    <Trans>A secret is stored. Leave the field empty to keep it.</Trans>
+                  ) : (
+                    <Trans>No secret is stored yet.</Trans>
+                  )
+                ) : undefined,
+                { type: "password", autoComplete: "new-password" },
+              )}
+            </>
+          )}
+          {draft.kind === "oidc" && (
+            <>
+              {textField(
+                "issuer",
+                t`Issuer`,
+                draft.issuer,
+                issuerLocked ? (
+                  <Trans>
+                    Accounts are linked to this provider, so the issuer and the discovery URL cannot
+                    change. Create a new provider for another issuer.
+                  </Trans>
+                ) : (
+                  <Trans>
+                    For example https://accounts.google.com. It must match the tokens exactly.
+                  </Trans>
+                ),
+                { disabled: issuerLocked },
+              )}
+              {textField(
+                "discovery_url",
+                t`Discovery URL (optional)`,
+                draft.discovery_url,
+                <Trans>Empty: the issuer followed by /.well-known/openid-configuration.</Trans>,
+                { disabled: issuerLocked },
+              )}
+              {textField(
+                "scopes",
+                t`Scopes`,
+                draft.scopes,
+                <Trans>
+                  Separated by spaces. openid is always needed; email allows linking by email.
+                </Trans>,
+              )}
+              <fieldset
+                id={`${id}-allowed_algs`}
+                tabIndex={-1}
+                className="flex min-w-0 flex-col gap-1 xl:col-span-2"
+                aria-describedby={describedBy("allowed_algs", false)}
+              >
+                <legend className="mb-1 text-sm font-medium">{t`Allowed signature algorithms`}</legend>
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  {IDP_ALGS.map((alg) => (
+                    <Label
+                      key={alg}
+                      htmlFor={`${id}-alg-${alg}`}
+                      className="w-fit cursor-pointer leading-snug font-normal"
+                    >
+                      <input
+                        id={`${id}-alg-${alg}`}
+                        type="checkbox"
+                        className={checkboxClass}
+                        checked={draft.allowed_algs.includes(alg)}
+                        disabled={readOnly}
+                        onChange={(event) =>
+                          set(
+                            "allowed_algs",
+                            event.currentTarget.checked
+                              ? [...draft.allowed_algs, alg]
+                              : draft.allowed_algs.filter((value) => value !== alg),
+                          )
+                        }
+                      />
+                      <span translate="no">{alg}</span>
+                    </Label>
+                  ))}
+                </div>
+                {errors.allowed_algs !== undefined && (
+                  <p id={`${id}-allowed_algs-error`} className="text-sm text-destructive">
+                    {errors.allowed_algs}
+                  </p>
+                )}
+              </fieldset>
+              {flag(
+                "azp_required",
+                t`Require the authorized party (azp) to be this client`,
+                <Trans>Recommended. Turn it off only if the provider does not send azp.</Trans>,
+              )}
+              {flag(
+                "allow_private_network",
+                t`Allow private and loopback addresses`,
+                <Trans>
+                  Needed when the provider runs in your own network. Metadata addresses are always
+                  refused.
+                </Trans>,
+              )}
+              <div className="flex min-w-0 flex-col gap-2">
+                <Label htmlFor={`${id}-ca_pem`}>{t`CA certificate (optional)`}</Label>
+                <textarea
+                  id={`${id}-ca_pem`}
+                  rows={3}
+                  spellCheck={false}
+                  translate="no"
+                  readOnly={readOnly}
+                  value={draft.ca_pem}
+                  onChange={(event) => set("ca_pem", event.currentTarget.value)}
+                  className={cn(textareaClass, "font-mono text-xs")}
+                  aria-invalid={errors.ca_pem !== undefined}
+                  aria-describedby={describedBy("ca_pem", true)}
+                />
+                <p id={`${id}-ca_pem-hint`} className="text-sm break-words text-muted-foreground">
+                  <Trans>
+                    PEM, for a provider with its own certificate authority. Empty: the system roots.
+                  </Trans>
+                </p>
+                {errors.ca_pem !== undefined && (
+                  <p id={`${id}-ca_pem-error`} className="text-sm text-destructive">
+                    {errors.ca_pem}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </SectionCard>
+      <SectionCard
+        title={t`Accounts`}
+        description={
+          <Trans>
+            Changes that widen who can sign in need a root administrator who confirms their
+            identity.
+          </Trans>
+        }
+      >
+        <div className="grid min-w-0 gap-5 xl:grid-cols-2 xl:gap-x-8">
+          {flag(
+            "create_users",
+            t`Create an account for new users`,
+            <Trans>
+              Without it, only users who linked the provider in their account settings can sign in.
+            </Trans>,
+          )}
+          {draft.kind !== "steam" &&
+            flag(
+              "link_by_email",
+              t`Link by confirmed email address`,
               <Trans>
-                Accounts are linked to this provider, so the issuer and the discovery URL cannot
-                change. Create a new provider for another issuer.
-              </Trans>
+                Links to an existing account when both sides confirmed the same address. Never for
+                administrators.
+              </Trans>,
+            )}
+          {flag(
+            "enabled",
+            t`Show on the sign-in page`,
+            editing ? (
+              <Trans>Users can sign in with the provider.</Trans>
             ) : (
               <Trans>
-                For example https://accounts.google.com. It must match the tokens exactly.
+                Leave it off until the redirect address, shown after saving, is registered at the
+                provider.
               </Trans>
             ),
-            { disabled: issuerLocked },
           )}
-          {textField(
-            "discovery_url",
-            t`Discovery URL (optional)`,
-            draft.discovery_url,
-            <Trans>Empty: the issuer followed by /.well-known/openid-configuration.</Trans>,
-            { disabled: issuerLocked },
-          )}
-          {textField(
-            "scopes",
-            t`Scopes`,
-            draft.scopes,
-            <Trans>
-              Separated by spaces. openid is always needed; email allows linking by email.
-            </Trans>,
-          )}
-          <fieldset
-            id={`${id}-allowed_algs`}
-            tabIndex={-1}
-            className="flex min-w-0 flex-col gap-1 xl:col-span-2"
-            aria-describedby={describedBy("allowed_algs", false)}
-          >
-            <legend className="mb-1 text-sm font-medium">{t`Allowed signature algorithms`}</legend>
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              {IDP_ALGS.map((alg) => (
-                <Label
-                  key={alg}
-                  htmlFor={`${id}-alg-${alg}`}
-                  className="w-fit cursor-pointer leading-snug font-normal"
-                >
-                  <input
-                    id={`${id}-alg-${alg}`}
-                    type="checkbox"
-                    className={checkboxClass}
-                    checked={draft.allowed_algs.includes(alg)}
-                    disabled={readOnly}
-                    onChange={(event) =>
-                      set(
-                        "allowed_algs",
-                        event.currentTarget.checked
-                          ? [...draft.allowed_algs, alg]
-                          : draft.allowed_algs.filter((value) => value !== alg),
-                      )
-                    }
-                  />
-                  <span translate="no">{alg}</span>
-                </Label>
-              ))}
-            </div>
-            {errors.allowed_algs !== undefined && (
-              <p id={`${id}-allowed_algs-error`} className="text-sm text-destructive">
-                {errors.allowed_algs}
-              </p>
-            )}
-          </fieldset>
-          {flag(
-            "azp_required",
-            t`Require the authorized party (azp) to be this client`,
-            <Trans>Recommended. Turn it off only if the provider does not send azp.</Trans>,
-          )}
-          {flag(
-            "allow_private_network",
-            t`Allow private and loopback addresses`,
-            <Trans>
-              Needed when the provider runs in your own network. Metadata addresses are always
-              refused.
-            </Trans>,
-          )}
-          <div className="flex min-w-0 flex-col gap-2">
-            <Label htmlFor={`${id}-ca_pem`}>{t`CA certificate (optional)`}</Label>
-            <textarea
-              id={`${id}-ca_pem`}
-              rows={3}
-              spellCheck={false}
-              translate="no"
-              readOnly={readOnly}
-              value={draft.ca_pem}
-              onChange={(event) => set("ca_pem", event.currentTarget.value)}
-              className={cn(textareaClass, "font-mono text-xs")}
-              aria-invalid={errors.ca_pem !== undefined}
-              aria-describedby={describedBy("ca_pem", true)}
-            />
-            <p id={`${id}-ca_pem-hint`} className="text-sm break-words text-muted-foreground">
-              <Trans>
-                PEM, for a provider with its own certificate authority. Empty: the system roots.
-              </Trans>
-            </p>
-            {errors.ca_pem !== undefined && (
-              <p id={`${id}-ca_pem-error`} className="text-sm text-destructive">
-                {errors.ca_pem}
-              </p>
-            )}
-          </div>
-        </>
-      )}
-      {flag(
-        "create_users",
-        t`Create an account for new users`,
-        <Trans>
-          Without it, only users who linked the provider in their account settings can sign in.
-        </Trans>,
-      )}
-      {draft.kind !== "steam" &&
-        flag(
-          "link_by_email",
-          t`Link by confirmed email address`,
-          <Trans>
-            Links to an existing account when both sides confirmed the same address. Never for
-            administrators.
-          </Trans>,
-        )}
-      {flag(
-        "enabled",
-        t`Show on the sign-in page`,
-        editing ? (
-          <Trans>Users can sign in with the provider.</Trans>
-        ) : (
-          <Trans>
-            Leave it off until the redirect address, shown after saving, is registered at the
-            provider.
-          </Trans>
-        ),
-      )}
-      <p className="text-sm break-words text-muted-foreground xl:col-span-2">
-        <Trans>
-          Changes that widen who can sign in need a root administrator who confirms their identity.
-        </Trans>
-      </p>
+        </div>
+      </SectionCard>
       {!readOnly && (
-        <div className="flex flex-wrap gap-2 xl:col-span-2">
+        <div className="flex flex-wrap gap-2">
           <Button type="submit" aria-busy={pending} disabled={pending}>
             {pending ? t`Saving…` : editing ? t`Save changes` : t`Create provider`}
           </Button>

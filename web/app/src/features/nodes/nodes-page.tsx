@@ -11,6 +11,7 @@ import { LoadMoreButton } from "@/components/ui/load-more";
 import { SearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StateLabel } from "@/components/ui/state-mark";
+import { FilterBar, filterSearchClass } from "@/features/admin/admin-filters";
 import { LoadError, useNumber } from "@/features/admin/admin-ui";
 import type { CreatedNode } from "@/features/nodes/create-node-form";
 import { NodeCard, NodeCardSkeleton } from "@/features/nodes/node-card";
@@ -48,34 +49,30 @@ function TagFilter({ value, onChange }: { value: string[]; onChange: (tags: stri
   }
 
   return (
-    <search aria-label={t`Filter nodes by tags`}>
+    <FilterBar
+      label={t`Filter nodes by tags`}
+      onReset={
+        value.length > 0
+          ? () => {
+              setError(undefined);
+              onChange([]);
+            }
+          : undefined
+      }
+    >
       <SearchField
         label={t`Show only nodes with all of these tags`}
         value={value.join(", ")}
-        mono
         error={error}
         onSearch={search}
-        actions={
-          value.length > 0 && (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setError(undefined);
-                onChange([]);
-              }}
-            >
-              <Trans>Reset filters</Trans>
-            </Button>
-          )
-        }
+        className={filterSearchClass}
       />
-    </search>
+    </FilterBar>
   );
 }
 
 /**
- * `/admin/nodes` (TASK-0280): the nodes as cards with their terrain, usage
+ * `/admin/nodes` (TASK-0280): the nodes as panels with state, usage
  * and CPU line, a quiet summary under the title and, on wide screens, a rail
  * with node activity and notes. Adding a node and showing an enrollment
  * command happen in a dialog (AC-02); the command is shown once and dropped
@@ -141,7 +138,7 @@ export function NodesPage() {
           </Button>
         }
       />
-      <div className="grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)]">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
         <NodeList
           onAdd={(trigger) => openWith({ kind: "create" }, trigger)}
           onEnrollment={(value, trigger) => openWith({ kind: "enroll", ...value }, trigger)}
@@ -271,7 +268,7 @@ function NodeList({
   let body: ReactNode;
   if (query.isPending) {
     body = (
-      <div aria-busy="true" className="flex min-w-0 flex-col gap-4" data-nodes="loading">
+      <div aria-busy="true" className="flex min-w-0 flex-col gap-5" data-nodes="loading">
         <p role="status" className="sr-only">
           {t`Loading nodes…`}
         </p>
@@ -330,10 +327,10 @@ function NodeList({
           aria-labelledby={headingId}
           data-node-cards={nodes.length <= 3 ? "detail" : "grid"}
           className={cn(
-            "grid min-w-0 gap-4",
+            "grid min-w-0 gap-5",
             nodes.length <= 3
               ? "grid-cols-1"
-              : "grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))]",
+              : "grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]",
           )}
         >
           {nodes.map((node) => (

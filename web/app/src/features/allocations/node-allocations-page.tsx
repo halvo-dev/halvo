@@ -5,14 +5,13 @@
 // range bar. Admins only (admin.nodes.manage).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ArrowLeftIcon, CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BackLink } from "@/features/admin/admin-ui";
 import {
   NO_FILTER,
   type NodeAllocationFilter,
@@ -99,23 +98,15 @@ export function NodeAllocationsPage({
 
   return (
     <>
+      <BackLink to="/admin/nodes/$nodeId" params={{ nodeId }}>
+        <Trans>Back to the node</Trans>
+      </BackLink>
       <PageHeader
         title={title}
         description={<Trans>Addresses and ports that servers on this node can publish.</Trans>}
         action={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/admin/nodes/$nodeId"
-              params={{ nodeId }}
-              className={buttonVariants({ variant: "outline", size: "lg" })}
-            >
-              <ArrowLeftIcon aria-hidden="true" />
-              <Trans>Back to the node</Trans>
-            </Link>
-            {node.data !== undefined && allowed && (
-              <CreatePortsDialog node={node.data} onCreated={setAnnouncement} />
-            )}
-          </div>
+          node.data !== undefined &&
+          allowed && <CreatePortsDialog node={node.data} onCreated={setAnnouncement} />
         }
       />
       <p role="status" className="mb-4 text-sm break-words empty:sr-only">

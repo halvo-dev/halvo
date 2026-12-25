@@ -302,7 +302,7 @@ export function NodeCharts({ node }: { node: Node }) {
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <h2 id={headingId} className="text-lg font-semibold">
+        <h2 id={headingId} className="text-section">
           {t`Live usage`}
         </h2>
         <p className="max-w-[70ch] text-sm text-muted-foreground">
@@ -327,13 +327,14 @@ export function NodeCharts({ node }: { node: Node }) {
           {t`Loading the node's usage…`}
         </p>
       ) : (
-        <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-3" data-live-charts="">
+        <div className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-3" data-live-charts="">
           <LiveChart
             id="node-cpu"
             title={t`CPU`}
             series={[
               {
                 key: "cpu",
+                metric: "cpu",
                 label: t`CPU (100 % = one core)`,
                 points: points(samples, (sample) => sample.cpu_usage_permille / 10),
               },
@@ -349,6 +350,7 @@ export function NodeCharts({ node }: { node: Node }) {
             series={[
               {
                 key: "memory",
+                metric: "memory",
                 label: t`Memory in use`,
                 points: points(samples, (sample) =>
                   Math.max(0, sample.memory_total_bytes - sample.memory_available_bytes),
@@ -367,6 +369,7 @@ export function NodeCharts({ node }: { node: Node }) {
             series={[
               {
                 key: "disk",
+                metric: "disk",
                 label: t`Disk used`,
                 points: points(samples, (sample) =>
                   Math.max(0, sample.data_capacity_bytes - sample.data_free_bytes),

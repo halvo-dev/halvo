@@ -9,11 +9,10 @@
 // outage, until it is dismissed or the page is left. The data comes from the
 // callers (server frame, dashboard); this file only draws and keeps time.
 //
-// TASK-0455 (SPEC-0015 D36, "Nachtwache"): the callout carries the silent
-// node's terrain (the dashed coast and its dotted ghost rings) instead of an
-// icon, the minutes count on quietly once a minute (no live region), and a
-// single outage under a day is drawn as a dashed line from the last contact
-// to now. The recovery line keeps that line with its end, and the stored
+// TASK-0455 (SPEC-0015 D36, "Nachtwache"): the callout carries a state icon in
+// a tinted tile, the minutes count on quietly once a minute (no live region), and a
+// single outage under a day is drawn as a bar from the last contact
+// to now. The recovery line keeps that bar with its end, and the stored
 // window (`last_outage_*`) brings it back after a reload until it is
 // dismissed.
 //
@@ -28,12 +27,12 @@
 import type { I18n } from "@lingui/core";
 import { msg, plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { HourglassIcon, ServerIcon, ServerOffIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { clockFormat } from "@/components/charts/chart-model";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { type MapState, StateMark } from "@/components/ui/state-mark";
-import { Relief } from "@/features/admin-dashboard/relief";
-import { reliefSeed } from "@/features/admin-dashboard/relief-model";
 import { formatDateTime, getDisplayTimeZone, subscribeMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -54,9 +53,6 @@ export const RECOVERY_KEEP_MS = 24 * 60 * 60_000;
 
 /** The outage line is drawn for outages shorter than this; longer ones count in days. */
 const OUTAGE_LINE_MAX_MS = 24 * 60 * 60_000;
-
-/** Silent nodes drawn as terrain in a callout for several; the rest is "+N". */
-const RELIEFS_SHOWN = 3;
 
 export interface IncidentNode {
   id: string;
@@ -239,96 +235,58 @@ export function useMinuteNow(): number {
 
 /** "23:12" in the account's time zone. */
 function clockTime(iso: string, locale: string): string {
-  const zone = getDisplayTimeZone();
-  return new Intl.DateTimeFormat(locale, {
-    hour: "2-digit",
-    minute: "2-digit",
-    ...(zone !== undefined ? { timeZone: zone } : {}),
-  }).format(new Date(iso));
+  return clockFormat(locale, getDisplayTimeZone()).format(new Date(iso));
 }
 
-/**
- * The silent node's terrain (Nachtwache): the dashed coast, the inner rings
- * as dotted ghosts; a calm note shows only the neutral coast. Several nodes:
- * up to three reliefs side by side, then "+N". Decorative: the title says it.
- */
-function IncidentMark({
-  nodes,
-  calm,
-  compact,
-}: {
-  nodes: readonly IncidentNode[];
-  calm: boolean;
-  compact: boolean;
-}) {
-  const shown = nodes.slice(0, RELIEFS_SHOWN);
-  const more = nodes.length - shown.length;
+/** The state icon in its tinted tile. Decorative: the title says the state. */
+function IncidentMark({ state }: { state: "down" | "waiting" | "back" }) {
+  const Icon = state === "down" ? ServerOffIcon : state === "waiting" ? HourglassIcon : ServerIcon;
   return (
     <div
       aria-hidden="true"
-      data-incident-relief={nodes.length}
+      data-incident-mark={state}
       className={cn(
-        "row-span-3 flex items-start gap-1 text-xs text-muted-foreground",
-        nodes.length > 1 ? "w-24" : compact ? "w-10" : "w-14 @xl/callout:w-20",
+        "row-span-3 flex size-9 shrink-0 items-center justify-center rounded-lg",
+        state === "down"
+          ? "bg-danger-solid/15 text-destructive"
+          : state === "waiting"
+            ? "bg-secondary text-muted-foreground"
+            : "bg-success-solid/15 text-success",
       )}
     >
-      {shown.map((node) => (
-        <Relief
-          key={node.id}
-          seed={reliefSeed(node.id)}
-          rings={undefined}
-          quiet={calm}
-          ghost={!calm}
-          className="min-w-0 flex-1"
-        />
-      ))}
-      {more > 0 && <span className="shrink-0 self-center">+{more}</span>}
+      <Icon className="size-[1.125rem]" />
     </div>
   );
 }
 
 /**
- * The outage drawn as a line (Nachtwache): dashed from the last contact to
- * now (an open ring) or to the first report after it (a solid success tick,
- * the length in the middle). Decorative: the sentence beside it has the facts.
+ * The outage as a plain bar (Nachtwache): from the last contact to now (an
+ * open ring at its end) or to the first report after it, with the length in
+ * the middle. Decorative: the sentence beside it has the facts.
  */
-function OutageLine({
-  start,
-  end,
-  surface,
-}: {
-  start: string;
-  end: string | null;
-  /** The surface the middle label sits on, so the dashes stop behind it. */
-  surface: "danger" | "success";
-}) {
+function OutageLine({ start, end }: { start: string; end: string | null }) {
   const { t, i18n } = useLingui();
   return (
     <div
       aria-hidden="true"
       data-outage-line={end === null ? "open" : "closed"}
-      className="relative mt-2 h-7 w-full max-w-[35rem] font-mono text-[0.71875rem] leading-none text-muted-foreground tabular-nums"
+      className="mt-2.5 flex w-full max-w-[35rem] flex-col gap-1.5 text-xs text-muted-foreground tabular-nums"
     >
-      <span className="absolute inset-x-0 top-2.5 border-t-[1.5px] border-dashed border-danger-solid" />
-      <span className="absolute top-1 left-0 h-3 w-[1.5px] bg-danger-solid" />
-      {end === null ? (
-        <span className="absolute top-1.5 -right-1 size-2.5 rounded-full border-[1.5px] border-danger-solid bg-danger-soft" />
-      ) : (
-        <span className="absolute top-1 right-0 h-3 w-0.5 bg-success-solid" />
-      )}
-      <span className="absolute top-5 left-0">{clockTime(start, i18n.locale)}</span>
-      {end !== null && (
-        <span
-          className={cn(
-            "absolute top-0 left-1/2 -translate-x-1/2 px-1.5 font-sans text-xs text-foreground",
-            surface === "danger" ? "bg-danger-soft" : "bg-success-soft",
-          )}
-        >
-          {formatOutage(outageMs(start, end), i18n.locale)}
-        </span>
-      )}
-      <span className="absolute top-5 right-0">
-        {end === null ? t`now` : clockTime(end, i18n.locale)}
+      <span className="relative h-1.5 rounded-full bg-danger-solid">
+        {end === null ? (
+          <span className="absolute -top-[3px] right-0 size-3 rounded-full border-2 border-danger-solid bg-card" />
+        ) : (
+          <span className="absolute -top-[3px] right-0 size-3 rounded-full bg-success-solid ring-2 ring-card" />
+        )}
+      </span>
+      <span className="flex justify-between gap-3">
+        <span>{clockTime(start, i18n.locale)}</span>
+        {end !== null && (
+          <span className="font-medium text-foreground">
+            {formatOutage(outageMs(start, end), i18n.locale)}
+          </span>
+        )}
+        <span>{end === null ? t`now` : clockTime(end, i18n.locale)}</span>
       </span>
     </div>
   );
@@ -504,13 +462,10 @@ export function IncidentCallout({
   if (nodes.length === 0) return null;
   const alarming = nodes.filter((node) => confirmed === undefined || confirmed.has(node.id));
   if (alarming.length === 0) {
-    return (
-      <CalmNote nodes={nodes} now={now} scope={scope} openNode={openNode} className={className} />
-    );
+    return <CalmNote nodes={nodes} now={now} openNode={openNode} className={className} />;
   }
   const several = alarming.length > 1;
   const [single] = alarming;
-  const compact = scope === "server";
   let description: ReactNode;
   if (scope === "server") {
     description =
@@ -544,7 +499,7 @@ export function IncidentCallout({
         {several && <NodeList nodes={alarming} now={now} />}
         {affected !== undefined && <AffectedServers {...affected} several={several} />}
         {since !== null && now - Date.parse(since) < OUTAGE_LINE_MAX_MS && (
-          <OutageLine start={since} end={null} surface="danger" />
+          <OutageLine start={since} end={null} />
         )}
       </span>
     );
@@ -554,7 +509,7 @@ export function IncidentCallout({
       variant="destructive"
       className={className}
       data-incident={several ? "several" : "node"}
-      icon={<IncidentMark nodes={alarming} calm={false} compact={compact} />}
+      icon={<IncidentMark state="down" />}
       title={<OutageTitle nodes={alarming} now={now} />}
       description={description}
       actions={openNode}
@@ -572,13 +527,11 @@ export function IncidentCallout({
 function CalmNote({
   nodes,
   now,
-  scope,
   openNode,
   className,
 }: {
   nodes: readonly IncidentNode[];
   now: number;
-  scope: "server" | "dashboard";
   openNode: ReactNode;
   className: string | undefined;
 }) {
@@ -599,7 +552,7 @@ function CalmNote({
     <Callout
       className={className}
       data-incident="calm"
-      icon={<IncidentMark nodes={nodes} calm compact={scope === "server"} />}
+      icon={<IncidentMark state="waiting" />}
       title={title}
       description={
         <span>
@@ -648,8 +601,7 @@ function writeDismissed(keys: readonly string[]): void {
 /**
  * The end of the outage (AC-02): one line until it is dismissed or the page is
  * left. Announced once (`role="status"`); fades in, instantly under reduced
- * motion. TASK-0455: the node's terrain is back (two lit rings) and, for an
- * outage under a day, its line runs from the last contact to the return.
+ * motion. TASK-0455: for an outage under a day its bar runs from the last contact to the return.
  */
 export function RecoveryLine({
   recoveries,
@@ -692,28 +644,19 @@ export function RecoveryLine({
   const end = first.endedAt ?? null;
   const line =
     start !== null && end !== null && outageMs(start, end) < OUTAGE_LINE_MAX_MS ? (
-      <OutageLine start={start} end={end} surface="success" />
+      <OutageLine start={start} end={end} />
     ) : null;
   return (
     <div
       role="status"
       data-incident="recovered"
       className={cn(
-        "grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-xl border border-success-solid/40 bg-success-soft py-2 ps-3 pe-2 text-sm sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:ps-3.5",
+        "grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-xl border border-success-solid/40 bg-success-soft py-2 ps-3 pe-2 text-sm sm:ps-3.5",
         "transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none",
         className,
       )}
     >
-      <div aria-hidden="true" className="flex gap-0.5">
-        {recoveries.slice(0, 2).map((recovery) => (
-          <Relief
-            key={recovery.node.id}
-            seed={reliefSeed(recovery.node.id)}
-            rings={2}
-            className="min-w-0 flex-1"
-          />
-        ))}
-      </div>
+      <IncidentMark state="back" />
       <div className="min-w-0">
         <p className="min-w-0 font-medium break-words">{text}</p>
         {line}

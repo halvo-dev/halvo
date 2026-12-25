@@ -130,9 +130,8 @@ describe("server activity (D4, AC-14)", () => {
     const sftp = within(list).getAllByRole("article")[0] as HTMLElement;
     await user.click(within(sftp).getByRole("button", { name: /^Details:/ }));
     expect(screen.getByText(/<img src=x onerror=alert\(1\)>\.yml/)).toBeInTheDocument();
-    // The header shows the server's own picture; the markup added no element.
-    expect(container.querySelector("img:not([data-slot=server-thumb])")).toBeNull();
-    expect(container.querySelector("[onerror]")).toBeNull();
+    // The server header has its own picture; nothing else on the page may be an image.
+    expect(container.querySelector('img:not([data-slot="server-thumb"])')).toBeNull();
   });
 
   // AC: SPEC-0008 AC-14

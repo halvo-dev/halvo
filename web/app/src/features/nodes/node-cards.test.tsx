@@ -63,15 +63,14 @@ describe("/admin/nodes cards (TASK-0280)", () => {
     renderApp("/admin/nodes");
 
     const card = await screen.findByRole("article", { name: "node-1" });
-    // 3200 ‰ of 8 logical CPUs = 40 % → three lit contours.
+    // 3200 ‰ of 8 logical CPUs = 40 %.
     await waitFor(() =>
-      expect(card.querySelector("[data-rings]")).toHaveAttribute("data-rings", "3"),
+      expect(card.querySelector("[data-usage=cpu]")).toHaveTextContent("CPU40% of 8 cores"),
     );
-    expect(within(card).getByText("40% CPU")).toBeInTheDocument();
     const memory = card.querySelector("[data-usage=memory]") as HTMLElement;
-    expect(memory).toHaveTextContent(/Memory12 GiB of 16 GiB75%/);
+    expect(memory).toHaveTextContent(/Memory12 GiB \/ 16 GiB · 75%/);
     const disk = card.querySelector("[data-usage=disk]") as HTMLElement;
-    expect(disk).toHaveTextContent(/Data disk75 GiB of 100 GiB75%/);
+    expect(disk).toHaveTextContent(/Data disk75 GiB \/ 100 GiB · 75%/);
     await waitFor(() =>
       expect(card.querySelector("[data-fact=servers]")).toHaveTextContent("Servers2"),
     );
@@ -103,10 +102,9 @@ describe("/admin/nodes cards (TASK-0280)", () => {
     const card = await screen.findByRole("article", { name: "node-1" });
     expect(await within(card).findByText("This panel keeps no usage history.")).toBeInTheDocument();
     // The usage report still fills the bars: 32 GiB total, 22 GiB available.
-    expect(card.querySelector("[data-usage=memory]")).toHaveTextContent("10 GiB of 32 GiB");
-    expect(card.querySelector("[data-usage=disk]")).toHaveTextContent("90 GiB of 500 GiB");
-    expect(within(card).getByText("No CPU data")).toBeInTheDocument();
-    expect(card.querySelector("[data-rings]")).toHaveAttribute("data-rings", "none");
+    expect(card.querySelector("[data-usage=memory]")).toHaveTextContent("10 GiB / 32 GiB · 31%");
+    expect(card.querySelector("[data-usage=disk]")).toHaveTextContent("90 GiB / 500 GiB · 18%");
+    expect(card.querySelector("[data-usage=cpu]")).toHaveTextContent("No CPU data");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

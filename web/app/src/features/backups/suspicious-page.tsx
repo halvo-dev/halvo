@@ -11,9 +11,9 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FilterBar, FilterSelect } from "@/features/admin/admin-filters";
 import { AdminBackupsFrame } from "@/features/backups/admin-backups-nav";
 import {
   ADMIN_PAGE_SIZE,
@@ -23,7 +23,6 @@ import {
   shortSnapshotId,
 } from "@/features/backups/backup-model";
 import { Fact, Facts, occurrenceKeys } from "@/features/eggs/egg-preview";
-import { selectClass } from "@/features/eggs/form-fields";
 import { Pill } from "@/features/resources/resource-ui";
 import { api, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
@@ -40,7 +39,6 @@ export function SuspiciousPage({
 }) {
   const { t } = useLingui();
   const user = useCurrentUser();
-  const id = useId();
   return (
     <AdminBackupsFrame
       title={t`Suspicious backup data`}
@@ -55,49 +53,46 @@ export function SuspiciousPage({
       noPermission={t`You do not have permission to see suspicious backup data.`}
     >
       <div className="flex flex-col gap-4">
-        <search className="flex flex-col gap-2">
-          <div className="flex max-w-xs flex-col gap-1.5">
-            <Label htmlFor={`${id}-kind`}>{t`Kind`}</Label>
-            <select
-              id={`${id}-kind`}
-              className={selectClass}
-              value={filters.kind ?? ""}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                const kind = value === "snapshot" || value === "path" ? value : undefined;
-                const { kind: _previous, ...rest } = filters;
-                onFilters(kind !== undefined ? { ...rest, kind } : rest);
+        <FilterBar label={t`Filter the suspicious data`}>
+          <FilterSelect
+            label={t`Kind`}
+            className="flex-[1_1_100%] sm:w-60"
+            value={filters.kind ?? ""}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              const kind = value === "snapshot" || value === "path" ? value : undefined;
+              const { kind: _previous, ...rest } = filters;
+              onFilters(kind !== undefined ? { ...rest, kind } : rest);
+            }}
+          >
+            <option value="">{t`Snapshots and paths`}</option>
+            <option value="snapshot">{t`Unknown snapshots`}</option>
+            <option value="path">{t`Unknown paths`}</option>
+          </FilterSelect>
+        </FilterBar>
+        {filters.node_id !== undefined && (
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            <span>
+              <Trans>
+                Only repositories of node{" "}
+                <code translate="no" className="font-mono text-xs break-all">
+                  {filters.node_id}
+                </code>
+              </Trans>
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const { node_id: _node, ...rest } = filters;
+                onFilters(rest);
               }}
             >
-              <option value="">{t`Snapshots and paths`}</option>
-              <option value="snapshot">{t`Unknown snapshots`}</option>
-              <option value="path">{t`Unknown paths`}</option>
-            </select>
-          </div>
-          {filters.node_id !== undefined && (
-            <p className="flex flex-wrap items-center gap-2 text-sm">
-              <span>
-                <Trans>
-                  Only repositories of node{" "}
-                  <code translate="no" className="font-mono text-xs break-all">
-                    {filters.node_id}
-                  </code>
-                </Trans>
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  const { node_id: _node, ...rest } = filters;
-                  onFilters(rest);
-                }}
-              >
-                <XIcon aria-hidden="true" />
-                <Trans>Show all nodes</Trans>
-              </Button>
-            </p>
-          )}
-        </search>
+              <XIcon aria-hidden="true" />
+              <Trans>Show all nodes</Trans>
+            </Button>
+          </p>
+        )}
         <SuspiciousResults filters={filters} />
       </div>
     </AdminBackupsFrame>
@@ -298,6 +293,7 @@ function SuspiciousCard({
                   <Trans>Delete</Trans>
                 </>
               }
+              triggerVariant="destructive"
               triggerLabel={t`Delete ${label}`}
               title={t`Delete ${label}?`}
               description={

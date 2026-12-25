@@ -1442,10 +1442,6 @@ msgstr "{countText} ausgewählt"
 msgid "{cpuPercent} % ({cores} cores)"
 msgstr "{cpuPercent} % ({cores} Kerne)"
 
-#: src/features/nodes/node-card.tsx
-msgid "{cpuText} CPU"
-msgstr "{cpuText} CPU"
-
 #: src/components/upload-tray/upload-tray.tsx
 msgid "{done, plural, one {Upload complete: # file} other {Upload complete: # files}}"
 msgstr "{done, plural, one {# Datei hochgeladen} other {# Dateien hochgeladen}}"
@@ -1768,10 +1764,6 @@ msgstr "{trimmed} wurde als Unterbenutzer hinzugefügt."
 #: src/features/notifications/notification-center.tsx
 msgid "{unread, plural, one {# unread notification} other {# unread notifications}}"
 msgstr "{unread, plural, one {# ungelesene Benachrichtigung} other {# ungelesene Benachrichtigungen}}"
-
-#: src/features/nodes/node-card.tsx
-msgid "{used} of {total}"
-msgstr "{used} von {total}"
 
 #: src/features/admin-dashboard/dashboard-network.tsx
 msgid "{used} of {total} cores"
@@ -2491,10 +2483,6 @@ msgid "A webhook can have at most 16 headers. Remove some first."
 msgstr "Ein Webhook kann höchstens 16 Header haben. Entfernen Sie zuerst einige."
 
 #: src/features/webhooks/webhook-list.tsx
-msgid "A webhook sends chosen events as JSON or as a Discord message to a URL, for example to a chat or a monitoring tool."
-msgstr "Ein Webhook sendet ausgewählte Ereignisse als JSON oder als Discord-Nachricht an eine URL, zum Beispiel an einen Chat oder ein Überwachungswerkzeug."
-
-#: src/features/webhooks/webhook-list.tsx
 msgid "A webhook sends chosen events of this server as JSON or as a Discord message to a URL, for example to your Discord channel."
 msgstr "Ein Webhook sendet ausgewählte Ereignisse dieses Servers als JSON oder als Discord-Nachricht an eine URL, zum Beispiel an Ihren Discord-Kanal."
 
@@ -2668,6 +2656,10 @@ msgstr "Kontosicherheit"
 msgid "Account setup"
 msgstr "Kontoeinrichtung"
 
+#: src/features/identity-providers/idp-form.tsx
+msgid "Accounts"
+msgstr "Konten"
+
 #: src/features/activity/admin-activity-page.tsx
 #: src/features/webhooks/event-picker.tsx
 msgid "Accounts and sign-ins"
@@ -2753,6 +2745,10 @@ msgstr "Aktiv"
 #: src/features/webhooks/webhook-form.tsx
 msgid "Active (send deliveries)"
 msgstr "Aktiv (Zustellungen senden)"
+
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Active filters: {count}"
+msgstr "Aktive Filter: {count}"
 
 #: src/features/activity/admin-activity-page.tsx
 msgid "Active ID filters"
@@ -2975,10 +2971,10 @@ msgstr "Wird hinzugefügt …"
 msgid "Additional ports reach the same port number inside the container. Changes apply at the next start or restart."
 msgstr "Weitere Ports erreichen dieselbe Portnummer im Container. Änderungen gelten ab dem nächsten Start oder Neustart."
 
+#: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/databases/database-list.tsx
 #: src/features/databases/database-ui.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Address"
 msgstr "Adresse"
@@ -3062,6 +3058,10 @@ msgstr "Admin über eine Rolle"
 #: src/features/databases/database-hosts-page.tsx
 msgid "Admin user"
 msgstr "Admin-Benutzer"
+
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Administration: servers of every owner."
+msgstr "Verwaltung: Server aller Besitzer."
 
 #: src/components/layout/user-menu.tsx
 msgid "Administrator"
@@ -3170,6 +3170,7 @@ msgid "All current files are replaced: afterwards the server holds exactly the f
 msgstr "Alle aktuellen Dateien werden ersetzt: Danach enthält der Server genau die Dateien des Backups. Seitdem angelegte Dateien gehen verloren."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/eggs/egg-page.tsx
 msgid "All eggs"
 msgstr "Alle Eggs"
 
@@ -3241,6 +3242,10 @@ msgstr "Alle Sitzungen des Kontos wurden abgemeldet, und offene SFTP-Verbindunge
 #: src/features/resources/server-resources.tsx
 msgid "All shared CPUs"
 msgstr "Alle geteilten CPUs"
+
+#: src/features/identity-providers/idp-pages.tsx
+msgid "All sign-in providers"
+msgstr "Alle Anmeldeanbieter"
 
 #: src/features/egg-index/egg-index.tsx
 msgid "All sources"
@@ -3868,6 +3873,10 @@ msgstr "Zurück zur Anmeldung"
 #: src/features/servers/create-server-page.tsx
 msgid "Back to the backups"
 msgstr "Zurück zu den Backups"
+
+#: src/features/egg-index/egg-index-page.tsx
+msgid "Back to the eggs"
+msgstr "Zurück zu den Eggs"
 
 #: src/features/files/editor-page.tsx
 msgid "Back to the folder"
@@ -5210,6 +5219,10 @@ msgstr "beim Verbinden mit dem Server"
 msgid "Connecting…"
 msgstr "Verbindung wird hergestellt …"
 
+#: src/features/identity-providers/idp-form.tsx
+msgid "Connection"
+msgstr "Verbindung"
+
 #: src/features/servers/power-controls.tsx
 msgid "Connection (SFTP)"
 msgstr "Verbindung (SFTP)"
@@ -5338,7 +5351,6 @@ msgid "Continuing…"
 msgstr "Es geht weiter …"
 
 #: src/components/ui/copy-button.tsx
-#: src/features/servers/server-address.tsx
 msgid "Copied"
 msgstr "Kopiert"
 
@@ -5353,6 +5365,10 @@ msgstr "Übernimmt das Forwarding-Secret des Proxys, schaltet „Behind a Veloci
 #: src/components/ui/copy-button.tsx
 msgid "Copy"
 msgstr "Kopieren"
+
+#: src/features/servers/server-quick-actions.tsx
+msgid "Copy address"
+msgstr "Adresse kopieren"
 
 #: src/features/console/console-panel.tsx
 msgid "Copy all"
@@ -5381,11 +5397,6 @@ msgstr "Passwort kopieren: {name}"
 #: src/features/console/console-panel.tsx
 msgid "Copy selection"
 msgstr "Auswahl kopieren"
-
-#: src/features/servers/server-cards.tsx
-#: src/features/servers/server-list.tsx
-msgid "Copy the address of {name}"
-msgstr "Adresse von {name} kopieren"
 
 #: src/features/servers/server-address.tsx
 msgid "Copy the address of {serverName}"
@@ -5474,7 +5485,6 @@ msgid "Copying failed. Select the text instead."
 msgstr "Kopieren fehlgeschlagen. Markieren Sie den Text stattdessen."
 
 #: src/components/ui/copy-button.tsx
-#: src/features/servers/server-address.tsx
 msgid "Copying failed. The text is selected: copy it with your keyboard."
 msgstr "Kopieren fehlgeschlagen. Der Text ist markiert: Kopieren Sie ihn mit der Tastatur."
 
@@ -5512,6 +5522,7 @@ msgstr "Gezählt werden nur die geladenen Einträge. Wählen Sie einen Eintrag, 
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/console/server-charts.tsx
 #: src/features/console/server-history.tsx
+#: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-remainder.tsx
 #: src/features/resources/resource-ui.tsx
 #: src/features/servers/server-list.tsx
@@ -5651,7 +5662,6 @@ msgstr "Zeitplan anlegen"
 msgid "Create a schedule to restart, back up or send commands automatically."
 msgstr "Legen Sie einen Zeitplan an, um automatisch neu zu starten, Backups zu machen oder Befehle zu senden."
 
-#: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/servers/server-list.tsx
 msgid "Create a server"
 msgstr "Einen Server anlegen"
@@ -5747,6 +5757,7 @@ msgid "Create schedule"
 msgstr "Zeitplan anlegen"
 
 #: src/features/admin-dashboard/dashboard-banner.tsx
+#: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/servers/create-server-page.tsx
 #: src/features/servers/servers-page.tsx
 msgid "Create server"
@@ -5950,6 +5961,11 @@ msgstr "Eigene Vorlage"
 msgid "Daemon"
 msgstr "Daemon"
 
+#. placeholder {0}: node.daemon_version
+#: src/features/nodes/node-page.tsx
+msgid "Daemon {0}"
+msgstr "Daemon {0}"
+
 #: src/features/updates/updates-page.tsx
 msgid "Daemon {version} · protocol {contract}"
 msgstr "Daemon {version} · Protokoll {contract}"
@@ -5969,6 +5985,10 @@ msgstr "Bericht des Daemons"
 #: src/features/admin-settings/settings-text.ts
 msgid "Daemon request timeout (seconds)"
 msgstr "Anfrage-Timeout zum Daemon (Sekunden)"
+
+#: src/features/nodes/node-page.tsx
+msgid "Daemon version unknown"
+msgstr "Daemon-Version unbekannt"
 
 #: src/features/admin-health/health-model.ts
 msgid "Daemons"
@@ -6677,6 +6697,11 @@ msgstr "Discovery-URL (optional)"
 #: src/features/settings/settings-page.tsx
 msgid "Disk"
 msgstr "Speicherplatz"
+
+#: src/features/servers/server-list.tsx
+msgctxt "short, narrow table column"
+msgid "Disk"
+msgstr "Speicher"
 
 #: src/features/resources/resource-edit-dialog.tsx
 #: src/features/servers/create-server-page.tsx
@@ -7922,10 +7947,6 @@ msgstr "Jedes Release ist signiert und wird vor der Installation geprüft."
 msgid "Every server may run at most {limit} processes and threads at once. The server tried to start more, usually because of a plugin or mod that creates many threads."
 msgstr "Jeder Server darf höchstens {limit} Prozesse und Threads gleichzeitig ausführen. Der Server hat versucht, mehr zu starten, meist wegen eines Plugins oder Mods, das viele Threads erzeugt."
 
-#: src/features/admin-servers/admin-server-list-page.tsx
-msgid "Every server on every node, for admins."
-msgstr "Jeder Server auf jedem Knoten, für Admins."
-
 #: src/features/account/email-confirm-page.tsx
 msgid "Every session of your account was signed out. Sign in again with the new address."
 msgstr "Alle Sitzungen Ihres Kontos wurden abgemeldet. Melden Sie sich mit der neuen Adresse erneut an."
@@ -8242,9 +8263,25 @@ msgstr "Server filtern"
 msgid "Filter the activity"
 msgstr "Aktivität filtern"
 
+#: src/features/egg-index/egg-index.tsx
+msgid "Filter the eggs"
+msgstr "Eggs filtern"
+
+#: src/features/admin-logs/logs-page.tsx
+msgid "Filter the log lines"
+msgstr "Protokollzeilen filtern"
+
 #: src/features/allocations/ports-table.tsx
 msgid "Filter the ports"
 msgstr "Ports filtern"
+
+#: src/features/backups/suspicious-page.tsx
+msgid "Filter the suspicious data"
+msgstr "Verdächtige Daten filtern"
+
+#: src/features/transfers/transfer-pages.tsx
+msgid "Filter the transfers"
+msgstr "Übertragungen filtern"
 
 #: src/features/files/file-browser.tsx
 msgid "Filter this folder"
@@ -8255,6 +8292,7 @@ msgid "Filter users"
 msgstr "Benutzer filtern"
 
 #: src/features/activity/admin-activity-page.tsx
+#: src/features/admin-servers/admin-server-list-page.tsx
 msgid "Filters"
 msgstr "Filter"
 
@@ -9875,6 +9913,11 @@ msgstr "Letzter Port"
 msgid "Last report"
 msgstr "Letzte Meldung"
 
+#. placeholder {0}: formatDateTime(node.last_seen_at, i18n.locale)
+#: src/features/nodes/node-page.tsx
+msgid "Last report {0}"
+msgstr "Letzte Meldung {0}"
+
 #: src/features/schedules/schedules-page.tsx
 msgid "Last run"
 msgstr "Letzter Durchlauf"
@@ -10591,7 +10634,6 @@ msgstr "Ihre SSH-Schlüssel werden geladen …"
 #: src/features/databases/database-ui.tsx
 #: src/features/eggs/egg-list-page.tsx
 #: src/features/mounts/mount-editor.tsx
-#: src/features/nodes/node-card.tsx
 #: src/features/webhooks/delivery-log.tsx
 msgid "Loading…"
 msgstr "Wird geladen …"
@@ -10970,6 +11012,11 @@ msgstr "Mitglied seit <0>{since}</0>"
 msgid "Memory"
 msgstr "Arbeitsspeicher"
 
+#: src/features/servers/server-list.tsx
+msgctxt "short, narrow table column"
+msgid "Memory"
+msgstr "RAM"
+
 #: src/features/nodes/node-page.tsx
 msgid "Memory available"
 msgstr "Verfügbarer Arbeitsspeicher"
@@ -11315,6 +11362,10 @@ msgid "Name, server ID or address…"
 msgstr "Name, Server-ID oder Adresse …"
 
 #: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Name, server ID, external ID or address…"
+msgstr "Name, Server-ID, externe ID oder Adresse …"
+
+#: src/features/admin-servers/admin-server-list-page.tsx
 msgid "Name, the start of a server ID, external ID, or an address such as 203.0.113.5:25565."
 msgstr "Name, Anfang einer Server-ID, externe ID oder eine Adresse wie 203.0.113.5:25565."
 
@@ -11385,6 +11436,7 @@ msgid "Never"
 msgstr "Nie"
 
 #: src/features/nodes/node-card.tsx
+#: src/features/nodes/node-page.tsx
 msgid "Never connected"
 msgstr "Noch nie verbunden"
 
@@ -11610,11 +11662,6 @@ msgstr "Noch keine Aktivität aufgezeichnet."
 #: src/features/servers/servers-rail.tsx
 msgid "No activity yet. Starts, stops, file changes and backups appear here."
 msgstr "Noch keine Aktivität. Starts, Stopps, Dateiänderungen und Backups erscheinen hier."
-
-#: src/features/servers/server-cards.tsx
-#: src/features/servers/server-list.tsx
-msgid "No address"
-msgstr "Keine Adresse"
 
 #: src/features/servers/server-address.tsx
 msgid "No address assigned"
@@ -11847,7 +11894,6 @@ msgstr "Keine Zeilen an diesem Tag"
 msgid "no live values"
 msgstr "keine Live-Werte"
 
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-row-cells.tsx
 msgid "No live values"
 msgstr "Keine Live-Werte"
@@ -12292,6 +12338,7 @@ msgstr "Niemand, auch kein Admin, kann die Server auf diesem Knoten im Panel sta
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/nodes/node-page.tsx
 #: src/features/servers/create-server-page.tsx
+#: src/features/servers/server-list.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Node"
 msgstr "Knoten"
@@ -12324,6 +12371,10 @@ msgstr "Knoten {nodeId} (nicht gefunden)"
 #: src/features/admin-servers/admin-server-create-summary.tsx
 msgid "Node after creation"
 msgstr "Knoten nach dem Anlegen"
+
+#: src/features/nodes/node-page.tsx
+msgid "Node at a glance"
+msgstr "Knoten auf einen Blick"
 
 #: src/features/backups/admin-backups-table.tsx
 msgid "Node ID"
@@ -12746,8 +12797,12 @@ msgid "now {now}, min {min}, max {most}"
 msgstr "jetzt {now}, min. {min}, max. {most}"
 
 #: src/features/nodes/node-card.tsx
-msgid "of the node's capacity"
-msgstr "der Knotenkapazität"
+msgid "of {cores} cores"
+msgstr "von {cores} Kernen"
+
+#: src/features/nodes/node-card.tsx
+msgid "of 1 core"
+msgstr "von 1 Kern"
 
 #: src/features/admin-settings/settings-form.tsx
 msgid "off"
@@ -13468,6 +13523,10 @@ msgstr "Besitzer kann sehen"
 #: src/features/admin-servers/admin-server-list-page.tsx
 msgid "Owner: {label}"
 msgstr "Besitzer: {label}"
+
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Owner: <0/>"
+msgstr "Besitzer: <0/>"
 
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "Owners and subusers with permission can add ports themselves from this range, up to their server's port limit. Turning it off keeps the ports already assigned."
@@ -14204,8 +14263,8 @@ msgid "Ready to import. The preview found no problems."
 msgstr "Bereit zum Import. Die Vorschau hat keine Probleme gefunden."
 
 #: src/features/egg-index/egg-index-page.tsx
-msgid "Ready-made eggs from Halvo's signed index and other sources. <0>Back to the eggs</0>"
-msgstr "Fertige Eggs aus dem signierten Index von Halvo und aus anderen Quellen. <0>Zurück zu den Eggs</0>"
+msgid "Ready-made eggs from Halvo's signed index and other sources."
+msgstr "Fertige Eggs aus dem signierten Index von Halvo und aus anderen Quellen."
 
 #: src/features/egg-index/egg-index-suggestions.tsx
 msgid "Ready-made templates. Import opens a preview; nothing is added before you confirm it."
@@ -14733,13 +14792,17 @@ msgstr "für den nächsten Start reserviert"
 msgid "Reserved shared cores"
 msgstr "Reservierte geteilte Kerne"
 
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Reset"
+msgstr "Zurücksetzen"
+
 #: src/features/activity/admin-activity-page.tsx
 #: src/features/admin-logs/logs-page.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/admin/admin-filters.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/backups/admin-backups-page.tsx
 #: src/features/files/file-browser.tsx
-#: src/features/nodes/nodes-page.tsx
 #: src/features/servers/server-list.tsx
 msgid "Reset filters"
 msgstr "Filter zurücksetzen"
@@ -15163,10 +15226,6 @@ msgstr "Prüfungen laufen …"
 msgid "Running every check…"
 msgstr "Alle Prüfungen werden ausgeführt …"
 
-#: src/features/servers/server-list.tsx
-msgid "Running for <0>{uptime}</0>"
-msgstr "Läuft seit <0>{uptime}</0>"
-
 #: src/features/servers/server-quick-actions.tsx
 msgid "Running now."
 msgstr "Läuft jetzt."
@@ -15495,7 +15554,6 @@ msgid "Scripts that use the key stop working at once. For your security every ot
 msgstr "Skripte, die den Schlüssel nutzen, funktionieren sofort nicht mehr. Zu Ihrer Sicherheit müssen sich alle anderen Sitzungen Ihres Kontos neu anmelden, und laufende Konsolen, Dateiübertragungen und SFTP-Verbindungen werden beendet."
 
 #: src/components/ui/search-field.tsx
-#: src/features/activity/admin-activity-page.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/transfers/transfer-pages.tsx
 msgid "Search"
@@ -22657,7 +22715,7 @@ msgstr "Unbekannter Fehler."
 msgid "Unknown Halvo containers"
 msgstr "Unbekannte Halvo-Container"
 
-#: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/servers/server-list.tsx
 msgid "Unknown node"
 msgstr "Unbekannter Knoten"
 
@@ -23077,8 +23135,14 @@ msgid "Uppercase letters, digits and underscores, for example SERVER_JARFILE."
 msgstr "Großbuchstaben, Ziffern und Unterstriche, zum Beispiel SERVER_JARFILE."
 
 #: src/features/admin-dashboard/dashboard-servers.tsx
+#: src/features/servers/server-cards.tsx
+#: src/features/servers/server-list.tsx
 msgid "Uptime"
 msgstr "Laufzeit"
+
+#: src/features/servers/server-list.tsx
+msgid "Usage"
+msgstr "Auslastung"
 
 #: src/features/resources/server-resources.tsx
 msgid "Usage not measured yet"

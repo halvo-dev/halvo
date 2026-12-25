@@ -38,7 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Mono } from "@/features/admin/admin-ui";
+import { Disclosure, Mono } from "@/features/admin/admin-ui";
 import {
   AdminBackupsConfirmDialog,
   AdminBackupsEditDialog,
@@ -92,7 +92,12 @@ export const backupTableStack = {
   cell: "@max-3xl/backups:block @max-3xl/backups:min-w-0 @max-3xl/backups:p-0 @max-3xl/backups:text-left @max-3xl/backups:whitespace-normal @max-3xl/backups:before:block @max-3xl/backups:before:text-xs @max-3xl/backups:before:font-normal @max-3xl/backups:before:text-muted-foreground @max-3xl/backups:before:content-[attr(data-label)]",
   wide: "@max-3xl/backups:col-span-2",
 } as const;
-const stack = backupTableStack;
+const stack = {
+  ...backupTableStack,
+  // Nine columns: a tighter table keeps the row menu inside the frame at 1440 px in German.
+  cell: cn(backupTableStack.cell, "@3xl/backups:px-2"),
+};
+const headClass = "@3xl/backups:px-2";
 
 export function AdminBackupsSummaryStrip({
   summary,
@@ -141,7 +146,7 @@ export function AdminBackupsSummaryStrip({
     <section
       aria-label={t`Summary`}
       data-summary-strip=""
-      className="rounded-xl border bg-panel px-4 py-3.5 shadow-sm sm:px-5"
+      className="rounded-xl border bg-panel px-4 py-3.5 sm:px-5"
     >
       <dl className="flex min-w-0 flex-wrap gap-x-8 gap-y-3">
         {items.map((item) => (
@@ -207,7 +212,7 @@ export function AdminBackupsTable({
           onClick={() => onSort(key)}
           data-sort-key={key}
           className={cn(
-            "inline-flex min-h-8 w-full items-center gap-1 rounded-sm px-3 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+            "inline-flex min-h-8 w-full items-center gap-1 rounded-sm px-3 py-2 text-xs font-medium whitespace-nowrap @3xl/backups:px-2 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
             numeric && "justify-end",
             active && "text-foreground",
           )}
@@ -230,19 +235,19 @@ export function AdminBackupsTable({
           </TableCaption>
           <TableHeader sticky className={stack.head}>
             <TableRow className="hover:bg-transparent">
-              <TableHead scope="col">{t`State`}</TableHead>
-              <TableHead scope="col">{t`Name`}</TableHead>
-              <TableHead scope="col">{t`Server`}</TableHead>
-              <TableHead scope="col">{t`Target`}</TableHead>
+              <TableHead scope="col" className={headClass}>{t`State`}</TableHead>
+              <TableHead scope="col" className={headClass}>{t`Name`}</TableHead>
+              <TableHead scope="col" className={headClass}>{t`Server`}</TableHead>
+              <TableHead scope="col" className={headClass}>{t`Target`}</TableHead>
               {sortHeader("size", t`Size`, true)}
-              <TableHead scope="col" numeric>
+              <TableHead scope="col" numeric className={headClass}>
                 {t`Files`}
               </TableHead>
               {sortHeader("created", t`Created`, false)}
-              <TableHead scope="col" numeric>
+              <TableHead scope="col" numeric className={headClass}>
                 {t`Duration`}
               </TableHead>
-              <TableHead scope="col">
+              <TableHead scope="col" className={headClass}>
                 <span className="sr-only">{t`Actions`}</span>
               </TableHead>
             </TableRow>
@@ -499,10 +504,7 @@ function AdminBackupsDetails({ backup }: { backup: AdminBackup }) {
           </ul>
         )}
       </div>
-      <details className="group min-w-0">
-        <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <Trans>Technical details</Trans>
-        </summary>
+      <Disclosure label={<Trans>Technical details</Trans>}>
         <dl className="mt-2 grid min-w-0 gap-x-6 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)]">
           <TechnicalFact label={t`Backup ID`} value={backup.id} />
           {backup.snapshot_id !== null && (
@@ -514,7 +516,7 @@ function AdminBackupsDetails({ backup }: { backup: AdminBackup }) {
             <TechnicalFact label={t`Server ID`} value={backup.origin_server_id} />
           )}
         </dl>
-      </details>
+      </Disclosure>
     </div>
   );
 }
