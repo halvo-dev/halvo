@@ -8,6 +8,7 @@ import { expectNoAxeViolations } from "./axe";
 import { recordCspViolations, unexpectedCspViolations } from "./helpers";
 
 const SERVER = "/servers/srv_01jd0000000000000000000001?mock=servers";
+const SAMPLE = "/servers/srv_01jd0000000000000000000001?mock=console-sample";
 const DOCS_URL = "https://docs.example.org/console";
 
 async function openConsole(page: Page) {
@@ -255,4 +256,51 @@ test("a paused console holds its place and the command field keeps the focus", a
   await expect(field).toBeFocused();
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(field).toBeFocused();
+});
+
+// The `console-sample` scenario (design comparisons) and the empty filter result.
+test.describe("the sample log", () => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`filters to its warnings and errors, or says that none match (${viewport.width} px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(SAMPLE);
+      const output = page.getByRole("region", { name: "Console output" });
+      await expect(output).toContainText("Saved the game");
+      const note = page.locator("[data-console-empty-filter]");
+      await expect(note).toBeEmpty();
+      await page.getByRole("button", { name: "Errors", exact: true }).click();
+      await expect(output).toContainText("Shop 'spawn-3' has no owner");
+      await expect(output).not.toContainText("Saved the game");
+      await expect(note).toBeEmpty();
+
+      // The default scenario has no error: the text stands inside the output.
+      await page.goto(SERVER);
+      await expect(output).toContainText("Halvo test server ready");
+      const input = page.getByLabel("Console command");
+      await input.focus();
+      await page.getByRole("button", { name: "Errors", exact: true }).click();
+      await expect(note).toHaveText("No errors in the loaded output.");
+      await expect(note).toBeInViewport({ ratio: 1 });
+      await expect(input).toBeFocused();
+      const back = page.getByRole("button", { name: "Show all lines" });
+      const [area, text, button] = await Promise.all([
+        output.boundingBox(),
+        note.boundingBox(),
+        back.boundingBox(),
+      ]);
+      if (area === null || text === null || button === null) throw new Error("not laid out");
+      expect(text.y).toBeGreaterThanOrEqual(area.y);
+      expect(button.y + button.height).toBeLessThanOrEqual(area.y + area.height);
+      expect(button.height).toBeGreaterThanOrEqual(24);
+      await expectNoAxeViolations(page);
+      await back.click();
+      await expect(output).toContainText("Halvo test server ready");
+      await expect(note).toBeEmpty();
+    });
+  }
 });

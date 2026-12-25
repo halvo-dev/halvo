@@ -65,6 +65,8 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   const [hasOutput, setHasOutput] = useState(false);
   // The newest output line is a password prompt (console-history.ts).
   const [passwordPrompt, setPasswordPrompt] = useState(false);
+  // The level filter hides every line of the output.
+  const [nothingShown, setNothingShown] = useState(false);
 
   const terminalRef = useRef<Terminal | undefined>(undefined);
   const viewSinkRef = useRef<TerminalSink | undefined>(undefined);
@@ -74,6 +76,8 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   const heldOverflowRef = useRef(false);
   const filterRef = useRef<ConsoleFilter>("all");
   const pausedRef = useRef(false);
+  // Whether a line passed the filter since the last reset or redraw.
+  const shownRef = useRef(false);
   const topRef = useRef<number | undefined>(undefined);
   const matchesRef = useRef<FindMatch[]>([]);
   const findRef = useRef<FindState>(NO_FIND);
@@ -169,6 +173,8 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       .filter((line) => matchesFilter(line.plain, filterRef.current))
       .map((line) => line.raw);
     if (visible.length > 0) sink.writeLines(visible);
+    shownRef.current = visible.length > 0;
+    setNothingShown(visible.length === 0 && linesRef.current.length > 0);
     scrollToEnd();
     setNewLines(0);
     setScrolledUp(false);
@@ -193,7 +199,12 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
           setHasOutput(true);
           setPasswordPrompt(isPasswordPrompt(newest));
         }
-        if (visible.length === 0) return;
+        if (visible.length === 0) {
+          if (newest !== undefined && !shownRef.current) setNothingShown(true);
+          return;
+        }
+        shownRef.current = true;
+        setNothingShown(false);
         if (pausedRef.current) {
           // Bounded like the kept lines (review should-fix 3): past the
           // limit, resuming redraws from the kept lines instead.
@@ -212,6 +223,9 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
         linesRef.current = [];
         heldRef.current = [];
         heldOverflowRef.current = false;
+        // `nothingShown` stays until the new backlog arrives, so a reconnect
+        // does not announce the same empty result again.
+        shownRef.current = false;
         viewSinkRef.current?.reset();
         setNewLines(0);
         setHasOutput(false);
@@ -432,6 +446,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
     passwordPrompt,
     filter,
     setFilter,
+    nothingShown,
     following: !paused && !scrolledUp,
     setFollow,
     newLines,

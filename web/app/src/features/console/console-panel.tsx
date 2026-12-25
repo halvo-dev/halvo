@@ -247,6 +247,11 @@ export function ConsolePanel({
                 <Trans>Copy selection</Trans>
               </CopyButton>
             )}
+            <EmptyFilterNote
+              filter={view.nothingShown ? view.filter : "all"}
+              highContrast={highContrast}
+              onShowAll={() => view.setFilter("all")}
+            />
             {!view.following && view.newLines > 0 && (
               <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
                 <Button
@@ -641,6 +646,74 @@ function MatchHighlight({ view, markKey }: { view: ConsoleView; markKey: string 
       className="pointer-events-none absolute rounded-[2px] bg-primary/35 outline outline-1 outline-primary"
       data-find-match=""
     />
+  );
+}
+
+/**
+ * The level filter hides every line: one quiet line in the output says so,
+ * with the way back to all lines. The live region is always there, so the
+ * sentence is announced once when it appears; it never takes the focus.
+ */
+function EmptyFilterNote({
+  filter,
+  highContrast,
+  onShowAll,
+}: {
+  /** The filter without a matching line; "all" while there is nothing to say. */
+  filter: ConsoleFilter;
+  highContrast: boolean;
+  onShowAll: () => void;
+}) {
+  const empty = filter !== "all";
+  return (
+    <div
+      // The output is dark in both themes, so its note reads the dark tokens.
+      className={cn(
+        "pointer-events-none dark",
+        highContrast && "klarsicht",
+        empty &&
+          "absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center",
+      )}
+    >
+      <p
+        aria-live="polite"
+        className="text-sm text-muted-foreground empty:sr-only"
+        data-console-empty-filter={filter}
+      >
+        {filter === "warnings" ? (
+          <Trans>No warnings or errors in the loaded output.</Trans>
+        ) : filter === "errors" ? (
+          <Trans>No errors in the loaded output.</Trans>
+        ) : null}
+      </p>
+      {empty && <ShowAllLines onClick={onShowAll} />}
+    </div>
+  );
+}
+
+function ShowAllLines({ onClick }: { onClick: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  // It disappears when it is used and when a matching line arrives: a focus on
+  // it moves to the output around it instead of falling back to the page.
+  useLayoutEffect(() => {
+    const button = ref.current;
+    return () => {
+      if (button !== null && document.activeElement === button)
+        button.closest("section")?.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <Button
+      ref={ref}
+      variant="ghost"
+      size="sm"
+      className="pointer-events-auto h-8 text-foreground"
+      onMouseDown={retainInputFocus}
+      onClick={onClick}
+      data-console-show-all=""
+    >
+      <Trans>Show all lines</Trans>
+    </Button>
   );
 }
 

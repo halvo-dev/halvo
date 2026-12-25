@@ -11777,6 +11777,10 @@ msgstr "Keine Einträge passen zu diesen Filtern"
 msgid "No entry in this folder matches \"{filter}\""
 msgstr "Kein Eintrag in diesem Ordner passt zu „{filter}“"
 
+#: src/features/console/console-panel.tsx
+msgid "No errors in the loaded output."
+msgstr "Keine Fehler in der geladenen Ausgabe."
+
 #: src/features/admin-logs/logs-page.tsx
 msgid "No errors on this day"
 msgstr "Keine Fehler an diesem Tag"
@@ -12259,6 +12263,10 @@ msgstr "Kein Benutzer passt."
 #: src/features/eggs/import-page.tsx
 msgid "No variables are added, removed or changed."
 msgstr "Es werden keine Variablen hinzugefügt, entfernt oder geändert."
+
+#: src/features/console/console-panel.tsx
+msgid "No warnings or errors in the loaded output."
+msgstr "Keine Warnungen oder Fehler in der geladenen Ausgabe."
 
 #: src/features/webhooks/webhook-list.tsx
 msgid "No webhooks yet"
@@ -16393,6 +16401,10 @@ msgstr "Admin-Bereiche anzeigen"
 #: src/features/activity/server-activity-page.tsx
 msgid "Show all events"
 msgstr "Alle Ereignisse anzeigen"
+
+#: src/features/console/console-panel.tsx
+msgid "Show all lines"
+msgstr "Alle Zeilen anzeigen"
 
 #: src/features/backups/suspicious-page.tsx
 msgid "Show all nodes"
