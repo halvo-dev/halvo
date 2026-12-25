@@ -38,7 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Mono } from "@/features/admin/admin-ui";
+import { Disclosure, Mono } from "@/features/admin/admin-ui";
 import {
   AdminBackupsConfirmDialog,
   AdminBackupsEditDialog,
@@ -499,10 +499,7 @@ function AdminBackupsDetails({ backup }: { backup: AdminBackup }) {
           </ul>
         )}
       </div>
-      <details className="group min-w-0">
-        <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <Trans>Technical details</Trans>
-        </summary>
+      <Disclosure label={<Trans>Technical details</Trans>}>
         <dl className="mt-2 grid min-w-0 gap-x-6 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)]">
           <TechnicalFact label={t`Backup ID`} value={backup.id} />
           {backup.snapshot_id !== null && (
@@ -514,7 +511,7 @@ function AdminBackupsDetails({ backup }: { backup: AdminBackup }) {
             <TechnicalFact label={t`Server ID`} value={backup.origin_server_id} />
           )}
         </dl>
-      </details>
+      </Disclosure>
     </div>
   );
 }

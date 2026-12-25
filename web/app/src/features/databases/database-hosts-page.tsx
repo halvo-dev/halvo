@@ -485,7 +485,7 @@ function HostRow({
                 {host.tls_mode === "required" && <TlsWarning mode="required" />}
                 {host.allow_private_network && (
                   <p className="text-sm" data-badge="private-network">
-                    <Pill tone="warn">{t`Private network allowed`}</Pill>
+                    <Pill>{t`Private network allowed`}</Pill>
                   </p>
                 )}
                 {inUse && (

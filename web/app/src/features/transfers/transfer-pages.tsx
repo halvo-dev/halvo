@@ -27,14 +27,20 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
-import { AdminQueryFrame, ListSkeleton, NoAccess, useNumber } from "@/features/admin/admin-ui";
+import { FilterBar, FilterSelect } from "@/features/admin/admin-filters";
+import {
+  AdminQueryFrame,
+  BackLink,
+  ListSkeleton,
+  NoAccess,
+  useNumber,
+} from "@/features/admin/admin-ui";
 import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
 import {
   CheckboxField,
   checkboxClass,
   FieldErrorsContext,
   fieldId,
-  selectClass,
 } from "@/features/eggs/form-fields";
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { Progress } from "@/features/resources/resource-ui";
@@ -114,7 +120,6 @@ export function TransfersPage({
 }) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
-  const filterId = useId();
   const captionId = useId();
   const allowed = canPerform(user, "admin.servers.read");
   const transfers = useInfiniteQuery({
@@ -153,22 +158,20 @@ export function TransfersPage({
         </NoAccess>
       ) : (
         <div className="flex min-w-0 flex-col gap-4">
-          {/* TASK-0311: the filter is one toolbar line above the table. */}
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 [&>select]:w-auto [&>select]:min-w-56">
-            <Label htmlFor={filterId}>{t`Show`}</Label>
-            <select
-              id={filterId}
+          <FilterBar label={t`Filter the transfers`}>
+            <FilterSelect
+              label={t`Show`}
+              className="flex-[1_1_100%] sm:w-60"
               value={filter}
               onChange={(event) => onFilter(parseTransferFilter(event.currentTarget.value))}
-              className={selectClass}
             >
               {FILTERS.map((value) => (
                 <option key={value} value={value}>
                   {filterLabel(value)}
                 </option>
               ))}
-            </select>
-          </div>
+            </FilterSelect>
+          </FilterBar>
           <div className="flex min-w-0 flex-col gap-3">
             <AdminQueryFrame
               query={{ ...transfers, data: list }}
@@ -420,14 +423,10 @@ export function NewTransferBatchPage() {
   const serversError = errors.get("/server_ids");
   return (
     <>
-      <PageHeader
-        title={t`Move servers`}
-        description={
-          <Link to="/admin/transfers" className="underline underline-offset-3">
-            <Trans>All transfers</Trans>
-          </Link>
-        }
-      />
+      <BackLink to="/admin/transfers">
+        <Trans>All transfers</Trans>
+      </BackLink>
+      <PageHeader title={t`Move servers`} />
       {!allowed ? (
         <NoAccess>
           <Trans>You do not have permission to move servers.</Trans>
@@ -650,17 +649,15 @@ export function TransferBatchPage({ batchId }: { batchId: string }) {
     });
   return (
     <>
+      <BackLink to="/admin/transfers">
+        <Trans>All transfers</Trans>
+      </BackLink>
       <PageHeader
         title={t`Transfer batch`}
-        description={
-          <Link to="/admin/transfers" className="underline underline-offset-3">
-            <Trans>All transfers</Trans>
-          </Link>
-        }
         action={
           batch.isSuccess && canTransfer && batchRunning(batch.data) ? (
             <Button
-              variant="outline"
+              variant="destructive"
               disabled={!cancelable}
               aria-describedby={!cancelable ? "batch-cancel-reason" : undefined}
               onClick={() => setConfirm(true)}

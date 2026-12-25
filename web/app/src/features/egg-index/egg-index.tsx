@@ -12,23 +12,17 @@ import { ShieldAlertIcon, ShieldCheckIcon, Trash2Icon } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Label } from "@/components/ui/label";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import { type MapState, StateLabel } from "@/components/ui/state-mark";
 import { SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
+import { FilterBar, FilterSelect } from "@/features/admin/admin-filters";
 import {
   AdminQueryFrame,
+  flushListClass,
   framedItemClass,
-  framedListClass,
   ListSkeleton,
 } from "@/features/admin/admin-ui";
-import {
-  CheckboxField,
-  FieldErrorsContext,
-  fieldId,
-  selectClass,
-  TextField,
-} from "@/features/eggs/form-fields";
+import { CheckboxField, FieldErrorsContext, fieldId, TextField } from "@/features/eggs/form-fields";
 import { Pill, type Tone } from "@/features/resources/resource-ui";
 import {
   api,
@@ -134,7 +128,10 @@ function SourceRow({
   const fetched =
     state.fetched_at === null ? undefined : formatDateTime(state.fetched_at, i18n.locale);
   return (
-    <li className={framedItemClass} data-source={source.id}>
+    <li
+      className={cn(framedItemClass, "px-0 hover:bg-transparent xl:px-0")}
+      data-source={source.id}
+    >
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <p className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="min-w-0 font-semibold break-all">{source.name}</span>
@@ -148,7 +145,7 @@ function SourceRow({
         </p>
         {canManage && (
           <Button
-            variant="outline"
+            variant="destructive"
             aria-label={t`Delete the source ${source.name}`}
             onClick={() => onDelete(source)}
           >
@@ -328,7 +325,7 @@ export function EggIndexSources({ canManage }: { canManage: boolean }) {
               title={<Trans>There is no source. Add one to browse eggs.</Trans>}
             />
           ) : (
-            <ul aria-label={t`Sources`} className={framedListClass}>
+            <ul aria-label={t`Sources`} className={flushListClass}>
               {data.data.map((source) => (
                 <SourceRow
                   key={source.id}
@@ -384,7 +381,10 @@ function IndexEggRow({
 }) {
   const { t } = useLingui();
   return (
-    <li className={cn(framedItemClass, "gap-2")} data-index-egg={egg.id}>
+    <li
+      className={cn(framedItemClass, "gap-2 px-0 hover:bg-transparent xl:px-0")}
+      data-index-egg={egg.id}
+    >
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <p className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="min-w-0 font-semibold break-all">{egg.name}</span>
@@ -478,7 +478,6 @@ export function IndexEggList({
 }) {
   const { t } = useLingui();
   const navigate = useNavigate();
-  const filterId = useId();
   const [sourceId, setSourceId] = useState("");
   const [imported, setImported] = useState<{ name: string; previewId: string } | undefined>(
     undefined,
@@ -506,13 +505,12 @@ export function IndexEggList({
       }
     >
       {enabled.length > 1 && (
-        <div className="flex max-w-xs min-w-0 flex-col gap-2">
-          <Label htmlFor={filterId}>{t`Source`}</Label>
-          <select
-            id={filterId}
+        <FilterBar label={t`Filter the eggs`}>
+          <FilterSelect
+            label={t`Source`}
+            className="flex-[1_1_100%] sm:w-60"
             value={sourceId}
             onChange={(event) => setSourceId(event.currentTarget.value)}
-            className={selectClass}
           >
             <option value="">{t`All sources`}</option>
             {enabled.map((source) => (
@@ -520,8 +518,8 @@ export function IndexEggList({
                 {source.name}
               </option>
             ))}
-          </select>
-        </div>
+          </FilterSelect>
+        </FilterBar>
       )}
       {failure !== undefined && (
         <p role="alert" className="text-sm break-words text-destructive">
@@ -560,7 +558,7 @@ export function IndexEggList({
               }
             />
           ) : (
-            <ul aria-label={t`Eggs in the index`} className={framedListClass}>
+            <ul aria-label={t`Eggs in the index`} className={flushListClass}>
               {list.map((egg) => (
                 <IndexEggRow
                   key={`${egg.source_id}/${egg.id}`}

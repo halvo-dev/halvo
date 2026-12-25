@@ -8,12 +8,13 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterChip, FilterChipGroup } from "@/components/ui/filter-chips";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FilterBar, FilterField, FilterSelect } from "@/features/admin/admin-filters";
 import { LoadError, LoadingFrame, Mono, TableSkeleton } from "@/features/admin/admin-ui";
 import {
   ADMIN_BACKUPS_DEFAULT_SORT,
@@ -37,12 +38,10 @@ import {
   isBackupSettling,
 } from "@/features/backups/backup-model";
 import { useBackupStateLabel } from "@/features/backups/backup-ui";
-import { selectClass } from "@/features/eggs/form-fields";
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { api, type Backup, unwrap } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
-import { cn } from "@/lib/utils";
 
 const STATES: readonly Backup["state"][] = [
   "pending",
@@ -51,6 +50,9 @@ const STATES: readonly Backup["state"][] = [
   "failed",
   "uncertain",
 ];
+
+/** A chip group is as wide as its chips and wraps inside the bar. */
+const chipFieldClass = "max-w-full basis-full sm:w-auto sm:flex-initial";
 
 type FilterPatch = { [K in keyof AdminBackupFilters]?: AdminBackupFilters[K] | undefined };
 
@@ -113,9 +115,8 @@ export function AdminBackupsPage({
 }
 
 /**
- * The filters over the table (TASK-0312, density rule 8): one compact chip row
- * (state, server) and the node and target as small selects whose first option
- * names them, no labelled filter block.
+ * The filters over the table (TASK-0312, density rule 8): state and server as
+ * chips, node and target as selects, in the shared filter bar.
  */
 function AdminBackupsFilterBar({
   filters,
@@ -127,54 +128,56 @@ function AdminBackupsFilterBar({
   onReset: () => void;
 }) {
   const { t } = useLingui();
-  const id = useId();
   const stateLabel = useBackupStateLabel();
   const targets = useBackupTargets();
   const nodes = useAllNodes();
-  const filtered = hasAdminBackupFilters(filters);
+  const canReset = hasAdminBackupFilters(filters);
   return (
-    <search aria-label={t`Filter backups`} className="flex min-w-0 flex-col gap-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-        <FilterChipGroup label={t`State`}>
-          <FilterChip
-            pressed={filters.state === undefined}
-            onClick={() => set({ state: undefined })}
-          >
-            {t`All`}
-          </FilterChip>
-          {STATES.map((state) => (
+    <div className="flex min-w-0 flex-col gap-3">
+      <FilterBar label={t`Filter backups`} onReset={canReset ? onReset : undefined}>
+        <FilterField label={t`State`} className={chipFieldClass}>
+          <FilterChipGroup label={t`State`} className="min-h-10">
             <FilterChip
-              key={state}
-              pressed={filters.state === state}
-              onClick={() => set({ state })}
+              pressed={filters.state === undefined}
+              onClick={() => set({ state: undefined })}
             >
-              {stateLabel(state)}
+              {t`All`}
             </FilterChip>
-          ))}
-        </FilterChipGroup>
-        <span aria-hidden="true" className="hidden h-5 w-px bg-border sm:block" />
-        <FilterChipGroup label={t`Server`}>
-          <FilterChip
-            pressed={filters.orphaned === undefined}
-            onClick={() => set({ orphaned: undefined })}
-          >
-            {t`All servers`}
-          </FilterChip>
-          <FilterChip pressed={filters.orphaned === false} onClick={() => set({ orphaned: false })}>
-            {t`Existing`}
-          </FilterChip>
-          <FilterChip pressed={filters.orphaned === true} onClick={() => set({ orphaned: true })}>
-            {t`Deleted`}
-          </FilterChip>
-        </FilterChipGroup>
-        {nodes.allowed && !nodes.loading && !nodes.failed && (
-          <>
-            <label htmlFor={`${id}-node`} className="sr-only">
-              {t`Node`}
-            </label>
-            <select
-              id={`${id}-node`}
-              className={cn(selectClass, "h-8 w-auto max-w-56 pointer-coarse:h-11")}
+            {STATES.map((state) => (
+              <FilterChip
+                key={state}
+                pressed={filters.state === state}
+                onClick={() => set({ state })}
+              >
+                {stateLabel(state)}
+              </FilterChip>
+            ))}
+          </FilterChipGroup>
+        </FilterField>
+        <FilterField label={t`Server`} className={chipFieldClass}>
+          <FilterChipGroup label={t`Server`} className="min-h-10">
+            <FilterChip
+              pressed={filters.orphaned === undefined}
+              onClick={() => set({ orphaned: undefined })}
+            >
+              {t`All servers`}
+            </FilterChip>
+            <FilterChip
+              pressed={filters.orphaned === false}
+              onClick={() => set({ orphaned: false })}
+            >
+              {t`Existing`}
+            </FilterChip>
+            <FilterChip pressed={filters.orphaned === true} onClick={() => set({ orphaned: true })}>
+              {t`Deleted`}
+            </FilterChip>
+          </FilterChipGroup>
+        </FilterField>
+        {/* One unit, so that neither select wraps onto a line of its own. */}
+        <div className="flex min-w-0 basis-full flex-wrap gap-3 sm:basis-auto">
+          {nodes.allowed && !nodes.loading && !nodes.failed && (
+            <FilterSelect
+              label={t`Node`}
               value={filters.node_id ?? ""}
               onChange={(event) => set({ node_id: event.currentTarget.value || undefined })}
             >
@@ -184,17 +187,11 @@ function AdminBackupsFilterBar({
                   {node.name}
                 </option>
               ))}
-            </select>
-          </>
-        )}
-        {targets.isSuccess && (
-          <>
-            <label htmlFor={`${id}-target`} className="sr-only">
-              {t`Target`}
-            </label>
-            <select
-              id={`${id}-target`}
-              className={cn(selectClass, "h-8 w-auto max-w-56 pointer-coarse:h-11")}
+            </FilterSelect>
+          )}
+          {targets.isSuccess && (
+            <FilterSelect
+              label={t`Target`}
               value={filters.target_id ?? ""}
               onChange={(event) => set({ target_id: event.currentTarget.value || undefined })}
             >
@@ -204,16 +201,10 @@ function AdminBackupsFilterBar({
                   {target.name}
                 </option>
               ))}
-            </select>
-          </>
-        )}
-        {filtered && (
-          <Button variant="ghost" onClick={onReset}>
-            <XIcon aria-hidden="true" />
-            <Trans>Reset filters</Trans>
-          </Button>
-        )}
-      </div>
+            </FilterSelect>
+          )}
+        </div>
+      </FilterBar>
       {filters.server_id !== undefined && (
         <p className="flex flex-wrap items-center gap-2 text-sm">
           <span>
@@ -227,7 +218,7 @@ function AdminBackupsFilterBar({
           </Button>
         </p>
       )}
-    </search>
+    </div>
   );
 }
 

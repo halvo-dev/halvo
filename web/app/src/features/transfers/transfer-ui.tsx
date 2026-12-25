@@ -3,6 +3,7 @@
 // transfer and the node names. Every value is rendered as text (T-B07).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ArrowRightLeftIcon } from "lucide-react";
+import { ToneState } from "@/features/admin/admin-ui";
 import { Fact, Facts } from "@/features/eggs/egg-preview";
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { Pill, Progress } from "@/features/resources/resource-ui";
@@ -21,9 +22,9 @@ import { problemMessage } from "@/lib/problem-messages";
 export function TransferStateBadge({ state }: { state: TransferState }) {
   const { i18n } = useLingui();
   return (
-    <Pill tone={stateTone(state)} data-transfer-state={state}>
+    <ToneState tone={stateTone(state)} data-transfer-state={state}>
       {i18n._(STATE_LABELS[state])}
-    </Pill>
+    </ToneState>
   );
 }
 

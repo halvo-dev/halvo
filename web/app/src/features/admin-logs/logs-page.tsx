@@ -233,21 +233,12 @@ function LogBrowser({ days }: { days: LogDay[] }) {
         aside={
           <>
             <p
-              className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground tabular-nums"
+              className="flex min-w-0 flex-wrap items-center gap-x-3 text-sm text-muted-foreground tabular-nums"
               data-fact="day"
             >
               <span>{formatBytes(day.size_bytes, i18n.locale)}</span>
-              {/* The separator leads its item, so a wrapped line never ends in a dot. */}
-              <span>
-                <span aria-hidden="true">· </span>
-                {day.parts === 1 ? t`1 file` : t`${n(day.parts)} files`}
-              </span>
-              {today && (
-                <span>
-                  <span aria-hidden="true">· </span>
-                  {t`still being written, cannot be deleted`}
-                </span>
-              )}
+              <span>{day.parts === 1 ? t`1 file` : t`${n(day.parts)} files`}</span>
+              {today && <span>{t`still being written, cannot be deleted`}</span>}
             </p>
             <div className="flex flex-wrap gap-2">
               <a
@@ -293,47 +284,49 @@ function LogBrowser({ days }: { days: LogDay[] }) {
             </option>
           ))}
         </FilterSelect>
-        <fieldset className="flex min-w-0 flex-col">
-          <legend className="mb-1.5 text-sm leading-none font-medium">{t`Level`}</legend>
-          <div className="flex w-fit max-w-full flex-wrap gap-[3px] rounded-lg border bg-background p-[3px]">
-            {segments.map((option) => (
-              <label key={option.value} className={segmentClass} data-segment={option.value}>
-                <input
-                  type="radio"
-                  name={`${id}-segment`}
-                  value={option.value}
-                  checked={segment === option.value}
-                  onChange={() => setSegment(option.value)}
-                  className="sr-only"
-                />
-                {option.label}{" "}
-                <span className="text-xs font-normal text-faint-foreground tabular-nums">
-                  {n(counts[option.value])}
-                </span>
-              </label>
-            ))}
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <fieldset className="flex min-w-0 flex-col">
+            <legend className="mb-1.5 text-sm leading-none font-medium">{t`Level`}</legend>
+            <div className="flex w-fit max-w-full flex-wrap gap-[3px] rounded-lg border bg-background p-[3px]">
+              {segments.map((option) => (
+                <label key={option.value} className={segmentClass} data-segment={option.value}>
+                  <input
+                    type="radio"
+                    name={`${id}-segment`}
+                    value={option.value}
+                    checked={segment === option.value}
+                    onChange={() => setSegment(option.value)}
+                    className="sr-only"
+                  />
+                  {option.label}{" "}
+                  <span className="text-xs font-normal text-faint-foreground tabular-nums">
+                    {n(counts[option.value])}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="flex min-h-7 min-w-0 items-center gap-2 pointer-coarse:min-h-11">
+            <input
+              id={`${id}-errors`}
+              type="checkbox"
+              className={checkboxClass}
+              checked={errorsOnly}
+              aria-describedby={`${id}-errors-hint`}
+              onChange={(event) =>
+                setLogSearch({
+                  errors: event.currentTarget.checked ? true : undefined,
+                  level: undefined,
+                })
+              }
+            />
+            <Label htmlFor={`${id}-errors`} className="font-normal">
+              {t`Only errors (whole day)`}
+            </Label>
+            <span id={`${id}-errors-hint`} className="sr-only">
+              {t`Loads the errors of the whole day from the panel, not only of the loaded lines.`}
+            </span>
           </div>
-        </fieldset>
-        <div className="flex min-h-10 min-w-0 items-center gap-2 sm:mt-5">
-          <input
-            id={`${id}-errors`}
-            type="checkbox"
-            className={checkboxClass}
-            checked={errorsOnly}
-            aria-describedby={`${id}-errors-hint`}
-            onChange={(event) =>
-              setLogSearch({
-                errors: event.currentTarget.checked ? true : undefined,
-                level: undefined,
-              })
-            }
-          />
-          <Label htmlFor={`${id}-errors`} className="font-normal">
-            {t`Only errors (whole day)`}
-          </Label>
-          <span id={`${id}-errors-hint`} className="sr-only">
-            {t`Loads the errors of the whole day from the panel, not only of the loaded lines.`}
-          </span>
         </div>
       </FilterBar>
       <p role="status" className="text-sm break-words empty:sr-only">

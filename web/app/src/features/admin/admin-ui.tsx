@@ -253,6 +253,9 @@ export function Mono({ children, className }: { children: ReactNode; className?:
 export const framedListClass =
   "flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card";
 
+/** The same list inside a panel: hairlines only, no frame in a frame (entries take `px-0`). */
+export const flushListClass = "flex min-w-0 flex-col divide-y border-t";
+
 /** One entry of a framed list; the padding matches the table cells. */
 export const framedItemClass =
   "flex min-w-0 flex-col gap-1 px-4 py-3 transition-colors hover:bg-secondary xl:px-[23px]";

@@ -135,8 +135,8 @@ function EggOverview({ canManage }: { canManage: boolean }) {
 
   const groups = groupByCategory(eggs, (egg) => egg.tags);
   return (
-    <div className="grid max-w-[90rem] min-w-0 gap-x-8 gap-y-8 xl:grid-cols-[minmax(0,1fr)_17rem]">
-      <div className="flex min-w-0 flex-col gap-8">
+    <div className="grid max-w-[90rem] min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_19rem] xl:items-start">
+      <div className="flex min-w-0 flex-col gap-5">
         <SummaryStrip eggs={eggs} more={query.hasNextPage} />
         {/* Groups share one grid: a group of one egg takes one column, so small
             categories sit side by side; larger groups span the row. */}
@@ -193,7 +193,7 @@ function SummaryStrip({ eggs, more }: { eggs: EggSummary[]; more: boolean }) {
     },
   ];
   return (
-    <div className="flex min-w-0 flex-col gap-2 border-b pb-5">
+    <div className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card px-4 py-4 sm:px-[23px]">
       <dl
         aria-label={t`Summary`}
         data-summary="eggs"
@@ -291,7 +291,7 @@ function EggCard({ egg, category }: { egg: EggSummary; category: Category }) {
     <li className="flex min-w-0" data-egg={egg.id}>
       <article
         className={cn(
-          "relative flex min-w-0 flex-1 flex-col gap-3 rounded-xl border bg-panel p-4",
+          "relative flex min-w-0 flex-1 flex-col gap-3 rounded-xl border bg-card p-4",
           "transition-colors duration-200 ease-(--ease-out) motion-reduce:transition-none",
           "has-[a[data-card-link]:hover]:border-border-strong",
           "has-[a[data-card-link]:focus-visible]:outline-2 has-[a[data-card-link]:focus-visible]:outline-offset-2 has-[a[data-card-link]:focus-visible]:outline-ring",
@@ -403,10 +403,10 @@ function EggRail({ eggs, canManage }: { eggs: EggSummary[]; canManage: boolean }
     <aside
       aria-label={t`About eggs`}
       data-rail="eggs"
-      className="hidden min-w-0 flex-col gap-6 xl:flex"
+      className="hidden min-w-0 flex-col divide-y rounded-xl border bg-card xl:flex"
     >
-      <section className="flex flex-col gap-2.5">
-        <h2 className="text-xs font-semibold text-muted-foreground">
+      <section className="flex flex-col gap-3 px-[23px] py-5">
+        <h2 className="text-section">
           <Trans>Recently changed</Trans>
         </h2>
         <ul className="flex flex-col gap-2.5">
@@ -426,8 +426,8 @@ function EggRail({ eggs, canManage }: { eggs: EggSummary[]; canManage: boolean }
           ))}
         </ul>
       </section>
-      <section className="flex flex-col gap-2 border-t pt-5">
-        <h2 className="text-xs font-semibold text-muted-foreground">
+      <section className="flex flex-col gap-2 px-[23px] py-5">
+        <h2 className="text-section">
           <Trans>Tips</Trans>
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -486,7 +486,7 @@ function OverviewSkeleton() {
         <Skeleton className="h-5 w-36" />
         <div className={gridClass}>
           {["a", "b", "c"].map((key) => (
-            <div key={key} className="flex flex-col gap-4 rounded-xl border bg-panel p-4">
+            <div key={key} className="flex flex-col gap-4 rounded-xl border bg-card p-4">
               <Skeleton className="h-4 w-40 max-w-full" />
               <Skeleton className="h-3 w-24" />
               <div className="grid grid-cols-3 gap-3 border-t pt-3">

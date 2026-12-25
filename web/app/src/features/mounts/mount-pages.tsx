@@ -16,6 +16,7 @@ import { LoadMoreButton } from "@/components/ui/load-more";
 import { Badge, SectionCard } from "@/features/account/account-ui";
 import {
   AdminQueryFrame,
+  BackLink,
   framedItemClass,
   framedListClass,
   ListSkeleton,
@@ -39,12 +40,8 @@ export function MountBadges({ mount }: { mount: Pick<Mount, "read_only" | "user_
   const { t } = useLingui();
   return (
     <>
-      {mount.read_only ? (
-        <Badge>{t`Read-only`}</Badge>
-      ) : (
-        <Badge tone="warning">{t`Writable`}</Badge>
-      )}
-      {mount.user_mountable && <Badge tone="success">{t`Users may switch it on`}</Badge>}
+      {mount.read_only ? <Badge>{t`Read-only`}</Badge> : <Badge>{t`Writable`}</Badge>}
+      {mount.user_mountable && <Badge>{t`Users may switch it on`}</Badge>}
     </>
   );
 }
@@ -169,14 +166,10 @@ export function NewMountPage() {
   const queryClient = useQueryClient();
   return (
     <>
-      <PageHeader
-        title={t`New mount`}
-        description={
-          <Link to="/admin/mounts" className="underline underline-offset-3">
-            <Trans>All mounts</Trans>
-          </Link>
-        }
-      />
+      <BackLink to="/admin/mounts">
+        <Trans>All mounts</Trans>
+      </BackLink>
+      <PageHeader title={t`New mount`} />
       <div className="min-w-0">
         {!canPerform(user, "admin.mounts.manage") ? (
           <NoAccess>
@@ -215,16 +208,14 @@ export function MountPage({ mountId }: { mountId: string }) {
   const title = mount.data?.name ?? t`Mount`;
   return (
     <>
+      <BackLink to="/admin/mounts">
+        <Trans>All mounts</Trans>
+      </BackLink>
       <PageHeader
         title={title}
-        description={
-          <Link to="/admin/mounts" className="underline underline-offset-3">
-            <Trans>All mounts</Trans>
-          </Link>
-        }
         action={
           mount.isSuccess && canManage ? (
-            <Button variant="outline" onClick={() => setRemoving(true)}>
+            <Button variant="destructive" onClick={() => setRemoving(true)}>
               <Trash2Icon aria-hidden="true" />
               <Trans>Delete mount</Trans>
             </Button>

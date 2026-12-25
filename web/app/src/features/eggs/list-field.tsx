@@ -160,7 +160,8 @@ export function ListField<T>({
                 className={cn(
                   "min-w-0",
                   layout === "inline"
-                    ? "flex flex-wrap items-end gap-2 sm:flex-nowrap"
+                    ? // On a phone the buttons go below the field: a frame keeps both together.
+                      "flex flex-wrap items-end justify-end gap-2 max-sm:rounded-lg max-sm:border max-sm:p-2.5 sm:flex-nowrap"
                     : "flex flex-col gap-3 rounded-lg border p-3",
                 )}
               >

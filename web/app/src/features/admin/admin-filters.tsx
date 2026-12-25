@@ -87,7 +87,8 @@ export function FilterField({
   className,
 }: {
   label: ReactNode;
-  htmlFor: string;
+  /** The control's id; leave it out for a group that names itself (chips). */
+  htmlFor?: string;
   children: ReactNode;
   className?: string;
 }) {
@@ -98,7 +99,14 @@ export function FilterField({
         className,
       )}
     >
-      <Label htmlFor={htmlFor}>{label}</Label>
+      {htmlFor !== undefined ? (
+        <Label htmlFor={htmlFor}>{label}</Label>
+      ) : (
+        // The group inside has the same name for assistive technology.
+        <span aria-hidden="true" className="text-sm leading-none font-medium">
+          {label}
+        </span>
+      )}
       {children}
     </div>
   );
