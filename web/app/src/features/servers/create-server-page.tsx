@@ -746,12 +746,12 @@ function CreateServerForm({
       aria-labelledby={`${id}-title`}
       onSubmit={(event) => void handleSubmit(event)}
       onChange={(event) => setDraft(readDraft(event.currentTarget))}
-      className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] xl:gap-8"
+      className="flex min-w-0 flex-col gap-5 max-xl:[&_:is(a,button,input,select,summary,textarea)]:scroll-mb-24 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]"
     >
       <h2 id={`${id}-title`} className="sr-only">
         {fromBackup !== undefined ? t`Create a server from a backup` : t`Create server`}
       </h2>
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-5">
         {formError !== undefined && (
           <Alert variant="destructive">
             <CircleAlertIcon aria-hidden="true" />
