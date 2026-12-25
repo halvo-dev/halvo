@@ -664,6 +664,12 @@ msgstr "{0} of at most {1} servers chosen"
 msgid "{0} of periods ({1} ms)"
 msgstr "{0} of periods ({1} ms)"
 
+#. placeholder {0}: n(own.running)
+#. placeholder {1}: n(own.total)
+#: src/features/admin-dashboard/dashboard-banner.tsx
+msgid "{0} of your {1} servers running"
+msgstr "{0} of your {1} servers running"
+
 #. placeholder {0}: reading.age
 #: src/features/servers/server-row-cells.tsx
 msgid "{0} old"
@@ -3400,6 +3406,10 @@ msgstr "An absolute directory on each node, for example /srv/halvo/mounts/maps. 
 #: src/features/auth/password-reset-request-page.tsx
 msgid "An account that was never set up gets no reset link. <0>Request a new setup link</0> instead."
 msgstr "An account that was never set up gets no reset link. <0>Request a new setup link</0> instead."
+
+#: src/features/admin-dashboard/dashboard-servers.tsx
+msgid "An admin can create one for you."
+msgstr "An admin can create one for you."
 
 #: src/lib/problem-messages.ts
 msgid "An admin changed the install state in the meantime. Reload and try again."
@@ -9843,6 +9853,7 @@ msgstr "Last failure"
 msgid "last hour"
 msgstr "last hour"
 
+#: src/features/admin-dashboard/dashboard-loading.tsx
 #: src/features/admin-dashboard/dashboard-network.tsx
 msgid "Last hour"
 msgstr "Last hour"
@@ -10317,6 +10328,7 @@ msgstr "Loading the batch…"
 msgid "Loading the current image…"
 msgstr "Loading the current image…"
 
+#: src/features/admin-dashboard/dashboard-loading.tsx
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Loading the dashboard…"
 msgstr "Loading the dashboard…"
@@ -14194,6 +14206,7 @@ msgid "Recent"
 msgstr "Recent"
 
 #: src/features/admin-dashboard/dashboard-activity.tsx
+#: src/features/admin-dashboard/dashboard-loading.tsx
 #: src/features/servers/servers-rail.tsx
 msgid "Recent activity"
 msgstr "Recent activity"
@@ -14731,6 +14744,7 @@ msgstr "Reset to default: {label}"
 msgid "Reset your password"
 msgstr "Reset your password"
 
+#: src/features/admin-dashboard/dashboard-loading.tsx
 #: src/features/admin-dashboard/dashboard-network.tsx
 msgid "Resource usage"
 msgstr "Resource usage"
@@ -15976,6 +15990,7 @@ msgstr "Server, page or action"
 
 #: src/components/layout/main-nav.tsx
 #: src/features/account/api-keys-page.tsx
+#: src/features/admin-dashboard/dashboard-loading.tsx
 #: src/features/admin-dashboard/dashboard-page.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-roles/role-editor.tsx
@@ -21043,6 +21058,10 @@ msgstr "The startup settings could not be saved. Try again."
 msgid "The state of the panel, its nodes and its background work."
 msgstr "The state of the panel, its nodes and its background work."
 
+#: src/features/admin-dashboard/dashboard-banner.tsx
+msgid "The state of your server is unknown"
+msgstr "The state of your server is unknown"
+
 #: src/features/setup/setup-steps.tsx
 msgid "The steps before this one must be done first. The setup shows the next open step."
 msgstr "The steps before this one must be done first. The setup shows the next open step."
@@ -24147,10 +24166,6 @@ msgstr "You do not have permission to see updates."
 msgid "You do not have permission to start or stop this server."
 msgstr "You do not have permission to start or stop this server."
 
-#: src/features/admin-dashboard/dashboard-network.tsx
-msgid "You do not have permission to view node resource usage."
-msgstr "You do not have permission to view node resource usage."
-
 #: src/features/schedules/schedule-dialog.tsx
 msgid "You do not have the permission for this task."
 msgstr "You do not have the permission for this task."
@@ -24178,6 +24193,10 @@ msgstr "You have already added this SSH key."
 #: src/features/account/passkeys-section.tsx
 msgid "You have no passkeys yet."
 msgstr "You have no passkeys yet."
+
+#: src/features/admin-dashboard/dashboard-banner.tsx
+msgid "You have no servers yet"
+msgstr "You have no servers yet"
 
 #: src/features/admin-dashboard/dashboard-servers.tsx
 msgid "You have no servers yet. An admin can create one for you."
@@ -24445,6 +24464,15 @@ msgstr "Your second factors could not be loaded"
 msgid "Your second factors were removed. Choose a new password to sign in again; afterwards set up a second factor."
 msgstr "Your second factors were removed. Choose a new password to sign in again; afterwards set up a second factor."
 
+#: src/features/admin-dashboard/dashboard-banner.tsx
+msgid "Your server is not running"
+msgstr "Your server is not running"
+
+#: src/features/admin-dashboard/dashboard-banner.tsx
+msgid "Your server is running"
+msgstr "Your server is running"
+
+#: src/features/admin-dashboard/dashboard-loading.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
 msgid "Your servers"
 msgstr "Your servers"

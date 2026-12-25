@@ -8,6 +8,8 @@ import { useNumber } from "@/features/admin/admin-ui";
 import type { Schemas } from "@/lib/api";
 import { BRAND_NAME } from "@/lib/brand";
 import { headingFocusClass } from "@/lib/focus";
+import { canPerform } from "@/lib/permissions";
+import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 type Dashboard = Schemas["AdminDashboard"];
@@ -32,14 +34,28 @@ export function dashboardAllClear(data: Dashboard | undefined) {
   );
 }
 
+/** The counts of somebody who administers nothing are about their servers, not the network. */
+function useOwnServersLabel(own: Schemas["ServerStateCounts"] | undefined) {
+  const { t } = useLingui();
+  const n = useNumber();
+  if (own === undefined) return undefined;
+  if (own.total === 0) return t`You have no servers yet`;
+  if (own.total > 1) return t`${n(own.running)} of your ${n(own.total)} servers running`;
+  if (own.running === 1) return t`Your server is running`;
+  return own.unknown === 1 ? t`The state of your server is unknown` : t`Your server is not running`;
+}
+
 export function DashboardBanner({
   data,
+  own,
   loading,
   canCreate,
   showAllClear,
   children,
 }: {
   data: Dashboard | undefined;
+  /** The caller's own and shared servers, for callers without any admin right. */
+  own?: Schemas["ServerStateCounts"] | undefined;
   loading: boolean;
   canCreate: boolean;
   showAllClear: boolean;
@@ -47,11 +63,15 @@ export function DashboardBanner({
 }) {
   const { t } = useLingui();
   const n = useNumber();
+  const user = useCurrentUser();
+  const ownLabel = useOwnServersLabel(own);
+  // Two counts stand below each other on narrow screens; the loading line keeps their place.
+  const twoCounts = canPerform(user, "admin.servers.read") && canPerform(user, "admin.nodes.read");
   const servers = data?.servers;
   const nodes = data?.nodes;
   const serverLabel =
     servers === undefined
-      ? undefined
+      ? ownLabel
       : servers.total === 0
         ? t`No servers yet`
         : servers.total === 1
@@ -88,7 +108,9 @@ export function DashboardBanner({
               />
             )}
             {loading ? (
-              <p role="status">{t`Loading the overview…`}</p>
+              <p role="status" className={cn(twoCounts && "max-[1100px]:min-h-[42px]")}>
+                {t`Loading the overview…`}
+              </p>
             ) : (
               <p className="flex flex-wrap gap-x-2 gap-y-0.5 tabular-nums max-[1100px]:flex-col">
                 {serverLabel !== undefined && (

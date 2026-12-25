@@ -21,6 +21,8 @@ import {
 import { isForbidden, useNumber } from "@/features/admin/admin-ui";
 import { DashboardActivity } from "@/features/admin-dashboard/dashboard-activity";
 import { DashboardBanner, dashboardAllClear } from "@/features/admin-dashboard/dashboard-banner";
+import { dashboardColumns } from "@/features/admin-dashboard/dashboard-columns";
+import { DashboardLoading } from "@/features/admin-dashboard/dashboard-loading";
 import {
   DashboardNodesTable,
   ResourceUsage,
@@ -84,6 +86,7 @@ export function DashboardPage() {
     retry: false,
   });
   const forbidden = admin.isError && isForbidden(admin.error);
+  const own = useClientDashboard(forbidden);
   // TASK-0455 (D37): the since-last-visit line, on the landing page of
   // admins; finished node outages come from the node list (D36).
   const visit = useSinceLastVisit(useAdminLanding() === true);
@@ -100,7 +103,9 @@ export function DashboardPage() {
     <div className="mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-5 max-[780px]:gap-4">
       <DashboardBanner
         data={data}
-        loading={admin.isPending}
+        // A partial admin's page fills the same cache entry; its banner is about the network.
+        own={forbidden ? own.data?.servers : undefined}
+        loading={admin.isPending || (forbidden && own.isPending)}
         canCreate={canPerform(user, "admin.servers.create")}
         showAllClear={allClear}
       />
@@ -124,6 +129,8 @@ export function DashboardPage() {
       )}
       {forbidden ? (
         <DashboardContent data={undefined} now={now} />
+      ) : admin.isPending ? (
+        <DashboardLoading />
       ) : (
         <QueryFrame
           query={admin}
@@ -225,8 +232,9 @@ function useClientDashboard(enabled: boolean) {
 /** The states of the caller's own and shared servers, for callers without the admin counts. */
 function ClientStates({ client }: { client: ReturnType<typeof useClientDashboard> }) {
   const { t } = useLingui();
-  // The empty list above already says it.
-  if (client.data?.servers.total === 0) return null;
+  // The list above says that it loads or is empty; until the counts set its
+  // height, a panel below it would move.
+  if (client.isPending || client.data?.servers.total === 0) return null;
   return (
     <DashboardPanel title={t`Server states`}>
       <QueryFrame
@@ -264,59 +272,33 @@ function DashboardContent({
   const { t } = useLingui();
   const user = useCurrentUser();
   const audit = data !== undefined && canPerform(user, "admin.audit.read");
+  const usage = data?.nodes !== undefined && canPerform(user, "admin.nodes.read");
   // The panel returns the counts exactly to callers with admin.servers.read.
   const adminServers = data?.servers !== undefined;
   const client = useClientDashboard(!adminServers);
-  const list = useAllNodes(data?.nodes !== undefined);
+  const list = useAllNodes(usage);
   const [selectedNode, selectNode] = useState("");
-  const nodes = useDashboardNodes(
-    { ...list, allowed: list.allowed && data?.nodes !== undefined },
-    selectedNode,
-    now,
-  );
+  const nodes = useDashboardNodes({ ...list, allowed: usage }, selectedNode, now);
   // Without a curve the usage panel is short: beside the activity the server
   // states take the rest of the column instead of leaving it empty.
-  const short = !nodes.hasHistory && !(nodes.list.allowed && nodes.loading);
+  const short = usage && !nodes.hasHistory && !nodes.loading;
   const states = audit && short ? data.servers : undefined;
+  const columns = dashboardColumns({ usage, activity: audit, states: states !== undefined });
   return (
     <>
       {data !== undefined && <DashboardNotices data={data} />}
       {visitError}
-      {/* In the document the servers follow the usage, as on a phone; wide
-          screens place the activity beside the usage. */}
-      <div
-        className={cn(
-          "card-row grid min-w-0 grid-cols-1 gap-5 max-[780px]:gap-4",
-          audit &&
-            "min-[781px]:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)] min-[781px]:[reading-flow:grid-rows] min-[1251px]:grid-cols-[minmax(0,1.8fr)_minmax(330px,1fr)]",
-          states !== undefined && "min-[781px]:grid-rows-[auto_1fr_auto]",
-        )}
-      >
-        {data !== undefined && <ResourceUsage nodes={nodes} onSelect={selectNode} />}
+      <div className={columns.grid}>
+        {usage && <ResourceUsage nodes={nodes} onSelect={selectNode} />}
         <DashboardServers
           application={adminServers}
           total={adminServers ? data.servers?.total : client.data?.servers.total}
+          announced={data === undefined && client.isSuccess}
           now={now}
-          className={cn(
-            audit && "min-[781px]:col-span-full",
-            audit && (states === undefined ? "min-[781px]:row-start-2" : "min-[781px]:row-start-3"),
-          )}
+          className={columns.servers}
         />
-        {audit && (
-          <DashboardActivity
-            now={now}
-            className={cn(
-              "min-[781px]:col-start-2 min-[781px]:row-start-1",
-              states !== undefined && "min-[781px]:row-span-2",
-            )}
-          />
-        )}
-        {states !== undefined && (
-          <ServerStates
-            counts={states}
-            className="min-[781px]:col-start-1 min-[781px]:row-start-2"
-          />
-        )}
+        {audit && <DashboardActivity now={now} className={columns.activity} />}
+        {states !== undefined && <ServerStates counts={states} className={columns.states} />}
       </div>
       {!adminServers && <ClientStates client={client} />}
       {data !== undefined && (

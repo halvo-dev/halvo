@@ -2,6 +2,7 @@ import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useSyncExternalStore } from "react";
+import { LoadError } from "@/components/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -12,7 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { UsageValue } from "@/components/ui/usage-meter";
-import { QueryFrame } from "@/features/account/account-ui";
+import type { QueryFrame } from "@/features/account/account-ui";
 import { useNumber } from "@/features/admin/admin-ui";
 import { serverMark } from "@/features/admin-dashboard/dashboard-incidents";
 import { DashboardPanel, WidgetLink } from "@/features/admin-dashboard/dashboard-panel";
@@ -83,12 +84,15 @@ const HISTORY_RANGE = "1h";
 export function DashboardServers({
   application,
   total,
+  announced,
   now,
   className,
 }: {
   /** Every server the caller administers; otherwise their own and shared ones. */
   application: boolean;
   total: number | undefined;
+  /** The banner already names the caller's own servers, so an empty list does not repeat it. */
+  announced?: boolean;
   now: number;
   className?: string;
 }) {
@@ -109,12 +113,16 @@ export function DashboardServers({
       className={className}
       flush
     >
-      {application ? <AdminRows now={now} /> : <ClientRows none={total === 0} now={now} />}
+      {application ? (
+        <AdminRows total={total} now={now} />
+      ) : (
+        <ClientRows total={total} announced={announced === true} now={now} />
+      )}
     </DashboardPanel>
   );
 }
 
-function AdminRows({ now }: { now: number }) {
+function AdminRows({ total, now }: { total: number | undefined; now: number }) {
   const list = useQuery({
     queryKey: ADMIN_LIST_KEY,
     queryFn: () =>
@@ -122,7 +130,7 @@ function AdminRows({ now }: { now: number }) {
     retry: false,
   });
   return (
-    <ServerListStatus query={list} count={list.data?.data.length}>
+    <ServerListStatus query={list} count={list.data?.data.length} total={total}>
       <Rows uptime={false}>
         {list.data?.data.slice(0, ROW_LIMIT).map((server) => (
           <AdminRow key={server.id} server={server} now={now} />
@@ -132,22 +140,34 @@ function AdminRows({ now }: { now: number }) {
   );
 }
 
-/** `none`: the counts already say that there is no server. */
-function ClientRows({ none, now }: { none: boolean; now: number }) {
+function ClientRows({
+  total,
+  announced,
+  now,
+}: {
+  total: number | undefined;
+  announced: boolean;
+  now: number;
+}) {
   const list = useInfiniteQuery(filteredServerListQueryOptions({ pageSize: ROW_LIMIT }));
   const rows = list.data?.pages[0]?.data;
-  if (none || rows?.length === 0) {
+  // The counts may already say that there is no server.
+  if (total === 0 || rows?.length === 0) {
     return (
       <p
         className="px-(--card-inset) py-4 text-sm text-muted-foreground"
         data-empty="client-servers"
       >
-        <Trans>You have no servers yet. An admin can create one for you.</Trans>
+        {announced ? (
+          <Trans>An admin can create one for you.</Trans>
+        ) : (
+          <Trans>You have no servers yet. An admin can create one for you.</Trans>
+        )}
       </p>
     );
   }
   return (
-    <ServerListStatus query={list} count={rows?.length}>
+    <ServerListStatus query={list} count={rows?.length} total={total} uptime>
       <Rows uptime>
         {rows?.slice(0, ROW_LIMIT).map((server) => (
           <ClientRow key={server.id} server={server} now={now} />
@@ -160,30 +180,107 @@ function ClientRows({ none, now }: { none: boolean; now: number }) {
 function ServerListStatus({
   query,
   count,
+  total,
+  uptime,
   children,
 }: {
   query: Parameters<typeof QueryFrame>[0]["query"];
   count: number | undefined;
+  /** What the counts say, for as many placeholder rows. */
+  total: number | undefined;
+  uptime?: boolean;
   children: ReactNode;
 }) {
   const { t } = useLingui();
-  if (!query.isPending && !query.isError) {
-    return count === 0 ? (
-      <p className="px-(--card-inset) py-4 text-sm text-muted-foreground">{t`No servers yet`}</p>
-    ) : (
-      children
+  if (query.isError) {
+    return (
+      <div className="px-(--card-inset) py-4">
+        <LoadError
+          title={t`The servers could not be loaded`}
+          error={query.error}
+          onRetry={() => query.refetch()}
+        />
+      </div>
     );
   }
+  if ((query.isPending ? total : count) === 0) {
+    return (
+      <p className="px-(--card-inset) py-4 text-sm text-muted-foreground">{t`No servers yet`}</p>
+    );
+  }
+  if (!query.isPending) return children;
   return (
-    <div className="px-(--card-inset) py-4">
-      <QueryFrame
-        query={query}
-        loadingLabel={t`Loading servers…`}
-        errorTitle={t`The servers could not be loaded`}
-      >
-        {() => children}
-      </QueryFrame>
+    <div aria-busy="true">
+      <p role="status" className="sr-only">{t`Loading servers…`}</p>
+      <div aria-hidden="true">
+        <ServerRowsSkeleton
+          rows={Math.min(total ?? placeholderRows(uptime !== true), ROW_LIMIT)}
+          uptime={uptime === true}
+        />
+      </div>
     </div>
+  );
+}
+
+/** How many rows to keep free before the counts are known: a network has several, a player often one. */
+export function placeholderRows(application: boolean): number {
+  return application ? 3 : 1;
+}
+
+/**
+ * The table with empty rows, as high as rows with a one-line name and an
+ * address. The client list (`uptime`) also has a line for the software.
+ */
+export function ServerRowsSkeleton({ rows, uptime }: { rows: number; uptime: boolean }) {
+  return (
+    <Rows uptime={uptime}>
+      {[0, 1, 2, 3, 4].slice(0, rows).map((key) => (
+        <TableRow key={key}>
+          <TableCell className={NAME_CELL}>
+            <div className="flex items-start gap-3">
+              <Skeleton className="size-[38px] shrink-0 rounded-lg @max-[36rem]/servers:hidden" />
+              <div
+                className={cn(
+                  "flex min-w-0 flex-1 flex-col gap-2.5",
+                  uptime ? "h-[38px] @min-[38rem]/servers:h-[66px]" : "@min-[38rem]/servers:h-12",
+                )}
+              >
+                <Skeleton className="my-0.5 h-4 w-3/4" />
+                <Skeleton
+                  className={cn("h-3 w-1/2", !uptime && "hidden @min-[38rem]/servers:block")}
+                />
+              </div>
+            </div>
+          </TableCell>
+          <TableCell>
+            <Skeleton className="h-6 w-20 max-w-full rounded-full" />
+          </TableCell>
+          {[CPU_COLUMN, undefined, DISK_COLUMN].map((column) => (
+            <TableCell key={column ?? "memory"} className={column}>
+              <UsageCellSkeleton />
+            </TableCell>
+          ))}
+          {uptime && (
+            <TableCell className={UPTIME_COLUMN}>
+              <Skeleton className="h-4 w-12 max-w-full" />
+            </TableCell>
+          )}
+          <TableCell>
+            <span className="block h-[34px]" />
+          </TableCell>
+        </TableRow>
+      ))}
+    </Rows>
+  );
+}
+
+/** As high as a value with its bar. */
+function UsageCellSkeleton() {
+  return (
+    <span className="flex h-[29px] flex-col justify-between py-0.5">
+      <Skeleton className="h-3.5 w-14 max-w-full" />
+      <Skeleton className="h-[5px] w-full max-w-[110px]" />
+    </span>
   );
 }
 
@@ -387,7 +484,7 @@ function UsageCells({
     <TableCell key={key} className={cn("min-w-0", className)} aria-busy={pending || undefined}>
       {pending ? (
         <span>
-          <Skeleton className="h-4 w-10 max-w-full" />
+          <UsageCellSkeleton />
           <span className="sr-only">{t`Loading resource usage…`}</span>
         </span>
       ) : (

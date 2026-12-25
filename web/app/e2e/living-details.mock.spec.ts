@@ -92,3 +92,77 @@ for (const { url, kind, art, heading } of emptyStates) {
     await expectNoHorizontalScroll(page);
   });
 }
+
+// The dashboard's answers arrive one after another; the panels that nearly
+// always follow keep their place from the first paint on.
+test.describe("the dashboard while it loads", () => {
+  for (const { who, scenario, titles } of [
+    {
+      who: "an admin",
+      scenario: "servers",
+      titles: ["Resource usage", "Servers", "Recent activity"],
+    },
+    { who: "somebody without admin rights", scenario: "subuser", titles: ["Your servers"] },
+  ]) {
+    for (const width of [1440, 390]) {
+      test(`${who} at ${width} px: the panels do not move`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const shifts = await recordLayoutShifts(page);
+        await page.addInitScript(() => {
+          const real = window.fetch.bind(window);
+          const answer = new Promise<void>((resolve) => {
+            Object.assign(window, { __answer: resolve });
+          });
+          window.fetch = async (input, init) => {
+            const url = new URL(
+              input instanceof Request ? input.url : String(input),
+              location.href,
+            );
+            const response = await real(input, init);
+            if (url.pathname !== "/api/application/dashboard") return response;
+            await answer;
+            if (!response.ok) return response;
+            // Nothing to do and nothing wrong: most installations have no notice.
+            const data = await response.json();
+            for (const key of Object.keys(data)) {
+              if (key.startsWith("onboarding_")) data[key] = false;
+            }
+            data.admins_without_mfa = 0;
+            data.health = { status: "ok", failed_count: 0, stale: false };
+            return Response.json(data);
+          };
+        });
+        await page.goto(`/admin?mock=${scenario}`);
+        const loading = page.locator("[data-dashboard=loading]");
+        await expect(loading.getByText(titles[0] ?? "", { exact: true })).toBeVisible();
+        expect(await loading.locator("h2").allTextContents()).toEqual(titles);
+        const tops = () =>
+          page.evaluate(
+            (names) =>
+              names.map((name) => {
+                const title = [...document.querySelectorAll("main h2")].find(
+                  (heading) => heading.textContent === name,
+                );
+                return title === undefined ? null : Math.round(title.getBoundingClientRect().top);
+              }),
+            titles,
+          );
+        const before = await tops();
+        await page.evaluate(() => (window as unknown as { __answer: () => void }).__answer());
+        await expect(loading).toHaveCount(0);
+        await expect(page.locator("[data-server-row]").first()).toBeVisible();
+        if (scenario === "servers") {
+          await expect(page.locator("[data-usage-history]")).toBeVisible();
+          await expect(page.locator("[data-activity-event]").first()).toBeVisible();
+        }
+        const after = await tops();
+        // On a phone the activity follows the servers, whose number is not known yet.
+        const fixed = width < 781 ? titles.filter((title) => title !== "Recent activity") : titles;
+        for (const [index, title] of titles.entries()) {
+          if (fixed.includes(title)) expect(after[index], title).toBe(before[index]);
+        }
+        expect(await shifts()).toBeLessThan(0.02);
+      });
+    }
+  }
+});
