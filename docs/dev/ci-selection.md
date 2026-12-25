@@ -126,7 +126,9 @@ the key is new and the job succeeded. It never overwrites one, so with a shared
 key the first job to finish decides the content, and that was a short job with
 few packages. Each job that builds much therefore has a key of its own:
 `go.sum` plus one file in `tools/ci/go-cache/`. All E2E jobs build the same
-programs and share the key `e2e`. Short jobs keep the default key.
+programs and share the key `e2e`. The other jobs keep the default key: the short
+ones, and Go shards 1 and 2, whose time goes into a few long test packages. A
+cache of their own did not make those two faster.
 
 - Pull requests read the entries `main` wrote. One that changes `go.sum` or a
   key file misses, and saves entries only its own branch can read.
@@ -136,7 +138,7 @@ programs and share the key `e2e`. Short jobs keep the default key.
 - `task lint` keeps golangci-lint's results in the same directory. The jobs that
   fuzz drop the generated corpus before the cache is saved.
 - GitHub evicts the least recently used entries above 10 GB per repository. In
-  December 2026 the entries of `main` took about 6.5 GB; a pull request that
+  December 2026 the entries of `main` took about 5 GB; a pull request that
   changes `go.sum` adds as much until it is merged. Check the total with
   `gh cache list` before you add a key.
 

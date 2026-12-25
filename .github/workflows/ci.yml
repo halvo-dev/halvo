@@ -203,9 +203,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
-          cache-dependency-path: |
-            go.sum
-            tools/ci/go-cache/go-tests-1
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -264,9 +261,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
-          cache-dependency-path: |
-            go.sum
-            tools/ci/go-cache/go-tests-2
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
