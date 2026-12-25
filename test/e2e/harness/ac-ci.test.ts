@@ -25,13 +25,15 @@ it("pull requests run the deterministic E2E suites in parallel with Go and web c
   const gate = job("go");
   assert.match(gate, /name: lint and test\n/);
   const needs = /^ {4}needs: \[(.+)\]$/m.exec(gate)?.[1]?.split(", ") ?? [];
-  // The plan, and every Go job of ci.yml: a later go-tests-N or a job like
-  // go-release cannot be forgotten (TASK-0627).
-  const goJobs = [...ci.matchAll(/^ {2}(go-[\w-]+):$/gm)].map(([, name]) => name);
-  for (const name of ["go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack"]) {
-    assert.ok(goJobs.includes(name), `ci.yml has the job ${name}`);
+  // The plan, and every job of ci.yml that follows it, except the web tests
+  // behind `web checks` (TASK-0627). tools/ci checks the gate's decisions.
+  const planned = [...ci.matchAll(/^ {4}if: .*\(fromJSON\(needs\.changes\.outputs\.jobs\)\['([\w-]+)'\]\)$/gm)].map(
+    ([, name]) => name as string,
+  );
+  for (const name of ["go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack", "e2e", "e2e-tiers"]) {
+    assert.ok(planned.includes(name), `ci.yml has the planned job ${name}`);
   }
-  assert.deepEqual([...needs].sort(), ["changes", ...goJobs].sort());
+  assert.deepEqual([...needs].sort(), ["changes", ...planned.filter((name) => name !== "web")].sort());
   for (const shard of [1, 2, 3]) {
     assert.match(job(`go-tests-${shard}`), /- run: go run \.\/tools\/ci\/testselect go -- \S+/);
   }

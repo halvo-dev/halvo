@@ -105,16 +105,20 @@ jobs:
   # TASK-0626: !cancelled() instead of always(). A cancelled run ends at once,
   # so its successor does not wait until this job has a runner. The table of
   # what each required check reports is in docs/dev/ci.md.
+  # TASK-0627: this required check covers every planned job of this workflow
+  # except web, which has its own (web checks). TestRequiredGatesFollowThePlan
+  # lists the other jobs that are not in needs, each with its reason.
   go:
     name: lint and test
-    needs: [changes, go-lint, go-tests-1, go-tests-2, go-tests-3, go-release, go-attack]
+    needs: [changes, go-lint, go-tests-1, go-tests-2, go-tests-3, go-release, go-attack, restic-shared, restic-panel, restic-daemon-root, dbhost, daemon-root, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers, install-scripts, release-evidence]
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!cancelled())
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 5
     steps:
       # TASK-0627: a job counts when it succeeded, or when it was skipped and
       # the plan of this run left it out. Every other result, a job without a
-      # decision and a missing plan fail the check.
+      # decision, a planned job that is missing here and a missing plan fail
+      # the check. release-gates and a11y are jobs of release-gates.yml.
       - name: Compare every job with the CI plan
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -123,7 +127,9 @@ jobs:
           jq -e '
             .changes.result == "success" and
             ((.changes.outputs.jobs | fromjson) as $plan | del(.changes) |
-              length > 0 and all(to_entries[];
+              length > 0 and
+              keys == (($plan | keys) - ["web", "release-gates", "a11y"]) and
+              all(to_entries[];
                 ($plan[.key] == true and .value.result == "success") or
                 ($plan[.key] == false and .value.result == "skipped")))
           ' <<< "$NEEDS"

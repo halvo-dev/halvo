@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -241,23 +242,78 @@ func runGate(t *testing.T, script string, needs map[string]gateNeed) error {
 	return err
 }
 
+// outsideGate are the jobs of ci.yml that `lint and test` does not cover, each
+// with its reason. Every other job must be in the plan and in its needs.
+var outsideGate = map[string]string{
+	"go":           "is the check",
+	"web":          "covered by the required check `web checks`",
+	"web-gate":     "a required check of its own",
+	"in-repo":      "a required check of its own",
+	"ac-coverage":  "waits for this check and every test job, has no entry in the plan, and drafts skip it",
+	"bot-licenses": "never runs on a pull request, where release-gates.yml audits the same licenses",
+	"fresh-vm":     "never runs on a pull request, and waits for this check",
+}
+
+// planTable asks the planner for every job it knows.
+func planTable(t *testing.T) map[string]bool {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "go", "run", "./tools/ci/testselect", "plan", "-full")
+	cmd.Dir = "../.."
+	// No GITHUB_OUTPUT or GITHUB_STEP_SUMMARY of the job that runs this test.
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(e string) bool { return strings.HasPrefix(e, "GITHUB_") })
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, encoded, _ := strings.Cut(string(out), "\njobs=")
+	var table map[string]bool
+	if err := json.Unmarshal([]byte(encoded), &table); err != nil || len(table) == 0 {
+		t.Fatalf("the full plan is %q: %v", out, err)
+	}
+	return table
+}
+
 // Task: TASK-0495 AC-02
 // Task: TASK-0495 AC-03
 // Task: TASK-0627 AC-03
 //
 // The required checks `lint and test` and `web checks` always report on a run
 // that was not cancelled, and compare every job with the plan of that run.
+// Together they cover every planned job of ci.yml.
 func TestRequiredGatesFollowThePlan(t *testing.T) {
 	workflow := readGates(t)
+	table := planTable(t)
+	for name := range outsideGate {
+		if _, ok := workflow[name]; !ok {
+			t.Errorf("outsideGate names %s, which is no job of ci.yml", name)
+		}
+	}
+	for name := range workflow {
+		_, planned := table[name]
+		if _, outside := outsideGate[name]; name != "changes" && !outside && !planned {
+			t.Errorf("job %s is neither in the CI plan nor in outsideGate, so no required check covers it", name)
+		}
+	}
+	names := map[string]int{}
+	for _, file := range workflowFiles(t) {
+		for _, job := range readLimitedWorkflow(t, filepath.Base(file)).Jobs {
+			names[job.Name]++
+		}
+	}
 	for _, tc := range []struct {
 		id, check string
 		member    func(job string) bool
 	}{
-		// Every job named go-*: a later shard cannot be forgotten.
-		{"go", "lint and test", func(job string) bool { return strings.HasPrefix(job, "go-") }},
+		{"go", "lint and test", func(job string) bool {
+			_, planned := table[job]
+			return planned && outsideGate[job] == ""
+		}},
 		{"web-gate", "web checks", func(job string) bool { return job == "web" }},
 	} {
 		t.Run(tc.check, func(t *testing.T) {
+			if names[tc.check] != 1 {
+				t.Errorf("%d jobs have the name %q", names[tc.check], tc.check)
+			}
 			gate := workflow[tc.id]
 			// TASK-0626: !cancelled() still runs after a failed, timed-out or
 			// skipped job, but does not keep a cancelled run alive
@@ -288,11 +344,8 @@ func TestRequiredGatesFollowThePlan(t *testing.T) {
 			script := gate.Steps[0].Run
 			// check runs the gate with every job as planned, one job changed.
 			check := func(planOf func(map[string]bool), change func(map[string]gateNeed)) error {
-				plan := map[string]bool{"e2e": true}
+				plan := maps.Clone(table)
 				needs := map[string]gateNeed{}
-				for _, name := range want {
-					plan[name] = true
-				}
 				if planOf != nil {
 					planOf(plan)
 				}
@@ -336,8 +389,14 @@ func TestRequiredGatesFollowThePlan(t *testing.T) {
 				if check(func(p map[string]bool) { delete(p, name) }, func(n map[string]gateNeed) { n[name] = gateNeed{Result: "skipped"} }) == nil {
 					t.Errorf("the plan has no decision about %s, but the gate is green", name)
 				}
+				if check(nil, func(n map[string]gateNeed) { delete(n, name) }) == nil {
+					t.Errorf("the planned job %s is missing, but the gate is green", name)
+				}
 			}
-			nothing, err := json.Marshal(nonePlanned(want))
+			if tc.id == "go" && check(func(p map[string]bool) { p["new-job"] = true }, nil) == nil {
+				t.Error("the gate does not know a planned job, but it is green")
+			}
+			nothing, err := json.Marshal(nonePlanned(slices.Collect(maps.Keys(table))))
 			if err != nil {
 				t.Fatal(err)
 			}
