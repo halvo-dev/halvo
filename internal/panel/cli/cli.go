@@ -76,6 +76,8 @@ const usage = `usage:
 ` + adminCommandUsage + maintenanceUsage + setupUsage + `  halvo serve [--listen ADDR] [--tls-cert FILE --tls-key FILE] [--master-key-file PATH] [--log-dir DIR] [--dev]
   halvo health [--dev]   (exit 0 ok, 1 warning, 2 failed or stale)
   halvo health token rotate [--dev]   (prints the /health token once)
+  halvo schedules run-due [--dev]   (queues due runs for the panel worker)
+  halvo backups prune --older-than DURATION [--dev]   (reconciles overdue backup attempts, e.g. 6h)
   halvo recovery init|rotate [--accept-risk]
   halvo recover --repository R --recovery-file F [--password-fd N]
   halvo recover --profile F   (prints a panel profile; words on stdin)
@@ -145,6 +147,10 @@ func Main(ctx context.Context, args []string, std IO) int {
 		err = runRecovery(ctx, args[2:], std, logger, args[1] == "rotate")
 	case args[0] == "recover":
 		err = runRecover(ctx, args[1:], std)
+	case args[0] == "schedules" && len(args) > 1 && args[1] == "run-due":
+		err = runDueSchedules(ctx, args[2:], std, logger)
+	case args[0] == "backups" && len(args) > 1 && args[1] == "prune":
+		err = runBackupPrune(ctx, args[2:], std, logger)
 	case args[0] == "backup-gateway-upstream":
 		err = runGatewayUpstream(ctx, args[1:], std)
 	// SPEC-0012 D55 (TASK-0157 F3).

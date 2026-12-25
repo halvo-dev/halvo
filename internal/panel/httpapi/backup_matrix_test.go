@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/panel/backups"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -81,6 +82,10 @@ func (w *world) backupRequests() map[string]func(string, paneltest.User) panelte
 	if _, err := w.p.Pool.Exec(context.Background(), `UPDATE backups.targets SET is_default=true WHERE id=$1`, target); err != nil {
 		w.p.T.Fatal(err)
 	}
+	bulk := w
+	if w.victimID != "" {
+		bulk = &world{p: w.p, serverID: w.victimID, nodeID: w.nodeID, owner: w.owner}
+	}
 	return map[string]func(string, paneltest.User) paneltest.Request{
 		"listBackups": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: "GET", Path: "/api/client/servers/" + w.serverID + "/backups", Cookie: c}
@@ -99,6 +104,15 @@ func (w *world) backupRequests() map[string]func(string, paneltest.User) panelte
 		},
 		"deleteBackup": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: "DELETE", Path: w.operationBackupPath(), Cookie: c}
+		},
+		"deleteAllServerBackups": func(c string, _ paneltest.User) paneltest.Request {
+			// Use a server without the main fixture's backup attempts and leases.
+			// The transfer matrix covers this server alongside the main one.
+			if w.victimID != "" {
+				w.reviveVictim()
+			}
+			bulk.operationBackup()
+			return paneltest.Request{Method: "DELETE", Path: "/api/client/servers/" + bulk.serverID + "/backups", Cookie: c}
 		},
 		"restoreBackup": func(c string, _ paneltest.User) paneltest.Request {
 			w.installDone()
@@ -211,6 +225,59 @@ func (w *world) operationBackup() string {
 }
 func (w *world) operationBackupPath() string {
 	return "/api/client/servers/" + w.serverID + "/backups/" + w.operationBackup()
+}
+
+func TestDeleteAllServerBackupsPreflightsWholeBatch(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	root, owner := p.CreateUser("root", true), p.CreateUser("owner", false)
+	node := p.EnrollNode("bulk-backup")
+	node.MustHello(t)
+	server, _ := p.CreateServer(p.Login(root), node.NodeID, owner.ID)
+	w := &world{p: p, serverID: server, nodeID: node.NodeID, owner: owner}
+	first, second, failed := w.operationBackup(), w.operationBackup(), w.operationBackup()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := p.Pool.Exec(t.Context(), query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE backups.backups SET state='failed',snapshot_id=NULL WHERE id=$1`, failed)
+	req := paneltest.Request{Method: "DELETE", Path: "/api/client/servers/" + server + "/backups", Cookie: p.Login(owner)}
+	assertBatch := func(jobs, events, removed int) {
+		t.Helper()
+		var gotJobs, gotEvents, gotRemoved int
+		err := p.Pool.QueryRow(t.Context(), `SELECT
+			(SELECT count(*) FROM river_job WHERE kind='backups.infrastructure' AND args->>'operation'='forget_backup' AND args->>'command_id' IN ($1,$2)),
+			(SELECT count(*) FROM activity.events WHERE server_id=$3 AND event='server:backup.delete'),
+			(SELECT count(*) FROM backups.backups WHERE server_id=$3 AND deleted_at IS NOT NULL)`, first, second, server).
+			Scan(&gotJobs, &gotEvents, &gotRemoved)
+		if err != nil || gotJobs != jobs || gotEvents != events || gotRemoved != removed {
+			t.Fatalf("batch wrote %d jobs, %d events, %d tombstones, want %d/%d/%d: %v", gotJobs, gotEvents, gotRemoved, jobs, events, removed, err)
+		}
+	}
+	assertRefusal := func(code apierrors.Code) {
+		t.Helper()
+		if res := p.Do(req); res.Status != http.StatusConflict || res.Code() != string(code) {
+			t.Fatalf("batch refusal: %d %s, want %s", res.Status, res.Body, code)
+		}
+		assertBatch(0, 0, 0)
+	}
+	exec(`UPDATE backups.backups SET locked=true WHERE id=$1`, second)
+	assertRefusal(apierrors.BackupLocked)
+	exec(`UPDATE backups.backups SET locked=false,state='running' WHERE id=$1`, second)
+	assertRefusal(apierrors.BackupBusy)
+	exec(`UPDATE backups.backups SET state='succeeded' WHERE id=$1`, second)
+	lease := ids.New(ids.Command)
+	exec(`INSERT INTO backups.repository_leases(id,repository_id,kind,node_id,epoch,attempt_id,max_duration_seconds,command_expires_at,state,created_at)
+		SELECT $1,repository_id,'check',$2,0,$1,60,$3,'started',$3 FROM backups.backups WHERE id=$4`, lease, node.NodeID, p.Clock.Now(), first)
+	assertRefusal(apierrors.BackupRepositoryBusy)
+	exec(`UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1`, lease, p.Clock.Now())
+	for range 2 {
+		if res := p.Do(req); res.Status != http.StatusAccepted {
+			t.Fatalf("delete-all: %d %s", res.Status, res.Body)
+		}
+		assertBatch(2, 3, 1)
+	}
 }
 func (w *world) resetBackupConflicts() {
 	if _, err := w.p.Pool.Exec(context.Background(), `UPDATE backups.operation_commands SET state='failed' WHERE node_id=$1 AND operation='download' AND state='pending'`, w.nodeID); err != nil {

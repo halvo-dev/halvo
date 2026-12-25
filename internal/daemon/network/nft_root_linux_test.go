@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+
+	"github.com/halvo/halvo/internal/daemon/network/nfttest"
 )
 
 // AC-26, AC-51 (halvo_root): the generated ruleset applies with the host's
@@ -21,6 +23,7 @@ func TestRealNFT(t *testing.T) {
 	if _, err := exec.LookPath("nft"); err != nil {
 		t.Fatal("nft is required for halvo_root tests")
 	}
+	nfttest.LockHostTable(t)
 	g, _, _, q := guard()
 	g.NFT = ExecNFT{}
 	t.Cleanup(func() { _ = exec.CommandContext(context.Background(), "nft", "delete", "table", "inet", "halvo").Run() })

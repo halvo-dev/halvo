@@ -15,14 +15,10 @@ var task0509StubbedOperations = map[string]bool{
 	"bulkUpdateNodeAllocationIP":    true,
 	"deleteAdminUserApiKey":         true,
 	"deleteAdminUserSshKey":         true,
-	"deleteAllServerBackups":        true,
-	"exportSchedule":                true,
 	"getAdminServerByExternalID":    false,
 	"getAdminUserByExternalID":      false,
-	"importSchedule":                true,
 	"listAdminUserApiKeys":          true,
 	"listAdminUserSshKeys":          true,
-	"listDatabaseHostDatabases":     true,
 	"listDeployableNodes":           true,
 	"sendAdminUserPasswordReset":    true,
 	"sendNodePowerAction":           true,
@@ -36,7 +32,6 @@ func (w *world) task0509StubRequests() map[string]func(string, paneltest.User) p
 		"{external_id}", "billing-123",
 		"{server_id}", w.serverID,
 		"{node_id}", w.nodeID,
-		"{host_id}", ids.New(ids.DatabaseHost),
 		"{user_id}", w.owner.ID,
 		"{schedule_id}", ids.New(ids.Schedule),
 		"{key_id}", ids.New(ids.Key),
@@ -87,4 +82,15 @@ func TestTASK0509StubsReachTheRouter(t *testing.T) {
 			}
 		})
 	}
+	t.Run("listDatabaseHostDatabases", func(t *testing.T) {
+		path := "/api/application/database-hosts/" + ids.New(ids.DatabaseHost) + "/databases"
+		got := p.Do(paneltest.Request{Method: http.MethodGet, Path: path, Cookie: sudo})
+		if got.Status != http.StatusNotFound || got.Code() != string(apierrors.NotFound) || sessionCookie(got) != "" {
+			t.Fatalf("missing host returned %d %s, want 404 without a cookie", got.Status, got.Body)
+		}
+		got = p.Do(paneltest.Request{Method: http.MethodGet, Path: path})
+		if got.Status != http.StatusUnauthorized {
+			t.Fatalf("anonymous request returned %d %s, want 401", got.Status, got.Body)
+		}
+	})
 }

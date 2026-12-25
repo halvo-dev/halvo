@@ -3,6 +3,7 @@ package backups
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"time"
 
@@ -526,7 +527,24 @@ func (s *Service) ForceFail(ctx context.Context, sub authz.Subject, id string) e
 // SweepOperations bounds each pass and never settles an accepted attempt from
 // silence or a snapshot lookup. Lease proof is checked from durable rows.
 func (s *Service) SweepOperations(ctx context.Context) error {
-	rows, err := s.Pool.Query(ctx, `SELECT id FROM backups.operation_commands WHERE (state='pending' AND expires_at<$1) OR (state='accepted' AND execution_deadline<$1) OR state='uncertain' ORDER BY coalesce(last_swept_at,created_at),id LIMIT 1000`, s.Clock.Now())
+	if err := s.sweepOperationCommands(ctx, nil); err != nil {
+		return err
+	}
+	return s.sweepOperationHistory(ctx)
+}
+
+// PruneStaleAttempts reconciles overdue backup attempts older than cutoff
+// using the same lease and process-end proof as the maintenance worker.
+func (s *Service) PruneStaleAttempts(ctx context.Context, cutoff time.Time) error {
+	return s.sweepOperationCommands(ctx, &cutoff)
+}
+
+func (s *Service) sweepOperationCommands(ctx context.Context, cutoff *time.Time) error {
+	now := s.Clock.Now()
+	rows, err := s.Pool.Query(ctx, `SELECT id FROM backups.operation_commands
+ WHERE ((state='pending' AND expires_at<$1) OR (state='accepted' AND execution_deadline<$1) OR state='uncertain')
+ AND ($2::timestamptz IS NULL OR (operation='backup' AND created_at<$2))
+ ORDER BY coalesce(last_swept_at,created_at),id LIMIT 1000`, now, cutoff)
 	if err != nil {
 		return err
 	}
@@ -544,6 +562,7 @@ func (s *Service) SweepOperations(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var failures error
 	for _, id := range ids {
 		err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 			c, err := readCommand(ctx, tx, id)
@@ -558,7 +577,10 @@ func (s *Service) SweepOperations(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			if c.state != "pending" && c.state != "accepted" && c.state != "uncertain" {
+			due := c.state == "uncertain" ||
+				(c.state == "pending" && c.expires.Before(now)) ||
+				(c.state == "accepted" && c.deadline != nil && c.deadline.Before(now))
+			if !due {
 				return nil
 			}
 			if _, err := tx.Exec(ctx, `UPDATE backups.operation_commands SET last_swept_at=$2 WHERE id=$1`, id, s.Clock.Now()); err != nil {
@@ -615,6 +637,9 @@ func (s *Service) SweepOperations(ctx context.Context) error {
 			return nil
 		})
 		if err != nil {
+			if cutoff != nil {
+				failures = errors.Join(failures, err)
+			}
 			// A poisoned row must not monopolize the bounded sweep or prevent
 			// maintenance for other repositories after its transaction rolls back.
 			if _, visitErr := s.Pool.Exec(ctx, `UPDATE backups.operation_commands SET last_swept_at=$2 WHERE id=$1`, id, s.Clock.Now()); visitErr != nil {
@@ -623,7 +648,11 @@ func (s *Service) SweepOperations(ctx context.Context) error {
 			s.Logger.WarnContext(ctx, "Backup operation sweep failed", "command_id", id)
 		}
 	}
-	_, err = s.Pool.Exec(ctx, `UPDATE backups.downloads SET state='expired',token_envelope=NULL WHERE expires_at<=$1 AND state IN ('preparing','ready')`, s.Clock.Now())
+	return failures
+}
+
+func (s *Service) sweepOperationHistory(ctx context.Context) error {
+	_, err := s.Pool.Exec(ctx, `UPDATE backups.downloads SET state='expired',token_envelope=NULL WHERE expires_at<=$1 AND state IN ('preparing','ready')`, s.Clock.Now())
 	if err != nil {
 		return err
 	}

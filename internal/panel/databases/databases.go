@@ -9,6 +9,7 @@ import (
 	genactivity "github.com/halvo/halvo/gen/activity"
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/gen/permissions"
+	gensettings "github.com/halvo/halvo/gen/settings"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/keys"
@@ -97,10 +98,7 @@ func (s *Service) checkDatabase(ctx context.Context, q db.DBTX, sub authz.Subjec
 	if lock {
 		suffix = " FOR UPDATE"
 	}
-	a := s.Authz
-	if s.TxGrants != nil {
-		a = authz.New(s.TxGrants(q))
-	}
+	a := s.authorizer(q)
 	if a == nil {
 		return problem.New(apierrors.Forbidden, "")
 	}
@@ -149,7 +147,13 @@ func (s *Service) checkDatabase(ctx context.Context, q db.DBTX, sub authz.Subjec
 	return nil
 }
 
-const databaseSelect = `SELECT d.id,d.server_id,d.host_id,h.name,h.display_address,h.port,d.schema,d.username,d.remote,d.max_connections,d.state,d.error_type,d.current_operation_id,d.created_at,d.host_credential_version,d.password,d.user_owned,d.schema_owned,d.connection FROM databases.databases d JOIN databases.hosts h ON h.id=d.host_id `
+const databaseColumns = `d.id,d.server_id,d.host_id,h.name,h.display_address,h.port,d.schema,d.username,d.remote,d.max_connections,d.state,d.error_type,d.current_operation_id,d.created_at`
+const databaseFrom = ` FROM databases.databases d JOIN databases.hosts h ON h.id=d.host_id `
+
+func (d *Database) publicDestinations() []any {
+	return []any{&d.ID, &d.ServerID, &d.HostID, &d.HostName, &d.HostAddress, &d.Port, &d.Schema, &d.Username, &d.Remote, &d.MaxConnections,
+		&d.State, &d.ErrorType, &d.CurrentOperationID, &d.CreatedAt}
+}
 
 func readDatabase(ctx context.Context, q db.DBTX, id string, lock bool) (Database, error) {
 	var d Database
@@ -157,7 +161,9 @@ func readDatabase(ctx context.Context, q db.DBTX, id string, lock bool) (Databas
 	if lock {
 		suffix = " FOR UPDATE OF d"
 	}
-	err := q.QueryRow(ctx, databaseSelect+`WHERE d.id=$1`+suffix, id).Scan(&d.ID, &d.ServerID, &d.HostID, &d.HostName, &d.HostAddress, &d.Port, &d.Schema, &d.Username, &d.Remote, &d.MaxConnections, &d.State, &d.ErrorType, &d.CurrentOperationID, &d.CreatedAt, &d.credentialVersion, &d.password, &d.userOwned, &d.schemaOwned, &d.connection)
+	const privateColumns = `,d.host_credential_version,d.password,d.user_owned,d.schema_owned,d.connection`
+	dest := append(d.publicDestinations(), &d.credentialVersion, &d.password, &d.userOwned, &d.schemaOwned, &d.connection)
+	err := q.QueryRow(ctx, `SELECT `+databaseColumns+privateColumns+databaseFrom+`WHERE d.id=$1`+suffix, id).Scan(dest...)
 	return d, domain(err)
 }
 
@@ -183,6 +189,15 @@ func (s *Service) CreateDatabase(ctx context.Context, sub authz.Subject, server 
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		if err := s.checkDatabase(ctx, tx, sub, server, permissions.ServerDatabasesCreate, admin, true); err != nil {
 			return err
+		}
+		if !admin && s.BoolSetting != nil {
+			enabled, err := s.BoolSetting(ctx, tx, gensettings.DatabasesClientCreationEnabled)
+			if err != nil {
+				return err
+			}
+			if !enabled {
+				return problem.New(apierrors.Forbidden, "Client database creation is disabled.")
+			}
 		}
 		// SPEC-0011 D29: database create is in the transfer conflict state.
 		if err := transferstate.Conflict(ctx, tx, server); err != nil {
@@ -215,6 +230,14 @@ func (s *Service) CreateDatabase(ctx context.Context, sub authz.Subject, server 
 		if admin && in.HostID == "" {
 			return invalid("/host_id")
 		}
+		var preferLocal bool
+		if in.HostID == "" && s.BoolSetting != nil {
+			var err error
+			preferLocal, err = s.BoolSetting(ctx, tx, gensettings.DatabasesPreferLocalHosts)
+			if err != nil {
+				return err
+			}
+		}
 		// Serialize the short placement reservation across panel instances so
 		// simultaneous automatic creates really choose the least-loaded host.
 		// This lock ends before the River worker performs any external SQL.
@@ -222,7 +245,7 @@ func (s *Service) CreateDatabase(ctx context.Context, sub authz.Subject, server 
 			return err
 		}
 		schema := "s" + prefix + "_" + in.Name
-		h, err := reserveHost(ctx, tx, in.HostID, node, schema)
+		h, err := reserveHost(ctx, tx, in.HostID, node, schema, preferLocal)
 		if err != nil {
 			return err
 		}
@@ -253,10 +276,15 @@ func (s *Service) CreateDatabase(ctx context.Context, sub authz.Subject, server 
 	return out, domain(err)
 }
 
-func reserveHost(ctx context.Context, tx pgx.Tx, requested, node, schema string) (Host, error) {
+func reserveHost(ctx context.Context, tx pgx.Tx, requested, node, schema string, preferLocal bool) (Host, error) {
 	candidates := []string{requested}
 	if requested == "" {
-		rows, err := tx.Query(ctx, `SELECT h.id FROM databases.hosts h WHERE (NOT EXISTS(SELECT 1 FROM databases.host_nodes n WHERE n.host_id=h.id) OR EXISTS(SELECT 1 FROM databases.host_nodes n WHERE n.host_id=h.id AND n.node_id=$1)) AND (h.max_databases IS NULL OR h.max_databases>(SELECT count(*) FROM databases.databases d WHERE d.host_id=h.id)) ORDER BY (SELECT count(*) FROM databases.databases d WHERE d.host_id=h.id),h.id`, node)
+		rows, err := tx.Query(ctx, `SELECT h.id FROM databases.hosts h
+			WHERE (NOT EXISTS(SELECT 1 FROM databases.host_nodes n WHERE n.host_id=h.id)
+				OR EXISTS(SELECT 1 FROM databases.host_nodes n WHERE n.host_id=h.id AND n.node_id=$1))
+				AND (h.max_databases IS NULL OR h.max_databases>(SELECT count(*) FROM databases.databases d WHERE d.host_id=h.id))
+			ORDER BY ($2::boolean AND EXISTS(SELECT 1 FROM databases.host_nodes n WHERE n.host_id=h.id AND n.node_id=$1)) DESC,
+				(SELECT count(*) FROM databases.databases d WHERE d.host_id=h.id), h.id`, node, preferLocal)
 		if err != nil {
 			return Host{}, err
 		}
@@ -442,16 +470,14 @@ func (s *Service) cancelForDelete(ctx context.Context, tx pgx.Tx, d Database, ki
 	return nil
 }
 
-// GetDatabase is scoped to the authorized server, including the password rule.
+// GetDatabase returns a credential-free database of the authorized server.
 func (s *Service) GetDatabase(ctx context.Context, sub authz.Subject, server, id string, admin bool) (Database, error) {
 	if err := s.checkDatabase(ctx, s.Pool, sub, server, permissions.ServerDatabasesRead, admin, false); err != nil {
 		return Database{}, err
 	}
-	d, err := readDatabase(ctx, s.Pool, id, false)
-	if err == nil && (d.ServerID == nil || *d.ServerID != server) {
-		return Database{}, missing()
-	}
-	return d, err
+	var d Database
+	err := s.Pool.QueryRow(ctx, `SELECT `+databaseColumns+databaseFrom+`WHERE d.id=$1 AND d.server_id=$2`, id, server).Scan(d.publicDestinations()...)
+	return d, domain(err)
 }
 
 // DatabasePassword returns only the committed password of a ready database.

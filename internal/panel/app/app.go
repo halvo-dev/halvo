@@ -429,6 +429,7 @@ func New(o Options) (*App, error) {
 	a.Authz = authz.New(grants)
 	a.Notifications.Authz = a.Authz
 	a.Databases = &databases.Service{Pool: o.Pool, Authz: a.Authz, Clock: o.Clock, Master: o.Master, Recorder: a.Recorder}
+	a.Databases.BoolSetting = a.Settings.Bool
 	a.Databases.TxGrants = func(q db.DBTX) authz.GrantSource {
 		if o.Grants != nil {
 			return o.Grants
@@ -549,7 +550,9 @@ func New(o Options) (*App, error) {
 	}
 	a.Backups.QueueStopTx = a.Servers.QueueBackupStopTx
 	a.Schedules = &schedules.Service{Pool: o.Pool, Clock: o.Clock, Authz: a.Authz, Servers: a.Servers, Backups: a.Backups, Inserter: inserter, Logger: o.Logger,
-		Recorder: a.Recorder}
+		Recorder: a.Recorder, TaskLimit: func(ctx context.Context, q db.DBTX) (int64, error) {
+			return a.Settings.Int(ctx, q, gensettings.SchedulesTaskLimit)
+		}}
 	a.Servers.SetScheduleCount(a.Schedules.CountsTx) // Server.schedule_count (TASK-0072)
 	// SPEC-0010 D18 (TASK-0092): servers.description_editable.
 	a.Servers.DescriptionEditable = func(ctx context.Context) (bool, error) {

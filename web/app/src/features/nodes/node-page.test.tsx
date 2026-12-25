@@ -431,6 +431,11 @@ describe("node settings form (SPEC-0004 AC-53)", () => {
     first.focus();
     await user.tab();
     expect(screen.getByLabelText("Memory overallocation (%)")).toHaveFocus();
+    // TASK-0593: the CPU fields follow the other overallocation.
+    await user.tab();
+    expect(screen.getByLabelText("CPU capacity (%)")).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText("CPU overallocation (%)")).toHaveFocus();
     await user.tab();
     expect(screen.getByLabelText("Reserved shared cores")).toHaveFocus();
     await user.tab();

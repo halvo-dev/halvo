@@ -166,6 +166,9 @@ ON CONFLICT (caller_id, key) DO NOTHING;
 -- name: GetIdempotencyKey :one
 SELECT request_sha256, status, response FROM servers.idempotency_keys WHERE caller_id = $1 AND key = $2;
 
+-- name: PruneIdempotencyKeys :execrows
+DELETE FROM servers.idempotency_keys WHERE created_at < sqlc.arg(before);
+
 -- name: SetIdempotencyResponse :exec
 UPDATE servers.idempotency_keys SET status = $3, response = $4 WHERE caller_id = $1 AND key = $2;
 

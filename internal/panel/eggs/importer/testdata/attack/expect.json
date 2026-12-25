@@ -113,8 +113,8 @@
  "limit-rules-65.json": {
   "reject": "more than 64 rules"
  },
- "limit-size-1mib-plus-1.json": {
-  "reject": "larger than 1 MiB"
+ "limit-size-2mib-plus-1.json": {
+  "reject": "larger than 2 MiB"
  },
  "nested-10000-arrays.json": {
   "reject": "nested deeper than 32"

@@ -240,6 +240,16 @@ msgstr "{0, plural, one {# neue Zeile} other {# neue Zeilen}}"
 msgid "{0, plural, one {# port assigned} other {# ports assigned}}"
 msgstr "{0, plural, one {# Port zugewiesen} other {# Ports zugewiesen}}"
 
+#. placeholder {0}: preview.blocked
+#: src/features/allocations/change-address-dialog.tsx
+msgid "{0, plural, one {# port blocks the change} other {# ports block the change}}"
+msgstr "{0, plural, one {# Port verhindert die Änderung} other {# Ports verhindern die Änderung}}"
+
+#. placeholder {0}: preview.moves
+#: src/features/allocations/change-address-dialog.tsx
+msgid "{0, plural, one {# port moves from {ip} to {to}.} other {# ports move from {ip} to {to}.}}"
+msgstr "{0, plural, one {# Port wird von {ip} auf {to} umgezogen.} other {# Ports werden von {ip} auf {to} umgezogen.}}"
+
 #. placeholder {0}: group.allocations.length
 #: src/features/allocations/ports-table.tsx
 msgid "{0, plural, one {# port} other {# ports}}"
@@ -464,6 +474,11 @@ msgstr "{0} weitere Übertragungen betreffen Knoten, die Sie nicht sehen; die Zu
 #: src/features/webhooks/webhook-pages.tsx
 msgid "{0} ms"
 msgstr "{0} ms"
+
+#. placeholder {0}: problemMessage(i18n, error.code)
+#: src/features/nodes/node-bulk-power.tsx
+msgid "{0} No server was changed."
+msgstr "{0} Kein Server wurde geändert."
 
 #. placeholder {0}: n(count)
 #. placeholder {0}: n(host.node_ids.length)
@@ -693,6 +708,18 @@ msgstr "{0} bis {1}"
 #: src/features/nodes/node-settings-form.tsx
 msgid "{0} to {1} (the node's RAM minus {hostShare}). RAM kept free for the host."
 msgstr "{0} bis {1} (RAM des Knotens minus {hostShare}). RAM, der für den Host frei bleibt."
+
+#. placeholder {0}: n(min)
+#. placeholder {1}: n(max)
+#: src/features/nodes/node-sftp-form.tsx
+msgid "{0} to {1}, default 4. Open SFTP connections of one user on one server."
+msgstr "{0} bis {1}, Standard 4. Offene SFTP-Verbindungen eines Benutzers auf einem Server."
+
+#. placeholder {0}: n(min)
+#. placeholder {1}: n(max)
+#: src/features/nodes/node-sftp-form.tsx
+msgid "{0} to {1}, default 8. Connections that have not logged in yet, per IPv4 address or IPv6 /64."
+msgstr "{0} bis {1}, Standard 8. Verbindungen, die noch nicht angemeldet sind, je IPv4-Adresse oder IPv6-/64."
 
 #. placeholder {0}: n(min)
 #. placeholder {1}: n(max)
@@ -1387,6 +1414,10 @@ msgstr "{cpuText} CPU"
 msgid "{done, plural, one {Upload complete: # file} other {Upload complete: # files}}"
 msgstr "{done, plural, one {# Datei hochgeladen} other {# Dateien hochgeladen}}"
 
+#: src/features/nodes/node-bulk-power.tsx
+msgid "{done} done, {failed} failed, {running} in progress."
+msgstr "{done} fertig, {failed} fehlgeschlagen, {running} laufend."
+
 #. placeholder {0}: list.length
 #: src/components/upload-tray/upload-tray.tsx
 msgid "{done} of {0}"
@@ -1431,6 +1462,10 @@ msgstr "{from} auf {to}"
 #: src/features/backups/backup-ui.tsx
 msgid "{hidden, plural, one {# more skipped link is not shown.} other {# more skipped links are not shown.}}"
 msgstr "{hidden, plural, one {# weiterer übersprungener Link wird nicht angezeigt.} other {# weitere übersprungene Links werden nicht angezeigt.}}"
+
+#: src/features/allocations/change-address-dialog.tsx
+msgid "{ip} has no ports on this node; there is nothing to move."
+msgstr "{ip} hat auf diesem Knoten keine Ports; es gibt nichts umzuziehen."
 
 #: src/features/nodes/node-decommission.tsx
 msgid "{kept, plural, one {# server moves back to the node it was transferred from.} other {# servers move back to the node they were transferred from.}}"
@@ -1666,6 +1701,10 @@ msgstr "{server_name} wurde auf seinen neuen Knoten verschoben."
 msgid "{skipped} links or special files skipped"
 msgstr "{skipped} Verknüpfungen oder Spezialdateien übersprungen"
 
+#: src/features/allocations/change-address-dialog.tsx
+msgid "{to} collides with an existing port, a wildcard address or the macvlan pool. Nothing was changed."
+msgstr "{to} überschneidet sich mit einem vorhandenen Port, einer Wildcard-Adresse oder dem macvlan-Pool. Es wurde nichts geändert."
+
 #: src/features/activity/activity-event-list.tsx
 msgid "{total, plural, one {# loaded entry} other {# loaded entries}}"
 msgstr "{total, plural, one {# geladener Eintrag} other {# geladene Einträge}}"
@@ -1788,6 +1827,16 @@ msgstr "0 (Backups ausgeschaltet)"
 msgid "0 (databases turned off)"
 msgstr "0 (Datenbanken ausgeschaltet)"
 
+#. placeholder {0}: n(max)
+#: src/features/nodes/node-settings-form.tsx
+msgid "0 to {0}. 100 equals one logical core; 0 uses the capacity the node reports."
+msgstr "0 bis {0}. 100 entspricht einem logischen Kern; 0 verwendet die Kapazität, die der Knoten meldet."
+
+#. placeholder {0}: n(max)
+#: src/features/nodes/node-sftp-form.tsx
+msgid "0 to {0}. Largest file a user can upload in the file manager; 0 sets no limit for this node."
+msgstr "0 bis {0}. Größte Datei, die ein Benutzer im Dateimanager hochladen kann; 0 setzt für diesen Knoten kein Limit."
+
 #: src/features/backups/admin-server-backups.tsx
 msgid "0 to 1,000 backups the owner and subusers may keep. 0 turns backups off; existing backups stay."
 msgstr "0 bis 1.000 Backups, die Besitzer und Unterbenutzer behalten dürfen. 0 schaltet Backups aus; vorhandene Backups bleiben."
@@ -1803,6 +1852,10 @@ msgstr "0 bis 100 Datenbanken, die Besitzer und Unterbenutzer anlegen dürfen. 0
 #: src/features/servers/create-server-page.tsx
 msgid "0 to 100 databases the server may have. 0 turns databases off."
 msgstr "0 bis 100 Datenbanken, die der Server haben darf. 0 schaltet Datenbanken aus."
+
+#: src/features/nodes/node-settings-form.tsx
+msgid "0 to 1000. Extra shared CPU in percent of the capacity; dedicated cores still need free cores."
+msgstr "0 bis 1000. Zusätzliche geteilte CPU in Prozent der Kapazität; dedizierte Kerne brauchen weiterhin freie Kerne."
 
 #: src/features/nodes/node-settings-form.tsx
 msgid "0 to 1000. How far the disk limits of all servers may exceed the capacity; the disk reserve is never overallocated."
@@ -2205,6 +2258,10 @@ msgstr "Ein Knoten ist eingerichtet, aber gerade nicht online: {names}. Sie kön
 msgid "A node reports every 30 seconds"
 msgstr "Ein Knoten meldet sich alle 30 Sekunden"
 
+#: src/features/nodes/node-general-form.tsx
+msgid "A node that is not public only gets servers that an admin places on it by hand. Existing servers stay where they are."
+msgstr "Ein nicht öffentlicher Knoten erhält nur Server, die ein Admin von Hand dort platziert. Vorhandene Server bleiben, wo sie sind."
+
 #: src/features/nodes/create-node-form.tsx
 msgid "A node with this name already exists."
 msgstr "Es gibt bereits einen Knoten mit diesem Namen."
@@ -2228,6 +2285,10 @@ msgstr "Ports lassen sich nur zu einem Server mit primärem Port hinzufügen. Bi
 #: src/features/allocations/create-ports-dialog.tsx
 msgid "A port can exist on the wildcard address (0.0.0.0 or ::) or on concrete addresses of the same family, not both. Nothing was created."
 msgstr "Ein Port kann auf der Wildcard-Adresse (0.0.0.0 oder ::) oder auf konkreten Adressen derselben Familie liegen, nicht auf beiden. Es wurde nichts angelegt."
+
+#: src/features/allocations/change-address-dialog.tsx
+msgid "A port of {ip} was assigned or bound in the meantime. Nothing was changed; check the preview again."
+msgstr "Ein Port von {ip} wurde inzwischen zugewiesen oder gebunden. Es wurde nichts geändert; prüfen Sie die Vorschau erneut."
 
 #: src/features/account/sessions-section.tsx
 msgid "a recovery link"
@@ -2582,6 +2643,7 @@ msgstr "Mit diesem Anbieter sind Konten verknüpft, daher können sich Issuer un
 msgid "Accounts of this panel: create, suspend and change users."
 msgstr "Die Konten dieses Panels: Benutzer anlegen, sperren und ändern."
 
+#: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-dialog.tsx
 msgid "Action"
 msgstr "Aktion"
@@ -3023,10 +3085,6 @@ msgstr "Alias"
 msgid "Alias (optional)"
 msgstr "Alias (optional)"
 
-#: src/features/allocations/ports-table.tsx
-msgid "Alias of {address}"
-msgstr "Alias von {address}"
-
 #: src/features/activity/admin-activity-page.tsx
 #: src/features/admin-logs/logs-page.tsx
 #: src/features/admin-users/user-list-pages.tsx
@@ -3277,6 +3335,7 @@ msgid "Almost full"
 msgstr "Fast voll"
 
 #: src/components/upload-tray/upload-tray.tsx
+#: src/features/allocations/change-address-dialog.tsx
 msgid "Already exists"
 msgstr "Existiert bereits"
 
@@ -3730,6 +3789,10 @@ msgstr "Automatischer Bereich für Besitzer"
 msgid "Automatically on a node with matching tags"
 msgstr "Automatisch auf einem Knoten mit passenden Tags"
 
+#: src/features/allocations/change-address-dialog.tsx
+msgid "Back"
+msgstr "Zurück"
+
 #: src/features/eggs/egg-page.tsx
 msgid "Back to eggs"
 msgstr "Zurück zu den Eggs"
@@ -4001,6 +4064,10 @@ msgstr "Grunddaten"
 msgid "Batch"
 msgstr "Stapel"
 
+#: src/features/allocations/change-address-dialog.tsx
+msgid "becomes"
+msgstr "wird zu"
+
 #: src/lib/problem-messages.ts
 msgid "Before changing the panel domain, register and verify a fallback login method for every active root administrator, for example a password and TOTP."
 msgstr "Registrieren und bestätigen Sie vor dem Domainwechsel für jeden aktiven Root-Administrator eine alternative Anmeldemethode, zum Beispiel ein Passwort und TOTP."
@@ -4131,6 +4198,7 @@ msgstr "Kann sehen"
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/admin-servers/details-form.tsx
 #: src/features/admin-users/user-list-pages.tsx
+#: src/features/allocations/change-address-dialog.tsx
 #: src/features/allocations/create-ports-dialog.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/auth/sudo.tsx
@@ -4247,6 +4315,14 @@ msgstr "cgroup v2 mit den Controllern cpu und memory ist erforderlich."
 msgid "Change"
 msgstr "Ändern"
 
+#: src/features/allocations/change-address-dialog.tsx
+msgid "Change address"
+msgstr "Adresse ändern"
+
+#: src/features/allocations/change-address-dialog.tsx
+msgid "Change address: {ip}"
+msgstr "Adresse ändern: {ip}"
+
 #: src/features/updates/updates-page.tsx
 msgid "Change in the settings"
 msgstr "In den Einstellungen ändern"
@@ -4268,6 +4344,10 @@ msgstr "Passwort ändern"
 #: src/features/files/file-browser.tsx
 msgid "Change permissions"
 msgstr "Berechtigungen ändern"
+
+#: src/features/allocations/change-address-dialog.tsx
+msgid "Change the address {ip}"
+msgstr "Adresse {ip} ändern"
 
 #: src/features/allocations/ports-table.tsx
 msgid "Change the address, the port or what to show."
@@ -4377,6 +4457,7 @@ msgstr "Eine Änderung der Rollen meldet den Benutzer überall ab."
 msgid "Changing the type resets its rules."
 msgstr "Ein Wechsel des Typs setzt seine Regeln zurück."
 
+#: src/features/allocations/change-address-dialog.tsx
 #: src/features/databases/database-list.tsx
 #: src/features/files/file-browser.tsx
 msgid "Changing…"
@@ -4507,6 +4588,7 @@ msgstr "Ihre Berechtigungen werden geprüft …"
 #: src/features/auth/first-factor-setup-page.tsx
 #: src/features/auth/mfa-page.tsx
 #: src/features/auth/sudo.tsx
+#: src/features/nodes/node-bulk-power.tsx
 #: src/features/nodes/node-reachability.tsx
 #: src/features/setup/setup-page.tsx
 #: src/features/setup/setup-steps.tsx
@@ -5403,6 +5485,10 @@ msgstr "CPU- und Arbeitsspeicherlimits können durchgesetzt werden."
 msgid "CPU burst"
 msgstr "CPU-Burst"
 
+#: src/features/nodes/node-settings-form.tsx
+msgid "CPU capacity (%)"
+msgstr "CPU-Kapazität (%)"
+
 #: src/features/nodes/node-page.tsx
 #: src/features/resources/resource-ui.tsx
 msgid "CPU cores"
@@ -5419,6 +5505,10 @@ msgstr "CPU-Limits, mehr Arbeitsspeicher und das Speicherlimit gelten für einen
 #: src/features/resources/resource-fields.tsx
 msgid "CPU mode"
 msgstr "CPU-Modus"
+
+#: src/features/nodes/node-settings-form.tsx
+msgid "CPU overallocation (%)"
+msgstr "CPU-Überbuchung (%)"
 
 #: src/features/nodes/node-page.tsx
 msgid "CPU pressure"
@@ -5948,6 +6038,11 @@ msgstr "Datenbanken gelöschter Server, die noch auf ihrem Host liegen."
 msgid "Databases of deleted servers that could not be removed from their host yet. The panel keeps retrying."
 msgstr "Datenbanken gelöschter Server, die noch nicht von ihrem Host entfernt werden konnten. Das Panel versucht es weiter."
 
+#. placeholder {0}: host.name
+#: src/features/databases/host-databases.tsx
+msgid "Databases on {0}"
+msgstr "Datenbanken auf {0}"
+
 #: src/features/admin-logs/logs-page.tsx
 msgid "Day"
 msgstr "Tag"
@@ -6382,6 +6477,8 @@ msgstr "Beschreibung"
 #: src/features/admin-servers/details-form.tsx
 #: src/features/eggs/egg-editor.tsx
 #: src/features/eggs/egg-preview.tsx
+#: src/features/nodes/node-general-form.tsx
+#: src/features/nodes/node-page.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Description"
 msgstr "Beschreibung"
@@ -6633,6 +6730,7 @@ msgstr "erledigt"
 #: src/features/backups/recovery-page.tsx
 #: src/features/files/operations-panel.tsx
 #: src/features/nodes/enrollment-panel.tsx
+#: src/features/nodes/node-bulk-power.tsx
 #: src/features/resources/resource-ui.tsx
 #: src/features/transfers/transfer-model.ts
 #: src/features/transfers/transfer-pages.tsx
@@ -6795,6 +6893,10 @@ msgstr "Bearbeiten"
 msgid "Edit “{0}”"
 msgstr "„{0}“ bearbeiten"
 
+#: src/features/allocations/ports-table.tsx
+msgid "Edit {address}"
+msgstr "{address} bearbeiten"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "edit {n}"
 msgstr "Änderung {n}"
@@ -6814,10 +6916,6 @@ msgstr "{scheduleName} bearbeiten"
 msgid "Edit {serverName}"
 msgstr "{serverName} bearbeiten"
 
-#: src/features/allocations/ports-table.tsx
-msgid "Edit alias"
-msgstr "Alias bearbeiten"
-
 #: src/features/eggs/import-page.tsx
 msgid "Edit before saving"
 msgstr "Vor dem Speichern bearbeiten"
@@ -6833,6 +6931,10 @@ msgstr "Notiz bearbeiten: {address}"
 #: src/features/subusers/subusers-page.tsx
 msgid "Edit permissions"
 msgstr "Rechte bearbeiten"
+
+#: src/features/allocations/ports-table.tsx
+msgid "Edit port"
+msgstr "Port bearbeiten"
 
 #: src/features/resources/resource-edit-dialog.tsx
 msgid "Edit resources"
@@ -7110,6 +7212,10 @@ msgstr "Geben Sie eine vollständige Server-ID ein, etwa srv_01jd… (26 Zeichen
 msgid "Enter a full URL such as https://example.com/hooks/halvo."
 msgstr "Geben Sie eine vollständige URL ein, etwa https://example.com/hooks/halvo."
 
+#: src/features/nodes/node-general-form.tsx
+msgid "Enter a host name or an IP address of at most 253 characters, or leave it empty."
+msgstr "Geben Sie einen Hostnamen oder eine IP-Adresse mit höchstens 253 Zeichen ein, oder lassen Sie das Feld leer."
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "Enter a host name or IP address, or leave it empty to use the host."
 msgstr "Geben Sie einen Hostnamen oder eine IP-Adresse ein oder lassen Sie das Feld leer, um den Host zu verwenden."
@@ -7229,6 +7335,7 @@ msgstr "Geben Sie einen Wert ein."
 #. placeholder {1}: n(max)
 #: src/features/admin-settings/settings-text.ts
 #: src/features/nodes/node-settings-form.tsx
+#: src/features/nodes/node-sftp-form.tsx
 #: src/features/resources/resource-fields.tsx
 msgid "Enter a whole number from {0} to {1}."
 msgstr "Geben Sie eine ganze Zahl von {0} bis {1} ein."
@@ -7295,6 +7402,10 @@ msgstr "Geben Sie eine ganze Zahl ein."
 msgid "Enter an absolute directory path."
 msgstr "Geben Sie einen absoluten Verzeichnispfad ein."
 
+#: src/features/allocations/change-address-dialog.tsx
+msgid "Enter an address other than {ip}."
+msgstr "Geben Sie eine andere Adresse als {ip} ein."
+
 #: src/features/egg-index/egg-index.tsx
 msgid "Enter an address that starts with https:// and has no user name."
 msgstr "Geben Sie eine Adresse ein, die mit https:// beginnt und keinen Benutzernamen enthält."
@@ -7339,6 +7450,10 @@ msgstr "Geben Sie ein IPv4-Netz wie 192.168.10.0/24 ein."
 #: src/features/allocations/create-ports-dialog.tsx
 msgid "Enter an IPv4 or IPv6 address, a CIDR block (IPv4 /25 to /32, IPv6 /121 to /128) or a hostname. ::1, link-local and multicast addresses are not allowed."
 msgstr "Geben Sie eine IPv4- oder IPv6-Adresse, einen CIDR-Block (IPv4 /25 bis /32, IPv6 /121 bis /128) oder einen Hostnamen ein. ::1, Link-Local- und Multicast-Adressen sind nicht erlaubt."
+
+#: src/features/allocations/change-address-dialog.tsx
+msgid "Enter an IPv4 or IPv6 address, without a port or prefix."
+msgstr "Geben Sie eine IPv4- oder IPv6-Adresse ein, ohne Port oder Präfix."
 
 #. placeholder {0}: n(problem.min)
 #: src/features/servers/create-server-page.tsx
@@ -7405,6 +7520,10 @@ msgstr "Geben Sie höchstens 256 Zeichen ohne Steuerzeichen ein."
 #: src/features/network/network-page.tsx
 msgid "Enter at most 256 characters."
 msgstr "Geben Sie höchstens 256 Zeichen ein."
+
+#: src/features/nodes/node-general-form.tsx
+msgid "Enter at most 500 characters on one line, without control characters."
+msgstr "Geben Sie höchstens 500 Zeichen in einer Zeile ein, ohne Steuerzeichen."
 
 #: src/features/settings/details-rules.ts
 msgid "Enter at most 500 characters; line breaks are allowed, other control characters are not."
@@ -7728,6 +7847,10 @@ msgstr "jedem Knoten"
 msgid "Every node is online and speaks the panel's contract version."
 msgstr "Alle Knoten sind online und sprechen die Vertragsversion des Panels."
 
+#: src/features/allocations/change-address-dialog.tsx
+msgid "Every port of this address moves to the new address. Only free ports can move; the change is applied to all of them or to none."
+msgstr "Jeder Port dieser Adresse zieht auf die neue Adresse um. Nur freie Ports können umziehen; die Änderung gilt für alle oder für keinen."
+
 #: src/features/activity/admin-activity-page.tsx
 msgid "Every recorded action of the instance: admin changes, server activity and sign-ins."
 msgstr "Jede aufgezeichnete Aktion der Instanz: Admin-Änderungen, Serveraktivität und Anmeldungen."
@@ -7876,6 +7999,7 @@ msgstr "fehlgeschlagen"
 #: src/features/backups/recovery-page.tsx
 #: src/features/databases/database-ui.tsx
 #: src/features/files/operations-panel.tsx
+#: src/features/nodes/node-bulk-power.tsx
 #: src/features/nodes/node-page.tsx
 #: src/features/resources/resource-ui.tsx
 #: src/features/schedules/schedule-ui.tsx
@@ -7907,6 +8031,11 @@ msgstr "Fehlgeschlagen, nichts geändert"
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Failed:"
 msgstr "Fehlgeschlagen:"
+
+#. placeholder {0}: problemMessage(i18n, outcome.code)
+#: src/features/nodes/node-bulk-power.tsx
+msgid "Failed: {0}"
+msgstr "Fehlgeschlagen: {0}"
 
 #: src/features/admin-health/health-model.ts
 msgid "Failed."
@@ -8451,6 +8580,7 @@ msgstr "Gateway-URL"
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/eggs/egg-editor.tsx
 #: src/features/eggs/egg-preview.tsx
+#: src/features/nodes/node-general-form.tsx
 msgid "General"
 msgstr "Allgemein"
 
@@ -9051,6 +9181,7 @@ msgid "in progress"
 msgstr "läuft"
 
 #: src/features/backups/admin-backups-table.tsx
+#: src/features/nodes/node-bulk-power.tsx
 msgid "In progress"
 msgstr "Laufend"
 
@@ -9077,6 +9208,15 @@ msgstr "In den letzten 31 Tagen, seit {time}:"
 #: src/components/node-trust-hint.tsx
 msgid "In this tab the console has reached the node <0>{host}</0>, but file requests to it fail. Some browsers, Safari in particular, apply a certificate you accepted only to the console connection."
 msgstr "In diesem Tab hat die Konsole den Knoten <0>{host}</0> erreicht, aber Dateianfragen an ihn schlagen fehl. Manche Browser, vor allem Safari, wenden ein akzeptiertes Zertifikat nur auf die Konsolenverbindung an."
+
+#: src/features/allocations/change-address-dialog.tsx
+msgid "In use"
+msgstr "Belegt"
+
+#. placeholder {0}: row.allocation.server_name
+#: src/features/allocations/change-address-dialog.tsx
+msgid "In use by {0}"
+msgstr "Belegt durch {0}"
 
 #: src/features/network/network-page.tsx
 msgid "In use by the running server"
@@ -9480,6 +9620,7 @@ msgstr "Schlüsselversion (kid)"
 msgid "Keys for scripts and integrations that use the admin API."
 msgstr "Schlüssel für Skripte und Integrationen, die die Admin-API nutzen."
 
+#: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
 #: src/features/servers/power-controls.tsx
 msgid "Kill"
@@ -9497,6 +9638,10 @@ msgstr "Befehl zum erzwungenen Beenden gesendet. Warten auf den Server …"
 #: src/features/servers/power-controls.tsx
 msgid "Kill now"
 msgstr "Jetzt beenden erzwingen"
+
+#: src/features/nodes/node-bulk-power.tsx
+msgid "Kill the servers on {name}?"
+msgstr "Server auf {name} zwangsweise beenden?"
 
 #: src/features/resources/resource-ui.tsx
 msgid "Killed after the stop timeout"
@@ -9907,6 +10052,10 @@ msgstr "Weitere Ports laden"
 msgid "Load more backups"
 msgstr "Weitere Backups laden"
 
+#: src/features/databases/host-databases.tsx
+msgid "Load more databases"
+msgstr "Weitere Datenbanken laden"
+
 #: src/features/egg-index/egg-index.tsx
 #: src/features/eggs/egg-list-page.tsx
 #: src/features/servers/create-server-page.tsx
@@ -10098,6 +10247,7 @@ msgid "Loading the dashboard…"
 msgstr "Übersicht wird geladen …"
 
 #: src/features/databases/admin-server-databases.tsx
+#: src/features/databases/host-databases.tsx
 #: src/features/databases/server-databases-page.tsx
 msgid "Loading the databases…"
 msgstr "Datenbanken werden geladen …"
@@ -10185,6 +10335,7 @@ msgstr "Das Passwort wird geladen …"
 msgid "Loading the ports…"
 msgstr "Ports werden geladen …"
 
+#: src/features/allocations/change-address-dialog.tsx
 #: src/features/eggs/import-page.tsx
 msgid "Loading the preview…"
 msgstr "Die Vorschau wird geladen …"
@@ -10358,6 +10509,7 @@ msgstr "Lokaler Knoten"
 msgid "Lock the backup"
 msgstr "Backup sperren"
 
+#: src/features/allocations/ports-table.tsx
 #: src/features/backups/admin-backups-dialogs.tsx
 #: src/features/backups/admin-backups-table.tsx
 #: src/features/backups/backup-ui.tsx
@@ -11124,6 +11276,10 @@ msgstr "Nie verwendet"
 msgid "New"
 msgstr "Neu"
 
+#: src/features/allocations/change-address-dialog.tsx
+msgid "New address"
+msgstr "Neue Adresse"
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "New admin password (optional)"
 msgstr "Neues Admin-Passwort (optional)"
@@ -11429,6 +11585,10 @@ msgstr "Kein Datenbank-Host eingerichtet"
 #: src/features/databases/database-hosts-page.tsx
 msgid "No database host yet"
 msgstr "Noch kein Datenbank-Host"
+
+#: src/features/databases/host-databases.tsx
+msgid "No database on this host that you can see."
+msgstr "Auf diesem Host gibt es keine Datenbank, die Sie sehen können."
 
 #: src/features/databases/server-databases-page.tsx
 msgid "No databases yet"
@@ -12120,6 +12280,18 @@ msgstr "Keine. Jeder Container mit Halvo-Labels gehört zu einem bekannten Serve
 msgid "None. Without allocations the server is reachable only over the node's bridge."
 msgstr "Keine. Ohne Ports ist der Server nur über die Bridge des Knotens erreichbar."
 
+#: src/features/nodes/node-bulk-power.tsx
+msgid "Not affected"
+msgstr "Nicht betroffen"
+
+#: src/features/nodes/node-sftp-form.tsx
+msgid "Not applied: the node's daemon does not support this setting."
+msgstr "Nicht angewendet: Der Daemon des Knotens unterstützt diese Einstellung nicht."
+
+#: src/features/nodes/node-sftp-form.tsx
+msgid "Not applied: the node's daemon is too old for this setting."
+msgstr "Nicht angewendet: Der Daemon des Knotens ist für diese Einstellung zu alt."
+
 #: src/features/webhooks/delivery-log.tsx
 msgid "Not attempted yet"
 msgstr "Noch nicht versucht"
@@ -12206,6 +12378,10 @@ msgstr "Noch nicht gemessen"
 #: src/features/schedules/schedules-page.tsx
 msgid "Not planned"
 msgstr "Nicht geplant"
+
+#: src/features/nodes/node-page.tsx
+msgid "Not public"
+msgstr "Nicht öffentlich"
 
 #: src/features/egg-index/egg-index.tsx
 #: src/features/updates/update-model.ts
@@ -12345,7 +12521,9 @@ msgstr "Nichts zu speichern: Kein Feld wurde geändert."
 #: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-users/user-page.tsx
 #: src/features/backups/backup-notifications.tsx
+#: src/features/nodes/node-general-form.tsx
 #: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-sftp-form.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Nothing to save: nothing was changed."
 msgstr "Nichts zu speichern: Es wurde nichts geändert."
@@ -12682,6 +12860,10 @@ msgstr "Nur Admins können das Egg und den Startbefehl ändern."
 msgid "Only admins can change the network mode or reinstall the server."
 msgstr "Nur Admins können den Netzwerkmodus ändern oder den Server neu installieren."
 
+#: src/features/nodes/node-general-form.tsx
+msgid "Only admins see it, for example the location or the hardware."
+msgstr "Nur Admins sehen sie, zum Beispiel den Standort oder die Hardware."
+
 #: src/features/eggs/admin-server-page.tsx
 msgid "Only admins see the sections below."
 msgstr "Nur Admins sehen die folgenden Bereiche."
@@ -12689,6 +12871,10 @@ msgstr "Nur Admins sehen die folgenden Bereiche."
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "Only an admin can change the limits of this server. Ask an admin for help."
 msgstr "Nur ein Admin kann die Limits dieses Servers ändern. Bitten Sie einen Admin um Hilfe."
+
+#: src/features/allocations/ports-table.tsx
+msgid "Only an admin can remove a locked port from its server."
+msgstr "Nur ein Admin kann einen gesperrten Port von seinem Server entfernen."
 
 #. placeholder {0}: filters.server_id
 #: src/features/backups/admin-backups-page.tsx
@@ -13001,6 +13187,10 @@ msgstr "Verwaiste Datenbanken"
 #: src/features/databases/orphaned-databases-page.tsx
 msgid "Orphaned since"
 msgstr "Verwaist seit"
+
+#: src/features/databases/host-databases.tsx
+msgid "Orphaned: the server was removed"
+msgstr "Verwaist: Der Server wurde entfernt"
 
 #: src/features/admin-health/health-model.ts
 msgid "Other checks"
@@ -13471,6 +13661,10 @@ msgstr "Beliebt im Egg-Index"
 msgid "Port"
 msgstr "Port"
 
+#: src/features/allocations/ports-table.tsx
+msgid "Port hidden"
+msgstr "Port ausgeblendet"
+
 #: src/features/servers/deploy-fields.tsx
 msgid "Port range (optional)"
 msgstr "Portbereich (optional)"
@@ -13500,6 +13694,11 @@ msgstr "Angelegte Ports: {0}. Übersprungen, weil schon vorhanden: {1}."
 #: src/features/allocations/ports-table.tsx
 msgid "Ports deleted: {0}."
 msgstr "Gelöschte Ports: {0}."
+
+#. placeholder {0}: result.updated
+#: src/features/allocations/change-address-dialog.tsx
+msgid "Ports moved from {ip} to {to}: {0}."
+msgstr "Ports von {ip} auf {to} umgezogen: {0}."
 
 #. placeholder {0}: node.name
 #. placeholder {0}: server.name
@@ -13532,6 +13731,10 @@ msgstr "Power-Aktion"
 #: src/features/activity/server-activity-page.tsx
 msgid "Power actions, file changes, backups and other actions on this server appear here."
 msgstr "Starts und Stopps, Dateiänderungen, Backups und andere Aktionen auf diesem Server erscheinen hier."
+
+#: src/features/nodes/node-bulk-power.tsx
+msgid "Power for all servers"
+msgstr "Ein/Aus für alle Server"
 
 #: src/features/account/account-nav.tsx
 msgid "Preferences"
@@ -13587,6 +13790,10 @@ msgstr "Drücken Sie Esc und dann Tab, um den Editor zu verlassen."
 #: src/features/files/editor-page.tsx
 msgid "Press Esc, then Tab, to leave the editor with the keyboard."
 msgstr "Drücken Sie Esc und dann Tab, um den Editor mit der Tastatur zu verlassen."
+
+#: src/features/allocations/change-address-dialog.tsx
+msgid "Preview"
+msgstr "Vorschau"
 
 #: src/features/eggs/import-page.tsx
 msgid "Preview expires"
@@ -13710,6 +13917,10 @@ msgstr "Öffentliche Panel-URL"
 #: src/features/nodes/create-node-form.tsx
 msgid "Public URL"
 msgstr "Öffentliche URL"
+
+#: src/features/nodes/node-general-form.tsx
+msgid "Public: automatic placement may use this node"
+msgstr "Öffentlich: Die automatische Platzierung darf diesen Knoten verwenden"
 
 #: src/features/auth/factor-ui.tsx
 msgid "QR code for your authenticator app"
@@ -13941,6 +14152,10 @@ msgstr "Ordner aktualisieren"
 #: src/features/webhooks/delivery-log.tsx
 msgid "Refreshing…"
 msgstr "Wird aktualisiert …"
+
+#: src/features/nodes/node-sftp-form.tsx
+msgid "Refuses SFTP logins with a password on this node. Users need an SSH key in their account."
+msgstr "Lehnt SFTP-Anmeldungen mit Passwort auf diesem Knoten ab. Benutzer brauchen einen SSH-Schlüssel in ihrem Konto."
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "Region"
@@ -14408,6 +14623,7 @@ msgstr "Ressourcen, Ports, Installation und Lebenszyklus dieses Servers."
 msgid "Response"
 msgstr "Antwort"
 
+#: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
 #: src/features/servers/power-controls.tsx
 #: src/features/updates/update-model.ts
@@ -14440,6 +14656,10 @@ msgstr "Neustart erforderlich: {fields}"
 #: src/features/admin-servers/runtime-policy.tsx
 msgid "Restart the server after a crash. A second crash within 60 seconds stops the restarts (crash loop) until someone starts the server by hand."
 msgstr "Den Server nach einem Absturz neu starten. Ein zweiter Absturz innerhalb von 60 Sekunden beendet die Neustarts (Absturzschleife), bis jemand den Server von Hand startet."
+
+#: src/features/nodes/node-bulk-power.tsx
+msgid "Restart the servers on {name}?"
+msgstr "Server auf {name} neu starten?"
 
 #: src/features/servers/server-ui.tsx
 msgid "Restart to apply changes"
@@ -14500,6 +14720,7 @@ msgid "Result"
 msgstr "Ergebnis"
 
 #: src/features/backups/backup-ui.tsx
+#: src/features/nodes/node-bulk-power.tsx
 msgid "Result unknown"
 msgstr "Ergebnis unbekannt"
 
@@ -14514,6 +14735,10 @@ msgstr "Treffer"
 #: src/features/admin-health/health-page.tsx
 msgid "Results older than 15 minutes count as stale."
 msgstr "Ergebnisse, die älter als 15 Minuten sind, gelten als veraltet."
+
+#: src/features/nodes/node-bulk-power.tsx
+msgid "Results: {action}"
+msgstr "Ergebnisse: {action}"
 
 #: src/features/schedules/schedules-page.tsx
 msgid "Resume"
@@ -14828,10 +15053,6 @@ msgstr "Speichern"
 msgid "Save account"
 msgstr "Konto speichern"
 
-#: src/features/allocations/ports-table.tsx
-msgid "Save alias"
-msgstr "Alias speichern"
-
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "Save allocations"
 msgstr "Ports speichern"
@@ -14851,6 +15072,7 @@ msgid "Save crash policy"
 msgstr "Absturzrichtlinie speichern"
 
 #: src/features/admin-servers/details-form.tsx
+#: src/features/nodes/node-general-form.tsx
 msgid "Save details"
 msgstr "Details speichern"
 
@@ -14890,6 +15112,10 @@ msgstr "Passwort speichern und anmelden"
 msgid "Save permissions"
 msgstr "Rechte speichern"
 
+#: src/features/allocations/ports-table.tsx
+msgid "Save port"
+msgstr "Port speichern"
+
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "Save range"
 msgstr "Bereich speichern"
@@ -14909,6 +15135,10 @@ msgstr "Zeitplan speichern"
 #: src/features/nodes/node-settings-form.tsx
 msgid "Save settings"
 msgstr "Einstellungen speichern"
+
+#: src/features/nodes/node-sftp-form.tsx
+msgid "Save SFTP and uploads"
+msgstr "SFTP und Uploads speichern"
 
 #: src/features/startup/startup-page.tsx
 msgid "Save startup settings"
@@ -15019,8 +15249,10 @@ msgstr "Beim Speichern wird die Verbindung getestet und geprüft, ob der Admin-B
 #: src/features/mounts/server-mounts.tsx
 #: src/features/network/network-page.tsx
 #: src/features/nodes/macvlan-pool-form.tsx
+#: src/features/nodes/node-general-form.tsx
 #: src/features/nodes/node-remainder.tsx
 #: src/features/nodes/node-settings-form.tsx
+#: src/features/nodes/node-sftp-form.tsx
 #: src/features/schedules/schedule-dialog.tsx
 #: src/features/settings/settings-page.tsx
 #: src/features/setup/setup-steps.tsx
@@ -15389,6 +15621,10 @@ msgstr "Senden Sie den Schlüssel im Authorization-Header jeder Anfrage an die A
 msgid "Send the key in the Authorization header of every request to the client API. This example lists the servers the key may see."
 msgstr "Senden Sie den Schlüssel im Authorization-Header jeder Anfrage an die Client-API. Dieses Beispiel listet die Server, die der Schlüssel sehen darf."
 
+#: src/features/nodes/node-bulk-power.tsx
+msgid "Send to all servers"
+msgstr "An alle Server senden"
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Sender address"
 msgstr "Absenderadresse"
@@ -15438,6 +15674,7 @@ msgstr "Die Testmail wird gesendet … Das kann bis zu 15 Sekunden dauern."
 #: src/features/auth/mfa-page.tsx
 #: src/features/auth/password-reset-request-page.tsx
 #: src/features/auth/sudo.tsx
+#: src/features/nodes/node-bulk-power.tsx
 #: src/features/resources/resource-edit-dialog.tsx
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Sending…"
@@ -15450,6 +15687,10 @@ msgstr "Sendet eine kurze Mail über die gespeicherten Einstellungen und zeigt d
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Sends a signed test event now, without retries. Test events are not logged; at most 5 per minute."
 msgstr "Sendet sofort ein signiertes Testereignis ohne Wiederholungen. Testereignisse werden nicht protokolliert; höchstens 5 pro Minute."
+
+#: src/features/nodes/node-bulk-power.tsx
+msgid "Sends one power action to every server on this node it applies to. If one of them cannot take it, no server gets the command."
+msgstr "Sendet eine Power-Aktion an jeden Server dieses Knotens, für den sie gilt. Kann einer sie nicht annehmen, erhält kein Server den Befehl."
 
 #: src/features/console/server-charts.tsx
 #: src/features/console/server-history.tsx
@@ -15478,6 +15719,7 @@ msgstr "Getrennt durch Leerzeichen. openid ist immer nötig; email erlaubt das V
 #: src/features/backups/admin-backups-dialogs.tsx
 #: src/features/backups/admin-backups-page.tsx
 #: src/features/backups/admin-backups-table.tsx
+#: src/features/databases/host-databases.tsx
 #: src/features/files/editor-page.tsx
 #: src/features/files/files-page.tsx
 #: src/features/servers/server-frame.tsx
@@ -15883,17 +16125,37 @@ msgstr "SFTP-Zugang"
 msgid "SFTP address"
 msgstr "SFTP-Adresse"
 
+#: src/features/nodes/node-general-form.tsx
+msgid "SFTP alias"
+msgstr "SFTP-Alias"
+
+#: src/features/nodes/node-sftp-form.tsx
+msgid "SFTP and uploads"
+msgstr "SFTP und Uploads"
+
 #: src/features/settings/settings-page.tsx
 msgid "SFTP is disabled on this server's node."
 msgstr "SFTP ist auf dem Knoten dieses Servers deaktiviert."
+
+#: src/features/nodes/node-sftp-form.tsx
+msgid "SFTP logins in progress per IP address"
+msgstr "Laufende SFTP-Anmeldungen je IP-Adresse"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "SFTP now accepts only your SSH keys."
 msgstr "SFTP akzeptiert jetzt nur noch Ihre SSH-Schlüssel."
 
+#: src/features/nodes/node-sftp-form.tsx
+msgid "SFTP sessions per user and server"
+msgstr "SFTP-Sitzungen je Benutzer und Server"
+
 #: src/features/account/ssh-keys-page.tsx
 msgid "SFTP sign-in"
 msgstr "SFTP-Anmeldung"
+
+#: src/features/nodes/node-sftp-form.tsx
+msgid "SFTP with SSH keys only"
+msgstr "SFTP nur mit SSH-Schlüsseln"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "SFTP works only with SSH keys for your account"
@@ -15986,6 +16248,7 @@ msgstr "Nur Knoten mit allen diesen Tags anzeigen"
 msgid "Show password"
 msgstr "Passwort anzeigen"
 
+#: src/features/allocations/change-address-dialog.tsx
 #: src/features/eggs/import-page.tsx
 msgid "Show preview"
 msgstr "Vorschau anzeigen"
@@ -16006,6 +16269,10 @@ msgstr "Befehl für {name} anzeigen"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Show the nodes as a table"
 msgstr "Knoten als Tabelle anzeigen"
+
+#: src/features/allocations/ports-table.tsx
+msgid "Show the port in the address"
+msgstr "Port in der Adresse anzeigen"
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 msgid "Show the servers of every owner"
@@ -16407,6 +16674,10 @@ msgstr "Auf einigen Knoten läuft eine andere Daemon- oder Vertragsversion als d
 msgid "Some of the selected ports are assigned to a server or still bound by a running container. Nothing was deleted."
 msgstr "Einige der ausgewählten Ports sind einem Server zugewiesen oder noch von einem laufenden Container gebunden. Es wurde nichts gelöscht."
 
+#: src/features/nodes/node-bulk-power.tsx
+msgid "Some servers did not complete the action. Open a server to see its console and try again there."
+msgstr "Einige Server haben die Aktion nicht abgeschlossen. Öffnen Sie einen Server, um seine Konsole zu sehen, und versuchen Sie es dort erneut."
+
 #: src/features/nodes/node-page.tsx
 msgid "Some servers still use an old loop volume; they are migrated automatically."
 msgstr "Einige Server nutzen noch ein altes Loop-Volume; sie werden automatisch migriert."
@@ -16498,6 +16769,7 @@ msgstr "Stabil erhält getestete Releases, Beta erhält sie früher. Panel- und 
 msgid "Stale: last sample {when}"
 msgstr "Veraltet: letzter Messwert {when}"
 
+#: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
 #: src/features/servers/power-controls.tsx
 #: src/features/servers/server-quick-actions.tsx
@@ -16556,6 +16828,10 @@ msgstr "Server nach erfolgreicher Übertragung auf dem Zielknoten starten"
 #: src/features/console/console-panel.tsx
 msgid "Start the server to send commands."
 msgstr "Starten Sie den Server, um Befehle zu senden."
+
+#: src/features/nodes/node-bulk-power.tsx
+msgid "Start the servers on {name}?"
+msgstr "Server auf {name} starten?"
 
 #: src/features/setup/setup-page.tsx
 msgid "Start the setup"
@@ -16814,6 +17090,7 @@ msgstr "Ein verspätetes Ergebnis wird weiterhin abgefragt."
 
 #: src/components/command-palette/command-palette.tsx
 #: src/features/eggs/egg-preview.tsx
+#: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
 #: src/features/servers/power-controls.tsx
 #: src/features/servers/server-quick-actions.tsx
@@ -16858,6 +17135,10 @@ msgstr "Stoppen Sie den Server, bevor Sie sein Egg oder seinen Netzwerkmodus än
 #: src/lib/problem-messages.ts
 msgid "Stop the server before changing its egg."
 msgstr "Stoppen Sie den Server, bevor Sie sein Egg ändern."
+
+#: src/features/nodes/node-bulk-power.tsx
+msgid "Stop the servers on {name}?"
+msgstr "Server auf {name} stoppen?"
 
 #: src/features/eggs/egg-preview.tsx
 msgid "Stop timeout"
@@ -17320,6 +17601,10 @@ msgstr "Die Adresse, über die Browser den Daemon für die Konsole erreichen. De
 msgid "The address cannot contain a user name or password."
 msgstr "Die Adresse darf keinen Benutzernamen und kein Passwort enthalten."
 
+#: src/features/allocations/change-address-dialog.tsx
+msgid "The address could not be changed. Try again."
+msgstr "Die Adresse konnte nicht geändert werden. Versuchen Sie es erneut."
+
 #: src/features/account/email-confirm-page.tsx
 msgid "The address could not be confirmed. Check your connection and try again."
 msgstr "Die Adresse konnte nicht bestätigt werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
@@ -17355,10 +17640,6 @@ msgstr "Die Admin-Bereiche konnten nicht geladen werden"
 #: src/components/incident-callout.tsx
 msgid "The affected servers are not visible to you."
 msgstr "Die betroffenen Server sind für Sie nicht einsehbar."
-
-#: src/features/allocations/ports-table.tsx
-msgid "The alias could not be saved. Try again."
-msgstr "Der Alias konnte nicht gespeichert werden. Versuchen Sie es erneut."
 
 #: src/lib/problem-messages.ts
 msgid "The allocation cannot be used on this node (for example IPv6 without IPv6 on the node)."
@@ -17676,6 +17957,7 @@ msgid "The command contains control characters, which cannot be sent."
 msgstr "Der Befehl enthält Steuerzeichen, die nicht gesendet werden können."
 
 #: src/components/command-palette/command-palette.tsx
+#: src/features/nodes/node-bulk-power.tsx
 #: src/features/servers/power-controls.tsx
 #: src/features/servers/server-quick-actions.tsx
 msgid "The command could not be sent. Try again."
@@ -17696,6 +17978,15 @@ msgstr "Der Befehl darf höchstens 1.024 Byte lang sein."
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The command may not contain control characters or line breaks."
 msgstr "Der Befehl darf keine Steuerzeichen oder Zeilenumbrüche enthalten."
+
+#. placeholder {0}: result.queued
+#: src/features/nodes/node-bulk-power.tsx
+msgid "The command was queued for {0} servers."
+msgstr "Der Befehl wurde für {0} Server eingereiht."
+
+#: src/features/nodes/node-bulk-power.tsx
+msgid "The command was queued for 1 server."
+msgstr "Der Befehl wurde für 1 Server eingereiht."
 
 #: src/features/transfers/transfer-section.tsx
 msgid "The commit on the target node failed. A transfer can no longer be canceled once its commit started; revert it to run the server on the source node again."
@@ -17987,6 +18278,7 @@ msgstr "Das Datenbank-Limit ist erreicht. Löschen Sie eine Datenbank oder frage
 msgid "The database, every table in it and its user are removed from the database host. This cannot be undone."
 msgstr "Die Datenbank, jede Tabelle darin und ihr Benutzer werden vom Datenbank-Host entfernt. Das lässt sich nicht rückgängig machen."
 
+#: src/features/databases/host-databases.tsx
 #: src/features/databases/server-databases-page.tsx
 msgid "The databases could not be loaded"
 msgstr "Die Datenbanken konnten nicht geladen werden"
@@ -18032,6 +18324,7 @@ msgid "The description must not contain a NUL character."
 msgstr "Die Beschreibung darf kein NUL-Zeichen enthalten."
 
 #: src/features/admin-servers/details-form.tsx
+#: src/features/nodes/node-general-form.tsx
 msgid "The details could not be saved. Try again."
 msgstr "Die Details konnten nicht gespeichert werden. Versuchen Sie es erneut."
 
@@ -18053,6 +18346,10 @@ msgstr "Die Details nennen den Grund des Fehlers."
 #: src/features/databases/database-hosts-page.tsx
 msgid "The details say why the test failed."
 msgstr "Die Details sagen, warum der Test fehlschlug."
+
+#: src/features/nodes/node-general-form.tsx
+msgid "The details were saved."
+msgstr "Die Details wurden gespeichert."
 
 #: src/features/resources/resource-fields.tsx
 msgid "The disk limit is not enforced; only the node reserve protects the host."
@@ -18371,6 +18668,12 @@ msgstr "Die Dateien des Servers sind unverändert."
 #: src/features/admin-logs/logs-page.tsx
 msgid "The filters only search the loaded lines. Reset them, or load more lines."
 msgstr "Die Filter durchsuchen nur die geladenen Zeilen. Setzen Sie sie zurück oder laden Sie weitere Zeilen."
+
+#. placeholder {0}: shown.length
+#. placeholder {1}: preview.rows.length
+#: src/features/allocations/change-address-dialog.tsx
+msgid "The first {0} of {1} ports are listed; the counts cover all of them."
+msgstr "Die ersten {0} von {1} Ports sind aufgeführt; die Zahlen umfassen alle."
 
 #: src/features/backups/backup-ui.tsx
 msgid "The first attempt was interrupted by a node restart; this is the second attempt."
@@ -18913,6 +19216,10 @@ msgstr "Der Knoten {node_name} ist offline."
 msgid "The node {node_name} runs the outdated version {version}."
 msgstr "Auf dem Knoten {node_name} läuft die veraltete Version {version}."
 
+#: src/features/nodes/node-sftp-form.tsx
+msgid "The node applies these settings from daemon protocol version 1.12. For an older node, only the default values can be saved."
+msgstr "Der Knoten wendet diese Einstellungen ab Daemon-Protokollversion 1.12 an. Für einen älteren Knoten lassen sich nur die Standardwerte speichern."
+
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
 msgstr "Der Knoten kann noch nicht gelöscht werden: Auf ihm liegen noch Server, unfertige Übertragungen oder Backup-Repositorys, ein Datenbank-Host ist auf ihn beschränkt, oder er ist online. Legen Sie ihn zuerst still, löschen oder verwenden Sie seine Backups, oder ändern Sie die Knoten des Datenbank-Hosts."
@@ -19005,6 +19312,15 @@ msgstr "Der Knoten lädt die Datei nach {folder} herunter. Der Fortschritt ersch
 #: src/features/files/file-remainder.tsx
 msgid "The node downloads the file into {folder}. You can start downloads, but following and cancelling them needs the permission to manage archives, so this dialog waits up to 30 seconds for the result."
 msgstr "Der Knoten lädt die Datei nach {folder} herunter. Sie können Downloads starten, zum Verfolgen und Abbrechen brauchen Sie aber die Berechtigung, Archive zu verwalten; daher wartet dieser Dialog bis zu 30 Sekunden auf das Ergebnis."
+
+#. placeholder {0}: servers.length
+#: src/features/nodes/node-bulk-power.tsx
+msgid "The node has {0} servers. Players on them are disconnected if a server stops."
+msgstr "Der Knoten hat {0} Server. Spieler darauf werden getrennt, wenn ein Server stoppt."
+
+#: src/features/nodes/node-bulk-power.tsx
+msgid "The node has 1 server. Players on it are disconnected if the server stops."
+msgstr "Der Knoten hat 1 Server. Spieler darauf werden getrennt, wenn der Server stoppt."
 
 #: src/features/nodes/node-page.tsx
 msgid "The node has enough RAM."
@@ -19220,6 +19536,10 @@ msgstr "Der Knoten, seine Ports und seine Zuordnungen zu Mounts werden entfernt.
 msgid "The node's capacity could not be loaded."
 msgstr "Die Kapazität des Knotens konnte nicht geladen werden."
 
+#: src/features/nodes/node-sftp-form.tsx
+msgid "The node's daemon cannot apply these settings yet. Update the node and try again; nothing was saved."
+msgstr "Der Daemon des Knotens kann diese Einstellungen noch nicht anwenden. Aktualisieren Sie den Knoten und versuchen Sie es erneut; es wurde nichts gespeichert."
+
 #: src/features/admin-servers/runtime-policy.tsx
 msgid "The node's data disk supports neither the BFQ scheduler nor iocost, so the value is stored but ignored."
 msgstr "Der Datenträger des Knotens unterstützt weder den BFQ-Scheduler noch iocost, daher wird der Wert gespeichert, aber ignoriert."
@@ -19302,6 +19622,10 @@ msgstr "Die Palette sucht in Servern, Seiten und Aktionen. Versuchen Sie einen W
 #: src/features/updates/node-self-update.tsx
 msgid "The panel cannot update this node. Update its packages on the node itself."
 msgstr "Das Panel kann diesen Knoten nicht aktualisieren. Aktualisieren Sie die Pakete direkt auf dem Knoten."
+
+#: src/features/allocations/change-address-dialog.tsx
+msgid "The panel changes all ports or none. Free the ports in use, or delete the ports that already exist on the new address, then try again."
+msgstr "Das Panel ändert alle Ports oder keinen. Geben Sie die belegten Ports frei oder löschen Sie die Ports, die es auf der neuen Adresse schon gibt, und versuchen Sie es dann erneut."
 
 #: src/features/admin-settings/branding-section.tsx
 msgid "The panel checks every image and stores it again as PNG. SVG files are not accepted."
@@ -19586,6 +19910,10 @@ msgid "The port could not be deleted. Try again."
 msgstr "Der Port konnte nicht gelöscht werden. Versuchen Sie es erneut."
 
 #: src/features/allocations/ports-table.tsx
+msgid "The port could not be saved. Try again."
+msgstr "Der Port konnte nicht gespeichert werden. Versuchen Sie es erneut."
+
+#: src/features/allocations/ports-table.tsx
 msgid "The port is assigned to a server or still bound by a running container."
 msgstr "Der Port ist einem Server zugewiesen oder noch von einem laufenden Container gebunden."
 
@@ -19614,6 +19942,10 @@ msgstr "Die Ports konnten nicht gelöscht werden. Versuchen Sie es erneut."
 #: src/features/network/network-page.tsx
 msgid "The ports could not be loaded"
 msgstr "Die Ports konnten nicht geladen werden"
+
+#: src/features/allocations/change-address-dialog.tsx
+msgid "The ports could not be loaded. Try again."
+msgstr "Die Ports konnten nicht geladen werden. Versuchen Sie es erneut."
 
 #: src/features/account/preferences-page.tsx
 msgid "The preferences could not be saved. Check your connection and try again."
@@ -20441,6 +20773,14 @@ msgstr "Die Einrichtungssitzung ist beendet. Geben Sie den Einrichtungscode erne
 msgid "The setup waits until the node has connected; then you can continue."
 msgstr "Die Einrichtung wartet, bis sich der Knoten verbunden hat; danach können Sie fortfahren."
 
+#: src/features/nodes/node-sftp-form.tsx
+msgid "The SFTP and upload settings could not be saved. Try again."
+msgstr "Die SFTP- und Upload-Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut."
+
+#: src/features/nodes/node-sftp-form.tsx
+msgid "The SFTP and upload settings were saved."
+msgstr "Die SFTP- und Upload-Einstellungen wurden gespeichert."
+
 #: src/features/account/ssh-keys-page.tsx
 msgid "The SFTP setting could not be loaded"
 msgstr "Die SFTP-Einstellung konnte nicht geladen werden"
@@ -21062,6 +21402,7 @@ msgstr "Auf diesem Knoten gibt es noch keine anderen Server. Erstellen Sie zuers
 msgid "There are no schedules on this server."
 msgstr "Auf diesem Server gibt es keine Zeitpläne."
 
+#: src/features/nodes/node-bulk-power.tsx
 #: src/features/nodes/node-page.tsx
 msgid "There are no servers on this node."
 msgstr "Auf diesem Knoten gibt es keine Server."
@@ -21926,6 +22267,10 @@ msgstr "Neuer Versuch …"
 msgid "Turn a mail off to stop it for everyone. Test mails, account setup and password reset mails are always sent."
 msgstr "Schalten Sie eine Mail aus, um sie für alle zu stoppen. Testmails sowie Mails zur Kontoeinrichtung und zum Zurücksetzen des Passworts werden immer gesendet."
 
+#: src/features/allocations/ports-table.tsx
+msgid "Turn it off for a game that always uses its default port: users then see only the address or the alias."
+msgstr "Schalten Sie es für ein Spiel aus, das immer seinen Standardport nutzt: Benutzer sehen dann nur die Adresse oder den Alias."
+
 #: src/features/account/factors-section.tsx
 msgid "Turn off"
 msgstr "Ausschalten"
@@ -22441,6 +22786,10 @@ msgstr "Laden Sie Dateien hoch oder legen Sie einen Ordner an, um loszulegen."
 msgid "Upload limit ({rate})"
 msgstr "Upload-Limit ({rate})"
 
+#: src/features/nodes/node-sftp-form.tsx
+msgid "Upload limit per file ({mib})"
+msgstr "Upload-Limit je Datei ({mib})"
+
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Uploaded"
 msgstr "Hochgeladen"
@@ -22617,6 +22966,7 @@ msgstr "Gilt, bis ein Benutzer eine eigene Schrift wählt."
 #: src/features/activity/activity-model.ts
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/admin-users/user-page.tsx
+#: src/features/databases/host-databases.tsx
 msgid "User"
 msgstr "Benutzer"
 
@@ -22696,6 +23046,14 @@ msgstr "Benutzer dürfen ihn einschalten"
 #: src/features/updates/updates-page.tsx
 msgid "Users see a maintenance notice and cannot use the panel. Admins who may manage updates keep working. Running game servers are not affected."
 msgstr "Benutzer sehen einen Wartungshinweis und können das Panel nicht nutzen. Admins, die Updates verwalten dürfen, arbeiten weiter. Laufende Gameserver sind nicht betroffen."
+
+#: src/features/nodes/node-general-form.tsx
+msgid "Users see this host for SFTP instead of the node's address. Port and host key stay the same. Leave it empty to use the node's address."
+msgstr "Benutzer sehen für SFTP diesen Host statt der Adresse des Knotens. Port und Host-Schlüssel bleiben gleich. Leer lassen, um die Adresse des Knotens zu verwenden."
+
+#: src/features/nodes/node-general-form.tsx
+msgid "Users see this host for SFTP instead of the node's address. Port and host key stay the same. SFTP address: <0>{previewHost}:{port}</0>"
+msgstr "Benutzer sehen für SFTP diesen Host statt der Adresse des Knotens. Port und Host-Schlüssel bleiben gleich. SFTP-Adresse: <0>{previewHost}:{port}</0>"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Users without a second factor must set one up at their next login."
@@ -23678,6 +24036,10 @@ msgstr "Sie dürfen Mounts nicht ändern"
 #: src/features/backups/server-backups-page.tsx
 msgid "You may not lock backups."
 msgstr "Sie dürfen keine Backups sperren."
+
+#: src/features/nodes/node-bulk-power.tsx
+msgid "You may not run this action on every server of this node. No server was changed."
+msgstr "Sie dürfen diese Aktion nicht auf jedem Server dieses Knotens ausführen. Kein Server wurde geändert."
 
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "You need permission to manage nodes to see their free allocations."

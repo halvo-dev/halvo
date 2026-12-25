@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PTDL_v2 egg document as its panel imports it",
+  "type": "object",
+  "required": [
+    "meta",
+    "name",
+    "author",
+    "description",
+    "features",
+    "docker_images",
+    "file_denylist",
+    "config",
+    "scripts",
+    "variables",
+    "startup"
+  ],
+  "properties": {
+    "_comment": {
+      "type": [
+        "string",
+        "object"
+      ]
+    },
+    "meta": {
+      "type": "object",
+      "required": [
+        "version"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "enum": [
+            "PTDL_v2"
+          ]
+        },
+        "update_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "exported_at": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 191
+    },
+    "author": {
+      "description": "An e-mail address.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 191,
+      "pattern": "^[^@\\s]+@[^@\\s]+$"
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$"
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "features": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "docker_images": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "file_denylist": {
+      "type": [
+        "array",
+        "object",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "config": {
+      "type": "object",
+      "required": [
+        "files",
+        "startup",
+        "logs",
+        "stop"
+      ],
+      "properties": {
+        "files": {
+          "type": "string",
+          "minLength": 2
+        },
+        "startup": {
+          "type": "string",
+          "minLength": 2
+        },
+        "logs": {
+          "type": "string",
+          "minLength": 2
+        },
+        "stop": {
+          "type": "string",
+          "maxLength": 191,
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": true
+    },
+    "scripts": {
+      "type": "object",
+      "required": [
+        "installation"
+      ],
+      "properties": {
+        "installation": {
+          "type": "object",
+          "required": [
+            "script",
+            "container",
+            "entrypoint"
+          ],
+          "properties": {
+            "script": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "container": {
+              "type": "string",
+              "minLength": 1
+            },
+            "entrypoint": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "variables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "env_variable",
+          "default_value",
+          "user_viewable",
+          "user_editable",
+          "rules"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_variable": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,191}$"
+          },
+          "default_value": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "user_viewable": {
+            "type": [
+              "boolean",
+              "integer"
+            ]
+          },
+          "user_editable": {
+            "type": [
+              "boolean",
+              "integer"
+            ]
+          },
+          "rules": {
+            "description": "One pipe string; converted eggs also carry a list.",
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            ]
+          },
+          "sort": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "field_type": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "startup": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": true
+}

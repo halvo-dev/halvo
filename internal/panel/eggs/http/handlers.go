@@ -17,6 +17,7 @@ import (
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/eggs"
+	"github.com/halvo/halvo/internal/panel/eggs/export"
 	"github.com/halvo/halvo/internal/panel/eggs/format"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/page"
@@ -403,4 +404,99 @@ func (h *Handlers) ConfirmEggImport(w http.ResponseWriter, r *http.Request, impo
 		status = http.StatusCreated
 	}
 	jsonbody.Write(w, status, Record(e))
+}
+
+// messageKeys prefixes a report code to the catalog key the SPA renders.
+const messageKeys = "egg.export."
+
+// exportOptions reads the query of the export operations. The generated
+// router binds the enums as plain strings; an unknown value is 422.
+func exportOptions(f *openapi.EggExportFormat, hidden *openapi.EggExportIncludeHiddenDefaults) (export.Options, error) {
+	opt := export.Options{Format: export.FormatHalvo, IncludeHiddenDefaults: hidden != nil && *hidden}
+	if f != nil {
+		opt.Format = string(*f)
+	}
+	switch opt.Format {
+	case export.FormatHalvo, export.FormatPTDLv2, export.FormatPLCNv3:
+		return opt, nil
+	}
+	return opt, problem.Validation(problem.Field("/format", apierrors.ValidationFailed))
+}
+
+// ExportEgg implements GET /api/application/eggs/{egg_id}/export.
+func (h *Handlers) ExportEgg(w http.ResponseWriter, r *http.Request, eggID openapi.EggID, params openapi.ExportEggParams) {
+	if !h.allow(w, r, permissions.AdminEggsRead) {
+		return
+	}
+	opt, err := exportOptions(params.Format, params.IncludeHiddenDefaults)
+	encoding := export.EncodingJSON
+	if params.Encoding != nil {
+		encoding = string(*params.Encoding)
+	}
+	if err == nil && encoding != export.EncodingJSON && (encoding != export.EncodingYAML || opt.Format == export.FormatPTDLv2) {
+		err = problem.Validation(problem.Field("/encoding", apierrors.ValidationFailed))
+	}
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	data, name, err := h.svc.Export(r.Context(), authz.SubjectFrom(r.Context()), eggID, opt, encoding)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	hdr := w.Header()
+	hdr.Set("Content-Type", "application/"+encoding)
+	hdr.Set("Content-Disposition", `attachment; filename="`+export.Filename(name, encoding)+`"`)
+	hdr.Set("X-Content-Type-Options", "nosniff")
+	hdr.Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+// GetEggExportReport implements GET /api/application/eggs/{egg_id}/export/report.
+func (h *Handlers) GetEggExportReport(w http.ResponseWriter, r *http.Request, eggID openapi.EggID, params openapi.GetEggExportReportParams) {
+	if !h.allow(w, r, permissions.AdminEggsRead) {
+		return
+	}
+	opt, err := exportOptions(params.Format, params.IncludeHiddenDefaults)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	rep, err := h.svc.ExportReport(r.Context(), authz.SubjectFrom(r.Context()), eggID, opt)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	out := openapi.EggExportReport{Format: openapi.EggExportFormat(opt.Format), Lossy: []openapi.EggExportLossyEntry{}, HiddenDefaults: rep.HiddenDefaults}
+	for _, l := range rep.Lossy {
+		out.Lossy = append(out.Lossy, openapi.EggExportLossyEntry{Pointer: l.Pointer, Code: openapi.EggExportReportCode(l.Code), MessageKey: messageKeys + l.Code})
+	}
+	jsonbody.Write(w, http.StatusOK, out)
+}
+
+// DuplicateEgg implements POST /api/application/eggs/{egg_id}/duplicate.
+func (h *Handlers) DuplicateEgg(w http.ResponseWriter, r *http.Request, eggID openapi.EggID) {
+	if !h.allow(w, r, permissions.AdminEggsManage) {
+		return
+	}
+	obj, err := jsonbody.Read(r)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	var f jsonbody.Fields
+	f.Only("", obj, "name")
+	name, _ := f.String("", obj, "name", true)
+	if err := f.Err(); err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	e, err := h.svc.Duplicate(r.Context(), authz.SubjectFrom(r.Context()), eggID, name)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	jsonbody.Write(w, http.StatusCreated, Record(e))
 }

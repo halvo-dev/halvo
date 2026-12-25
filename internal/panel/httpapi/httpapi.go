@@ -400,7 +400,7 @@ func (t *routeTable) limitSession(next http.Handler) http.Handler {
 // 64 KiB default and login 8 KiB.
 const (
 	EggBodyLimit     = 1 << 20 // egg create and update
-	ImportBodyLimit  = 2 << 20 // egg import (content ≤ 1 MiB, JSON-escaped)
+	ImportBodyLimit  = 4 << 20 // egg import (content ≤ 2 MiB, JSON-escaped; TASK-0510)
 	ConfirmBodyLimit = 1 << 20 // import confirm (an edited definition ≤ 512 KiB, D55)
 	// DatabaseHostBodyLimit fits a 64 KiB CA PEM (JSON-escaped) plus the
 	// other host fields (SPEC-0007 DatabaseHostCreate/Update).

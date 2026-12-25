@@ -34,7 +34,11 @@ FROM eggs.eggs WHERE id = $1 FOR SHARE;
 SELECT id, version FROM eggs.eggs WHERE id = $1 FOR KEY SHARE;
 
 -- name: EggBySourceUUID :one
-SELECT id, version FROM eggs.eggs WHERE source_uuid = $1;
+-- An export of this panel's own egg matches it too (TASK-0569).
+SELECT id, version FROM eggs.eggs
+WHERE source_uuid = sqlc.arg(uuid)::text OR export_uuid = sqlc.arg(uuid)::text
+ORDER BY (source_uuid = sqlc.arg(uuid)::text) DESC NULLS LAST
+LIMIT 1;
 
 -- name: ListEggs :many
 SELECT id, version, (definition->>'name')::text AS name, (definition->'tags')::jsonb AS tags,
@@ -104,3 +108,23 @@ DELETE FROM eggs.import_previews WHERE id = $1;
 
 -- name: PrunePreviews :execrows
 DELETE FROM eggs.import_previews WHERE expires_at <= $1;
+
+-- TASK-0569
+-- name: EggForExport :one
+-- Definition, source and UUID as one state of the row.
+SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
+       created_at, updated_at, export_uuid
+FROM eggs.eggs WHERE id = $1;
+
+-- name: SetEggExportUUID :exec
+-- The first export of an egg without a source UUID, under its row lock; the
+-- egg's version and updated_at do not change.
+UPDATE eggs.eggs SET export_uuid = sqlc.arg(export_uuid)::text WHERE id = sqlc.arg(id);
+
+-- name: OtherEggExportsUUID :one
+SELECT EXISTS (SELECT 1 FROM eggs.eggs WHERE export_uuid = sqlc.arg(uuid)::text AND id <> sqlc.arg(egg_id)::text);
+
+-- name: CopyEggImportWarning :exec
+-- A copy lacks the same config files as its original (SPEC-0014 D35).
+UPDATE eggs.eggs SET parser_reimport = (SELECT o.parser_reimport FROM eggs.eggs o WHERE o.id = sqlc.arg(original_id))
+WHERE eggs.eggs.id = sqlc.arg(id);

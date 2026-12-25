@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
@@ -33,6 +34,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/keys"
 	"github.com/halvo/halvo/internal/panel/settings"
 	"github.com/halvo/halvo/internal/shared/recovery"
+	"github.com/halvo/halvo/internal/shared/secret"
 )
 
 const recoveryInputLimit = 4096
@@ -42,6 +44,26 @@ type recoveryInserter struct{ client *river.Client[pgx.Tx] }
 func (i recoveryInserter) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) error {
 	_, err := i.client.InsertTx(ctx, tx, args, opts)
 	return err
+}
+
+func runBackupPrune(ctx context.Context, args []string, std IO, logger *slog.Logger) error {
+	fs := flagSet("backups prune", std)
+	age := fs.Duration("older-than", 0, "minimum attempt age (Go duration, e.g. 6h)")
+	_ = fs.Bool("dev", false, "development database configuration")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 || *age <= 0 {
+		return errors.New("backups prune: --older-than requires a positive duration")
+	}
+	cutoff := std.Clock.Now().Add(-*age)
+	return runMaintenancePass(ctx, std, logger, func(pool *pgxpool.Pool, inserter recoveryInserter, act app.CLIActivity, master secret.Secret) error {
+		svc, err := backups.NewService(backups.Deps{Pool: pool, Clock: std.Clock, Authz: authz.New(nil), Logger: logger, Master: master, Inserter: inserter, Recorder: act.Recorder})
+		if err != nil {
+			return err
+		}
+		return svc.PruneStaleAttempts(ctx, cutoff)
+	})
 }
 
 func runRecovery(ctx context.Context, args []string, std IO, logger *slog.Logger, rotate bool) error {

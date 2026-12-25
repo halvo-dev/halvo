@@ -175,7 +175,7 @@ func TestTASK0510EggShapes(t *testing.T) {
 		"EggExportFormat":      {"halvo", "ptdl_v2", "plcn_v3"},
 		"EggExportEncoding":    {"json", "yaml"},
 		"EggBulkUpdateOutcome": {"updated", "unchanged", "needs_review", "failed"},
-		"EggExportReportCode":  {"startup_extra_dropped", "rule_unrepresentable", "parser_unsupported", "stop_unrepresentable", "started_regex_dropped", "field_unsupported", "hidden_default_blanked"},
+		"EggExportReportCode":  {"startup_extra_dropped", "rule_unrepresentable", "parser_unsupported", "stop_unrepresentable", "started_regex_dropped", "field_unsupported", "hidden_default_blanked", "update_url_has_query"},
 	} {
 		if got := names(lookup(lookup(schemas, name), "enum")); !slices.Equal(got, want) {
 			t.Errorf("%s = %v, want %v", name, got, want)

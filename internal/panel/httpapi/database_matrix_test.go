@@ -113,6 +113,7 @@ func (w *world) databaseRequests() map[string]func(string, paneltest.User) panel
 		"rotateDatabasePassword": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodPost, Path: srv + "/" + fresh(true).ID + "/password", Cookie: c}
 		},
+		"getDatabase":          req(http.MethodGet, srv+"/"+shared.ID, nil),
 		"getDatabasePassword":  req(http.MethodGet, srv+"/"+shared.ID+"/password", nil),
 		"getDatabaseOperation": req(http.MethodGet, srv+"/"+shared.ID+"/operations/"+*shared.CurrentOperationID, nil),
 		"deleteDatabase": func(c string, _ paneltest.User) paneltest.Request {
@@ -147,14 +148,16 @@ func (w *world) databaseRequests() map[string]func(string, paneltest.User) panel
 		"forgetOrphanedDatabase": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodDelete, Path: orphans + "/" + orphan(), Cookie: c}
 		},
+
+		"listDatabaseHostDatabases": req(http.MethodGet, hosts+"/"+host+"/databases", nil),
 	}
 }
 
 // databaseOperations are the SPEC-0007 database operations (D28: the
 // former stub set).
 var databaseOperations = []string{
-	"listDatabases", "createDatabase", "rotateDatabasePassword", "getDatabasePassword", "getDatabaseOperation", "deleteDatabase",
-	"listDatabaseHosts", "createDatabaseHost", "getDatabaseHost", "updateDatabaseHost", "deleteDatabaseHost", "testDatabaseHost",
+	"listDatabases", "getDatabase", "createDatabase", "rotateDatabasePassword", "getDatabasePassword", "getDatabaseOperation", "deleteDatabase",
+	"listDatabaseHosts", "listDatabaseHostDatabases", "createDatabaseHost", "getDatabaseHost", "updateDatabaseHost", "deleteDatabaseHost", "testDatabaseHost",
 	"listAdminDatabases", "createAdminDatabase", "deleteAdminDatabase", "rotateAdminDatabasePassword", "getAdminDatabaseOperation",
 	"listOrphanedDatabases", "cleanupOrphanedDatabase", "forgetOrphanedDatabase",
 }
@@ -173,9 +176,8 @@ func TestDatabaseHandlersAuthorizeBeforeReadingBody(t *testing.T) {
 			ops[r.OperationID] = true
 		}
 	}
-	// The wave 1 and 2 contract stubs have separate router coverage.
-	if len(ops) != len(databaseOperations)+2 || !ops["getDatabase"] || !ops["listDatabaseHostDatabases"] {
-		t.Fatalf("database operations %v, want %v plus getDatabase and listDatabaseHostDatabases", ops, databaseOperations)
+	if len(ops) != len(databaseOperations) {
+		t.Fatalf("database operations %v, want %v", ops, databaseOperations)
 	}
 	for _, id := range databaseOperations {
 		if !ops[id] {

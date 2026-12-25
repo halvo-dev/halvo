@@ -67,41 +67,114 @@ func (s *Service) Delete(ctx context.Context, sub authz.Subject, server, id stri
 		if err := tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, repo).Scan(&repo); err != nil {
 			return err
 		}
-		var state string
-		var locked bool
-		if err := tx.QueryRow(ctx, `SELECT state,locked FROM backups.backups WHERE id=$1 FOR UPDATE`, id).Scan(&state, &locked); err != nil {
-			return err
-		}
-		var restoring bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.restores r JOIN servers.servers s ON s.restore_id=r.id WHERE r.backup_id=$1 AND s.restore_state IS NOT NULL) OR EXISTS(SELECT 1 FROM servers.servers WHERE from_backup_id=$1 AND provisioning='pending')`, id).Scan(&restoring); err != nil {
-			return err
-		}
-		if restoring {
-			return problem.New(apierrors.ServerRestoring, "The backup is being restored.")
-		}
-		if locked {
-			return problem.New(apierrors.BackupLocked, "Unlock the backup first.")
-		}
-		if !ActiveBackupDeleteAllowed(state) {
-			return problem.New(apierrors.BackupBusy, "The backup attempt is still active.")
-		}
-		if state == "failed" {
-			if _, err := tx.Exec(ctx, `UPDATE backups.backups SET deleted_at=$2 WHERE id=$1`, id, s.Clock.Now()); err != nil {
-				return err
-			}
-			return record()
+		backup, err := lockBackupDeletion(ctx, tx, id)
+		if err != nil {
+			return domainError(err)
 		}
 		reason := "user"
 		if admin {
 			reason = "admin"
 		}
-		if _, err := tx.Exec(ctx, `UPDATE backups.backups SET deletion_state='pending',deletion_reason=coalesce(deletion_reason,$2) WHERE id=$1`, id, reason); err != nil {
-			return err
-		}
-		if err := s.enqueue(ctx, tx, JobArgs{Operation: "forget_backup", CommandID: id}); err != nil {
+		if err := s.queueBackupDeletion(ctx, tx, backup, reason); err != nil {
 			return err
 		}
 		return record()
+	})
+}
+
+type backupDeletion struct {
+	id, state string
+	pending   bool
+}
+
+func lockBackupDeletion(ctx context.Context, tx pgx.Tx, id string) (backupDeletion, error) {
+	b := backupDeletion{id: id}
+	var locked, restoring bool
+	if err := tx.QueryRow(ctx, `SELECT state,locked,coalesce(deletion_state='pending',false) FROM backups.backups WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&b.state, &locked, &b.pending); err != nil {
+		return b, err
+	}
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.restores r JOIN servers.servers s ON s.restore_id=r.id WHERE r.backup_id=$1 AND s.restore_state IS NOT NULL) OR EXISTS(SELECT 1 FROM servers.servers WHERE from_backup_id=$1 AND provisioning='pending')`, id).Scan(&restoring); err != nil {
+		return b, err
+	}
+	switch {
+	case restoring:
+		return b, problem.New(apierrors.ServerRestoring, "The backup is being restored.")
+	case locked:
+		return b, problem.New(apierrors.BackupLocked, "Unlock the backup first.")
+	case !ActiveBackupDeleteAllowed(b.state):
+		return b, problem.New(apierrors.BackupBusy, "The backup attempt is still active.")
+	}
+	return b, nil
+}
+
+func (s *Service) queueBackupDeletion(ctx context.Context, tx pgx.Tx, b backupDeletion, reason string) error {
+	if b.state == "failed" {
+		_, err := tx.Exec(ctx, `UPDATE backups.backups SET deleted_at=$2 WHERE id=$1`, b.id, s.Clock.Now())
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE backups.backups SET deletion_state='pending',deletion_reason=coalesce(deletion_reason,$2) WHERE id=$1`, b.id, reason); err != nil {
+		return err
+	}
+	return s.enqueue(ctx, tx, JobArgs{Operation: "forget_backup", CommandID: b.id})
+}
+
+// DeleteAll checks the whole batch under the server and repository locks
+// before scheduling any deletion or recording its activity event.
+func (s *Service) DeleteAll(ctx context.Context, sub authz.Subject, server string) error {
+	if err := s.CheckClient(ctx, sub, server, permissions.ServerBackupsDelete); err != nil {
+		return err
+	}
+	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		v, err := s.lockServer(ctx, tx, server)
+		if err != nil {
+			return err
+		}
+		if err := s.clientCheck(ctx, tx, sub, v, permissions.ServerBackupsDelete); err != nil {
+			return err
+		}
+		if err := nodemaint.Check(ctx, tx, server); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT DISTINCT repository_id FROM backups.backups WHERE server_id=$1 AND deleted_at IS NULL ORDER BY repository_id`, server)
+		if err != nil {
+			return err
+		}
+		repositories, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		for _, repo := range repositories {
+			if err := s.lockIdle(ctx, tx, repo); err != nil {
+				return err
+			}
+		}
+		rows, err = tx.Query(ctx, `SELECT id FROM backups.backups WHERE server_id=$1 AND deleted_at IS NULL ORDER BY id`, server)
+		if err != nil {
+			return err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		batch := make([]backupDeletion, 0, len(ids))
+		for _, id := range ids {
+			b, err := lockBackupDeletion(ctx, tx, id)
+			if err != nil {
+				return domainError(err)
+			}
+			if !b.pending {
+				batch = append(batch, b)
+			}
+		}
+		for _, b := range batch {
+			if err := s.queueBackupDeletion(ctx, tx, b, "user"); err != nil {
+				return err
+			}
+			if err := s.recordBackup(ctx, tx, sub, server, v.owner, b.id, genactivity.ServerBackupDelete, map[string]any{}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
