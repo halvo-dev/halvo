@@ -7,7 +7,7 @@ import {
 } from "./illustration-model";
 
 /**
- * The raster files in `./art/` (docs/design/illustrations.md, layer B), as
+ * The raster files in `./art/` (docs/design/illustrations.md), as
  * fingerprinted URLs from the build. An empty folder gives an empty map, so
  * every slot shows its fallback until Jonas adds the file.
  */
@@ -68,7 +68,12 @@ export function Illustration({
         decoding="async"
         draggable={false}
         onError={() => setFailed(true)}
-        className={cn("h-auto max-w-full select-none", className)}
+        // Framed like the dashboard banner. The scenes are night pictures in
+        // every theme, so `dark` gives the frame the night hairline and ground.
+        className={cn(
+          "dark h-auto max-w-full rounded-xl border bg-background select-none forced-colors:hidden",
+          className,
+        )}
       />
     </picture>
   );

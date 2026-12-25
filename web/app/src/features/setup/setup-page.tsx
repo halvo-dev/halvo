@@ -333,7 +333,7 @@ function SetupError({ error, onRetry }: { error: unknown; onRetry: () => void })
         {/* P-12 (TASK-0298): the summit of the finish step, not a bare card. */}
         <Illustration
           name="wizard-done"
-          fallback={<ReliefVignette kind="summit" className="w-24 sm:w-28" />}
+          fallback={<ReliefVignette kind="summit" />}
           className="w-full max-w-xs"
         />
         <Link
@@ -829,7 +829,7 @@ function FinishStep({ state }: { state: SetupState }) {
     <div className="flex min-w-0 flex-col gap-4" data-setup="finish">
       <Illustration
         name="wizard-done"
-        fallback={<ReliefVignette kind="summit" className="w-24 sm:w-28" />}
+        fallback={<ReliefVignette kind="summit" />}
         className="w-full max-w-xs"
       />
       <p className="text-sm">
