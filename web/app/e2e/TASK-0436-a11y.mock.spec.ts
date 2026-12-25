@@ -332,7 +332,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             background: rgb(style.backgroundColor),
             expectedBackground: rgb(
               style.getPropertyValue(
-                busy ? (variant === "destructive" ? "--danger-soft" : "--primary") : "--muted",
+                busy ? (variant === "destructive" ? "--secondary" : "--cta") : "--muted",
               ),
             ),
             text: rgb(style.color),
@@ -341,7 +341,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                 busy
                   ? variant === "destructive"
                     ? "--destructive"
-                    : "--primary-foreground"
+                    : "--cta-foreground"
                   : "--muted-foreground",
               ),
             ),
