@@ -161,6 +161,10 @@ message ServerObservation {
 // READ_ONLY) and refuses every other v1.13 field or enum value for a node
 // below v1.13 (create, start, install and reinstall answer 503
 // feature_unavailable, Server.node_outdated).
+// TASK-0511 amends the reserved v1.13 additively: Command 48 and
+// CommandResult 20 (DeleteServerFiles). A command a node does not know is
+// never sent to it; a daemon that still receives one answers a failed
+// result with validation_failed and changes nothing.
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -533,6 +537,10 @@ message Command {
     // and only to a node whose daemon_version ships it (D38); its result is
     // accepted only from that node. Read only.
     CompareBackup compare_backup = 47;
+    // TASK-0511 (v1.13; schedule task delete_files, SPEC-0014 D77): sent only
+    // on the server's own node stream (S-04) and never to a node below v1.13;
+    // its result is accepted only from that node.
+    DeleteServerFiles delete_server_files = 48;
   }
 }
 
@@ -558,6 +566,44 @@ message KillServer {
 // once it is fenced.
 message DeleteServer {
   string server_id = 1;
+}
+
+// TASK-0511 (v1.13): delete a list of files or directories of one server
+// through internal/daemon/fs (S-06), directories recursively. The daemon
+// handles the paths one after another in request order; a path that is
+// refused or fails never stops the others. SPEC-0014 D15, D77 apply without
+// the dlb bypass: a denied path is refused as a whole, a denied descendant is
+// kept with its ancestor directories. No link is followed and nothing outside
+// the server root is reached. Redelivery of the command_id returns the
+// journaled result and deletes nothing again.
+message DeleteServerFiles {
+  string server_id = 1; // srv_…, a server of this node
+  // 1–20 paths relative to the server root, each 1–2048 UTF-8 bytes and
+  // literal: a glob character has no meaning. The server root itself ("",
+  // ".", "/") is refused per path (validation_failed). An empty or longer
+  // list refuses the whole command (validation_failed).
+  repeated string paths = 2;
+}
+
+// TASK-0511 (v1.13): what happened to each path. The command succeeds when
+// every path was processed, also when some or all of them were refused; it
+// fails without this outcome when it was refused before the first path (for
+// example not_found, server_transferring, validation_failed).
+message DeleteServerFilesOutcome {
+  // Exactly one entry per requested path, in request order (1–20). The path
+  // is not repeated: the panel knows the list it sent.
+  repeated DeletedServerPath results = 1;
+}
+
+// TASK-0511 (v1.13): the result of one path, with the meaning of DeleteResult
+// in contracts/openapi/daemon.yaml (SPEC-0014 D77).
+message DeletedServerPath {
+  // A code from contracts/errors.yaml, at most 64 bytes; empty: deleted.
+  string error_code = 1;
+  // Something was deleted before the error, or denied descendants were kept.
+  bool partial = 2;
+  uint64 deleted_entries = 3; // files and directories removed, the path included
+  uint64 kept_entries = 4; // denied entries kept; > 0 only with file_denied
 }
 
 // Applies one revocation log entry and closes every session of its target
@@ -640,6 +686,9 @@ message CommandResult {
   // SPEC-0015 D38: set only for a successful CompareBackup, also in
   // Hello CommandStatus.result.
   CompareBackupOutcome compare_backup = 19;
+  // TASK-0511 (v1.13): set only for a DeleteServerFiles whose paths were
+  // processed, also in Hello CommandStatus.result.
+  DeleteServerFilesOutcome delete_server_files = 20;
 }
 
 // The result of one install attempt (SPEC-0002 D13, D39).

@@ -33,9 +33,11 @@ var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ConfigEdit":        {5},
 	"halvo.daemon.v1.ConfigFile":        {5},
 	"halvo.daemon.v1.StopMethod":        {3},
+	"halvo.daemon.v1.Command":           {48},
+	"halvo.daemon.v1.CommandResult":     {20},
 }
 
-// v113Fields are the fields TASK-0510 reserves for v1.13 (SPEC-0002 D72),
+// v113Fields are the fields TASK-0510 and TASK-0511 reserve for v1.13 (SPEC-0002 D72),
 // with the enum value that keeps the legacy meaning (0: none). No negotiated
 // version has them yet: ForContract strips a field set to that value and
 // refuses any other value, as it does v113Values in existing enum fields.
@@ -46,6 +48,9 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 	"halvo.daemon.v1.ConfigEdit":  {5: 0},
 	"halvo.daemon.v1.ConfigFile":  {5: 0},
 	"halvo.daemon.v1.StopMethod":  {3: 0},
+	// TASK-0511: DeleteServerFiles and its result.
+	"halvo.daemon.v1.Command":       {48: 0},
+	"halvo.daemon.v1.CommandResult": {20: 0},
 }
 
 // v113Values are the enum values TASK-0510 adds to existing enums.

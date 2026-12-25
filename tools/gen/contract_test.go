@@ -498,6 +498,8 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 		// TASK-0510 (F1-06, v1.13): a flag, not a path; the rendered path is
 		// one segment per value and opened only through internal/daemon/fs.
 		"ConfigFile.path_template": "a flag that renders ConfigFile.path in the config_path template location (one path segment per value), opened only through internal/daemon/fs (S-05, S-12)",
+		// TASK-0511 (v1.13): file paths inside the server root.
+		"DeleteServerFiles.paths": "1–20 literal paths relative to the server root, opened only through internal/daemon/fs (S-06, S-12)",
 	}
 	forbidden := []string{"mount", "volume", "bind", "network", "port", "privileged", "capabilit", "cap_add", "device", "host", "path", "security_opt", "seccomp", "apparmor", "user", "sysctl", "ulimit", "dns"}
 	used := map[string]bool{}

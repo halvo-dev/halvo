@@ -488,3 +488,19 @@ func TestTASK0510V113FieldsNeverReachOlderNodes(t *testing.T) {
 		t.Fatal("v1.13 is negotiated before its implementation")
 	}
 }
+
+// Task: TASK-0511 AC-01 AC-03 (DeleteServerFiles, TASK-0622)
+func TestTASK0511DeleteServerFilesNeverReachesOlderNodes(t *testing.T) {
+	command := &daemonv1.Command{CommandId: "cmd_x", Action: &daemonv1.Command_DeleteServerFiles{
+		DeleteServerFiles: &daemonv1.DeleteServerFiles{ServerId: "srv_x", Paths: []string{"logs/latest.log", "cache"}}}}
+	result := &daemonv1.CommandResult{CommandId: "cmd_x", DeleteServerFiles: &daemonv1.DeleteServerFilesOutcome{
+		Results: []*daemonv1.DeletedServerPath{{DeletedEntries: 1}, {ErrorCode: "file_denied", Partial: true, KeptEntries: 2}}}}
+	for _, version := range SupportedContractVersions {
+		if got, ok := commandFor(command, version); ok || got != nil {
+			t.Errorf("a %s node received DeleteServerFiles: %v", version, got)
+		}
+		if got, ok := ForContract(result, version); ok || got != nil {
+			t.Errorf("a %s peer received the result: %v", version, got)
+		}
+	}
+}
