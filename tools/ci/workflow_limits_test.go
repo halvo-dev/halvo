@@ -32,6 +32,8 @@ type limitedWorkflow struct {
 	Concurrency yaml.Node
 	Jobs        map[string]struct {
 		If              string
+		Needs           yaml.Node // a string or a list
+		Outputs         map[string]string
 		Timeout         int       `yaml:"timeout-minutes"`
 		ContinueOnError yaml.Node `yaml:"continue-on-error"`
 		Steps           []limitedStep
@@ -424,15 +426,32 @@ func TestEvidenceGatesBlockOnFullRuns(t *testing.T) {
 // TASK-0627: a pull request that changes a key uses no cache in ci.yml, so it
 // cannot push the entries of main out of GitHub's 10 GB.
 func TestGoCacheKeys(t *testing.T) {
-	for name, job := range readLimitedWorkflow(t, "ci.yml").Jobs {
+	jobs := readLimitedWorkflow(t, "ci.yml").Jobs
+	// An output that is not there is empty, and then no job uses the cache
+	// without any error: the plan must hand it on and the job must need it.
+	if got := jobs["changes"].Outputs["go_cache"]; got != "${{ steps.jobs.outputs.go_cache }}" {
+		t.Errorf("ci.yml: the CI plan has the output go_cache %q", got)
+	}
+	cached := 0
+	for name, job := range jobs {
 		for _, step := range job.Steps {
 			if !strings.HasPrefix(step.Uses, "actions/setup-go@") {
 				continue
 			}
-			if got := step.With["cache"].Value; got != "false" && got != "${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}" {
+			switch got := step.With["cache"].Value; got {
+			case "false":
+			case "${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}":
+				cached++
+				if !slices.ContainsFunc(append(job.Needs.Content, &job.Needs), func(n *yaml.Node) bool { return n.Value == "changes" }) {
+					t.Errorf("ci.yml: job %s reads go_cache but does not need the job changes, so it never uses the cache", name)
+				}
+			default:
 				t.Errorf("ci.yml: job %s uses the Go cache if %q", name, got)
 			}
 		}
+	}
+	if cached < 20 {
+		t.Errorf("only %d jobs of ci.yml use the Go cache; the matcher is stale", cached)
 	}
 	used := map[string][]string{}
 	for _, name := range []string{"ci.yml", "e2e-eggs.yml"} {
