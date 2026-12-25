@@ -337,6 +337,16 @@ test.describe("hiding the sidebar", () => {
     await toggle.click();
     await expect(sidebarOf(page)).toBeVisible();
   });
+
+  test("takes the focus from an entry when pressed without focus", async ({ page }) => {
+    await page.goto("/servers?mock=servers");
+    const toggle = page.getByRole("button", { name: "Sidebar" });
+    await sidebarOf(page).getByRole("link", { name: "Settings" }).focus();
+    // Safari and screen readers press a button without moving the focus to it.
+    await toggle.evaluate((element) => (element as HTMLElement).click());
+    await expect(sidebarOf(page)).toHaveCount(0);
+    await expect(toggle).toBeFocused();
+  });
 });
 
 test.describe("crossing the drawer's width", () => {

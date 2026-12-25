@@ -501,7 +501,12 @@ export function SidebarToggle({
       aria-label={t`Sidebar`}
       aria-expanded={!hidden}
       data-sidebar-control=""
-      onClick={() => onHiddenChange(!hidden)}
+      onClick={(event) => {
+        // Safari and screen readers press it without focusing it; the focus
+        // must not stay on a sidebar control that goes away.
+        event.currentTarget.focus();
+        onHiddenChange(!hidden);
+      }}
     >
       <PanelLeftIcon aria-hidden="true" className="size-4.5" />
     </button>
@@ -569,23 +574,26 @@ export function NavDrawer({
     return () => query.removeEventListener("change", close);
   }, [open, wide]);
   const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    // A control that loses the focus by being hidden is no longer rendered and
-    // names no next one. Browsers disagree whether this comes before or after
-    // the media query's event, so the focus itself is the signal.
-    const takeOver = ({ target, relatedTarget }: FocusEvent) => {
-      if (
-        relatedTarget === null &&
-        target instanceof Element &&
-        target.closest("[data-sidebar-control]") !== null &&
-        target.getClientRects().length === 0
-      ) {
-        button.current?.focus();
-      }
-    };
-    document.addEventListener("focusout", takeOver);
-    return () => document.removeEventListener("focusout", takeOver);
+  // Chromium drops the focus of a hidden control before the media query's event,
+  // WebKit and Firefox after it, so both are watched. A control that lost the
+  // focus this way is no longer rendered; the button is, or `focus` does nothing.
+  const takeOver = useCallback((from: EventTarget | null) => {
+    if (
+      from instanceof Element &&
+      from.closest("[data-sidebar-control]") !== null &&
+      from.getClientRects().length === 0
+    ) {
+      button.current?.focus();
+    }
   }, []);
+  useMediaChange(wide, () => takeOver(document.activeElement));
+  useEffect(() => {
+    const lost = (event: FocusEvent) => {
+      if (event.relatedTarget === null) takeOver(event.target);
+    };
+    document.addEventListener("focusout", lost);
+    return () => document.removeEventListener("focusout", lost);
+  }, [takeOver]);
   return (
     <Drawer.Root open={open} onOpenChange={setOpen} swipeDirection="left">
       <Drawer.Trigger

@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronsUpDownIcon, CircleAlertIcon, UserIcon } from "lucide-react";
-import { type ComponentProps, useState, useSyncExternalStore } from "react";
+import { type ComponentProps, startTransition, useState, useSyncExternalStore } from "react";
 import { SIDEBAR_QUERY, useMediaChange } from "@/components/layout/main-nav";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -195,7 +195,9 @@ export function AccountBlock({
   const user = useCurrentUser();
   const role = useRoleLabel();
   const [open, setOpen] = useState(false);
-  useMediaChange(SIDEBAR_QUERY, () => setOpen(false));
+  // As a transition it closes after the drawer's button took over the focus;
+  // at once, the focused menu item would be gone before that.
+  useMediaChange(SIDEBAR_QUERY, () => startTransition(() => setOpen(false)));
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
