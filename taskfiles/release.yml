@@ -34,9 +34,9 @@ tasks:
       - go run ./tools/licaudit repro
 
   a11y:
-    desc: WCAG 2.2 AA Axe, dialogs, keyboard and 320 CSS px release gate
+    desc: WCAG 2.2 AA Axe, dialogs, keyboard and 320 CSS px release gate; SHARD=1/2 runs one part of it
     cmds:
-      - pnpm --dir test/e2e exec playwright test --config a11y/playwright.config.ts
+      - pnpm --dir test/e2e exec playwright test --config a11y/playwright.config.ts{{if .SHARD}} --shard={{.SHARD}}{{end}}
 
   i18n:check:
     desc: Check catalogs, contract generators, mail placeholders and formal German address

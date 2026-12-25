@@ -23,7 +23,7 @@ type draftWorkflow struct {
 		Needs    yaml.Node         `yaml:"needs"`
 		Outputs  map[string]string `yaml:"outputs"`
 		Strategy struct {
-			Matrix map[string]string `yaml:"matrix"`
+			Matrix map[string]any `yaml:"matrix"`
 		} `yaml:"strategy"`
 		Steps []workflowStep `yaml:"steps"`
 	} `yaml:"jobs"`
@@ -457,5 +457,28 @@ func TestRetargetToMainStartsBlockingRun(t *testing.T) {
 		if plan[key] != want {
 			t.Errorf("retargeted ready PR plan %s = %q, want %q", key, plan[key], want)
 		}
+	}
+}
+
+// The accessibility gate runs in parallel parts. A missing part would skip
+// its tests without a red check, so the parts must be 1/n to n/n.
+func TestAccessibilityPartsAreComplete(t *testing.T) {
+	job, ok := readDraftWorkflow(t, "release-gates.yml").Jobs["a11y"]
+	if !ok {
+		t.Fatal("release-gates.yml has no a11y job")
+	}
+	parts, ok := job.Strategy.Matrix["shard"].([]any)
+	if !ok || len(parts) == 0 || len(job.Strategy.Matrix) != 1 {
+		t.Fatalf("matrix = %v, want only a list of shards", job.Strategy.Matrix)
+	}
+	for i, part := range parts {
+		if want := fmt.Sprintf("%d/%d", i+1, len(parts)); part != want {
+			t.Errorf("part %d is %v, want %s", i+1, part, want)
+		}
+	}
+	if !slices.ContainsFunc(job.Steps, func(s workflowStep) bool {
+		return s.Run == "task a11y SHARD=${{ matrix.shard }}"
+	}) {
+		t.Error("the a11y job does not pass its part to task a11y")
 	}
 }
