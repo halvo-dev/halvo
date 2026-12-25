@@ -33,12 +33,6 @@ export const CONSOLE_SAMPLE_LINES: readonly string[] = [
   "[19:57:04 INFO]: Starting Minecraft server on 0.0.0.0:25565",
   "[19:57:04 INFO]: Paper: Using libdeflate (Linux x86_64) compression from Velocity.",
   "[19:57:04 INFO]: [ExampleEconomy] Loading server plugin ExampleEconomy v2.4.1",
-  // A framed banner, as many plugins print it: it breaks visibly when the
-  // console's line height is raised (xterm draws the frame from the font).
-  `${CYAN}╔══════════════════════════════════╗${RESET}`,
-  `${CYAN}║${RESET}  ExampleEconomy 2.4.1            ${CYAN}║${RESET}`,
-  `${CYAN}║${RESET}  Storage: SQLite, 3 shops        ${CYAN}║${RESET}`,
-  `${CYAN}╚══════════════════════════════════╝${RESET}`,
   '[19:57:04 INFO]: Preparing level "world"',
   "[19:57:05 INFO]: Preparing start region for dimension minecraft:overworld",
   "[19:57:06 INFO]: Preparing spawn area: 86%",
@@ -59,6 +53,12 @@ export const CONSOLE_SAMPLE_LINES: readonly string[] = [
   "\tat org.bukkit.plugin.java.JavaPluginLoader$1.execute(JavaPluginLoader.java:306) ~[paper-api-1.21.4.jar:?]",
   "\t... 24 more",
   `${RESET}[19:59:02 INFO]: ExampleMiner_07 issued server command: /home base`,
+  // A framed banner, as many plugins print it: it breaks visibly when the
+  // console's line height is raised (xterm draws the frame from the font).
+  `${CYAN}╔════════════════════════════╗${RESET}`,
+  `${CYAN}║${RESET}  ExampleMap 5.0.3          ${CYAN}║${RESET}`,
+  `${CYAN}║${RESET}  3 worlds, render done     ${CYAN}║${RESET}`,
+  `${CYAN}╚════════════════════════════╝${RESET}`,
   "[19:59:54 INFO]: Saving the game (this may take a moment!)",
   "[19:59:55 INFO]: Saved the game",
 ];
