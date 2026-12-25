@@ -71,8 +71,8 @@ type Loaded =
  * the page itself does not scroll; a small window keeps a usable height.
  */
 const editorVarClass =
-  "min-w-0 [--code-editor-height:max(20rem,calc(100svh-17.5rem))] max-sm:[--code-editor-height:max(18rem,72svh)]";
-const editorHeightClass = "h-[max(20rem,calc(100svh-17.5rem))] max-sm:h-[max(18rem,72svh)]";
+  "min-w-0 [--code-editor-height:max(20rem,calc(100svh-20rem))] max-sm:[--code-editor-height:max(18rem,72svh)]";
+const editorHeightClass = "h-[max(20rem,calc(100svh-20rem))] max-sm:h-[max(18rem,72svh)]";
 
 /** Saves a text as a local file ("Download my version"); no token or server involved. */
 function saveLocally(text: string, name: string): void {
@@ -376,11 +376,11 @@ function FileEditor({
   const toggleId = `${id}-tab`;
   return (
     <>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-4 gap-y-2 max-sm:basis-full max-sm:justify-start">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-4 gap-y-2 max-sm:contents">
         <p
           role="status"
           className={cn(
-            "flex items-center gap-2 text-sm empty:sr-only max-sm:basis-full",
+            "flex items-center gap-2 text-sm empty:sr-only max-sm:order-2",
             dirty ? "font-medium" : "text-muted-foreground",
           )}
         >
@@ -391,7 +391,7 @@ function FileEditor({
         </p>
         <label
           htmlFor={toggleId}
-          className="flex min-h-10 items-center gap-2 text-sm max-sm:basis-full"
+          className="flex min-h-10 items-center gap-2 text-sm max-sm:ml-auto"
         >
           <input
             id={toggleId}
@@ -402,7 +402,7 @@ function FileEditor({
           />
           <Trans>Tab inserts indentation</Trans>
         </label>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 max-sm:order-1">
           <Button variant="outline" onClick={() => void api.download(path, { resumable })}>
             <DownloadIcon aria-hidden="true" />
             <Trans>Download</Trans>
@@ -420,7 +420,7 @@ function FileEditor({
           )}
         </div>
       </div>
-      <div className="flex min-w-0 basis-full flex-col gap-3">
+      <div className="flex min-w-0 basis-full flex-col gap-3 max-sm:order-3">
         {!connected && (
           <ConnectionLostAlert error={lost} onReconnect={onReconnect}>
             <Button
