@@ -6330,7 +6330,7 @@ type AccountPreferences struct {
 	// ContentWidth TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
 	ContentWidth *AccountPreferencesContentWidth `json:"content_width,omitempty"`
 
-	// DashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+	// DashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent shows the table; the cards are opt-in.
 	DashboardLayout    *AccountPreferencesDashboardLayout `json:"dashboard_layout,omitempty"`
 	GraphPeriodMinutes int                                `json:"graph_period_minutes"`
 
@@ -6363,7 +6363,7 @@ type AccountPreferencesConsoleFontFamily string
 // AccountPreferencesContentWidth TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
 type AccountPreferencesContentWidth string
 
-// AccountPreferencesDashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+// AccountPreferencesDashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent shows the table; the cards are opt-in.
 type AccountPreferencesDashboardLayout string
 
 // AccountPreferencesInstanceUnits The instance's app.units (SPEC-0010 D18), read-only, so an account without admin.settings.read can follow it: sizes use units, else instance_units, else binary (SPEC-0014 D40). Absent from a panel older than this field.
@@ -6386,7 +6386,7 @@ type AccountPreferencesUpdate struct {
 	// ContentWidth TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
 	ContentWidth *AccountPreferencesUpdateContentWidth `json:"content_width,omitempty"`
 
-	// DashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+	// DashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent shows the table; the cards are opt-in.
 	DashboardLayout    *AccountPreferencesUpdateDashboardLayout `json:"dashboard_layout,omitempty"`
 	GraphPeriodMinutes *int                                     `json:"graph_period_minutes,omitempty"`
 	Navigation         *AccountPreferencesUpdateNavigation      `json:"navigation,omitempty"`
@@ -6411,7 +6411,7 @@ type AccountPreferencesUpdateConsoleFontFamily string
 // AccountPreferencesUpdateContentWidth TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
 type AccountPreferencesUpdateContentWidth string
 
-// AccountPreferencesUpdateDashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+// AccountPreferencesUpdateDashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent shows the table; the cards are opt-in.
 type AccountPreferencesUpdateDashboardLayout string
 
 // AccountPreferencesUpdateNavigation defines model for AccountPreferencesUpdate.Navigation.

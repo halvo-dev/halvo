@@ -1325,6 +1325,26 @@ msgstr "{count, plural, one {# Neustart} other {# Neustarts}}"
 msgid "{count, plural, one {# restore} other {# restores}} ({list})"
 msgstr "{count, plural, one {# Wiederherstellung} other {# Wiederherstellungen}} ({list})"
 
+#: src/features/servers/server-list.tsx
+msgid "{count, plural, one {# server matches the filters.} other {# servers match the filters.}}"
+msgstr "{count, plural, one {# Server passt zu den Filtern.} other {# Server passen zu den Filtern.}}"
+
+#: src/features/servers/server-list.tsx
+msgid "{count, plural, one {# server matches the search.} other {# servers match the search.}}"
+msgstr "{count, plural, one {# Server passt zur Suche.} other {# Server passen zur Suche.}}"
+
+#: src/features/servers/server-list.tsx
+msgid "{count, plural, one {# server matches, more available.} other {# servers match, more available.}}"
+msgstr "{count, plural, one {# Server passt, weitere verfügbar.} other {# Server passen, weitere verfügbar.}}"
+
+#: src/features/servers/server-list.tsx
+msgid "{count, plural, one {# server shown, more available.} other {# servers shown, more available.}}"
+msgstr "{count, plural, one {# Server angezeigt, weitere verfügbar.} other {# Server angezeigt, weitere verfügbar.}}"
+
+#: src/features/servers/server-list.tsx
+msgid "{count, plural, one {# server shown.} other {# servers shown.}}"
+msgstr "{count, plural, one {# Server angezeigt.} other {# Server angezeigt.}}"
+
 #: src/features/activity/activity-sentences.ts
 msgid "{count, plural, one {# session} other {# sessions}}"
 msgstr "{count, plural, one {# Sitzung} other {# Sitzungen}}"
@@ -3091,6 +3111,7 @@ msgstr "Alias (optional)"
 #: src/features/allocations/ports-table.tsx
 #: src/features/backups/admin-backups-page.tsx
 #: src/features/console/console-panel.tsx
+#: src/features/servers/server-list-toolbar.tsx
 #: src/features/webhooks/delivery-log.tsx
 msgid "All"
 msgstr "Alle"
@@ -4303,6 +4324,10 @@ msgstr "Abbrechen fehlgeschlagen. Prüfen Sie Ihre Verbindung und versuchen Sie 
 msgid "Captcha"
 msgstr "Captcha"
 
+#: src/features/servers/server-list-toolbar.tsx
+msgid "Cards"
+msgstr "Karten"
+
 #: src/features/nodes/node-page.tsx
 msgid "cgroup v2"
 msgstr "cgroup v2"
@@ -5338,6 +5363,7 @@ msgstr "Passwort kopieren: {name}"
 msgid "Copy selection"
 msgstr "Auswahl kopieren"
 
+#: src/features/servers/server-cards.tsx
 #: src/features/servers/server-list.tsx
 msgid "Copy the address of {name}"
 msgstr "Adresse von {name} kopieren"
@@ -8171,6 +8197,7 @@ msgid "Filter nodes by tags"
 msgstr "Knoten nach Tags filtern"
 
 #: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/servers/server-list-toolbar.tsx
 msgid "Filter servers"
 msgstr "Server filtern"
 
@@ -9820,6 +9847,10 @@ msgstr "Zuletzt verwendet am {0}"
 msgid "Latest updates"
 msgstr "Letzte Updates"
 
+#: src/features/servers/server-list-toolbar.tsx
+msgid "Layout"
+msgstr "Ansicht"
+
 #. placeholder {0}: server.name
 #: src/features/subusers/subusers-page.tsx
 msgid "Leave {0}?"
@@ -10913,6 +10944,10 @@ msgstr "Messwert"
 msgid "Migration progress of {0}"
 msgstr "Migrationsfortschritt von {0}"
 
+#: src/features/servers/server-list-toolbar.tsx
+msgid "Mine"
+msgstr "Eigene"
+
 #: src/features/eggs/egg-list-page.tsx
 msgid "Minecraft"
 msgstr "Minecraft"
@@ -11192,6 +11227,10 @@ msgstr "Name auf der Anmeldeseite"
 #: src/features/nodes/node-enroll-dialog.tsx
 msgid "Name the machine and give the address of its daemon. Next you get the command that installs and enrolls it."
 msgstr "Geben Sie der Maschine einen Namen und nennen Sie die Adresse ihres Daemons. Danach erhalten Sie den Befehl, der ihn installiert und registriert."
+
+#: src/features/servers/server-list-toolbar.tsx
+msgid "Name, server ID or address…"
+msgstr "Name, Server-ID oder Adresse …"
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 msgid "Name, the start of a server ID, external ID, or an address such as 203.0.113.5:25565."
@@ -11487,6 +11526,7 @@ msgstr "Noch keine Aktivität aufgezeichnet."
 msgid "No activity yet. Starts, stops, file changes and backups appear here."
 msgstr "Noch keine Aktivität. Starts, Stopps, Dateiänderungen und Backups erscheinen hier."
 
+#: src/features/servers/server-cards.tsx
 #: src/features/servers/server-list.tsx
 msgid "No address"
 msgstr "Keine Adresse"
@@ -12000,11 +12040,17 @@ msgstr "Es ist kein geheimer Schlüssel gespeichert."
 msgid "No server is moving right now."
 msgstr "Gerade wird kein Server verschoben."
 
+#: src/features/servers/server-list.tsx
+msgid "No server is shared with you."
+msgstr "Mit Ihnen ist kein Server geteilt."
+
 #: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/servers/server-list.tsx
 msgid "No server matches “{text}”."
 msgstr "Kein Server passt zu „{text}“."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/servers/server-list.tsx
 msgid "No server matches these filters."
 msgstr "Kein Server passt zu diesen Filtern."
 
@@ -14572,6 +14618,7 @@ msgstr "Reservierte geteilte Kerne"
 #: src/features/backups/admin-backups-page.tsx
 #: src/features/files/file-browser.tsx
 #: src/features/nodes/nodes-page.tsx
+#: src/features/servers/server-list.tsx
 msgid "Reset filters"
 msgstr "Filter zurücksetzen"
 
@@ -15341,6 +15388,7 @@ msgid "Search names in {folder} and below"
 msgstr "Namen in {folder} und darunter suchen"
 
 #: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/servers/server-list-toolbar.tsx
 #: src/features/transfers/transfer-pages.tsx
 msgid "Search servers"
 msgstr "Server suchen"
@@ -15771,6 +15819,10 @@ msgstr "Server-Label"
 msgid "Server name"
 msgstr "Name des Servers"
 
+#: src/features/servers/server-list-toolbar.tsx
+msgid "Server names; for your own servers also the server ID or an address such as 203.0.113.7:25570."
+msgstr "Servernamen; bei Ihren eigenen Servern auch die Server-ID oder eine Adresse wie 203.0.113.7:25570."
+
 #: src/features/servers/server-frame.tsx
 msgid "Server not found"
 msgstr "Server nicht gefunden"
@@ -15826,6 +15878,7 @@ msgstr "Server, Seite oder Aktion"
 #: src/features/eggs/egg-list-page.tsx
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
+#: src/features/servers/server-cards.tsx
 #: src/features/servers/server-frame.tsx
 #: src/features/servers/server-list.tsx
 #: src/features/servers/servers-page.tsx
@@ -16177,6 +16230,10 @@ msgstr "Anteil der Zeit, in der Prozesse auf eine CPU gewartet haben; hoch bedeu
 msgid "Shared"
 msgstr "Geteilt"
 
+#: src/features/servers/server-list-toolbar.tsx
+msgid "Shared with me"
+msgstr "Mit mir geteilt"
+
 #: src/features/nodes/node-page.tsx
 msgid "Shares the filesystem with the server data"
 msgstr "Teilt sich das Dateisystem mit den Serverdaten"
@@ -16192,6 +16249,7 @@ msgstr "Shell"
 
 #: src/components/upload-tray/upload-tray.tsx
 #: src/features/allocations/ports-table.tsx
+#: src/features/servers/server-list-toolbar.tsx
 #: src/features/transfers/transfer-pages.tsx
 msgid "Show"
 msgstr "Anzeigen"
@@ -17421,6 +17479,10 @@ msgstr "Tab rückt ein"
 #: src/features/files/editor-page.tsx
 msgid "Tab moves the focus out of the editor. Turn on \"Tab inserts indentation\" to indent with Tab."
 msgstr "Tab verlässt den Editor. Schalten Sie \"Tab rückt ein\" ein, um mit Tab einzurücken."
+
+#: src/features/servers/server-list-toolbar.tsx
+msgid "Table"
+msgstr "Tabelle"
 
 #. placeholder {0}: index + 1
 #: src/features/eggs/egg-editor.tsx
@@ -18983,6 +19045,10 @@ msgstr "Die letzte Wiederherstellung wurde nicht abgeschlossen. Stellen Sie erne
 msgid "The last restore failed"
 msgstr "Die letzte Wiederherstellung ist fehlgeschlagen"
 
+#: src/features/servers/server-list-preferences.ts
+msgid "The layout could not be saved. Check your connection and choose it again."
+msgstr "Die Ansicht konnte nicht gespeichert werden. Prüfen Sie Ihre Verbindung und wählen Sie sie erneut."
+
 #: src/features/account/preferences-page.tsx
 msgid "The layout of the panel and the graphs."
 msgstr "Das Layout des Panels und der Graphen."
@@ -20425,6 +20491,10 @@ msgstr "Der Server hat das Maximum von 10 Webhooks. Löschen Sie zuerst einen."
 #: src/features/schedules/schedules-page.tsx
 msgid "The server has the maximum of 20 schedules. Delete one first."
 msgstr "Der Server hat die höchstens möglichen 20 Zeitpläne. Löschen Sie zuerst einen."
+
+#: src/features/servers/server-list.tsx
+msgid "The server ID and the address only find your own servers; shared servers are found by name."
+msgstr "Server-ID und Adresse finden nur Ihre eigenen Server; geteilte Server finden Sie über den Namen."
 
 #: src/lib/problem-messages.ts
 msgid "The server image is not available on the node."
@@ -23952,6 +24022,10 @@ msgstr "dieses Recht haben Sie nicht"
 #: src/features/subusers/subusers-page.tsx
 msgid "You do not have this permission yourself, so you cannot grant or remove it."
 msgstr "Sie haben dieses Recht selbst nicht, daher können Sie es weder vergeben noch entziehen."
+
+#: src/features/servers/server-list.tsx
+msgid "You do not own any server."
+msgstr "Sie besitzen keinen Server."
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "You have already added this key."

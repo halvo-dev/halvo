@@ -8753,7 +8753,7 @@ export interface components {
              */
             content_width?: "default" | "narrow" | "wide" | "full";
             /**
-             * @description TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+             * @description TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent shows the table; the cards are opt-in.
              * @enum {string}
              */
             dashboard_layout?: "grid" | "table";
@@ -8791,7 +8791,7 @@ export interface components {
              */
             content_width?: "default" | "narrow" | "wide" | "full";
             /**
-             * @description TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+             * @description TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent shows the table; the cards are opt-in.
              * @enum {string}
              */
             dashboard_layout?: "grid" | "table";
