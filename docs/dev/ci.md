@@ -133,8 +133,11 @@ Use these scripts for new steps. Each makes three attempts:
 - The limits let a slow mirror finish. In 137 green runs of December 2026 the
   browser's 22.7 MB of packages took more than 150 s in 23 of 1506 steps, and
   19 minutes once. apt continues partial files, so the attempts add up.
-- A mirror that never answers fails after about five minutes (3 x 90 s). One
-  that sends lists but no packages fails after 23 minutes at most.
+- After a failed first attempt `apt-install.sh` leaves the first mirror of the
+  hosted image's `/etc/apt/apt-mirrors.txt` out. With a first mirror that never
+  answers, the installation took 102 s instead of failing.
+- If no mirror answers, the script fails after about five minutes (3 x 90 s),
+  and if they send lists but no packages, after 23 minutes at most.
 - `sudo timeout ... apt-get`, never `timeout ... sudo apt-get`: a normal user's
   `timeout` cannot stop the root process, which then keeps apt's lock. For the
   same reason do not use `playwright install --with-deps` in CI.
