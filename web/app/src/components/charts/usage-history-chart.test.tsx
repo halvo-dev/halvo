@@ -3,7 +3,8 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { UsageHistoryChart } from "@/components/charts/usage-history-chart";
+import { clockFormat } from "@/components/charts/chart-model";
+import { tickStep, UsageHistoryChart } from "@/components/charts/usage-history-chart";
 import { renderWithProviders } from "@/test/render";
 
 const MINUTE = 60_000;
@@ -79,5 +80,30 @@ describe("UsageHistoryChart", () => {
     expect(dots.map((dot) => dot.getAttribute("x1"))).toEqual(["0", "0"]);
     await user.keyboard("{Escape}");
     expect(readout).toHaveTextContent("90%");
+  });
+
+  it("leaves out times by their measured width and keeps the first and the last", () => {
+    const widths = [48, 48, 48, 48, 48, 48, 22];
+    expect(tickStep(600, widths)).toBe(1);
+    expect(tickStep(330, widths)).toBe(2);
+    expect(tickStep(180, widths)).toBe(3);
+    expect(tickStep(150, widths)).toBe(6);
+  });
+
+  it("writes 12-hour times without a leading zero, 24-hour times with one", () => {
+    const at = Date.UTC(2026, 11, 25, 9, 22);
+    expect(clockFormat("en", "UTC").format(at)).toMatch(/^9:22\sAM$/);
+    expect(clockFormat("de", "UTC").format(at)).toBe("09:22");
+  });
+
+  it('says "now" to screen readers only and shows the time while a cursor is active', async () => {
+    const user = userEvent.setup();
+    const { container } = chart(true);
+    const time = () => container.querySelector("[data-history-readout] time");
+    expect(time()).toHaveTextContent("now");
+    expect(time()).toHaveClass("sr-only");
+    screen.getByRole("img", { name: "CPU and memory, last 10 minutes" }).focus();
+    await user.keyboard("{Home}");
+    expect(time()).not.toHaveClass("sr-only");
   });
 });

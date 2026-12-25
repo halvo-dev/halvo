@@ -657,7 +657,8 @@ function SettingField({
           <Button
             type="button"
             variant="ghost"
-            className="-ml-2.5 text-muted-foreground hover:text-foreground"
+            size="wrap"
+            className="-ml-2.5 max-w-[calc(100%+0.625rem)] text-left text-muted-foreground hover:text-foreground"
             // The visible text starts the accessible name (WCAG 2.5.3); a form
             // has at most one secret, so its button needs no field name.
             aria-label={entry.secret ? undefined : t`Reset to default: ${label}`}
