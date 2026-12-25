@@ -53,31 +53,31 @@ Components use tokens, never hex values.
 
 ### Surfaces and text
 
-| Token                          | Dark                  | Light                 | Use                                           |
-| ------------------------------ | --------------------- | --------------------- | --------------------------------------------- |
-| `--background`                 | `#0B1016`             | `#ECF0F5`             | page                                          |
-| `--sidebar`                    | `#0E151D`             | `#FAFBFC`             | navigation                                    |
-| `--card`, `--popover`          | `#121B24`             | `#FFFFFF`             | panels; menus and dialogs                     |
-| `--subtle`                     | `#0F171F`             | `#F4F7FA`             | table heads, chart frames                     |
-| `--secondary`, `--muted`       | `#1A2530`             | `#E6EDF2`             | soft buttons, tags, row hover                 |
-| `--accent`                     | `#25313C`             | `#D9E2EA`             | hover of a soft surface                       |
-| `--track`                      | `#25313C`             | `#D5DDE5`             | meter and skeleton tracks                     |
-| `--border` / `--border-strong` | `#25313C` / `#3A4A58` | `#D5DDE5` / `#B3C0CC` | hairlines / edges that need to be seen        |
-| `--input`                      | `#5F7688`             | `#75879A`             | form controls, ≥ 3:1                          |
-| `--foreground`                 | `#EFF4FA`             | `#182733`             | text                                          |
-| `--muted-foreground`           | `#9AAEBE`             | `#516577`             | secondary text                                |
-| `--faint-foreground`           | `#879BAB`             | `#586B7C`             | counts, level labels                          |
-| `--scrim`                      | `#03070C`             | `#03070C`             | behind dialogs and side sheets                |
+| Token                          | Dark                  | Light                 | Use                                    |
+| ------------------------------ | --------------------- | --------------------- | -------------------------------------- |
+| `--background`                 | `#0B1016`             | `#ECF0F5`             | page                                   |
+| `--sidebar`                    | `#0E151D`             | `#FAFBFC`             | navigation                             |
+| `--card`, `--popover`          | `#121B24`             | `#FFFFFF`             | panels; menus and dialogs              |
+| `--subtle`                     | `#0F171F`             | `#F4F7FA`             | table heads, chart frames              |
+| `--secondary`, `--muted`       | `#1A2530`             | `#E6EDF2`             | soft buttons, tags, row hover          |
+| `--accent`                     | `#25313C`             | `#D9E2EA`             | hover of a soft surface                |
+| `--track`                      | `#25313C`             | `#D5DDE5`             | meter and skeleton tracks              |
+| `--border` / `--border-strong` | `#25313C` / `#3A4A58` | `#D5DDE5` / `#B3C0CC` | hairlines / edges that need to be seen |
+| `--input`                      | `#5F7688`             | `#75879A`             | form controls, ≥ 3:1                   |
+| `--foreground`                 | `#EFF4FA`             | `#182733`             | text                                   |
+| `--muted-foreground`           | `#9AAEBE`             | `#516577`             | secondary text                         |
+| `--faint-foreground`           | `#879BAB`             | `#586B7C`             | counts, level labels                   |
+| `--scrim`                      | `#03070C`             | `#03070C`             | behind dialogs and side sheets         |
 
 ### Accent and action
 
 Two tokens with two jobs. Do not mix them.
 
-| Token                         | Dark                  | Light                 | Use                                                             |
-| ----------------------------- | --------------------- | --------------------- | --------------------------------------------------------------- |
-| `--cta` / `--cta-foreground`  | `#FFA575` / `#22160F` | `#FFA575` / `#22160F` | the filled primary action, nothing else                         |
-| `--primary`                   | `#FFA575`             | `#AD480C`             | links, active tab and navigation icon, switches, checks, marks  |
-| `--ring`                      | `#FFA575`             | `#AD480C`             | focus                                                           |
+| Token                        | Dark                  | Light                 | Use                                                            |
+| ---------------------------- | --------------------- | --------------------- | -------------------------------------------------------------- |
+| `--cta` / `--cta-foreground` | `#FFA575` / `#22160F` | `#FFA575` / `#22160F` | the filled primary action, nothing else                        |
+| `--primary`                  | `#FFA575`             | `#AD480C`             | links, active tab and navigation icon, switches, checks, marks |
+| `--ring`                     | `#FFA575`             | `#AD480C`             | focus                                                          |
 
 In Klarsicht `--cta` follows `--primary`.
 
