@@ -435,7 +435,7 @@ export interface paths {
         };
         /**
          * List what an egg export in a format cannot carry
-         * @description TASK-0510 contract for TASK-0569 (ADR-0048 §1, SPEC-0013 D36). Shown before the download: every field of the stored definition that the chosen format cannot carry (lossy, at most 256, in definition order) and the env names of hidden variables whose defaults the export blanks (hidden_defaults, empty when include_hidden_defaults is true). exportEgg with the same parameters leaves out exactly these fields. A read: records no activity event. Until implemented, returns 501.
+         * @description TASK-0510 contract for TASK-0569 (ADR-0048 §1, SPEC-0013 D36). Shown before the download: every field of the stored definition that the chosen format cannot carry (lossy, at most 256, in definition order) and the env names of hidden variables whose defaults the export blanks (hidden_defaults, empty when include_hidden_defaults is true). exportEgg with the same parameters leaves out exactly these fields; the one entry that leaves nothing out is update_url_has_query, a warning in every format. A read: records no activity event. Until implemented, returns 501.
          */
         get: operations["getEggExportReport"];
         put?: never;
@@ -6183,12 +6183,12 @@ export interface components {
         /** @description The egg icon as a PNG data URI; null without an icon. The bound is the 22-byte prefix data:image/png;base64, plus the base64 form of the largest stored icon (IconInfo.size_bytes at most 1048576, so ceil(1048576 / 3) × 4 = 1398104 characters): 1398126. */
         EggExportIconDataURI: string | null;
         /**
-         * @description ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks), hidden_default_blanked.
+         * @description ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks; also an update URL no file may hold, because it carries user info), hidden_default_blanked, update_url_has_query (nothing is left out: the file holds the update URL in full, and the URL has parameters or a fragment, which may contain an access token; check it before you pass the file on).
          * @enum {string}
          */
-        EggExportReportCode: "startup_extra_dropped" | "rule_unrepresentable" | "parser_unsupported" | "stop_unrepresentable" | "started_regex_dropped" | "field_unsupported" | "hidden_default_blanked";
+        EggExportReportCode: "startup_extra_dropped" | "rule_unrepresentable" | "parser_unsupported" | "stop_unrepresentable" | "started_regex_dropped" | "field_unsupported" | "hidden_default_blanked" | "update_url_has_query";
         EggExportLossyEntry: {
-            /** @description RFC 6901 JSON Pointer into the stored definition. */
+            /** @description RFC 6901 JSON Pointer into the stored definition. The update URL is not part of it and is always /source/update_url (EggRecord). An entry never holds a value of the field. */
             pointer: string;
             code: components["schemas"]["EggExportReportCode"];
             /** @description A catalog key the SPA renders in the user's language; never stored text. */
