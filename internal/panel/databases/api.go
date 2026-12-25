@@ -64,6 +64,51 @@ func (s *Service) ListDatabases(ctx context.Context, sub authz.Subject, server s
 	return out, nil
 }
 
+// ListHostDatabases returns a stable ID page of the host's visible databases.
+// Detached rows have no node, so only an unrestricted server-read scope sees them.
+func (s *Service) ListHostDatabases(ctx context.Context, sub authz.Subject, host, after string, limit int) ([]Database, bool, error) {
+	a := s.authorizer(s.Pool)
+	if a == nil {
+		return nil, false, problem.New(apierrors.Forbidden, "")
+	}
+	grants, err := a.AdminGrants(uncached{ctx}, sub)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := authz.CheckAdmin(grants, permissions.AdminDatabaseHostsRead, ""); err != nil {
+		return nil, false, problem.New(apierrors.Forbidden, "")
+	}
+	if limit < 1 || limit > 100 {
+		return nil, false, invalid("/limit")
+	}
+	var exists bool
+	if err := s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM databases.hosts WHERE id=$1)`, host).Scan(&exists); err != nil {
+		return nil, false, err
+	}
+	if !exists {
+		return nil, false, missing()
+	}
+
+	filter, args := authz.NodeFilterSQL(grants.Nodes(permissions.AdminServersRead), "srv.node_id", 4)
+	rows, err := s.Pool.Query(ctx, `SELECT `+databaseColumns+databaseFrom+`LEFT JOIN servers.servers srv ON srv.id=d.server_id
+		WHERE d.host_id=$1 AND d.id>$2 AND `+filter+` ORDER BY d.id LIMIT $3`, append([]any{host, after, limit + 1}, args...)...)
+	if err != nil {
+		return nil, false, err
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Database, error) {
+		var d Database
+		err := row.Scan(d.publicDestinations()...)
+		return d, err
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	if len(out) > limit {
+		return out[:limit], true, nil
+	}
+	return out, false, nil
+}
+
 // Orphan is the D55 admin view of a database whose server is gone. It holds
 // no password, credential version or connection binding.
 type Orphan struct {

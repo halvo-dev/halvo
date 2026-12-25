@@ -34,10 +34,6 @@ func (s *wowStubs) ListServerWebhookEvents(w http.ResponseWriter, r *http.Reques
 	s.notImplemented(w, r)
 }
 
-func (s *wowStubs) GetDatabase(w http.ResponseWriter, r *http.Request, _ openapi.ServerID, _ openapi.DatabaseID) {
-	s.notImplemented(w, r)
-}
-
 func (s *wowStubs) BulkUpdateNodeAllocationIP(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
 	s.notImplemented(w, r)
 }
@@ -67,10 +63,6 @@ func (s *wowStubs) ListAdminUserApiKeys(w http.ResponseWriter, r *http.Request, 
 }
 
 func (s *wowStubs) ListAdminUserSshKeys(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) ListDatabaseHostDatabases(w http.ResponseWriter, r *http.Request, _ openapi.DatabaseHostID, _ openapi.ListDatabaseHostDatabasesParams) {
 	s.notImplemented(w, r)
 }
 
