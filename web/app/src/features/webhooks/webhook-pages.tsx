@@ -6,14 +6,14 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeftIcon, CircleAlertIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { CircleAlertIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, type Ref, useCallback, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Fact, Facts } from "@/components/facts";
 import { PageHeader } from "@/components/layout/page-header";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { InfoPopover } from "@/components/ui/info-popover";
 import {
   SideSheet,
@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/side-sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { activityLabel } from "@/features/activity/activity-model";
+import { BackLink } from "@/features/admin/admin-ui";
 import { firstSheetField } from "@/features/backups/sheet-focus";
 import { PreviewSection } from "@/features/eggs/egg-preview";
 import { ServerFrame } from "@/features/servers/server-frame";
@@ -95,23 +96,16 @@ function NoPermission({ children }: { children: ReactNode }) {
   );
 }
 
-/** The link back to the list, above a detail or new page. */
+/** The link back to the list, above the title of a detail or new page. */
 function BackToList({ scope }: { scope: WebhookScope }) {
-  const className = `${buttonVariants({ variant: "ghost" })} self-start`;
   return scope.kind === "global" ? (
-    <Link to="/admin/webhooks" className={className}>
-      <ArrowLeftIcon aria-hidden="true" />
+    <BackLink to="/admin/webhooks">
       <Trans>All global webhooks</Trans>
-    </Link>
+    </BackLink>
   ) : (
-    <Link
-      to="/servers/$serverId/webhooks"
-      params={{ serverId: scope.serverId }}
-      className={className}
-    >
-      <ArrowLeftIcon aria-hidden="true" />
+    <BackLink to="/servers/$serverId/webhooks" params={{ serverId: scope.serverId }}>
       <Trans>All webhooks of this server</Trans>
-    </Link>
+    </BackLink>
   );
 }
 
@@ -120,33 +114,39 @@ function BackToList({ scope }: { scope: WebhookScope }) {
 export function GlobalWebhooksPage() {
   const { t } = useLingui();
   const access = useAccess(GLOBAL_SCOPE);
-  return (
-    <>
-      <PageHeader
-        title={t`Webhooks`}
-        description={
-          <Trans>
-            Global webhooks receive chosen events of the whole instance, signed with HMAC.
-          </Trans>
-        }
-      />
-      {access.canRead ? (
-        <WebhookList
-          scope={GLOBAL_SCOPE}
-          access={access}
-          label={t`Global webhooks`}
-          newLink={(className, children) => (
-            <Link to="/admin/webhooks/new" className={className}>
-              {children}
-            </Link>
-          )}
-        />
-      ) : (
+  const header = (action?: ReactNode) => (
+    <PageHeader
+      title={t`Webhooks`}
+      description={
+        <Trans>
+          Global webhooks receive chosen events of the whole instance, signed with HMAC.
+        </Trans>
+      }
+      action={action}
+    />
+  );
+  if (!access.canRead) {
+    return (
+      <>
+        {header()}
         <NoPermission>
           <Trans>You do not have permission to manage global webhooks.</Trans>
         </NoPermission>
+      </>
+    );
+  }
+  return (
+    <WebhookList
+      scope={GLOBAL_SCOPE}
+      access={access}
+      label={t`Global webhooks`}
+      header={header}
+      newLink={(className, children) => (
+        <Link to="/admin/webhooks/new" className={className}>
+          {children}
+        </Link>
       )}
-    </>
+    />
   );
 }
 
@@ -194,6 +194,7 @@ export function NewGlobalWebhookPage() {
   const access = useAccess(GLOBAL_SCOPE);
   return (
     <>
+      <BackToList scope={GLOBAL_SCOPE} />
       <PageHeader
         title={t`New global webhook`}
         description={<Trans>Choose where Halvo sends which events.</Trans>}
@@ -271,7 +272,7 @@ function NewWebhook({ scope }: { scope: WebhookScope }) {
   // in an info popover (it was a rail beside the form, TASK-0298).
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <BackToList scope={scope} />
+      {scope.kind === "server" && <BackToList scope={scope} />}
       <WebhookForm
         scope={scope}
         initial={emptyDraft()}
@@ -330,6 +331,7 @@ export function GlobalWebhookPage({ webhookId }: { webhookId: string }) {
   const query = useWebhookQuery(GLOBAL_SCOPE, webhookId, access.canRead);
   return (
     <>
+      <BackToList scope={GLOBAL_SCOPE} />
       <PageHeader
         title={query.data?.name ?? t`Webhook`}
         description={query.data !== undefined ? <WebhookBadges webhook={query.data} /> : undefined}
@@ -429,7 +431,7 @@ function WebhookDetail({
     const notFound = !validId || isApiError(query.error, "not_found");
     return (
       <div className="flex flex-col gap-4">
-        <BackToList scope={scope} />
+        {scope.kind === "server" && <BackToList scope={scope} />}
         <LoadError
           title={
             notFound ? (
@@ -482,8 +484,8 @@ function WebhookDetailBody({
   // with one Edit action (the form opens in a side sheet), the secret, test
   // and delete in a quiet rail beside it, the deliveries as a table below.
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <BackToList scope={scope} />
+    <div className="flex min-w-0 flex-col gap-5">
+      {scope.kind === "server" && <BackToList scope={scope} />}
       <p role="status" className="text-sm empty:sr-only">
         {status}
       </p>
@@ -499,17 +501,17 @@ function WebhookDetailBody({
         </Alert>
       )}
       <div
-        className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start"
+        className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start"
         data-slot="webhook-detail"
       >
         <section
           aria-labelledby={configHeadingId}
-          className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-5"
+          className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card px-4 py-4 sm:px-[23px] sm:py-5"
           data-column="configuration"
         >
           <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1.5">
-              <h2 id={configHeadingId} className="text-lg font-semibold break-words">
+              <h2 id={configHeadingId} className="text-section break-words">
                 {showTitle ? t`Webhook “${webhook.name}”` : t`Configuration`}
               </h2>
               {showTitle && <WebhookBadges webhook={webhook} />}
@@ -594,7 +596,7 @@ function WebhookDetailBody({
         {access.canManage && (
           <aside
             aria-label={t`Webhook actions`}
-            className="flex min-w-0 flex-col divide-y rounded-xl border bg-panel"
+            className="flex min-w-0 flex-col divide-y rounded-xl border bg-card"
             data-column="actions"
           >
             <TestSend scope={scope} webhook={webhook} />
@@ -663,7 +665,10 @@ function RailGroup({
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col items-start gap-2 p-4">
+    <section
+      aria-labelledby={id}
+      className="flex min-w-0 flex-col items-start gap-2 px-4 py-4 sm:px-[23px]"
+    >
       <h2
         id={id}
         ref={headingRef}

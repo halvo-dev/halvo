@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Disclosure } from "@/features/admin/admin-ui";
 import { headingFocusClass, useDeferredHeadingFocus } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 
@@ -87,8 +88,7 @@ export function SecretPanel({
           />
         </div>
       </div>
-      <details className="text-sm">
-        <summary className="cursor-pointer font-medium">{t`How receivers check the signature`}</summary>
+      <Disclosure className="text-sm" label={t`How receivers check the signature`}>
         <div className="mt-2 flex flex-col gap-2 text-muted-foreground">
           <p>
             <Trans>
@@ -105,7 +105,7 @@ export function SecretPanel({
             </Trans>
           </p>
         </div>
-      </details>
+      </Disclosure>
       {/* Long German labels wrap instead of widening the page at 320 px. */}
       <Button
         size="wrap"
