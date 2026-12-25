@@ -182,7 +182,7 @@ describe("PageHeader (density rule 2)", () => {
 
 describe("Table density (density rule 4)", () => {
   // Task: TASK-0302 AC-01
-  it("uses 36 px rows, 44 px on a coarse pointer, and an opt-in sticky header", () => {
+  it("uses 40 px rows, 44 px on a coarse pointer, and an opt-in sticky header", () => {
     renderWithProviders(
       <Table>
         <TableHeader sticky>

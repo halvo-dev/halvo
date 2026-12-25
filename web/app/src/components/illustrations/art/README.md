@@ -1,14 +1,16 @@
-# Illustration files (layer B)
+# Illustration files
 
-Drop the raster illustrations of `docs/design/illustrations.md` here. The
-build picks them up by name; no code change is needed.
+The scenes of `docs/design/illustrations.md` (motifs, brief and frame are
+described there). Generated with ChatGPT through Codex on 2026-12-25 from the
+Alpenglow panorama, picked by hand.
 
-- `<name>.png` (or `.webp` / `.avif`) is the 1x file, `<name>@2x.<ext>` the 2x file.
-- Names: `hero-signin`, `wizard-done`, `empty-servers`, `empty-backups`,
-  `empty-nodes`, `not-found`, `error`, `maintenance`.
-- Offer AVIF and WebP next to the PNG for smaller downloads; the app lists
-  every format it finds as a `<source>`.
+- `<name>.webp` is the 1x file, `<name>@2x.webp` the 2x file. PNG and AVIF work
+  too; the app offers every format it finds. The build does not convert.
+- 3:2. `wizard-done`, `not-found`, `error`, `maintenance`: 600x400 and
+  1200x800. `empty-servers`, `empty-nodes`, `empty-backups`: 400x267 and
+  800x533. At most 60 kB per 2x file.
+- If a file is missing, the app shows the symbol tile of `../relief-vignette.tsx`
+  instead.
 
-Until a file is here, the app shows the code-native relief vignette in its
-place. `hero-signin` is no longer shown anywhere: the panorama
+`hero-signin` (an older picture) is not shown anywhere: the panorama
 (`../panorama.tsx`) replaced it.

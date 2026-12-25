@@ -2623,6 +2623,7 @@ msgstr "Access-Key-ID"
 msgid "access removed"
 msgstr "Zugriff entzogen"
 
+#: src/components/layout/main-nav.tsx
 #: src/features/account/account-page.tsx
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/admin-users/user-page.tsx
@@ -3051,6 +3052,7 @@ msgstr "Admin-Rolle"
 msgid "Admin sections"
 msgstr "Admin-Bereiche"
 
+#: src/components/layout/user-menu.tsx
 #: src/features/account/account-identity.tsx
 msgid "Admin through a role"
 msgstr "Admin über eine Rolle"
@@ -3058,6 +3060,10 @@ msgstr "Admin über eine Rolle"
 #: src/features/databases/database-hosts-page.tsx
 msgid "Admin user"
 msgstr "Admin-Benutzer"
+
+#: src/components/layout/user-menu.tsx
+msgid "Administrator"
+msgstr "Administrator"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Admins (root admins and role holders)"
@@ -10790,6 +10796,11 @@ msgstr "Backups verwalten"
 msgid "Manage node allocations"
 msgstr "Ports des Knotens verwalten"
 
+#: src/components/layout/main-nav.tsx
+msgctxt "navigation group"
+msgid "Management"
+msgstr "Verwaltung"
+
 #: src/features/admin-roles/role-editor.tsx
 msgid "Managing something includes seeing it. A role never makes anyone a root admin."
 msgstr "Wer etwas verwalten darf, darf es auch sehen. Eine Rolle macht niemanden zum Root-Admin."
@@ -15984,11 +15995,6 @@ msgctxt "palette group"
 msgid "Servers"
 msgstr "Server"
 
-#: src/components/layout/main-nav.tsx
-msgctxt "navigation group"
-msgid "Servers & games"
-msgstr "Server & Spiele"
-
 #: src/features/databases/database-hosts-page.tsx
 msgid "Servers cannot get databases until a host exists. Add a MySQL 8.0 or MariaDB 10.6 (or newer) server with an admin user that may create users and databases."
 msgstr "Server bekommen erst Datenbanken, wenn es einen Host gibt. Fügen Sie einen Server mit MySQL 8.0 oder MariaDB 10.6 (oder neuer) und einem Admin-Benutzer hinzu, der Benutzer und Datenbanken anlegen darf."
@@ -16477,6 +16483,7 @@ msgstr "Wird Benutzern angezeigt, die den Mount einschalten dürfen."
 msgid "Shown until"
 msgstr "Angezeigt bis"
 
+#: src/components/layout/main-nav.tsx
 #: src/features/admin-settings/settings-text.ts
 msgid "Sidebar"
 msgstr "Seitenleiste"
@@ -23135,6 +23142,7 @@ msgstr "Gilt für Besucher und neue Benutzer, bis sie eine eigene Sprache wähle
 msgid "Used until a user picks their own font."
 msgstr "Gilt, bis ein Benutzer eine eigene Schrift wählt."
 
+#: src/components/layout/user-menu.tsx
 #: src/features/account/account-identity.tsx
 #: src/features/activity/activity-model.ts
 #: src/features/admin-users/user-list-pages.tsx
