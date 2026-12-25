@@ -669,6 +669,23 @@ func TestMergeBaseAndNULFilenames(t *testing.T) {
 	if changed, _, err := changes("", false); err != nil || !slices.Equal(changed, []string{"again.go", "other.go"}) {
 		t.Fatalf("diff of the merge commit: %q, %v", changed, err)
 	}
+
+	// TASK-0629: the head itself is a merge commit after "Update branch". Its
+	// first parent is the pull request before the update, so a checkout of the
+	// head must not compare with it.
+	git("checkout", "-q", "--detach", base)
+	write("main.go")
+	mainTip := git("rev-parse", "HEAD")
+	git("checkout", "-q", "--detach", base)
+	write("pull-request.go")
+	git("merge", "-q", "--no-edit", mainTip)
+	payload = `{"pull_request":{"draft":false,"base":{"sha":"` + mainTip + `"},"head":{"sha":"` + git("rev-parse", "HEAD") + `"}}}`
+	if err := os.WriteFile(event, []byte(payload), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if changed, _, err := changes("", false); err != nil || !slices.Equal(changed, []string{"pull-request.go"}) {
+		t.Fatalf("diff of an updated head: %q, %v", changed, err)
+	}
 }
 
 // Task: TASK-0351 AC-06
