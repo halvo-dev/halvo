@@ -79,6 +79,61 @@ its database schema is a published state: later schema changes follow the
 expand/contract rule (AGENTS.md §8). Operators update a beta install to
 later betas and to v1.0.0 from the **Updates** page.
 
+## Candidate release evidence
+
+Use the public repository's **Candidate release evidence** workflow for the
+upgrade gate and the separate fresh-VM AC. GitHub registers manual workflows
+from the default branch. Dispatch from a ref that contains the workflow and
+has the candidate commit in its history:
+
+```sh
+CANDIDATE_SHA=$(git rev-parse HEAD)
+gh workflow run release-evidence.yml -R halvo-dev/halvo --ref main \
+  -f candidate_sha="$CANDIDATE_SHA"
+```
+
+Wait for both KVM jobs and take the run ID from the workflow run. In a clean
+checkout of the measured commit with the maintainer notes available at
+`$HALVO_INTERNAL_DIR` (absolute path), import the Markdown/TSV pairs:
+
+```sh
+for kind in upgrade fresh-vm; do
+  gh run download "$RUN_ID" -R halvo-dev/halvo \
+    -n "release-evidence-$kind-$CANDIDATE_SHA" \
+    -D "$HALVO_INTERNAL_DIR/docs/release/evidence/$kind"
+done
+```
+
+Use the original, successful evidence pairs. The upgrade results include
+`TestOldDaemonRefusedUntilUpgraded`, `CandidateSelfUpdateAndRollback`, and
+either the published start-point tests or `NoPublishedStartPoint`. The
+separate fresh-VM report supplies SPEC-0012 AC-09 under its own install
+budgets. Criterion 6 still needs the operator's fresh-install record.
+
+Start with `RESULTS` set to the absolute path of the candidate's downloaded
+CI results directory. With the candidate's maintainer notes mounted, rerun
+the seven contract tests whose spec dependencies cause public CI to skip
+them. Keep the public CI artifact and record the supplementary run in its
+own Go shard directory:
+
+```sh
+AC_RESULTS_DIR="$RESULTS/ac-results-go-tests-3--internal-notes" \
+  go run ./tools/accheck run -name spec-contracts -format gotest -- \
+  go test -count=1 -run '^Test(JVMProfilesNormativeAndGenerated|(Resources|CoreOperations|Backups|Schedules|Account|Admin)ThreatModelDelta)$' ./tools/gen
+```
+
+Check that all seven entries in the resulting TSV are `pass`. The original
+`skip` rows remain skips. For SPEC-0015 AC-05, run `task perf:smoke` on the
+isolated Linux test host under its VM lock and retain the generated
+`perf-smoke` Markdown/TSV pair in the same notes directory. That run supplies
+P-class coverage. Criterion 4 uses the absolute smoke record in
+[perf.md](perf.md).
+
+```sh
+go run ./tools/accheck -results "$RESULTS" -commit "$CANDIDATE_SHA" -v
+task release:check RELEASE_VERSION=1.0.0-beta.1 RESULTS="$RESULTS" FRESH_VM="$FRESH_VM"
+```
+
 ## get.halvo.dev beta paths
 
 The [check list](get-halvo-dev.md#check-list) with the beta paths. The
@@ -137,7 +192,8 @@ task release:check RELEASE_VERSION=1.0.0-beta.1 RESULTS="$RESULTS" FRESH_VM="$FR
 
 The short `https://get.halvo.dev/install.sh` keeps answering 404 at GitHub
 after beta.1: it follows GitHub's "Latest", which only a stable release
-moves. Beta installs use the versioned script.
+moves. Beta installs use `https://get.halvo.dev/channels/install.sh` with
+`--channel beta`, an asset of the `channels` release, or the versioned script.
 
 ## Beta index re-issue date
 
@@ -196,8 +252,26 @@ channel `beta`, repository `halvo-dev/halvo`. Every command below reads its
 inputs from these shell variables. Set them once per shell; the two marked
 values make every command fail until they are filled in.
 
+`CANDIDATE_SHA` is the **release commit**, the commit that gets the tag. It is
+not the commit `task perf:absolute` measured: [perf.md](perf.md) names the
+measured commit and can only be committed after it, while the CI, fresh-VPS,
+KVM and `perf:smoke` evidence must name the tagged commit itself. The
+coordinator therefore prepares the release in this order, and nothing else is
+merged to `main` between the first step and the tag:
+
+1. `task perf:absolute` on the candidate commit.
+2. A pull request that changes only `docs/release/perf.md`. Its merge commit
+   is the release commit.
+3. On the release commit: the push runs of `ci.yml`, the release gates and
+   `release-candidate.yml`, and dispatched runs of `e2e-eggs.yml` and
+   [`release-evidence.yml`](#candidate-release-evidence).
+4. `task perf:smoke` at the release commit on the test VPS.
+5. The [fresh-VPS run](#fresh-vps-evidence) of the release commit on a newly
+   imaged VPS.
+6. `release:check`, which may then fail only on rows awaiting Jonas.
+
 ```sh
-CANDIDATE_SHA='fill in: full SHA of the candidate commit on main'  # the coordinator, with the evidence
+CANDIDATE_SHA='fill in: full SHA of the release commit on main'    # the coordinator, with the evidence
 HALVO_PUBKEY='fill in: absolute path to halvo-1.pub'               # Jonas (release-keys.md)
 RESULTS="$HOME/halvo-1.0.0-beta.1/ci"                              # CI artifacts of the candidate
 FRESH_VM='fill in: absolute path to report.md of the beta.1 fresh-VPS run'  # release evidence, internal notes
@@ -211,16 +285,20 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
 
 ### Before the tag
 
-1. Normal user: the candidate's CI artifacts into `RESULTS`. The `ci.yml`
-   run of the push to `main` at `CANDIDATE_SHA` must be green; its
-   `ac-results-*` artifacts are the CI evidence, and `commit.txt` names the
-   SHA they belong to.
+1. Normal user: the release commit's CI artifacts into `RESULTS`. The
+   `ci.yml` run of the push to `main` and the dispatched `e2e-eggs.yml` run at
+   `CANDIDATE_SHA` must be green; their `ac-results-*` artifacts are the CI
+   evidence, and `commit.txt` names the SHA they belong to.
 
    ```sh
    gh run list --repo halvo-dev/halvo --workflow ci.yml --commit "$CANDIDATE_SHA"      --json databaseId,event,conclusion
+   gh run list --repo halvo-dev/halvo --workflow e2e-eggs.yml --commit "$CANDIDATE_SHA" --json databaseId,event,conclusion
    CI_RUN='fill in: databaseId of the green push run above'
+   EGGS_RUN='fill in: databaseId of the green e2e-eggs run above'
    mkdir -p "$RESULTS"
-   gh run download "$CI_RUN" --repo halvo-dev/halvo --pattern 'ac-results-*' --dir "$RESULTS"
+   for run in "$CI_RUN" "$EGGS_RUN"; do
+     gh run download "$run" --repo halvo-dev/halvo --pattern 'ac-results-*' --dir "$RESULTS"
+   done
    printf '%s\n' "$CANDIDATE_SHA" > "$RESULTS/commit.txt"
    ```
 
@@ -237,12 +315,13 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
 
 3. Jonas signs those rows of his release checklist: `V1-RESIDUALS` (T-L02
    is one of its items), `EXTERNAL-REVIEW` (the waiver must name this beta
-   and the v1.x plan date), `GO-2026-7043`, `BLOCKERS` (naming
+   and the v1.x plan date), `BLOCKERS` (naming
    `CANDIDATE_SHA`), `MAIN-PROTECTION`, `RELEASE-KEYS` and the three manual
    ACs, then runs step 2 again: the verdict must be "ready for Jonas's
-   decision". If he wants the waiver in his words in
-   [the release notes](notes/1.0.0-beta.1.md), he replaces the Security
-   paragraph in a commit that changes only release records.
+   decision". The waiver text in
+   [the release notes](notes/1.0.0-beta.1.md) is settled before the candidate
+   is chosen: any later change on `main` makes a new release commit and voids
+   its evidence.
 
 ### Tag, sign, publish
 
@@ -276,19 +355,22 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
      REPORT=/Users/Shared/halvo-1.0.0-beta.1-rebuild.json
    ```
 
-9. As `halvo-sign`: build the tool from the reviewed `main` commit, attach
+9. `v1.0.0-beta.1` is signed in a throwaway container instead (amendment of
+   [ADR-0024](../decisions/0024-release-signing-own-key-plus-sigstore.md#amendment-2026-12-23-key-and-signing-step-of-v100-beta1)); the container runs the same `release sign` command
+   with Jonas's own GitHub login, so the `halvo-sign` token steps do not apply. With a
+   signing user, as `halvo-sign`: build the tool from the reviewed `main` commit, attach
    the key image, sign, detach. Set `CANDIDATE_SHA` again in this user's
    shell.
 
    ```sh
-   CANDIDATE_SHA='fill in: full SHA of the candidate commit on main'
+   CANDIDATE_SHA='fill in: full SHA of the release commit on main'
    cd ~/halvo && git fetch --tags origin && git checkout --detach "$CANDIDATE_SHA"
    cd tools/release && CGO_ENABLED=0 GOFLAGS=-mod=readonly \
      GOTOOLCHAIN="go$(awk '/^go /{print $2}' go.mod)" \
      go build -trimpath -o ~/halvo-release .
    codesign --force -s - -o runtime ~/halvo-release
 
-   hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-OFFLINE.dmg
+   hdiutil attach -owners on -nobrowse -mountpoint ~/halvo-key ~/HALVO-RELEASE-KEY.dmg
    cd ~/halvo/tools/release
    ~/halvo-release sign -version 1.0.0-beta.1 -repo halvo-dev/halvo \
      -pubkeys ~/halvo-key/release-keys/halvo-1.pub \

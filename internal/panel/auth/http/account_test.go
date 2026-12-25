@@ -1,12 +1,16 @@
 package http_test
 
 import (
+	"bytes"
 	"context"
 	"maps"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"golang.org/x/image/font/gofont/gomono"
 
 	"github.com/halvo/halvo/gen/activity"
 	"github.com/halvo/halvo/internal/panel/auth"
@@ -14,6 +18,152 @@ import (
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/settings"
 )
+
+// Task: TASK-0546 AC-01
+func TestAccountDisplayPreferencesHTTP(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	cookie := p.Login(p.CreateUser("display-prefs", false))
+	const path = "/api/client/account"
+	type displayPreferences struct {
+		Navigation      string  `json:"navigation"`
+		ContentWidth    string  `json:"content_width"`
+		DashboardLayout string  `json:"dashboard_layout"`
+		ButtonStyle     *string `json:"button_style"`
+		RedirectToAdmin bool    `json:"redirect_to_admin"`
+		ServersPerPage  int     `json:"servers_per_page"`
+	}
+	read := func(res paneltest.Response) displayPreferences {
+		t.Helper()
+		if res.Status != http.StatusOK {
+			t.Fatalf("account: %d %s", res.Status, res.Body)
+		}
+		var a struct {
+			Preferences displayPreferences `json:"preferences"`
+		}
+		res.JSON(t, &a)
+		return a.Preferences
+	}
+	request := func(method string, body any) paneltest.Response {
+		return p.Do(paneltest.Request{Method: method, Path: path, Cookie: cookie, Body: body})
+	}
+	got := read(request(http.MethodGet, nil))
+	if got != (displayPreferences{Navigation: "sidebar", ContentWidth: "default", DashboardLayout: "grid", ServersPerPage: 25}) {
+		t.Fatalf("default display preferences: %+v", got)
+	}
+	update := map[string]any{"navigation": "mixed", "content_width": "full", "dashboard_layout": "table",
+		"button_style": "icon_button", "redirect_to_admin": true, "servers_per_page": 100}
+	for _, res := range []paneltest.Response{
+		request(http.MethodPatch, map[string]any{"preferences": update}),
+		request(http.MethodGet, nil),
+	} {
+		got = read(res)
+		if got.Navigation != "mixed" || got.ContentWidth != "full" || got.DashboardLayout != "table" ||
+			got.ButtonStyle == nil || *got.ButtonStyle != "icon_button" || !got.RedirectToAdmin || got.ServersPerPage != 100 {
+			t.Fatalf("stored display preferences: %+v", got)
+		}
+	}
+	for _, bad := range []struct {
+		field string
+		value any
+	}{
+		{"navigation", "left"}, {"content_width", "huge"}, {"dashboard_layout", "list"},
+		{"button_style", "label"}, {"redirect_to_admin", "true"}, {"servers_per_page", 0},
+		{"servers_per_page", 101}, {"servers_per_page", 1.5},
+		{"has_custom_console_font", true}, {"use_custom_console_font", true},
+	} {
+		res := request(http.MethodPatch, map[string]any{"preferences": map[string]any{bad.field: bad.value}})
+		if res.Status != http.StatusUnprocessableEntity || res.Code() != "validation_failed" ||
+			!strings.Contains(string(res.Body), `"pointer":"/preferences/`+bad.field+`"`) {
+			t.Errorf("%s=%v: %d %s", bad.field, bad.value, res.Status, res.Body)
+		}
+	}
+	got = read(request(http.MethodPatch, map[string]any{"preferences": map[string]any{"redirect_to_admin": false}}))
+	if got.RedirectToAdmin || got.Navigation != "mixed" || got.ServersPerPage != 100 {
+		t.Fatalf("partial update: %+v", got)
+	}
+}
+
+// Task: TASK-0546 AC-02
+func TestAccountConsoleFontHTTP(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	owner := p.Login(p.CreateUser("font-owner", false))
+	other := p.Login(p.CreateUser("font-other", true))
+	const account = "/api/client/account"
+	const fontPath = account + "/console-font"
+
+	do := func(method, path, cookie string, body any) paneltest.Response {
+		req := paneltest.Request{Method: method, Path: path, Cookie: cookie, Body: body}
+		if _, ok := body.([]byte); ok {
+			req.Headers = map[string]string{"Content-Type": "application/octet-stream"}
+		}
+		return p.Do(req)
+	}
+	check := func(res paneltest.Response, status int, code string) {
+		t.Helper()
+		if res.Status != status || (code != "" && res.Code() != code) {
+			t.Fatalf("got %d %s, want %d %s", res.Status, res.Body, status, code)
+		}
+	}
+	checkPreferences := func(res paneltest.Response, hasFont, useFont bool, fallback string) {
+		t.Helper()
+		check(res, http.StatusOK, "")
+		var a struct {
+			Preferences struct {
+				Has    *bool  `json:"has_custom_console_font"`
+				Use    *bool  `json:"use_custom_console_font"`
+				Family string `json:"console_font_family"`
+			} `json:"preferences"`
+		}
+		res.JSON(t, &a)
+		prefs := a.Preferences
+		if prefs.Has == nil || *prefs.Has != hasFont || prefs.Use == nil || *prefs.Use != useFont || prefs.Family != fallback {
+			t.Fatalf("font preferences: %s", res.Body)
+		}
+	}
+	checkFont := func(res paneltest.Response, contentType string, want []byte) {
+		t.Helper()
+		check(res, http.StatusOK, "")
+		if !bytes.Equal(res.Body, want) || res.Header.Get("Content-Type") != contentType ||
+			res.Header.Get("X-Content-Type-Options") != "nosniff" || res.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("font response: %v, %d bytes", res.Header, len(res.Body))
+		}
+	}
+	woff2, err := os.ReadFile("../../../../web/app/src/assets/fonts/overpass-mono-latin.woff2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(do(http.MethodGet, fontPath, "", nil), http.StatusUnauthorized, "unauthorized")
+	check(do(http.MethodGet, fontPath, owner, nil), http.StatusNotFound, "not_found")
+	checkPreferences(do(http.MethodGet, account, owner, nil), false, false, "system")
+	check(do(http.MethodPut, fontPath, owner, gomono.TTF), http.StatusNoContent, "")
+	checkFont(do(http.MethodGet, fontPath, owner, nil), "font/ttf", gomono.TTF)
+	checkPreferences(do(http.MethodGet, account, owner, nil), true, false, "system")
+	checkPreferences(do(http.MethodPatch, account, owner, map[string]any{
+		"preferences": map[string]any{"use_custom_console_font": true, "console_font_family": "fira_code"},
+	}), true, true, "fira_code")
+	for _, selected := range []bool{false, true} {
+		checkPreferences(do(http.MethodPatch, account, owner, map[string]any{
+			"preferences": map[string]bool{"use_custom_console_font": selected},
+		}), true, selected, "fira_code")
+	}
+	for _, invalid := range [][]byte{
+		[]byte("plain text"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"><font/></svg>`),
+		make([]byte, (1<<20)+1),
+	} {
+		check(do(http.MethodPut, fontPath, owner, invalid), http.StatusUnprocessableEntity, "validation_failed")
+	}
+	checkFont(do(http.MethodGet, fontPath, owner, nil), "font/ttf", gomono.TTF)
+	check(do(http.MethodPut, fontPath, owner, woff2), http.StatusNoContent, "")
+	checkFont(do(http.MethodGet, fontPath, owner, nil), "font/woff2", woff2)
+	checkPreferences(do(http.MethodGet, account, owner, nil), true, true, "fira_code")
+	check(do(http.MethodGet, fontPath, other, nil), http.StatusNotFound, "not_found")
+	check(do(http.MethodPut, fontPath, other, gomono.TTF), http.StatusNoContent, "")
+	check(do(http.MethodDelete, fontPath, owner, nil), http.StatusNoContent, "")
+	check(do(http.MethodDelete, fontPath, owner, nil), http.StatusNoContent, "")
+	check(do(http.MethodGet, fontPath, owner, nil), http.StatusNotFound, "not_found")
+	checkPreferences(do(http.MethodGet, account, owner, nil), false, false, "fira_code")
+	checkFont(do(http.MethodGet, fontPath, other, nil), "font/ttf", gomono.TTF)
+}
 
 // SPEC-0009 AC-11, AC-25, D25, D26, D33, D34, D46, D63, D80 over HTTP
 // (TASK-0085).

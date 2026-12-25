@@ -7,8 +7,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	openapi "github.com/halvo/halvo/gen/openapi"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/infra"
+	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -195,20 +197,32 @@ func addRuntimeSpec(ctx context.Context, dbtx interface {
 
 // UnappliedNodeSettings intersects the node's capabilities with the desired
 // snapshot for this enrollment. Nil means the connection has not reported.
-func (s *Service) UnappliedNodeSettings(ctx context.Context, node infra.Node) ([]string, error) {
+func (s *Service) UnappliedNodeSettings(ctx context.Context, node infra.Node, uploadSFTP nodesettings.UploadSFTP) ([]openapi.UnappliedNodeSetting, error) {
 	unsupported, known := s.Infra.UnsupportedNodeSettings(node)
-	if !known || s.NodeSettingsSnapshot == nil {
-		return nil, nil
+	var fields []openapi.UnappliedNodeSetting
+	if known {
+		fields = []openapi.UnappliedNodeSetting{}
 	}
-	if len(unsupported) == 0 {
-		return []string{}, nil
+	for _, field := range uploadSFTP.Overrides() {
+		switch {
+		case !node.SupportsUploadSFTP():
+			fields = append(fields, openapi.UnappliedNodeSetting{Field: openapi.UnappliedNodeSettingField(field), Reason: openapi.UnappliedNodeOutdated})
+		case slices.Contains(unsupported, field):
+			fields = append(fields, openapi.UnappliedNodeSetting{Field: openapi.UnappliedNodeSettingField(field), Reason: openapi.UnappliedFeatureUnavailable})
+		}
+	}
+	if len(unsupported) == 0 || s.NodeSettingsSnapshot == nil {
+		return fields, nil
 	}
 	desired, err := s.NodeSettingsSnapshot(ctx, node.ID, node.Epoch)
 	if err != nil {
 		return nil, err
 	}
 	// Zero selects the built-in default. An explicit default needs no override.
-	fields := []string{}
+	reason := openapi.UnappliedFeatureUnavailable
+	if !node.Current() {
+		reason = openapi.UnappliedNodeOutdated
+	}
 	for _, setting := range []struct {
 		name    string
 		changed bool
@@ -223,7 +237,7 @@ func (s *Service) UnappliedNodeSettings(ctx context.Context, node infra.Node) ([
 		{"console_backlog_lines", desired.GetConsoleBacklogLines() != 0 && desired.GetConsoleBacklogLines() != 500},
 	} {
 		if setting.changed && slices.Contains(unsupported, setting.name) {
-			fields = append(fields, setting.name)
+			fields = append(fields, openapi.UnappliedNodeSetting{Field: openapi.UnappliedNodeSettingField(setting.name), Reason: reason})
 		}
 	}
 	return fields, nil

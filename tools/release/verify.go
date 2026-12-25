@@ -89,7 +89,7 @@ func sourceKeys() ([]release.PublicKey, error) {
 // binaries with the tagged source's packaging and the pinned backup
 // executables reproduces every tarball, package, SBOM and install script byte
 // for byte (review F1); and every image runs the tarball's halvo with the
-// expected config.
+// expected config and has an SBOM that describes it (checkImageSBOM).
 func verifyRelease(ctx context.Context, o verifyOptions) error {
 	if err := checkReleaseVersion(o.Version); err != nil {
 		return err

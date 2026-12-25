@@ -10,7 +10,7 @@
       "maxLength": 4096
     },
     "ImageRef": {
-      "description": "[registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel).",
+      "description": "[registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). TASK-0510 (F1-05, for TASK-0556): a reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.",
       "type": "string",
       "minLength": 1,
       "maxLength": 255
@@ -24,9 +24,9 @@
       "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
     },
     "EggFeature": {
-      "description": "Stored in SPEC-0002; SPEC-0013 D10-D12 activates them: the daemon matches the fixed patterns of contracts/egg/features.yaml for the ids the server's egg enables (NodeLink ServerSpec.features) and emits the console event feature_detected; eggs never supply patterns (S-12).",
+      "description": "Stored in SPEC-0002; SPEC-0013 D10-D12 activates them: the daemon matches the fixed patterns of contracts/egg/features.yaml for the ids the server's egg enables (NodeLink ServerSpec.features) and emits the console event feature_detected; eggs never supply patterns (S-12). SPEC-0013 D35 (TASK-0510) adds hytale_oauth, the Hytale device sign-in prompt (Pterodactyl 1.12.1's id): its event carries params.user_code; NodeLink v1.13 only, never sent to an older node.",
       "type": "string",
-      "enum": ["eula", "java_version", "gsl_token", "pid_limit", "steam_disk_space"]
+      "enum": ["eula", "java_version", "gsl_token", "pid_limit", "steam_disk_space", "hytale_oauth"]
     },
     "EggLabel": {
       "type": "string",
@@ -53,7 +53,7 @@
       }
     },
     "EggStartupCommand": {
-      "description": "An argv without a shell (SPEC-0002 D34); argv[0] follows the program rule (D50). With runtime jvm, exactly one whole JVM_OPTS splice is required at index >= 1 after options only; no planner-owned heap, processor count, GC or THP flags outside the splice, including after rendering (D59).",
+      "description": "An argv without a shell (SPEC-0002 D34); argv[0] follows the program rule (D50). With runtime jvm, exactly one whole JVM_OPTS splice is required at index >= 1 after options only; no planner-owned heap, processor count, GC or THP flags outside the splice, including after rendering (D59). TASK-0510 (D63, Q15): when EggDefinition.startup_mode is shell, argv holds exactly one element, the startup line, rendered in the template location startup_shell (D65) and never tokenized; § Startup tokenization and § Program rule do not apply to it, and it contains no newline, NUL or control character other than tab.",
       "type": "object",
       "additionalProperties": false,
       "required": ["label", "argv"],
@@ -62,6 +62,7 @@
           "$ref": "#/$defs/EggLabel"
         },
         "argv": {
+          "description": "Argv mode: 1–64 templates. Shell mode (SPEC-0002 D63): exactly one element, the startup line.",
           "type": "array",
           "minItems": 1,
           "maxItems": 64,
@@ -72,14 +73,14 @@
       }
     },
     "EggStop": {
-      "description": "kind signal requires signal and a null command; kind command the reverse.",
+      "description": "kind signal requires signal and a null command; kind command the reverse. TASK-0510 (F1-05, Wings ProcessStopNativeStop): kind native requires a null signal and a null command and stops the container with the runtime's own stop (Docker ContainerStop: the image's STOPSIGNAL, SIGTERM by default), escalating to SIGKILL after stop_timeout_seconds like every stop. Imports use it for an empty or missing stop. NodeLink v1.13 only: a server whose egg uses native, SIGABRT or SIGKILL is never sent to an older node (create, start, install and reinstall answer 503 feature_unavailable, Server.node_outdated true).",
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "signal", "command"],
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["signal", "command"]
+          "enum": ["signal", "command", "native"]
         },
         "signal": {
           "oneOf": [
@@ -100,8 +101,9 @@
       }
     },
     "EggStopSignal": {
+      "description": "TASK-0510 (F1-05) adds SIGABRT and SIGKILL, the signals Wings honours besides SIGINT and SIGTERM (environment/docker/power.go); Wings sends SIGKILL for every other ^SIG value, and imports map such values to SIGKILL with a stop_unsupported warning.",
       "type": "string",
-      "enum": ["SIGTERM", "SIGINT"]
+      "enum": ["SIGTERM", "SIGINT", "SIGABRT", "SIGKILL"]
     },
     "EggStarted": {
       "description": "At least one substring or regex in total; regexes are RE2.",
@@ -138,7 +140,7 @@
       "required": ["key", "value", "type", "when_current_equals"],
       "properties": {
         "key": {
-          "description": "A parser key (SPEC-0002 § Behavior 8); dot paths for json and yaml.",
+          "description": "A parser key (SPEC-0002 § Behavior 8); dot paths for json and yaml. TASK-0510 (F1-06, Wings parser/helpers.go, for TASK-0562 and TASK-0563): in json and yaml a path segment may end in [n] (the element at index n, 0–9999) or [] (every element of the array); in toml a table array is addressed as name[n] and an inline table by its dot path; in xml the dot path names nested elements, and missing elements on the path are created before the value is set (Wings parity). A daemon below NodeLink v1.13 never receives an edit whose key uses [n] or [] (SPEC-0014 D56 pattern: create, start, install and reinstall answer 503 feature_unavailable).",
           "type": "string",
           "minLength": 1,
           "maxLength": 255
@@ -154,6 +156,12 @@
           "description": "Literal; compared with the value in the file as read.",
           "type": ["string", "null"],
           "maxLength": 4096
+        },
+        "when_current_matches": {
+          "description": "TASK-0510 (F1-06; Wings if_value with the regex: prefix, parser/helpers.go): an RE2 pattern (≤ 1024 bytes, compiled with the daemon's size and time bounds, S-07). The edit applies only when the current value matches; then every match in the current value is replaced by the rendered value, in which $1, ${1} and ${name} refer to the pattern's groups. Group references are taken only from the egg's literal text: a $ in a substituted variable value is inserted literally. Absent or null: no regex. At most one of when_current_equals and when_current_matches is non-null. NodeLink v1.13 only (ConfigEdit.when_current_matches).",
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 1024
         }
       }
     },
@@ -163,7 +171,7 @@
       "required": ["path", "parser", "create", "edits"],
       "properties": {
         "path": {
-          "description": "Literal path relative to the server volume; never a template (S-12).",
+          "description": "Literal path relative to the server volume; never a template (S-12) unless path_template is true.",
           "type": "string",
           "minLength": 1,
           "maxLength": 255
@@ -174,6 +182,11 @@
           "enum": ["properties", "file", "json", "yaml", "ini", "xml", "toml"]
         },
         "create": {
+          "description": "Create the file when it is missing (Wings default true). TASK-0510 (F1-05): imports keep a source create_file false as false.",
+          "type": "boolean"
+        },
+        "path_template": {
+          "description": "TASK-0510 (F1-06, interpolated config file names, for TASK-0563): true makes path a template rendered in the location config_path of contracts/egg/template.yaml (single pass, S-05): every substituted value must be one path segment matching ^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$ (no slash, no leading dot), the literal text must be a valid relative path, and the daemon opens the result only through internal/daemon/fs, refusing .., absolute paths and symlink escapes (S-12). A refused rendering skips that file with the start warning config_patch_failed. Absent or false: path is literal. NodeLink v1.13 only (ConfigFile.path_template).",
           "type": "boolean"
         },
         "edits": {
@@ -208,6 +221,10 @@
           "type": "integer",
           "minimum": 60,
           "maximum": 3600
+        },
+        "rootfs": {
+          "description": "SPEC-0002 D68 (TASK-0510): absent means read_only; canonical JSON writes it only for writable, so stored eggs and goldens stay byte-identical. NodeLink v1.13 only (InstallSpec.rootfs).",
+          "$ref": "#/$defs/EggInstallRootfs"
         }
       }
     },
@@ -298,6 +315,7 @@
           "maxLength": 1024
         },
         "default": {
+          "description": "TASK-0510 (F1-05, for TASK-0565): an imported default that violates the variable's rules is kept with a default_invalid warning (Pterodactyl and Pelican check a value only when a server is created or the variable is changed); server creation and variable updates still validate the value (validation_failed).",
           "type": "string",
           "maxLength": 4096
         },
@@ -343,7 +361,7 @@
         },
         "features": {
           "type": "array",
-          "maxItems": 5,
+          "maxItems": 6,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/EggFeature"
@@ -374,11 +392,13 @@
           "$ref": "#/$defs/EggStop"
         },
         "stop_timeout_seconds": {
+          "description": "Seconds from the stop method to SIGKILL. TASK-0510 (F1-05, for TASK-0556): imports default to 600, the 10 minutes Wings waits (WaitForStop) before it kills, instead of 30 s, so a large world can finish saving.",
           "type": "integer",
           "minimum": 1,
           "maximum": 600
         },
         "startup_timeout_seconds": {
+          "description": "Seconds the daemon waits for the started detection. TASK-0510 (F1-05, for TASK-0556, Wings has no forced stop): on a NodeLink v1.13 daemon a server still starting at the deadline is not stopped; it stays starting until a started line matches or it exits, and the daemon logs the console line [halvo] no started line after <n> s once. Older daemons keep the forced stop.",
           "type": "integer",
           "minimum": 1,
           "maximum": 600
@@ -424,9 +444,23 @@
         "runtime": {
           "type": "string",
           "enum": ["jvm"],
-          "description": "JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer."
+          "description": "JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer. TASK-0510 (SPEC-0002 D63): jvm requires startup_mode argv."
+        },
+        "startup_mode": {
+          "description": "SPEC-0002 D63 (TASK-0510): absent means argv; canonical JSON writes it only for shell, so stored eggs and goldens stay byte-identical. Shell mode: every startup command has exactly one argv element, no runtime, and no variable named in shell_reserved_env of contracts/egg/template.yaml (D66). A mode change is an egg update (D17). NodeLink v1.13 only (ServerSpec.startup_mode).",
+          "$ref": "#/$defs/EggStartupMode"
         }
       }
+    },
+    "EggStartupMode": {
+      "description": "SPEC-0002 D63 (TASK-0510): argv (default; D34 unchanged) runs startup argv without a shell; shell keeps one startup line per command and runs it through the image's own ENTRYPOINT and CMD with the rendered line in STARTUP (D64, D65), inside the unchanged container hardening. Only admin.eggs.manage sets it (egg editor, egg API, or a confirmed import preview that shows it, D67); no server, client or subuser endpoint accepts it.",
+      "type": "string",
+      "enum": ["argv", "shell"]
+    },
+    "EggInstallRootfs": {
+      "description": "SPEC-0002 D68 (TASK-0510): read_only (default; D12, D32 unchanged) or writable: the installer gets its own writable container layer, bounded by the daemon's --installer-scratch budget (D69), and CapAdd SETUID and SETGID in addition; every other installer control stays. The layer is removed after the install and never committed; only the volume carries over to the runtime (D70). Only admin.eggs.manage sets it; imported eggs with an install script get writable (Q11).",
+      "type": "string",
+      "enum": ["read_only", "writable"]
     }
   }
 }

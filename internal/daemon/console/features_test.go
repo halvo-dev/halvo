@@ -20,6 +20,7 @@ var allFeatures = []ws.ServerFeatureDetectedFeature{
 	ws.ServerFeatureDetectedFeatureGslToken,
 	ws.ServerFeatureDetectedFeaturePidLimit,
 	ws.ServerFeatureDetectedFeatureSteamDiskSpace,
+	ws.ServerFeatureDetectedFeatureHytaleOauth,
 }
 
 type featureVector struct {

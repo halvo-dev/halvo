@@ -91,3 +91,17 @@ func TestWriteRetryAfterAndInternal(t *testing.T) {
 		t.Fatal(rec.Code, w.Code)
 	}
 }
+
+func TestWriteFeatureUnavailableReason(t *testing.T) {
+	p := problem.New(apierrors.FeatureUnavailable, "A NodeLink upgrade is required.")
+	rec, _ := write(t, p)
+	const existing = `{"type":"urn:halvo:problem:feature_unavailable","title":"Feature not available yet","status":503,"detail":"A NodeLink upgrade is required.","code":"feature_unavailable"}`
+	if got := rec.Body.String(); got != existing+"\n" {
+		t.Fatalf("changed existing problem body: %s", got)
+	}
+	p.Reason = "node_outdated"
+	rec, _ = write(t, p)
+	if got, want := rec.Body.String(), existing[:len(existing)-1]+`,"reason":"node_outdated"}`+"\n"; got != want {
+		t.Fatalf("problem extension: %s", got)
+	}
+}

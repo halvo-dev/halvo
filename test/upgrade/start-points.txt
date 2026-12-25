@@ -3,5 +3,5 @@
 # The release step adds a version here after it is published on GitHub
 # Releases; run.py verifies the local release tag points at the commit.
 # The pre-1.0 dev-build integration merges are no start points: test-build
-# users reinstall. No version is published yet, so the list is empty and the
-# gate records "no published start point" (see README.md).
+# users reinstall (see README.md).
+v1.0.0-beta.1 52aa34bd439bc2dd52754869adbd0b14a4ab59b9

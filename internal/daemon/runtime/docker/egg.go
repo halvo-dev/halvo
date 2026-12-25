@@ -105,7 +105,8 @@ func (r *Runtime) Network(ctx context.Context, name string) (*network.NetworkInf
 	if n.Name != name {
 		return nil, nil
 	}
-	info := &network.NetworkInfo{Driver: n.Driver, BridgeName: n.Options["com.docker.network.bridge.name"], IPv6Enabled: n.EnableIPv6, Internal: n.Internal,
+	mtu, _ := strconv.ParseUint(n.Options["com.docker.network.driver.mtu"], 10, 32)
+	info := &network.NetworkInfo{Driver: n.Driver, BridgeName: n.Options["com.docker.network.bridge.name"], IPv6Enabled: n.EnableIPv6, Internal: n.Internal, MTU: uint32(mtu),
 		ICC: n.Options["com.docker.network.bridge.enable_icc"] != "false", IPMasquerade: n.Options["com.docker.network.bridge.enable_ip_masquerade"] != "false"}
 	for _, c := range n.IPAM.Config {
 		switch {
@@ -124,10 +125,14 @@ func (r *Runtime) Network(ctx context.Context, name string) (*network.NetworkInf
 // CreateNetwork creates the Halvo bridge exactly as D14 defines it.
 func (r *Runtime) CreateNetwork(ctx context.Context, name string, c network.Config) error {
 	yes := true
+	options := map[string]string{"com.docker.network.bridge.name": c.Bridge, "com.docker.network.bridge.enable_icc": "true", "com.docker.network.bridge.enable_ip_masquerade": "true"}
+	if c.MTU != 0 {
+		options["com.docker.network.driver.mtu"] = strconv.FormatUint(uint64(c.MTU), 10)
+	}
 	_, err := r.client.NetworkCreate(ctx, name, client.NetworkCreateOptions{
 		Driver: "bridge", EnableIPv4: &yes, EnableIPv6: &yes,
 		IPAM:    &dockernetwork.IPAM{Driver: "default", Config: []dockernetwork.IPAMConfig{{Subnet: c.IPv4, Gateway: c.IPv4.Addr().Next()}, {Subnet: c.IPv6}}},
-		Options: map[string]string{"com.docker.network.bridge.name": c.Bridge, "com.docker.network.bridge.enable_icc": "true", "com.docker.network.bridge.enable_ip_masquerade": "true"},
+		Options: options,
 		Labels:  map[string]string{"halvo.network": "bridge"},
 	})
 	return err

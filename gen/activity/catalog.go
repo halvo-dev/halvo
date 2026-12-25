@@ -63,6 +63,9 @@ const (
 	AdminEggIndexSourceDelete         Name = "admin:egg-index.source-delete"
 	AdminEggCreate                    Name = "admin:egg.create"
 	AdminEggDelete                    Name = "admin:egg.delete"
+	AdminEggDuplicate                 Name = "admin:egg.duplicate"
+	AdminEggIconDelete                Name = "admin:egg.icon-delete"
+	AdminEggIconUpdate                Name = "admin:egg.icon-update"
 	AdminEggImport                    Name = "admin:egg.import"
 	AdminEggRefresh                   Name = "admin:egg.refresh"
 	AdminEggUpdate                    Name = "admin:egg.update"
@@ -194,6 +197,8 @@ const (
 	ServerScheduleRun                 Name = "server:schedule.run"
 	ServerScheduleUpdate              Name = "server:schedule.update"
 	ServerSettingsDescription         Name = "server:settings.description"
+	ServerSettingsIconDelete          Name = "server:settings.icon-delete"
+	ServerSettingsIconUpdate          Name = "server:settings.icon-update"
 	ServerSettingsRename              Name = "server:settings.rename"
 	ServerSftpCreate                  Name = "server:sftp.create"
 	ServerSftpDelete                  Name = "server:sftp.delete"
@@ -296,6 +301,9 @@ func All() []Name {
 		AdminEggIndexSourceDelete,
 		AdminEggCreate,
 		AdminEggDelete,
+		AdminEggDuplicate,
+		AdminEggIconDelete,
+		AdminEggIconUpdate,
 		AdminEggImport,
 		AdminEggRefresh,
 		AdminEggUpdate,
@@ -427,6 +435,8 @@ func All() []Name {
 		ServerScheduleRun,
 		ServerScheduleUpdate,
 		ServerSettingsDescription,
+		ServerSettingsIconDelete,
+		ServerSettingsIconUpdate,
 		ServerSettingsRename,
 		ServerSftpCreate,
 		ServerSftpDelete,
@@ -624,6 +634,16 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"egg"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/eggs", DescriptionEN: "Egg delete.", DescriptionDE: "Egg: Löschen."}, true
+	case AdminEggDuplicate:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"egg"}, Properties: map[string]Property{
+			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/eggs", DescriptionEN: "Egg duplicate.", DescriptionDE: "Egg: Duplizieren."}, true
+	case AdminEggIconDelete:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"egg"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/eggs", DescriptionEN: "Egg icon removed.", DescriptionDE: "Egg-Icon: Entfernt."}, true
+	case AdminEggIconUpdate:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"egg"}, Properties: map[string]Property{
+			"source": {Type: "string", MaxLen: 6, MaxItems: 0, Prefix: "", Values: []string{"upload", "url"}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/eggs", DescriptionEN: "Egg icon set.", DescriptionDE: "Egg-Icon: Gesetzt."}, true
 	case AdminEggImport:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"egg"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -1155,6 +1175,12 @@ func Describe(name Name) (Definition, bool) {
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/schedules", DescriptionEN: "Schedule update.", DescriptionDE: "Zeitplan: Ändern."}, true
 	case ServerSettingsDescription:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Settings description.", DescriptionDE: "Einstellungen: Beschreibung ändern."}, true
+	case ServerSettingsIconDelete:
+		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Server icon removed.", DescriptionDE: "Server-Icon: Entfernt."}, true
+	case ServerSettingsIconUpdate:
+		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{
+			"source": {Type: "string", MaxLen: 6, MaxItems: 0, Prefix: "", Values: []string{"upload", "url"}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Server icon set.", DescriptionDE: "Server-Icon: Gesetzt."}, true
 	case ServerSettingsRename:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{
 			"new_name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -1408,6 +1434,12 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.name"}, true
 	case AdminEggDelete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.name"}, true
+	case AdminEggDuplicate:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.name"}, true
+	case AdminEggIconDelete:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AdminEggIconUpdate:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.source"}, true
 	case AdminEggImport:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.name"}, true
 	case AdminEggRefresh:
@@ -1670,6 +1702,10 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.changed"}, true
 	case ServerSettingsDescription:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case ServerSettingsIconDelete:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case ServerSettingsIconUpdate:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.source"}, true
 	case ServerSettingsRename:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.new_name", "properties.old_name"}, true
 	case ServerSftpCreate:
@@ -2717,6 +2753,59 @@ func (p AdminEggDeleteProperties) Build() (map[string]any, error) {
 		return nil, err
 	}
 	return values, ValidateProperties(AdminEggDelete, values)
+}
+
+type AdminEggDuplicateProperties struct {
+	Name string `json:"name"`
+}
+
+func (p AdminEggDuplicateProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminEggDuplicate, values)
+}
+
+type AdminEggIconDeleteProperties struct {
+}
+
+func (p AdminEggIconDeleteProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminEggIconDelete, values)
+}
+
+type AdminEggIconUpdateProperties struct {
+	Source string `json:"source"`
+}
+
+func (p AdminEggIconUpdateProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminEggIconUpdate, values)
 }
 
 type AdminEggImportProperties struct {
@@ -5117,6 +5206,41 @@ func (p ServerSettingsDescriptionProperties) Build() (map[string]any, error) {
 		return nil, err
 	}
 	return values, ValidateProperties(ServerSettingsDescription, values)
+}
+
+type ServerSettingsIconDeleteProperties struct {
+}
+
+func (p ServerSettingsIconDeleteProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(ServerSettingsIconDelete, values)
+}
+
+type ServerSettingsIconUpdateProperties struct {
+	Source string `json:"source"`
+}
+
+func (p ServerSettingsIconUpdateProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(ServerSettingsIconUpdate, values)
 }
 
 type ServerSettingsRenameProperties struct {

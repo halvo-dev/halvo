@@ -126,7 +126,8 @@ class Gate:
         self.results.append((event["Package"], event["Test"], event["Action"]))
         print(line, flush=True)
 
-    def go_tests(self, args):
+    def go_tests(self, args, *, required=None):
+        start = len(self.results)
         result = self.run(["go", "test", "-json", "-count=1", "-race", "-p", "1", "-timeout", "20m", *args], check=False)
         for line in result.stdout.splitlines():
             try:
@@ -137,6 +138,11 @@ class Gate:
                 self.results.append((event["Package"], event["Test"], event["Action"]))
         if result.returncode:
             raise RuntimeError(f"Go upgrade tests exited {result.returncode}")
+        if required is not None:
+            statuses = [status for package, test, status in self.results[start:]
+                        if package == PACKAGE and test == required]
+            if statuses != ["pass"]:
+                raise RuntimeError(f"{required} must run and pass; got {statuses}")
 
     def archive(self, commit, dest):
         dest.mkdir()
@@ -289,7 +295,7 @@ class Gate:
         measurement = json.loads(setup.read_text()) if setup.exists() else {}
         panel = measurement.get("install_to_panel") or "not completed"
         elapsed = measurement.get("install_to_paper") or "not completed"
-        report = (f"# Upgrade evidence\n\n- Commit: `{self.commit}`\n- Host: `{socket.gethostname()}` (linux; halvo-test)\n"
+        report = (f"# Upgrade evidence\n\n- Commit: `{self.commit}`\n- Host: `{socket.gethostname()}` (linux)\n"
                   f"- Command: `task test:upgrade WORK={self.work}`\n- Start (UTC): {self.started}\n- End (UTC): {utc()}\n"
                   f"- Exit code: {code}\n- Summary: {self.summary()}; candidate self-update and rollback {'passed' if code == 0 else 'not fully passed'}.\n"
                   f"- Log SHA-256: `{hashlib.sha256(log).hexdigest()}`\n- Full log: `{self.log}` (retained on the runner)\n"
@@ -377,7 +383,7 @@ def main():
             gate.published(label, commit, fixture)
         if not points:
             gate.no_published_start()
-        gate.go_tests(["./test/upgrade"])
+        gate.go_tests(["./test/upgrade"], required="TestOldDaemonRefusedUntilUpgraded")
         gate.go_tests(["-tags", "halvo_root", "./internal/daemon/migrate"])
         # Reuse the shipped SPEC-0012 scenario: three test-key releases of
         # THIS candidate, panel/node update and broken-release rollback,

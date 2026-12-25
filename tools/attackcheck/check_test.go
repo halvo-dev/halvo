@@ -83,28 +83,47 @@ func edit(t *testing.T, root, name, from, to string) {
 }
 
 func TestD28Waiver(t *testing.T) {
-	const heading = "## Residual acceptance (SPEC-0015 D13)\n\n"
 	const header = "| ID | What Jonas confirms | Evidence | Yes/no | Name | Date |\n|---|---|---|---|---|---|\n"
-	const signed = "| D28-T-B01 | Waive D28 for this residual. | decision reference | yes | Jonas | 2026-12-10 |\n"
+	const batch = "| V1-RESIDUALS | Accept every listed item. | decision reference | yes | Jonas | 2026-12-10 |\n"
+	const itemHeading = "## Residual items (V1-RESIDUALS)\n\n"
+	const itemHeader = "| ID | What is accepted | Evidence |\n|---|---|---|\n"
+	const item = "| D28-T-B01 | Waive D28 for this residual. | item reference |\n"
+	const signed = "## v1 residual acceptance (batched, SPEC-0015 D13)\n\n" + header + batch + "\n" + itemHeading + itemHeader + item
 	const missing = "T-B01: D28 requires mitigated, found accepted residual (D28-T-B01 waiver missing or unsigned in Jonas's release checklist)"
+	replace := func(from, to string) string {
+		if strings.Count(signed, from) == 0 {
+			t.Fatalf("fixture has no %q", from)
+		}
+		return strings.Replace(signed, from, to, 1)
+	}
 	for _, tt := range []struct {
 		name, checklist string
 		want            []string
 	}{
-		{"signed", heading + header + signed, nil},
-		{"signed without heading spacer", strings.TrimSuffix(heading, "\n") + header + signed, nil},
+		{"signed", signed, nil},
+		{"other sections around", "# Checklist\n\n## Example\n\n" + header + "\n" + signed + "\n## External review\n\n" + header, nil},
 		{"absent", "", []string{missing}},
-		{"different threat", heading + header + strings.Replace(signed, "T-B01", "T-B02", 1), []string{missing}},
-		{"D13 approval only", heading + header + strings.Replace(signed, "D28-T-B01", "T-B01", 1), []string{missing}},
-		{"unsigned", heading + header + "| D28-T-B01 | Waive D28 for this residual. | decision reference |  |  |  |\n", []string{missing}},
-		{"empty waiver", heading + header + "| D28-T-B01 |  |  |  |  |  |\n", []string{missing}},
-		{"missing evidence", heading + header + strings.Replace(signed, "decision reference", "", 1), []string{missing}},
-		{"blank formatted evidence", heading + header + strings.Replace(signed, "decision reference", "** **", 1), []string{missing}},
-		{"wrong signer", heading + header + strings.Replace(signed, "| Jonas |", "| Reviewer |", 1), []string{missing}},
-		{"invalid date", heading + header + strings.Replace(signed, "2026-12-10", "2026-02-30", 1), []string{missing}},
-		{"different section", "## Example\n\n" + header + signed, []string{missing}},
-		{"duplicate section", strings.TrimSuffix(heading, "\n") + heading + header + signed, []string{missing}},
-		{"duplicate waiver", heading + header + signed + signed, []string{missing}},
+		{"different threat", replace("D28-T-B01", "D28-T-B02"), []string{missing}},
+		{"residual without waiver", replace("D28-T-B01", "T-B01"), []string{missing}},
+		{"batch unsigned", replace("| yes | Jonas | 2026-12-10 |", "|  |  |  |"), []string{missing}},
+		{"batch refused", replace("| yes |", "| no |"), []string{missing}},
+		{"batch without evidence", replace("decision reference", ""), []string{missing}},
+		{"batch with blank formatted evidence", replace("decision reference", "** **"), []string{missing}},
+		{"batch wrong signer", replace("| Jonas |", "| Reviewer |"), []string{missing}},
+		{"batch invalid date", replace("2026-12-10", "2026-02-30"), []string{missing}},
+		{"batch missing", replace(batch, ""), []string{missing}},
+		{"batch duplicate", replace(batch, batch+batch), []string{missing}},
+		{"batch duplicate in another section", signed + "\n## Example\n\n" + header + batch, []string{missing}},
+		{"batch in another section", replace("## v1 residual acceptance", "## Example"), []string{missing}},
+		{"batch section duplicate", signed + "\n## v1 residual acceptance\n", []string{missing}},
+		{"item without evidence", replace("item reference", ""), []string{missing}},
+		{"item with blank formatted evidence", replace("item reference", "** **"), []string{missing}},
+		{"item without text", replace("Waive D28 for this residual.", ""), []string{missing}},
+		{"item duplicate", replace(item, item+item), []string{missing}},
+		{"item listed three times", replace(item, item+item+item), []string{missing}},
+		{"item in another section", replace("## Residual items", "## Example"), []string{missing}},
+		{"item section duplicate", signed + "\n" + itemHeading, []string{missing}},
+		{"item with sign-off columns", replace(item, "| D28-T-B01 | Waive. | item reference | yes | Jonas | 2026-12-10 |\n"), []string{missing}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			root := fixture(t)
@@ -125,6 +144,24 @@ func TestD28Waiver(t *testing.T) {
 	}
 }
 
+// releasecheck requires the batched layout. If it renames a section or the
+// batch, the waiver must follow, or no signature can satisfy both tools.
+func TestD28WaiverLayoutMatchesReleasecheck(t *testing.T) {
+	source, err := os.ReadFile(filepath.Join("..", "releasecheck", "signoff.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`{"` + residualSignoff + `", 2, false}`,
+		`{"` + residualItems + `", "` + residualBatch + `", 2, false}`,
+		`"` + d28WaiverPrefix + `T-L03"`,
+	} {
+		if !strings.Contains(string(source), want) {
+			t.Errorf("tools/releasecheck/signoff.go no longer contains %s", want)
+		}
+	}
+}
+
 // Task: TASK-0478 AC-01
 func TestD28WaiverFindingGuidance(t *testing.T) {
 	root := fixture(t)
@@ -133,7 +170,7 @@ func TestD28WaiverFindingGuidance(t *testing.T) {
 	if code := command([]string{"check", "-root", root}, &stdout, &stderr); code != 1 {
 		t.Fatalf("exit %d, want 1; stdout %s stderr %s", code, &stdout, &stderr)
 	}
-	if !strings.Contains(stdout.String(), "have Jonas sign the D28 waiver") || strings.Contains(stdout.String(), "TASK-0164") {
+	if !strings.Contains(stdout.String(), "have Jonas sign V1-RESIDUALS") || strings.Contains(stdout.String(), "TASK-0164") {
 		t.Fatalf("waiver finding gives incorrect guidance: %s", &stdout)
 	}
 }

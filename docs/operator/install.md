@@ -18,7 +18,13 @@ The script sources and their tests live in `deploy/install/` ([details](../../de
 
 The operator installs nothing beforehand. Both scripts need root.
 
-The panel in one command (the browser wizard does the rest):
+The panel in one command (the browser wizard does the rest). Until the first stable release, install the newest public beta:
+
+```sh
+curl -fsSL https://get.halvo.dev/channels/install.sh | sudo bash -s -- --channel beta
+```
+
+From the first stable release on, the short form installs the latest stable version. Before that its address answers 404:
 
 ```sh
 curl -fsSL https://get.halvo.dev/install.sh | sudo bash
@@ -47,7 +53,7 @@ Piping `curl` into `bash` trusts TLS to the download host. To check the script's
 HALVO_VERSION='<version>'
 HALVO_CHANNEL=stable
 HALVO_RELEASE_URL="https://get.halvo.dev/releases/$HALVO_VERSION"
-HALVO_RELEASE_KEY='RWQIjmReQLcv+gPVH4b95fePHaZfUPZPcgv7u5q04vXu7uTVfC/cOE39'
+HALVO_RELEASE_KEY='RWSc+2ki6hjjzXhiXUmAf6W/RVmIv8raYLcuok8Ntj66gHMIvLKe/giI'
 curl --proto '=https' --proto-redir '=https' -fsSLo install.sh "$HALVO_RELEASE_URL/install.sh" &&
 curl --proto '=https' --proto-redir '=https' -fsSLo install.sh.minisig "$HALVO_RELEASE_URL/install.sh.minisig" &&
 minisign -Vm install.sh -P "$HALVO_RELEASE_KEY" &&
@@ -58,7 +64,7 @@ Install `minisign` for this optional check (for example
 `sudo apt-get install minisign` on Ubuntu/Debian). Replace `<version>` with
 the release you install and set `HALVO_CHANNEL=beta` for a prerelease.
 `HALVO_RELEASE_KEY` is the Halvo release public key
-with key ID `FA2FB7405E648E08`, the key built into `halvo` and `halvod` and
+with key ID `CDE318EA2269FB9C`, the key built into `halvo` and `halvod` and
 listed in [Release keys](../release/release-keys.md). Before you trust it,
 compare it with a copy from a channel independent of the download host, for
 example `internal/shared/release/keys.go` in the repository on GitHub. When a
@@ -68,7 +74,7 @@ For a node, replace every `install.sh` in the block with `node.sh` and pass
 the node options to `sudo bash node.sh`.
 
 Each release publishes both scripts with `.minisig` (standard minisign) and
-`.sigs` (the index signature format) sidecars, made offline with the same
+`.sigs` (the index signature format) sidecars, made outside CI with the same
 release key as the index. See [the signature layout](../release/install-script-signatures.md)
 for publication and key rotation.
 
@@ -80,18 +86,21 @@ A build without production release keys refuses with `release_keys_missing` befo
 
 ### Install a prerelease
 
-Betas and release candidates are published to the `beta` channel. For
-`1.0.0-beta.1`, the first public beta, use the versioned script and pass the
-channel and the version:
+Betas and release candidates are published to the `beta` channel. This
+installs the newest one; the command stays the same for every beta:
+
+```sh
+curl -fsSL https://get.halvo.dev/channels/install.sh | sudo bash -s -- --channel beta
+```
+
+To install a particular version, name it in the address and the options:
 
 ```sh
 curl -fsSL https://get.halvo.dev/releases/1.0.0-beta.1/install.sh | sudo bash -s -- --channel beta --version 1.0.0-beta.1
 ```
 
-Use the same form for every later beta or release candidate, with its
-version in both places (for example `1.0.0-rc.1`). The short `install.sh`
-URL tracks the latest stable release and is unavailable before the first
-stable release. A beta does not yet have every feature of Pelican and
+The short `install.sh` URL tracks the latest stable release and is
+unavailable before the first stable release. A beta does not yet have every feature of Pelican and
 Pterodactyl; its release notes list the known gaps. You do not need to pass
 anything extra for the nodes: the node install command the panel shows
 already carries the panel's channel and version ([Node](#node)). A fresh package install sets the panel's
@@ -101,7 +110,7 @@ Settings. For the first stable update, follow [Moving from beta or RC to stable]
 ### Installer options
 
 ```sh
-curl -fsSL https://get.halvo.dev/install.sh | sudo bash -s -- [--https-port 443] [--http-port 80] [--public-url https://panel.example.com] [--acme-email ops@example.com]
+curl -fsSL https://get.halvo.dev/channels/install.sh | sudo bash -s -- --channel beta [--https-port 443] [--http-port 80] [--public-url https://panel.example.com] [--acme-email ops@example.com]
 ```
 
 `--help` lists every option (`--release-url`, `--channel stable|beta`, `--version`, `--verify-sigstore`, `--open-firewall`). The script:
@@ -161,11 +170,13 @@ Put the token into a file only root can read and run the script on the node:
 
 ```sh
 sudo sh -c 'umask 077; cat > /root/halvo-token'    # paste the token, then press Ctrl-D
-curl -fsSL https://get.halvo.dev/node.sh | sudo bash -s -- --panel https://panel.example.com --token-file /root/halvo-token \
+HALVO_VERSION='<version>'    # the panel's version, for example 1.0.0-beta.1
+curl -fsSL "https://get.halvo.dev/releases/$HALVO_VERSION/node.sh" | sudo bash -s -- --channel beta --version "$HALVO_VERSION" \
+  --panel https://panel.example.com --token-file /root/halvo-token \
   [--fingerprint <sha256>] [--public-host node1.example.com] [--tls-acme-domain node1.example.com | --tls-cert FILE --tls-key FILE] [--local] [--open-firewall]
 ```
 
-Without `--token-file` the script asks for the token on the terminal. `--token TOKEN` still works but shows the token to other users in `ps` for the whole run; the script warns.
+For a stable panel version pass `--channel stable`. Without `--token-file` the script asks for the token on the terminal. `--token TOKEN` still works but shows the token to other users in `ps` for the whole run; the script warns.
 
 | Option | Use |
 |---|---|

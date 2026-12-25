@@ -84,6 +84,8 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `forbidden` | 403 | Permission denied |
 | `force_outgoing_ip_macvlan` | 422 | Forced outgoing IP is not available in macvlan mode |
 | `host_requirement_failed` | 503 | Node host requirement not met |
+| `icon_fetch_failed` | 502 | Icon could not be fetched |
+| `icon_invalid` | 422 | Invalid icon image |
 | `idempotency_key_reused` | 422 | Idempotency key reused with a different request |
 | `identity_last_login_method` | 409 | Last login method |
 | `identity_provider_in_use` | 409 | Identity provider in use |
@@ -221,4 +223,4 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `webhook_limit_reached` | 409 | Webhook limit reached |
 | `webhook_template_invalid` | 422 | Webhook template invalid |
 
-212 codes.
+214 codes.

@@ -46,8 +46,9 @@ of stale approvals. GitHub Actions must provide `lint and test`, `web checks`,
 blocks force pushes, deletion and bypass, including for administrators.
 
 Agents use Jonas's account and GitHub prevents authors from approving their
-own pull requests. Jonas reviews S-16 changes as a process rule. T-L03 is an
-accepted residual and its D28 waiver awaits his sign-off. The stricter mode
+own pull requests. S-16 changes are reviewed as a process rule, by Jonas or,
+where he delegates it, by the coordinating agent. T-L03 is an accepted
+residual and its D28 waiver awaits his sign-off. The stricter mode
 covers code-owner review when a second maintainer can review and adds the
 release-evidence checks at rc.1. [Required protection of `main`](../release/branch-protection.md).
 

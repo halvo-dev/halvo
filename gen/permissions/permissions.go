@@ -92,6 +92,7 @@ const (
 	ServerSchedulesDelete       Permission = "server.schedules.delete"
 	ServerSchedulesRead         Permission = "server.schedules.read"
 	ServerSchedulesUpdate       Permission = "server.schedules.update"
+	ServerSettingsChangeIcon    Permission = "server.settings.change_icon"
 	ServerSettingsDescription   Permission = "server.settings.description"
 	ServerSettingsReinstall     Permission = "server.settings.reinstall"
 	ServerSettingsRename        Permission = "server.settings.rename"
@@ -311,6 +312,8 @@ func Describe(key Permission) (Description, bool) {
 		return Description{Key: ServerSchedulesRead, Group: "schedules", Action: "read", Scope: "server", DescriptionEN: "See schedules and run history.", DescriptionDE: "Zeitpläne und Ausführungsverlauf ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSchedulesUpdate:
 		return Description{Key: ServerSchedulesUpdate, Group: "schedules", Action: "update", Scope: "server", DescriptionEN: "Change schedules and tasks and execute schedules.", DescriptionDE: "Zeitpläne und Aufgaben ändern und Zeitpläne ausführen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+	case ServerSettingsChangeIcon:
+		return Description{Key: ServerSettingsChangeIcon, Group: "settings", Action: "change_icon", Scope: "server", DescriptionEN: "Upload, fetch or remove the server icon.", DescriptionDE: "Laden Sie das Server-Icon hoch, rufen Sie es per URL ab oder entfernen Sie es.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSettingsDescription:
 		return Description{Key: ServerSettingsDescription, Group: "settings", Action: "description", Scope: "server", DescriptionEN: "Change the server description.", DescriptionDE: "Ändern Sie die Serverbeschreibung.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSettingsReinstall:
@@ -429,6 +432,7 @@ func All() []Permission {
 		ServerSchedulesDelete,
 		ServerSchedulesRead,
 		ServerSchedulesUpdate,
+		ServerSettingsChangeIcon,
 		ServerSettingsDescription,
 		ServerSettingsReinstall,
 		ServerSettingsRename,
