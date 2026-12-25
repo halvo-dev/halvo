@@ -29,6 +29,8 @@ task e2e      # Playwright against panel + daemon
 task attack   # Attack corpus and short fuzzing run
 ```
 
+A pull request runs only the CI jobs and packages its change can affect; `main` runs everything, and a release needs a green full run on its commit. Security-critical paths (§6), migrations, the installer, CI files and lockfiles always run everything. Print the plan with `go run ./tools/ci/testselect plan -base origin/main` ([`docs/dev/ci.md`](docs/dev/ci.md)). A red `main` is fixed at once or reverted.
+
 Before every pull request: `task gen lint test` green locally. Changes to the security-critical paths (§6) also need `task attack`.
 
 Checks that need the maintainers' internal notes (specs, task files, release evidence) print `internal notes not present: <check> skipped` and pass; CI and maintainers run them in full.

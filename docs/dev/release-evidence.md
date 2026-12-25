@@ -7,23 +7,26 @@ and earlier contract deltas were removed or replaced by structural checks.
 
 ## What blocks where
 
-| Check | Where it runs | Pull request | Push to `main` | Release candidate tag `v*-rc.*` | `workflow_dispatch` with `evidence` | Non-draft PR to `main` |
+| Check | Where it runs | Pull request | Push to `main` | Release candidate tag `v*-rc.*` | `workflow_dispatch` with `evidence` | Non-draft PR to `main` with a full plan |
 | --- | --- | --- | --- | --- | --- | --- |
 | Unit, integration, E2E, attack corpus (`task test`, `task e2e*`, `task attack`) | the test jobs of `ci.yml` | blocking | blocking | blocking | blocking | blocking |
 | Static AC references (`go run ./tools/accheck`) | `task lint` in the `go` job | blocking | blocking | blocking | blocking | blocking |
-| AC coverage by passing tests (`accheck -results`) | `ac-coverage` job | reports (warning) | reports | **blocking** | **blocking** | **blocking** |
-| Threat model and walk-through completeness, threat ownership, S-rule coverage (`go run ./tools/attackcheck check`) | `release-evidence` job | reports, only when an input changed | reports | **blocking** | **blocking** | **blocking** |
+| AC coverage by passing tests (`accheck -results`) | `ac-coverage` job | reports (warning) | **blocking** | **blocking** | **blocking** | **blocking** |
+| Threat model and walk-through completeness, threat ownership, S-rule coverage (`go run ./tools/attackcheck check`) | `release-evidence` job | reports, only when an input changed | **blocking** | **blocking** | **blocking** | **blocking** |
 | Priority-h threats proven by passing CI tests (`attackcheck -release`), the remaining release criteria | `task release:check` (coordinator, D20) | – | – | before the candidate | – | – |
 
 "Reports" means the step runs with `continue-on-error`, the job stays green
 and a warning annotation plus the job summary list the findings. The switch
 is the workflow variable `HALVO_EVIDENCE_BLOCKING` in `ci.yml`. A draft PR to
 `main` reports; marking it ready for review re-runs the workflow
-(`ready_for_review`), and from then on the gates block it. Retargeting a ready
-PR to `main` without a new commit (`edited` with a base-branch change) also
-starts a blocking run. Any other edit of a PR re-runs the whole workflow: the
-jobs are not skipped, because a skipped job would count as passed over an
-earlier failure of the same check.
+(`ready_for_review`), and from then on the gates of a full run block it. An
+edited title or description starts no run and changes no result. After a new
+base branch without a new commit, `task scope` stays red until `ci` ran for that
+base ([CI in two stages](ci.md#edited-pull-requests)).
+
+On a reduced pull request run (TASK-0627) the two evidence jobs never block:
+`acceptance-criteria coverage` checks nothing and says "Reduced run", and
+`release evidence` reports. The full run on `main` checks what these left open.
 
 Both evidence checks (`acceptance-criteria coverage`, `release evidence`) are
 required status checks of `main` (`docs/release/branch-protection.md`). Where
@@ -32,14 +35,15 @@ they do not block they finish green with a warning; on a draft PR
 also runs when a test job failed, so missing results fail it where it
 blocks.
 
-The `release-evidence` job's inputs on a pull request: the maintainer specs,
-`docs/architecture/threat-model.md`, `docs/security/`, `test/ac-*.yaml`,
-`tools/accheck/`, `tools/attackcheck/`, `tools/internal/`, `Taskfile.yml`,
-`taskfiles/`, `AGENTS.md`, `.github/workflows/ci.yml` and every `*_test.go`.
-Without a change there it skips and says so in the job summary.
+On a pull request the `release-evidence` job runs when the
+[CI plan](ci-selection.md#the-table) finds a changed input: `docs/architecture/`,
+`docs/security/`, `test/ac-*.yaml`, `AGENTS.md`, a test file, or anything that
+needs every job.
 
 Passing results still count only from CI or from an evidence bundle for the
-same commit (D24); D35 changes when the checks block, not what counts.
+same commit (D24); D35 changes when the checks block, not what counts. The CI
+results of a release candidate need the `ci-verdict` artifact of a green full run
+on that commit ([CI in two stages](ci.md#release-evidence)).
 
 ## Where each AC class gets its results
 

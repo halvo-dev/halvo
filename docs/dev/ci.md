@@ -1,100 +1,124 @@
-# CI on draft and ready pull requests
+# CI in two stages
 
-Draft pull requests use fewer matrix legs to fit the two self-hosted runners.
-The selection depends on the event payload's `pull_request.draft` flag.
+A pull request runs the jobs its change can affect. The full run happens on
+`main`, and a release needs a green one on exactly its commit (TASK-0627,
+SPEC-0015 D47).
 
-| Job | Draft pull request | Full run |
+| Event | What runs in `ci` and `release gates` |
+|---|---|
+| Pull request, ready | the jobs and Go packages of the plan, full matrices |
+| Pull request, draft | the same plan, one matrix leg per job, no AC coverage |
+| Pull request that needs everything | every job; this counts as a full run |
+| Push to `main` | every job |
+| Release candidate tag, weekly schedule | every job of `ci` |
+| `workflow_dispatch` | every job, for any branch |
+
+The job `CI plan` maps the changed paths to jobs and prints the decision for
+each path in its summary. [CI test selection](ci-selection.md) explains the
+table behind it. These changes always run everything: the security-critical
+paths of `AGENTS.md` §6, migrations, `deploy/install`, `packaging`, workflows
+and CI tools, Taskfiles, lockfiles and version pins, and every path the table
+does not know.
+
+Start a full run of a branch by hand, for example before you merge a change the
+plan may underestimate:
+
+```sh
+gh workflow run ci.yml --ref <branch>
+gh workflow run release-gates.yml --ref <branch>
+gh workflow run e2e-eggs.yml --ref <branch>
+```
+
+`e2e-eggs` has a path filter of its own: it starts only for files the suite
+builds or runs. The `fresh-VM` job runs only by hand and for release candidate
+tags.
+
+## `main`
+
+- A running full run always finishes. GitHub keeps one waiting run per
+  concurrency group and replaces it with the newest, so every merge is covered
+  by a full run of its commit or of a later one.
+- **A red `main` comes first.** Fix it at once or revert the pull request. The
+  reduced run did not see everything, so the next merges build on the error.
+- A commit whose own run was replaced has no full run. To release it, start
+  `ci`, `release gates` and `e2e-eggs` by hand for a branch that points to it.
+
+## Drafts
+
+| Job | Draft pull request | Ready pull request and full run |
 |---|---|---|
 | Install scripts | Ubuntu 24.04 | Ubuntu 24.04/26.04, Debian 12/13 |
 | Daemon root | userns off, userland proxy on | also userns on, userland proxy off |
 | Filesystem E2E | XFS with project quota, userns on | also ext4 without project quota, userns off |
 | Online eggs | userns off | userns off and on |
-| AC aggregation | skipped | strict results-based check |
+| AC coverage | skipped | runs, checks full runs only |
 
-Test steps, job names and artifact names stay the same. The short attack corpus
-and the release gates keep their existing conditions.
-The filesystem draft leg keeps quota and user namespace coverage; the daemon
-root draft leg also runs the systemd update suites.
-
-Mark a pull request **Ready for review** to start the full matrices. The workflows
-listen for `ready_for_review` as well as `opened`, `synchronize` and `reopened`.
-Converting back to a draft starts a reduced run and cancels an older run of the
-same workflow/ref. Online eggs retain their path filter on pull requests.
-
-The `changes` job runs `tools/release/ci-plan.sh`, the shared source of matrix
-values and path decisions for `ci` and `e2e-eggs`. It diffs the PR base against
-the checked-out commit with Git, without a third-party changes action. Draft
-filters include each leg's source files and execution inputs:
-
-- Installer legs cover install/packaging/tests, Compose and workflow shell
-  scripts, task definitions and the planner itself.
-- Daemon-root covers internal sources, commands, generated bindings, contracts,
-  deployment files, Go dependencies, task definitions and CI/test helpers. The
-  systemd suites build both panel and daemon binaries, so panel changes count.
-- E2E covers internal/web sources, commands, bindings, contracts, E2E tests,
-  image/egg fixtures, Go/npm dependencies, workspace/toolchain configuration,
-  task definitions and CI/test helpers. Every online-egg workflow trigger path
-  must also enable E2E; a regression test checks this against the workflow YAML.
-
-The exact patterns live in `tools/release/ci-plan.sh`. Workflow changes enable
-daemon-root and E2E; workflow shell scripts also enable installer checks.
-Unrelated jobs skip with GitHub's success-compatible skipped state. Full runs
-ignore these filters. A failed diff fails the plan rather than skipping work.
-
-Pushes to `main`, release-candidate tags and manual `ci` runs keep the full
-matrices. Online eggs run both legs nightly and support `workflow_dispatch`
-for the selected evidence commit. Existing trigger scopes otherwise stay the
-same; the fresh-VM job still runs only on release-candidate tags or manual CI runs.
-
-For a full run of the integration branch, mark its PR ready for review or run:
-
-```sh
-gh workflow run ci.yml --ref integration/m5
-gh workflow run e2e-eggs.yml --ref integration/m5
-```
-
-GitHub schedules run on the default branch. There is no nightly dispatcher for
-`integration/m5`; the explicit trigger avoids another workflow and write
-permissions. The existing online-egg schedule still runs on the default branch.
+The draft leg of the filesystem suite keeps quota and user namespace coverage;
+the daemon root leg also runs the systemd update suites.
+`tools/release/ci-plan.sh` prints the matrices for `ci` and `e2e-eggs`. Marking
+a pull request ready, or converting it back, starts a new run.
 
 ## What the required checks report
 
-A newer push to a branch cancels its older run. The cancelled run must end at
-once, because its successor waits for the concurrency group. So no job in a
+GitHub accepts success, skipped and neutral for a required check, never
+cancelled. A skipped job must therefore not hide a missing test.
+
+- `lint and test` (job `go`) and `web checks` (job `web-gate`) always run. They
+  read the plan of their own run and compare every job with it. A job passes if
+  it succeeded, or if it was skipped and the plan left it out.
+- `task scope` is the only job of `pull-request.yml`.
+- `in-repo branch` fails for pull requests from forks.
+
+| Case | `lint and test`, `web checks` | `task scope` |
+|---|---|---|
+| Every planned job succeeded | success | own result |
+| A planned job failed or hit its time limit | failure | own result |
+| A job was skipped and the plan left it out | success | own result |
+| A planned job was skipped, or a job ran against the plan | failure | own result |
+| The plan failed or is empty | failure; no planned job starts | own result |
+| Run cancelled by a newer push | cancelled; the newer run reports on the new commit | the same, in its own workflow |
+| Run cancelled by hand | cancelled, blocks the merge until a re-run | own result |
+| Title or description edited | keep their result, nothing runs again | runs again, about a minute |
+| Base branch changed | keep the result for the old base | **failure** until `ci` ran for the new base |
+| Pull request from a fork | skipped, but `in-repo branch` fails | skipped |
+| Push to `main`, tag, schedule or manual run | as above, against a plan with every job | does not run |
+
+`TestRequiredGatesFollowThePlan` runs the scripts of both gates with every
+result of every job. For `integration/` branches `task scope` checks only the
+base branch.
+
+### Edited pull requests
+
+An edit starts only `pull-request.yml`. GitHub sends the same event for a new
+base branch, and then the results on the commit belong to the old one. So
+`task scope` looks for a `ci` run of this commit into the present base branch
+(`tools/ci/peerrun -into`). After you change the base, push a commit, or close
+and reopen the pull request. Both start `ci` and `task scope` again. The base
+branch is part of the run's title, because GitHub's API shows only the
+present one. A run without that title counts for no base branch.
+
+### Cancelled runs
+
+A newer push to a pull request cancels its older run. The cancelled run must end
+at once, because its successor waits for the concurrency group. So no job in a
 workflow with a concurrency group uses `always()`, which would keep the run
 alive until that job got a runner. `!cancelled()` also runs after a failed or
 skipped job, and only the cancellation of the whole run stops it.
+`TestCancelledRunsLeaveTheirConcurrencyGroup` refuses `always()`.
 
-`lint and test` is the job `go`, a gate over `go-lint`, `go-tests-1` to
-`go-tests-3` and `go-attack`:
-
-| Case | `lint and test` | `web checks`, `task scope`, `in-repo branch` |
-|---|---|---|
-| Every needed job succeeded | runs, success | own result |
-| A needed job failed or hit its time limit | runs, failure | own result |
-| A needed job was skipped | runs, failure | own result |
-| Run cancelled by a newer push | cancelled; the newer run reports on the new commit | cancelled, or the result they already had |
-| Run cancelled by hand | cancelled, blocks the merge until a re-run | cancelled, or the result they already had |
-| Pull request from a fork | skipped | skipped, but `in-repo branch` fails |
-| Push to `main`, tag, schedule or manual run | as above | as above; `task scope` runs on pull requests only |
-
-GitHub accepts success, skipped and neutral for a required check, never
-cancelled. `task scope` is also skipped for `integration/` branches.
-`TestRequiredGoGate` runs the gate's script with every result of every needed
-job; `TestCancelledRunsLeaveTheirConcurrencyGroup` refuses `always()`.
-
-A push to `main` also cancels the `release-candidate` build of the commit it
-replaces. Only the first attempt of a push run can be superseded: dispatched
-runs and re-runs have a concurrency group of their own. To release a commit
-whose build shows `cancelled`, run `gh run rerun <run id>`.
+A push to `main` cancels the `release-candidate` build of the commit it
+replaces; that build proves nothing about the tests. Only the first attempt of a
+push run can be superseded: dispatched runs and re-runs have a concurrency group
+of their own. To release a commit whose build shows `cancelled`, run
+`gh run rerun <run id>`.
 
 ## Time limits and retries
 
 Every job has a `timeout-minutes`, and so has every step that downloads tools
-or packages, with two exceptions: `release.yml` has no limits, and
-`release-candidate.yml` has them per job only, because the release checks allow
-no other step fields. `TestJobsAndNetworkStepsHaveTimeLimits` refuses a download
-without a limit or a retry. Syft (`task release:sbom`) has no retry, and
+or packages. `release.yml` and `release-candidate.yml` have limits per job only;
+the release checks allow no other step fields in the candidate build.
+`TestJobsAndNetworkStepsHaveTimeLimits` refuses a download without a limit or a
+retry. Syft (`task release:sbom`) has no retry, and
 `go run ./tools/binaries fetch` needs no step limit, because the program limits
 each download itself.
 
@@ -130,23 +154,35 @@ December 2026 a runner had 85 GiB free or more and a suite kept at most 7 GiB.
 | bot licenses | release gates (`task license:audit`) on pull requests | `bot license audit`, which covers `main`, tags and the weekly run |
 | harness unit tests | the `e2e` job (`HALVO_CI_HARNESS_JOB`) | every other E2E job of the run |
 
-Online eggs start only for files the suite builds or runs. Go tests, harness
-unit tests, documents and the specs of other suites do not start it.
+The harness unit tests run whenever one of the E2E jobs runs: the plan then
+always includes `e2e`.
 
-## Merge and release evidence
+## Features that are not used
 
-A draft run is development feedback and cannot satisfy the full-run requirement
-before merging to `main`. Follow the [branch protection policy](../release/branch-protection.md).
-After marking the pull request ready, wait for every full matrix leg to pass
-on the commit being reviewed.
+| Feature | Why not |
+|---|---|
+| `concurrency: queue: max` | keeps every waiting run of `main`; the newest is enough, because it contains the others |
+| `ubuntu-slim` runners | no Docker and 15 minutes per job at most, and they count against the same limit of parallel jobs |
+| `cache-mode`, `parallel`, `background` | the released actionlint refuses these keys, and the workflows are not checked without it |
+| `vitest --changed` for web-only pull requests | measured with three real changes: two of them ran all 206 test files, so they would save nothing |
+| a Go cache for release and signing jobs | a restored cache could carry content of another run into a release; `TestReleaseWorkflowsRestoreNoCache` refuses it |
 
-SPEC-0015 D24/D28 evidence requires a full run for the evidence commit. Mark the
-pull request ready or dispatch `ci` (and `e2e-eggs` when online evidence is needed)
-at that commit. The release check's `RESULTS` bundle must come from a non-draft,
-full CI run at that commit; a reduced draft bundle is not release evidence.
-AC aggregation remains strict on full runs; draft artifacts do
-not replace missing legs. D28 still requires passing CI tests for high-priority
-threats, and D24 evidence for suites outside CI keeps its existing requirements.
+## Release evidence
+
+A reduced run is never release evidence.
+
+- `acceptance-criteria coverage` checks full runs. On a reduced run it says
+  "Reduced run" and passes; `release evidence` reports there and does not block.
+- The last steps of `acceptance-criteria coverage` write `ci-verdict`: the tested
+  commit, the event, the plan, the result of every job and the digest of every
+  result file. They run after a full run only.
+- `attackcheck -release` accepts CI results only with the verdict of a green full
+  run on exactly the candidate commit. It refuses pull request runs, because they
+  test a merge commit, and result files the verdict does not name.
+
+So a green reduced run on a commit that later gets a tag proves nothing; the
+tag's own run or the one on `main` does. [Release evidence](release-evidence.md)
+lists which gate blocks where.
 
 The self-hosted fork guard applies to both modes. A fork pull request must be
 taken over onto a reviewed branch of this repository before its checks can run.

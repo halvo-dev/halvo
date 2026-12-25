@@ -1,9 +1,74 @@
 # CI test selection, caches and quarantine
 
-Draft pull requests use affected-test selection. Ready pull requests, pushes to
-`main`, release-candidate tags, the weekly schedule and manual workflow runs use
-the full set. This follows the draft/full matrix policy of TASK-0349; the matrix
-planner remains `tools/release/ci-plan.sh`.
+Pull requests, drafts and ready ones, run what their change can affect. Pushes
+to `main`, release candidate tags, the weekly schedule and manual runs execute
+everything. [CI in two stages](ci.md) describes the events and the gates.
+
+## The table
+
+`tools/ci/testselect/rules.go` maps changed paths to jobs. It is the only place
+that decides; `ci.yml` and `release-gates.yml` ask it with `testselect plan`, and
+`go lint` always runs. A path can match several rows and then needs the jobs of
+all of them.
+
+| Source | Decides | Kept complete by |
+|---|---|---|
+| `fullRunRules` | paths that need every job | `TestFullRunCoversSecurityCriticalPaths` compares them with `AGENTS.md` §6 |
+| `pathRules` | paths outside the Go import graph: SPA, E2E specs, images, install scripts, documents | every tracked file must match a rule or a package |
+| Go import graph with `goJobs` | jobs that test a package the change can reach through imports | `TestGoJobsMatchTheWorkflow` compares the packages with `ci.yml` and the Taskfile |
+| `buildJobs` | jobs that build a program and run it, such as the E2E jobs | the same graph, non-test code only |
+| `outsideReads` | Go tests that read files outside their package or build a program | `TestOutsideReadsAreComplete` |
+| `harnessReads` | files the harness unit tests read; they run in the job `e2e` | `TestHarnessReadsAreComplete` |
+
+What derives from what:
+
+- A change in `internal/shared` selects every package that imports it, in the
+  panel, the daemon and the tools, and with them the jobs of those packages.
+- A contract, a generated file or a migration needs everything, because the
+  import graph does not connect it to the SPA and to the other program.
+- Test files, embedded files and `testdata` count as inputs of their package.
+  Files behind build tags count too: the graph is read with every tag CI uses.
+- A renamed file counts with both names. A deleted Go package has no importers
+  left to ask, so it needs everything.
+
+When it is not sure, the plan runs everything or fails:
+
+- A path that no rule names, a Go file without a package and an empty change
+  select every job.
+- An unreadable event, a missing base commit or a failed `git diff` or `go list`
+  fails the plan. Then no planned job starts and the required checks are red.
+
+One gap is known: a Go test that walks the tree from a variable is invisible to
+`TestOutsideReadsAreComplete`. The full run on `main` notices a wrong plan there.
+
+Print the plan of the checked-out branch, or of a list of paths:
+
+```sh
+go run ./tools/ci/testselect plan -base origin/main
+go run ./tools/ci/testselect plan -files changed.txt
+```
+
+### What a change costs
+
+Runner minutes from the recorded job times in `times.json`, December 2026.
+`TestSampleChanges` keeps the job lists, and the limits for documents (40) and
+the SPA (200).
+
+| Change | Jobs besides `go lint` | Minutes |
+|---|---|---|
+| documents | shard 3 | 20 |
+| one SPA component | shard 3, web tests, all E2E jobs, accessibility | 177 |
+| one SPA unit test | shard 3, web tests, release evidence | 32 |
+| one E2E spec | shard 3, all E2E jobs (the changed spec and the smoke flow), accessibility, release evidence | 173 |
+| one daemon package | the shards, release tool, attack, database host, daemon root, all E2E jobs | 197 |
+| one test file of it | the shards, attack, database host, daemon root, release evidence | 76 |
+| one panel package | as for the daemon, and restic panel, release gates | 217 |
+| the release tool | shards 1 and 3, release tool, attack | 52 |
+| security-critical path, migration, contract, installer, workflow, lockfile, unknown path | every job | 301 |
+
+E2E jobs count with their full time here, so an E2E spec costs less than shown.
+Shard 3 holds the repository's own checks, which read documents and all sources,
+so it runs for almost every change.
 
 ## Go tests
 
@@ -18,18 +83,13 @@ build their own graph with the same tags and retain their existing race settings
 and timeouts. Each job intersects the result with its package scope;
 the selector does not broaden a root or restic job into unrelated packages.
 
-Changes to Go module files, Taskfiles, workflows, CI/release tools, contracts and
-known generated-code paths select everything. Deleted or unknown Go package
-directories also select everything because the current graph cannot reconstruct
-their former importers. Installer and generator changes select everything too.
-Any Go/SQL change selects `internal/panel/auth` and its importers because its
-writer tests scan the repository. Unmatched non-Go files outside known
-documentation paths select everything.
+The packages follow the same table as the jobs. Any Go or SQL change selects
+`internal/panel/auth`, because its writer test scans the repository.
 
 Inspect a plan without running tests:
 
 ```sh
-go run ./tools/ci/testselect go -dry-run -base integration/m5
+go run ./tools/ci/testselect go -dry-run -base origin/main
 go run ./tools/ci/testselect go -dry-run -full
 go run ./tools/ci/testselect go -dry-run -tags halvo_restic -- ./internal/panel/backups
 ```
@@ -47,6 +107,21 @@ emits the parsed Taskfile/workflow configuration and argv from the execution
 builders. It lets checks follow AC instrumentation and tagged-suite cache policy
 through the selector, including sudo and per-task working directories.
 
+### Shards
+
+Three jobs split the packages by measured time, and `tools/release`, a module of
+its own, runs in the job `go tests (release tool)`. `times.json` holds the seconds
+of every package. `TestShardsAreBalanced` fails when a shard has more than 125 %
+or less than 75 % of an even share, and a full shard that takes 40 % more or less
+than expected prints a warning. To renew the times from full runs:
+
+```sh
+gh run view <run id> --log > run.log
+go run ./tools/ci/testselect times -source '<run id>, <date>' run.log
+```
+
+@@SHARDS@@
+
 ### Restic jobs
 
 The three restic jobs run only the packages that have `halvo_restic` files:
@@ -63,8 +138,8 @@ commands reached through Taskfile targets. It maps the `go`, Restic, daemon-root
 and database-host jobs to their package scopes and `-run` filters. E2E jobs map
 through their Taskfile target to `testselect playwright`. Echoed commands,
 dry runs and steps or jobs with `continue-on-error` cannot supply proof.
-Conditions must match the reviewed fork guard, its planner-output guards,
-the existing matrix guard or `!cancelled()`. Event/ref restrictions and
+Conditions must match the reviewed fork guard, the job's own entry in the CI
+plan, the existing matrix guard or `!cancelled()`. Event/ref restrictions and
 failure-only gates are rejected; an unsupported expression needs a mapping
 review before its results count.
 
@@ -77,11 +152,12 @@ shell directory changes are unsupported and cannot supply mapped proof.
 
 Go proofs in the S-rule table and priority-high threat proofs must have a
 blocking execution path. Quarantined Go tests cannot supply that proof. Static
-mapping checks eligibility in the full matrix; they do not claim that a draft's
-affected selection executed a test.
+mapping checks eligibility in a full run; they do not claim that a reduced run
+executed a test.
 
 `attackcheck -release -results DIR` still requires actual passing results for
-the clean candidate commit, identified by `DIR/commit.txt`. Artifacts named
+the clean candidate commit, identified by `DIR/commit.txt`, and the verdict of a
+green full run on it in `DIR/ci-verdict/`. Artifacts named
 `ac-results-JOB` or `ac-results-JOB--LEG` count only for that mapped job and
 package/test scope. Missing results fail even when the full matrix could run
 the proof. A failed or skipped test, or a failed package in a mapped job,
@@ -91,16 +167,16 @@ does not add support for proofs available only behind build tags.
 
 ## Playwright
 
-Every E2E Taskfile target invokes `testselect playwright`. A draft that changes
+Every E2E Taskfile target invokes `testselect playwright`. A pull request that changes
 individual specs runs those specs plus `m1-flow.spec.ts` as a smoke flow. Existing
 Playwright project dependencies still run, so a selected flow receives its setup.
 Shared harness, application, backend, fixture and configuration changes run all
-specs in that target's suite. Documentation-only drafts select the smoke flow if
-the matrix planner schedules an E2E job. Unknown application dependencies are
+specs in that target's suite. A documentation-only change selects the smoke flow if
+the plan starts an E2E job. Unknown application dependencies are
 handled conservatively; the selector does not infer a feature from a filename.
 
 ```sh
-go run ./tools/ci/testselect playwright -dry-run -base integration/m5
+go run ./tools/ci/testselect playwright -dry-run -base origin/main
 ```
 
 ## Persistent Go caches
@@ -183,7 +259,8 @@ caused the flake. Keep the security assertions in the blocking suite.
 
 ## Force a full run
 
-Mark a draft PR ready for review, or use the manual workflow run. Locally, set
+Start `ci`, `release gates` and `e2e-eggs` by hand for the branch
+([CI in two stages](ci.md)). Locally, set
 `HALVO_CI_FULL=1` on any Taskfile command to bypass selection:
 
 ```sh
