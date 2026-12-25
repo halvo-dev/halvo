@@ -3,8 +3,17 @@
 --
 -- Expand only (01 §4): the action checks only gain a value and the new
 -- columns are nullable without a default. An older panel never names the
--- columns and keeps working on this schema (self-update rollback); a
--- delete_files step it finds sends nothing and ends at its step deadline.
+-- columns and keeps working on this schema (self-update rollback). It does not
+-- know the action, so with a v1.0.0-beta.1 panel a schedule that has a
+-- delete_files task
+--
+--   works    for reading, listing, replacing its tasks, deleting the task and
+--            deleting the schedule;
+--   fails    (500) for renaming, pausing and executing it;
+--   sends    nothing: a run that is already reserved is tried again every 5 s
+--            and ends as failed after about 10 minutes.
+--
+-- Every other schedule is unaffected.
 --
 --   servers.commands.delete_paths    the paths of a delete_files command, in
 --                                    request order.
