@@ -32,9 +32,11 @@ permissions:
 
 # TASK-0627: a push cancels the outdated run of its pull request. A full run
 # on main always finishes; of the waiting ones GitHub keeps only the newest,
-# so every merge is covered by a full run of its commit or a later one.
+# so every merge is covered by a full run of its commit or a later one. A
+# re-run outside a pull request has a group of its own: in the shared one the
+# re-run of an old commit would replace the waiting run of a newer one.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ (github.event_name == 'pull_request' || github.run_attempt == 1) && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

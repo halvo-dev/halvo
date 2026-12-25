@@ -14,9 +14,10 @@ permissions:
   contents: read
 
 # TASK-0627: as in ci.yml, a run on main always finishes and GitHub keeps
-# only the newest waiting one; a push cancels the run of its pull request.
+# only the newest waiting one, a re-run there replaces none, and a push
+# cancels the run of its pull request.
 concurrency:
-  group: release-gates-${{ github.ref }}
+  group: release-gates-${{ (github.event_name == 'pull_request' || github.run_attempt == 1) && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # TASK-0325: a job that can run on a self-hosted runner (HALVO_LINUX_RUNNER,
