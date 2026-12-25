@@ -609,56 +609,6 @@
   text-decoration-thickness: 3px;
 }
 
-/* TASK-0272 (docs/design/illustrations.md, layer A): the contour backdrop of
-   the sign-in, setup and status pages (components/illustrations). Lines in the
-   terrain neutral, index contours a step stronger; a radial mask lets the
-   field fade out towards the middle, where the content sits. When the page
-   opens, the terrain drifts once into place (4.5 s, then it rests: WCAG
-   2.2.2 allows motion without a pause control only up to 5 s). The drift
-   moves only the SVG's transform, so it stays on the compositor: no paint,
-   no layout. Reduced motion: no drift at all (and the unlayered rule at the
-   end of this file stops it anyway). */
-.contour-backdrop {
-  color: var(--border-strong);
-  mask-image: radial-gradient(ellipse 70% 65% at 50% 45%, transparent 18%, #000 78%);
-}
-
-.contour-backdrop .contour-line {
-  stroke: currentColor;
-  stroke-width: 1;
-  opacity: 0.55;
-}
-
-.contour-backdrop .contour-index {
-  stroke: currentColor;
-  stroke-width: 1.4;
-  opacity: 0.9;
-}
-
-/* On the night ground the terrain neutral is close to the page: a step more. */
-.dark .contour-backdrop .contour-line {
-  opacity: 0.85;
-}
-
-.dark .contour-backdrop .contour-index {
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .contour-drift {
-    animation: contour-drift 4.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-}
-
-@keyframes contour-drift {
-  from {
-    transform: translate3d(-2.5%, -1.8%, 0);
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
 /* TASK-0442 "Erstes Licht": one alpenglow hairline runs once along a server
    row's top edge when the viewer's start command has brought it up (600 ms,
    transform and opacity only, never loops). Its track is

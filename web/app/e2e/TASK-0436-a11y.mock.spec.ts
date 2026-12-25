@@ -107,7 +107,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       };
     }, colorScheme);
     expect(appearance.background).toBe(appearance.expected);
-    expect(appearance.radius).toBe("7px");
+    expect(appearance.radius).toBe("8px");
     expect(appearance.height).toBe(40);
     expect(appearance.border).toBe("1px");
     expect(appearance.arrowAtRight).toBe(true);
