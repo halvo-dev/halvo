@@ -76,10 +76,13 @@ jobs:
         id: plan
         run: bash tools/release/ci-plan.sh >> "$GITHUB_OUTPUT"
 
+  # TASK-0626: !cancelled() instead of always(). A cancelled run ends at once,
+  # so its successor does not wait until this job has a runner. The table of
+  # what each required check reports is in docs/dev/ci.md.
   go:
     name: lint and test
     needs: [go-lint, go-tests-1, go-tests-2, go-tests-3, go-attack]
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (always())
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!cancelled())
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     steps:
       - name: Require all Go jobs to succeed

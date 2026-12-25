@@ -200,8 +200,10 @@ func TestRequiredGoGate(t *testing.T) {
 	jobs := readGoJobs(t)
 	gate := jobs["go"]
 	const guard = "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
-	if gate.Name != "lint and test" || gate.If != guard+" && (always())" || gate.ContinueOnError != "" {
-		t.Fatal("the required gate must always evaluate its dependencies on in-repository runs")
+	if gate.Name != "lint and test" || gate.If != guard+" && (!cancelled())" || gate.ContinueOnError != "" {
+		// TASK-0626: !cancelled() still runs after a failed, timed-out or
+		// skipped job, but does not keep a cancelled run alive (docs/dev/ci.md).
+		t.Fatal("the required gate must evaluate its dependencies on every in-repository run that is not cancelled")
 	}
 	var want []string
 	for name, job := range jobs {
