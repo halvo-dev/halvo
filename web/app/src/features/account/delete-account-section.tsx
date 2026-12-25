@@ -320,7 +320,7 @@ function DeleteAccount({ account }: { account: Account }) {
               <Button
                 size="wrap"
                 type="submit"
-                variant="destructive"
+                variant="destructive-solid"
                 aria-busy={pending}
                 disabled={pending}
               >

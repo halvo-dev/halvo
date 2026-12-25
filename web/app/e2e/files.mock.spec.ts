@@ -149,9 +149,13 @@ test("a file that cannot be edited offers a download instead", async ({ page }) 
 // AC: SPEC-0003 AC-41
 test("SFTP details with an IPv6 node and copy buttons (§ 7.8, D37)", async ({ page }) => {
   // TASK-0439 (AC-03): the SFTP connection lives in Settings > About this server;
-  // the overview keeps only the "Connection (SFTP)" link there.
+  // the menu of the server header links there.
   await page.goto("/servers/srv_01jd0000000000000000000002?mock=servers");
-  await page.getByRole("link", { name: "Connection (SFTP)" }).click();
+  await page
+    .getByRole("region", { name: "State and controls" })
+    .getByRole("button", { name: /^More / })
+    .click();
+  await page.getByRole("menuitem", { name: "Connection (SFTP)" }).click();
   await expect(page).toHaveURL(/\/servers\/srv_01jd0000000000000000000002\/settings$/);
   const sftp = page
     .getByRole("region", { name: "About this server" })

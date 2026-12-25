@@ -426,7 +426,7 @@ function PreferencesForm({ account }: { account: Account }) {
           {options.map((option) => (
             <label
               key={option.value}
-              className="flex min-h-10 items-center gap-2 text-sm"
+              className="flex min-h-6 items-center gap-2 text-sm pointer-coarse:min-h-11"
               lang={option.lang}
             >
               <input

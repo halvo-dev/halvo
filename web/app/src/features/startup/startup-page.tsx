@@ -35,7 +35,7 @@ import {
   TechnicalDetails,
   useAdminView,
 } from "@/features/eggs/admin-server-page";
-import { Fact, Facts, PreviewSection, useAccessLabel } from "@/features/eggs/egg-preview";
+import { Fact, PreviewSection, useAccessLabel } from "@/features/eggs/egg-preview";
 import { eggOptionsQueryOptions, eggQueryOptions } from "@/features/eggs/egg-queries";
 import { checkboxClass, selectClass } from "@/features/eggs/form-fields";
 import { argvToLine } from "@/features/resources/resource-model";
@@ -122,7 +122,7 @@ function ServerStartupView({ server }: { server: Server }) {
 function StartupLoading() {
   const { t } = useLingui();
   return (
-    <div aria-busy="true" className="card-row grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
+    <div aria-busy="true" className="card-row grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
       <p role="status" className="sr-only">
         {t`Loading the startup settings…`}
       </p>
@@ -650,20 +650,18 @@ function StartupEditor({ source }: { source: Source }) {
     );
   } else {
     imageField = (
-      <Facts>
-        <Fact label={t`Docker image`}>
-          {source.startup.custom_image ? (
-            t`A custom image set by an admin`
-          ) : (
-            <>
-              {source.startup.image_label ?? "–"}
-              <span className="block text-xs font-normal text-muted-foreground">
-                {t`Read only: you do not have permission to change the image.`}
-              </span>
-            </>
-          )}
-        </Fact>
-      </Facts>
+      <ReadOnlyField label={t`Docker image`}>
+        {source.startup.custom_image ? (
+          t`A custom image set by an admin`
+        ) : (
+          <>
+            {source.startup.image_label ?? "–"}
+            <span className="block text-xs font-normal text-muted-foreground">
+              {t`Read only: you do not have permission to change the image.`}
+            </span>
+          </>
+        )}
+      </ReadOnlyField>
     );
   }
 
@@ -678,7 +676,7 @@ function StartupEditor({ source }: { source: Source }) {
       {/* TASK-0303 (density rule 3): command beside the variables from 1280 px on.
           TASK-0441: grid-cols-1 lets the one column shrink below the egg
           select's longest option (320 px reflow on the admin view, TASK-0435). */}
-      <div className="card-row grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
+      <div className="card-row grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
         <PreviewSection title={t`Image and command`} className="overflow-visible">
           {source.kind === "admin" && (
             <AdminFieldsNote>
@@ -745,14 +743,12 @@ function StartupEditor({ source }: { source: Source }) {
               {fieldError("/startup_label", startupId)}
             </div>
           ) : (
-            <Facts>
-              <Fact label={t`Startup command`}>
-                {initialStartup}
-                <span className="block text-xs font-normal text-muted-foreground">
-                  {t`Read only: only an admin can change the startup command.`}
-                </span>
-              </Fact>
-            </Facts>
+            <ReadOnlyField label={t`Startup command`}>
+              {initialStartup}
+              <span className="block text-xs font-normal text-muted-foreground">
+                {t`Read only: only an admin can change the startup command.`}
+              </span>
+            </ReadOnlyField>
           )}
           {imageField}
           <div className="flex min-w-0 flex-col gap-2">
@@ -899,6 +895,16 @@ function StartupEditor({ source }: { source: Source }) {
         saveLabel={t`Save startup settings`}
       />
     </form>
+  );
+}
+
+/** A value the viewer may not change, set like the fields beside it. */
+function ReadOnlyField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <dl className="flex min-w-0 flex-col gap-1 text-sm">
+      <dt className="font-medium">{label}</dt>
+      <dd className="min-w-0 break-words text-muted-foreground">{children}</dd>
+    </dl>
   );
 }
 

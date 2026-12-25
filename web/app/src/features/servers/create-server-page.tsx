@@ -746,12 +746,12 @@ function CreateServerForm({
       aria-labelledby={`${id}-title`}
       onSubmit={(event) => void handleSubmit(event)}
       onChange={(event) => setDraft(readDraft(event.currentTarget))}
-      className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] xl:gap-8"
+      className="flex min-w-0 flex-col gap-5 max-xl:[&_:is(a,button,input,select,summary,textarea)]:scroll-mb-24 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]"
     >
       <h2 id={`${id}-title`} className="sr-only">
         {fromBackup !== undefined ? t`Create a server from a backup` : t`Create server`}
       </h2>
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-5">
         {formError !== undefined && (
           <Alert variant="destructive">
             <CircleAlertIcon aria-hidden="true" />
@@ -1231,7 +1231,7 @@ function FormSection({ id, title, children }: { id: string; title: string; child
   return (
     <section
       aria-labelledby={id}
-      className="flex min-w-0 flex-col gap-5 rounded-[10px] border bg-panel p-4 shadow-sm sm:p-5"
+      className="flex min-w-0 flex-col gap-5 rounded-xl border bg-card p-4 sm:px-[1.4375rem] sm:py-5"
     >
       <h3 id={id} className="text-section break-words">
         {title}
@@ -1258,8 +1258,8 @@ function OptionalSection({
   children: ReactNode;
 }) {
   return (
-    <details className="group min-w-0 rounded-[10px] border bg-panel shadow-sm" data-optional="">
-      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-[10px] px-4 py-3 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-5 [&::-webkit-details-marker]:hidden">
+    <details className="group min-w-0 rounded-xl border bg-card" data-optional="">
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl px-4 py-3 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-[1.4375rem] [&::-webkit-details-marker]:hidden">
         <span id={id} className="flex items-center gap-1.5 text-section break-words">
           <ChevronRightIcon
             aria-hidden="true"
@@ -1269,7 +1269,10 @@ function OptionalSection({
         </span>
         <span className="text-sm text-muted-foreground">{summary}</span>
       </summary>
-      <section aria-labelledby={id} className="flex min-w-0 flex-col gap-5 border-t p-4 sm:p-5">
+      <section
+        aria-labelledby={id}
+        className="flex min-w-0 flex-col gap-5 border-t p-4 sm:px-[1.4375rem] sm:py-5"
+      >
         {children}
       </section>
     </details>

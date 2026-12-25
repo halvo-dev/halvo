@@ -95,7 +95,7 @@ function ServerSubusers({ server }: { server: Server }) {
     );
   } else if (query.isPending) {
     body = (
-      <div aria-busy="true" className="flex flex-col divide-y rounded-xl border bg-card shadow-sm">
+      <div aria-busy="true" className="flex flex-col divide-y rounded-xl border bg-card">
         <p role="status" className="sr-only">
           {t`Loading the subusers…`}
         </p>
@@ -209,7 +209,7 @@ function OwnMembership({ server, subuserId }: { server: Server; subuserId: strin
     <Card role="region" aria-labelledby={headingId}>
       <CardHeader>
         <CardTitle>
-          <h2 id={headingId} className="text-lg font-semibold">
+          <h2 id={headingId} className="text-section">
             {t`Your access`}
           </h2>
         </CardTitle>
@@ -349,7 +349,7 @@ function SubuserTable({
   const { t } = useLingui();
   const captionId = useId();
   return (
-    <div className="@container min-w-0 rounded-xl border bg-card shadow-sm">
+    <div className="@container min-w-0 rounded-xl border bg-card">
       <table
         aria-labelledby={captionId}
         className="block w-full border-collapse text-sm @3xl:table"
@@ -439,10 +439,10 @@ function SubuserRow({
 
   return (
     <tr
-      className="block py-2 transition-colors hover:bg-muted/40 @3xl:table-row @3xl:py-0"
+      className="relative block py-2 transition-colors hover:bg-subtle @3xl:static @3xl:table-row @3xl:py-0"
       data-subuser={subuser.id}
     >
-      <th scope="row" className={`${cellClass} text-left font-normal`}>
+      <th scope="row" className={`${cellClass} pr-14 text-left font-normal @3xl:pr-4`}>
         <div className="flex min-w-0 items-center gap-3">
           <span
             aria-hidden="true"
@@ -451,7 +451,7 @@ function SubuserRow({
             {initials(email)}
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span translate="no" className="min-w-0 font-medium break-all">
+            <span translate="no" className="min-w-0 font-medium wrap-anywhere">
               {email}
             </span>
             {self && <Pill tone="neutral">{t`You`}</Pill>}
@@ -468,7 +468,10 @@ function SubuserRow({
           {added}
         </time>
       </td>
-      <td className={`${cellClass} pt-2 pb-2 @3xl:w-px @3xl:text-right @3xl:whitespace-nowrap`}>
+      {/* Stacked, the menu stands at the top right of its person. */}
+      <td
+        className={`${cellClass} absolute top-2 right-0 py-1 empty:hidden @3xl:static @3xl:w-px @3xl:text-right @3xl:whitespace-nowrap`}
+      >
         {!self && (canUpdate || canDelete) && (
           <SubuserActions
             server={server}

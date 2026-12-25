@@ -47,6 +47,7 @@ import { RowMenu } from "@/components/ui/row-menu";
 import { SearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableFrame, TableHeader } from "@/components/ui/table";
+import { UsageMeter } from "@/components/ui/usage-meter";
 import {
   type ArchiveFormat,
   type FileEntry,
@@ -650,11 +651,11 @@ export function FileBrowser({
           groups what is created here, refreshing is a quiet icon button. */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <nav aria-label={t`Folder path`} className="min-w-0">
-          <ol className="flex flex-wrap items-center gap-1 text-sm">
-            <li className="flex min-w-0 items-center gap-1.5">
-              <FolderIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-section">
+            <li className="flex min-w-0 items-center gap-2">
+              <FolderIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
               {crumbs.length === 0 ? (
-                <span aria-current="page" className="font-medium">
+                <span aria-current="page">
                   <Trans>Server files</Trans>
                 </span>
               ) : (
@@ -662,19 +663,19 @@ export function FileBrowser({
                   to="/servers/$serverId/files"
                   params={{ serverId }}
                   search={{ path: ROOT_PATH }}
-                  className="rounded-sm underline-offset-4 hover:underline"
+                  className="rounded-sm font-normal text-muted-foreground hover:text-foreground underline-offset-4 hover:underline"
                 >
                   <Trans>Server files</Trans>
                 </Link>
               )}
             </li>
             {crumbs.map((crumb, index) => (
-              <li key={crumb.path} className="flex min-w-0 items-center gap-1">
-                <span aria-hidden="true" className="text-muted-foreground">
+              <li key={crumb.path} className="flex min-w-0 items-center gap-1.5">
+                <span aria-hidden="true" className="font-normal text-faint-foreground">
                   /
                 </span>
                 {index === crumbs.length - 1 ? (
-                  <span aria-current="page" className="font-medium break-all">
+                  <span aria-current="page" className="break-all">
                     {crumb.name}
                   </span>
                 ) : (
@@ -682,7 +683,7 @@ export function FileBrowser({
                     to="/servers/$serverId/files"
                     params={{ serverId }}
                     search={{ path: crumb.path }}
-                    className="rounded-sm break-all underline-offset-4 hover:underline"
+                    className="rounded-sm font-normal break-all text-muted-foreground hover:text-foreground underline-offset-4 hover:underline"
                   >
                     {crumb.name}
                   </Link>
@@ -787,8 +788,15 @@ export function FileBrowser({
 
       {/* Filter the loaded folder in place; the name search beside it looks
           through subfolders on the node (C-research 1.6). */}
-      {(entries.length > 0 || filter !== "" || remainder) && (
-        <div className="grid min-w-0 items-start gap-3 lg:grid-cols-2">
+      {(entries.length > 0 || filter !== "" || remainder || query.data !== undefined) && (
+        <div
+          className={cn(
+            "grid min-w-0 items-start gap-x-5 gap-y-4",
+            remainder
+              ? "md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,17rem)]"
+              : "md:grid-cols-[minmax(0,1fr)_minmax(0,17rem)]",
+          )}
+        >
           {(entries.length > 0 || filter !== "") && (
             <div className="flex min-w-0 flex-col gap-1.5">
               <search aria-label={t`Filter this folder`}>
@@ -818,6 +826,13 @@ export function FileBrowser({
             </div>
           )}
           {remainder && <SearchPanel api={api} path={path} />}
+          {query.data !== undefined && (
+            <UsageLine
+              usage={query.data.usage}
+              now={now}
+              className={remainder ? "md:max-xl:col-span-2" : "md:col-start-2"}
+            />
+          )}
         </div>
       )}
 
@@ -883,15 +898,15 @@ export function FileBrowser({
         <fieldset
           ref={barRef}
           data-bulk-bar=""
-          className="sticky bottom-4 z-20 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-[10px] border border-border-strong bg-popover px-4 py-3 shadow-lg"
+          className="sticky bottom-4 z-20 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border-strong bg-popover px-4 py-3 shadow-lg"
         >
           <legend className="sr-only">{t`Actions for the selected entries`}</legend>
-          <p className="text-sm font-medium">{t`${selectedNames.length} selected`}</p>
-          <div className="ml-auto flex flex-wrap gap-2">
-            <Button variant="ghost" onClick={clearSelection}>
-              <XIcon aria-hidden="true" />
-              <Trans>Clear selection</Trans>
-            </Button>
+          <p className="text-sm font-medium tabular-nums">{t`${selectedNames.length} selected`}</p>
+          <Button variant="ghost" className="max-sm:-mr-2 max-sm:ml-auto" onClick={clearSelection}>
+            <XIcon aria-hidden="true" />
+            <Trans>Clear selection</Trans>
+          </Button>
+          <div className="flex flex-wrap gap-2 max-sm:basis-full sm:ml-auto">
             {caps.update && (
               <Button
                 variant="outline"
@@ -946,7 +961,6 @@ export function FileBrowser({
         </fieldset>
       )}
 
-      {query.data !== undefined && <UsageLine usage={query.data.usage} now={now} />}
       {remainder && caps.readContent && (
         <p className="text-xs text-muted-foreground" data-download-hint="">
           <Trans>
@@ -1304,37 +1318,37 @@ const EntryRow = memo(function EntryRow({
   );
 });
 
-function UsageLine({ usage, now }: { usage: Usage; now: number }) {
+/** The server's disk usage against its quota, beside the filter (readable without scrolling). */
+function UsageLine({ usage, now, className }: { usage: Usage; now: number; className?: string }) {
   const { t, i18n } = useLingui();
-  const used = formatBytes(usage.used_bytes, i18n.locale);
   const quota = formatBytes(usage.quota_bytes, i18n.locale);
   const at = usage.reconciled_at;
   const when = at !== null ? formatListTime(at, i18n.locale, now) : undefined;
   return (
-    <div className="flex flex-col gap-1">
-      <p className="text-sm">
-        {t`Disk usage: ${used} of ${quota}`}{" "}
-        <span className="text-muted-foreground">
-          {at !== null && when !== undefined ? (
-            <Trans>
-              (as of{" "}
-              <time dateTime={at} title={formatDateTime(at, i18n.locale)}>
-                {when}
-              </time>
-              )
-            </Trans>
-          ) : (
-            t`(not checked yet)`
-          )}
-        </span>
+    <div className={cn("flex min-w-0 flex-col gap-1", className)} data-files-usage="">
+      <dl>
+        <UsageMeter
+          term={t`Disk usage`}
+          metric="disk"
+          usage={{
+            value: formatBytes(usage.used_bytes, i18n.locale),
+            limit: `/ ${quota}`,
+            share: Math.min(100, (usage.used_bytes / Math.max(usage.quota_bytes, 1)) * 100),
+          }}
+        />
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        {at !== null && when !== undefined ? (
+          <Trans>
+            As of{" "}
+            <time dateTime={at} title={formatDateTime(at, i18n.locale)}>
+              {when}
+            </time>
+          </Trans>
+        ) : (
+          <Trans>Not checked yet</Trans>
+        )}
       </p>
-      <meter
-        aria-label={t`Disk usage`}
-        className="h-2 w-full max-w-md"
-        min={0}
-        max={Math.max(usage.quota_bytes, 1)}
-        value={Math.min(usage.used_bytes, usage.quota_bytes)}
-      />
     </div>
   );
 }

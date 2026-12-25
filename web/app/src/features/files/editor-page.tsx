@@ -36,6 +36,7 @@ import { ServerTabs } from "@/features/servers/server-tabs";
 import { saveTextFile } from "@/lib/download";
 import { formatBytes } from "@/lib/format";
 import { isNodeCertificateError } from "@/lib/node-trust";
+import { cn } from "@/lib/utils";
 
 /** Files up to this size can be edited (§ 7.6, the daemon's editor read limit). */
 export const MAX_EDITABLE_BYTES = 4 * 1024 * 1024;
@@ -65,6 +66,14 @@ type Loaded =
   | { kind: "not_editable"; reason: NotEditableReason }
   | { kind: "error"; error: unknown };
 
+/**
+ * The editor fills the screen below the header, the tabs and its toolbar, so
+ * the page itself does not scroll; a small window keeps a usable height.
+ */
+const editorVarClass =
+  "min-w-0 [--code-editor-height:max(20rem,calc(100svh-24rem))] max-sm:[--code-editor-height:max(18rem,72svh)]";
+const editorHeightClass = "h-[max(20rem,calc(100svh-24rem))] max-sm:h-[max(18rem,72svh)]";
+
 /** Saves a text as a local file ("Download my version"); no token or server involved. */
 function saveLocally(text: string, name: string): void {
   saveTextFile(name, text, "text/plain;charset=utf-8");
@@ -81,7 +90,11 @@ export function EditorPage({ serverId, path }: { serverId: string; path: string 
   if (state.kind === "loading") {
     body = <EditorSkeleton />;
   } else if (state.kind === "error") {
-    body = <FilesUnavailable error={state.error} onRetry={retry} />;
+    body = (
+      <div className="min-w-0 basis-full">
+        <FilesUnavailable error={state.error} onRetry={retry} />
+      </div>
+    );
   } else {
     // The editor stays mounted when the tokens are lost: its buffer and its
     // unsaved-changes guard do not depend on token state (review finding 3).
@@ -123,16 +136,20 @@ export function EditorPage({ serverId, path }: { serverId: string; path: string 
       <ServerTabs serverId={serverId} server={server.data} />
       {server.data !== undefined && <RestoreBanner server={server.data} />}
       {server.data !== undefined && <NodeMaintenanceBanner server={server.data} />}
-      <Link
-        to="/servers/$serverId/files"
-        params={{ serverId }}
-        search={{ path: parentPath(path) }}
-        className={buttonVariants({ variant: "ghost", className: "mb-4 self-start" })}
-      >
-        <ArrowLeftIcon aria-hidden="true" />
-        <Trans>Back to the folder</Trans>
-      </Link>
-      {body}
+      {/* One toolbar row: the way back, then what the open file brings (state,
+          options, actions). The link stays mounted while the file loads. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-3">
+        <Link
+          to="/servers/$serverId/files"
+          params={{ serverId }}
+          search={{ path: parentPath(path) }}
+          className={buttonVariants({ variant: "ghost", className: "-ml-2" })}
+        >
+          <ArrowLeftIcon aria-hidden="true" />
+          <Trans>Back to the folder</Trans>
+        </Link>
+        {body}
+      </div>
     </>
   );
 }
@@ -140,12 +157,11 @@ export function EditorPage({ serverId, path }: { serverId: string; path: string 
 function EditorSkeleton() {
   const { t } = useLingui();
   return (
-    <div aria-busy="true" className="flex flex-col gap-2">
+    <div aria-busy="true" className="flex min-w-0 basis-full flex-col">
       <p role="status" className="sr-only">
         {t`Opening the file…`}
       </p>
-      <Skeleton className="h-10 w-full" />
-      <Skeleton className="h-96 w-full" />
+      <Skeleton className={cn("w-full", editorHeightClass)} />
     </div>
   );
 }
@@ -302,16 +318,19 @@ function FileEditor({
   if (loaded.kind === "error") {
     if (isNodeCertificateError(loaded.error)) {
       return (
-        <NodeTrustHint
-          origin={loaded.error.origin}
-          onRetry={() => setGeneration((value) => value + 1)}
-        />
+        <div className="min-w-0 basis-full">
+          <NodeTrustHint
+            origin={loaded.error.origin}
+            onRetry={() => setGeneration((value) => value + 1)}
+          />
+        </div>
       );
     }
     // SPEC-0014 D15: a file the egg's denylist covers; trying again cannot help.
     const denied = isDaemonError(loaded.error, "file_denied");
     return (
       <LoadError
+        className="basis-full"
         data-file-denied={denied ? "" : undefined}
         title={
           denied
@@ -335,7 +354,7 @@ function FileEditor({
           ? t`The file contains binary data.`
           : t`The file is not valid UTF-8 text.`;
     return (
-      <Alert>
+      <Alert className="basis-full">
         <CircleAlertIcon aria-hidden="true" />
         <AlertTitle>
           <Trans>This file cannot be edited in the browser</Trans>
@@ -356,34 +375,38 @@ function FileEditor({
   const Editor = useShadow ? CodeEditor : TextareaEditor;
   const toggleId = `${id}-tab`;
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      {!connected && (
-        <ConnectionLostAlert error={lost} onReconnect={onReconnect}>
-          <Button
-            variant="outline"
-            onClick={() => saveLocally(handle.current?.getValue() ?? "", name)}
-          >
+    <>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-4 gap-y-2 max-sm:contents">
+        <p
+          role="status"
+          className={cn(
+            "flex items-center gap-2 text-sm empty:sr-only",
+            dirty ? "font-medium" : "text-muted-foreground",
+          )}
+        >
+          {dirty && (
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-warning-solid" />
+          )}
+          {dirty ? t`Unsaved changes` : (status ?? "")}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => void api.download(path, { resumable })}>
             <DownloadIcon aria-hidden="true" />
-            <Trans>Download my version</Trans>
+            <Trans>Download</Trans>
           </Button>
-        </ConnectionLostAlert>
-      )}
-      <div className="flex flex-wrap items-center gap-3">
-        {canSave && (
-          <Button
-            onClick={() => void save()}
-            aria-busy={saving}
-            disabled={saving || !connected || restoring}
-            aria-describedby={restoring ? `${id}-restoring` : undefined}
-          >
-            <SaveIcon aria-hidden="true" />
-            {saving ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}
-          </Button>
-        )}
-        <Button variant="outline" onClick={() => void api.download(path, { resumable })}>
-          <DownloadIcon aria-hidden="true" />
-          <Trans>Download</Trans>
-        </Button>
+          {canSave && (
+            <Button
+              onClick={() => void save()}
+              aria-busy={saving}
+              disabled={saving || !connected || restoring}
+              aria-describedby={restoring ? `${id}-restoring` : undefined}
+            >
+              <SaveIcon aria-hidden="true" />
+              {saving ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}
+            </Button>
+          )}
+        </div>
+        {/* Last before the text: Tab goes from the option straight into the editor. */}
         <label htmlFor={toggleId} className="flex min-h-10 items-center gap-2 text-sm">
           <input
             id={toggleId}
@@ -394,58 +417,70 @@ function FileEditor({
           />
           <Trans>Tab inserts indentation</Trans>
         </label>
-        <p role="status" className="text-sm text-muted-foreground">
-          {dirty ? t`Unsaved changes` : (status ?? "")}
+      </div>
+      <div className="flex min-w-0 basis-full flex-col gap-3">
+        {!connected && (
+          <ConnectionLostAlert error={lost} onReconnect={onReconnect}>
+            <Button
+              variant="outline"
+              onClick={() => saveLocally(handle.current?.getValue() ?? "", name)}
+            >
+              <DownloadIcon aria-hidden="true" />
+              <Trans>Download my version</Trans>
+            </Button>
+          </ConnectionLostAlert>
+        )}
+        {restoring && canSave && (
+          <p id={`${id}-restoring`} className="text-sm text-muted-foreground">
+            <Trans>
+              Saving is possible again after the restore. Your changes stay in the editor; download
+              your version to keep a copy.
+            </Trans>
+          </p>
+        )}
+        {saveError !== undefined && (
+          <Alert variant="destructive">
+            <CircleAlertIcon aria-hidden="true" />
+            <AlertTitle>
+              <Trans>The file was not saved</Trans>
+            </AlertTitle>
+            <AlertDescription>
+              <p>{saveError}</p>
+              <p>
+                <Trans>Your changes are still in the editor.</Trans>
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
+        <div className={editorVarClass}>
+          <Editor
+            key={loaded.version}
+            initialValue={loaded.text}
+            label={t`Content of ${name}`}
+            fileName={name}
+            readOnly={!canSave}
+            tabIndents={tabIndents}
+            onChange={onChange}
+            onSave={onSave}
+            handleRef={handle}
+          />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {tabIndents ? (
+            <Trans>Press Esc, then Tab, to leave the editor with the keyboard.</Trans>
+          ) : (
+            <Trans>
+              Tab moves the focus out of the editor. Turn on "Tab inserts indentation" to indent
+              with Tab.
+            </Trans>
+          )}{" "}
+          {canSave ? (
+            <Trans>Save with Ctrl+S or ⌘S.</Trans>
+          ) : (
+            <Trans>You can only view this file.</Trans>
+          )}
         </p>
       </div>
-      {restoring && canSave && (
-        <p id={`${id}-restoring`} className="text-sm text-muted-foreground">
-          <Trans>
-            Saving is possible again after the restore. Your changes stay in the editor; download
-            your version to keep a copy.
-          </Trans>
-        </p>
-      )}
-      <p className="text-xs text-muted-foreground">
-        {tabIndents ? (
-          <Trans>Press Esc, then Tab, to leave the editor with the keyboard.</Trans>
-        ) : (
-          <Trans>
-            Tab moves the focus out of the editor. Turn on "Tab inserts indentation" to indent with
-            Tab.
-          </Trans>
-        )}{" "}
-        {canSave ? (
-          <Trans>Save with Ctrl+S or ⌘S.</Trans>
-        ) : (
-          <Trans>You can only view this file.</Trans>
-        )}
-      </p>
-      {saveError !== undefined && (
-        <Alert variant="destructive">
-          <CircleAlertIcon aria-hidden="true" />
-          <AlertTitle>
-            <Trans>The file was not saved</Trans>
-          </AlertTitle>
-          <AlertDescription>
-            <p>{saveError}</p>
-            <p>
-              <Trans>Your changes are still in the editor.</Trans>
-            </p>
-          </AlertDescription>
-        </Alert>
-      )}
-      <Editor
-        key={loaded.version}
-        initialValue={loaded.text}
-        label={t`Content of ${name}`}
-        fileName={name}
-        readOnly={!canSave}
-        tabIndents={tabIndents}
-        onChange={onChange}
-        onSave={onSave}
-        handleRef={handle}
-      />
       {conflict && (
         <ConflictDialog
           name={name}
@@ -460,7 +495,7 @@ function FileEditor({
           onClose={() => setConflict(false)}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -503,7 +538,12 @@ function ConflictDialog({
           <Button variant="outline" onClick={onReload}>
             <Trans>Reload</Trans>
           </Button>
-          <Button variant="destructive" aria-busy={saving} disabled={saving} onClick={onOverwrite}>
+          <Button
+            variant="destructive-solid"
+            aria-busy={saving}
+            disabled={saving}
+            onClick={onOverwrite}
+          >
             <Trans>Overwrite</Trans>
           </Button>
         </AlertDialogFooter>

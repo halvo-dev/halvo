@@ -35,6 +35,9 @@ export function isValidCode(kind: CodeKind, raw: string): boolean {
   return CODE_PATTERN[kind].test(normalizeCode(kind, raw));
 }
 
+/** Draws a dialog's action row around a form's own submit button. */
+export type FormFooter = (submit: ReactNode) => ReactNode;
+
 /**
  * One code input with its own submit button. `onSubmit` throws to show an
  * error; the input is cleared and focused again after a failure.
@@ -47,6 +50,7 @@ export function CodeForm({
   pendingLabel,
   onSubmit,
   autoFocus = false,
+  footer,
   children,
 }: {
   kind: CodeKind;
@@ -56,6 +60,8 @@ export function CodeForm({
   pendingLabel: string;
   onSubmit: (code: string) => Promise<void>;
   autoFocus?: boolean;
+  /** Places the submit button in the footer of a dialog; `children` is not used then. */
+  footer?: FormFooter | undefined;
   children?: ReactNode;
 }) {
   const { t, i18n } = useLingui();
@@ -104,6 +110,11 @@ export function CodeForm({
   const describedBy = [hint !== undefined ? `${id}-hint` : "", error ? `${id}-error` : ""]
     .filter(Boolean)
     .join(" ");
+  const submit = (
+    <Button type="submit" disabled={pending} aria-busy={pending}>
+      {pending ? pendingLabel : submitLabel}
+    </Button>
+  );
   return (
     <form
       noValidate
@@ -137,12 +148,14 @@ export function CodeForm({
           </p>
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={pending} aria-busy={pending}>
-          {pending ? pendingLabel : submitLabel}
-        </Button>
-        {children}
-      </div>
+      {footer !== undefined ? (
+        footer(submit)
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {submit}
+          {children}
+        </div>
+      )}
     </form>
   );
 }
@@ -155,6 +168,7 @@ export function StepButton({
   variant = "default",
   icon,
   fullWidth = false,
+  footer,
 }: {
   label: string;
   pendingLabel: string;
@@ -163,6 +177,8 @@ export function StepButton({
   icon?: ReactNode;
   /** Spans the column (the login card's alternative sign-ins). */
   fullWidth?: boolean;
+  /** Places the button in the footer of a dialog; the failure then stands above it. */
+  footer?: FormFooter | undefined;
 }) {
   const { i18n } = useLingui();
   const [pending, setPending] = useState(false);
@@ -179,25 +195,37 @@ export function StepButton({
       setPending(false);
     }
   }
+  const button = (
+    <Button
+      size="wrap"
+      type="button"
+      variant={variant}
+      className={cn("max-w-full", footer === undefined && "text-left", fullWidth && "w-full")}
+      disabled={pending}
+      aria-busy={pending}
+      onClick={() => void run()}
+    >
+      {icon}
+      {pending ? pendingLabel : label}
+    </Button>
+  );
+  const failure = error !== undefined && (
+    <p role="alert" className="text-sm break-words text-destructive">
+      {error}
+    </p>
+  );
+  if (footer !== undefined) {
+    return (
+      <div className="flex min-w-0 flex-col gap-3">
+        {failure}
+        {footer(button)}
+      </div>
+    );
+  }
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", fullWidth ? "items-stretch" : "items-start")}>
-      <Button
-        size="wrap"
-        type="button"
-        variant={variant}
-        className={cn("max-w-full text-left", fullWidth && "w-full")}
-        disabled={pending}
-        aria-busy={pending}
-        onClick={() => void run()}
-      >
-        {icon}
-        {pending ? pendingLabel : label}
-      </Button>
-      {error !== undefined && (
-        <p role="alert" className="text-sm break-words text-destructive">
-          {error}
-        </p>
-      )}
+      {button}
+      {failure}
     </div>
   );
 }
@@ -295,10 +323,12 @@ export function groupSecret(secret: string): string {
 export function TotpEnrollment({
   setup,
   onConfirm,
+  footer,
   children,
 }: {
   setup: TotpSetup;
   onConfirm: (code: string) => Promise<void>;
+  footer?: FormFooter | undefined;
   children?: ReactNode;
 }) {
   const { t } = useLingui();
@@ -345,6 +375,7 @@ export function TotpEnrollment({
         submitLabel={t`Activate`}
         pendingLabel={t`Checking…`}
         onSubmit={onConfirm}
+        footer={footer}
       >
         {children}
       </CodeForm>

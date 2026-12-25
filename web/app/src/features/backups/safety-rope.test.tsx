@@ -135,7 +135,7 @@ describe("restore dialog with the safety rope (TASK-0456)", () => {
     ).toHaveAccessibleDescription("Without a backup, the current state cannot be brought back.");
     expect(
       within(dialog).getByRole("button", { name: "Merge files without a backup" }),
-    ).toHaveClass("text-destructive");
+    ).toHaveClass("bg-destructive");
   });
 
   // Task: TASK-0456 AC-01

@@ -211,68 +211,77 @@ export function CreateServerSummary({
   return (
     <aside
       aria-labelledby="create-server-summary-title"
-      className="flex min-w-0 flex-col gap-5 self-start rounded-[10px] border bg-panel p-4 shadow-sm sm:p-5 xl:sticky xl:top-[calc(var(--shell-top,3.5rem)+1.5rem)]"
+      // From 1280 px one sticky panel beside the form. Below, the summary is the
+      // form's last panel and the actions stay at the bottom of the screen.
+      className="max-xl:contents xl:sticky xl:top-[calc(var(--shell-top,3.5rem)+1.5rem)] xl:flex xl:min-w-0 xl:flex-col xl:gap-5 xl:self-start xl:rounded-xl xl:border xl:bg-card xl:px-[1.4375rem] xl:py-5"
       data-create-summary=""
     >
-      <h2 id="create-server-summary-title" className="text-section">
-        <Trans>Summary</Trans>
-      </h2>
-      <div className="flex flex-col gap-3">
-        <h3 className="text-xs font-semibold text-muted-foreground">
-          <Trans>Node after creation</Trans>
-        </h3>
-        {capacity}
-      </div>
-      <div className="flex flex-col gap-2 border-t pt-4">
-        <h3 className="text-xs font-semibold text-muted-foreground">
-          <Trans>Egg</Trans>
-        </h3>
-        {egg !== undefined ? (
-          <>
-            <p className="text-sm font-medium break-words">{egg.name}</p>
-            {egg.description.trim() !== "" && (
-              <p className="line-clamp-4 text-sm break-words text-muted-foreground">
-                {egg.description}
+      <div className="flex min-w-0 flex-col gap-5 max-xl:rounded-xl max-xl:border max-xl:bg-card max-xl:p-4 max-xl:sm:px-[1.4375rem] max-xl:sm:py-5">
+        <h2 id="create-server-summary-title" className="text-section">
+          <Trans>Summary</Trans>
+        </h2>
+        <div className="flex flex-col gap-3">
+          <h3 className="text-xs font-semibold text-muted-foreground">
+            <Trans>Node after creation</Trans>
+          </h3>
+          {capacity}
+        </div>
+        <div className="flex flex-col gap-2 border-t pt-4">
+          <h3 className="text-xs font-semibold text-muted-foreground">
+            <Trans>Egg</Trans>
+          </h3>
+          {egg !== undefined ? (
+            <>
+              <p className="text-sm font-medium break-words">{egg.name}</p>
+              {egg.description.trim() !== "" && (
+                <p className="line-clamp-4 text-sm break-words text-muted-foreground">
+                  {egg.description}
+                </p>
+              )}
+              <p className="text-sm text-muted-foreground">
+                <Plural
+                  value={egg.variables.length}
+                  _0="No variables"
+                  one="# variable"
+                  other="# variables"
+                />
               </p>
-            )}
+            </>
+          ) : eggLoading ? (
+            <Skeleton className="h-10 w-full" />
+          ) : (
             <p className="text-sm text-muted-foreground">
-              <Plural
-                value={egg.variables.length}
-                _0="No variables"
-                one="# variable"
-                other="# variables"
-              />
+              <Trans>No egg selected.</Trans>
             </p>
-          </>
-        ) : eggLoading ? (
-          <Skeleton className="h-10 w-full" />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            <Trans>No egg selected.</Trans>
-          </p>
-        )}
+          )}
+        </div>
+        <div className="flex flex-col gap-2 border-t pt-4">
+          <h3 className="text-xs font-semibold text-muted-foreground">
+            <Trans>Resulting limits</Trans>
+          </h3>
+          <dl className="flex flex-col gap-1.5">
+            <Limit term={t`RAM`}>{amount(draft.memoryMib, mib)}</Limit>
+            <Limit term={t`CPU`}>
+              {draft.unlimitedCpu
+                ? t`No ceiling`
+                : valid(draft.cpuPercent)
+                  ? formatPercent(draft.cpuPercent, i18n.locale, 0)
+                  : "–"}
+            </Limit>
+            <Limit term={t`Disk`}>
+              {draft.unlimitedDisk ? t`Unlimited` : amount(draft.diskMib, mib)}
+            </Limit>
+            <Limit term={t`Backups`}>{count(draft.backupLimit)}</Limit>
+            <Limit term={t`Databases`}>{count(draft.databaseLimit)}</Limit>
+          </dl>
+        </div>
       </div>
-      <div className="flex flex-col gap-2 border-t pt-4">
-        <h3 className="text-xs font-semibold text-muted-foreground">
-          <Trans>Resulting limits</Trans>
-        </h3>
-        <dl className="flex flex-col gap-1.5">
-          <Limit term={t`RAM`}>{amount(draft.memoryMib, mib)}</Limit>
-          <Limit term={t`CPU`}>
-            {draft.unlimitedCpu
-              ? t`No ceiling`
-              : valid(draft.cpuPercent)
-                ? formatPercent(draft.cpuPercent, i18n.locale, 0)
-                : "–"}
-          </Limit>
-          <Limit term={t`Disk`}>
-            {draft.unlimitedDisk ? t`Unlimited` : amount(draft.diskMib, mib)}
-          </Limit>
-          <Limit term={t`Backups`}>{count(draft.backupLimit)}</Limit>
-          <Limit term={t`Databases`}>{count(draft.databaseLimit)}</Limit>
-        </dl>
+      <div
+        className="flex flex-wrap gap-2 border-t pt-4 max-xl:sticky max-xl:bottom-0 max-xl:z-20 max-xl:bg-background max-xl:py-3 max-sm:[&>*]:flex-1"
+        data-create-actions=""
+      >
+        {actions}
       </div>
-      <div className="flex flex-wrap gap-2 border-t pt-4">{actions}</div>
     </aside>
   );
 }

@@ -317,7 +317,11 @@ function DatabaseRow({
                 if (expanded) reveal.hide();
                 setExpanded(!expanded);
               }}
-              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), stack.toggle)}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "icon" }),
+                stack.toggle,
+                "@max-3xl/rows:first:-ml-2.5",
+              )}
             >
               <ChevronDownIcon
                 aria-hidden="true"

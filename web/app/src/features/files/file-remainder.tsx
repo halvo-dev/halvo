@@ -130,9 +130,10 @@ export function SearchPanel({ api, path }: { api: FilesApi; path: string }) {
   }, [shown]);
 
   const folder = path === ROOT_PATH ? "/" : path;
+  // The field takes its cell of the browser's filter row; what it finds spans the row below.
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <search aria-label={t`Search file names`}>
+    <div className="contents [&>:not(search)]:order-last [&>:not(search)]:col-span-full">
+      <search aria-label={t`Search file names`} className="min-w-0">
         <SearchField
           label={t`Search names in ${folder} and below`}
           value={state.kind === "idle" ? "" : state.query}
@@ -140,7 +141,6 @@ export function SearchPanel({ api, path }: { api: FilesApi; path: string }) {
           maxLength={SEARCH_MAX}
           pending={state.kind === "searching"}
           error={problem}
-          hint={<Trans>Searching…</Trans>}
           actions={
             state.kind !== "idle" && (
               <Button type="button" variant="ghost" onClick={clear}>
@@ -192,7 +192,7 @@ function SearchResults({
   return (
     <section
       aria-labelledby={headingId}
-      className="flex min-w-0 flex-col gap-2 rounded-lg border p-3"
+      className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card px-4 py-3.5"
       data-search-results=""
     >
       <h3 id={headingId} ref={headingRef} tabIndex={-1} className="font-semibold">

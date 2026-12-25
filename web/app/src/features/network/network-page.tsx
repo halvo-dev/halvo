@@ -115,7 +115,7 @@ function ServerNetwork({ server }: { server: Server }) {
           {t`Loading the ports…`}
         </p>
         <Skeleton className="h-5 w-28" />
-        <div className="flex flex-col divide-y rounded-xl border bg-card shadow-sm">
+        <div className="flex flex-col divide-y rounded-xl border bg-card">
           {[0, 1].map((row) => (
             <div
               key={row}
@@ -203,7 +203,7 @@ function ServerNetwork({ server }: { server: Server }) {
           />
         ) : (
           <ul
-            className="flex flex-col divide-y rounded-xl border bg-card shadow-sm"
+            className="flex flex-col divide-y rounded-xl border bg-card"
             aria-label={t`Ports of ${server.name}`}
           >
             {allocations.map((allocation) => (
@@ -285,13 +285,13 @@ function PortRow({
 
   return (
     <li
-      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] md:items-start"
+      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 sm:px-[1.4375rem] md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] md:items-start"
       data-allocation={allocation.id}
       data-primary={allocation.primary ? "true" : undefined}
     >
       <div className="flex min-w-0 flex-col items-start gap-1.5">
         <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <span translate="no" className="font-mono text-sm font-medium break-all tabular-nums">
+          <span translate="no" className="text-sm font-semibold break-all tabular-nums">
             {address}
           </span>
           {allocation.primary && (
@@ -527,31 +527,35 @@ function NotesField({
   }
 
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1.5">
+    <div className="flex min-w-0 flex-col items-start gap-0.5">
       <span className="text-xs text-muted-foreground">{t`Notes`}</span>
-      {saved !== "" ? (
-        <p className="text-sm break-words" data-notes="">
-          {saved}
-        </p>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t`No notes`}</p>
-      )}
-      {canUpdate && (
-        <Button
-          ref={editRef}
-          variant="ghost"
-          className="-ml-2.5"
-          onClick={() => {
-            setNotes(saved);
-            setStatus("");
-            setEditing(true);
-          }}
-          aria-label={saved !== "" ? t`Edit notes: ${address}` : t`Add notes: ${address}`}
-        >
-          <PencilIcon aria-hidden="true" />
-          {saved !== "" ? <Trans>Edit notes</Trans> : <Trans>Add notes</Trans>}
-        </Button>
-      )}
+      {/* The pencil stands behind the text it edits; its name says which notes. */}
+      <div className="flex max-w-full min-w-0 items-start gap-1">
+        {saved !== "" ? (
+          <p className="min-w-0 py-1.5 text-sm break-words" data-notes="">
+            {saved}
+          </p>
+        ) : (
+          <p className="py-1.5 text-sm text-muted-foreground">{t`No notes`}</p>
+        )}
+        {canUpdate && (
+          <Button
+            ref={editRef}
+            variant="ghost"
+            size="icon"
+            className="size-8 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:-my-1.5 pointer-coarse:size-11"
+            onClick={() => {
+              setNotes(saved);
+              setStatus("");
+              setEditing(true);
+            }}
+            aria-label={saved !== "" ? t`Edit notes: ${address}` : t`Add notes: ${address}`}
+            title={saved !== "" ? t`Edit notes` : t`Add notes`}
+          >
+            <PencilIcon aria-hidden="true" />
+          </Button>
+        )}
+      </div>
       <p role="status" className="text-sm break-words empty:sr-only">
         {status}
       </p>

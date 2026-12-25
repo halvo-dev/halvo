@@ -648,7 +648,7 @@ function BackupRow({
               onClick={() => setExpanded((open) => !open)}
               className={cn(
                 buttonVariants({ variant: "ghost", size: "icon" }),
-                "size-10 @max-3xl/backups:w-auto @max-3xl/backups:gap-1.5 @max-3xl/backups:px-2.5",
+                "size-10 @max-3xl/backups:w-auto @max-3xl/backups:gap-1.5 @max-3xl/backups:px-2.5 @max-3xl/backups:first:-ml-2.5",
               )}
             >
               <ChevronDownIcon
@@ -1580,7 +1580,7 @@ function RestoreDialog({
               </DialogClose>
               <Button
                 type="submit"
-                variant={withRope ? "default" : "destructive"}
+                variant={withRope ? "default" : "destructive-solid"}
                 aria-disabled={pending}
                 aria-busy={pending}
               >

@@ -82,7 +82,7 @@ export function CronEditor({
     .join(" ");
   return (
     <fieldset className="flex min-w-0 flex-col gap-3">
-      <legend className="mb-1 font-medium">
+      <legend className="mb-2 font-semibold">
         <Trans>When it runs</Trans>
       </legend>
       <div className="flex flex-col gap-2">

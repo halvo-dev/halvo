@@ -426,6 +426,31 @@ describe("account deletion (D26, D88)", () => {
     expect(router.state.location.pathname).toBe("/account");
   });
 
+  it("hands the focus from Cancel to the password once the methods are loaded", async () => {
+    signIn();
+    serveSudoDialog();
+    let release = () => {};
+    const loaded = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      onGet("/api/client/account/identities", async () => {
+        await loaded;
+        return json({ data: [] });
+      }),
+    );
+    const { user } = renderApp("/account");
+    const region = await screen.findByRole("region", { name: "Delete account" });
+    await user.click(await within(region).findByRole("button", { name: "Delete account…" }));
+    const sudo = await screen.findByRole("dialog", { name: "Confirm it is you" });
+    await waitFor(() => expect(within(sudo).getByRole("button", { name: "Cancel" })).toHaveFocus());
+    release();
+    const password = await within(sudo).findByLabelText("Password", {
+      selector: "input[type=password]",
+    });
+    expect(password).toHaveFocus();
+  });
+
   it("opens nothing when the sudo confirmation is cancelled", async () => {
     signIn();
     serveSudoDialog();

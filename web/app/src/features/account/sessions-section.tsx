@@ -10,13 +10,14 @@ import { LoadMoreButton } from "@/components/ui/load-more";
 import {
   Badge,
   changeFailureText,
+  ListTime,
   QueryFrame,
   SectionCard,
+  SectionRow,
   SudoConfirmDialog,
 } from "@/features/account/account-ui";
 import { useSudo } from "@/features/auth/sudo";
 import { type AccountSession, api, type Schemas, unwrap } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
 
 const sessionsQueryKey = ["account", "sessions"] as const;
 
@@ -85,41 +86,45 @@ export function SessionsSection() {
           <div className="flex min-w-0 flex-col gap-3">
             <ul aria-label={t`Sessions`} className="flex min-w-0 flex-col divide-y">
               {all.map((session) => (
-                <li
+                <SectionRow
                   key={session.id}
-                  className="flex min-w-0 flex-wrap items-start justify-between gap-3 py-3"
+                  actions={
+                    !session.current && (
+                      <Button
+                        variant="outline"
+                        aria-label={t`Sign out session ${session.device_label}`}
+                        onClick={() => void ask({ kind: "one", session })}
+                      >
+                        <Trans>Sign out</Trans>
+                      </Button>
+                    )
+                  }
                 >
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <p className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
-                      <span className="min-w-0 break-words">{session.device_label}</span>
-                      {session.current && <Badge tone="success">{t`This session`}</Badge>}
-                      {session.remember && <Badge>{t`Stays signed in`}</Badge>}
-                    </p>
-                    <p className="text-sm break-words text-muted-foreground">
-                      {session.ip !== null && (
-                        <>
-                          <span translate="no" className="break-all">
-                            {session.ip}
-                          </span>
-                          {" · "}
-                        </>
-                      )}
-                      {t`Signed in ${formatDateTime(session.created_at, i18n.locale)} with ${methodLabel(session.auth_method)}`}
-                      {" · "}
-                      {t`Last active ${formatDateTime(session.last_seen_at, i18n.locale)}`}
-                    </p>
-                  </div>
-                  {!session.current && (
-                    <Button
-                      variant="outline"
-                      aria-label={t`Sign out session ${session.device_label}`}
-                      onClick={() => void ask({ kind: "one", session })}
-                    >
-                      <LogOutIcon aria-hidden="true" />
-                      <Trans>Sign out</Trans>
-                    </Button>
-                  )}
-                </li>
+                  <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+                    <span className="min-w-0 break-words">{session.device_label}</span>
+                    {session.current && <Badge tone="success">{t`This session`}</Badge>}
+                    {session.remember && <Badge>{t`Stays signed in`}</Badge>}
+                  </p>
+                  <p className="text-sm break-words text-muted-foreground tabular-nums">
+                    <Trans>
+                      Last active <ListTime at={session.last_seen_at} />
+                    </Trans>
+                    {session.ip !== null && (
+                      <>
+                        {" · "}
+                        <span translate="no" className="break-all">
+                          {session.ip}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                  <p className="text-xs break-words text-muted-foreground">
+                    <Trans>
+                      Signed in <ListTime at={session.created_at} /> with{" "}
+                      {methodLabel(session.auth_method)}
+                    </Trans>
+                  </p>
+                </SectionRow>
               ))}
             </ul>
             {sessions.hasNextPage && (

@@ -61,10 +61,6 @@ msgstr "(after {wait})"
 msgid "(any address)"
 msgstr "(any address)"
 
-#: src/features/files/file-browser.tsx
-msgid "(as of <0>{when}</0>)"
-msgstr "(as of <0>{when}</0>)"
-
 #: src/features/admin-users/user-page.tsx
 msgid "(confirmed)"
 msgstr "(confirmed)"
@@ -136,10 +132,6 @@ msgstr "(no secret stored)"
 #: src/features/activity/activity-model.ts
 msgid "(none)"
 msgstr "(none)"
-
-#: src/features/files/file-browser.tsx
-msgid "(not checked yet)"
-msgstr "(not checked yet)"
 
 #: src/features/admin-users/user-page.tsx
 msgid "(not confirmed)"
@@ -2933,15 +2925,14 @@ msgstr "Add variable"
 msgid "Added"
 msgstr "Added"
 
-#. placeholder {0}: formatDateTime(passkey.created_at, i18n.locale)
-#: src/features/account/passkeys-section.tsx
-msgid "Added {0}"
-msgstr "Added {0}"
-
 #. placeholder {0}: formatAddress(created.ip, created.port)
 #: src/features/network/network-page.tsx
 msgid "Added {0}."
 msgstr "Added {0}."
+
+#: src/features/account/passkeys-section.tsx
+msgid "Added <0/>"
+msgstr "Added <0/>"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Added as a subuser"
@@ -3666,6 +3657,10 @@ msgstr "argument {n}"
 msgid "Arguments"
 msgstr "Arguments"
 
+#: src/features/files/file-browser.tsx
+msgid "As of <0>{when}</0>"
+msgstr "As of <0>{when}</0>"
+
 #: src/features/account/preferences-page.tsx
 msgid "As set for this panel"
 msgstr "As set for this panel"
@@ -4253,6 +4248,7 @@ msgstr "Can see"
 #: src/features/account/account-ui.tsx
 #: src/features/account/api-keys-page.tsx
 #: src/features/account/delete-account-section.tsx
+#: src/features/account/factors-section.tsx
 #: src/features/account/passkeys-section.tsx
 #: src/features/account/ssh-keys-page.tsx
 #: src/features/admin-roles/role-editor.tsx
@@ -6743,10 +6739,6 @@ msgstr "Disk usage"
 #: src/features/nodes/node-page.tsx
 msgid "Disk usage is measured; the kernel does not enforce the limits. A server over its limit is stopped at the next measurement."
 msgstr "Disk usage is measured; the kernel does not enforce the limits. A server over its limit is stopped at the next measurement."
-
-#: src/features/files/file-browser.tsx
-msgid "Disk usage: {used} of {quota}"
-msgstr "Disk usage: {used} of {quota}"
 
 #: src/features/nodes/node-remainder.tsx
 msgid "Disk used"
@@ -9823,10 +9815,9 @@ msgstr "last 6 hours"
 msgid "Last 7 days"
 msgstr "Last 7 days"
 
-#. placeholder {0}: formatDateTime(session.last_seen_at, i18n.locale)
 #: src/features/account/sessions-section.tsx
-msgid "Last active {0}"
-msgstr "Last active {0}"
+msgid "Last active <0/>"
+msgstr "Last active <0/>"
 
 #: src/features/webhooks/delivery-log.tsx
 msgid "Last attempt"
@@ -9939,10 +9930,9 @@ msgstr "Last transfer"
 msgid "Last used"
 msgstr "Last used"
 
-#. placeholder {0}: formatDateTime(passkey.last_used_at, i18n.locale)
 #: src/features/account/passkeys-section.tsx
-msgid "Last used {0}"
-msgstr "Last used {0}"
+msgid "Last used <0/>"
+msgstr "Last used <0/>"
 
 #: src/features/updates/updates-page.tsx
 msgid "Latest updates"
@@ -10135,10 +10125,9 @@ msgstr "Link another account"
 msgid "Link by confirmed email address"
 msgstr "Link by confirmed email address"
 
-#. placeholder {0}: formatDateTime(identity.created_at, i18n.locale)
 #: src/features/account/identities-section.tsx
-msgid "Linked {0}"
-msgstr "Linked {0}"
+msgid "Linked <0/>"
+msgstr "Linked <0/>"
 
 #: src/features/account/identities-section.tsx
 msgid "Linked accounts"
@@ -12536,6 +12525,7 @@ msgstr "Not available yet."
 msgid "Not bound"
 msgstr "Not bound"
 
+#: src/features/files/file-browser.tsx
 #: src/features/updates/update-model.ts
 msgid "Not checked yet"
 msgstr "Not checked yet"
@@ -16229,6 +16219,10 @@ msgstr "Set one up"
 msgid "Set transparent huge pages to madvise so Java servers can use them."
 msgstr "Set transparent huge pages to madvise so Java servers can use them."
 
+#: src/features/account/factors-section.tsx
+msgid "Set up"
+msgstr "Set up"
+
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Set up a backup target"
 msgstr "Set up a backup target"
@@ -16734,11 +16728,10 @@ msgstr "Signal {0}"
 msgid "Signed"
 msgstr "Signed"
 
-#. placeholder {0}: formatDateTime(session.created_at, i18n.locale)
-#. placeholder {1}: methodLabel(session.auth_method)
+#. placeholder {0}: methodLabel(session.auth_method)
 #: src/features/account/sessions-section.tsx
-msgid "Signed in {0} with {1}"
-msgstr "Signed in {0} with {1}"
+msgid "Signed in <0/> with {0}"
+msgstr "Signed in <0/> with {0}"
 
 #: src/features/admin-settings/mail-status.tsx
 msgid "signing in"
@@ -22577,6 +22570,10 @@ msgstr "Turn off codes by email?"
 #: src/features/nodes/node-maintenance.tsx
 msgid "Turn off maintenance mode"
 msgstr "Turn off maintenance mode"
+
+#: src/features/account/factors-section.tsx
+msgid "Turn on"
+msgstr "Turn on"
 
 #: src/features/account/factors-section.tsx
 msgid "Turn on codes by email"
