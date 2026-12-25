@@ -240,9 +240,11 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       terminalRef.current = terminal;
       let cols = terminal.cols;
       let frame = 0;
+      let restoring = false;
       // The reading position: the top row while the reader is paused or
       // scrolled up, undefined while the output is followed.
       const place = () => {
+        if (restoring) return;
         const top = terminal.buffer.active.viewportY;
         topRef.current = pausedRef.current || !atBottom() ? top : undefined;
       };
@@ -266,12 +268,23 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
           update();
           return;
         }
-        // xterm brings its scroll position up to date with the next frame.
+        // xterm scrolls relative to a position it brings up to date in a later
+        // frame, so the first try can land beside the row: look and try again.
         cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => {
+        restoring = true;
+        let tries = 0;
+        const restore = () => {
           terminal.scrollToLine(top);
+          tries += 1;
+          const { viewportY: at, baseY } = terminal.buffer.active;
+          if (at !== Math.min(top, baseY) && tries < 6) {
+            frame = requestAnimationFrame(restore);
+            return;
+          }
+          restoring = false;
           update();
-        });
+        };
+        frame = requestAnimationFrame(restore);
       });
       const selection = terminal.onSelectionChange(() => setSelectionText(terminal.getSelection()));
       const links = terminal.registerLinkProvider(webLinkProvider(terminal));

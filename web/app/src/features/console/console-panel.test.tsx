@@ -226,6 +226,26 @@ describe("ConsolePanel (AC-46, AC-47)", () => {
     expect(within(log).getByText(/The server is not running\./)).toBeInTheDocument();
   });
 
+  it("sums a repeated notice in one line instead of squeezing the output", async () => {
+    const { ws } = await openConsole();
+    act(() => {
+      ws.receive({ type: "notice", code: "output_throttled", count: 100 });
+      ws.receive({ type: "notice", code: "output_throttled", count: 20 });
+      ws.receive({ type: "notice", code: "output_dropped", count: 3 });
+      ws.receive({ type: "notice", code: "output_throttled", count: 5 });
+    });
+    const log = screen.getByRole("log", { name: "Console messages" });
+    expect(
+      within(log)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      expect.stringMatching(/^120 lines of output were held back/),
+      expect.stringMatching(/^3 lines of output were dropped/),
+      expect.stringMatching(/^5 lines of output were held back/),
+    ]);
+  });
+
   // AC: SPEC-0001 AC-46
   it("writes output to the terminal only, never as HTML", async () => {
     const { ws } = await openConsole();

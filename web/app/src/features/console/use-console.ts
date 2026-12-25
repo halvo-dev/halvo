@@ -125,7 +125,15 @@ export function useConsole(
     const pushEvent = (make: (id: number) => ConsoleEvent) => {
       nextEventId.current += 1;
       const event = make(nextEventId.current);
-      setEvents((previous) => [...previous, event].slice(-MAX_EVENTS));
+      setEvents((previous) => {
+        // A chatty server repeats the same notice; one line with the sum keeps
+        // the output's height, a line each would squeeze it.
+        const last = previous.at(-1);
+        if (event.kind === "notice" && last?.kind === "notice" && last.code === event.code) {
+          return [...previous.slice(0, -1), { ...last, count: last.count + event.count }];
+        }
+        return [...previous, event].slice(-MAX_EVENTS);
+      });
     };
     const socket = new ConsoleSocket({
       fetchToken: () =>

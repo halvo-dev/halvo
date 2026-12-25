@@ -245,9 +245,12 @@ test("a paused console holds its place and the command field keeps the focus", a
         .join("|"),
     );
   const before = await firstRow();
-  await send(page, "flood");
-  await expect(page.getByRole("button", { name: "20 new lines" })).toBeVisible();
-  expect(await firstRow()).toBe(before);
+  // Every flood adds a "held back" message under the output, which gets shorter.
+  for (const held of ["20", "40", "60"]) {
+    await send(page, "flood");
+    await expect(page.getByRole("button", { name: `${held} new lines` })).toBeVisible();
+    await expect.poll(firstRow).toBe(before);
+  }
   await page.getByRole("button", { name: "Errors" }).click();
   await expect(field).toBeFocused();
   await page.getByRole("button", { name: "All", exact: true }).click();

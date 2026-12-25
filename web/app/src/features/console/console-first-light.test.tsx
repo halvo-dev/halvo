@@ -80,7 +80,9 @@ describe("console head first light (TASK-0442)", () => {
     await act(() => queryClient.invalidateQueries({ queryKey: serverKeys.detail(SERVER_ID) }));
     const badges = document.querySelector<HTMLElement>("[data-header-badges]");
     expect(badges).not.toBeNull();
-    expect(within(badges as HTMLElement).getByRole("status")).toHaveTextContent("Running");
+    await waitFor(() =>
+      expect(within(badges as HTMLElement).getByRole("status")).toHaveTextContent("Running"),
+    );
     expect(badges?.querySelector("[data-fact=uptime]")).toHaveTextContent("since just now");
     // The note is used up: a later restart by someone else stays still.
     act(() => {
