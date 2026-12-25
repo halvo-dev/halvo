@@ -177,7 +177,6 @@ export function ServerMeters({
         note = <Trans>Waiting for the first sample…</Trans>;
     }
   }
-  const peakShown = [cpu, memory, disk].some((item) => item?.peakText !== undefined);
   const tile =
     "grid grid-cols-1 content-start gap-y-1 rounded-xl border bg-panel px-3 py-2.5 sm:px-4 md:px-5 md:py-3";
   const value = "[&>dd]:col-span-1 [&>dd]:text-start [&>dd>span]:whitespace-normal";
@@ -188,7 +187,7 @@ export function ServerMeters({
       aria-labelledby={headingId}
       // The tiles go by the page's own width: beside the sidebar a tablet has no
       // room for four of them.
-      className={cn("@container flex min-w-0 flex-col gap-2", className)}
+      className={cn("@container flex min-w-0 flex-col gap-1.5", className)}
       data-live-charts=""
     >
       <h2 id={headingId} className="sr-only">
@@ -261,9 +260,7 @@ export function ServerMeters({
           </dd>
         </div>
       </dl>
-      <p className="sr-only">
-        {peakShown ? t`Peak of the last ${span}` : live ? t`Last ${span}` : ""}
-      </p>
+      <p className="sr-only">{live ? t`Last ${span}` : ""}</p>
       {/* One line under the tiles: the history's disclosure, and at its end why
           the values are missing or old. An open history takes the full width
           and the note moves above it. */}

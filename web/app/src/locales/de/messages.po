@@ -13658,10 +13658,6 @@ msgstr "Payload-Vorlage (JSON)"
 msgid "peak {0}"
 msgstr "Höchstwert {0}"
 
-#: src/features/console/server-charts.tsx
-msgid "Peak of the last {span}"
-msgstr "Höchstwert der letzten {span}"
-
 #: src/features/identity-providers/idp-form.tsx
 msgid "PEM, for a provider with its own certificate authority. Empty: the system roots."
 msgstr "PEM, für einen Anbieter mit eigener Zertifizierungsstelle. Leer: die Systemzertifikate."
