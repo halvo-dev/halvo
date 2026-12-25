@@ -14,10 +14,13 @@ For signature verification before execution, use
 The one-command alternatives below trust TLS to the download host.
 
 ```sh
-curl -fsSL https://get.halvo.dev/install.sh | sudo bash -s -- [--https-port 443] [--http-port 80] [--open-firewall]
-curl -fsSL https://get.halvo.dev/node.sh | sudo bash -s -- --panel https://panel.example.com [--fingerprint <sha256>] [--token-file /root/halvo-token] [--local] \
+curl -fsSL https://get.halvo.dev/channels/install.sh | sudo bash -s -- --channel beta [--https-port 443] [--http-port 80] [--open-firewall]
+curl -fsSL https://get.halvo.dev/channels/node.sh | sudo bash -s -- --channel beta --panel https://panel.example.com [--fingerprint <sha256>] [--token-file /root/halvo-token] [--local] \
   [--tls-cert <file> --tls-key <file> | --tls-acme-domain <name>] [--public-host <host>] [--open-firewall]
 ```
+
+The short addresses `https://get.halvo.dev/install.sh` and `/node.sh` follow
+the latest stable release and answer 404 until there is one.
 
 `--help` lists every option. The node script reads the one-time token from
 a `0600` file (`--token-file`) or asks for it on the terminal; `--token
