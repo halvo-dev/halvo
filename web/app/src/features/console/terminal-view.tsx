@@ -19,7 +19,7 @@ import {
 } from "@/features/account/applied-preferences";
 import { downgradeTrueColor } from "@/features/console/ansi";
 import { loadConsoleFont } from "@/features/console/console-fonts";
-import { TERMINAL_BACKGROUND, TERMINAL_FOREGROUND } from "@/features/console/palette";
+import { TERMINAL_THEME } from "@/features/console/palette";
 
 /** Where console output goes. Only terminal data is written; nothing becomes HTML. */
 export interface TerminalSink {
@@ -107,7 +107,7 @@ export function TerminalView({
       fontFamily: CONSOLE_FONT_STACKS.system,
       fontSize: latest.current.fontSize,
       // Colours must match terminal-colors.css; the runtime <style> is blocked by the CSP.
-      theme: { background: TERMINAL_BACKGROUND, foreground: TERMINAL_FOREGROUND },
+      theme: TERMINAL_THEME,
     });
     if (terminal.options.disableStdin) {
       // Read-only output must let the browser move focus to and from the

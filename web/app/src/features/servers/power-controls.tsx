@@ -239,7 +239,11 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
       case "offline":
         return t`The server is offline; there is nothing to kill.`;
       case "restoring":
-        return t`A backup is being restored. Power actions are available again when the restore has finished.`;
+        // The restore banner on the same page names the cause; saying it here too
+        // would announce it twice (and wrongly while the restore only waits).
+        return header === true
+          ? t`Power actions are available again when the restore has finished.`
+          : t`A backup is being restored. Power actions are available again when the restore has finished.`;
     }
   }
 

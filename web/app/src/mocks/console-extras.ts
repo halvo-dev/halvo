@@ -20,6 +20,14 @@ const REPLIES: Record<string, readonly string[]> = {
     "Preparing spawn area: 0%\rPreparing spawn area: 12%\rPreparing spawn area: 57%\rPreparing spawn area: 100%",
     "[12:00:13 INFO]: Done preparing level",
   ],
+  // The 16 ANSI colours as text, bold, background, black and white on it, and inverted.
+  palette: ["30", "31", "32", "33", "34", "35", "36", "37"].flatMap((normal) => {
+    const base = Number(normal);
+    return [base, base + 60].map(
+      (code) =>
+        `${ESC}[${code}m${String(code).padEnd(3)} text${ESC}[0m  ${ESC}[1;${code}mbold${ESC}[0m  ${ESC}[${code + 10}m default ${ESC}[30m black ${ESC}[97m white ${ESC}[0m  ${ESC}[7;${code}m inverse ${ESC}[0m`,
+    );
+  }),
   login: ["[12:00:14 INFO]: Remote console login", "Enter password for admin:"],
 };
 

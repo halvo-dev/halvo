@@ -7,54 +7,54 @@
 .halvo-terminal .xterm .xterm-cursor.xterm-cursor-block { background-color: #d8e2e7; color: #070b0e; }
 .halvo-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider { background: rgb(216 226 231 / 0.2); }
 .halvo-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider:hover { background: rgb(216 226 231 / 0.4); }
-.halvo-terminal .xterm .xterm-fg-0 { color: #2e3436; }
-.halvo-terminal .xterm .xterm-fg-0.xterm-dim { color: rgb(46 52 54 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-0 { background-color: #2e3436; }
-.halvo-terminal .xterm .xterm-fg-1 { color: #cc0000; }
-.halvo-terminal .xterm .xterm-fg-1.xterm-dim { color: rgb(204 0 0 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-1 { background-color: #cc0000; }
-.halvo-terminal .xterm .xterm-fg-2 { color: #4e9a06; }
-.halvo-terminal .xterm .xterm-fg-2.xterm-dim { color: rgb(78 154 6 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-2 { background-color: #4e9a06; }
-.halvo-terminal .xterm .xterm-fg-3 { color: #c4a000; }
-.halvo-terminal .xterm .xterm-fg-3.xterm-dim { color: rgb(196 160 0 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-3 { background-color: #c4a000; }
-.halvo-terminal .xterm .xterm-fg-4 { color: #3465a4; }
-.halvo-terminal .xterm .xterm-fg-4.xterm-dim { color: rgb(52 101 164 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-4 { background-color: #3465a4; }
-.halvo-terminal .xterm .xterm-fg-5 { color: #75507b; }
-.halvo-terminal .xterm .xterm-fg-5.xterm-dim { color: rgb(117 80 123 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-5 { background-color: #75507b; }
-.halvo-terminal .xterm .xterm-fg-6 { color: #06989a; }
-.halvo-terminal .xterm .xterm-fg-6.xterm-dim { color: rgb(6 152 154 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-6 { background-color: #06989a; }
-.halvo-terminal .xterm .xterm-fg-7 { color: #d3d7cf; }
-.halvo-terminal .xterm .xterm-fg-7.xterm-dim { color: rgb(211 215 207 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-7 { background-color: #d3d7cf; }
-.halvo-terminal .xterm .xterm-fg-8 { color: #555753; }
-.halvo-terminal .xterm .xterm-fg-8.xterm-dim { color: rgb(85 87 83 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-8 { background-color: #555753; }
-.halvo-terminal .xterm .xterm-fg-9 { color: #ef2929; }
-.halvo-terminal .xterm .xterm-fg-9.xterm-dim { color: rgb(239 41 41 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-9 { background-color: #ef2929; }
-.halvo-terminal .xterm .xterm-fg-10 { color: #8ae234; }
-.halvo-terminal .xterm .xterm-fg-10.xterm-dim { color: rgb(138 226 52 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-10 { background-color: #8ae234; }
-.halvo-terminal .xterm .xterm-fg-11 { color: #fce94f; }
-.halvo-terminal .xterm .xterm-fg-11.xterm-dim { color: rgb(252 233 79 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-11 { background-color: #fce94f; }
-.halvo-terminal .xterm .xterm-fg-12 { color: #729fcf; }
-.halvo-terminal .xterm .xterm-fg-12.xterm-dim { color: rgb(114 159 207 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-12 { background-color: #729fcf; }
-.halvo-terminal .xterm .xterm-fg-13 { color: #ad7fa8; }
-.halvo-terminal .xterm .xterm-fg-13.xterm-dim { color: rgb(173 127 168 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-13 { background-color: #ad7fa8; }
-.halvo-terminal .xterm .xterm-fg-14 { color: #34e2e2; }
-.halvo-terminal .xterm .xterm-fg-14.xterm-dim { color: rgb(52 226 226 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-14 { background-color: #34e2e2; }
-.halvo-terminal .xterm .xterm-fg-15 { color: #eeeeec; }
-.halvo-terminal .xterm .xterm-fg-15.xterm-dim { color: rgb(238 238 236 / 0.5); }
-.halvo-terminal .xterm .xterm-bg-15 { background-color: #eeeeec; }
+.halvo-terminal .xterm .xterm-fg-0 { color: #1b252c; }
+.halvo-terminal .xterm .xterm-fg-0.xterm-dim { color: rgb(27 37 44 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-0 { background-color: #1b252c; }
+.halvo-terminal .xterm .xterm-fg-1 { color: #cc5058; }
+.halvo-terminal .xterm .xterm-fg-1.xterm-dim { color: rgb(204 80 88 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-1 { background-color: #cc5058; }
+.halvo-terminal .xterm .xterm-fg-2 { color: #3a9c7b; }
+.halvo-terminal .xterm .xterm-fg-2.xterm-dim { color: rgb(58 156 123 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-2 { background-color: #3a9c7b; }
+.halvo-terminal .xterm .xterm-fg-3 { color: #b98a3c; }
+.halvo-terminal .xterm .xterm-fg-3.xterm-dim { color: rgb(185 138 60 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-3 { background-color: #b98a3c; }
+.halvo-terminal .xterm .xterm-fg-4 { color: #3f7ec3; }
+.halvo-terminal .xterm .xterm-fg-4.xterm-dim { color: rgb(63 126 195 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-4 { background-color: #3f7ec3; }
+.halvo-terminal .xterm .xterm-fg-5 { color: #a261b5; }
+.halvo-terminal .xterm .xterm-fg-5.xterm-dim { color: rgb(162 97 181 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-5 { background-color: #a261b5; }
+.halvo-terminal .xterm .xterm-fg-6 { color: #3496a6; }
+.halvo-terminal .xterm .xterm-fg-6.xterm-dim { color: rgb(52 150 166 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-6 { background-color: #3496a6; }
+.halvo-terminal .xterm .xterm-fg-7 { color: #bfcbd2; }
+.halvo-terminal .xterm .xterm-fg-7.xterm-dim { color: rgb(191 203 210 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-7 { background-color: #bfcbd2; }
+.halvo-terminal .xterm .xterm-fg-8 { color: #7f8e98; }
+.halvo-terminal .xterm .xterm-fg-8.xterm-dim { color: rgb(127 142 152 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-8 { background-color: #7f8e98; }
+.halvo-terminal .xterm .xterm-fg-9 { color: #ff858a; }
+.halvo-terminal .xterm .xterm-fg-9.xterm-dim { color: rgb(255 133 138 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-9 { background-color: #ff858a; }
+.halvo-terminal .xterm .xterm-fg-10 { color: #56dfb2; }
+.halvo-terminal .xterm .xterm-fg-10.xterm-dim { color: rgb(86 223 178 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-10 { background-color: #56dfb2; }
+.halvo-terminal .xterm .xterm-fg-11 { color: #ffd078; }
+.halvo-terminal .xterm .xterm-fg-11.xterm-dim { color: rgb(255 208 120 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-11 { background-color: #ffd078; }
+.halvo-terminal .xterm .xterm-fg-12 { color: #77b6fc; }
+.halvo-terminal .xterm .xterm-fg-12.xterm-dim { color: rgb(119 182 252 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-12 { background-color: #77b6fc; }
+.halvo-terminal .xterm .xterm-fg-13 { color: #dba6ee; }
+.halvo-terminal .xterm .xterm-fg-13.xterm-dim { color: rgb(219 166 238 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-13 { background-color: #dba6ee; }
+.halvo-terminal .xterm .xterm-fg-14 { color: #74dbe8; }
+.halvo-terminal .xterm .xterm-fg-14.xterm-dim { color: rgb(116 219 232 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-14 { background-color: #74dbe8; }
+.halvo-terminal .xterm .xterm-fg-15 { color: #f4f8fa; }
+.halvo-terminal .xterm .xterm-fg-15.xterm-dim { color: rgb(244 248 250 / 0.5); }
+.halvo-terminal .xterm .xterm-bg-15 { background-color: #f4f8fa; }
 .halvo-terminal .xterm .xterm-fg-16 { color: #000000; }
 .halvo-terminal .xterm .xterm-fg-16.xterm-dim { color: rgb(0 0 0 / 0.5); }
 .halvo-terminal .xterm .xterm-bg-16 { background-color: #000000; }
@@ -775,43 +775,58 @@
 .halvo-terminal .xterm .xterm-fg-255 { color: #eeeeee; }
 .halvo-terminal .xterm .xterm-fg-255.xterm-dim { color: rgb(238 238 238 / 0.5); }
 .halvo-terminal .xterm .xterm-bg-255 { background-color: #eeeeee; }
+.halvo-terminal .xterm .xterm-bg-1:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-2:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-3:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-4:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-5:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-6:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-7:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-8:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-9:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-10:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-11:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-12:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-13:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-14:not([class*="xterm-fg-"]) { color: #070b0e; }
+.halvo-terminal .xterm .xterm-bg-15:not([class*="xterm-fg-"]) { color: #070b0e; }
 .halvo-terminal .xterm .xterm-fg-257 { color: #070b0e; }
 .halvo-terminal .xterm .xterm-fg-257.xterm-dim { color: rgb(7 11 14 / 0.5); }
 .halvo-terminal .xterm .xterm-bg-257 { background-color: #d8e2e7; }
 .klarsicht .halvo-terminal .xterm .xterm-rows .xterm-dim { color: #d8e2e7; }
 .klarsicht .halvo-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider { background: #d8e2e7; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-0 { color: #989b9c; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-dim { color: #989b9c; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-1 { color: #e57b7b; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-1.xterm-dim { color: #e57b7b; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-2 { color: #6bab2f; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-2.xterm-dim { color: #6bab2f; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-3 { color: #c4a000; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-3.xterm-dim { color: #c4a000; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-4 { color: #7d9dc5; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-4.xterm-dim { color: #7d9dc5; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-5 { color: #a993ad; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-5.xterm-dim { color: #a993ad; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-6 { color: #31aaab; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-6.xterm-dim { color: #31aaab; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-7 { color: #d3d7cf; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-7.xterm-dim { color: #d3d7cf; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-8 { color: #9a9b98; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-8.xterm-dim { color: #9a9b98; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-9 { color: #f47171; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-9.xterm-dim { color: #f47171; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-10 { color: #8ae234; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-10.xterm-dim { color: #8ae234; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-11 { color: #fce94f; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-11.xterm-dim { color: #fce94f; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-12 { color: #729fcf; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-12.xterm-dim { color: #729fcf; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-13 { color: #b68eb2; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-13.xterm-dim { color: #b68eb2; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-14 { color: #34e2e2; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-14.xterm-dim { color: #34e2e2; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-15 { color: #eeeeec; }
-.klarsicht .halvo-terminal .xterm .xterm-fg-15.xterm-dim { color: #eeeeec; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0 { color: #969b9e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-dim { color: #969b9e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-1 { color: #da8186; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-1.xterm-dim { color: #da8186; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-2 { color: #55aa8d; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-2.xterm-dim { color: #55aa8d; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-3 { color: #be934b; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-3.xterm-dim { color: #be934b; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-4 { color: #6e9ed2; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-4.xterm-dim { color: #6e9ed2; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-5 { color: #b989c8; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-5.xterm-dim { color: #b989c8; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-6 { color: #52a6b3; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-6.xterm-dim { color: #52a6b3; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-7 { color: #bfcbd2; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-7.xterm-dim { color: #bfcbd2; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-8 { color: #8f9ca5; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-8.xterm-dim { color: #8f9ca5; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-9 { color: #ff858a; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-9.xterm-dim { color: #ff858a; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-10 { color: #56dfb2; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-10.xterm-dim { color: #56dfb2; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-11 { color: #ffd078; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-11.xterm-dim { color: #ffd078; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-12 { color: #77b6fc; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-12.xterm-dim { color: #77b6fc; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-13 { color: #dba6ee; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-13.xterm-dim { color: #dba6ee; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-14 { color: #74dbe8; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-14.xterm-dim { color: #74dbe8; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-15 { color: #f4f8fa; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-15.xterm-dim { color: #f4f8fa; }
 .klarsicht .halvo-terminal .xterm .xterm-fg-16 { color: #9a9a9a; }
 .klarsicht .halvo-terminal .xterm .xterm-fg-16.xterm-dim { color: #9a9a9a; }
 .klarsicht .halvo-terminal .xterm .xterm-fg-17 { color: #9797be; }
@@ -1292,4 +1307,19 @@
 .klarsicht .halvo-terminal .xterm .xterm-fg-254.xterm-dim { color: #e4e4e4; }
 .klarsicht .halvo-terminal .xterm .xterm-fg-255 { color: #eeeeee; }
 .klarsicht .halvo-terminal .xterm .xterm-fg-255.xterm-dim { color: #eeeeee; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-1 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-2 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-3 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-4 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-5 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-6 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-7 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-8 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-9 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-10 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-11 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-12 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-13 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-14 { color: #070b0e; }
+.klarsicht .halvo-terminal .xterm .xterm-fg-0.xterm-bg-15 { color: #070b0e; }
 .klarsicht .halvo-terminal .xterm .xterm-fg-257.xterm-dim { color: #070b0e; }
