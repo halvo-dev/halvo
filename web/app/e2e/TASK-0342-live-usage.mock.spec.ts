@@ -79,11 +79,18 @@ test.describe("near the limit", () => {
       "aria-valuetext",
       /\/ 400%, near the limit/,
     );
-    // One row per reading: value / limit on one line, right edges flush.
-    const rights = await block
-      .locator("[data-usage-value]")
-      .evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().right)));
-    expect(new Set(rights).size).toBe(1);
+    // One tile per reading: value / limit on one line, flush with its bar.
+    const lefts = await block
+      .locator("[data-usage]:has([data-meter])")
+      .evaluateAll((tiles) =>
+        tiles.map((tile) =>
+          ["[data-usage-value]", "[data-meter]"].map((part) =>
+            Math.round(tile.querySelector(part)?.getBoundingClientRect().left ?? -1),
+          ),
+        ),
+      );
+    expect(lefts).toHaveLength(3);
+    for (const [value, bar] of lefts) expect(value).toBe(bar);
     const heights = await block
       .locator("[data-usage-value]")
       .evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().height)));

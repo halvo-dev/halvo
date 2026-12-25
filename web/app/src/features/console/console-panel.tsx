@@ -236,6 +236,17 @@ export function ConsolePanel({
           {detached && <DetachedNotice />}
           <TerminalView label={t`Console output`} onReady={view.onTerminal}>
             <MatchHighlight view={view} markKey={view.markKey} />
+            {/* Only with a selection. Over the output, never in the toolbar: a
+                toolbar that wraps resizes the terminal, and xterm then drops the
+                selection together with this button. */}
+            {view.selectionText !== "" && (
+              <CopyButton
+                value={view.selectionText}
+                className="absolute right-3 bottom-3 rounded-lg bg-panel text-foreground shadow-md [&>button]:h-8 [&>[role=status]:not(:empty)]:pe-2.5"
+              >
+                <Trans>Copy selection</Trans>
+              </CopyButton>
+            )}
             {!view.following && view.newLines > 0 && (
               <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
                 <Button
@@ -393,7 +404,7 @@ function ConsoleToolbar({
 
   return (
     <div
-      className="flex min-w-0 grow basis-[34rem] flex-wrap items-center gap-x-3 gap-y-1.5"
+      className="flex min-w-0 grow basis-[37rem] flex-wrap items-center gap-x-3 gap-y-1.5"
       data-console-toolbar=""
     >
       <search
@@ -509,6 +520,17 @@ function ConsoleToolbar({
           />
           <Button
             variant="ghost"
+            size="icon"
+            className="size-8 @max-md:hidden"
+            aria-label={t`Fit console to window`}
+            title={t`Fit console to window`}
+            aria-disabled={onFit === undefined || undefined}
+            onClick={onFit}
+          >
+            <Maximize2Icon aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
             size={view.following ? "icon" : "sm"}
             className={view.following ? "size-8" : "h-8"}
             aria-pressed={view.following}
@@ -517,19 +539,12 @@ function ConsoleToolbar({
             data-console-follow={view.following ? "on" : "off"}
           >
             {view.following ? <PauseIcon aria-hidden="true" /> : <PlayIcon aria-hidden="true" />}
-            {/* The word shows only while paused, when it is the way back. */}
-            <span className={cn(view.following && "sr-only")}>
+            {/* The word shows only while paused, when it is the way back, and
+                only where the row has room for it. */}
+            <span className={cn(view.following ? "sr-only" : "@max-2xl:sr-only")}>
               <Trans>Follow</Trans>
             </span>
           </Button>
-          {/* Only with a selection: the shared copy button and its status line. */}
-          {view.selectionText !== "" && (
-            <CopyButton variant="ghost" value={view.selectionText}>
-              <span className="@max-2xl:sr-only">
-                <Trans>Copy selection</Trans>
-              </span>
-            </CopyButton>
-          )}
           {/* TASK-0586 (AC-01): only with output, like "Copy selection" only with a selection.
               Icons as in the reference; the names are "Copy all" and "Download". */}
           {view.hasOutput && (
@@ -541,7 +556,8 @@ function ConsoleToolbar({
                 iconOnly
                 label={t`Copy all`}
                 value={view.shownText}
-                className="gap-0 @max-md:hidden [&>button]:size-8 [&>[role=status]:not(:empty)]:px-1.5"
+                // The status hangs under the button, so the toolbar never gets wider.
+                className="relative gap-0 @max-md:hidden [&>button]:size-8 [&>[role=status]]:absolute [&>[role=status]]:top-full [&>[role=status]]:right-0 [&>[role=status]]:z-10 [&>[role=status]]:mt-1.5 [&>[role=status]]:whitespace-nowrap [&>[role=status]:not(:empty)]:rounded-md [&>[role=status]:not(:empty)]:border [&>[role=status]:not(:empty)]:bg-popover [&>[role=status]:not(:empty)]:px-2 [&>[role=status]:not(:empty)]:py-1"
               />
               <Button
                 variant="ghost"
@@ -558,17 +574,6 @@ function ConsoleToolbar({
               </Button>
             </>
           )}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8 @max-md:hidden"
-            aria-label={t`Fit console to window`}
-            title={t`Fit console to window`}
-            aria-disabled={onFit === undefined || undefined}
-            onClick={onFit}
-          >
-            <Maximize2Icon aria-hidden="true" />
-          </Button>
           {(view.hasOutput || onFit !== undefined) && (
             <ConsoleActionsMenu view={view} fileName={fileName} onFit={onFit} />
           )}
