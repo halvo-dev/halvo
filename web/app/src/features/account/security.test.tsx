@@ -50,6 +50,33 @@ afterEach(() => {
 });
 
 describe("sudo dialog (SPEC-0009 D9, D64)", () => {
+  it("puts Cancel and the method's own button into one footer; Enter submits", async () => {
+    serveSecurity({ mfa: makeMfaStatus({ factors: ["totp"] }) });
+    serveAuthState(makeAuthState());
+    const bodies: unknown[] = [];
+    server.use(
+      onPost("/api/client/auth/sudo", async ({ request }) => {
+        bodies.push(await request.json());
+        return problem("invalid_credentials");
+      }),
+    );
+    const { user } = renderApp("/account/security");
+    await user.click(await screen.findByRole("button", { name: "Create new codes" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm it is you" });
+    const footerOf = (name: string) =>
+      within(dialog).getByRole("button", { name }).closest('[data-slot="dialog-footer"]');
+    await within(dialog).findByLabelText("Password", { selector: "input[type=password]" });
+    expect(footerOf("Confirm")).not.toBeNull();
+    expect(footerOf("Confirm")).toBe(footerOf("Cancel"));
+
+    await user.click(
+      within(dialog).getByRole("radio", { name: "Code from your authenticator app" }),
+    );
+    expect(footerOf("Confirm")).toBe(footerOf("Cancel"));
+    await user.type(within(dialog).getByLabelText("6-digit code"), "123456{Enter}");
+    await waitFor(() => expect(bodies).toEqual([{ method: "totp", code: "123456" }]));
+  });
+
   // AC: SPEC-0009 AC-15
   it("asks for a confirmation before TOTP setup, then shows the QR code and the codes once", async () => {
     serveSecurity({ mfa: makeMfaStatus({ factors: [] }) });
