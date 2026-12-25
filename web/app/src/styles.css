@@ -31,8 +31,9 @@
    latin. `font-display: swap` with a metric-matched local fallback. The mono
    `symbols` file (< 4 KB) lives in public/fonts/: from src/assets/ Vite would
    inline it as a `data:` URI, which the CSP (`font-src 'self'`) blocks. */
-/* latin-ext first: both subsets list the space and a few marks, and the later
-   face wins, so an English or German page loads only `latin`. */
+/* latin-ext comes first and does not list the spaces (they are in its file, but
+   `latin` has them too), so an English or German page never asks for it. The
+   combining marks stay in both ranges, beside the letters they sit on. */
 @font-face {
   font-family: "Inter Variable";
   src: url("./assets/fonts/inter-latin-ext.woff2") format("woff2");
@@ -40,8 +41,8 @@
   font-style: normal;
   font-display: swap;
   unicode-range:
-    U+0, U+20, U+A0, U+100-130, U+132-148, U+14A-151, U+154-1C3, U+1C5-254, U+256-27B,
-    U+27E-284, U+286-290, U+292-2A4, U+2A6-2BA, U+2BC-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-301,
+    U+100-130, U+132-148, U+14A-151, U+154-1C3, U+1C5-254, U+256-27B, U+27E-284, U+286-290,
+    U+292-2A4, U+2A6-2BA, U+2BC-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-301,
     U+303-304, U+308-309, U+323, U+1D00, U+1D0D, U+1D1B, U+1D43, U+1D47-1D49, U+1D4D,
     U+1D4F-1D50, U+1D52, U+1D56-1D58, U+1D5B, U+1D62-1D65, U+1D9C, U+1DA0, U+1DBB, U+1DBF,
     U+1E00-1E9B, U+1E9D-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20AF, U+20B1-20B5,
@@ -565,8 +566,9 @@
   --chart-3: var(--success-solid);
 }
 
-/* Heavier text without new geometry (TASK-0464, Jonas 2026-12-06). Inter is a variable font whose advances grow with wght, so a weight step re-wraps
-   text and resizes content-sized tracks at some widths on every page. A thin
+/* Heavier text without new geometry (TASK-0464, Jonas 2026-12-06). Inter is a
+   variable font whose advances grow with wght, so a weight step re-wraps text
+   and resizes content-sized tracks at some widths on every page. A thin
    currentColor stroke paints the glyphs heavier and leaves every advance, line
    and box as it is. Per element in em, so titles get a stroke in proportion:
    by measured ink, 0.01em is about +100 wght at 12-30 px, about 0.14 px at
@@ -606,56 +608,6 @@
 .klarsicht h1[tabindex="-1"]:focus-visible {
   outline-color: transparent;
   text-decoration-thickness: 3px;
-}
-
-/* TASK-0272 (docs/design/illustrations.md, layer A): the contour backdrop of
-   the sign-in, setup and status pages (components/illustrations). Lines in the
-   terrain neutral, index contours a step stronger; a radial mask lets the
-   field fade out towards the middle, where the content sits. When the page
-   opens, the terrain drifts once into place (4.5 s, then it rests: WCAG
-   2.2.2 allows motion without a pause control only up to 5 s). The drift
-   moves only the SVG's transform, so it stays on the compositor: no paint,
-   no layout. Reduced motion: no drift at all (and the unlayered rule at the
-   end of this file stops it anyway). */
-.contour-backdrop {
-  color: var(--border-strong);
-  mask-image: radial-gradient(ellipse 70% 65% at 50% 45%, transparent 18%, #000 78%);
-}
-
-.contour-backdrop .contour-line {
-  stroke: currentColor;
-  stroke-width: 1;
-  opacity: 0.55;
-}
-
-.contour-backdrop .contour-index {
-  stroke: currentColor;
-  stroke-width: 1.4;
-  opacity: 0.9;
-}
-
-/* On the night ground the terrain neutral is close to the page: a step more. */
-.dark .contour-backdrop .contour-line {
-  opacity: 0.85;
-}
-
-.dark .contour-backdrop .contour-index {
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .contour-drift {
-    animation: contour-drift 4.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-}
-
-@keyframes contour-drift {
-  from {
-    transform: translate3d(-2.5%, -1.8%, 0);
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-  }
 }
 
 /* TASK-0442 "Erstes Licht": one alpenglow hairline runs once along a server
@@ -740,7 +692,7 @@
   }
 }
 
-/* The arrow of a native select, drawn with two gradients so it takes the
+/* The arrow of a native select, drawn with two hairline gradients so it takes the
    theme's colour (an image file could not). A caller that draws its own arrow
    says `appearance-none`; forced colours keep the system's arrow. */
 @utility select-chevron {
@@ -749,12 +701,12 @@
       appearance: none;
       padding-right: 2.25rem;
       background-image:
-        linear-gradient(45deg, transparent 50%, var(--muted-foreground) 50%),
-        linear-gradient(135deg, var(--muted-foreground) 50%, transparent 50%);
+        linear-gradient(45deg, transparent 41%, var(--muted-foreground) 41% 59%, transparent 59%),
+        linear-gradient(-45deg, transparent 41%, var(--muted-foreground) 41% 59%, transparent 59%);
       background-position:
         right 17px center,
         right 12px center;
-      background-size: 5px 5px;
+      background-size: 5.5px 5.5px;
       background-repeat: no-repeat;
     }
   }
