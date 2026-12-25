@@ -128,11 +128,21 @@ function higher(a: UsageValue | undefined, b: UsageValue | undefined): boolean {
 
 /**
  * The usage bar (0–100 of a limit) for lists and summaries: the app's one
- * usage meter bar (amber from 85 %, red from 95 %). Decorative. Without a
- * value it is the bare track (nothing to measure against).
+ * usage meter bar (amber from 85 %, red from 95 %), below that in the colour of
+ * its `metric`, neutral without one. Decorative. Without a value it is the bare
+ * track (nothing to measure against).
  */
-export function Meter({ value, className }: { value: number | undefined; className?: string }) {
-  return <UsageBar share={value} className={cn("h-1 w-[4.5rem]", className)} />;
+export function Meter({
+  value,
+  metric,
+  className,
+}: {
+  value: number | undefined;
+  /** What the bar measures; leave it out for counts that are no CPU, memory or disk. */
+  metric?: UsageMetric | undefined;
+  className?: string;
+}) {
+  return <UsageBar share={value} metric={metric} className={cn("h-1 w-[4.5rem]", className)} />;
 }
 
 /** A dash with a spoken "no data", for values the list does not have. */
