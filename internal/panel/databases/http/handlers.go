@@ -93,6 +93,17 @@ func (h *Handlers) ListDatabases(w http.ResponseWriter, r *http.Request, server 
 	h.list(w, r, server, false)
 }
 
+// GetDatabase reads one database in the server's list-entry shape.
+func (h *Handlers) GetDatabase(w http.ResponseWriter, r *http.Request, server openapi.ServerID, id openapi.DatabaseID) {
+	if !h.ready(w, r) || !h.validID(w, r, ids.Database, id) {
+		return
+	}
+	d, err := h.svc.GetDatabase(r.Context(), authz.SubjectFrom(r.Context()), server, id, false)
+	if !h.fail(w, r, err) {
+		jsonbody.Write(w, http.StatusOK, databaseJSON(d))
+	}
+}
+
 // CreateDatabase reserves a database and queues its creation (202).
 func (h *Handlers) CreateDatabase(w http.ResponseWriter, r *http.Request, server openapi.ServerID) {
 	h.create(w, r, server, false)
@@ -304,6 +315,29 @@ func (h *Handlers) ForgetOrphanedDatabase(w http.ResponseWriter, r *http.Request
 }
 
 // --- Database hosts ------------------------------------------------------------
+
+// ListDatabaseHostDatabases pages through the host's visible databases.
+func (h *Handlers) ListDatabaseHostDatabases(w http.ResponseWriter, r *http.Request, host openapi.DatabaseHostID, params openapi.ListDatabaseHostDatabasesParams) {
+	if !h.hostsRead(w, r) || !h.validID(w, r, ids.DatabaseHost, host) {
+		return
+	}
+	after, limit, err := page.Params(params.Limit, params.Cursor, ids.Database)
+	if h.fail(w, r, err) {
+		return
+	}
+	list, more, err := h.svc.ListHostDatabases(r.Context(), authz.SubjectFrom(r.Context()), host, after, limit)
+	if h.fail(w, r, err) {
+		return
+	}
+	out := openapi.HostedDatabaseList{Data: make([]openapi.HostedDatabase, 0, len(list))}
+	for _, d := range list {
+		out.Data = append(out.Data, openapi.HostedDatabase{Database: databaseJSON(d), ServerId: d.ServerID})
+	}
+	if more {
+		out.NextCursor = page.Cursor(list[len(list)-1].ID)
+	}
+	jsonbody.Write(w, http.StatusOK, out)
+}
 
 // ListDatabaseHosts pages through the hosts (no passwords).
 func (h *Handlers) ListDatabaseHosts(w http.ResponseWriter, r *http.Request, params openapi.ListDatabaseHostsParams) {

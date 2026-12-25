@@ -21,6 +21,7 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
 	"github.com/halvo/halvo/gen/permissions"
+	gensettings "github.com/halvo/halvo/gen/settings"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
@@ -71,6 +72,7 @@ type Service struct {
 	// Production leaves it nil. Returned errors are never logged or persisted.
 	AfterEffect     func(context.Context, string) error
 	SettingsChanged func(context.Context, []string)
+	BoolSetting     func(context.Context, db.DBTX, gensettings.Key) (bool, error)
 	Pool            *pgxpool.Pool
 	Authz           *authz.Authorizer
 	TxGrants        func(db.DBTX) authz.GrantSource
@@ -108,10 +110,7 @@ func (s *Service) checkRead(ctx context.Context, q db.DBTX, sub authz.Subject) e
 }
 
 func (s *Service) checkHostKey(ctx context.Context, q db.DBTX, sub authz.Subject, p permissions.Permission) error {
-	a := s.Authz
-	if s.TxGrants != nil {
-		a = authz.New(s.TxGrants(q))
-	}
+	a := s.authorizer(q)
 	if a == nil {
 		return problem.New(apierrors.Forbidden, "")
 	}
@@ -122,6 +121,13 @@ func (s *Service) checkHostKey(ctx context.Context, q db.DBTX, sub authz.Subject
 		return err
 	}
 	return nil
+}
+
+func (s *Service) authorizer(q db.DBTX) *authz.Authorizer {
+	if s.TxGrants != nil {
+		return authz.New(s.TxGrants(q))
+	}
+	return s.Authz
 }
 
 func text(v string, max int) bool {
