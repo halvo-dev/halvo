@@ -49,10 +49,13 @@ test.describe("server page", () => {
     await page.goto(`${LOBBY}?${MOCK}`);
     const loop = page.locator("[data-crash-loop]");
     await expect(loop).toContainText("Crash loop: the server stays offline");
-    await expect(loop.locator("[data-last-crash]")).toContainText(
-      "out of memory (exit code 137), not restarted: crash loop",
+    const lastCrash = page.locator("[data-exit-history]");
+    await expect(lastCrash).toContainText("Last crash: out of memory");
+    await expect(lastCrash).toContainText("Exit code 137");
+    await expect(lastCrash).toContainText("not restarted: crash loop");
+    await expect(page.locator("[data-console-detached]")).toContainText(
+      "Commands cannot reach the server until the node reattaches.",
     );
-    await expect(page.locator("[data-console-detached]")).toContainText("Console output is paused");
     // Review L4: commands cannot reach a detached server, so the input says why.
     await expect(page.getByLabel("Console command")).toBeDisabled();
     await expect(

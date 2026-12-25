@@ -129,7 +129,9 @@ describe("/servers/$serverId/subusers (P-UI-10, AC-34)", () => {
     serve([makeSubuser({ email: "<img src=x onerror=alert(1)>@example.com" })]);
     renderApp(PAGE);
     expect(await screen.findByText("<img src=x onerror=alert(1)>@example.com")).toBeInTheDocument();
-    expect(document.querySelector("img")).toBeNull();
+    // The header shows the server's own picture; the markup added no element.
+    expect(document.querySelector("img:not([data-slot=server-thumb])")).toBeNull();
+    expect(document.querySelector("[onerror]")).toBeNull();
   });
 
   // AC: SPEC-0005 AC-34
