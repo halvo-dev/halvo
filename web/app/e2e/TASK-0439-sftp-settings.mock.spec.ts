@@ -70,6 +70,7 @@ for (const scheme of ["dark", "light"] as const) {
     await page.getByRole("button", { name: "User menu" }).click();
     await page.getByRole("menuitemradio", { name: "Deutsch" }).click();
     await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
     await expect(
       page.getByRole("region", { name: "SFTP" }).getByRole("button", {
         name: "Hostschlüssel-Fingerabdruck kopieren",
