@@ -94,7 +94,7 @@ export function SearchField({
             onChange={(event) => setDraft(event.currentTarget.value)}
             autoComplete="off"
             spellCheck={false}
-            className={cn("h-10 pl-9", mono === true && "font-mono")}
+            className={cn("h-10 pl-9 pointer-coarse:h-11", mono === true && "font-mono")}
             {...(placeholder !== undefined ? { placeholder } : {})}
             {...(maxLength !== undefined ? { maxLength } : {})}
             aria-invalid={error !== undefined}
