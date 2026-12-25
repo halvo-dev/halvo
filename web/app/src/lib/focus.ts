@@ -27,6 +27,9 @@ export const regionFocusClass =
 /**
  * After every client-side navigation to another path, moves focus to the page's
  * `<h1>` so keyboard and screen-reader users start at the new content (05 §3).
+ * Only the focus moves: the router has already scrolled (to the top of a new
+ * page, to a link's hash target, or on back and forward to the position the
+ * page had), and a scrolling focus would undo that.
  * Returns the unsubscribe function.
  */
 export function focusHeadingOnNavigation(router: AnyRouter): () => void {
@@ -35,7 +38,7 @@ export function focusHeadingOnNavigation(router: AnyRouter): () => void {
     const heading = document.querySelector<HTMLElement>("main h1");
     if (heading === null) return;
     if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
-    heading.focus();
+    heading.focus({ preventScroll: true });
   });
 }
 

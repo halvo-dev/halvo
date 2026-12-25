@@ -1,10 +1,23 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ExternalLinkIcon, LightbulbIcon, XIcon } from "lucide-react";
+import {
+  ActivityIcon,
+  ArchiveIcon,
+  ExternalLinkIcon,
+  FolderIcon,
+  LightbulbIcon,
+  type LucideIcon,
+  PlayIcon,
+  SquareIcon,
+  TriangleAlertIcon,
+  UsersIcon,
+  XIcon,
+} from "lucide-react";
 import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
 import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
+import { EventList, EventRow, type EventTone } from "@/components/ui/event-row";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   type AnyActivityEvent,
@@ -18,8 +31,7 @@ import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-// TASK-0278 AC-04: the contextual rail beside the server lists on wide
-// screens (below xl it follows the list): what happened recently on these
+// TASK-0278 AC-04: the context below the server lists: what happened recently on these
 // servers, from the existing activity APIs, and one tip. The user's list
 // reads the server projection of the first few servers it may read
 // (server.activity.read, SPEC-0008 D4); the admin list reads the audit log's
@@ -214,7 +226,10 @@ function RailFrame({ children }: { children: ReactNode }) {
       aria-label={t`About these servers`}
       tabIndex={-1}
       data-servers-rail=""
-      className={cn("flex min-w-0 flex-col gap-4", regionFocusClass)}
+      className={cn(
+        "grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)] [&>*:only-child]:col-span-full",
+        regionFocusClass,
+      )}
     >
       {children}
     </aside>
@@ -275,6 +290,17 @@ function storeDismissed(userId: string, tip: string) {
   }
 }
 
+/** The icon and tint of an event, by its catalog name; decorative. */
+function eventLook(name: string): { icon: LucideIcon; tone: EventTone } {
+  if (/fail|crash|kill/.test(name)) return { icon: TriangleAlertIcon, tone: "warning" };
+  if (/power\.(start|restart)/.test(name)) return { icon: PlayIcon, tone: "success" };
+  if (name.includes("power.")) return { icon: SquareIcon, tone: "neutral" };
+  if (name.includes("backup")) return { icon: ArchiveIcon, tone: "info" };
+  if (/file|sftp/.test(name)) return { icon: FolderIcon, tone: "accent" };
+  if (/user|member/.test(name)) return { icon: UsersIcon, tone: "neutral" };
+  return { icon: ActivityIcon, tone: "neutral" };
+}
+
 function ActivityPanel({
   pending,
   error,
@@ -295,11 +321,11 @@ function ActivityPanel({
   return (
     <section
       aria-labelledby="servers-rail-activity"
-      className="flex min-w-0 flex-col gap-3 rounded-xl border bg-panel p-4 shadow-sm"
+      className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card px-[23px] py-5 max-sm:px-4 max-sm:py-4"
       data-rail="activity"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id="servers-rail-activity" className="text-sm font-semibold">
+        <h2 id="servers-rail-activity" className="text-section">
           {t`Recent activity`}
         </h2>
         {scope === "admin" && (
@@ -342,37 +368,35 @@ function ActivityPanel({
           <Trans>No activity yet. Starts, stops, file changes and backups appear here.</Trans>
         </p>
       ) : (
-        <ul aria-label={t`Recent activity`} className="flex min-w-0 flex-col divide-y">
-          {events.map(({ event, server }) => (
-            <li
-              key={`${server?.id ?? ""}-${event.id}`}
-              className="flex min-w-0 flex-col gap-0.5 py-2.5 first:pt-0 last:pb-0"
-              data-activity-event={event.event}
-            >
-              <p className="text-sm break-words">
-                <span className="font-semibold hyphens-none [overflow-wrap:anywhere]">
-                  {actorLabel(i18n, event.actor, event.event)}
-                </span>{" "}
-                {activityLabel(event.event, i18n.locale)}
-              </p>
-              <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
-                {server !== undefined && (
-                  <>
-                    <span className="min-w-0 break-words">{server.name}</span>
-                    <span aria-hidden="true">·</span>
-                  </>
-                )}
-                <time
-                  dateTime={event.occurred_at}
-                  title={formatDateTime(event.occurred_at, i18n.locale)}
-                  className="tabular-nums"
-                >
-                  {formatListTime(event.occurred_at, i18n.locale, now)}
-                </time>
-              </p>
-            </li>
-          ))}
-        </ul>
+        <EventList aria-label={t`Recent activity`}>
+          {events.map(({ event, server }) => {
+            const { icon: Icon, tone } = eventLook(event.event);
+            return (
+              <EventRow
+                key={`${server?.id ?? ""}-${event.id}`}
+                icon={<Icon />}
+                tone={tone}
+                title={
+                  <span data-activity-event={event.event}>
+                    <span className="hyphens-none [overflow-wrap:anywhere]">
+                      {actorLabel(i18n, event.actor, event.event)}
+                    </span>{" "}
+                    <span className="font-normal">{activityLabel(event.event, i18n.locale)}</span>
+                  </span>
+                }
+                subject={server?.name}
+                time={
+                  <time
+                    dateTime={event.occurred_at}
+                    title={formatDateTime(event.occurred_at, i18n.locale)}
+                  >
+                    {formatListTime(event.occurred_at, i18n.locale, now)}
+                  </time>
+                }
+              />
+            );
+          })}
+        </EventList>
       )}
     </section>
   );
@@ -387,7 +411,7 @@ function Tip({ id, children }: { id: string; children: ReactNode }) {
     <section
       ref={self}
       aria-label={t`Tip`}
-      className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-border-strong bg-subtle p-4 text-sm text-muted-foreground"
+      className="flex min-w-0 flex-col gap-2 rounded-xl border bg-subtle px-[23px] py-4 text-sm max-sm:px-4 text-muted-foreground"
       data-rail="tip"
       data-tip={id}
     >

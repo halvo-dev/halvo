@@ -14,7 +14,19 @@ const SCENARIOS = [
   { scenario: "servers-many", count: 12, roomy: "compact" },
 ] as const;
 
-const CLIENT_HEADS = ["State", "Server", "Address", "CPU", "Memory", "Actions"];
+// Alpenglow: the server first, with its address under the name; "Usage" is the
+// one usage column of a narrow table and hidden on a wide one.
+const CLIENT_HEADS = [
+  "Server",
+  "State",
+  "Node",
+  "CPU",
+  "Memory",
+  "Disk",
+  "Uptime",
+  "Usage",
+  "Actions",
+];
 
 interface Box {
   x: number;
@@ -145,7 +157,7 @@ for (const { scenario, count, roomy } of SCENARIOS) {
         await expect(page.locator("[data-server-row]")).toHaveCount(count);
         const first = page.locator("[data-server-row]").first();
         await expect(first.locator('[data-slot="state-label"]:visible').first()).toBeVisible();
-        await expect(first.locator('[data-usage="phone-memory"]')).toBeVisible();
+        await expect(first.locator('[data-usage="critical"]:visible')).toHaveCount(1);
         await expect(first.locator("[data-row-menu]")).toBeVisible();
         await expectNoHorizontalScroll(page);
         await waitForAnimations(page);
@@ -164,7 +176,7 @@ test("a pending start keeps the focus on its button and the row says what happen
   const row = page.locator('[data-server-row="srv_01jd0000000000000000000002"]');
   const actions = row.getByRole("group", { name: /^Actions for Survival/ });
   await row.getByRole("link", { name: /^Survival-Weltenbummler/ }).focus();
-  // Name, then the address's copy button (folded under the name below 2xl), then the group.
+  // Name, then the address's copy button (under the name), then the group.
   await page.keyboard.press("Tab");
   await expect(row.getByRole("button", { name: /^Copy the address of Survival/ })).toBeFocused();
   await page.keyboard.press("Tab");
@@ -240,8 +252,8 @@ for (const { scenario, count } of SCENARIOS) {
       await expect(page.locator("[data-server-row]")).toHaveCount(count);
       await expect(page.locator("[data-server-card]")).toHaveCount(0);
       expect(await headTexts(page)).toEqual([
-        "State",
         "Server",
+        "State",
         "Address",
         "Node",
         "Owner",
@@ -294,7 +306,13 @@ for (const { path, count, who } of LOAD_CASES) {
       await expect(page.locator("[data-server-row]")).toHaveCount(count);
       await waitForAnimations(page);
       const after = await geometry(page, "[data-server-row]");
-      expectSameBox(before.strip, after.strip);
+      // Alpenglow: the strip follows the table. It keeps its size and its
+      // distance to the table, which may grow by the notices of later rows.
+      const below = (shape: Geometry): Box | null =>
+        shape.strip === null || shape.table === null
+          ? null
+          : { ...shape.strip, y: shape.strip.y - (shape.table.y + shape.table.height) };
+      expectSameBox(below(before), below(after));
       // The table starts where it started; its height grows only by the
       // notices and long names of later rows, which the skeleton cannot know.
       expect(Math.abs((before.table?.y ?? 0) - (after.table?.y ?? -100))).toBeLessThanOrEqual(1);

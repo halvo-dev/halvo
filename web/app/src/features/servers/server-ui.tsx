@@ -191,12 +191,13 @@ export function AdvisoryLine({ advisories }: { advisories: readonly ServerAdviso
   return (
     <span
       className={cn(
-        "flex min-w-0 items-start gap-1.5 text-xs break-words",
+        // In a narrow table the flag stands in the text, which then has the full column.
+        "flex min-w-0 items-start gap-1.5 text-xs break-words @max-[40rem]/servers:block",
         flag.tone === "bad" ? "text-destructive" : "text-muted-foreground",
       )}
       data-advisories={advisories.map((entry) => entry.key).join(" ")}
     >
-      <span className="mt-0.5 flex">
+      <span className="mt-0.5 flex @max-[40rem]/servers:mt-0 @max-[40rem]/servers:mr-1 @max-[40rem]/servers:inline-flex @max-[40rem]/servers:align-[-2px]">
         <RowFlag tone={flag.tone} />
       </span>
       <span className="min-w-0">

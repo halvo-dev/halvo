@@ -1,6 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
 import { useSyncExternalStore } from "react";
-import { UsageBar, UsageDash, type UsageValue } from "@/components/ui/usage-meter";
+import {
+  UsageBar,
+  UsageDash,
+  type UsageMetric,
+  type UsageValue,
+  usageLevel,
+} from "@/components/ui/usage-meter";
 import { formatPercent, mibToBytes, share } from "@/features/resources/resource-model";
 import { formatUptime, freshReport } from "@/features/servers/server-overview-model";
 import type { UsageReading } from "@/features/servers/server-row-cells";
@@ -101,13 +107,42 @@ export function useServerUsage(server: Server, now: number): ServerUsage {
   };
 }
 
+const LEVEL_RANK = { ok: 0, near: 1, full: 2 } as const;
+
+/** The metric closest to its limit once one is near it (85 %); memory otherwise. */
+export function criticalMetric(usage: Pick<ServerUsage, UsageMetric>): UsageMetric {
+  let best: UsageMetric = "memory";
+  for (const metric of ["cpu", "disk"] as const) {
+    const rank = LEVEL_RANK[usageLevel(usage[metric]?.share)];
+    const top = LEVEL_RANK[usageLevel(usage[best]?.share)];
+    if (rank > top || (rank > 0 && rank === top && higher(usage[metric], usage[best]))) {
+      best = metric;
+    }
+  }
+  return best;
+}
+
+function higher(a: UsageValue | undefined, b: UsageValue | undefined): boolean {
+  return (a?.share ?? 0) > (b?.share ?? 0);
+}
+
 /**
  * The usage bar (0–100 of a limit) for lists and summaries: the app's one
- * usage meter bar (amber from 85 %, red from 95 %). Decorative. Without a
- * value it is the bare track (nothing to measure against).
+ * usage meter bar (amber from 85 %, red from 95 %), below that in the colour of
+ * its `metric`, neutral without one. Decorative. Without a value it is the bare
+ * track (nothing to measure against).
  */
-export function Meter({ value, className }: { value: number | undefined; className?: string }) {
-  return <UsageBar share={value} className={cn("h-1 w-[4.5rem]", className)} />;
+export function Meter({
+  value,
+  metric,
+  className,
+}: {
+  value: number | undefined;
+  /** What the bar measures; leave it out for counts that are no CPU, memory or disk. */
+  metric?: UsageMetric | undefined;
+  className?: string;
+}) {
+  return <UsageBar share={value} metric={metric} className={cn("h-1 w-[4.5rem]", className)} />;
 }
 
 /** A dash with a spoken "no data", for values the list does not have. */
