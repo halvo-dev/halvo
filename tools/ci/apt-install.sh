@@ -44,7 +44,8 @@ for attempt in 1 2 3; do
   fi
   echo "apt download attempt $attempt failed; retrying" >&2
   if ((attempt == 1)) && grep -qs 'priority:2' "$mirrors"; then
-    sudo sed -i.bak '/priority:1[[:space:]]*$/d' "$mirrors"
+    sudo sed -i.bak '/priority:1[[:space:]]*$/d' "$mirrors" ||
+      echo "cannot leave out the first mirror; retrying with the same list" >&2
   fi
   sleep $((5 * attempt))
 done

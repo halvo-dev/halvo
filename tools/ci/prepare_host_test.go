@@ -474,34 +474,49 @@ func TestBrowserPackagesAreInstalledWithRootLimits(t *testing.T) {
 // After a failed first attempt apt-install.sh leaves the first mirror of the
 // hosted image out, but never the only one.
 func TestSecondMirrorAfterAFailedAttempt(t *testing.T) {
-	const first, others = "http://one.example/ubuntu/\tpriority:1\n", "https://two.example/ubuntu/\tpriority:2\nhttps://three.example/ubuntu/\tpriority:3\n"
+	const first, others = firstMirror, otherMirrors
 	for _, tc := range []struct {
 		name           string
 		failures       int
 		mirrors, after string
+		readOnly       bool
 	}{
-		{"no failure", 0, first + others, first + others},
-		{"one failure", 1, first + others, others},
-		{"two failures", 2, first + others, others},
-		{"only mirror", 1, first, first},
-		{"no list of mirrors", 1, "", ""},
+		{"no failure", 0, first + others, first + others, false},
+		{"one failure", 1, first + others, others, false},
+		{"two failures", 2, first + others, others, false},
+		{"only mirror", 1, first, first, false},
+		{"no list of mirrors", 1, "", "", false},
+		// The next attempts still run, with the list as it was.
+		{"list cannot be changed", 2, first + others, first + others, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bin := t.TempDir()
-			calls, mirrors := filepath.Join(bin, "calls"), filepath.Join(bin, "mirrors.txt")
+			dir := t.TempDir()
+			calls, mirrors := filepath.Join(bin, "calls"), filepath.Join(dir, "mirrors.txt")
 			if tc.mirrors != "" {
 				if err := os.WriteFile(mirrors, []byte(tc.mirrors), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			t.Setenv("APT_MIRRORS", mirrors)
 			mockCommands(t, bin, map[string]string{
 				"sudo":    `if [ "$1" = grep ]; then exit 1; fi; "$@"`,
 				"sleep":   "exit 0",
 				"timeout": fmt.Sprintf(`echo x >> "%[1]s"; test "$(grep -c x "%[1]s")" -gt %[2]d`, calls, tc.failures),
 			})
-			if out, err := exec.CommandContext(t.Context(), "bash", "apt-install.sh", "--update").CombinedOutput(); err != nil {
+			t.Setenv("APT_MIRRORS", mirrors)
+			if tc.readOnly {
+				// sed replaces the file, so the directory decides.
+				if err := os.Chmod(dir, 0o500); err != nil { //nolint:gosec // a directory needs its x bit
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) //nolint:gosec // as above
+			}
+			out, err := exec.CommandContext(t.Context(), "bash", "apt-install.sh", "--update").CombinedOutput()
+			if err != nil {
 				t.Fatalf("%v\n%s", err, out)
+			}
+			if said := strings.Contains(string(out), "cannot leave out the first mirror"); said != tc.readOnly {
+				t.Errorf("reported an unchanged list: %v, want %v\n%s", said, tc.readOnly, out)
 			}
 			data, err := os.ReadFile(mirrors) //nolint:gosec // this test's private temporary directory
 			if err != nil && tc.mirrors != "" {
@@ -514,8 +529,21 @@ func TestSecondMirrorAfterAFailedAttempt(t *testing.T) {
 	}
 }
 
+// The list of a hosted runner has this form.
+const (
+	firstMirror  = "http://one.example/ubuntu/\tpriority:1\n"
+	otherMirrors = "https://two.example/ubuntu/\tpriority:2\nhttps://three.example/ubuntu/\tpriority:3\n"
+)
+
+// mockCommands puts the commands first in PATH. apt-install.sh gets a list of
+// mirrors in bin, as on a hosted runner, so no test reaches the machine's own.
 func mockCommands(t *testing.T, bin string, commands map[string]string) {
 	t.Helper()
+	mirrors := filepath.Join(bin, "apt-mirrors.txt")
+	if err := os.WriteFile(mirrors, []byte(firstMirror+otherMirrors), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("APT_MIRRORS", mirrors)
 	for name, body := range commands {
 		// #nosec G306 -- executable mock commands in this test's private temporary directory.
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/bash\n"+body+"\n"), 0o700); err != nil {
