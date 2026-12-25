@@ -28,12 +28,13 @@ On a reduced pull request run (TASK-0627) the two evidence jobs never block:
 `acceptance-criteria coverage` checks nothing and says "Reduced run", and
 `release evidence` reports. The full run on `main` checks what these left open.
 
-Both evidence checks (`acceptance-criteria coverage`, `release evidence`) are
-required status checks of `main` (`docs/release/branch-protection.md`). Where
-they do not block they finish green with a warning; on a draft PR
-`acceptance-criteria coverage` is skipped, which GitHub counts as passed. It
-also runs when a test job failed, so missing results fail it where it
-blocks.
+"Blocking" means that the job turns red. On a pull request the required check
+`lint and test` covers the test jobs and `release evidence`, so they also stop
+the merge. `acceptance-criteria coverage` is behind no required check, because it
+waits for `lint and test` itself ([CI in two stages](ci.md#what-the-required-checks-report)).
+Where the two evidence checks do not block they finish green with a warning; on
+a draft PR `acceptance-criteria coverage` is skipped. It also runs when a test
+job failed, so missing results fail it where it blocks.
 
 On a pull request the `release-evidence` job runs when the
 [CI plan](ci-selection.md#the-table) finds a changed input: `docs/architecture/`,

@@ -39,7 +39,10 @@ When it is not sure, the plan runs everything or fails:
   fails the plan. Then no planned job starts and the required checks are red.
 
 One gap is known: a Go test that walks the tree from a variable is invisible to
-`TestOutsideReadsAreComplete`. The full run on `main` notices a wrong plan there.
+`TestOutsideReadsAreComplete`, so its row must be added by hand. The full run on
+`main` notices a wrong plan there. The search for minisign secret keys is such a
+test (`internal/shared/release`); it runs for every change, and
+`TestPlanInvariants` checks that.
 
 Print the plan of the checked-out branch, or of a list of paths:
 
@@ -56,10 +59,10 @@ the SPA (200).
 
 | Change | Jobs besides `go lint` | Minutes |
 |---|---|---|
-| documents | shard 3 | 20 |
-| one SPA component | shard 3, web tests, all E2E jobs, accessibility | 182 |
-| one SPA unit test | shard 3, web tests, release evidence | 33 |
-| one E2E spec | shard 3, all E2E jobs (the changed spec and the smoke flow), accessibility, release evidence | 179 |
+| documents | shards 1 and 3 | 23 |
+| one SPA component | shards 1 and 3, web tests, all E2E jobs, accessibility | 185 |
+| one SPA unit test | shards 1 and 3, web tests, release evidence | 36 |
+| one E2E spec | shards 1 and 3, all E2E jobs (the changed spec and the smoke flow), accessibility, release evidence | 182 |
 | one daemon package | the shards, release tool, attack, database host, daemon root, all E2E jobs | 201 |
 | one test file of it | the shards, attack, database host, daemon root, release evidence | 76 |
 | one panel package | as for the daemon, and restic panel, release gates | 220 |
@@ -68,12 +71,14 @@ the SPA (200).
 
 E2E jobs count with their full time here, so an E2E spec costs less than shown.
 Shard 3 holds the repository's own checks, which read documents and all sources,
-so it runs for almost every change.
+and shard 1 the search for secret keys, so both run for every change.
 
 ## Go tests
 
-`go run ./tools/ci/testselect go` reads the PR base SHA from the event payload and
-diffs its merge base with `HEAD`. It preserves NUL-separated Git filenames and
+`go run ./tools/ci/testselect go` diffs the tested merge commit with its first
+parent, the state of the base branch it was built on; the base SHA of the event
+can be older. A checkout that is not that merge commit is compared with the
+merge base of the event's base SHA. The selector preserves NUL-separated Git filenames and
 fails on unreadable events, missing commits or a failed package listing.
 
 The selector reads `go list -deps -test -json ./...`, including test variants,
@@ -239,10 +244,11 @@ cache of their own did not make those two faster.
   fuzz drop the generated corpus before the cache is saved.
 - GitHub evicts the least recently used entries above 10 GB per repository. On
   2026-12-25 the 9 entries of `main` took 5.74 GB, and those of the pull request
-  that added the key files 6.07 GB. Two exceptions still save outside `main`:
+  that added the key files 6.07 GB. Three exceptions still save outside `main`:
   `e2e-eggs.yml` on a pull request that changes `go.sum` (one entry, about
-  1 GB), and a pull request that runs after a new key was merged and before the
-  run of `main` has saved it. Check the total with `gh cache list` before you add
+  1 GB), the job `release-gates` on a pull request that changes `go.mod`, and a
+  pull request that runs after a new key was merged and before the run of `main`
+  has saved it. Check the total with `gh cache list` before you add
   a key.
 
 ## Quarantine

@@ -72,11 +72,12 @@ change this table, `mainProtection` in `tools/release/protection.go` and the
 branch protection together (`TestProtectionPolicyDocumented` fails
 otherwise).
 
-The required `lint and test` check waits for Go lint, three Go test shards, the
-tests of the release tool and Go attack; `web checks` waits for the web tests.
-Both compare every job with the CI plan of their run: it must have succeeded, or
-the plan must have left it out. Any other skipped, failed or cancelled job fails
-the check ([what the required checks report](../dev/ci.md#what-the-required-checks-report)).
+The required `lint and test` check waits for every job of `ci.yml` that the CI
+plan can start, except the web tests; `web checks` waits for those. Both compare
+their jobs with the plan of their run: a job must have succeeded, or the plan
+must have left it out. Any other skipped, failed or cancelled job fails the
+check. The accessibility and license checks of `release gates` and the AC
+coverage are not behind a required check ([what the required checks report](../dev/ci.md#what-the-required-checks-report)).
 
 AC coverage (`tools/accheck`) and threat ownership, structural threat rows and
 D28 proof checks (`tools/attackcheck check`) also need the internal notes.

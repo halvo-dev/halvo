@@ -38,6 +38,9 @@ tags.
 - A running full run always finishes. GitHub keeps one waiting run per
   concurrency group and replaces it with the newest, so every merge is covered
   by a full run of its commit or of a later one.
+- A re-run has a concurrency group of its own. It runs beside the others, and
+  the re-run of an old commit never replaces the waiting run of a newer one. A
+  re-run on a pull request stays in the group of that pull request.
 - **A red `main` comes first.** Fix it at once or revert the pull request. The
   reduced run did not see everything, so the next merges build on the error.
 - A commit whose own run was replaced has no full run. To release it, start
@@ -63,29 +66,53 @@ a pull request ready, or converting it back, starts a new run.
 GitHub accepts success, skipped and neutral for a required check, never
 cancelled. A skipped job must therefore not hide a missing test.
 
-- `lint and test` (job `go`) and `web checks` (job `web-gate`) always run. They
-  read the plan of their own run and compare every job with it. A job passes if
-  it succeeded, or if it was skipped and the plan left it out.
+- `lint and test` (job `go`) covers every job of `ci.yml` that the plan can
+  start, except the web tests: Go lint, the three shards, the release tool,
+  attack, the Restic, database host and daemon root tests, all end-to-end
+  jobs, the install scripts and `release evidence`.
+- `web checks` (job `web-gate`) covers the web tests.
+- Both always run, read the plan of their own run and compare their jobs with
+  it. A job passes if it succeeded, or if it was skipped and the plan left it
+  out. A matrix job succeeds only if all its legs did.
 - `task scope` is the only job of `pull-request.yml`.
 - `in-repo branch` fails for pull requests from forks.
+
+No required check covers these jobs. Look at them before you merge:
+
+| Job | Why it is outside |
+|---|---|
+| accessibility and license checks, online eggs | they belong to the workflows `release gates` and `e2e-eggs`; a required check sees only the jobs of its own workflow |
+| `acceptance-criteria coverage` | waits for `lint and test` and every test job, has no entry in the plan, and drafts skip it |
+| `bot license audit` | never runs on a pull request; `release gates` audits the same licenses there |
+| `fresh-VM` | never runs on a pull request, and waits for `lint and test` |
+
+In this table "a job" is one that the check covers:
 
 | Case | `lint and test`, `web checks` | `task scope` |
 |---|---|---|
 | Every planned job succeeded | success | own result |
-| A planned job failed or hit its time limit | failure | own result |
+| A planned job, or one leg of its matrix, failed or hit its time limit | failure | own result |
 | A job was skipped and the plan left it out | success | own result |
-| A planned job was skipped, or a job ran against the plan | failure | own result |
+| A planned job was skipped or cancelled, or a job ran against the plan | failure | own result |
+| A planned job is missing in the check's `needs` | failure | own result |
 | The plan failed or is empty | failure; no planned job starts | own result |
 | Run cancelled by a newer push | cancelled; the newer run reports on the new commit | the same, in its own workflow |
 | Run cancelled by hand | cancelled, blocks the merge until a re-run | own result |
+| Run re-run by hand | the result of the new attempt | own result |
 | Title or description edited | keep their result, nothing runs again | runs again, about a minute |
 | Base branch changed | keep the result for the old base | **failure** until `ci` ran for the new base |
 | Pull request from a fork | skipped, but `in-repo branch` fails | skipped |
 | Push to `main`, tag, schedule or manual run | as above, against a plan with every job | does not run |
 
 `TestRequiredGatesFollowThePlan` runs the scripts of both gates with every
-result of every job. For `integration/` branches `task scope` checks only the
-base branch.
+result of every job, and fails for a new job of `ci.yml` that neither gate
+covers. For `integration/` branches `task scope` checks only the base branch.
+
+GitHub keeps check results per commit, not per pull request: two pull requests
+with the same head commit and different base branches would share them, so do
+not open a second one for a commit. The plan runs with the code of the pull
+request, which can therefore change its own plan; review changes to
+`tools/ci/testselect` and `.github/workflows` with that in mind.
 
 ### Edited pull requests
 
@@ -180,8 +207,12 @@ A reduced run is never release evidence.
   commit, the event, the plan, the result of every job and the digest of every
   result file. They run after a full run only.
 - `attackcheck -release` accepts CI results only with the verdict of a green full
-  run on exactly the candidate commit. It refuses pull request runs, because they
-  test a merge commit, and result files the verdict does not name.
+  run of `halvo-dev/halvo` on exactly the candidate commit. It refuses pull
+  request runs, because they test a merge commit, a ref the event cannot have,
+  a planned job without a result, and result files the verdict does not name.
+  The one exception are `ac-results-*--internal-notes` files: the maintainer adds
+  them for tests that need the internal notes ([beta](../release/beta.md)), and
+  no CI run vouches for them.
 
 So a green reduced run on a commit that later gets a tag proves nothing; the
 tag's own run or the one on `main` does. [Release evidence](release-evidence.md)
