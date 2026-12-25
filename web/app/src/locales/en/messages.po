@@ -1442,10 +1442,6 @@ msgstr "{countText} chosen"
 msgid "{cpuPercent} % ({cores} cores)"
 msgstr "{cpuPercent} % ({cores} cores)"
 
-#: src/features/nodes/node-card.tsx
-msgid "{cpuText} CPU"
-msgstr "{cpuText} CPU"
-
 #: src/components/upload-tray/upload-tray.tsx
 msgid "{done, plural, one {Upload complete: # file} other {Upload complete: # files}}"
 msgstr "{done, plural, one {Upload complete: # file} other {Upload complete: # files}}"
@@ -1768,10 +1764,6 @@ msgstr "{trimmed} was added as a subuser."
 #: src/features/notifications/notification-center.tsx
 msgid "{unread, plural, one {# unread notification} other {# unread notifications}}"
 msgstr "{unread, plural, one {# unread notification} other {# unread notifications}}"
-
-#: src/features/nodes/node-card.tsx
-msgid "{used} of {total}"
-msgstr "{used} of {total}"
 
 #: src/features/admin-dashboard/dashboard-network.tsx
 msgid "{used} of {total} cores"
@@ -2491,10 +2483,6 @@ msgid "A webhook can have at most 16 headers. Remove some first."
 msgstr "A webhook can have at most 16 headers. Remove some first."
 
 #: src/features/webhooks/webhook-list.tsx
-msgid "A webhook sends chosen events as JSON or as a Discord message to a URL, for example to a chat or a monitoring tool."
-msgstr "A webhook sends chosen events as JSON or as a Discord message to a URL, for example to a chat or a monitoring tool."
-
-#: src/features/webhooks/webhook-list.tsx
 msgid "A webhook sends chosen events of this server as JSON or as a Discord message to a URL, for example to your Discord channel."
 msgstr "A webhook sends chosen events of this server as JSON or as a Discord message to a URL, for example to your Discord channel."
 
@@ -2667,6 +2655,10 @@ msgstr "Account security"
 #: src/features/admin-users/user-page.tsx
 msgid "Account setup"
 msgstr "Account setup"
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Accounts"
+msgstr "Accounts"
 
 #: src/features/activity/admin-activity-page.tsx
 #: src/features/webhooks/event-picker.tsx
@@ -3178,6 +3170,7 @@ msgid "All current files are replaced: afterwards the server holds exactly the f
 msgstr "All current files are replaced: afterwards the server holds exactly the files of the backup. Files created since then are lost."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/eggs/egg-page.tsx
 msgid "All eggs"
 msgstr "All eggs"
 
@@ -3249,6 +3242,10 @@ msgstr "All sessions of the account were signed out, and open SFTP connections, 
 #: src/features/resources/server-resources.tsx
 msgid "All shared CPUs"
 msgstr "All shared CPUs"
+
+#: src/features/identity-providers/idp-pages.tsx
+msgid "All sign-in providers"
+msgstr "All sign-in providers"
 
 #: src/features/egg-index/egg-index.tsx
 msgid "All sources"
@@ -3876,6 +3873,10 @@ msgstr "Back to sign-in"
 #: src/features/servers/create-server-page.tsx
 msgid "Back to the backups"
 msgstr "Back to the backups"
+
+#: src/features/egg-index/egg-index-page.tsx
+msgid "Back to the eggs"
+msgstr "Back to the eggs"
 
 #: src/features/files/editor-page.tsx
 msgid "Back to the folder"
@@ -5218,6 +5219,10 @@ msgstr "connecting to the server"
 msgid "Connecting…"
 msgstr "Connecting…"
 
+#: src/features/identity-providers/idp-form.tsx
+msgid "Connection"
+msgstr "Connection"
+
 #: src/features/servers/power-controls.tsx
 msgid "Connection (SFTP)"
 msgstr "Connection (SFTP)"
@@ -5517,6 +5522,7 @@ msgstr "Counts only the loaded entries. Choose an entry to see who did what, fro
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/console/server-charts.tsx
 #: src/features/console/server-history.tsx
+#: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-remainder.tsx
 #: src/features/resources/resource-ui.tsx
 #: src/features/servers/server-list.tsx
@@ -5955,6 +5961,11 @@ msgstr "Custom template"
 msgid "Daemon"
 msgstr "Daemon"
 
+#. placeholder {0}: node.daemon_version
+#: src/features/nodes/node-page.tsx
+msgid "Daemon {0}"
+msgstr "Daemon {0}"
+
 #: src/features/updates/updates-page.tsx
 msgid "Daemon {version} · protocol {contract}"
 msgstr "Daemon {version} · protocol {contract}"
@@ -5974,6 +5985,10 @@ msgstr "Daemon report"
 #: src/features/admin-settings/settings-text.ts
 msgid "Daemon request timeout (seconds)"
 msgstr "Daemon request timeout (seconds)"
+
+#: src/features/nodes/node-page.tsx
+msgid "Daemon version unknown"
+msgstr "Daemon version unknown"
 
 #: src/features/admin-health/health-model.ts
 msgid "Daemons"
@@ -8248,9 +8263,25 @@ msgstr "Filter servers"
 msgid "Filter the activity"
 msgstr "Filter the activity"
 
+#: src/features/egg-index/egg-index.tsx
+msgid "Filter the eggs"
+msgstr "Filter the eggs"
+
+#: src/features/admin-logs/logs-page.tsx
+msgid "Filter the log lines"
+msgstr "Filter the log lines"
+
 #: src/features/allocations/ports-table.tsx
 msgid "Filter the ports"
 msgstr "Filter the ports"
+
+#: src/features/backups/suspicious-page.tsx
+msgid "Filter the suspicious data"
+msgstr "Filter the suspicious data"
+
+#: src/features/transfers/transfer-pages.tsx
+msgid "Filter the transfers"
+msgstr "Filter the transfers"
 
 #: src/features/files/file-browser.tsx
 msgid "Filter this folder"
@@ -9882,6 +9913,11 @@ msgstr "Last port"
 msgid "Last report"
 msgstr "Last report"
 
+#. placeholder {0}: formatDateTime(node.last_seen_at, i18n.locale)
+#: src/features/nodes/node-page.tsx
+msgid "Last report {0}"
+msgstr "Last report {0}"
+
 #: src/features/schedules/schedules-page.tsx
 msgid "Last run"
 msgstr "Last run"
@@ -10598,7 +10634,6 @@ msgstr "Loading your SSH keys…"
 #: src/features/databases/database-ui.tsx
 #: src/features/eggs/egg-list-page.tsx
 #: src/features/mounts/mount-editor.tsx
-#: src/features/nodes/node-card.tsx
 #: src/features/webhooks/delivery-log.tsx
 msgid "Loading…"
 msgstr "Loading…"
@@ -11401,6 +11436,7 @@ msgid "Never"
 msgstr "Never"
 
 #: src/features/nodes/node-card.tsx
+#: src/features/nodes/node-page.tsx
 msgid "Never connected"
 msgstr "Never connected"
 
@@ -12328,6 +12364,10 @@ msgstr "Node {nodeId} (not found)"
 msgid "Node after creation"
 msgstr "Node after creation"
 
+#: src/features/nodes/node-page.tsx
+msgid "Node at a glance"
+msgstr "Node at a glance"
+
 #: src/features/backups/admin-backups-table.tsx
 msgid "Node ID"
 msgstr "Node ID"
@@ -12749,8 +12789,12 @@ msgid "now {now}, min {min}, max {most}"
 msgstr "now {now}, min {min}, max {most}"
 
 #: src/features/nodes/node-card.tsx
-msgid "of the node's capacity"
-msgstr "of the node's capacity"
+msgid "of {cores} cores"
+msgstr "of {cores} cores"
+
+#: src/features/nodes/node-card.tsx
+msgid "of 1 core"
+msgstr "of 1 core"
 
 #: src/features/admin-settings/settings-form.tsx
 msgid "off"
@@ -14211,8 +14255,8 @@ msgid "Ready to import. The preview found no problems."
 msgstr "Ready to import. The preview found no problems."
 
 #: src/features/egg-index/egg-index-page.tsx
-msgid "Ready-made eggs from Halvo's signed index and other sources. <0>Back to the eggs</0>"
-msgstr "Ready-made eggs from Halvo's signed index and other sources. <0>Back to the eggs</0>"
+msgid "Ready-made eggs from Halvo's signed index and other sources."
+msgstr "Ready-made eggs from Halvo's signed index and other sources."
 
 #: src/features/egg-index/egg-index-suggestions.tsx
 msgid "Ready-made templates. Import opens a preview; nothing is added before you confirm it."
@@ -14747,10 +14791,10 @@ msgstr "Reset"
 #: src/features/activity/admin-activity-page.tsx
 #: src/features/admin-logs/logs-page.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/admin/admin-filters.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/backups/admin-backups-page.tsx
 #: src/features/files/file-browser.tsx
-#: src/features/nodes/nodes-page.tsx
 #: src/features/servers/server-list.tsx
 msgid "Reset filters"
 msgstr "Reset filters"
@@ -15502,7 +15546,6 @@ msgid "Scripts that use the key stop working at once. For your security every ot
 msgstr "Scripts that use the key stop working at once. For your security every other session of your account must sign in again, and running consoles, file transfers and SFTP connections end."
 
 #: src/components/ui/search-field.tsx
-#: src/features/activity/admin-activity-page.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/transfers/transfer-pages.tsx
 msgid "Search"

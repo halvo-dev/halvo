@@ -5,6 +5,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { Disclosure } from "@/features/admin/admin-ui";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import {
   CodeEditor,
@@ -115,10 +116,7 @@ export function TemplateEditor({
               {serverError}
             </p>
           )}
-          <details className="rounded-lg border p-3 text-sm">
-            <summary className="cursor-pointer font-medium">
-              {t`Placeholders of the chosen events`}
-            </summary>
+          <Disclosure className="text-sm" label={t`Placeholders of the chosen events`}>
             {placeholders.length === 0 ? (
               <p className="mt-2 text-muted-foreground">
                 <Trans>Choose events to see their placeholders.</Trans>
@@ -137,7 +135,7 @@ export function TemplateEditor({
                 ))}
               </ul>
             )}
-          </details>
+          </Disclosure>
         </div>
       )}
     </div>

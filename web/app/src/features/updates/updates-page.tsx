@@ -292,22 +292,7 @@ function InstalledSection({
   }
 
   return (
-    <SectionCard
-      title={t`Installed version`}
-      action={
-        canManage ? (
-          <Button
-            variant="outline"
-            aria-busy={pending}
-            disabled={pending}
-            onClick={() => void check()}
-          >
-            <RefreshCwIcon aria-hidden="true" />
-            {pending ? t`Checking…` : t`Check for updates now`}
-          </Button>
-        ) : undefined
-      }
-    >
+    <SectionCard title={t`Installed version`}>
       <Facts>
         <Fact label={t`Panel version`}>
           <span data-installed-version>{overview.current.version}</span>
@@ -339,6 +324,18 @@ function InstalledSection({
         )}
       </Facts>
       <IndexExplanation overview={overview} />
+      {canManage && (
+        <Button
+          variant="outline"
+          className="self-start"
+          aria-busy={pending}
+          disabled={pending}
+          onClick={() => void check()}
+        >
+          <RefreshCwIcon aria-hidden="true" />
+          {pending ? t`Checking…` : t`Check for updates now`}
+        </Button>
+      )}
       <div role="status" aria-live="polite" className="text-sm">
         {message !== undefined && (
           <p className={message.ok ? undefined : "text-destructive"}>{message.text}</p>
@@ -619,7 +616,7 @@ function NodeRow({
           onChange={(event) => onSelect(event.currentTarget.checked)}
         />
       ) : (
-        <span aria-hidden="true" className="size-6 shrink-0" />
+        <span aria-hidden="true" className="size-4 shrink-0" />
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="flex min-w-0 flex-wrap items-center gap-2">

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SectionCard } from "@/features/account/account-ui";
+import { Disclosure } from "@/features/admin/admin-ui";
 import {
   checkRoleDraft,
   impliedBy,
@@ -299,12 +300,12 @@ export function RoleEditor({
     <form
       noValidate
       onSubmit={(event) => void submit(event)}
-      className="flex min-w-0 flex-col gap-6"
+      className="flex min-w-0 flex-col gap-5"
     >
       {/* TASK-0312 (density rules 3 and 5): from 1280 px the role and its
           nodes sit side by side above the permission matrix, which takes the
           full width with its areas as collapsible groups in two columns. */}
-      <div className="card-row grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
         <SectionCard title={t`Role`}>
           <div className="flex min-w-0 flex-col gap-2">
             <Label htmlFor={`${id}-name-focus`}>{t`Name`}</Label>
@@ -557,10 +558,11 @@ export function RoleEditor({
             })}
           </div>
           {draft.selected.size > 0 && (
-            <details className="text-sm" data-technical-keys="">
-              <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
-                {t`Technical keys of the role (${n(stored.length)})`}
-              </summary>
+            <Disclosure
+              className="text-sm"
+              data-technical-keys=""
+              label={t`Technical keys of the role (${n(stored.length)})`}
+            >
               <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                 {stored.map((key) => (
                   <li key={key}>
@@ -570,7 +572,7 @@ export function RoleEditor({
                   </li>
                 ))}
               </ul>
-            </details>
+            </Disclosure>
           )}
         </div>
       </SectionCard>

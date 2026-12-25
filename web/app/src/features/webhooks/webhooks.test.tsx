@@ -571,7 +571,8 @@ describe("a webhook's page (D24–D27, D42, D48, D50)", () => {
     expect(within(first).getByText("HTTP 404")).toBeInTheDocument();
     await user.click(within(first).getByRole("button", { name: /^Details of / }));
     expect(screen.getByText(/<img src=x onerror/)).toBeInTheDocument();
-    expect(container.querySelector("img")).toBeNull();
+    // The server header has its own picture; nothing else on the page may be an image.
+    expect(container.querySelector('img:not([data-slot="server-thumb"])')).toBeNull();
     // The state filter narrows the loaded deliveries.
     await user.click(screen.getByRole("button", { name: /^Failed/ }));
     expect(deliveryRows(table)).toHaveLength(1);

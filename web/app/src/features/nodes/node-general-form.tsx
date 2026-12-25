@@ -247,7 +247,7 @@ export function NodeGeneralForm({ node }: { node: Node }) {
         </div>
         {editable && (
           <div>
-            <Button type="submit" aria-busy={pending} aria-disabled={pending}>
+            <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
               {pending ? <Trans>Saving…</Trans> : <Trans>Save details</Trans>}
             </Button>
           </div>

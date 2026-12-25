@@ -324,7 +324,7 @@ export function NodeSettingsForm({ node }: { node: Node }) {
         <div>
           {/* aria-disabled, not disabled: a disabled button drops keyboard focus
               while the request runs; handleSubmit ignores a second submit. */}
-          <Button type="submit" aria-busy={pending} aria-disabled={pending}>
+          <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
             {pending ? <Trans>Saving…</Trans> : <Trans>Save settings</Trans>}
           </Button>
         </div>

@@ -236,6 +236,7 @@ function OrphanCard({
                   <Trans>Forget</Trans>
                 </>
               }
+              triggerVariant="destructive"
               triggerLabel={t`Forget: ${name}`}
               triggerDisabled={busy}
               triggerDescribedBy={busy ? busyId : undefined}

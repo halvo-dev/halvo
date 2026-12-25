@@ -174,3 +174,14 @@ export function niceTop(value: number): number {
 function round(value: number): number {
   return Math.round(value * 10) / 10;
 }
+
+/** Clock times without seconds: "9:22 PM" in a 12-hour locale, "09:22" in a 24-hour one. */
+export function clockFormat(locale: string, timeZone: string | undefined): Intl.DateTimeFormat {
+  const zone = timeZone !== undefined ? { timeZone } : {};
+  const twelve = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hour12;
+  return new Intl.DateTimeFormat(locale, {
+    hour: twelve === true ? "numeric" : "2-digit",
+    minute: "2-digit",
+    ...zone,
+  });
+}

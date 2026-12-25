@@ -499,7 +499,7 @@ test.describe("webhooks with delivery health (P-05)", () => {
     // The overview names the events; their keys show once the disclosure opens.
     const technical = config.locator('[data-slot="technical-details"]').first();
     await expect(technical.getByText("server:power.start", { exact: true })).toBeHidden();
-    await technical.getByText("Technische Details").focus();
+    await technical.locator("summary").focus();
     await page.keyboard.press("Enter");
     await expect(technical.getByText("server:power.start", { exact: true })).toBeVisible();
   });

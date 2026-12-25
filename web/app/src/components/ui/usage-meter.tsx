@@ -241,7 +241,7 @@ export function UsageMeter({
         {term}
       </dt>
       <dd className="min-w-0 text-right text-sm" data-usage-value={id}>
-        <UsageText usage={usage} dim={dim} empty={empty} />
+        <UsageText usage={usage} dim={dim} empty={empty} className="whitespace-normal" />
       </dd>
       <dd className="col-span-2">
         {share !== undefined ? (

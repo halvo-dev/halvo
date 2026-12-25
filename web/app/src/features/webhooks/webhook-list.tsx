@@ -113,6 +113,7 @@ export function WebhookList({
   access,
   label,
   newLink,
+  header,
 }: {
   scope: WebhookScope;
   access: WebhookAccess;
@@ -120,6 +121,8 @@ export function WebhookList({
   label: string;
   /** The "New webhook" link for the scope. */
   newLink: (className: string, children: ReactNode) => ReactNode;
+  /** The page title with the "New webhook" action; without it the action stands beside the text. */
+  header?: (action: ReactNode) => ReactNode;
 }) {
   const { t, i18n } = useLingui();
   const fullId = useId();
@@ -157,102 +160,104 @@ export function WebhookList({
     newLink(cn(buttonVariants(), "shrink-0"), newContent)
   );
 
-  return (
-    <section aria-labelledby={captionId} className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 max-w-prose flex-col gap-1.5 text-sm">
-          <p className="text-muted-foreground">
-            {scope.kind === "global" ? (
-              <Trans>
-                A webhook sends chosen events as JSON or as a Discord message to a URL, for example
-                to a chat or a monitoring tool.
-              </Trans>
-            ) : (
-              <Trans>
-                A webhook sends chosen events of this server as JSON or as a Discord message to a
-                URL, for example to your Discord channel.
-              </Trans>
-            )}
-          </p>
-          {query.isSuccess && (
-            <p className="flex flex-wrap gap-x-2 tabular-nums" data-fact="webhook-limit">
-              <span>{t`${n(webhooks.length)} of ${n(limit)} webhooks`}</span>
-              {webhooks.length > 0 && (
-                <>
-                  <Dot />
-                  <span className="text-muted-foreground">{t`${n(on)} active`}</span>
-                </>
-              )}
-              {off > 0 && (
-                <>
-                  <Dot />
-                  <span className="text-muted-foreground">{t`${n(off)} turned off`}</span>
-                </>
-              )}
-            </p>
-          )}
-        </div>
-        {newButton}
-      </div>
-      {query.isPending ? (
-        <LoadingFrame label={t`Loading the webhooks…`}>
-          <TableSkeleton columns={6} rows={2} />
-        </LoadingFrame>
-      ) : query.isError ? (
-        <LoadError
-          title={<Trans>The webhooks could not be loaded</Trans>}
-          error={query.error}
-          onRetry={() => query.refetch()}
-        />
-      ) : webhooks.length === 0 ? (
-        <EmptyState
-          data-empty="webhooks"
-          titleAs="h3"
-          icon={<WebhookIcon />}
-          title={<Trans>No webhooks yet</Trans>}
-          description={
-            access.canManage ? (
-              <Trans>
-                Create a webhook to send events to another service, for example a Discord channel or
-                a monitoring tool.
-              </Trans>
-            ) : (
-              <Trans>There are no webhooks here.</Trans>
-            )
-          }
-        />
-      ) : (
-        <div className="@container/webhooks min-w-0">
-          {/* No region name: the section around it is already the named region. */}
-          <TableFrame>
-            <Table className={stack.table} aria-labelledby={captionId}>
-              <TableCaption id={captionId} className="sr-only">
-                {label}
-              </TableCaption>
-              <TableHeader className={stack.head}>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead scope="col" className="ps-4">{t`Webhook`}</TableHead>
-                  <TableHead scope="col">{t`Endpoint`}</TableHead>
-                  <TableHead scope="col">{t`Format`}</TableHead>
-                  <TableHead scope="col" numeric>
-                    {t`Events`}
-                  </TableHead>
-                  <TableHead scope="col">{t`State`}</TableHead>
-                  <TableHead scope="col" className="pe-4">
-                    {t`Last delivery`}
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className={stack.body}>
-                {webhooks.map((webhook) => (
-                  <WebhookRow key={webhook.id} scope={scope} webhook={webhook} />
-                ))}
-              </TableBody>
-            </Table>
-          </TableFrame>
-        </div>
+  const facts = query.isSuccess && (
+    <p className="flex flex-wrap gap-x-2 text-sm tabular-nums" data-fact="webhook-limit">
+      <span>{t`${n(webhooks.length)} of ${n(limit)} webhooks`}</span>
+      {webhooks.length > 0 && (
+        <>
+          <Dot />
+          <span className="text-muted-foreground">{t`${n(on)} active`}</span>
+        </>
       )}
-    </section>
+      {off > 0 && (
+        <>
+          <Dot />
+          <span className="text-muted-foreground">{t`${n(off)} turned off`}</span>
+        </>
+      )}
+    </p>
+  );
+
+  return (
+    <>
+      {header?.(newButton)}
+      <section aria-labelledby={captionId} className="flex min-w-0 flex-col gap-4">
+        {header !== undefined ? (
+          facts
+        ) : (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 max-w-prose flex-col gap-1.5 text-sm">
+              <p className="text-muted-foreground">
+                <Trans>
+                  A webhook sends chosen events of this server as JSON or as a Discord message to a
+                  URL, for example to your Discord channel.
+                </Trans>
+              </p>
+              {facts}
+            </div>
+            {newButton}
+          </div>
+        )}
+        {query.isPending ? (
+          <LoadingFrame label={t`Loading the webhooks…`}>
+            <TableSkeleton columns={6} rows={2} />
+          </LoadingFrame>
+        ) : query.isError ? (
+          <LoadError
+            title={<Trans>The webhooks could not be loaded</Trans>}
+            error={query.error}
+            onRetry={() => query.refetch()}
+          />
+        ) : webhooks.length === 0 ? (
+          <EmptyState
+            data-empty="webhooks"
+            titleAs="h3"
+            icon={<WebhookIcon />}
+            title={<Trans>No webhooks yet</Trans>}
+            description={
+              access.canManage ? (
+                <Trans>
+                  Create a webhook to send events to another service, for example a Discord channel
+                  or a monitoring tool.
+                </Trans>
+              ) : (
+                <Trans>There are no webhooks here.</Trans>
+              )
+            }
+          />
+        ) : (
+          <div className="@container/webhooks min-w-0">
+            {/* No region name: the section around it is already the named region. */}
+            <TableFrame>
+              <Table className={stack.table} aria-labelledby={captionId}>
+                <TableCaption id={captionId} className="sr-only">
+                  {label}
+                </TableCaption>
+                <TableHeader className={stack.head}>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead scope="col" className="ps-4">{t`Webhook`}</TableHead>
+                    <TableHead scope="col">{t`Endpoint`}</TableHead>
+                    <TableHead scope="col">{t`Format`}</TableHead>
+                    <TableHead scope="col" numeric>
+                      {t`Events`}
+                    </TableHead>
+                    <TableHead scope="col">{t`State`}</TableHead>
+                    <TableHead scope="col" className="pe-4">
+                      {t`Last delivery`}
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className={stack.body}>
+                  {webhooks.map((webhook) => (
+                    <WebhookRow key={webhook.id} scope={scope} webhook={webhook} />
+                  ))}
+                </TableBody>
+              </Table>
+            </TableFrame>
+          </div>
+        )}
+      </section>
+    </>
   );
 }
 

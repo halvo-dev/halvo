@@ -15,6 +15,8 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -26,7 +28,7 @@ import {
   seriesDash,
   seriesLook,
 } from "@/components/charts/chart-look";
-import { niceTop } from "@/components/charts/chart-model";
+import { clockFormat, niceTop } from "@/components/charts/chart-model";
 import type { UsageMetric } from "@/components/ui/usage-meter";
 import { getDisplayTimeZone, subscribeDisplayTimeZone } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -51,8 +53,9 @@ const WIDTH = 300;
 const HEIGHT = 80;
 /** The grid of the large plot, from the top of the axis to zero. */
 const AXIS = [1, 0.75, 0.5, 0.25, 0] as const;
-/** Where the large plot names the time; the odd ones show from 28rem of its width. */
+/** Where the large plot names the time; `tickStep` leaves out what has no room. */
 const TICKS = [0, 1, 2, 3, 4, 5, 6] as const;
+const LAST_TICK = 6;
 
 interface Gap {
   from: number;
@@ -132,6 +135,75 @@ function nearest(
   return best !== undefined && Math.abs(best.at - at) <= intervalMs ? best : undefined;
 }
 
+/** The least space between two times of the axis, in pixels. */
+const TICK_SPACE = 12;
+
+/**
+ * Every how many ticks a label fits: 1, 2, 3 or 6 of the six steps, so the
+ * times stay evenly spaced and the first and the last one always stay.
+ */
+export function tickStep(width: number, labelWidths: readonly number[]): number {
+  const last = labelWidths.length - 1;
+  const fits = (step: number) => {
+    let previousEnd = Number.NEGATIVE_INFINITY;
+    for (let tick = 0; tick <= last; tick += step) {
+      const label = labelWidths[tick] ?? 0;
+      const at = (tick / last) * width;
+      const start = tick === 0 ? 0 : tick === last ? at - label : at - label / 2;
+      if (start - previousEnd < TICK_SPACE) return false;
+      previousEnd = start + label;
+    }
+    return true;
+  };
+  return [1, 2, 3].find((step) => last % step === 0 && fits(step)) ?? last;
+}
+
+/** The times under the plot; the ones without room by their measured width stay hidden. */
+function TimeAxis({ labels }: { labels: readonly string[] }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [step, setStep] = useState(1);
+  useLayoutEffect(() => {
+    const axis = ref.current;
+    if (axis === null) return undefined;
+    const measure = () => {
+      const width = axis.getBoundingClientRect().width;
+      if (width <= 0) return;
+      setStep(
+        tickStep(
+          width,
+          [...axis.querySelectorAll("text")].map((label) => label.getComputedTextLength()),
+        ),
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(axis);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <svg
+      ref={ref}
+      // Decorative like the value axis; the readout says the time.
+      aria-hidden="true"
+      className="block h-5 min-w-0 flex-1 overflow-visible"
+      data-history-times=""
+    >
+      {labels.map((label, tick) => (
+        <text
+          key={TICKS[tick]}
+          x={`${(tick / LAST_TICK) * 100}%`}
+          y={16}
+          textAnchor={tick === 0 ? "start" : tick === LAST_TICK ? "end" : "middle"}
+          className={cn("fill-muted-foreground", tick % step !== 0 && "invisible")}
+        >
+          {label}
+        </text>
+      ))}
+    </svg>
+  );
+}
+
 export function UsageHistoryChart({
   series,
   from,
@@ -175,11 +247,10 @@ export function UsageHistoryChart({
   const overLimit = hasLimit && highest > limit;
   const x = (at: number) => ((at - from) / span) * WIDTH;
   const y = (value: number) => HEIGHT - (Math.max(0, value) / top) * HEIGHT;
-  const timeFormat = new Intl.DateTimeFormat(i18n.locale, {
-    hour: "2-digit",
-    minute: "2-digit",
-    ...(timeZone !== undefined ? { timeZone } : {}),
-  });
+  const timeFormat = clockFormat(i18n.locale, timeZone);
+  const times = TICKS.map((tick) =>
+    tick === LAST_TICK ? t`now` : timeFormat.format(from + (span * tick) / LAST_TICK),
+  );
   const primary = series[0]?.points ?? [];
   const empty = series.every((item) => item.points.length === 0);
   const missing = empty ? { spans: [], count: 0 } : missingIntervals(primary, from, to, intervalMs);
@@ -188,6 +259,7 @@ export function UsageHistoryChart({
 
   // The cursor snaps to the stored or live point nearest to it (primary series).
   const at = cursor ?? primary[primary.length - 1]?.at;
+  const current = cursor === undefined && at !== undefined && to - at <= intervalMs * 1.5;
   const readout =
     at === undefined
       ? undefined
@@ -237,9 +309,13 @@ export function UsageHistoryChart({
       >
         {readout !== undefined && at !== undefined ? (
           <>
-            <time dateTime={new Date(at).toISOString()}>
-              {/* "now" only while the newest value is current, else its time. */}
-              {cursor === undefined && to - at <= intervalMs * 1.5 ? t`now` : timeFormat.format(at)}
+            {/* "now" only while the newest value is current, else its time. Seen, "now"
+                says nothing new; the time stands behind the values, so they never move. */}
+            <time
+              dateTime={new Date(at).toISOString()}
+              className={current ? "sr-only" : "order-last"}
+            >
+              {current ? t`now` : timeFormat.format(at)}
             </time>
             {readout.map((item, index) => (
               <span key={item.key} className="inline-flex items-center gap-1.5">
@@ -435,31 +511,15 @@ export function UsageHistoryChart({
         </svg>
       </div>
       {large ? (
-        <figcaption className="@container/ticks flex gap-2.5 text-xs text-muted-foreground tabular-nums">
+        <figcaption className="flex gap-2.5 text-xs text-muted-foreground tabular-nums">
           {/* The width of the axis labels, so the times start where the plot does. */}
           <span aria-hidden="true" className="invisible flex h-0 shrink-0 flex-col">
             {AXIS.map((fraction) => (
               <span key={fraction}>{format(top * fraction)}</span>
             ))}
           </span>
-          <svg
-            // Decorative like the value axis; the readout says the time.
-            aria-hidden="true"
-            className="block h-5 min-w-0 flex-1 overflow-visible"
-            data-history-times=""
-          >
-            {TICKS.map((tick) => (
-              <text
-                key={tick}
-                x={`${(tick / 6) * 100}%`}
-                y={16}
-                textAnchor={tick === 0 ? "start" : tick === 6 ? "end" : "middle"}
-                className={cn("fill-muted-foreground", tick % 2 === 1 && "hidden @md/ticks:inline")}
-              >
-                {tick === 6 ? t`now` : timeFormat.format(from + (span * tick) / 6)}
-              </text>
-            ))}
-          </svg>
+          {/* New labels have new widths: the key measures them again. */}
+          <TimeAxis key={times.join("|")} labels={times} />
         </figcaption>
       ) : (
         <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">

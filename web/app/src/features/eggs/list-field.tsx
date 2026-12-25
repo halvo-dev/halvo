@@ -43,6 +43,11 @@ export function ListField<T>({
 }) {
   const { t } = useLingui();
   const { error, errorId, id } = useField(pointer);
+  const descriptionId = `${id}-description`;
+  const describedBy = [
+    description !== undefined ? descriptionId : "",
+    error !== undefined ? errorId : "",
+  ].filter(Boolean);
   const refs = useRef(new Map<string, HTMLElement>());
   const addRef = useRef<HTMLButtonElement>(null);
   const pendingFocus = useRef<FocusTarget | undefined>(undefined);
@@ -93,13 +98,15 @@ export function ListField<T>({
   return (
     <fieldset
       className="flex min-w-0 flex-col gap-3"
-      aria-describedby={error ? errorId : undefined}
+      aria-describedby={describedBy.length > 0 ? describedBy.join(" ") : undefined}
     >
       <legend className="mb-1 text-sm font-medium" id={`${id}-legend`}>
         {legend}
       </legend>
       {description !== undefined && (
-        <p className="-mt-2 text-sm break-words text-muted-foreground">{description}</p>
+        <p id={descriptionId} className="-mt-2 text-sm break-words text-muted-foreground">
+          {description}
+        </p>
       )}
       {error !== undefined && (
         <p id={errorId} className="text-sm text-destructive">
@@ -160,7 +167,8 @@ export function ListField<T>({
                 className={cn(
                   "min-w-0",
                   layout === "inline"
-                    ? "flex flex-wrap items-end gap-2 sm:flex-nowrap"
+                    ? // On a phone the buttons go below the field: a frame keeps both together.
+                      "flex flex-wrap items-end justify-end gap-2 max-sm:rounded-lg max-sm:border max-sm:p-2.5 sm:flex-nowrap"
                     : "flex flex-col gap-3 rounded-lg border p-3",
                 )}
               >

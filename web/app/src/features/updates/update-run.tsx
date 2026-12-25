@@ -4,7 +4,6 @@
 // text (T-B07): the output is shown in a <pre>, never parsed as markup.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import {
   CircleCheckIcon,
   CircleDashedIcon,
@@ -22,7 +21,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Callout } from "@/components/ui/callout";
 import { CopyButton } from "@/components/ui/copy-button";
 import { SectionCard } from "@/features/account/account-ui";
-import { AdminQueryFrame, NoAccess, ToneState } from "@/features/admin/admin-ui";
+import {
+  AdminQueryFrame,
+  BackLink,
+  Disclosure,
+  NoAccess,
+  ToneState,
+} from "@/features/admin/admin-ui";
 import { ManualUpdateLink } from "@/features/updates/node-self-update";
 import { useHideUpdateBanner } from "@/features/updates/update-banner";
 import {
@@ -411,17 +416,14 @@ function RunOutcome({ run }: { run: UpdateRun }) {
 export function RunDetail({ detail }: { detail: string | null }) {
   if (detail === null || detail === "") return null;
   return (
-    <details className="min-w-0 rounded-md border">
-      <summary className="min-h-10 cursor-pointer px-3 py-2 text-sm font-medium">
-        <Trans>Output of the failing step</Trans>
-      </summary>
+    <Disclosure label={<Trans>Output of the failing step</Trans>}>
       <pre
-        className="max-h-80 overflow-auto border-t px-3 py-2 font-mono text-xs break-words whitespace-pre-wrap"
+        className="mt-1.5 max-h-80 overflow-auto rounded-md bg-subtle px-3 py-2 font-mono text-xs break-words whitespace-pre-wrap"
         data-run-detail
       >
         {detail}
       </pre>
-    </details>
+    </Disclosure>
   );
 }
 
@@ -466,14 +468,10 @@ export function UpdateRunPage({ runId }: { runId: string }) {
   const run = useQuery({ ...updateRunQueryOptions(runId), enabled: allowed });
   return (
     <>
-      <PageHeader
-        title={t`Update run`}
-        description={
-          <Link to="/admin/updates" className="underline underline-offset-3">
-            <Trans>Back to updates</Trans>
-          </Link>
-        }
-      />
+      <BackLink to="/admin/updates">
+        <Trans>Back to updates</Trans>
+      </BackLink>
+      <PageHeader title={t`Update run`} />
       {!allowed ? (
         <NoAccess>
           <Trans>You do not have permission to see updates.</Trans>

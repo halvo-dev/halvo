@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge, SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
-import { AdminQueryFrame, Notice } from "@/features/admin/admin-ui";
+import { AdminQueryFrame, BackLink, Notice } from "@/features/admin/admin-ui";
 import { roleListQueryOptions } from "@/features/admin-roles/role-queries";
 import { useMailSetup } from "@/features/admin-settings/settings-model";
 import { ExportUserSection } from "@/features/admin-users/export-user-section";
@@ -47,18 +47,14 @@ export function AdminUserPage({ userId }: { userId: string }) {
   const user = useQuery(adminUserQueryOptions(userId));
   return (
     <>
-      <PageHeader
-        title={user.data?.username ?? t`User`}
-        description={
-          <Link to="/admin/users" className="underline underline-offset-3">
-            <Trans>All users</Trans>
-          </Link>
-        }
-      />
+      <BackLink to="/admin/users">
+        <Trans>All users</Trans>
+      </BackLink>
+      <PageHeader title={user.data?.username ?? t`User`} />
       {/* TASK-0304 (density rule 3): from 1280 px the cards flow into two
           columns (top to bottom, then the second column), so reading and
           focus order stay the order of the cards. */}
-      <div className="flex min-w-0 flex-col gap-6 xl:block xl:columns-2 xl:gap-x-6 xl:*:mb-6 xl:*:break-inside-avoid">
+      <div className="flex min-w-0 flex-col gap-5 xl:block xl:columns-2 xl:gap-x-5 xl:*:mb-5 xl:*:break-inside-avoid">
         <AdminQueryFrame
           query={user}
           loadingLabel={t`Loading the user…`}
@@ -256,7 +252,7 @@ function UserDetail({ target }: { target: AdminUser }) {
               </Trans>
             }
           >
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col divide-y [&>*]:py-3.5 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
               <ActionRow
                 text={
                   target.suspended
@@ -269,7 +265,7 @@ function UserDetail({ target }: { target: AdminUser }) {
                     <Trans>Lift suspension</Trans>
                   </Button>
                 ) : (
-                  <Button variant="outline" onClick={() => setAction("suspend")}>
+                  <Button variant="destructive" onClick={() => setAction("suspend")}>
                     <Trans>Suspend user</Trans>
                   </Button>
                 )}
@@ -282,7 +278,7 @@ function UserDetail({ target }: { target: AdminUser }) {
                 }
               >
                 {target.mfa_enabled && (
-                  <Button variant="outline" onClick={() => setAction("mfa")}>
+                  <Button variant="destructive" onClick={() => setAction("mfa")}>
                     <Trans>Reset second factors</Trans>
                   </Button>
                 )}
@@ -559,6 +555,7 @@ function ProfileForm({
         )}
         <Button
           type="submit"
+          variant="outline"
           className="self-start"
           aria-busy={pending}
           aria-disabled={pending || undefined}
@@ -650,6 +647,7 @@ function RolesForm({
         {roles.isSuccess && roles.data.length > 0 && (
           <Button
             type="submit"
+            variant="outline"
             className="self-start"
             aria-busy={pending}
             aria-disabled={pending || undefined}

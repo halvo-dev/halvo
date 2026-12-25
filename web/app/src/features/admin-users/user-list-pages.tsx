@@ -26,8 +26,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge, SectionCard } from "@/features/account/account-ui";
+import { FilterBar, FilterSelect, filterSearchClass } from "@/features/admin/admin-filters";
 import {
   AdminQueryFrame,
+  BackLink,
+  Disclosure,
   isForbidden,
   NoAccess,
   RowMeta,
@@ -49,7 +52,7 @@ import {
   userSearchOf,
 } from "@/features/admin-users/user-queries";
 import { NewPasswordFields, useValidateNewPassword } from "@/features/auth/new-password-fields";
-import { checkboxClass, selectClass } from "@/features/eggs/form-fields";
+import { checkboxClass } from "@/features/eggs/form-fields";
 import { ApiError, api, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
@@ -157,7 +160,6 @@ export function UsersPage({
   onSearch: (search: UserSearch) => void;
 }) {
   const { t, i18n } = useLingui();
-  const id = useId();
   const n = useNumber();
   const filters = userFiltersOf(search);
   const roles = useQuery(roleListQueryOptions);
@@ -184,49 +186,37 @@ export function UsersPage({
   const [moreOpen, setMoreOpen] = useState(false);
   const moreFilters = (
     <>
-      <div className="flex min-w-0 flex-col gap-2">
-        <Label htmlFor={`${id}-status`}>{t`Status`}</Label>
-        <select
-          id={`${id}-status`}
-          className={selectClass}
-          value={filters.status}
-          onChange={(event) => set({ status: event.currentTarget.value as UserFilters["status"] })}
-        >
-          <option value="all">{t`All`}</option>
-          <option value="active">{t`Active`}</option>
-          <option value="suspended">{t`Suspended`}</option>
-        </select>
-      </div>
-      <div className="flex min-w-0 flex-col gap-2">
-        <Label htmlFor={`${id}-kind`}>{t`Root admin`}</Label>
-        <select
-          id={`${id}-kind`}
-          className={selectClass}
-          value={filters.kind}
-          onChange={(event) => set({ kind: event.currentTarget.value as UserFilters["kind"] })}
-        >
-          <option value="all">{t`All`}</option>
-          <option value="root">{t`Root admins`}</option>
-          <option value="other">{t`Not root admins`}</option>
-        </select>
-      </div>
+      <FilterSelect
+        label={t`Status`}
+        value={filters.status}
+        onChange={(event) => set({ status: event.currentTarget.value as UserFilters["status"] })}
+      >
+        <option value="all">{t`All`}</option>
+        <option value="active">{t`Active`}</option>
+        <option value="suspended">{t`Suspended`}</option>
+      </FilterSelect>
+      <FilterSelect
+        label={t`Root admin`}
+        value={filters.kind}
+        onChange={(event) => set({ kind: event.currentTarget.value as UserFilters["kind"] })}
+      >
+        <option value="all">{t`All`}</option>
+        <option value="root">{t`Root admins`}</option>
+        <option value="other">{t`Not root admins`}</option>
+      </FilterSelect>
       {roles.isSuccess && roles.data.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-2">
-          <Label htmlFor={`${id}-role`}>{t`Role`}</Label>
-          <select
-            id={`${id}-role`}
-            className={selectClass}
-            value={filters.roleId}
-            onChange={(event) => set({ roleId: event.currentTarget.value })}
-          >
-            <option value="">{t`Any role`}</option>
-            {roles.data.map((role) => (
-              <option key={role.id} value={role.id}>
-                {role.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <FilterSelect
+          label={t`Role`}
+          value={filters.roleId}
+          onChange={(event) => set({ roleId: event.currentTarget.value })}
+        >
+          <option value="">{t`Any role`}</option>
+          {roles.data.map((role) => (
+            <option key={role.id} value={role.id}>
+              {role.name}
+            </option>
+          ))}
+        </FilterSelect>
       )}
     </>
   );
@@ -256,12 +246,28 @@ export function UsersPage({
         </NoAccess>
       ) : (
         <div className="flex min-w-0 flex-col gap-4">
-          <search
-            aria-label={t`Filter users`}
-            className="grid min-w-0 grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-4"
+          <FilterBar
+            label={t`Filter users`}
+            status={
+              users.isSuccess
+                ? users.hasNextPage
+                  ? t`${n(list.length)} users shown, more available.`
+                  : list.length === 1
+                    ? t`1 user shown.`
+                    : t`${n(list.length)} users shown.`
+                : ""
+            }
+            onReset={
+              filters.query !== "" || activeMore > 0
+                ? () => {
+                    setQueryError(undefined);
+                    onSearch({});
+                  }
+                : undefined
+            }
           >
             <SearchField
-              className="sm:col-span-2 lg:col-span-1"
+              className={filterSearchClass}
               label={t`Username or email starts with`}
               value={filters.query}
               error={queryError}
@@ -278,28 +284,17 @@ export function UsersPage({
             {wide ? (
               moreFilters
             ) : (
-              <details
-                className="min-w-0"
+              <Disclosure
+                className="w-full"
                 open={moreOpen}
                 onToggle={(event) => setMoreOpen(event.currentTarget.open)}
                 data-more-filters=""
+                label={activeMore > 0 ? t`More filters (${n(activeMore)} active)` : t`More filters`}
               >
-                <summary className="flex min-h-10 cursor-pointer items-center rounded-md text-sm font-medium focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
-                  {activeMore > 0 ? t`More filters (${n(activeMore)} active)` : t`More filters`}
-                </summary>
-                <div className="mt-3 grid min-w-0 grid-cols-1 gap-3">{moreFilters}</div>
-              </details>
+                <div className="mt-2 flex min-w-0 flex-wrap gap-3">{moreFilters}</div>
+              </Disclosure>
             )}
-          </search>
-          <p role="status" className="text-sm break-words text-muted-foreground empty:sr-only">
-            {users.isSuccess
-              ? users.hasNextPage
-                ? t`${n(list.length)} users shown, more available.`
-                : list.length === 1
-                  ? t`1 user shown.`
-                  : t`${n(list.length)} users shown.`
-              : ""}
-          </p>
+          </FilterBar>
           {list.some((user) => user.setup_pending) && <NoMailForSetupNotice />}
           <AdminQueryFrame
             query={users}
@@ -511,18 +506,14 @@ function NewUserForm() {
 
   return (
     <>
-      <PageHeader
-        title={t`New user`}
-        description={
-          <Link to="/admin/users" className="underline underline-offset-3">
-            <Trans>All users</Trans>
-          </Link>
-        }
-      />
+      <BackLink to="/admin/users">
+        <Trans>All users</Trans>
+      </BackLink>
+      <PageHeader title={t`New user`} />
       <form
         noValidate
         onSubmit={(event) => void submit(event)}
-        className="flex max-w-3xl min-w-0 flex-col gap-6"
+        className="flex max-w-3xl min-w-0 flex-col gap-5"
       >
         <SectionCard title={t`Account`}>
           <div className="flex min-w-0 flex-col gap-2">

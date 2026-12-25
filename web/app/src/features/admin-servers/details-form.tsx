@@ -252,7 +252,13 @@ export function DetailsForm({
     </>
   );
   const save = (
-    <Button type="submit" disabled={pending} aria-busy={pending}>
+    // On the page the button is the primary one only while there is something to save.
+    <Button
+      type="submit"
+      variant={sheet || dirty ? "default" : "outline"}
+      disabled={pending}
+      aria-busy={pending}
+    >
       {pending ? <Trans>Saving…</Trans> : <Trans>Save details</Trans>}
     </Button>
   );

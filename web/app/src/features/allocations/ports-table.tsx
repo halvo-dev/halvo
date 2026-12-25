@@ -56,10 +56,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { FilterBar, FilterField, FilterSelect } from "@/features/admin/admin-filters";
 import { adminKeys, type NodeAllocationFilter } from "@/features/admin-servers/admin-queries";
 import { ChangeAddressDialog } from "@/features/allocations/change-address-dialog";
 import { ALIAS_MAX, groupByAddress } from "@/features/allocations/ports";
-import { checkboxClass, selectClass } from "@/features/eggs/form-fields";
+import { checkboxClass } from "@/features/eggs/form-fields";
 import { Pill } from "@/features/resources/resource-ui";
 import { formatAddress, MacvlanBadge } from "@/features/servers/server-ui";
 import { type Allocation, ApiError, api, type Node, unwrap } from "@/lib/api";
@@ -129,6 +130,12 @@ export function PortsTable({
   const count = visibleSelected.length;
   const filtered = filter.ip !== "" || filter.port !== "" || filter.assigned !== "all";
 
+  function reset() {
+    setDraft({ ip: "", port: "", assigned: "all" });
+    setSelected(new Set());
+    onFilter({ ip: "", port: "", assigned: "all" });
+  }
+
   async function refresh() {
     setSelected(new Set());
     await queryClient.invalidateQueries({ queryKey: adminKeys.nodeAllocations(node.id) });
@@ -173,7 +180,7 @@ export function PortsTable({
         <p role="status" className="sr-only">
           {t`Loading the ports…`}
         </p>
-        <div className="flex flex-col divide-y rounded-xl border bg-card shadow-sm">
+        <div className="flex flex-col divide-y rounded-xl border bg-card">
           <Skeleton className="m-3 h-4 w-48" />
           {[0, 1, 2, 3].map((row) => (
             <div key={row} className="flex items-center gap-4 px-3 py-3">
@@ -204,13 +211,7 @@ export function PortsTable({
         title={<Trans>No port matches the filter</Trans>}
         description={<Trans>Change the address, the port or what to show.</Trans>}
         action={
-          <Button
-            variant="outline"
-            onClick={() => {
-              setDraft({ ip: "", port: "", assigned: "all" });
-              onFilter({ ip: "", port: "", assigned: "all" });
-            }}
-          >
+          <Button variant="outline" onClick={reset}>
             <Trans>Reset filters</Trans>
           </Button>
         }
@@ -344,7 +345,7 @@ export function PortsTable({
           <div
             ref={barRef}
             data-bulk-bar=""
-            className="sticky bottom-4 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[10px] border border-border-strong bg-popover px-4 py-3 shadow-lg"
+            className="sticky bottom-4 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border-strong bg-popover px-4 py-3 shadow-lg"
           >
             <p className="text-sm font-medium">
               <Plural value={count} one="# port selected" other="# ports selected" />
@@ -389,9 +390,12 @@ export function PortsTable({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <search>
+      <FilterBar
+        label={t`Filter the ports`}
+        onReset={filtered && allocations.length > 0 ? reset : undefined}
+      >
         <form
-          className="flex flex-wrap items-end gap-3"
+          className="contents"
           aria-label={t`Filter the ports`}
           onSubmit={(event) => {
             event.preventDefault();
@@ -399,8 +403,11 @@ export function PortsTable({
             onFilter(draft);
           }}
         >
-          <div className="flex min-w-0 flex-1 basis-48 flex-col gap-2">
-            <Label htmlFor={`${formId}-ip`}>{t`Address`}</Label>
+          <FilterField
+            label={t`Address`}
+            htmlFor={`${formId}-ip`}
+            className="flex-[1_1_100%] sm:w-60"
+          >
             <Input
               id={`${formId}-ip`}
               name="ip"
@@ -408,11 +415,10 @@ export function PortsTable({
               onChange={(event) => setDraft({ ...draft, ip: event.currentTarget.value })}
               autoComplete="off"
               spellCheck={false}
-              className="h-10 font-mono"
+              className="h-10 tabular-nums"
             />
-          </div>
-          <div className="flex w-28 flex-col gap-2">
-            <Label htmlFor={`${formId}-port`}>{t`Port`}</Label>
+          </FilterField>
+          <FilterField label={t`Port`} htmlFor={`${formId}-port`} className="sm:w-28">
             <Input
               id={`${formId}-port`}
               name="port"
@@ -420,35 +426,32 @@ export function PortsTable({
               value={draft.port}
               onChange={(event) => setDraft({ ...draft, port: event.currentTarget.value })}
               autoComplete="off"
-              className="h-10 font-mono"
+              className="h-10 tabular-nums"
             />
-          </div>
-          <div className="flex w-44 flex-col gap-2">
-            <Label htmlFor={`${formId}-assigned`}>{t`Show`}</Label>
-            <select
-              id={`${formId}-assigned`}
-              name="assigned"
-              className={selectClass}
-              value={draft.assigned}
-              onChange={(event) => {
-                // Like every select filter it applies at once; the text fields wait for Search.
-                const assigned = event.currentTarget.value as NodeAllocationFilter["assigned"];
-                setDraft({ ...draft, assigned });
-                setSelected(new Set());
-                onFilter({ ...filter, assigned });
-              }}
-            >
-              <option value="all">{t`All`}</option>
-              <option value="free">{t`Free only`}</option>
-              <option value="assigned">{t`Assigned only`}</option>
-            </select>
-          </div>
-          <Button type="submit" variant="outline">
+          </FilterField>
+          <Button type="submit" variant="outline" className="mt-5">
             <SearchIcon aria-hidden="true" />
             <Trans>Search</Trans>
           </Button>
+          <FilterSelect
+            label={t`Show`}
+            name="assigned"
+            className="flex-[1_1_100%] sm:w-44"
+            value={draft.assigned}
+            onChange={(event) => {
+              // Like every select filter it applies at once; the text fields wait for Search.
+              const assigned = event.currentTarget.value as NodeAllocationFilter["assigned"];
+              setDraft({ ...draft, assigned });
+              setSelected(new Set());
+              onFilter({ ...filter, assigned });
+            }}
+          >
+            <option value="all">{t`All`}</option>
+            <option value="free">{t`Free only`}</option>
+            <option value="assigned">{t`Assigned only`}</option>
+          </FilterSelect>
         </form>
-      </search>
+      </FilterBar>
       {body}
     </div>
   );
@@ -508,7 +511,7 @@ function PortRow({
       data-allocation={allocation.id}
       aria-selected={selected || undefined}
     >
-      <TableCell className={cn(stack.cell, "w-0 pr-0")}>
+      <TableCell className={cn(stack.cell, "w-0 pr-0 @max-xl/ports:w-auto")}>
         {free ? (
           <input
             type="checkbox"
@@ -541,7 +544,13 @@ function PortRow({
       </TableHead>
       <TableCell
         data-label={t`Alias`}
-        className={cn(stack.cell, stack.labelled, "max-w-56 min-w-28 break-all hyphens-none")}
+        className={cn(
+          stack.cell,
+          stack.labelled,
+          "max-w-56 min-w-28 break-all hyphens-none",
+          // An empty value is a dash in the table and nothing in the stacked row.
+          (allocation.alias ?? "") === "" && "@max-xl/ports:hidden",
+        )}
       >
         {allocation.alias !== null && allocation.alias !== "" ? (
           <span translate="no">{allocation.alias}</span>
@@ -595,6 +604,7 @@ function PortRow({
           stack.cell,
           stack.labelled,
           "max-w-72 min-w-32 break-words text-muted-foreground",
+          (allocation.notes ?? "") === "" && "@max-xl/ports:hidden",
         )}
       >
         {allocation.notes !== null && allocation.notes !== "" ? allocation.notes : dash}

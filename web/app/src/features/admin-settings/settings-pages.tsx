@@ -5,9 +5,10 @@
 // toggle per notification mail.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useLocation } from "@tanstack/react-router";
-import { ChevronRightIcon, MailWarningIcon } from "lucide-react";
+import { MailWarningIcon } from "lucide-react";
 import { Fragment } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Disclosure } from "@/features/admin/admin-ui";
 import { BrandingSection } from "@/features/admin-settings/branding-section";
 import { MailDeliveryStatusSection } from "@/features/admin-settings/mail-status";
 import { SettingsDraftScope, SettingsForm } from "@/features/admin-settings/settings-form";
@@ -148,14 +149,7 @@ function CaptchaChoices() {
       </span>
       {/* Density rule 5: the three choices are help for the decision, not
           something to read on every visit, so they sit behind a disclosure. */}
-      <details className="group" data-captcha-help="">
-        <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-sm font-medium text-foreground hover:underline hover:underline-offset-4 [&::-webkit-details-marker]:hidden">
-          <ChevronRightIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-          />
-          <Trans>What the choices mean</Trans>
-        </summary>
+      <Disclosure data-captcha-help="" label={<Trans>What the choices mean</Trans>}>
         <span className="mt-1 flex flex-col gap-2 pl-5.5">
           <span>
             <Trans>
@@ -177,7 +171,7 @@ function CaptchaChoices() {
             </Trans>
           </span>
         </span>
-      </details>
+      </Disclosure>
       <span>
         <Trans>Only root admins can change these settings, after confirming their identity.</Trans>
       </span>

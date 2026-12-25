@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BackLink } from "@/features/admin/admin-ui";
 import {
   EggEditor,
   type EggEditorTab,
@@ -105,6 +106,9 @@ export function EggPage({
   const record = allowed ? query.data : undefined;
   return (
     <>
+      <BackLink to="/admin/eggs">
+        <Trans>All eggs</Trans>
+      </BackLink>
       <PageHeader
         title={title}
         description={record !== undefined ? <EggMeta record={record} /> : undefined}
@@ -177,9 +181,8 @@ function EggMeta({ record }: { record: EggRecord }) {
 function EggActions({ record }: { record: EggRecord }) {
   const user = useCurrentUser();
   if (!canPerform(user, "admin.eggs.manage")) return null;
-  // Stacked on narrow screens: the header's action slot does not shrink (320 CSS px reflow).
   return (
-    <div className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap">
+    <div className="flex min-w-0 flex-wrap items-start gap-2">
       {record.source?.update_url != null && <RefreshButton record={record} />}
       <DeleteEggDialog record={record} />
     </div>
@@ -323,7 +326,8 @@ function EggDetails({
   return (
     <div className="flex flex-col gap-4">
       {source !== null && (
-        <p className="text-sm break-words text-muted-foreground">
+        // Belongs to the facts of the page header above it.
+        <p className="-mt-4 text-sm break-words text-muted-foreground">
           {source.update_url !== null ? (
             <Trans>
               Source: <span className="break-all">{source.update_url}</span>, imported{" "}

@@ -164,7 +164,10 @@ describe("/admin/roles (D1, D4, D5, D30, D52)", () => {
     const list = await screen.findByRole("table", { name: "Roles" });
     expect(within(list).getByRole("link", { name: HOSTILE })).toBeInTheDocument();
     expect(document.querySelector("img")).toBeNull();
-    expect(within(list).getByText("1 node")).toBeVisible();
+    // The scope has its own column; on phones the same badge stands under the name instead.
+    const scoped = within(list).getByRole("link", { name: "Frankfurt" }).closest("tr");
+    expect(scoped?.querySelectorAll("td")[1]).toHaveTextContent("1 node");
+    expect(scoped?.querySelectorAll("td")[1]).toBeVisible();
     const row = within(list).getByRole("link", { name: HOSTILE }).closest("tr");
     expect(row?.querySelectorAll("td")[3]).toHaveTextContent("3");
   });

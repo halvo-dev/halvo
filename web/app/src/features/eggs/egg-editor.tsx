@@ -479,6 +479,7 @@ function GeneralSection({ draft, change }: { draft: EggDraft; change: Change }) 
         <div className="flex min-w-0 flex-col gap-5">
           <ListField
             legend={t`Tags`}
+            description={<Trans>Lowercase letters, digits and hyphens.</Trans>}
             pointer="/tags"
             items={draft.tags}
             onChange={(items) => change("tags", items)}
@@ -493,7 +494,6 @@ function GeneralSection({ draft, change }: { draft: EggDraft; change: Change }) 
                 value={item.value}
                 onChange={update}
                 maxLength={32}
-                hint={<Trans>Lowercase letters, digits and hyphens.</Trans>}
               />
             )}
           />

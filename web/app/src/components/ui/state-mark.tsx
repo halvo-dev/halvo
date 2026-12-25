@@ -137,8 +137,11 @@ function StateLabel({
       data-slot="state-label"
       data-variant={pill ? "pill" : undefined}
       className={cn(
-        "inline-flex max-w-full items-center gap-[7px] text-[13px] leading-5 font-medium break-words",
-        pill ? ["rounded-full px-2.5 py-1", pillColor[state]] : labelColor[state],
+        "inline-flex max-w-full items-center gap-[7px] text-[13px] leading-5 font-medium",
+        // A pill is one line: it moves as a whole instead of wrapping inside.
+        pill
+          ? ["shrink-0 rounded-full px-2.5 py-1 whitespace-nowrap", pillColor[state]]
+          : ["break-words", labelColor[state]],
         className
       )}
       {...props}
