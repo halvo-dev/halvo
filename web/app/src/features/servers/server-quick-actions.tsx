@@ -1,13 +1,15 @@
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { FolderIcon, PlayIcon, SquareIcon, TerminalIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { CopyIcon, FolderIcon, PlayIcon, SquareIcon, TerminalIcon } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useMenuCopy } from "@/components/ui/copy-button";
 import { DropdownMenuItem, DropdownMenuLinkItem } from "@/components/ui/dropdown-menu";
 import { RowMenu } from "@/components/ui/row-menu";
 import { dropStart, noteStart, peekStart } from "@/features/console/power-intent";
 import { LastCommandStatus } from "@/features/servers/power-controls";
+import { type AddressAllocation, gameAddress } from "@/features/servers/server-address";
 import { powerBlocks, serverKeys, serverQueryOptions } from "@/features/servers/server-queries";
 import { ApiError, api, type Server, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
@@ -286,7 +288,16 @@ const inertClass = "aria-disabled:cursor-not-allowed aria-disabled:opacity-55";
  * named after the server. Hidden until the row is hovered or holds focus on
  * devices that hover; always shown on touch screens (the caller decides).
  */
-export function ServerQuickActions({ server, power }: { server: Server; power: QuickPower }) {
+export function ServerQuickActions({
+  server,
+  power,
+  named,
+}: {
+  server: Server;
+  power: QuickPower;
+  /** A card: the console is a text link, the other actions stay icons. */
+  named?: boolean;
+}) {
   const { t } = useLingui();
   const user = useCurrentUser();
   const canConsole = canPerform(user, "server.console.read", server);
@@ -294,7 +305,7 @@ export function ServerQuickActions({ server, power }: { server: Server; power: Q
   if (!canConsole && !canFiles && !power.allowed) return null;
 
   const name = server.name;
-  const linkClass = cn(buttonVariants({ variant: "ghost", size: "icon" }), "relative z-10 size-10");
+  const linkClass = cn(buttonVariants({ variant: "ghost", size: "icon" }), "relative z-10 size-8");
   const powerLabel = power.pending
     ? power.action === "stop"
       ? t`Stopping…`
@@ -309,7 +320,20 @@ export function ServerQuickActions({ server, power }: { server: Server; power: Q
       className="m-0 flex min-w-0 items-center gap-0.5 border-0 p-0"
       data-quick-actions="row"
     >
-      {canConsole && (
+      {canConsole && named === true && (
+        <Link
+          to="/servers/$serverId"
+          params={{ serverId: server.id }}
+          className={cn(
+            buttonVariants({ variant: "link", size: "sm" }),
+            "relative z-10 mr-1 -ml-1.5 h-8 gap-1.5 px-1.5 text-sm [&_svg:not([class*='size-'])]:size-4",
+          )}
+        >
+          <TerminalIcon aria-hidden="true" />
+          {t`Open console`}
+        </Link>
+      )}
+      {canConsole && named !== true && (
         <Link
           to="/servers/$serverId"
           params={{ serverId: server.id }}
@@ -324,7 +348,7 @@ export function ServerQuickActions({ server, power }: { server: Server; power: Q
         <Button
           variant="ghost"
           size="icon"
-          className={cn("relative z-10 size-10", inertClass)}
+          className={cn("relative z-10 size-8", inertClass)}
           aria-disabled={power.inert || undefined}
           aria-busy={power.pending || undefined}
           aria-label={powerLabel}
@@ -372,42 +396,75 @@ export function ServerRowMenu({
   const user = useCurrentUser();
   const canConsole = canPerform(user, "server.console.read", server);
   const canFiles = canPerform(user, "server.files.read", server);
+  const copyAddress = useCopyAddressItem(server.primary_allocation);
   return (
-    <RowMenu label={label}>
-      <DropdownMenuLinkItem
-        render={<Link to="/servers/$serverId" params={{ serverId: server.id }} />}
-      >
-        <TerminalIcon aria-hidden="true" />
-        {canConsole ? t`Open console` : t`Open server`}
-      </DropdownMenuLinkItem>
-      {power.allowed && (
-        <DropdownMenuItem
-          disabled={power.inert}
-          onClick={power.send}
-          data-power-item={power.action}
-        >
-          {power.action === "stop" ? (
-            <SquareIcon aria-hidden="true" />
-          ) : (
-            <PlayIcon aria-hidden="true" />
-          )}
-          {power.action === "stop" ? t`Stop` : t`Start`}
-        </DropdownMenuItem>
-      )}
-      {canFiles && (
+    <span className="relative inline-flex">
+      {copyAddress.status}
+      <RowMenu label={label}>
         <DropdownMenuLinkItem
-          render={
-            <Link
-              to="/servers/$serverId/files"
-              params={{ serverId: server.id }}
-              search={{ path: "." }}
-            />
-          }
+          render={<Link to="/servers/$serverId" params={{ serverId: server.id }} />}
         >
-          <FolderIcon aria-hidden="true" />
-          {t`Open files`}
+          <TerminalIcon aria-hidden="true" />
+          {canConsole ? t`Open console` : t`Open server`}
         </DropdownMenuLinkItem>
-      )}
-    </RowMenu>
+        {power.allowed && (
+          <DropdownMenuItem
+            disabled={power.inert}
+            onClick={power.send}
+            data-power-item={power.action}
+          >
+            {power.action === "stop" ? (
+              <SquareIcon aria-hidden="true" />
+            ) : (
+              <PlayIcon aria-hidden="true" />
+            )}
+            {power.action === "stop" ? t`Stop` : t`Start`}
+          </DropdownMenuItem>
+        )}
+        {canFiles && (
+          <DropdownMenuLinkItem
+            render={
+              <Link
+                to="/servers/$serverId/files"
+                params={{ serverId: server.id }}
+                search={{ path: "." }}
+              />
+            }
+          >
+            <FolderIcon aria-hidden="true" />
+            {t`Open files`}
+          </DropdownMenuLinkItem>
+        )}
+        {copyAddress.item}
+      </RowMenu>
+    </span>
   );
+}
+
+/**
+ * "Copy address" for a row menu, with its feedback left of the menu button.
+ * A narrow table shows no address, so it stays reachable here. No item
+ * without an address to connect to.
+ */
+export function useCopyAddressItem(allocation: AddressAllocation | null | undefined): {
+  item: ReactNode;
+  status: ReactNode;
+} {
+  const { t } = useLingui();
+  const { copy, status } = useMenuCopy();
+  const address = gameAddress(allocation);
+  if (address.kind !== "address") return { item: undefined, status: undefined };
+  return {
+    item: (
+      <DropdownMenuItem onClick={() => copy(address.text)}>
+        <CopyIcon aria-hidden="true" />
+        {t`Copy address`}
+      </DropdownMenuItem>
+    ),
+    status: (
+      <span className="absolute top-1/2 right-full z-10 mr-1 w-max max-w-40 -translate-y-1/2 rounded-md bg-card text-right has-[>span:empty]:sr-only">
+        {status}
+      </span>
+    ),
+  };
 }

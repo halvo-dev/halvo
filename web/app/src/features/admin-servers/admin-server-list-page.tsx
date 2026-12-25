@@ -2,7 +2,11 @@
 // name, ID prefix, external ID and ip:port, and filters by owner (audit J-13),
 // node, egg and state (TASK-0321), all in the URL. Each row has the canonical
 // row menu: Edit (the admin page's details form in a side sheet), the admin
-// view and the console. Admins only (admin.servers.read); the panel answers
+// view and the console. The search and the state filter are always visible;
+// node, owner and egg are in the "Filters" panel, with their number on its
+// button. This is the administration's list, not the personal one
+// (`/servers`): its rows show the server ID, node, owner and external ID, and
+// no usage, which its API does not carry. Admins only (admin.servers.read); the panel answers
 // 403 otherwise and the page shows that.
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -13,6 +17,7 @@ import {
   PencilIcon,
   PlusIcon,
   SettingsIcon,
+  SlidersHorizontalIcon,
   TerminalIcon,
   XIcon,
 } from "lucide-react";
@@ -20,6 +25,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { CountBadge } from "@/components/ui/count-badge";
 import { DropdownMenuItem, DropdownMenuLinkItem } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Label } from "@/components/ui/label";
@@ -27,6 +33,7 @@ import { LoadMoreButton } from "@/components/ui/load-more";
 import { RowMenu } from "@/components/ui/row-menu";
 import { SearchField } from "@/components/ui/search-field";
 import { type MapState, StateLabel } from "@/components/ui/state-mark";
+import { UsageDash } from "@/components/ui/usage-meter";
 import { LoadError } from "@/features/admin/admin-ui";
 import {
   ADMIN_SERVER_STATES,
@@ -40,7 +47,9 @@ import { adminUserQueryOptions } from "@/features/admin-users/user-queries";
 import { eggOptionsQueryOptions } from "@/features/eggs/egg-queries";
 import { selectClass } from "@/features/eggs/form-fields";
 import { useAllNodes } from "@/features/nodes/node-queries";
+import { ServerAddress } from "@/features/servers/server-address";
 import {
+  NodeName,
   RememberListShape,
   readListShape,
   ServerListLayout,
@@ -51,16 +60,15 @@ import {
 } from "@/features/servers/server-list";
 import type { ServerTone } from "@/features/servers/server-overview-model";
 import { useAllPages } from "@/features/servers/server-queries";
+import { useCopyAddressItem } from "@/features/servers/server-quick-actions";
+import { ServerStateCell } from "@/features/servers/server-row-cells";
 import { ServerSummaryStrip } from "@/features/servers/server-summary-strip";
-import {
-  formatAddress,
-  type ServerAdvisory,
-  useDeletionStateLabel,
-} from "@/features/servers/server-ui";
+import { type ServerAdvisory, useDeletionStateLabel } from "@/features/servers/server-ui";
 import { AdminServersRail } from "@/features/servers/servers-rail";
 import { type AdminServerListItem, isApiError } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 export function useRuntimeStateLabel() {
   const { t } = useLingui();
@@ -119,12 +127,16 @@ export function AdminServerListPage({
     <>
       <PageHeader
         title={t`All servers`}
-        description={<Trans>Every server on every node, for admins.</Trans>}
+        description={
+          <span className="block max-sm:max-w-40">
+            <Trans>Administration: servers of every owner.</Trans>
+          </span>
+        }
         action={
           canPerform(user, "admin.servers.create") ? (
-            <Link to="/admin/servers/new" className={buttonVariants({ size: "lg" })}>
+            <Link to="/admin/servers/new" className={buttonVariants()}>
               <PlusIcon aria-hidden="true" />
-              <Trans>Create a server</Trans>
+              <Trans>Create server</Trans>
             </Link>
           ) : undefined
         }
@@ -137,7 +149,7 @@ export function AdminServerListPage({
           </AlertDescription>
         </Alert>
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-5">
           <div ref={toolbar} className="min-w-0">
             <AdminServerToolbar search={search} set={set} />
           </div>
@@ -164,6 +176,8 @@ function FilterSelect({
   onChange,
   filter,
   loading,
+  hideLabel,
+  className,
 }: {
   label: string;
   value: string;
@@ -173,11 +187,16 @@ function FilterSelect({
   filter: string;
   /** Options still loading: the field holds its place, unavailable until they arrive. */
   loading?: boolean;
+  /** The first option already names the field on screen. */
+  hideLabel?: boolean;
+  className?: string;
 }) {
   const id = useId();
   return (
-    <div className={filterCellClass} data-filter={filter}>
-      <Label htmlFor={id}>{label}</Label>
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)} data-filter={filter}>
+      <Label htmlFor={id} className={hideLabel === true ? "sr-only" : undefined}>
+        {label}
+      </Label>
       <select
         id={id}
         className={selectClass}
@@ -199,16 +218,15 @@ function FilterSelect({
   );
 }
 
-// Two filters per line on a phone, one row with the search from 1280 px.
-const filterCellClass =
-  "flex w-[calc(50%-0.375rem)] min-w-0 flex-col gap-1.5 md:w-44 xl:w-36 2xl:w-44";
+/** The filters in the panel, i.e. all but the search and the state. */
+function panelFilterCount(search: AdminServerSearch): number {
+  return [search.node, search.owner, search.egg].filter((value) => value !== undefined).length;
+}
 
 /**
- * TASK-0321 AC-02 (rule 4, patterns.md "Filters and search"): the search and
- * every filter in one `<search>` toolbar row, labels above the controls so
- * the fields line up; it wraps to the search over two filter columns at
- * 390 px. Selects apply at once; the owner, an open set, is chosen from the
- * user directory in a panel under the row.
+ * TASK-0321 AC-02 (rule 4, patterns.md "Filters and search"): one `<search>`
+ * row with the text search, the state and the "Filters" button; below 640 px
+ * the search takes the first line. Selects apply at once.
  */
 function AdminServerToolbar({
   search,
@@ -218,19 +236,20 @@ function AdminServerToolbar({
   set: (next: Partial<AdminServerSearch>) => void;
 }) {
   const { t } = useLingui();
-  const user = useCurrentUser();
   const stateLabel = useStateFilterLabel();
-  const nodes = useAllNodes();
-  const canReadEggs = canPerform(user, "admin.eggs.read");
-  const eggs = useAllPages(useInfiniteQuery({ ...eggOptionsQueryOptions, enabled: canReadEggs }));
-  const eggList = eggs.data?.pages.flatMap((page) => page.data) ?? [];
+  const panelId = useId();
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const count = panelFilterCount(search);
 
   return (
     <search aria-label={t`Filter servers`} className="flex min-w-0 flex-col gap-3">
-      <div className="flex min-w-0 flex-wrap items-start gap-3">
+      <div className="flex min-w-0 flex-wrap items-start gap-3 max-sm:gap-2">
         <SearchField
-          className="w-full min-w-0 xl:w-auto xl:min-w-64 xl:flex-1"
+          // The hint is for assistive technology; the tip below the list says it on screen.
+          className="min-w-0 flex-1 basis-80 max-sm:basis-full [&>label]:sr-only [&>p]:sr-only"
           label={t`Search servers`}
+          placeholder={t`Name, server ID, external ID or address…`}
           value={search.q ?? ""}
           onSearch={(text) => {
             set({ q: text === "" ? undefined : text });
@@ -244,14 +263,68 @@ function AdminServerToolbar({
         />
         <FilterSelect
           filter="state"
+          className="w-52 max-sm:w-auto max-sm:flex-1"
+          hideLabel
           label={t`State`}
           any={t`Any state`}
           value={search.state ?? ""}
           options={ADMIN_SERVER_STATES.map((state) => ({ value: state, label: stateLabel(state) }))}
           onChange={(value) => set({ state: ADMIN_SERVER_STATES.find((state) => state === value) })}
         />
-        {/* TASK-0480: node and egg filters keep their place while their options
-            load (they wrap to a second line at 390 px and moved the list). */}
+        <Button
+          ref={toggle}
+          variant="outline"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <SlidersHorizontalIcon aria-hidden="true" />
+          <Trans>Filters</Trans>{" "}
+          {count > 0 && <CountBadge label={t`Active filters: ${count}`}>{count}</CountBadge>}
+        </Button>
+      </div>
+      {open && (
+        <FilterPanel
+          id={panelId}
+          search={search}
+          set={set}
+          onReset={() => {
+            set({ node: undefined, owner: undefined, egg: undefined });
+            // "Reset" goes away with the filters: the focus returns to the toggle.
+            toggle.current?.focus();
+          }}
+        />
+      )}
+    </search>
+  );
+}
+
+/** Node, egg and owner; each only for those who may read its options. */
+function FilterPanel({
+  id,
+  search,
+  set,
+  onReset,
+}: {
+  id: string;
+  search: AdminServerSearch;
+  set: (next: Partial<AdminServerSearch>) => void;
+  onReset: () => void;
+}) {
+  const { t } = useLingui();
+  const user = useCurrentUser();
+  const nodes = useAllNodes();
+  const canReadEggs = canPerform(user, "admin.eggs.read");
+  const eggs = useAllPages(useInfiniteQuery({ ...eggOptionsQueryOptions, enabled: canReadEggs }));
+  const eggList = eggs.data?.pages.flatMap((page) => page.data) ?? [];
+  return (
+    <div
+      id={id}
+      className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card px-[23px] py-5 max-sm:px-4"
+      data-filter-panel=""
+    >
+      <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] items-start gap-4">
+        {/* TASK-0480: node and egg filters keep their place while their options load. */}
         {nodes.allowed &&
           (nodes.loading || nodes.nodes.length > 0 || search.node !== undefined) && (
             <FilterSelect
@@ -267,6 +340,7 @@ function AdminServerToolbar({
               onChange={(value) => set({ node: value === "" ? undefined : value })}
             />
           )}
+        <OwnerFilter owner={search.owner ?? ""} onOwner={(owner) => set({ owner })} />
         {canReadEggs && (eggs.isPending || eggList.length > 0 || search.egg !== undefined) && (
           <FilterSelect
             filter="egg"
@@ -281,9 +355,14 @@ function AdminServerToolbar({
             onChange={(value) => set({ egg: value === "" ? undefined : value })}
           />
         )}
-        <OwnerFilter owner={search.owner ?? ""} onOwner={(owner) => set({ owner })} />
       </div>
-    </search>
+      {panelFilterCount(search) > 0 && (
+        <Button variant="ghost" className="self-start" onClick={onReset}>
+          <XIcon aria-hidden="true" />
+          <Trans>Reset</Trans>
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -297,7 +376,7 @@ function withCurrent(
 }
 
 /**
- * The owner filter: a labelled button in the toolbar row that opens the
+ * The owner filter: a labelled button in the filter panel that opens the
  * directory search (OwnerPicker) under it; the chosen owner shows with a way
  * back, like the admin backups' server filter.
  */
@@ -347,7 +426,7 @@ function OwnerFilter({
   return (
     <>
       {canReadUsers && (
-        <div className={filterCellClass} data-filter="owner">
+        <div className="flex min-w-0 flex-col gap-1.5" data-filter="owner">
           <Label htmlFor={`${id}-toggle`}>{t`Owner`}</Label>
           <button
             ref={toggle}
@@ -369,7 +448,7 @@ function OwnerFilter({
         <div
           ref={panel}
           id={`${id}-panel`}
-          className="w-full rounded-md border bg-card p-3 xl:ml-auto xl:max-w-xl"
+          className="order-1 col-span-full rounded-lg border bg-subtle p-4"
         >
           <OwnerPicker
             inputId={`${id}-owner`}
@@ -385,7 +464,7 @@ function OwnerFilter({
         </div>
       )}
       {label !== undefined && (
-        <p className="flex w-full min-w-0 flex-wrap items-center gap-2 text-sm">
+        <p className="order-1 col-span-full flex min-w-0 flex-wrap items-center gap-2 text-sm">
           <span className="min-w-0 break-all">{t`Owner: ${label}`}</span>
           <Button variant="outline" size="sm" onClick={() => onOwner(undefined)}>
             <XIcon aria-hidden="true" />
@@ -422,7 +501,7 @@ function AdminServerResults({
         label={t`Loading servers…`}
         shape={readListShape(shapeKey, false)}
         failureCount={query.failureCount}
-        resultLine
+        variant="admin"
       />
     );
   }
@@ -447,12 +526,14 @@ function AdminServerResults({
   }
   const servers = query.data.pages.flatMap((page) => page.data);
   return (
-    <ServerListLayout rail={<AdminServersRail servers={servers} />}>
+    <ServerListLayout
+      summary={<AdminServerOverview servers={servers} />}
+      rail={<AdminServersRail servers={servers} />}
+    >
       <RememberListShape
         storeKey={shapeKey}
         shape={{ rows: Math.max(servers.length, 1), roomy: false, usage: false }}
       />
-      <AdminServerOverview servers={servers} />
       <AdminServerListBody
         servers={servers}
         columns={columns}
@@ -556,11 +637,16 @@ function AdminServerListBody({
   );
   return (
     <>
-      {/* min-h-9: as tall with or without "Reset filters", like the skeleton's line. */}
-      <div className="flex min-h-9 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      {/* Like the client list: on screen only when a filter is applied, always announced. */}
+      <div
+        className={cn(
+          "flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1",
+          filtered && servers.length > 0 ? "min-h-9" : "contents",
+        )}
+      >
         <p
           role="status"
-          className={servers.length === 0 ? "sr-only" : "text-sm text-muted-foreground"}
+          className={filtered && servers.length > 0 ? "text-sm text-muted-foreground" : "sr-only"}
         >
           <ResultLine servers={servers} search={search} more={more} />
         </p>
@@ -644,50 +730,42 @@ export function RuntimeState({ state }: { state: AdminServerListItem["runtime_st
 
 /**
  * TASK-0432 AC-06 (rule 11): the admin list renders the server list's own
- * table and row; its trailing columns are the node and the owner (the list
- * item has no usage). Names come from the node list and one user read per
- * distinct owner, both cached; without the permission the column shows a dash.
+ * table and row; its columns are the address, the node and the owner (the
+ * list item has no usage). Names come from the node list and one user read
+ * per distinct owner, both cached; without the permission the column shows a
+ * dash. What a narrow table drops moves into the row (`note`).
  */
 function useAdminColumns(): ServerTableColumn<AdminServerListItem>[] {
   const { t } = useLingui();
   return [
     {
+      key: "address",
+      header: t`Address`,
+      className: "w-56 @max-[60rem]/servers:hidden",
+      skeleton: "w-32",
+      cell: (server) => (
+        <ServerAddress
+          allocation={server.primary_allocation}
+          serverName={server.name}
+          className="text-[13px]"
+        />
+      ),
+    },
+    {
       key: "node",
       header: t`Node`,
-      width: "w-32",
-      className: "max-md:hidden",
+      className: "w-40 @max-[60rem]/servers:w-32 @max-[40rem]/servers:hidden",
       skeleton: "w-20",
       cell: (server) => <NodeName nodeId={server.node_id} />,
     },
     {
       key: "owner",
       header: t`Owner`,
-      width: "w-40",
-      className: "max-xl:hidden",
+      className: "w-40 @max-[60rem]/servers:w-32 @max-[48rem]/servers:hidden",
       skeleton: "w-24",
       cell: (server) => <OwnerName ownerId={server.owner_id} />,
     },
   ];
-}
-
-function Dash({ label }: { label: string }) {
-  return (
-    <span className="text-faint-foreground">
-      <span aria-hidden="true">—</span>
-      <span className="sr-only">{label}</span>
-    </span>
-  );
-}
-
-function NodeName({ nodeId }: { nodeId: string }) {
-  const { t } = useLingui();
-  const nodes = useAllNodes();
-  const name = nodes.nodes.find((node) => node.id === nodeId)?.name;
-  return name !== undefined ? (
-    <span className="break-words">{name}</span>
-  ) : (
-    <Dash label={t`Unknown node`} />
-  );
 }
 
 function OwnerName({ ownerId }: { ownerId: string }) {
@@ -701,7 +779,7 @@ function OwnerName({ ownerId }: { ownerId: string }) {
   return owner.data !== undefined ? (
     <span className="break-words">{owner.data.username}</span>
   ) : (
-    <Dash label={t`Unknown owner`} />
+    <UsageDash label={t`Unknown owner`} />
   );
 }
 
@@ -714,9 +792,8 @@ function AdminServerRow({
 }) {
   const { t } = useLingui();
   const deletionLabel = useDeletionStateLabel();
+  const stateLabel = useRuntimeStateLabel();
   const nodes = useAllNodes();
-  const primary = server.primary_allocation;
-  const address = primary !== null ? formatAddress(primary.ip, primary.port) : undefined;
   const node = nodes.nodes.find((entry) => entry.id === server.node_id)?.name;
   const advisories: ServerAdvisory[] = [];
   if (server.deletion_state !== null) {
@@ -731,16 +808,31 @@ function AdminServerRow({
       parts={{
         id: server.id,
         name: server.name,
-        state: <RuntimeState state={server.runtime_state} />,
-        meta: [],
+        state: (
+          <ServerStateCell
+            state={runtimeMapState[server.runtime_state]}
+            label={stateLabel(server.runtime_state)}
+            value={server.runtime_state}
+          />
+        ),
         metaMono: server.id,
-        address,
+        address: (
+          <span className="contents @min-[60rem]/servers:hidden">
+            <ServerAddress allocation={server.primary_allocation} serverName={server.name} />
+          </span>
+        ),
         advisories,
         note: (
           <>
-            {node !== undefined && (
-              <span className="text-xs break-words text-muted-foreground md:hidden">{node}</span>
-            )}
+            <span className="hidden text-xs break-words text-muted-foreground @max-[48rem]/servers:block">
+              {node !== undefined && (
+                <span className="@min-[40rem]/servers:hidden">
+                  {node}
+                  {" · "}
+                </span>
+              )}
+              <OwnerName ownerId={server.owner_id} />
+            </span>
             {server.external_id !== null && (
               <span className="text-xs break-all text-muted-foreground">
                 {t`External ID: ${server.external_id}`}
@@ -765,10 +857,12 @@ export function AdminServerRowMenu({ server }: { server: AdminServerListItem }) 
   const trigger = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
   const deleting = server.deletion_state !== null;
+  const copyAddress = useCopyAddressItem(server.primary_allocation);
   const canEdit =
     !deleting && canPerform(user, "admin.servers.details", { nodeId: server.node_id });
   return (
-    <>
+    <span className="relative inline-flex">
+      {copyAddress.status}
       <RowMenu label={t`Actions for ${server.name}`} triggerRef={trigger}>
         {canEdit && (
           <DropdownMenuItem onClick={() => setEditing(true)}>
@@ -797,6 +891,7 @@ export function AdminServerRowMenu({ server }: { server: AdminServerListItem }) 
             <Trans>Open console</Trans>
           </DropdownMenuLinkItem>
         )}
+        {copyAddress.item}
       </RowMenu>
       {canEdit && (
         <EditServerSheet
@@ -807,6 +902,6 @@ export function AdminServerRowMenu({ server }: { server: AdminServerListItem }) 
           finalFocus={trigger}
         />
       )}
-    </>
+    </span>
   );
 }

@@ -1,6 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
 import { useSyncExternalStore } from "react";
-import { UsageBar, UsageDash, type UsageValue } from "@/components/ui/usage-meter";
+import {
+  UsageBar,
+  UsageDash,
+  type UsageMetric,
+  type UsageValue,
+  usageLevel,
+} from "@/components/ui/usage-meter";
 import { formatPercent, mibToBytes, share } from "@/features/resources/resource-model";
 import { formatUptime, freshReport } from "@/features/servers/server-overview-model";
 import type { UsageReading } from "@/features/servers/server-row-cells";
@@ -99,6 +105,25 @@ export function useServerUsage(server: Server, now: number): ServerUsage {
       disk: bytesLimit(diskLimit),
     },
   };
+}
+
+const LEVEL_RANK = { ok: 0, near: 1, full: 2 } as const;
+
+/** The metric closest to its limit once one is near it (85 %); memory otherwise. */
+export function criticalMetric(usage: Pick<ServerUsage, UsageMetric>): UsageMetric {
+  let best: UsageMetric = "memory";
+  for (const metric of ["cpu", "disk"] as const) {
+    const rank = LEVEL_RANK[usageLevel(usage[metric]?.share)];
+    const top = LEVEL_RANK[usageLevel(usage[best]?.share)];
+    if (rank > top || (rank > 0 && rank === top && higher(usage[metric], usage[best]))) {
+      best = metric;
+    }
+  }
+  return best;
+}
+
+function higher(a: UsageValue | undefined, b: UsageValue | undefined): boolean {
+  return (a?.share ?? 0) > (b?.share ?? 0);
 }
 
 /**
