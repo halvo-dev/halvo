@@ -44,10 +44,18 @@ import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 const ROW_LIMIT = 5;
-const CPU_COLUMN = "hidden @min-[38rem]/servers:table-cell";
 const NAME_CELL = "py-3.5";
-const DISK_COLUMN = "hidden @min-[32rem]/servers:table-cell";
-const UPTIME_COLUMN = "hidden @min-[47rem]/servers:table-cell";
+// The status column is as wide as "Status unbekannt" on one line, at each size
+// of the pill and the cell's inset; the other columns come in where there is
+// room for their values beside it. A rarer, longer state ("Löschen
+// fehlgeschlagen") wraps in its cell instead of running into the next one.
+const STATUS_COLUMN =
+  "w-36 whitespace-normal @min-[32rem]/servers:w-39 @min-[40rem]/servers:w-42 @min-[47rem]/servers:w-43";
+const STATUS_CELL = "[&_[data-slot=state-label]]:whitespace-normal";
+const MEMORY_COLUMN = "hidden @min-[22rem]/servers:table-cell";
+const DISK_COLUMN = "hidden @min-[36rem]/servers:table-cell";
+const CPU_COLUMN = "hidden @min-[42rem]/servers:table-cell";
+const UPTIME_COLUMN = "hidden @min-[50rem]/servers:table-cell";
 
 /** `uptime`: whether the list's API knows when a server started; the admin list's does not. */
 function Rows({ uptime, children }: { uptime: boolean; children: ReactNode }) {
@@ -60,10 +68,12 @@ function Rows({ uptime, children }: { uptime: boolean; children: ReactNode }) {
       >
         <TableHeader>
           <TableRow>
-            <TableHead className="w-[36%] @max-[20rem]/servers:w-[29%] @min-[47rem]/servers:w-[26%]">{t`Server`}</TableHead>
-            <TableHead className="w-[29%] whitespace-normal @max-[20rem]/servers:w-[34%] @min-[32rem]/servers:w-[18%] @min-[47rem]/servers:w-[14%]">{t`Status`}</TableHead>
+            <TableHead className="@min-[32rem]/servers:w-[36%] @min-[42rem]/servers:w-[30%] @min-[47rem]/servers:w-[26%]">{t`Server`}</TableHead>
+            <TableHead className={STATUS_COLUMN}>{t`Status`}</TableHead>
             <TableHead className={CPU_COLUMN}>{t`CPU`}</TableHead>
-            <TableHead className="whitespace-normal">{t`Memory`}</TableHead>
+            <TableHead
+              className={cn(MEMORY_COLUMN, "w-17 whitespace-normal @min-[32rem]/servers:w-auto")}
+            >{t`Memory`}</TableHead>
             <TableHead className={DISK_COLUMN}>{t`Disk`}</TableHead>
             {uptime && <TableHead className={UPTIME_COLUMN}>{t`Uptime`}</TableHead>}
             <TableHead className="w-12 @max-[20rem]/servers:w-10 @min-[47rem]/servers:w-16">
@@ -254,8 +264,8 @@ export function ServerRowsSkeleton({ rows, uptime }: { rows: number; uptime: boo
           <TableCell>
             <Skeleton className="h-6 w-20 max-w-full rounded-full" />
           </TableCell>
-          {[CPU_COLUMN, undefined, DISK_COLUMN].map((column) => (
-            <TableCell key={column ?? "memory"} className={column}>
+          {[CPU_COLUMN, MEMORY_COLUMN, DISK_COLUMN].map((column) => (
+            <TableCell key={column} className={column}>
               <UsageCellSkeleton />
             </TableCell>
           ))}
@@ -329,7 +339,7 @@ function AdminRow({ server, now }: { server: AdminServerListItem; now: number })
           )}
         </ServerNameCell>
       </TableCell>
-      <TableCell>
+      <TableCell className={STATUS_CELL}>
         <ServerStateCell
           state={server.deletion_state === null ? mark.state : "error"}
           label={
@@ -374,7 +384,7 @@ function ClientRow({ server, now }: { server: Server; now: number }) {
           <QuickPowerStatus server={server} phase={power.phase} />
         </ServerNameCell>
       </TableCell>
-      <TableCell>
+      <TableCell className={STATUS_CELL}>
         <ServerStateCell {...state} />
       </TableCell>
       <UsageCells
@@ -476,7 +486,7 @@ function UsageCells({
   const { t } = useLingui();
   const metrics = [
     { key: "cpu", reading: usage.reading, className: CPU_COLUMN },
-    { key: "memory", reading: usage.reading, className: undefined },
+    { key: "memory", reading: usage.reading, className: MEMORY_COLUMN },
     { key: "disk", reading: usage.diskReading, className: DISK_COLUMN },
   ] as const;
   return metrics.map(({ key, reading, className }) => (
