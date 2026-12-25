@@ -166,7 +166,7 @@ func TestSPEC0014DaemonOperations(t *testing.T) {
 			t.Errorf("%s in Endpoints = %v", id, listed)
 		}
 	}
-	if len(datapath.SessionEndpoints()) != len(spec0014SessionOperations) {
+	if len(datapath.SessionEndpoints()) != len(spec0014SessionOperations)+len(task0511SessionOperations) {
 		t.Errorf("SessionEndpoints = %+v", datapath.SessionEndpoints())
 	}
 	// D61: the session reads answer every refusal with download_session_invalid.
@@ -373,7 +373,7 @@ func TestSPEC0014NodeLinkNumbers(t *testing.T) {
 			t.Errorf("locked field %s", f)
 		}
 	}
-	if len(locked) != 8 {
+	if len(locked) != 8+len(task0511LockedFields) {
 		t.Errorf("locked fields = %v", locked)
 	}
 }
@@ -590,6 +590,7 @@ func TestSPEC0014ActivityDelta(t *testing.T) {
 	wantNotRecorded := append(slices.Clone(baseline.NotRecorded), spec0014NotRecorded...)
 	wantNotRecorded = append(wantNotRecorded, task0450NotRecorded...) // SPEC-0015 D40 (TASK-0450)
 	wantNotRecorded = append(wantNotRecorded, task0508NotRecorded...)
+	wantNotRecorded = append(wantNotRecorded, "cancelBackupDownload") // TASK-0511
 	slices.Sort(wantNotRecorded)
 	if !slices.Equal(current.NotRecorded, wantNotRecorded) {
 		t.Errorf("not_recorded %v, want the frozen list plus %v", current.NotRecorded, spec0014NotRecorded)

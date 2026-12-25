@@ -20535,6 +20535,10 @@ msgstr "The steps before this one must be done first. The setup shows the next o
 msgid "The storage is being moved to the new layout"
 msgstr "The storage is being moved to the new layout"
 
+#: src/lib/problem-messages.ts
+msgid "The storage pool does not have enough free space for this server."
+msgstr "The storage pool does not have enough free space for this server."
+
 #: src/features/admin-settings/settings-form.tsx
 msgid "The stored password is removed when you save."
 msgstr "The stored password is removed when you save."
@@ -20761,6 +20765,10 @@ msgstr "The transfer was started."
 #: src/features/transfers/transfer-pages.tsx
 msgid "The transfers could not be loaded"
 msgstr "The transfers could not be loaded"
+
+#: src/lib/problem-messages.ts
+msgid "The two nodes do not share a usable storage pool, or one of them is offline. Choose a normal transfer instead."
+msgstr "The two nodes do not share a usable storage pool, or one of them is offline. Choose a normal transfer instead."
 
 #: src/features/updates/update-run.tsx
 msgid "The update and its rollback failed."

@@ -504,3 +504,87 @@ func TestTASK0511DeleteServerFilesNeverReachesOlderNodes(t *testing.T) {
 		}
 	}
 }
+
+// Task: TASK-0511 AC-01 AC-03 (SPEC-0011 D52, SPEC-0006 D124 and D125)
+func TestTASK0511V113MessagesNeverReachOlderNodes(t *testing.T) {
+	command := func(action any) *daemonv1.Command {
+		c := &daemonv1.Command{CommandId: "cmd_x"}
+		switch a := action.(type) {
+		case *daemonv1.ReleaseSharedServer:
+			c.Action = &daemonv1.Command_ReleaseSharedServer{ReleaseSharedServer: a}
+		case *daemonv1.AdoptSharedServer:
+			c.Action = &daemonv1.Command_AdoptSharedServer{AdoptSharedServer: a}
+		case *daemonv1.UnreleaseSharedServer:
+			c.Action = &daemonv1.Command_UnreleaseSharedServer{UnreleaseSharedServer: a}
+		}
+		return c
+	}
+	for name, msg := range map[string]proto.Message{
+		"release":                 command(&daemonv1.ReleaseSharedServer{TransferId: "trf_x", Attempt: 1}),
+		"adopt":                   command(&daemonv1.AdoptSharedServer{TransferId: "trf_x", Attempt: 1}),
+		"unrelease":               command(&daemonv1.UnreleaseSharedServer{TransferId: "trf_x", Attempt: 1}),
+		"release outcome":         &daemonv1.CommandResult{ReleaseSharedServer: &daemonv1.ReleaseSharedServerOutcome{Attempt: 1}},
+		"adopt outcome":           &daemonv1.CommandResult{AdoptSharedServer: &daemonv1.AdoptSharedServerOutcome{Attempt: 1}},
+		"unrelease outcome":       &daemonv1.CommandResult{UnreleaseSharedServer: &daemonv1.UnreleaseSharedServerOutcome{Attempt: 1}},
+		"pool project ID":         &daemonv1.GetServerResponse{Server: &daemonv1.ServerSpec{ServerId: "srv_x", PoolProjectId: 7}},
+		"storage pool report":     &daemonv1.HelloRequest{StoragePool: &daemonv1.StoragePoolReport{PoolId: "p"}},
+		"supports backup exports": &daemonv1.HelloRequest{SupportsBackupExports: true},
+		"export progress":         &daemonv1.OperationEvent{Event: &daemonv1.OperationEvent_ExportProgress{ExportProgress: &daemonv1.BackupExportProgress{DownloadId: "bdl_x"}}},
+		"export ready":            &daemonv1.OperationEvent{Event: &daemonv1.OperationEvent_ExportReady{ExportReady: &daemonv1.BackupExportReady{DownloadId: "bdl_x"}}},
+		"backup tree":             &daemonv1.BackupOutcome{TreeId: "ab"},
+		"snapshot tree":           &daemonv1.SnapshotInfo{TreeId: "ab"},
+	} {
+		original := proto.Clone(msg)
+		for _, version := range SupportedContractVersions {
+			if got, ok := ForContract(msg, version); ok || got != nil {
+				t.Errorf("%s passed the %s filter: %v", name, version, got)
+			}
+			if c, isCommand := msg.(*daemonv1.Command); isCommand {
+				if got, ok := commandFor(c, version); ok || got != nil {
+					t.Errorf("a %s node received %s: %v", version, name, got)
+				}
+			}
+		}
+		if !proto.Equal(msg, original) {
+			t.Errorf("ForContract changed %s", name)
+		}
+	}
+}
+
+// A new node setting never refuses the snapshot that carries it, and a
+// resumable download falls back to the stream: both are stripped, with any
+// value, and everything else stays.
+//
+// Task: TASK-0511 AC-01 AC-03 (SPEC-0014 D78, SPEC-0006 D124 and D125)
+func TestTASK0511V113SettingsAreStrippedForOlderNodes(t *testing.T) {
+	legacy := &daemonv1.NodeSettings{SettingsRevision: 7, SftpReadOnly: true}
+	settings := proto.CloneOf(legacy)
+	settings.PullPrivateAllowlist = []*daemonv1.PullAllowEntry{{Host: "git.example.com", Ports: []uint32{443}}}
+	settings.PullPlainHttp = daemonv1.PullPlainHttp_PULL_PLAIN_HTTP_ALL
+	settings.PullMaxRedirects = proto.Uint32(0)
+	settings.BackupExportMaxBytes = proto.Uint64(0)
+	settings.BackupArchiveDigest = daemonv1.BackupArchiveDigest_BACKUP_ARCHIVE_DIGEST_AFTER_BACKUP
+	apply := func(s *daemonv1.NodeSettings) proto.Message {
+		return &daemonv1.Command{CommandId: "cmd_x", Action: &daemonv1.Command_ApplyNodeSettings{ApplyNodeSettings: &daemonv1.ApplyNodeSettings{NodeSettings: s}}}
+	}
+	prepare := func(resumable bool) proto.Message {
+		return &daemonv1.Command{CommandId: "cmd_x", Action: &daemonv1.Command_PrepareBackupDownload{
+			PrepareBackupDownload: &daemonv1.PrepareBackupDownload{DownloadId: "bdl_x", TokenJti: "jti", ResumableExport: resumable}}}
+	}
+	for name, c := range map[string]struct{ sent, want proto.Message }{
+		"hello response":  {&daemonv1.HelloResponse{NodeSettings: settings}, &daemonv1.HelloResponse{NodeSettings: legacy}},
+		"apply settings":  {apply(settings), apply(legacy)},
+		"backup download": {prepare(true), prepare(false)},
+	} {
+		original := proto.Clone(c.sent)
+		for _, version := range SupportedContractVersions {
+			got, ok := ForContract(c.sent, version)
+			if !ok || !proto.Equal(got, c.want) {
+				t.Errorf("%s for %s = %v, %v; want %v", name, version, got, ok, c.want)
+			}
+		}
+		if !proto.Equal(c.sent, original) {
+			t.Errorf("ForContract changed %s", name)
+		}
+	}
+}

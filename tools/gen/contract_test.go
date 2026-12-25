@@ -47,7 +47,7 @@ func TestGeneratedErrorCatalogM1(t *testing.T) {
 		"server_not_running": 409, "message_too_large": 413,
 	}
 	all := catalogerrors.All()
-	if len(all) != len(task0003)+len(m1)+len(spec0002ErrorStatuses)+len(spec0003ErrorStatuses)+len(spec0004ErrorStatuses)+len(spec0005ErrorStatuses)+len(spec0006ErrorStatuses)+len(spec0007ErrorStatuses)+len(spec0008ErrorStatuses)+len(spec0009ErrorStatuses)+len(spec0010ErrorStatuses)+len(spec0011ErrorStatuses)+len(spec0012ErrorStatuses)+len(spec0013ErrorStatuses)+len(spec0014ErrorStatuses)+len(spec0012D58ErrorStatuses)+len(task0510ErrorStatuses) || !slices.IsSorted(all) {
+	if len(all) != len(task0003)+len(m1)+len(spec0002ErrorStatuses)+len(spec0003ErrorStatuses)+len(spec0004ErrorStatuses)+len(spec0005ErrorStatuses)+len(spec0006ErrorStatuses)+len(spec0007ErrorStatuses)+len(spec0008ErrorStatuses)+len(spec0009ErrorStatuses)+len(spec0010ErrorStatuses)+len(spec0011ErrorStatuses)+len(spec0012ErrorStatuses)+len(spec0013ErrorStatuses)+len(spec0014ErrorStatuses)+len(spec0012D58ErrorStatuses)+len(task0510ErrorStatuses)+len(task0511ErrorStatuses) || !slices.IsSorted(all) {
 		t.Fatalf("catalog = %v", all)
 	}
 	for code, want := range task0003 {
@@ -183,7 +183,7 @@ func TestGeneratedOperationTable(t *testing.T) {
 	}
 	op := task0491Operation
 	want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, false})
-	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations) {
+	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations) {
 		want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, op.Permission == ""})
 	}
 	// SPEC-0010 D2, D3: the sanctioned manage → read re-annotations.
@@ -418,7 +418,7 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 	for message, want := range map[string][]string{
 		"ServerSpec": {"server_id", "generation", "image", "startup_argv", "environment", "limits", "stop", "stop_timeout_seconds", "started_pattern", "startup_timeout_seconds",
 			"started", "config_files", "install", "container_port", "redacted_variables", "runtime", "cpu", "jvm",
-			"ports", "suspended", "egress_ip", "mounts", "network", "features", "crash_policy", "io_weight", "file_denylist", "docker_labels", "tmpfs_size_mib", "tmpfs_exec", "startup_mode"},
+			"ports", "suspended", "egress_ip", "mounts", "network", "features", "crash_policy", "io_weight", "file_denylist", "docker_labels", "tmpfs_size_mib", "tmpfs_exec", "startup_mode", "pool_project_id"},
 		"PortBinding":      {"host_ip", "host_port", "container_port", "primary"},
 		"ServerPorts":      {"server_id", "container_id", "ports"},
 		"ServerLimits":     {"memory_bytes", "cpu_percent", "disk_bytes", "pids", "unlimited_disk", "unlimited_cpu", "swap_mib"},
@@ -498,6 +498,18 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 		// TASK-0510 (F1-06, v1.13): a flag, not a path; the rendered path is
 		// one segment per value and opened only through internal/daemon/fs.
 		"ConfigFile.path_template": "a flag that renders ConfigFile.path in the config_path template location (one path segment per value), opened only through internal/daemon/fs (S-05, S-12)",
+		// TASK-0511 (v1.13): pull targets are matched as data and stay behind
+		// the always-denied addresses; exports are backup files, not ports;
+		// device and inode are compared for equality only.
+		"PullAllowEntry.host":                    "a private pull target matched as data, after the always-denied addresses (SPEC-0014 D78, S-15)",
+		"PullAllowEntry.ports":                   "1–16 explicit target ports of a private pull target (SPEC-0014 D78), never a published port",
+		"HelloRequest.supports_backup_exports":   "a daemon capability report for backup export files (SPEC-0006 D124), no port",
+		"NodeSettings.backup_export_max_bytes":   "the byte budget of backup export files (SPEC-0006 D124), no port",
+		"PrepareBackupDownload.resumable_export": "asks for an export file in the daemon's own export area (SPEC-0006 D124), no port",
+		"OperationEvent.export_progress":         "a report on a backup export (SPEC-0006 D124), no port",
+		"OperationEvent.export_ready":            "a report on a backup export (SPEC-0006 D124), no port",
+		"BackupExportReady.export_id":            "a generated ID of a backup export (SPEC-0006 D124), no port",
+		"SharedDirectoryIdentity.device":         "st_dev of a pool directory, compared for equality and never opened (SPEC-0011 D52)",
 		// TASK-0511 (v1.13): file paths inside the server root.
 		"DeleteServerFiles.paths": "1–20 literal paths relative to the server root, opened only through internal/daemon/fs (S-06, S-12)",
 	}

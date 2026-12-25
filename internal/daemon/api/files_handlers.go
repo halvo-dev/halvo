@@ -913,6 +913,12 @@ func (f *Files) extractArchive(req *request) {
 		f.validation(req.w, req.r, "/destination")
 		return
 	}
+	// SPEC-0003 D58 (TASK-0511): merge is refused until TASK-0576
+	// implements it; it must never run as a new extraction.
+	if body.Mode != nil && *body.Mode != daemonapi.ExtractionModeNew {
+		f.validation(req.w, req.r, "/mode")
+		return
+	}
 	root, release, ok := f.acquire(req)
 	if !ok {
 		return

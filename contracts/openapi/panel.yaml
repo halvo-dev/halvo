@@ -238,7 +238,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Update node settings
-      description: "Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12."
+      description: "Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. TASK-0511 (SPEC-0014 D78, SPEC-0006 D124, D125): pull_private_allowlist, pull_plain_http, pull_max_redirects, backup_export_max_bytes and backup_archive_digest are implemented by TASK-0579 (pull) and TASK-0551 (backup export). A panel without the implementation refuses them with 422 validation_failed. The three pull settings are locked fields under --no-remote-settings."
       x-halvo-permission: admin.nodes.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
@@ -395,7 +395,7 @@ paths:
         present: admin.backups.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
-      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_not_ready, backup_repository_busy, backup_target_unavailable, backup_wrong_node, bad_request, conflict, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, feature_unavailable, forbidden, idempotency_key_reused, internal, mfa_required, no_deployable_node, node_capacity_exceeded, node_full, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_not_ready, backup_repository_busy, backup_target_unavailable, backup_wrong_node, bad_request, conflict, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, feature_unavailable, forbidden, idempotency_key_reused, internal, mfa_required, no_deployable_node, node_capacity_exceeded, node_full, not_found, not_implemented, rate_limited, storage_pool_capacity_exceeded, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -614,7 +614,7 @@ paths:
       x-halvo-permission: admin.servers.resources
       x-halvo-access: application
       x-halvo-transfer: conflict
-      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, conflict, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, feature_unavailable, forbidden, internal, mfa_required, node_capacity_exceeded, node_offline, not_found, not_implemented, rate_limited, server_busy, server_deleting, server_not_ready, server_transferring, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, conflict, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, feature_unavailable, forbidden, internal, mfa_required, node_capacity_exceeded, node_offline, not_found, not_implemented, rate_limited, server_busy, server_deleting, server_not_ready, server_transferring, storage_pool_capacity_exceeded, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/ServerID'
       requestBody:
@@ -2723,6 +2723,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BackupDownloadGrant"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: cancelBackupDownload
+      tags: ["backups"]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: "Cancel a preparing backup download"
+      description: "TASK-0511 contract for TASK-0551 (SPEC-0006 D124, C6-1); a panel without the implementation answers 501 not_implemented. Ends the caller's own grant while it is preparing. An unknown grant and a grant of another user, server or backup are 404 not_found. Changes panel state only and is not recorded."
+      x-halvo-permission: "server.backups.download"
+      x-halvo-access: client
+      x-halvo-transfer: allowed
+      x-halvo-node-maintenance: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, server_restoring, server_suspended, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: "#/components/parameters/ServerID"
+        - $ref: "#/components/parameters/BackupID"
+        - $ref: "#/components/parameters/DownloadID"
+      responses:
+        "204":
+          description: "The grant is canceled."
         default:
           $ref: "#/components/responses/Problem"
   /api/application/backup-targets:
@@ -7921,11 +7943,11 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Move the server to another node
-      description: "TASK-0105 implements this SPEC-0011 operation (P-SRV-07, D1, D2, D26, D29). Needs admin.servers.transfer on the source and on the target node (D2; 403 forbidden otherwise). In one transaction under the target node row FOR UPDATE: the target is another, online node whose Hello reported the current contract version and a data_tls_spki_sha256 (else 503 transfer_target_unavailable); admission of memory, disk and dedicated cores on the target counts the transfer as pending (409 node_capacity_exceeded, cpu_cores_unavailable, disk_allocation_exceeded); the target allocations (explicit free allocations of the target node, or automatic selection of as many allocations as the server has, primary first) get pending holds tied to the transfer (409 allocation_in_use, allocation_unavailable, auto_allocation_unavailable, node_full); the transfer row and a PrepareTransferIn command. A transfer of the server in the conflict state (see TransferState, D49) answers 409 server_transferring (one per server, a partial unique index over the conflict states); a committed or source_cleaned transfer whose source cleanup is still pending does not block a new one; a running backup, restore, prune or download lease of the server 409 server_busy and a running exclusive repository operation 409 backup_repository_busy (D26, D41(4)). take_node_local_repository moves the server's node-local repository along; without it the repository is deleted with the source cleanup (D7, D26; the dialog warns). start_on_completion starts the server on the target after done, only on success (D9). Records admin:server.transfer-start. SPEC-0013 D3, D32(3) (TASK-0123): a macvlan server needs a macvlan pool on the target node with a free address (409 macvlan_unavailable, 409 allocation_unavailable) or a switch to bridge first; see TransferCreate.allocations. The panel cannot know whether the target daemon runs with --macvlan-parent (T-P04), so a start after commit (start_on_completion) can still fail with macvlan_unavailable."
+      description: "TASK-0105 implements this SPEC-0011 operation (P-SRV-07, D1, D2, D26, D29). Needs admin.servers.transfer on the source and on the target node (D2; 403 forbidden otherwise). In one transaction under the target node row FOR UPDATE: the target is another, online node whose Hello reported the current contract version and a data_tls_spki_sha256 (else 503 transfer_target_unavailable); admission of memory, disk and dedicated cores on the target counts the transfer as pending (409 node_capacity_exceeded, cpu_cores_unavailable, disk_allocation_exceeded); the target allocations (explicit free allocations of the target node, or automatic selection of as many allocations as the server has, primary first) get pending holds tied to the transfer (409 allocation_in_use, allocation_unavailable, auto_allocation_unavailable, node_full); the transfer row and a PrepareTransferIn command. A transfer of the server in the conflict state (see TransferState, D49) answers 409 server_transferring (one per server, a partial unique index over the conflict states); a committed or source_cleaned transfer whose source cleanup is still pending does not block a new one; a running backup, restore, prune or download lease of the server 409 server_busy and a running exclusive repository operation 409 backup_repository_busy (D26, D41(4)). take_node_local_repository moves the server's node-local repository along; without it the repository is deleted with the source cleanup (D7, D26; the dialog warns). start_on_completion starts the server on the target after done, only on success (D9). Records admin:server.transfer-start. SPEC-0013 D3, D32(3) (TASK-0123): a macvlan server needs a macvlan pool on the target node with a free address (409 macvlan_unavailable, 409 allocation_unavailable) or a switch to bridge first; see TransferCreate.allocations. The panel cannot know whether the target daemon runs with --macvlan-parent (T-P04), so a start after commit (start_on_completion) can still fail with macvlan_unavailable. TASK-0511 (SPEC-0011 D51, D52): take_backup_ids is implemented by TASK-0552 and mode by TASK-0553. A panel without the implementation refuses them with 422 validation_failed. A target storage pool without room answers 409 storage_pool_capacity_exceeded."
       x-halvo-permission: admin.servers.transfer
       x-halvo-access: application
       x-halvo-transfer: conflict
-      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_repository_busy, bad_request, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, idempotency_key_reused, internal, macvlan_unavailable, mfa_required, node_capacity_exceeded, node_full, not_found, rate_limited, server_busy, server_deleting, server_installing, server_transferring, token_invalid, transfer_target_unavailable, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_locked, backup_repository_busy, bad_request, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, idempotency_key_reused, internal, macvlan_unavailable, mfa_required, node_capacity_exceeded, node_full, not_found, rate_limited, server_busy, server_deleting, server_installing, server_transferring, storage_pool_capacity_exceeded, token_invalid, transfer_shared_unavailable, transfer_target_unavailable, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/ServerID'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -10135,6 +10157,8 @@ components:
             - urn:halvo:problem:node_maintenance
             - urn:halvo:problem:icon_invalid
             - urn:halvo:problem:icon_fetch_failed
+            - urn:halvo:problem:transfer_shared_unavailable
+            - urn:halvo:problem:storage_pool_capacity_exceeded
         title:
           type: string
         status:
@@ -10149,7 +10173,7 @@ components:
         code:
           description: Stable extension member from contracts/errors.yaml.
           type: string
-          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing, icon_invalid, icon_fetch_failed]
+          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing, icon_invalid, icon_fetch_failed, transfer_shared_unavailable, storage_pool_capacity_exceeded]
           x-go-type: apierrors.Code
           x-go-type-import:
             path: github.com/halvo/halvo/gen/errors
@@ -10295,12 +10319,37 @@ components:
         sudo_until:
           type: [string, 'null']
           format: date-time
+    NodeStoragePool:
+      description: SPEC-0011 D52 (TASK-0511); declared by the operator with --storage-pool, never a remote setting. Every member can read and change every server's data on the pool.
+      type: object
+      additionalProperties: false
+      required: [pool_id, name, usable, reason]
+      properties:
+        pool_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        usable:
+          description: Every gate holds; otherwise only streamed transfers run.
+          type: boolean
+        reason:
+          description: The failing gate; null when usable.
+          type: [string, 'null']
+          maxLength: 64
     Node:
       description: A daemon node. Never contains a token or key.
       type: object
       additionalProperties: false
       required: [id, name, public_url, status, enrolled_at, last_seen_at, daemon_version]
       properties:
+        storage_pool:
+          description: SPEC-0011 D52 (TASK-0511, implemented by TASK-0553); the shared storage pool the node reported. Absent when the node is in no pool or did not report one.
+          readOnly: true
+          $ref: '#/components/schemas/NodeStoragePool'
         description:
           type: ["string", "null"]
           maxLength: 500
@@ -12501,8 +12550,8 @@ components:
       properties:
         field:
           type: string
-          enum: [tmpfs_size_mib, tmpfs_exec, pids, dns_servers, bridge_mtu, chown_on_start, console_lines_per_second, console_backlog_lines, upload_limit_mib, sftp_max_sessions_per_user_server, sftp_max_authenticating_connections_per_ip, sftp_key_only]
-          x-enum-varnames: [UnappliedTmpfsSize, UnappliedTmpfsExec, UnappliedPids, UnappliedDnsServers, UnappliedBridgeMtu, UnappliedChownOnStart, UnappliedConsoleRate, UnappliedConsoleBacklog, UnappliedUploadLimit, UnappliedSftpUserServerSessions, UnappliedSftpPreAuthConnections, UnappliedSftpKeyOnly]
+          enum: [tmpfs_size_mib, tmpfs_exec, pids, dns_servers, bridge_mtu, chown_on_start, console_lines_per_second, console_backlog_lines, upload_limit_mib, sftp_max_sessions_per_user_server, sftp_max_authenticating_connections_per_ip, sftp_key_only, pull_private_allowlist, pull_plain_http, pull_max_redirects, backup_export_max_bytes, backup_archive_digest]
+          x-enum-varnames: [UnappliedTmpfsSize, UnappliedTmpfsExec, UnappliedPids, UnappliedDnsServers, UnappliedBridgeMtu, UnappliedChownOnStart, UnappliedConsoleRate, UnappliedConsoleBacklog, UnappliedUploadLimit, UnappliedSftpUserServerSessions, UnappliedSftpPreAuthConnections, UnappliedSftpKeyOnly, UnappliedPullPrivateAllowlist, UnappliedPullPlainHttp, UnappliedPullMaxRedirects, UnappliedBackupExportMaxBytes, UnappliedBackupArchiveDigest]
         reason:
           type: string
           enum: [feature_unavailable, node_outdated]
@@ -12512,6 +12561,28 @@ components:
       additionalProperties: false
       required: ["disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib"]
       properties:
+        pull_private_allowlist:
+          description: "SPEC-0014 D78 (TASK-0511, implemented by TASK-0579); private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15)."
+          type: "array"
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/PullAllowEntry"
+        pull_plain_http:
+          description: "SPEC-0014 D78; whether a remote pull may use http://. Defaults to off."
+          $ref: "#/components/schemas/PullPlainHttpMode"
+        pull_max_redirects:
+          description: "SPEC-0014 D78; redirects a remote pull follows, each checked again. Defaults to 5."
+          type: "integer"
+          minimum: 0
+          maximum: 10
+        backup_export_max_bytes:
+          description: "SPEC-0006 D124 (TASK-0511, implemented by TASK-0551); the node's budget for resumable backup exports in bytes. Zero turns exports off, so every download streams. Absent: the default of the node, the smaller of 100 GiB and 20 percent of the backups filesystem."
+          type: "integer"
+          format: "int64"
+          minimum: 0
+        backup_archive_digest:
+          description: "SPEC-0006 D125; when the SHA-256 of the downloadable archive is computed. Defaults to on_download."
+          $ref: "#/components/schemas/BackupArchiveDigest"
         upload_limit_mib:
           type: "integer"
           minimum: 0
@@ -12533,9 +12604,9 @@ components:
         unapplied_fields:
           type: array
           readOnly: true
-          maxItems: 12
+          maxItems: 17
           uniqueItems: true
-          description: Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision. The field-specific minimum is v1.11 for fields 17–24 and v1.12 for 25–28.
+          description: Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision. The field-specific minimum is v1.11 for fields 17–24, v1.12 for 25–28 and v1.13 for 29–33.
           items:
             $ref: "#/components/schemas/UnappliedNodeSetting"
         node_outdated:
@@ -12628,12 +12699,68 @@ components:
           oneOf:
             - $ref: '#/components/schemas/MacvlanPool'
             - type: 'null'
+    PullAllowEntry:
+      description: "SPEC-0014 D78 (TASK-0511); one private pull target. A literal or prefix lies inside RFC 1918, RFC 6598 or RFC 4193 space (IPv4 /8 to /32, IPv6 /48 to /128); a DNS name has no wildcard and must resolve to such addresses only. Anything else is 422 validation_failed."
+      type: "object"
+      additionalProperties: false
+      required: ["host", "ports"]
+      properties:
+        host:
+          description: "An IPv4 or IPv6 address, a prefix or a DNS name."
+          type: "string"
+          minLength: 1
+          maxLength: 253
+        ports:
+          description: "The allowed target ports; never empty (SPEC-0007 D65)."
+          type: "array"
+          minItems: 1
+          maxItems: 16
+          items:
+            type: "integer"
+            minimum: 1
+            maximum: 65535
+    PullPlainHttpMode:
+      description: "SPEC-0014 D78 (TASK-0511); off refuses http://, private allows it only when every hop matches an allowlist entry, all also for public targets. https never redirects to http."
+      type: "string"
+      enum: ["off", "private", "all"]
+      x-enum-varnames: [PullPlainHttpOff, PullPlainHttpPrivate, PullPlainHttpAll]
+    BackupArchiveDigest:
+      description: "SPEC-0006 D125 (TASK-0511); after_backup builds the export, and with it the digest, right after each succeeded backup within backup_export_max_bytes and costs one full read of the backup."
+      type: "string"
+      enum: ["on_download", "after_backup"]
+      x-enum-varnames: [BackupArchiveDigestOnDownload, BackupArchiveDigestAfterBackup]
     NodeSettingsUpdate:
       description: "Submit at least one setting. Null preserves a setting unless its field description specifies clearing. Body limit 64 KiB. Lowering capacity below current allocation is allowed and refuses only new admissions (D42)."
       type: "object"
       additionalProperties: false
       required: ["disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib"]
       properties:
+        pull_private_allowlist:
+          description: "SPEC-0014 D78 (TASK-0511, implemented by TASK-0579); private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15). Absent or null preserves the configured value. An empty list removes every entry."
+          type: ["array", "null"]
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/PullAllowEntry"
+        pull_plain_http:
+          description: "SPEC-0014 D78; whether a remote pull may use http://. Defaults to off. Absent or null preserves the configured value."
+          oneOf:
+            - $ref: "#/components/schemas/PullPlainHttpMode"
+            - type: "null"
+        pull_max_redirects:
+          description: "SPEC-0014 D78; redirects a remote pull follows, each checked again. Defaults to 5. Absent or null preserves the configured value."
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 10
+        backup_export_max_bytes:
+          description: "SPEC-0006 D124 (TASK-0511, implemented by TASK-0551); the node's budget for resumable backup exports in bytes. Zero turns exports off, so every download streams. Absent or null preserves the configured value."
+          type: ["integer", "null"]
+          format: "int64"
+          minimum: 0
+        backup_archive_digest:
+          description: "SPEC-0006 D125; when the SHA-256 of the downloadable archive is computed. Defaults to on_download. Absent or null preserves the configured value."
+          oneOf:
+            - $ref: "#/components/schemas/BackupArchiveDigest"
+            - type: "null"
         upload_limit_mib:
           type: ["integer", "null"]
           minimum: 0
@@ -14209,6 +14336,18 @@ components:
       additionalProperties: false
       required: ["id", "server_id", "name", "state", "error_type", "locked", "scheduled", "ignored", "bytes_added", "total_bytes", "files", "snapshot_id", "incomplete", "unreadable_files", "attempts", "target_kind", "created_at", "started_at", "finished_at", "deletion_state"]
       properties:
+        content_digest:
+          description: "SPEC-0006 D125 (TASK-0511, implemented by TASK-0550); the SHA-256 ID of the snapshot's root tree. Absent until the node reported it. Metadata only: a restore never relies on it."
+          type: "string"
+          pattern: "^restic-tree:[0-9a-f]{64}$"
+        archive_sha256:
+          description: "SPEC-0006 D125; the SHA-256 of the downloadable .tar.gz; null until an export of the backup exists."
+          type: ["string", "null"]
+          pattern: "^[0-9a-f]{64}$"
+        archive_sha256_at:
+          description: "SPEC-0006 D125; when archive_sha256 was computed; null together with it."
+          type: ["string", "null"]
+          format: "date-time"
         progress:
           description: Latest accepted sample for this backup; absent/null until sampled. Poll listBackups/getBackup while running.
           oneOf:
@@ -14575,6 +14714,23 @@ components:
       additionalProperties: false
       required: ["download_id", "state", "url", "token", "expires_at", "error_type"]
       properties:
+        resumable:
+          description: "SPEC-0006 D124 (TASK-0511); true: the download is served from an export with HEAD, Range and resume; false: it is streamed once. Absent while preparing and from a panel that only streams."
+          type: "boolean"
+        size_bytes:
+          description: "SPEC-0006 D124; the size of the export, only when ready and resumable."
+          type: "integer"
+          format: "int64"
+          minimum: 0
+        sha256:
+          description: "SPEC-0006 D124; the SHA-256 of the export, only when ready and resumable."
+          type: "string"
+          pattern: "^[0-9a-f]{64}$"
+        progress_bytes:
+          description: "SPEC-0006 D124; bytes of the export written so far, only while preparing."
+          type: "integer"
+          format: "int64"
+          minimum: 0
         download_id:
           $ref: "#/components/schemas/DownloadID"
         state:
@@ -20001,6 +20157,16 @@ components:
       additionalProperties: false
       required: [id, server_id, source_node_id, target_node_id, state, phase, attempt, error_code, bytes_total, bytes_done, skipped_special_files, skipped_symlinks, take_node_local_repository, start_on_completion, batch_id, requested_by, created_at, started_at, finished_at]
       properties:
+        take_backup_ids:
+          description: SPEC-0011 D51 (TASK-0511); the selection of the request, absent without one.
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/BackupID'
+        mode:
+          description: SPEC-0011 D52 (TASK-0511); absent means stream.
+          $ref: '#/components/schemas/TransferMode'
         id:
           $ref: '#/components/schemas/TransferID'
         server_id:
@@ -20067,11 +20233,36 @@ components:
         finished_at:
           description: When the transfer reached a terminal state.
           $ref: '#/components/schemas/NullableDateTime'
+    TransferMode:
+      description: SPEC-0011 D52 (TASK-0511); stream copies the data between the nodes, shared hands the same directories over inside one storage pool.
+      type: string
+      enum: [stream, shared]
+      x-enum-varnames: [TransferModeStream, TransferModeShared]
     TransferCreate:
       type: object
       additionalProperties: false
       required: [target_node_id, allocations]
       properties:
+        take_backup_ids:
+          description: >-
+            SPEC-0011 D51 (TASK-0511, implemented by TASK-0552): the node-local
+            backups that survive the move. Present: the node-local repository
+            is taken, and every node-local backup not listed is deleted after
+            the transfer is committed (recorded as server:backup.delete with
+            reason transfer). Absent: take_node_local_repository decides as
+            before. Together with take_node_local_repository false, or with an
+            ID that is not a backup in the server's current node-local
+            repository (gateway backups always travel), 422
+            validation_failed. A locked backup that is not listed is 409
+            backup_locked.
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/BackupID'
+        mode:
+          description: SPEC-0011 D52 (TASK-0511, implemented by TASK-0553); absent means stream. shared moves no server data and needs both nodes online in the same usable storage pool, else 409 transfer_shared_unavailable.
+          $ref: '#/components/schemas/TransferMode'
         target_node_id:
           description: Another node than the server's (422 validation_failed for the same node).
           $ref: '#/components/schemas/NodeID'
@@ -21330,7 +21521,7 @@ components:
     RemoteSettingsLockedField:
       description: SPEC-0014 D59; an operator-tunable node setting the node keeps at its local value under --no-remote-settings.
       type: string
-      enum: [disk_overallocation_percent, memory_overallocation_percent, reserved_shared_cores, memory_reserve_mib, backup_upload_limit_kib, backup_download_limit_kib, backup_local_max_bytes, macvlan]
+      enum: [disk_overallocation_percent, memory_overallocation_percent, reserved_shared_cores, memory_reserve_mib, backup_upload_limit_kib, backup_download_limit_kib, backup_local_max_bytes, macvlan, pull_private_allowlist, pull_plain_http, pull_max_redirects]
     NodeStatsSample:
       description: SPEC-0014 D57; one NodeLink ResourceReport node sample.
       type: object
