@@ -1,0 +1,210 @@
+// Alpenglow: the contents of a server row's cells, shared by the server list,
+// the admin list and the dashboard. They take plain display values, never an
+// API type, so each list shows what its own API carries and nothing else.
+//
+// Put the table in an element with `serverRowsContainer`: the cells then drop
+// what a narrow table has no room for (the picture, the "/ limit" text). The
+// row needs `relative`: the name's link covers the whole row, and controls sit
+// above it (`relative z-10`).
+import { useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { ServerThumb } from "@/components/ui/server-thumb";
+import { type MapState, StateLabel } from "@/components/ui/state-mark";
+import {
+  finiteShare,
+  UsageBar,
+  UsageDash,
+  type UsageMetric,
+  UsageText,
+  type UsageValue,
+} from "@/components/ui/usage-meter";
+import { cn } from "@/lib/utils";
+
+/** The container the cells measure themselves against. */
+export const serverRowsContainer = "@container/servers min-w-0";
+
+/** The name link; its `::after` covers the nearest `relative` ancestor (row or card). */
+export const serverNameLinkClass =
+  "min-w-0 rounded-sm text-[15px] leading-5 font-[560] break-words text-foreground after:absolute after:inset-0 after:content-[''] hover:text-primary @max-[36rem]/servers:text-sm";
+
+/** The picture, the name as the row's link, and the lines below it. */
+export function ServerNameCell({
+  serverId,
+  name,
+  target,
+  secondary,
+  children,
+}: {
+  serverId: string;
+  name: string;
+  /** Where the name leads: the server page (default) or its admin page. */
+  target?: "server" | "admin" | undefined;
+  /** The muted second line, e.g. the software. */
+  secondary?: ReactNode;
+  /** More lines: the address, notices, a status line. */
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <ServerThumb serverId={serverId} className="@max-[36rem]/servers:hidden" />
+      <div className="flex min-w-0 flex-1 flex-col items-start">
+        {target === "admin" ? (
+          <Link to="/admin/servers/$serverId" params={{ serverId }} className={serverNameLinkClass}>
+            {name}
+          </Link>
+        ) : (
+          <Link to="/servers/$serverId" params={{ serverId }} className={serverNameLinkClass}>
+            {name}
+          </Link>
+        )}
+        {secondary !== undefined && (
+          <span className="max-w-full text-[13px] leading-[1.125rem] break-words text-muted-foreground">
+            {secondary}
+          </span>
+        )}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** The state as a pill: map symbol, tint and words. */
+export function ServerStateCell({
+  state,
+  label,
+  value,
+  children,
+}: {
+  state: MapState;
+  label: string;
+  /** The API's state, as `data-state` for tests. */
+  value?: string | undefined;
+  /** A muted line under the pill. */
+  children?: ReactNode;
+}) {
+  return (
+    <span className="flex min-w-0 flex-col items-start gap-0.5">
+      <StateLabel
+        variant="pill"
+        state={state}
+        data-state={value}
+        className="@max-[36rem]/servers:px-2 @max-[36rem]/servers:py-0.5 @max-[36rem]/servers:text-xs"
+      >
+        {label}
+      </StateLabel>
+      {children}
+    </span>
+  );
+}
+
+/**
+ * Where a usage value comes from. Only `live` is a current value; `stale` is
+ * the last one with its age; `offline` and `unknown` have none, which is a
+ * dash with the reason, never a zero.
+ */
+export type UsageReading =
+  | { kind: "live" }
+  /** `age` in words, e.g. "3 min". */
+  | { kind: "stale"; age: string }
+  | { kind: "offline" }
+  | { kind: "unknown" };
+
+/** One usage value against its limit: the figures and a thin bar in the metric's colour. */
+export function ServerUsageCell({
+  metric,
+  usage,
+  limit,
+  reading,
+  label,
+  id,
+}: {
+  metric: UsageMetric;
+  usage: UsageValue | undefined;
+  /** The limit's text without a value ("/ 8 GiB"), shown after the dash. */
+  limit?: string | undefined;
+  /** Default: `live` with a value, `unknown` without one. */
+  reading?: UsageReading | undefined;
+  /** Names the metric above the value, where no column head does. */
+  label?: string | undefined;
+  /** `data-usage` for tests; the metric by default. */
+  id?: string | undefined;
+}) {
+  const { t } = useLingui();
+  const kind = reading?.kind ?? (usage === undefined ? "unknown" : "live");
+  const dim = kind === "stale";
+  const limitText = usage !== undefined ? usage.limit : limit;
+  const share = finiteShare(usage?.share);
+  // A value without a limit has no scale: no track that would claim one.
+  const scale = usage === undefined || share !== undefined;
+  return (
+    <span
+      data-usage={id ?? metric}
+      data-reading={kind}
+      className="flex min-w-0 flex-col items-start text-sm @max-[36rem]/servers:text-[13px]"
+    >
+      {label !== undefined && (
+        <span className="text-xs leading-4 text-muted-foreground">{label}</span>
+      )}
+      <span className="leading-5 whitespace-nowrap tabular-nums">
+        <UsageText
+          usage={
+            usage === undefined
+              ? undefined
+              : { value: usage.value, limit: undefined, share: usage.share }
+          }
+          dim={dim}
+          empty={<UsageDash label={kind === "offline" ? t`Offline` : t`No live values`} />}
+        />
+        {limitText !== undefined && (
+          <span className="text-[0.93em] text-muted-foreground @max-[54rem]/servers:sr-only">
+            {" "}
+            {limitText}
+          </span>
+        )}
+      </span>
+      {scale ? (
+        <UsageBar share={share} metric={metric} dim={dim} className="mt-1 max-w-[110px]" />
+      ) : (
+        <span aria-hidden="true" className="mt-1 block h-[5px]" />
+      )}
+      {reading?.kind === "stale" && (
+        <span className="mt-0.5 text-xs leading-4 text-muted-foreground">
+          {t`${reading.age} old`}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** How long the server has been running, or a dash with the reason. */
+export function ServerUptimeCell({
+  since,
+  title,
+  text,
+  offline,
+  className,
+}: {
+  /** The start as an ISO time. */
+  since?: string | undefined;
+  /** The start as text, for the tooltip. */
+  title?: string | undefined;
+  /** The duration in words, e.g. "2 h 14 min". */
+  text?: string | undefined;
+  /** The server is not running, so there is no uptime (otherwise it is unknown). */
+  offline?: boolean | undefined;
+  className?: string | undefined;
+}) {
+  const { t } = useLingui();
+  if (text === undefined) return <UsageDash label={offline === true ? t`Offline` : t`No data`} />;
+  return (
+    <time
+      dateTime={since}
+      title={title}
+      data-uptime=""
+      className={cn("text-muted-foreground tabular-nums", className)}
+    >
+      {text}
+    </time>
+  );
+}

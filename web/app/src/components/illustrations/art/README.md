@@ -9,5 +9,6 @@ build picks them up by name; no code change is needed.
 - Offer AVIF and WebP next to the PNG for smaller downloads; the app lists
   every format it finds as a `<source>`.
 
-Until a file is here, the app shows the code-native contour backdrop or relief
-vignette in its place.
+Until a file is here, the app shows the code-native relief vignette in its
+place. `hero-signin` is no longer shown anywhere: the panorama
+(`../panorama.tsx`) replaced it.
