@@ -10,6 +10,7 @@ import (
 
 // SPEC-0004 D2, D48, D61, D73, D19: the new tables survive a reopen.
 func TestResourceTablesDurable(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	s, err := Open(ctx, dir, 1)

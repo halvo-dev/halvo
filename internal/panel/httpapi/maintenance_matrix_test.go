@@ -30,6 +30,7 @@ var maintenancePending = []string{"createConsoleLogToken"} // TASK-0508
 // no cache). The application API is not refused. getServer reports
 // node_maintenance without any other node state.
 func TestNodeMaintenanceMatrix(t *testing.T) {
+	parallelPanelTest(t)
 	g := &minusGrants{}
 	p := paneltest.New(t, paneltest.Options{Grants: g})
 	root := p.CreateUser("root", true)
@@ -141,6 +142,7 @@ func TestNodeMaintenanceMatrix(t *testing.T) {
 // the type.
 // AC: SPEC-0014 AC-02
 func TestNodeMaintenanceToggle(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("root", true)
 	cookie := p.Login(root)
@@ -219,6 +221,7 @@ func maintenanceEffects(t *testing.T, p *paneltest.Panel) [5]int {
 // admin with only admin.nodes.read on node A gets 403 for node A; neither
 // changes the column or records an event. The holder of node A switches A.
 func TestNodeMaintenanceToggleNodeScope(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	ctx := context.Background()
 	root := p.CreateUser("root", true)

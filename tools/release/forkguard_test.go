@@ -15,6 +15,7 @@ import (
 // carries the fork guard, no workflow uses a fork-context trigger and no
 // checkout persists credentials.
 func TestRepositoryWorkflowsGuardSelfHostedJobs(t *testing.T) {
+	t.Parallel()
 	p, err := checkForkGuards(repoRoot)
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +35,7 @@ func TestRepositoryWorkflowsGuardSelfHostedJobs(t *testing.T) {
 
 // Task: TASK-0460 AC-05
 func TestCandidateWorkflowUsesPublicHostedRunners(t *testing.T) {
+	t.Parallel()
 	data := readCandidateWorkflow(t)
 	var wf guardWorkflow
 	if err := yaml.Unmarshal([]byte(data), &wf); err != nil {
@@ -74,6 +76,7 @@ jobs:
 // Task: TASK-0325 AC-02
 // Each mutation of a guarded workflow is refused with its reason.
 func TestForkGuardRefuses(t *testing.T) {
+	t.Parallel()
 	if p := checkForkGuard("w.yml", []byte(guardedJob)); len(p) > 0 {
 		t.Fatalf("baseline refused: %v", p)
 	}
@@ -119,6 +122,7 @@ func TestForkGuardRefuses(t *testing.T) {
 // The accepted forms: a ${{ }} wrapper, a further condition in parentheses,
 // a hosted matrix, and a trigger list on a hosted-only workflow.
 func TestForkGuardAccepts(t *testing.T) {
+	t.Parallel()
 	for name, wf := range map[string]string{
 		"wrapped guard": strings.Replace(guardedJob, "    if: "+forkGuard, "    if: ${{ "+forkGuard+" }}", 1),
 		"guard and a further condition": strings.Replace(guardedJob, "    if: "+forkGuard,

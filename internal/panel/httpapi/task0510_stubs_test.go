@@ -44,6 +44,7 @@ func (w *world) task0510StubRequests() map[string]func(string, paneltest.User) p
 
 // Task: TASK-0510 AC-02 AC-03
 func TestTASK0510StubsReachTheRouter(t *testing.T) {
+	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("root", true)
 	owner := p.CreateUser("owner", false)

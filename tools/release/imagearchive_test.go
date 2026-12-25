@@ -237,6 +237,7 @@ func entry(o object, i int) object { return entries(o)[i].(object) }
 // docker load runs and docker push publishes the image index.json leads to.
 // The tool checks exactly this image or refuses the archive.
 func TestReadImageFollowsIndex(t *testing.T) {
+	t.Parallel()
 	layers := [][]byte{
 		layerTar(t, tarFile{Name: "usr/bin/halvo", Mode: 0o755, Body: "h"}),
 		layerTar(t, tarFile{Name: "etc/x", Mode: 0o644, Body: "x"}),
@@ -458,6 +459,7 @@ func TestReadImageFollowsIndex(t *testing.T) {
 // The name of the archive gives the version and the architecture, and the
 // size and the number of layers are limited before anything is unpacked.
 func TestReadImageLimits(t *testing.T) {
+	t.Parallel()
 	layer := layerTar(t, tarFile{Name: "a", Mode: 0o644, Body: "a"})
 	p := imageArchive(t, testImageConfig, [][]byte{layer}, nil)
 	for name, want := range map[string]string{
@@ -551,6 +553,7 @@ func archiveParts(t *testing.T, p string) (string, [][]byte) {
 // The whole uncompressed layer belongs to its diff ID, also padding after the
 // end of the tar, but only up to a limit.
 func TestLayerPadding(t *testing.T) {
+	t.Parallel()
 	layer := layerTar(t, tarFile{Name: "a", Mode: 0o644, Body: "a"})
 	add := func(layer []byte) (string, error) {
 		b := &layerBuilder{files: map[string]pkgEntry{}, keep: keepSmall}

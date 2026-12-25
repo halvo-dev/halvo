@@ -14,6 +14,7 @@ import (
 // success. The probe joins all its work before exiting, then the race
 // runtime must still report the conflicting writes and fail the child.
 func TestFakeToolsRetainRaceDetection(t *testing.T) {
+	t.Parallel()
 	tool := fakeTool(t, "race-probe", "GORACE=atexit_sleep_ms=0 exitcode=66 log_path=stderr halt_on_error=0")
 	script, err := readLimitedFile(tool, maxScriptBytes)
 	if err != nil {

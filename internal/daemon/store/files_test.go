@@ -14,6 +14,7 @@ import (
 // recorded name, confirms identities, tags the owner of the entry (D48) and
 // survives a restart.
 func TestManifestRecordsConfirmsOwnsAndSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openTest(t, dir, 1)
 	m := s.Manifest()
@@ -59,6 +60,7 @@ func TestManifestRecordsConfirmsOwnsAndSurvivesRestart(t *testing.T) {
 // A new enrollment epoch starts the revocation state over (the next Hello
 // catches up from 0); the same epoch keeps it.
 func TestRevocationStateResetsOnANewEpoch(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openTest(t, dir, 1)
 	ctx := context.Background()
@@ -81,6 +83,7 @@ func TestRevocationStateResetsOnANewEpoch(t *testing.T) {
 // Prune: finished operations after 24 h, revocation commands after 7 days,
 // watermark rows 30 days after their last change.
 func TestPruneFilesRetention(t *testing.T) {
+	t.Parallel()
 	s := openTest(t, t.TempDir(), 1)
 	ctx := context.Background()
 	now := time.Now()
@@ -111,6 +114,7 @@ func TestPruneFilesRetention(t *testing.T) {
 // Review S3 (D49): a used download jti survives a daemon restart until its
 // token can no longer verify; expired entries are pruned.
 func TestSingleUseSurvivesRestartUntilExpiry(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openTest(t, dir, 1)
 	ctx := context.Background()

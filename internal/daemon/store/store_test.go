@@ -24,6 +24,7 @@ func openTest(t *testing.T, dir string, epoch uint64) *Store {
 }
 
 func TestHelloSnapshotIsAtomicWithConcurrentTransitions(t *testing.T) {
+	t.Parallel()
 	s := openTest(t, t.TempDir(), 1)
 	ctx := t.Context()
 	done := make(chan error, 1)
@@ -58,6 +59,7 @@ func TestHelloSnapshotIsAtomicWithConcurrentTransitions(t *testing.T) {
 }
 
 func TestOrderedEventsReconnectEpochAndAtomicity(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "state")
 	s := openTest(t, dir, 1)
 	for _, id := range []string{"a", "b", "a", "b"} {
@@ -94,6 +96,7 @@ func TestOrderedEventsReconnectEpochAndAtomicity(t *testing.T) {
 }
 
 func TestDedupBeforeExpiryRetentionAndDeadlinePersistence(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openTest(t, dir, 1)
 	now := time.Now()
@@ -167,6 +170,7 @@ func seedEvents(t *testing.T, s *Store, n int) {
 }
 
 func TestRecoveryNotificationsCannotConsumeReservedEventHeadroom(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openTest(t, dir, 1)
 	ctx := t.Context()
@@ -220,6 +224,7 @@ func TestRecoveryNotificationsCannotConsumeReservedEventHeadroom(t *testing.T) {
 
 // AC: SPEC-0001 AC-34a
 func TestAttackEventAdmissionReservesStopsForAllServers(t *testing.T) {
+	t.Parallel()
 	s := openTest(t, t.TempDir(), 1)
 	seedEvents(t, s, 99199)
 	now := time.Now()
@@ -263,6 +268,7 @@ func TestAttackEventAdmissionReservesStopsForAllServers(t *testing.T) {
 }
 
 func TestReadinessResultAndEventShareTransaction(t *testing.T) {
+	t.Parallel()
 	s := openTest(t, t.TempDir(), 1)
 	seedEvents(t, s, EventLimit)
 	c := &Command{ID: "start", Action: "start", Phase: "waiting_ready"}

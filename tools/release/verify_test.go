@@ -37,6 +37,7 @@ func newVerifyCase(t *testing.T, version string) *verifyCase {
 // correctly signed release built by this tool.
 // AC: SPEC-0012 AC-03
 func TestVerifyWithTestKeys(t *testing.T) {
+	parallelFixtureTest(t)
 	for _, v := range []string{"2.0.0", "2.1.0-beta.1"} {
 		t.Run(v, func(t *testing.T) {
 			c := newVerifyCase(t, v)
@@ -51,6 +52,7 @@ func TestVerifyWithTestKeys(t *testing.T) {
 // the binaries that differ, packages without the pinned backup executables
 // and binaries reporting test or foreign keys (D32).
 func TestVerifyRefusals(t *testing.T) {
+	t.Parallel()
 	t.Run("unsigned", func(t *testing.T) {
 		t.Parallel()
 		c := newVerifyCase(t, "2.0.0")
@@ -151,6 +153,7 @@ func TestVerifyRefusals(t *testing.T) {
 // layout; a tool built with halvo_testkeys refuses test keys.
 // Task: TASK-0334 AC-03
 func TestVerifyCLIUsesSourceKeys(t *testing.T) {
+	t.Parallel()
 	err := runVerify(t.Context(), []string{"-dir", t.TempDir(), "-version", "1.0.0", "-backup-binaries", t.TempDir()}, io.Discard)
 	if err == nil || errors.Is(err, errKeysMissing) {
 		t.Fatalf("err = %v, want a refused unsigned layout, not release_keys_missing", err)
@@ -185,6 +188,7 @@ func TestVerifyCLIUsesSourceKeys(t *testing.T) {
 // D32, TASK-0161 forward note: only release builds pass (no -tags at all,
 // no cgo, trimmed paths, the platform and the pinned toolchain).
 func TestCheckReleaseBuild(t *testing.T) {
+	t.Parallel()
 	src := newFixture(t, fixtureOptions{})
 	toolchain, err := goToolchain(filepath.Join(src, "go.mod"))
 	if err != nil {

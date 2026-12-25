@@ -24,6 +24,7 @@ import (
 // index listing it, and nothing of an APT repository.
 // AC: SPEC-0012 AC-03
 func TestBuildReleaseLayout(t *testing.T) {
+	parallelFixtureTest(t)
 	src := newFixture(t, fixtureOptions{})
 	backup, pins := fakeBackupBinaries(t, []string{"amd64", "arm64"})
 	out := buildFixtureRelease(t, src, "1.2.0", []string{"amd64", "arm64"}, backup, pins)
@@ -101,6 +102,7 @@ func TestBuildReleaseLayout(t *testing.T) {
 // license, reproducibly (fixed order, owner and time).
 // AC: SPEC-0012 AC-03
 func TestBinaryTarball(t *testing.T) {
+	parallelFixtureTest(t)
 	src := newFixture(t, fixtureOptions{})
 	out := buildFixtureRelease(t, src, "1.2.0", []string{"amd64"}, "", nil)
 	data, err := os.ReadFile(filepath.Join(releaseDir(out, "1.2.0"), tarballName("1.2.0", "amd64")))
@@ -157,6 +159,7 @@ func TestBinaryTarball(t *testing.T) {
 // D5: the SBOM of a tarball is SPDX 2.3 JSON describing both binaries with
 // their SHA-256 and the Go toolchain.
 func TestSBOM(t *testing.T) {
+	parallelFixtureTest(t)
 	src := newFixture(t, fixtureOptions{})
 	out := buildFixtureRelease(t, src, "1.2.0", []string{"amd64"}, "", nil)
 	rel := releaseDir(out, "1.2.0")
@@ -204,6 +207,7 @@ func TestSBOM(t *testing.T) {
 // previous index of its channel; a version older than the previous latest
 // is refused, as is a previous index of another channel.
 func TestChannelIndex(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	sha := strings.Repeat("a", 64)
@@ -236,6 +240,7 @@ func TestChannelIndex(t *testing.T) {
 // leading v or build metadata; assemble refuses unknown files and files of
 // another version.
 func TestReleaseVersionAndAssembleRefusals(t *testing.T) {
+	parallelFixtureTest(t)
 	for _, v := range []string{"", "v1.0.0", "1.0.0+build", "1.0", "01.0.0"} {
 		if checkReleaseVersion(v) == nil {
 			t.Errorf("version %q accepted", v)
@@ -255,6 +260,7 @@ func TestReleaseVersionAndAssembleRefusals(t *testing.T) {
 // Review F6: the previous index is carried forward only with a valid
 // signature by the release keys.
 func TestCheckPreviousIndex(t *testing.T) {
+	t.Parallel()
 	key, other := releasetest.NewKey(t), releasetest.NewKey(t)
 	dir := t.TempDir()
 	p := filepath.Join(dir, "prev.json")

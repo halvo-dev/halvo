@@ -72,6 +72,7 @@ func checkBatch(t *testing.T, b *daemonv1.ActivityBatch) {
 // exactly the acknowledged prefix.
 // AC: SPEC-0008 AC-13
 func TestActivityBatchesAndCumulativeAcks(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	ctx := context.Background()
 	if b := batch(t, s); b != nil {
@@ -138,6 +139,7 @@ func batch(t *testing.T, s *Store) *daemonv1.ActivityBatch {
 
 // § Limits: a batch is at most 256 KiB protobuf even with maximal events.
 func TestActivityBatchByteBound(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	events := make([]*daemonv1.ActivityEvent, 40)
 	for i := range events {
@@ -162,6 +164,10 @@ func TestActivityBatchByteBound(t *testing.T) {
 // a seq, so the sequence has no gap; the dropped count is reported once.
 // Events of the batch in flight are never pruned.
 func TestActivityBufferPrunesOldestWithoutGaps(t *testing.T) {
+	t.Parallel()
+	if ranInOwnProcess(t) {
+		return
+	}
 	s := openStore(t)
 	ctx := context.Background()
 	appendN(t, s, 100)
@@ -203,6 +209,10 @@ func TestActivityBufferPrunesOldestWithoutGaps(t *testing.T) {
 // D60, review F3: one server flooding the buffer prunes only its own events
 // once another server holds events; the other server's events survive.
 func TestActivityBufferFairSharePerServer(t *testing.T) {
+	t.Parallel()
+	if ranInOwnProcess(t) {
+		return
+	}
 	s := openStore(t)
 	ctx := context.Background()
 	flooder, quiet := ids.New(ids.Server), ids.New(ids.Server)
@@ -249,6 +259,7 @@ func TestActivityBufferFairSharePerServer(t *testing.T) {
 
 // D60, review F4: the buffer is bounded by bytes as well as by count.
 func TestActivityBufferByteBound(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	one := int64(len(mustEncode(t, bigEvent())))
 	n := int(ActivityMaxBytes/one) + 50
@@ -284,6 +295,7 @@ func mustEncode(t *testing.T, ev *daemonv1.ActivityEvent) []byte {
 // failing the batch; a dropped row inside the batch in flight leaves a hole
 // the next batch proves with pruned_through.
 func TestActivityUnreadableRowIsDropped(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	ctx := context.Background()
 	appendN(t, s, 5)
@@ -328,6 +340,7 @@ func TestActivityUnreadableRowIsDropped(t *testing.T) {
 // the panel's cursor; the events in flight lie below it and are removed as
 // acknowledged (review N-c), the events not yet in a batch follow.
 func TestActivityRestartSequenceAfterRestore(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	ctx := context.Background()
 	appendN(t, s, 3)
@@ -355,6 +368,7 @@ func TestActivityRestartSequenceAfterRestore(t *testing.T) {
 // D60, review F7: CommitActivity journals the state change and its event
 // in one transaction.
 func TestCommitActivityIsAtomic(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	ctx := context.Background()
 	server := &Server{ID: activityServer, State: daemonv1.ServerState_SERVER_STATE_OFFLINE}
@@ -387,6 +401,7 @@ func TestCommitActivityIsAtomic(t *testing.T) {
 // server, user, IP and minute, survive a restart, are bounded, and become
 // events in opening order when flushed.
 func TestActivityAggregatesAreDurable(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ctx := context.Background()
 	s, err := Open(ctx, dir, 1)
@@ -459,6 +474,7 @@ func TestActivityAggregatesAreDurable(t *testing.T) {
 // Review R3: one group commit folds many operations into their aggregates;
 // an aggregate with 20 samples only counts further operations.
 func TestActivityAggregateGroupCommit(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	ctx := context.Background()
 	at := time.Date(2026, 11, 25, 10, 0, 5, 0, time.UTC)
@@ -494,6 +510,7 @@ func TestActivityAggregateGroupCommit(t *testing.T) {
 // microsecond, a clock step backwards), across a restart and through the
 // crash commit; another server's times are its own.
 func TestActivityTimestampsStrictlyIncreasePerServer(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ctx := context.Background()
 	s, err := Open(ctx, dir, 1)
@@ -541,6 +558,7 @@ func TestActivityTimestampsStrictlyIncreasePerServer(t *testing.T) {
 // so the next event lands within the panel's MaxNodeLead and order holds
 // from there on.
 func TestActivityClockIgnoresFarFutureEvent(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	ctx := context.Background()
 	stamped := func(ts time.Time) *daemonv1.ActivityEvent {
@@ -570,6 +588,7 @@ func TestActivityClockIgnoresFarFutureEvent(t *testing.T) {
 // sequence space (D37).
 // AC: SPEC-0008 AC-13
 func TestActivityBufferSurvivesRestartAndResetsOnEpoch(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ctx := context.Background()
 	s, err := Open(ctx, dir, 1)

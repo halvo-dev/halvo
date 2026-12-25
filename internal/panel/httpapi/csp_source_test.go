@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/halvo/halvo/internal/panel/httpapi"
@@ -36,6 +37,12 @@ func (f *flakyOrigins) EnrolledOrigins(context.Context) ([]string, error) {
 // later responses until the next refresh answer from the stored fallback
 // without another lookup.
 func TestCSPSourceStalledDatabase(t *testing.T) {
+	t.Parallel()
+	// The reload budget runs out on the fake clock, whatever else the machine does.
+	synctest.Test(t, testCSPSourceStalledDatabase)
+}
+
+func testCSPSourceStalledDatabase(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	origins := &stalledOrigins{}
 	src := httpapi.NewCSPSource(origins, nil, func() time.Time { return now }, nil)
@@ -61,6 +68,7 @@ func TestCSPSourceStalledDatabase(t *testing.T) {
 // A failed refresh keeps the last good origins; an invalidation reloads
 // on the next request; the refresh interval reloads a stale snapshot.
 func TestCSPSourceRefresh(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_800_000_000, 0)
 	o := &flakyOrigins{}
 	var captchaCalls atomic.Int32
