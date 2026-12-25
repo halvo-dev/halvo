@@ -655,12 +655,15 @@ TASK-0342): the one way to show a server's usage of a limited resource (CPU,
 memory, disk), on the server page, the server table and every other `features/servers/server-usage.tsx` consumer.
 
 - One row: the name left, **value / limit** right ("5,9 GiB / 8 GiB"), tabular
-  figures, no wrap; a thin bar (6 px) under both. Rows of one `<dl>` share
-  their height and right edge.
-- The bar is neutral (`foreground/55`) below 85 %, amber from 85 %
-  (`USAGE_NEAR`), red from 95 % (`USAGE_FULL`). Amber and red add a warning
-  icon and the state in words for screen readers ("nahe am Limit", "am
-  Limit"); colour is never the only signal.
+  figures, no wrap; the value is medium weight, the limit smaller and muted; a
+  thin bar (5 px) under both. Rows of one `<dl>` share their height and right
+  edge.
+- Below 85 % the bar takes the colour of its `metric`: `cpu` apricot
+  (`chart-1`), `memory` blue (`chart-2`), `disk` green (`chart-3`); without a
+  `metric` it stays neutral (`foreground/55`). It turns amber from 85 %
+  (`USAGE_NEAR`) and red from 95 % (`USAGE_FULL`), and the value takes the same
+  colour. Amber and red add a warning icon and the state in words for screen
+  readers ("nahe am Limit", "am Limit"); colour is never the only signal.
 - Without a limit: "ohne Limit" and no bar (a track would claim a scale).
   Without a value: a dash with "Keine Daten" for screen readers; the row keeps
   its height.

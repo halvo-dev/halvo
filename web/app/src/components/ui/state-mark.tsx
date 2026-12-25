@@ -2,7 +2,7 @@ import type * as React from "react"
 import { useState } from "react"
 import { cn } from "@/lib/utils"
 
-// TASK-0262 (direction C "Nachtrelief"): states are drawn as map symbols, so a
+// TASK-0262: states are drawn as map symbols, so a
 // state never depends on colour alone (WCAG 1.4.1). Each shape is distinct in
 // greyscale: a filled dot, a half-filled circle (echoing the half-circle logo
 // direction of ADR-0032), a dashed ring, a crossed square and an empty ring.
@@ -18,7 +18,7 @@ const stateColor: Record<MapState, string> = {
   offline: "text-neutral-solid",
 }
 
-/** The symbol alone, 12 px on a 12-unit grid (the Nachtrelief mockup's `mark`). */
+/** The symbol alone, 12 px on a 12-unit grid (TASK-0262). */
 function StateMark({
   state,
   pulse: pulseProp,

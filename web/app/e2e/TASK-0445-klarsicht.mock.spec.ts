@@ -322,7 +322,7 @@ for (const colorScheme of ["dark", "light"] as const) {
         for (const [target, weight] of [
           [page.locator("body"), "400"],
           [page.getByRole("heading", { level: 1 }), "650"],
-          [page.getByRole("link", { name: "Server anlegen", exact: true }), "600"],
+          [page.getByRole("link", { name: "Server anlegen", exact: true }), "620"],
         ] as const) {
           await expect(target).toHaveCSS("font-weight", weight);
           expect(await textStroke(target)).toEqual({ ratio: 0.01, currentColor: true });
