@@ -380,7 +380,7 @@ function FileEditor({
         <p
           role="status"
           className={cn(
-            "flex items-center gap-2 text-sm empty:sr-only max-sm:order-2",
+            "flex items-center gap-2 text-sm empty:sr-only",
             dirty ? "font-medium" : "text-muted-foreground",
           )}
         >
@@ -389,20 +389,7 @@ function FileEditor({
           )}
           {dirty ? t`Unsaved changes` : (status ?? "")}
         </p>
-        <label
-          htmlFor={toggleId}
-          className="flex min-h-10 items-center gap-2 text-sm max-sm:ml-auto"
-        >
-          <input
-            id={toggleId}
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={tabIndents}
-            onChange={(event) => setTabIndents(event.target.checked)}
-          />
-          <Trans>Tab inserts indentation</Trans>
-        </label>
-        <div className="flex flex-wrap gap-2 max-sm:order-1">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => void api.download(path, { resumable })}>
             <DownloadIcon aria-hidden="true" />
             <Trans>Download</Trans>
@@ -419,8 +406,19 @@ function FileEditor({
             </Button>
           )}
         </div>
+        {/* Last before the text: Tab goes from the option straight into the editor. */}
+        <label htmlFor={toggleId} className="flex min-h-10 items-center gap-2 text-sm">
+          <input
+            id={toggleId}
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={tabIndents}
+            onChange={(event) => setTabIndents(event.target.checked)}
+          />
+          <Trans>Tab inserts indentation</Trans>
+        </label>
       </div>
-      <div className="flex min-w-0 basis-full flex-col gap-3 max-sm:order-3">
+      <div className="flex min-w-0 basis-full flex-col gap-3">
         {!connected && (
           <ConnectionLostAlert error={lost} onReconnect={onReconnect}>
             <Button
