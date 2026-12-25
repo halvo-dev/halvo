@@ -11,9 +11,11 @@ downloadArchive POST /api/servers/{server_id}/fs/download-archive files.read [fi
 downloadBackup POST /api/servers/{server_id}/backups/{backup_id}/download backup.download [] transfer token
 downloadFile POST /api/servers/{server_id}/fs/download files.read [files.read_content] transfer token
 extractArchive POST /api/servers/{server_id}/fs/extractions files.write [files.archive files.create] rest -
+getBackupDownloadSession GET /api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id} backup.download [] transfer cookie:__Secure-halvo_dl
 getDownloadSession GET /api/servers/{server_id}/fs/download-sessions/{session_id} files.read [] transfer cookie:__Secure-halvo_dl
 getInstallLog GET /api/servers/{server_id}/install/log install.read [] transfer -
 getOperation GET /api/servers/{server_id}/fs/operations/{operation_id} files.write [files.archive] rest -
+headBackupDownloadSession HEAD /api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id} backup.download [] rest cookie:__Secure-halvo_dl
 headDownloadSession HEAD /api/servers/{server_id}/fs/download-sessions/{session_id} files.read [] rest cookie:__Secure-halvo_dl
 listEntries GET /api/servers/{server_id}/fs/entries files.read [] rest -
 listOperations GET /api/servers/{server_id}/fs/operations files.write [files.archive] rest -

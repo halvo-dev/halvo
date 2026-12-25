@@ -376,13 +376,14 @@ func TestDownloadHelpersRetryThreeTimes(t *testing.T) {
 		download string // the command of one attempt, as the mock logs it
 	}{
 		{[]string{"apt-install.sh", "jq"}, "--download-only"},
-		{[]string{"retry.sh", "pnpm", "--dir", "test/e2e", "exec", "playwright", "install", "--with-deps", "chromium"}, "exec playwright install --with-deps chromium"},
+		{[]string{"apt-install.sh", "--update"}, " update"},
+		{[]string{"install-chromium.sh"}, "exec playwright install chromium"},
 	} {
 		for failures, want := range map[int]struct {
 			attempts int
 			ok       bool
 		}{0: {1, true}, 2: {3, true}, 3: {3, false}} {
-			t.Run(fmt.Sprintf("%s/%d failures", tc.script[0], failures), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/%d failures", strings.Join(tc.script, " "), failures), func(t *testing.T) {
 				bin := t.TempDir()
 				calls := filepath.Join(bin, "calls")
 				mockCommands(t, bin, map[string]string{
@@ -390,6 +391,7 @@ func TestDownloadHelpersRetryThreeTimes(t *testing.T) {
 					"env":   "exit 0",
 					"dpkg":  "exit 0",
 					"sleep": "exit 0",
+					"pnpm":  `echo "All system dependencies are installed."`,
 					"timeout": fmt.Sprintf(`echo "timeout $*" >> "%[1]s"
 case "$*" in *"%[2]s"*) test "$(grep -c -- "%[2]s" "%[1]s")" -gt %[3]d ;; esac`, calls, tc.download, failures),
 				})
@@ -404,13 +406,64 @@ case "$*" in *"%[2]s"*) test "$(grep -c -- "%[2]s" "%[1]s")" -gt %[3]d ;; esac`,
 				if got := strings.Count(string(data), tc.download); got != want.attempts {
 					t.Errorf("%d download attempts, want %d\n%s", got, want.attempts, data)
 				}
-				if tc.script[0] == "apt-install.sh" {
+				if tc.script[len(tc.script)-1] == "jq" {
 					if installed := strings.Contains(string(data), "\nenv DEBIAN_FRONTEND=noninteractive apt-get "); installed != want.ok {
 						t.Errorf("installed %v, want %v\n%s", installed, want.ok, data)
 					}
 				}
 			})
 		}
+	}
+}
+
+// Task: TASK-0626 AC-02
+//
+// The browser's Ubuntu packages come from Playwright's dry run and go through
+// apt-install.sh, whose time limits run as root. An answer that is not
+// understood completely fails instead of installing less.
+func TestBrowserPackagesAreInstalledWithRootLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name, answer string
+		ok           bool
+		packages     string
+	}{
+		{"missing packages", "Missing system dependencies (2):\n  libasound2t64\n  libstdc++6", true, "libasound2t64 libstdc++6"},
+		{"nothing missing", "All system dependencies are installed.", true, ""},
+		{"no answer", "", false, ""},
+		{"apt error", "'apt-get install -s' exited with code 100", false, ""},
+		{"incomplete list", "Missing system dependencies (3):\n  libnss3\n  xvfb", false, ""},
+		{"option as a package", "Missing system dependencies (1):\n  --allow-unauthenticated", false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			calls := filepath.Join(bin, "calls")
+			mockCommands(t, bin, map[string]string{
+				"sudo":    `if [ "$1" = grep ]; then exit 1; fi; echo "sudo $*" >> "` + calls + `"`,
+				"timeout": `echo "timeout $*" >> "` + calls + `"`,
+				"pnpm":    "cat <<'EOF'\n" + tc.answer + "\nEOF\nexit 1",
+			})
+			out, err := exec.CommandContext(t.Context(), "bash", "install-chromium.sh").CombinedOutput()
+			if (err == nil) != tc.ok {
+				t.Fatalf("got error %v, want success %v\n%s", err, tc.ok, out)
+			}
+			data, err := os.ReadFile(calls) //nolint:gosec // this test's private temporary directory
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := string(data)
+			if installs := strings.Contains(got, "--download-only"); installs != (tc.packages != "") {
+				t.Errorf("installed packages: %v, want %q\n%s", installs, tc.packages, got)
+			}
+			if tc.packages != "" && !regexp.MustCompile(`(?m)^sudo timeout -k 10 \d+ apt-get .* install --download-only .* `+regexp.QuoteMeta(tc.packages)+`$`).MatchString(got) {
+				t.Errorf("the packages must be downloaded by `sudo timeout ... apt-get`:\n%s", got)
+			}
+			if browser := strings.Contains(got, "timeout -k 10 180 pnpm --dir test/e2e exec playwright install chromium\n"); browser != tc.ok {
+				t.Errorf("downloaded the browser: %v, want %v\n%s", browser, tc.ok, got)
+			}
+			if strings.Contains(got, "--with-deps") {
+				t.Errorf("--with-deps starts apt-get without root's time limit:\n%s", got)
+			}
+		})
 	}
 }
 

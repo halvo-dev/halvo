@@ -161,6 +161,19 @@ message ServerObservation {
 // READ_ONLY) and refuses every other v1.13 field or enum value for a node
 // below v1.13 (create, start, install and reinstall answer 503
 // feature_unavailable, Server.node_outdated).
+// TASK-0511 amends the reserved v1.13 additively: Command 48–51,
+// CommandResult 20–23, HelloRequest 16–17, NodeSettings 29–33, ServerSpec 34,
+// PrepareBackupDownload 10, OperationEvent 5–6, BackupOutcome 11 and
+// SnapshotInfo 5. A command a node does not know is never sent to it; a
+// daemon that still receives one answers a failed result with
+// validation_failed and changes nothing. For a node below v1.13 the panel
+// strips NodeSettings 29–33 from every snapshot (reported as node_outdated,
+// like 17–28) and PrepareBackupDownload.resumable_export (the download then
+// streams, SPEC-0006 D124), and refuses ServerSpec 34. From such a node it
+// strips BackupOutcome 11 and SnapshotInfo 5 (tree_id, informative only; a
+// daemon rolled back from v1.13 still has it in its journal) and applies the
+// rest of the result; a stream message or a Hello command entry with any other
+// v1.13 field is dropped, and so are SystemInfo 19 and HelloRequest 16–17.
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -208,6 +221,40 @@ message HelloRequest {
   bytes data_tls_spki_sha256 = 14;
   // SPEC-0012 D58: understands authenticated, durable browser-origin updates.
   bool supports_panel_origins = 15;
+  // SPEC-0011 D52 (TASK-0511, v1.13): the shared storage pool the operator
+  // declared with --storage-pool; unset without one.
+  StoragePoolReport storage_pool = 16;
+  // SPEC-0006 D124 (TASK-0511, v1.13): the daemon can build resumable backup
+  // exports. The panel asks for one (PrepareBackupDownload.resumable_export)
+  // only from a node that reported it.
+  bool supports_backup_exports = 17;
+}
+
+// SPEC-0011 D52 (TASK-0511, v1.13): a report, never an instruction. A pool is
+// usable only while every gate holds (the fs probes including
+// RENAME_NOREPLACE, a hard per-server project quota, one ID mapping on every
+// member); otherwise only streamed transfers run. The panel compares the ID
+// mapping between the members.
+message StoragePoolReport {
+  string pool_id = 1; // the pool's random 128-bit ID, at most 64 bytes
+  string name = 2; // 1–64 bytes, as given in --storage-pool
+  bool usable = 3;
+  string reason = 4; // the failing gate, at most 64 bytes; empty when usable
+  uint64 capacity_bytes = 5; // the filesystem's size as this member sees it
+  StoragePoolIdMapping id_mapping = 6;
+}
+
+// SPEC-0011 D52, ADR-0028 (TASK-0511, v1.13): the container IDs of this node
+// and the subordinate ranges they map to. Files stay accessible after a move
+// without a chown only when every member reports the same values.
+message StoragePoolIdMapping {
+  bool remapped = 1; // Docker runs with user namespace remapping
+  uint32 uid_base = 2; // 0 unless remapped, like the next three
+  uint32 uid_size = 3;
+  uint32 gid_base = 4;
+  uint32 gid_size = 5;
+  uint32 container_uid = 6; // the UID game containers run as
+  uint32 container_gid = 7;
 }
 
 // SPEC-0005 D60: a set flag means the section was cut to its budget and must
@@ -533,6 +580,18 @@ message Command {
     // and only to a node whose daemon_version ships it (D38); its result is
     // accepted only from that node. Read only.
     CompareBackup compare_backup = 47;
+    // TASK-0511 (v1.13; schedule task delete_files, SPEC-0014 D77): sent only
+    // on the server's own node stream (S-04) and never to a node below v1.13;
+    // its result is accepted only from that node.
+    DeleteServerFiles delete_server_files = 48;
+    // SPEC-0011 D52 (TASK-0511, v1.13): the shared-storage transfer. Release
+    // goes only to the transfer's source node and Adopt only to its target
+    // node; Unrelease goes to the target first and then to the source. Each
+    // result is accepted only from the node the command was sent to (D11,
+    // D27, S-04).
+    ReleaseSharedServer release_shared_server = 49;
+    AdoptSharedServer adopt_shared_server = 50;
+    UnreleaseSharedServer unrelease_shared_server = 51;
   }
 }
 
@@ -558,6 +617,46 @@ message KillServer {
 // once it is fenced.
 message DeleteServer {
   string server_id = 1;
+}
+
+// TASK-0511 (v1.13): delete a list of files or directories of one server
+// through internal/daemon/fs (S-06), directories recursively. The daemon
+// handles the paths one after another in request order; a path that is
+// refused or fails never stops the others. SPEC-0014 D15, D77 apply without
+// the dlb bypass: a denied path is refused as a whole, a denied descendant is
+// kept with its ancestor directories. No link is followed and nothing outside
+// the server root is reached. Redelivery of the command_id returns the
+// journaled result and deletes nothing again.
+message DeleteServerFiles {
+  string server_id = 1; // srv_…, a server of this node
+  // 1–20 paths relative to the server root, each 1–2048 UTF-8 bytes and
+  // literal: a glob character has no meaning. The server root itself ("",
+  // ".", "/") is refused per path (validation_failed). An empty or longer
+  // list refuses the whole command (validation_failed).
+  repeated string paths = 2;
+}
+
+// TASK-0511 (v1.13): what happened to each path. The command succeeds when
+// every path was processed, also when some or all of them were refused; it
+// fails without this outcome when it was refused before the first path (for
+// example not_found, server_transferring, validation_failed).
+message DeleteServerFilesOutcome {
+  // Exactly one entry per requested path, in request order (1–20). The path
+  // is not repeated: the panel knows the list it sent.
+  repeated DeletedServerPath results = 1;
+}
+
+// TASK-0511 (v1.13): the result of one path, with the meaning of DeleteResult
+// in contracts/openapi/daemon.yaml (SPEC-0014 D77).
+message DeletedServerPath {
+  // A code from contracts/errors.yaml, at most 64 bytes; empty: deleted.
+  string error_code = 1;
+  // Something was deleted before the error, or denied descendants were kept.
+  bool partial = 2;
+  uint64 deleted_entries = 3; // files and directories removed, the path included
+  // Denied entries kept; > 0 only with file_denied, or with file_limit_exceeded
+  // when the walk also hit its deadline (both counts are reported then).
+  uint64 kept_entries = 4;
 }
 
 // Applies one revocation log entry and closes every session of its target
@@ -640,6 +739,14 @@ message CommandResult {
   // SPEC-0015 D38: set only for a successful CompareBackup, also in
   // Hello CommandStatus.result.
   CompareBackupOutcome compare_backup = 19;
+  // TASK-0511 (v1.13): set only for a DeleteServerFiles whose paths were
+  // processed, also in Hello CommandStatus.result.
+  DeleteServerFilesOutcome delete_server_files = 20;
+  // SPEC-0011 D52 (TASK-0511, v1.13): set only for the matching successful
+  // command 49–51, also in Hello CommandStatus.result.
+  ReleaseSharedServerOutcome release_shared_server = 21;
+  AdoptSharedServerOutcome adopt_shared_server = 22;
+  UnreleaseSharedServerOutcome unrelease_shared_server = 23;
 }
 
 // The result of one install attempt (SPEC-0002 D13, D39).
@@ -931,6 +1038,10 @@ message ServerSpec {
   // startup_argv holds exactly one template, runtime is unset, and no
   // environment key is in reserved_env or shell_reserved_env (D66).
   StartupMode startup_mode = 33;
+  // SPEC-0011 D52 (TASK-0511, v1.13): the quota project ID of a server on a
+  // shared storage pool, allocated by the panel for the whole pool; 0: the
+  // server is not on a pool and the daemon allocates the project itself.
+  uint32 pool_project_id = 34;
 }
 
 // SPEC-0014 D1, D38 (v1.10): what the daemon does when the server crashes.
@@ -1029,8 +1140,9 @@ message NodeRuntimeReport {
   // entries of ≤ 64 bytes: only the operator-tunable fields
   // disk_overallocation_percent, memory_overallocation_percent,
   // reserved_shared_cores, memory_reserve_mib, backup_upload_limit_kib,
-  // backup_download_limit_kib, backup_local_max_bytes and macvlan; never
-  // container_access, protected_tuples, sftp_read_only or pull_disabled
+  // backup_download_limit_kib, backup_local_max_bytes and macvlan, and since
+  // v1.13 (SPEC-0014 D78, TASK-0511) pull_private_allowlist, pull_plain_http
+  // and pull_max_redirects; never container_access, protected_tuples, sftp_read_only or pull_disabled
   // (always applied: fail closed, or only restricting, D67). Empty while
   // remote settings are enabled.
   repeated string locked_fields = 4;
@@ -1046,7 +1158,8 @@ message NodeRuntimeReport {
   // TASK-0508 (v1.11): every report lists the NodeSettings overrides this
   // build cannot apply (feature_unavailable), independent of desired values
   // and locked_fields. At most 8 distinct names from fields 17–24 on v1.11,
-  // or 12 distinct names from fields 17–28 on v1.12 (TASK-0509). The panel
+  // or 12 distinct names from fields 17–28 on v1.12 (TASK-0509), or 17
+  // distinct names from fields 17–33 on v1.13 (TASK-0511). The panel
   // intersects this stream's report with non-default desired values.
   repeated string unsupported_node_settings = 9;
 }
@@ -1485,6 +1598,44 @@ message NodeSettings {
   optional uint32 sftp_max_sessions_per_user_server = 26; // 1–128; default 4 per user/server pair.
   optional uint32 sftp_max_authenticating_connections_per_ip = 27; // 1–256; default 8.
   optional bool sftp_key_only = 28; // Default false.
+  // SPEC-0014 D78 (TASK-0511, v1.13): remote pulls from private targets.
+  // Loopback, link-local, metadata, the node's own addresses, the panel, the
+  // protected tuples and every Docker subnet stay denied before any entry.
+  repeated PullAllowEntry pull_private_allowlist = 29; // ≤ 32; empty = off.
+  PullPlainHttp pull_plain_http = 30; // UNSPECIFIED = off.
+  optional uint32 pull_max_redirects = 31; // 0–10; absent: the daemon keeps 5.
+  // SPEC-0006 D124 (TASK-0511, v1.13): the node's budget for backup export
+  // files in bytes. Absent: the daemon's default, min(100 GiB, 20 % of the
+  // backups filesystem). 0: exports are off and every download streams.
+  optional uint64 backup_export_max_bytes = 32;
+  // SPEC-0006 D125 (TASK-0511, v1.13).
+  BackupArchiveDigest backup_archive_digest = 33; // UNSPECIFIED = on download.
+}
+
+// SPEC-0014 D78 (TASK-0511, v1.13): one private pull target. host is an IPv4
+// or IPv6 address, a prefix (IPv4 /8–/32, IPv6 /48–/128) or a DNS name
+// without a wildcard. Addresses and prefixes lie inside RFC 1918, RFC 6598 or
+// RFC 4193 space; the daemon validates every entry again.
+message PullAllowEntry {
+  string host = 1; // 1–253 bytes
+  repeated uint32 ports = 2; // 1–16 ports, each 1–65535; never empty
+}
+
+// SPEC-0014 D78 (TASK-0511, v1.13): whether a pull may use http://. PRIVATE
+// allows it only when every hop matches an allowlist entry, ALL also for
+// public targets. An https URL never redirects to http.
+enum PullPlainHttp {
+  PULL_PLAIN_HTTP_UNSPECIFIED = 0; // off
+  PULL_PLAIN_HTTP_PRIVATE = 1;
+  PULL_PLAIN_HTTP_ALL = 2;
+}
+
+// SPEC-0006 D125 (TASK-0511, v1.13): when the SHA-256 of the downloadable
+// archive is computed. AFTER_BACKUP builds the export right after each
+// succeeded backup within backup_export_max_bytes.
+enum BackupArchiveDigest {
+  BACKUP_ARCHIVE_DIGEST_UNSPECIFIED = 0; // on download
+  BACKUP_ARCHIVE_DIGEST_AFTER_BACKUP = 1;
 }
 
 // SPEC-0007 D67: applies settings to the asserted node, never a server or
@@ -1722,6 +1873,10 @@ message PrepareBackupDownload {
   uint32 download_limit_kib = 7;
   string token_jti = 8; // D57, D82: the signed token's jti, 22 base64url characters; expires_at = its exp
   RepositoryLease lease = 9; // D83: covers the stream
+  // SPEC-0006 D124 (TASK-0511, v1.13): serve the download from an export file
+  // when one exists or fits the budget; otherwise the daemon answers in
+  // stream mode as before. Never set for a node below v1.13.
+  bool resumable_export = 10;
 }
 message ForgetSnapshots {
   RepositoryAccess repository = 1;
@@ -1861,7 +2016,24 @@ message OperationEvent {
   oneof event {
     BackupDownloadOutcome download = 3;
     LeaseEvent lease = 4;
+    // SPEC-0006 D124 (TASK-0511, v1.13).
+    BackupExportProgress export_progress = 5;
+    BackupExportReady export_ready = 6;
   }
+}
+// SPEC-0006 D124 (TASK-0511, v1.13): at most one per 5 s and download.
+message BackupExportProgress {
+  string download_id = 1; // bdl_…
+  uint64 bytes = 2; // bytes of the export written so far
+}
+// SPEC-0006 D124, D125 (TASK-0511, v1.13): the export of this download is
+// complete. The panel accepts it only from the node the download was prepared
+// on (S-04) and validates sha256 before it stores it.
+message BackupExportReady {
+  string download_id = 1; // bdl_…
+  string export_id = 2; // a generated ID, at most 64 bytes
+  uint64 size_bytes = 3;
+  string sha256 = 4; // 64 lowercase hex characters
 }
 // Cumulative only for the contiguous, durably applied OperationEvent prefix.
 // A lost ack causes replay; HelloResponse.acked_event_seq covers state events only.
@@ -1893,6 +2065,9 @@ message BackupOutcome {
   // index budget. Both are 0 from an older daemon (unknown).
   uint64 entries = 9;
   uint64 restorable_entry_ceiling = 10;
+  // SPEC-0006 D125 (TASK-0511, v1.13): the SHA-256 ID of the snapshot's root
+  // tree, 64 lowercase hex characters; empty from an older daemon.
+  string tree_id = 11;
 } // raw bytes only for node_local
 enum RestorePhase {
   RESTORE_PHASE_UNSPECIFIED = 0;
@@ -1922,6 +2097,9 @@ message SnapshotInfo {
   google.protobuf.Timestamp time = 2;
   repeated string tags = 3; // <= 32 tags, <= 512 bytes each.
   uint64 total_bytes = 4;
+  // SPEC-0006 D125 (TASK-0511, v1.13): as BackupOutcome.tree_id, so backups
+  // made before v1.13 get their digest from the next listing.
+  string tree_id = 5;
 }
 message SnapshotList {
   repeated SnapshotInfo snapshots = 1; // <= 1000 snapshots.
@@ -2239,6 +2417,72 @@ enum CancelTransferState {
 message CancelTransferOutcome {
   CancelTransferState state = 1;
   bool fence_released = 2; // source only
+}
+
+// SPEC-0011 D52 (TASK-0511, v1.13): the identity of one directory on a shared
+// storage pool, compared for equality only and never used to open anything.
+message SharedDirectoryIdentity {
+  uint64 device = 1; // st_dev
+  uint64 inode = 2;
+}
+
+// SPEC-0011 D52 (TASK-0511, v1.13): on the source, stop the server, enter the
+// transfer conflict state, drain file operations, SFTP and recovery temps,
+// close every root and journal the release before answering. A released server
+// is never opened again by the source, also after a restart, except through
+// UnreleaseSharedServer. The source never deletes pool data.
+message ReleaseSharedServer {
+  string transfer_id = 1; // trf_…
+  uint32 attempt = 2;
+  string server_id = 3; // srv_…, a server of this node
+}
+
+message ReleaseSharedServerOutcome {
+  uint32 attempt = 1;
+  SharedDirectoryIdentity data = 2;
+  SharedDirectoryIdentity recovery = 3;
+}
+
+// SPEC-0011 D52 (TASK-0511, v1.13): on the target, open the released
+// directories with the normal probes, run the usage scan and register the
+// server. Before it registers anything, the target compares pool_id with its
+// own pool and both identities with the directories it opened, and checks
+// that the attempt is the current one; any difference refuses the command and
+// changes nothing.
+message AdoptSharedServer {
+  string transfer_id = 1; // trf_…
+  uint32 attempt = 2; // the released attempt
+  // The server as it will run on this node, as in PrepareTransferIn.
+  ServerSpec server_spec = 3;
+  string pool_id = 4; // StoragePoolReport.pool_id of both nodes
+  SharedDirectoryIdentity data = 5; // from ReleaseSharedServerOutcome
+  SharedDirectoryIdentity recovery = 6;
+}
+
+message AdoptSharedServerOutcome {
+  uint32 attempt = 1; // the adopted attempt
+}
+
+// SPEC-0011 D52 (TASK-0511, v1.13): cancel before adoption. The panel sends
+// it to the target first. Only after the target answered NOT_ADOPTED, which
+// also makes it refuse a later adoption of that attempt, does the source get
+// it and reopen the server.
+message UnreleaseSharedServer {
+  string transfer_id = 1; // trf_…
+  uint32 attempt = 2;
+  string server_id = 3; // srv_…
+}
+
+enum UnreleaseSharedServerState {
+  UNRELEASE_SHARED_SERVER_STATE_UNSPECIFIED = 0;
+  UNRELEASE_SHARED_SERVER_STATE_REOPENED = 1; // source
+  UNRELEASE_SHARED_SERVER_STATE_NOT_ADOPTED = 2; // target
+  UNRELEASE_SHARED_SERVER_STATE_ADOPTED = 3; // target: the source stays released
+}
+
+message UnreleaseSharedServerOutcome {
+  uint32 attempt = 1;
+  UnreleaseSharedServerState state = 2;
 }
 
 // SPEC-0012 D15, D16, D17, D34, D38(8), D38(11) (v1.9 amendment, D41):

@@ -79,8 +79,9 @@ jobs:
       - run: task license:audit
         timeout-minutes: 10
       - run: task release:sbom
-      - run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
         timeout-minutes: 10
+      - run: bash tools/ci/install-chromium.sh
+        timeout-minutes: 35
       - run: task release:gates:test
       - name: Upload unsigned source SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -119,6 +120,6 @@ jobs:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 5
-      - run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
-        timeout-minutes: 10
+      - run: bash tools/ci/install-chromium.sh
+        timeout-minutes: 35
       - run: task a11y SHARD=${{ matrix.shard }}

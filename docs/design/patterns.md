@@ -88,8 +88,9 @@ Paths are relative to `web/app/src/`.
   `TableFrame`, `<TableHeader sticky>`) → `LoadMoreButton` while the panel
   has another page. Three or fewer items of a kind may be a framed list
   (`framedListClass` in `features/admin/admin-ui.tsx`); more are a table
-  (rule 4). Servers are always the server table, whatever their
-  number (see [Server table](#server-table-one-layout-for-any-count)).
+  (rule 4). Servers are the server table, whatever their number (see
+  [Server table](#server-table-one-layout-for-any-count)); on `/servers` the
+  user can choose cards instead.
 - States: loading `LoadingFrame` + `TableSkeleton`, error `LoadError`,
   empty `EmptyState` (with `vignette` on top-level lists); see
   [states](#empty-loading-and-error-states). `AdminQueryFrame` wires the
@@ -159,6 +160,11 @@ Paths are relative to `web/app/src/`.
   meters; admin: node and owner), row actions. One to three servers get
   roomier rows with the uptime and the disk meter, never other columns.
   On phones the same row stacks: state, name, one meter, the row menu.
+- Cards are opt-in and only on `/servers` (TASK-0587, decided by Jonas on
+  2026-12-22): the "Table / Cards" chips in the toolbar store the account's
+  `dashboard_layout`; the table is the default and stays it for every account
+  that never chose. `server-cards.tsx` builds a card from the same parts as a
+  row, so both show the same facts and actions. Admin lists have no cards.
 - `table-fixed` with fixed column widths; the server column takes the rest.
   Compact rows are two lines (name, facts), 51 px; the address has its own
   column from xl and folds under the name below. The rail sits beside the
@@ -218,7 +224,10 @@ Paths are relative to `web/app/src/`.
 - In a toolbar with several filters, every control has its visible label
   above it, so the search input and the filters line up on one line
   (`features/admin-servers/admin-server-list-page.tsx`, from 1280 px; two
-  filter columns on a phone).
+  filter columns on a phone). The one exception is the toolbar of `/servers`
+  (`server-list-toolbar.tsx`, TASK-0587, decided by Jonas on 2026-12-22): it
+  is one 40 px line, so the label and the hint of its search are visually
+  hidden and the placeholder and the icon name the field on screen.
 - Text search: `SearchField` (`components/ui/search-field.tsx`), one way for
   every list: a labelled search input and an outline "Search" button. Typing
   sends nothing; Enter or the button applies the text (into the URL), so a

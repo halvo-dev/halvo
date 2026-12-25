@@ -249,6 +249,9 @@ func (a *actor) workCompleted(r workResult) error {
 	if IsTransfer(c.Action) {
 		return a.transferFinished(c, r)
 	}
+	if c.Action == store.ActionDeleteFiles {
+		return a.deleteFilesFinished(c, r)
+	}
 	action := c.Action
 	if action == "restart" {
 		// SPEC-0005 D50: a RestartServer's start part runs the start

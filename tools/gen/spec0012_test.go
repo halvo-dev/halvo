@@ -658,7 +658,9 @@ func TestSPEC0011TransferStartBatchOptional(t *testing.T) {
 			// SPEC-0014 D63: server:crashed's restart_decision (TestSPEC0014ActivityDelta).
 			// G2-GAP-2: command_id where the action queues a command only
 			// sometimes (TestG2CommandIDLink).
+			// SPEC-0011 D51: server:backup.delete's reason (TestTASK0511BackupDeleteReason).
 			if p.Optional && (name != activity.AdminServerTransferStart || k != "batch_id") && (name != activity.ServerCrashed || k != "restart_decision") &&
+				(name != activity.ServerBackupDelete || k != "reason") &&
 				(k != "command_id" || (name != activity.AdminServerSuspend && name != activity.ServerConsoleCommand)) {
 				t.Errorf("%s.%s is optional", name, k)
 			}

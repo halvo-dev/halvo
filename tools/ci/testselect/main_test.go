@@ -674,4 +674,10 @@ func TestHarnessRunsInTheNamedJobOnly(t *testing.T) {
 			t.Errorf("named %q, in job %q: left to %q, want %q", tt.named, tt.job, got, tt.want)
 		}
 	}
+	workflow := []byte("jobs:\n  e2e:\n    steps: []\n")
+	for job, ok := range map[string]bool{"e2e": true, "none": true, "e2e-gone": false, "None": false} {
+		if err := checkHarnessJob(job, workflow); (err == nil) != ok {
+			t.Errorf("tests left to %q: got error %v, want accepted %v", job, err, ok)
+		}
+	}
 }

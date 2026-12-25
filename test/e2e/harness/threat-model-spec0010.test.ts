@@ -53,7 +53,7 @@ describe("SPEC-0010 wiring (AC-07, AC-08)", { skip: SPEC.skip }, () => {
     );
     assertE2ERunners("e2e:admin");
     assert.match(section(ci, "e2e-admin"), /- run: task e2e:admin\n/);
-    assert.match(section(ci, "e2e-admin"), /playwright install --with-deps chromium/);
+    assert.match(section(ci, "e2e-admin"), /^ {6}- name: .*\n {8}timeout-minutes: \d+\n {8}run: bash tools\/ci\/install-chromium\.sh\n {6}- /m);
   });
 
   it("the suite switch is exactly HALVO_E2E_ADMIN=1; the log directory lies in the run directory", () => {

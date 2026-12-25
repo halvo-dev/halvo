@@ -2,6 +2,7 @@ package ci_test
 
 import (
 	"fmt"
+	"go/build/constraint"
 	"maps"
 	"os"
 	"path/filepath"
@@ -19,6 +20,9 @@ type limitedStep struct {
 	Run     string
 	With    map[string]yaml.Node
 	Timeout int `yaml:"timeout-minutes"`
+	// Any value counts, also one that is always true or false today.
+	If              yaml.Node
+	ContinueOnError yaml.Node `yaml:"continue-on-error"`
 }
 
 type limitedWorkflow struct {
@@ -59,10 +63,12 @@ var (
 	// networkSetup matches a command that downloads tools or packages.
 	// `go run ./tools/binaries fetch` is absent: the program itself limits
 	// each download, its attempts and its stalls (internal/shared/binaries).
-	networkSetup = regexp.MustCompile(`tools/ci/(prepare-host|apt-install|retry|oracle-git)\.sh|\b(curl|wget|apt-get|go install|pnpm install|playwright install)\b|\btask (web:install|vuln|license:audit|audit:bots)\b`)
-	retried      = regexp.MustCompile(`tools/ci/(prepare-host|apt-install|retry|oracle-git)\.sh|for attempt in 1 2 3; do|--retry 3 `)
+	networkSetup = regexp.MustCompile(`tools/ci/(prepare-host|apt-install|install-chromium|oracle-git)\.sh|\b(curl|wget|apt-get|go install|pnpm install|playwright install)\b|\btask (web:install|vuln|license:audit|audit:bots|release:sbom)\b`)
+	retried      = regexp.MustCompile(`tools/ci/(prepare-host|apt-install|install-chromium|oracle-git)\.sh|for attempt in 1 2 3; do|--retry 3 `)
 	// pnpm and the audits retry each request on their own.
 	ownRetry = regexp.MustCompile(`^(pnpm install --frozen-lockfile|task (web:install|vuln|license:audit|audit:bots))$`)
+	// tools/licaudit/syft.sh downloads Syft without a second attempt.
+	noRetry = regexp.MustCompile(`^task release:sbom$`)
 )
 
 // Task: TASK-0626 AC-02
@@ -92,10 +98,14 @@ func TestJobsAndNetworkStepsHaveTimeLimits(t *testing.T) {
 				}
 				steps++
 				where := fmt.Sprintf("%s: job %s step %d (%s%s)", name, jobName, i+1, step.Uses, strings.SplitN(run, "\n", 2)[0])
-				if step.Timeout < 1 || step.Timeout > 20 || step.Timeout >= job.Timeout && job.Timeout > 5 {
-					t.Errorf("%s needs a time limit below its job's %d minutes and of at most 20, has %d", where, job.Timeout, step.Timeout)
+				most := 20
+				if run == "bash tools/ci/install-chromium.sh" {
+					most = 35 // a throttled mirror needed 19 minutes for its packages
 				}
-				if run != "" && !retried.MatchString(run) && !ownRetry.MatchString(run) {
+				if step.Timeout < 1 || step.Timeout > most || step.Timeout >= job.Timeout && job.Timeout > 5 {
+					t.Errorf("%s needs a time limit below its job's %d minutes and of at most %d, has %d", where, job.Timeout, most, step.Timeout)
+				}
+				if run != "" && !retried.MatchString(run) && !ownRetry.MatchString(run) && !noRetry.MatchString(run) {
 					t.Errorf("%s needs a bounded retry", where)
 				}
 			}
@@ -132,10 +142,11 @@ func TestCancelledRunsLeaveTheirConcurrencyGroup(t *testing.T) {
 // Task: TASK-0626 AC-04
 //
 // A test behind halvo_restic runs in the restic jobs only, so a package
-// missing from their lists would run nowhere.
+// missing from their lists would run nowhere, and so would a file whose other
+// tags the listing job does not set.
 func TestResticJobsCoverTaggedPackages(t *testing.T) {
-	constraint := regexp.MustCompile(`(?m)^//go:build .*\bhalvo_restic\b`)
-	tagged := map[string]bool{}
+	restic := regexp.MustCompile(`(?m)^//go:build .*\bhalvo_restic\b.*$`)
+	tagged := map[string]map[string]constraint.Expr{} // package, file
 	root := filepath.Join("..", "..")
 	for _, tree := range []string{"cmd", "deploy", "gen", "internal", "test", "tools"} {
 		err := filepath.WalkDir(filepath.Join(root, tree), func(path string, entry os.DirEntry, err error) error {
@@ -152,12 +163,20 @@ func TestResticJobsCoverTaggedPackages(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if constraint.Match(data) {
+			if line := restic.Find(data); line != nil {
 				dir, err := filepath.Rel(root, filepath.Dir(path))
 				if err != nil {
 					return err
 				}
-				tagged["./"+filepath.ToSlash(dir)] = true
+				expr, err := constraint.Parse(string(line))
+				if err != nil {
+					return fmt.Errorf("%s: %w", path, err)
+				}
+				pkg := "./" + filepath.ToSlash(dir)
+				if tagged[pkg] == nil {
+					tagged[pkg] = map[string]constraint.Expr{}
+				}
+				tagged[pkg][entry.Name()] = expr
 			}
 			return nil
 		})
@@ -173,7 +192,14 @@ func TestResticJobsCoverTaggedPackages(t *testing.T) {
 			if !found || !listed || !strings.Contains(options, "halvo_restic") {
 				continue
 			}
+			fields := strings.Fields(options)
+			tags := append(strings.Split(fields[slices.Index(fields, "-tags")+1], ","), "linux", "unix", "amd64", "cgo")
 			for _, pkg := range strings.Fields(packages) {
+				for file, expr := range tagged[pkg] {
+					if !expr.Eval(func(tag string) bool { return slices.Contains(tags, tag) }) {
+						t.Errorf("%s runs %s without %s, which needs %s", name, pkg, file, expr)
+					}
+				}
 				if other := covered[pkg]; other != "" {
 					t.Errorf("%s is in both %s and %s", pkg, other, name)
 				}
@@ -222,6 +248,26 @@ func TestHarnessUnitTestsRunInOneJob(t *testing.T) {
 	if others < 9 {
 		t.Errorf("found %d other e2e jobs; the matcher is stale", others)
 	}
+	// A job, a step or a script that sets the variable again would switch the
+	// tests off unnoticed, so only the two workflow-level settings may name it.
+	for _, file := range workflowFiles(t) {
+		data, err := os.ReadFile(file) //nolint:gosec // workflows of this repository
+		if err != nil {
+			t.Fatal(err)
+		}
+		named, want := 0, 0
+		for line := range strings.Lines(string(data)) {
+			if !strings.HasPrefix(strings.TrimSpace(line), "#") && strings.Contains(line, "HALVO_CI_HARNESS_JOB") {
+				named++
+			}
+		}
+		if name := filepath.Base(file); name == "ci.yml" || name == "e2e-eggs.yml" {
+			want = 1
+		}
+		if named != want {
+			t.Errorf("%s names HALVO_CI_HARNESS_JOB in %d lines, want %d", filepath.Base(file), named, want)
+		}
+	}
 	eggs := readLimitedWorkflow(t, "e2e-eggs.yml").Env["HALVO_CI_HARNESS_JOB"]
 	if eggs != "${{ github.event_name == 'pull_request' && 'none' || '' }}" {
 		t.Errorf("e2e-eggs.yml may leave the harness unit tests to ci.yml on pull requests only, has %q", eggs)
@@ -266,6 +312,41 @@ func TestReleaseWorkflowsRestoreNoCache(t *testing.T) {
 	}
 	if setups < 9 {
 		t.Errorf("found only %d toolchain setups; the matcher is stale", setups)
+	}
+}
+
+// Task: TASK-0626 AC-06
+//
+// Each of these checks runs in one place only, so a condition or a tolerated
+// failure on its step would leave the change without it. The job itself is
+// guarded elsewhere: TestRequiredGoGate, tools/release/protection_test.go.
+func TestChecksThatRunOnceAlwaysCount(t *testing.T) {
+	for _, tc := range []struct{ workflow, job, run string }{
+		{"ci.yml", "go-lint", "task lint"},
+		{"ci.yml", "go-lint", "task vuln"},
+		{"ci.yml", "go-attack", "task attack"},
+		{"ci.yml", "web", "task web:check"},
+		{"release-gates.yml", "release-gates", "task license:audit"},
+	} {
+		found := 0
+		for _, step := range readLimitedWorkflow(t, tc.workflow).Jobs[tc.job].Steps {
+			if strings.TrimSpace(step.Run) != tc.run {
+				continue
+			}
+			found++
+			if step.If.Kind != 0 || step.ContinueOnError.Kind != 0 {
+				t.Errorf("%s: job %s: `%s` must have neither if nor continue-on-error", tc.workflow, tc.job, tc.run)
+			}
+		}
+		if found != 1 {
+			t.Errorf("%s: job %s runs `%s` in %d steps, want 1", tc.workflow, tc.job, tc.run, found)
+		}
+	}
+	// Coverage also reports after a failed or skipped test job; as "skipped"
+	// it would look passed (TASK-0350).
+	want := "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft))"
+	if got := readLimitedWorkflow(t, "ci.yml").Jobs["ac-coverage"].If; got != want {
+		t.Errorf("ac-coverage runs if %q, want %q", got, want)
 	}
 }
 

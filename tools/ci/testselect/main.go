@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"go.yaml.in/yaml/v4"
 )
 
 func command(name string, args ...string) (*exec.Cmd, error) {
@@ -337,6 +339,13 @@ func testFlags(external, full bool, tags, run, skip string, timeout time.Duratio
 
 func harness(args []string, entries []quarantine) error {
 	if job := harnessJob(os.Getenv); job != "" && len(args) == 0 {
+		workflow, err := os.ReadFile(filepath.Join(".github", "workflows", "ci.yml"))
+		if err != nil {
+			return err
+		}
+		if err := checkHarnessJob(job, workflow); err != nil {
+			return err
+		}
 		fmt.Printf("harness unit tests: left to the CI job %q (HALVO_CI_HARNESS_JOB)\n", job)
 		return nil
 	}
@@ -352,6 +361,20 @@ func harnessJob(getenv func(string) string) string {
 		return job
 	}
 	return ""
+}
+
+// checkHarnessJob refuses a name that leaves the tests to nobody: it must be
+// a job of ci.yml, or "none", which e2e-eggs.yml sets on pull requests, where
+// ci.yml runs beside it.
+func checkHarnessJob(job string, ciWorkflow []byte) error {
+	var workflow struct{ Jobs map[string]yaml.Node }
+	if err := yaml.Unmarshal(ciWorkflow, &workflow); err != nil {
+		return fmt.Errorf("read ci.yml: %w", err)
+	}
+	if _, ok := workflow.Jobs[job]; !ok && job != "none" {
+		return fmt.Errorf("HALVO_CI_HARNESS_JOB names %q, which is no job of ci.yml: nothing would run the harness unit tests", job)
+	}
+	return nil
 }
 
 func harnessCommand(args []string, entries []quarantine) []string {

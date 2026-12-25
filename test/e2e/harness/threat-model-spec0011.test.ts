@@ -66,7 +66,7 @@ describe("SPEC-0011 wiring (AC-08, D43)", { skip: SPEC.skip }, () => {
     );
     assertE2ERunners("e2e:transfers");
     assert.match(section(ci, "e2e-transfers"), /- run: task e2e:transfers\n/);
-    assert.match(section(ci, "e2e-transfers"), /playwright install --with-deps chromium/);
+    assert.match(section(ci, "e2e-transfers"), /^ {6}- name: .*\n {8}timeout-minutes: \d+\n {8}run: bash tools\/ci\/install-chromium\.sh\n {6}- /m);
     assert.doesNotMatch(ci, new RegExp(TRANSFERS_ENV));
   });
 

@@ -182,7 +182,17 @@ func TestDraftEggTriggerPaths(t *testing.T) {
 	if len(pr.Paths) == 0 {
 		t.Fatal("missing online-egg trigger paths")
 	}
-	// TASK-0626: a change the suite cannot notice does not start it.
+	var excluded []string
+	for _, pattern := range pr.Paths {
+		if strings.HasPrefix(pattern, "!") {
+			excluded = append(excluded, pattern)
+		}
+	}
+	// TASK-0626: a change the suite cannot notice does not start it. Every
+	// exclusion is reviewed here; the sample paths below cannot cover them all.
+	if want := []string{"!**/*.md", "!**/*_test.go", "!test/e2e/**/*.test.ts", "!test/e2e/a11y/**", "!test/e2e/specs/**"}; !slices.Equal(excluded, want) {
+		t.Errorf("e2e-eggs.yml excludes %q, reviewed are %q", excluded, want)
+	}
 	for path, want := range map[string]bool{
 		"contracts/openapi/panel.yaml":               true,
 		"cmd/halvod/main.go":                         true,

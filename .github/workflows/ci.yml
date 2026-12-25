@@ -181,7 +181,7 @@ jobs:
       # TASK-0226: against the pinned git of tools/ci/oracle-git.sh; distro
       # gits (2.43.0, 2.47.3) mis-match "a**/" patterns and are refused.
       - name: Install the oracle git's build requirements
-        timeout-minutes: 8
+        timeout-minutes: 20
         run: bash tools/ci/apt-install.sh make gcc libc6-dev zlib1g-dev xz-utils
       - name: Denylist git oracle
         timeout-minutes: 15
@@ -221,7 +221,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -280,7 +280,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -339,7 +339,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -401,7 +401,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -452,7 +452,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -498,7 +498,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -536,7 +536,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -581,7 +581,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -591,7 +591,7 @@ jobs:
           go-version-file: go.mod
           cache: ${{ runner.environment != 'self-hosted' }}
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup
       - run: go run ./tools/binaries fetch
         timeout-minutes: 10
@@ -625,7 +625,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -758,7 +758,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -782,7 +782,7 @@ jobs:
       # SPEC-0004 D37: mkfs.xfs for the XFS test filesystems; dmsetup for the
       # delayed probe filesystem (TASK-0274).
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup jq
       - name: Configure Docker userns-remap
         env:
@@ -885,7 +885,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -908,13 +908,13 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
         timeout-minutes: 5
       - name: Install the Playwright browser
-        timeout-minutes: 10
-        run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e
       # Traces and HAR files are redacted by the harness and scanned for the
       # run's secrets before this step; they are kept only for failed runs.
@@ -956,7 +956,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -979,13 +979,13 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
         timeout-minutes: 5
       - name: Install the Playwright browser
-        timeout-minutes: 10
-        run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:backups
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -1028,7 +1028,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -1051,13 +1051,13 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
         timeout-minutes: 5
       - name: Install the Playwright browser
-        timeout-minutes: 10
-        run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:sched-db
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -1096,7 +1096,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -1119,13 +1119,13 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
         timeout-minutes: 5
       - name: Install the Playwright browser
-        timeout-minutes: 10
-        run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:activity
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -1165,7 +1165,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -1188,13 +1188,13 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
         timeout-minutes: 5
       - name: Install the Playwright browser
-        timeout-minutes: 10
-        run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:auth
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -1230,7 +1230,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -1253,13 +1253,13 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
         timeout-minutes: 5
       - name: Install the Playwright browser
-        timeout-minutes: 10
-        run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:admin
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -1297,7 +1297,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -1320,13 +1320,13 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
         timeout-minutes: 5
       - name: Install the Playwright browser
-        timeout-minutes: 10
-        run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:transfers
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -1365,7 +1365,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -1388,13 +1388,13 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs util-linux iproute2
       - run: task web:install
         timeout-minutes: 5
       - name: Install the Playwright browser
-        timeout-minutes: 10
-        run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:network
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -1433,7 +1433,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -1456,13 +1456,13 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs
       - run: task web:install
         timeout-minutes: 5
       - name: Install the Playwright browser
-        timeout-minutes: 10
-        run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - run: task e2e:parity
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
@@ -1508,7 +1508,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare Docker and hosted disk space
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash tools/ci/prepare-host.sh
       - name: Initialize job AC results
         run: bash tools/ci/ac-results.sh
@@ -1531,7 +1531,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install host requirements
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs jq
       - name: Configure Docker userns-remap
         env:
@@ -1544,8 +1544,8 @@ jobs:
       - run: task web:install
         timeout-minutes: 5
       - name: Install the Playwright browser
-        timeout-minutes: 10
-        run: bash tools/ci/retry.sh pnpm --dir test/e2e exec playwright install --with-deps chromium
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - name: Deterministic suite on the data filesystem tier
         env:
           DATA_FS: ${{ matrix.data_fs }}

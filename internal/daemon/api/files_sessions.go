@@ -233,6 +233,11 @@ func (f *Files) createDownloadSession(req *request) {
 func (f *Files) registerSessions(mux *http.ServeMux) {
 	for _, ep := range datapath.SessionEndpoints() {
 		h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { f.serveSession(w, r) })
+		if ep.Scope != datapath.ScopeFilesRead {
+			// SPEC-0006 D124 (TASK-0511): no backup session exists until
+			// TASK-0551, and a file session never opens a backup route.
+			h = f.refuseSession
+		}
 		var routed http.Handler
 		if ep.RouteClass == datapath.RouteTransfer {
 			routed = httpserver.Transfer()(h)
@@ -241,6 +246,13 @@ func (f *Files) registerSessions(mux *http.ServeMux) {
 		}
 		mux.Handle(ep.Method+" "+ep.Path, routed)
 	}
+}
+
+// refuseSession answers every request with the uniform refusal of a
+// download session (D61).
+func (f *Files) refuseSession(w http.ResponseWriter, r *http.Request) {
+	baseHeaders(w)
+	f.problem(w, r, apierrors.DownloadSessionInvalid, nil, true)
 }
 
 // lookupSession verifies the cookie against the session before any server
