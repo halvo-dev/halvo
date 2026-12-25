@@ -170,8 +170,9 @@ func publishChannel(ctx context.Context, tr publicationTransport, v *release.Ver
 }
 
 type ghPublication struct {
-	// notes is the validated docs/release/notes/<version>.md: it replaces
-	// the draft's internal signing text as the published body (TASK-0516).
+	// notes is the file with the published body: the validated
+	// docs/release/notes/<version>.md with absolute links. It replaces the
+	// draft's internal signing text (TASK-0516).
 	repo, version, target, work, notes string
 	channelsExist                      bool
 	assets                             map[string]bool
@@ -299,15 +300,16 @@ func runPublishChannel(ctx context.Context, args []string, stdout io.Writer) err
 	if *notes == "" {
 		return errors.New("publish-channel: -notes docs/release/notes/<version>.md is required")
 	}
-	if _, err := readReleaseNotes(*notes, *version); err != nil {
-		return err
-	}
-	notesPath, err := filepath.Abs(*notes)
+	text, err := readReleaseNotes(*notes, *version)
 	if err != nil {
 		return err
 	}
 	if !repoName.MatchString(*repo) || strings.Contains(*repo, "..") {
 		return errors.New("publish-channel: -repo owner/name is required")
+	}
+	body, err := releaseBody(string(text), *repo, *version)
+	if err != nil {
+		return err
 	}
 	channel := channelOf(*version)
 	index, err := readPublicationPair(filepath.Join(*dir, "channels", channel+".json"), release.MaxIndexBytes)
@@ -340,6 +342,11 @@ func runPublishChannel(ctx context.Context, args []string, stdout io.Writer) err
 	}
 	work, err := os.MkdirTemp(repairBase, "publication-repair-")
 	if err != nil {
+		return err
+	}
+	notesPath := filepath.Join(work, "release-body.md")
+	if err := os.WriteFile(notesPath, []byte(body), 0o600); err != nil {
+		_ = os.RemoveAll(work)
 		return err
 	}
 	g := &ghPublication{repo: *repo, version: *version, target: *target, work: work, notes: notesPath, assets: make(map[string]bool)}
