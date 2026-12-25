@@ -7,7 +7,7 @@ import { serverListLayoutOf, serversPerPageOf } from "@/features/servers/server-
 import { parseServerListSearch } from "@/features/servers/server-list-search";
 import type { Account, Server } from "@/lib/api";
 import { makeAccount, makeResourceServer, makeServer, makeUser } from "@/mocks/fixtures";
-import { json, onGet, onPatch, problem } from "@/mocks/http";
+import { json, onGet, onPatch, onPost, problem } from "@/mocks/http";
 import { filterServerList } from "@/mocks/server-list";
 import { renderApp, signIn } from "@/test/app";
 import { server } from "@/test/msw";
@@ -326,4 +326,34 @@ describe("/servers card and table views (TASK-0587 AC-01, AC-02)", () => {
     // The disk shows on every card, as on the roomy rows.
     expect(cards.querySelectorAll('[data-usage="disk"]')).toHaveLength(2);
   });
+
+  it("moves the focus to the card's menu when the viewer may not take the next action", async () => {
+    signIn();
+    let state: Server["runtime_state"] = "running";
+    const stoppable = () =>
+      makeResourceServer({
+        ...shared,
+        runtime_state: state,
+        resources: state === "running" ? (own.resources ?? null) : null,
+        effective_permissions: ["server.details.read", "server.console.read", "server.power.stop"],
+      });
+    server.use(
+      onGet("/api/client/account", () => json(account({ dashboard_layout: "grid" }))),
+      onGet("/api/client/servers", () => json({ data: [stoppable()], next_cursor: null })),
+      onGet("/api/client/servers/{server_id}", () => json(stoppable())),
+      onPost("/api/client/servers/{server_id}/power", () => {
+        state = "offline";
+        return json({ command_id: "cmd_01jd0000000000000000000009" }, 202);
+      }),
+    );
+    const { user } = renderApp("/servers");
+    await screen.findByRole("list", { name: "Servers" });
+    const stop = within(screen.getByRole("group", { name: "Actions for Survival" })).getByRole(
+      "button",
+      { name: "Stop" },
+    );
+    await user.click(stop);
+    await waitFor(() => expect(stop).not.toBeInTheDocument(), { timeout: 8_000 });
+    expect(screen.getByRole("button", { name: "More actions for Survival" })).toHaveFocus();
+  }, 15_000);
 });

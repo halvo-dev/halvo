@@ -47,17 +47,17 @@ func TestAccountDisplayPreferencesHTTP(t *testing.T) {
 		return p.Do(paneltest.Request{Method: method, Path: path, Cookie: cookie, Body: body})
 	}
 	got := read(request(http.MethodGet, nil))
-	if got != (displayPreferences{Navigation: "sidebar", ContentWidth: "default", DashboardLayout: "grid", ServersPerPage: 25}) {
+	if got != (displayPreferences{Navigation: "sidebar", ContentWidth: "default", DashboardLayout: "table", ServersPerPage: 25}) {
 		t.Fatalf("default display preferences: %+v", got)
 	}
-	update := map[string]any{"navigation": "mixed", "content_width": "full", "dashboard_layout": "table",
+	update := map[string]any{"navigation": "mixed", "content_width": "full", "dashboard_layout": "grid",
 		"button_style": "icon_button", "redirect_to_admin": true, "servers_per_page": 100}
 	for _, res := range []paneltest.Response{
 		request(http.MethodPatch, map[string]any{"preferences": update}),
 		request(http.MethodGet, nil),
 	} {
 		got = read(res)
-		if got.Navigation != "mixed" || got.ContentWidth != "full" || got.DashboardLayout != "table" ||
+		if got.Navigation != "mixed" || got.ContentWidth != "full" || got.DashboardLayout != "grid" ||
 			got.ButtonStyle == nil || *got.ButtonStyle != "icon_button" || !got.RedirectToAdmin || got.ServersPerPage != 100 {
 			t.Fatalf("stored display preferences: %+v", got)
 		}

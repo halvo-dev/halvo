@@ -156,7 +156,7 @@ func (s *Service) Account(ctx context.Context, userID string) (Account, error) {
 			ConsoleFontSize: orInt(row.ConsoleFontSize, DefaultConsoleFontSize), ConsoleScrollback: orInt(row.ConsoleScrollback, DefaultConsoleScrollback),
 			GraphPeriodMinutes: orInt(row.GraphPeriodMinutes, DefaultGraphPeriodMinutes), Units: deref(row.Units),
 			InstanceUnits: d.Units,
-			ContentWidth:  or(row.ContentWidth, "default"), DashboardLayout: or(row.DashboardLayout, "grid"),
+			ContentWidth:  or(row.ContentWidth, "default"), DashboardLayout: or(row.DashboardLayout, "table"),
 			ButtonStyle: deref(row.ButtonStyle), RedirectToAdmin: row.RedirectToAdmin,
 			ServersPerPage:       orInt(row.ServersPerPage, DefaultServersPerPage),
 			HasCustomConsoleFont: row.HasCustomConsoleFont, UseCustomConsoleFont: row.UseCustomConsoleFont,
