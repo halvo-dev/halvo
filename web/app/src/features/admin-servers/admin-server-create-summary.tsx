@@ -211,7 +211,7 @@ export function CreateServerSummary({
   return (
     <aside
       aria-labelledby="create-server-summary-title"
-      className="flex min-w-0 flex-col gap-5 self-start rounded-[10px] border bg-panel p-4 shadow-sm sm:p-5 xl:sticky xl:top-[calc(var(--shell-top,3.5rem)+1.5rem)]"
+      className="flex min-w-0 flex-col gap-5 self-start rounded-xl border bg-card p-4 sm:px-[1.4375rem] sm:py-5 xl:sticky xl:top-[calc(var(--shell-top,3.5rem)+1.5rem)]"
       data-create-summary=""
     >
       <h2 id="create-server-summary-title" className="text-section">

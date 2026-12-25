@@ -1580,7 +1580,7 @@ function RestoreDialog({
               </DialogClose>
               <Button
                 type="submit"
-                variant={withRope ? "default" : "destructive"}
+                variant={withRope ? "default" : "destructive-solid"}
                 aria-disabled={pending}
                 aria-busy={pending}
               >

@@ -329,12 +329,13 @@ export function AdminGroup({
       )}
       data-admin-group=""
     >
+      {/* On phones the text has its own row under the tag; the switch follows it. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 id={headingId} className="sr-only">
           {t`Admin sections`}
         </h2>
         <AdminTag />
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground max-sm:basis-full">
           {view.enabled ? (
             <Trans>Only admins see the sections below.</Trans>
           ) : (
@@ -342,7 +343,10 @@ export function AdminGroup({
           )}
         </p>
         {view.canToggle && (
-          <label htmlFor={switchId} className="flex items-center gap-2 text-sm font-medium">
+          <label
+            htmlFor={switchId}
+            className="flex min-h-8 items-center gap-2 text-sm font-medium pointer-coarse:min-h-11"
+          >
             <SettingsSwitch
               id={switchId}
               checked={view.enabled}
