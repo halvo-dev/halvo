@@ -2754,6 +2754,10 @@ msgstr "Aktiv"
 msgid "Active (send deliveries)"
 msgstr "Aktiv (Zustellungen senden)"
 
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Active filters: {count}"
+msgstr "Aktive Filter: {count}"
+
 #: src/features/activity/admin-activity-page.tsx
 msgid "Active ID filters"
 msgstr "Aktive ID-Filter"
@@ -2975,10 +2979,10 @@ msgstr "Wird hinzugefügt …"
 msgid "Additional ports reach the same port number inside the container. Changes apply at the next start or restart."
 msgstr "Weitere Ports erreichen dieselbe Portnummer im Container. Änderungen gelten ab dem nächsten Start oder Neustart."
 
+#: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/databases/database-list.tsx
 #: src/features/databases/database-ui.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Address"
 msgstr "Adresse"
@@ -3062,6 +3066,10 @@ msgstr "Admin über eine Rolle"
 #: src/features/databases/database-hosts-page.tsx
 msgid "Admin user"
 msgstr "Admin-Benutzer"
+
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Administration: servers of every owner."
+msgstr "Verwaltung: Server aller Besitzer."
 
 #: src/components/layout/user-menu.tsx
 msgid "Administrator"
@@ -5338,7 +5346,6 @@ msgid "Continuing…"
 msgstr "Es geht weiter …"
 
 #: src/components/ui/copy-button.tsx
-#: src/features/servers/server-address.tsx
 msgid "Copied"
 msgstr "Kopiert"
 
@@ -5353,6 +5360,10 @@ msgstr "Übernimmt das Forwarding-Secret des Proxys, schaltet „Behind a Veloci
 #: src/components/ui/copy-button.tsx
 msgid "Copy"
 msgstr "Kopieren"
+
+#: src/features/servers/server-quick-actions.tsx
+msgid "Copy address"
+msgstr "Adresse kopieren"
 
 #: src/features/console/console-panel.tsx
 msgid "Copy all"
@@ -5381,11 +5392,6 @@ msgstr "Passwort kopieren: {name}"
 #: src/features/console/console-panel.tsx
 msgid "Copy selection"
 msgstr "Auswahl kopieren"
-
-#: src/features/servers/server-cards.tsx
-#: src/features/servers/server-list.tsx
-msgid "Copy the address of {name}"
-msgstr "Adresse von {name} kopieren"
 
 #: src/features/servers/server-address.tsx
 msgid "Copy the address of {serverName}"
@@ -5474,7 +5480,6 @@ msgid "Copying failed. Select the text instead."
 msgstr "Kopieren fehlgeschlagen. Markieren Sie den Text stattdessen."
 
 #: src/components/ui/copy-button.tsx
-#: src/features/servers/server-address.tsx
 msgid "Copying failed. The text is selected: copy it with your keyboard."
 msgstr "Kopieren fehlgeschlagen. Der Text ist markiert: Kopieren Sie ihn mit der Tastatur."
 
@@ -5651,7 +5656,6 @@ msgstr "Zeitplan anlegen"
 msgid "Create a schedule to restart, back up or send commands automatically."
 msgstr "Legen Sie einen Zeitplan an, um automatisch neu zu starten, Backups zu machen oder Befehle zu senden."
 
-#: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/servers/server-list.tsx
 msgid "Create a server"
 msgstr "Einen Server anlegen"
@@ -5747,6 +5751,7 @@ msgid "Create schedule"
 msgstr "Zeitplan anlegen"
 
 #: src/features/admin-dashboard/dashboard-banner.tsx
+#: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/servers/create-server-page.tsx
 #: src/features/servers/servers-page.tsx
 msgid "Create server"
@@ -6677,6 +6682,11 @@ msgstr "Discovery-URL (optional)"
 #: src/features/settings/settings-page.tsx
 msgid "Disk"
 msgstr "Speicherplatz"
+
+#: src/features/servers/server-list.tsx
+msgctxt "short, narrow table column"
+msgid "Disk"
+msgstr "Speicher"
 
 #: src/features/resources/resource-edit-dialog.tsx
 #: src/features/servers/create-server-page.tsx
@@ -7922,10 +7932,6 @@ msgstr "Jedes Release ist signiert und wird vor der Installation geprüft."
 msgid "Every server may run at most {limit} processes and threads at once. The server tried to start more, usually because of a plugin or mod that creates many threads."
 msgstr "Jeder Server darf höchstens {limit} Prozesse und Threads gleichzeitig ausführen. Der Server hat versucht, mehr zu starten, meist wegen eines Plugins oder Mods, das viele Threads erzeugt."
 
-#: src/features/admin-servers/admin-server-list-page.tsx
-msgid "Every server on every node, for admins."
-msgstr "Jeder Server auf jedem Knoten, für Admins."
-
 #: src/features/account/email-confirm-page.tsx
 msgid "Every session of your account was signed out. Sign in again with the new address."
 msgstr "Alle Sitzungen Ihres Kontos wurden abgemeldet. Melden Sie sich mit der neuen Adresse erneut an."
@@ -8255,6 +8261,7 @@ msgid "Filter users"
 msgstr "Benutzer filtern"
 
 #: src/features/activity/admin-activity-page.tsx
+#: src/features/admin-servers/admin-server-list-page.tsx
 msgid "Filters"
 msgstr "Filter"
 
@@ -10970,6 +10977,11 @@ msgstr "Mitglied seit <0>{since}</0>"
 msgid "Memory"
 msgstr "Arbeitsspeicher"
 
+#: src/features/servers/server-list.tsx
+msgctxt "short, narrow table column"
+msgid "Memory"
+msgstr "RAM"
+
 #: src/features/nodes/node-page.tsx
 msgid "Memory available"
 msgstr "Verfügbarer Arbeitsspeicher"
@@ -11315,6 +11327,10 @@ msgid "Name, server ID or address…"
 msgstr "Name, Server-ID oder Adresse …"
 
 #: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Name, server ID, external ID or address…"
+msgstr "Name, Server-ID, externe ID oder Adresse …"
+
+#: src/features/admin-servers/admin-server-list-page.tsx
 msgid "Name, the start of a server ID, external ID, or an address such as 203.0.113.5:25565."
 msgstr "Name, Anfang einer Server-ID, externe ID oder eine Adresse wie 203.0.113.5:25565."
 
@@ -11611,11 +11627,6 @@ msgstr "Noch keine Aktivität aufgezeichnet."
 msgid "No activity yet. Starts, stops, file changes and backups appear here."
 msgstr "Noch keine Aktivität. Starts, Stopps, Dateiänderungen und Backups erscheinen hier."
 
-#: src/features/servers/server-cards.tsx
-#: src/features/servers/server-list.tsx
-msgid "No address"
-msgstr "Keine Adresse"
-
 #: src/features/servers/server-address.tsx
 msgid "No address assigned"
 msgstr "Keine Adresse zugewiesen"
@@ -11843,7 +11854,6 @@ msgstr "Keine Zeilen an diesem Tag"
 msgid "no live values"
 msgstr "keine Live-Werte"
 
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-row-cells.tsx
 msgid "No live values"
 msgstr "Keine Live-Werte"
@@ -12284,6 +12294,7 @@ msgstr "Niemand, auch kein Admin, kann die Server auf diesem Knoten im Panel sta
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/nodes/node-page.tsx
 #: src/features/servers/create-server-page.tsx
+#: src/features/servers/server-list.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Node"
 msgstr "Knoten"
@@ -13460,6 +13471,10 @@ msgstr "Besitzer kann sehen"
 #: src/features/admin-servers/admin-server-list-page.tsx
 msgid "Owner: {label}"
 msgstr "Besitzer: {label}"
+
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Owner: <0/>"
+msgstr "Besitzer: <0/>"
 
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "Owners and subusers with permission can add ports themselves from this range, up to their server's port limit. Turning it off keeps the ports already assigned."
@@ -14725,6 +14740,10 @@ msgstr "für den nächsten Start reserviert"
 msgid "Reserved shared cores"
 msgstr "Reservierte geteilte Kerne"
 
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Reset"
+msgstr "Zurücksetzen"
+
 #: src/features/activity/admin-activity-page.tsx
 #: src/features/admin-logs/logs-page.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
@@ -15154,10 +15173,6 @@ msgstr "Prüfungen laufen …"
 #: src/features/admin-health/health-page.tsx
 msgid "Running every check…"
 msgstr "Alle Prüfungen werden ausgeführt …"
-
-#: src/features/servers/server-list.tsx
-msgid "Running for <0>{uptime}</0>"
-msgstr "Läuft seit <0>{uptime}</0>"
 
 #: src/features/servers/server-quick-actions.tsx
 msgid "Running now."
@@ -22645,7 +22660,7 @@ msgstr "Unbekannter Fehler."
 msgid "Unknown Halvo containers"
 msgstr "Unbekannte Halvo-Container"
 
-#: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/servers/server-list.tsx
 msgid "Unknown node"
 msgstr "Unbekannter Knoten"
 
@@ -23065,8 +23080,14 @@ msgid "Uppercase letters, digits and underscores, for example SERVER_JARFILE."
 msgstr "Großbuchstaben, Ziffern und Unterstriche, zum Beispiel SERVER_JARFILE."
 
 #: src/features/admin-dashboard/dashboard-servers.tsx
+#: src/features/servers/server-cards.tsx
+#: src/features/servers/server-list.tsx
 msgid "Uptime"
 msgstr "Laufzeit"
+
+#: src/features/servers/server-list.tsx
+msgid "Usage"
+msgstr "Auslastung"
 
 #: src/features/resources/server-resources.tsx
 msgid "Usage not measured yet"

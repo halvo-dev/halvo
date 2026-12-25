@@ -187,14 +187,13 @@ test.describe("card and table views (TASK-0587 AC-01, AC-02)", () => {
     await open(page, "/servers?mock=servers-many");
     const row = page.locator(`[data-server-row="${SURVIVAL_ID}"]`);
     const rowMeta = (await row.locator("[data-row-meta]").textContent()) ?? "";
-    // The address column (the folded copy under the name is hidden from xl).
     const rowAddress =
-      (await row.locator("td").nth(2).locator('[translate="no"]').textContent()) ?? "";
+      (await row.locator('[data-server-address] button [translate="no"]').textContent()) ?? "";
     const rowAdvisories = await row.locator("[data-advisories]").allTextContents();
     await page.getByRole("button", { name: "Cards" }).click();
     const card = page.locator(`[data-server-card="${SURVIVAL_ID}"]`);
     await expect(card.locator("[data-row-meta]")).toHaveText(rowMeta);
-    await expect(card.locator("[data-card-address] [translate=no]")).toHaveText(rowAddress);
+    await expect(card.locator("[data-card-address] button [translate=no]")).toHaveText(rowAddress);
     expect(await card.locator("[data-advisories]").allTextContents()).toEqual(rowAdvisories);
     for (const usage of ["cpu", "memory", "disk"]) {
       await expect(card.locator(`[data-usage="${usage}"]`)).toBeVisible();
@@ -207,6 +206,32 @@ test.describe("card and table views (TASK-0587 AC-01, AC-02)", () => {
     await card.locator("[data-usage=cpu]").click({ force: true });
     await expect(page).toHaveURL(new RegExp(`/servers/${SURVIVAL_ID}`));
   });
+});
+
+// Alpenglow: the way back from a console keeps the filters and the place in the list.
+test("going back from a console restores the filters and the scroll position", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page, "/servers?mock=servers-many");
+  await toolbar(page).getByRole("button", { name: "Mine", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]ownership=owner\b/);
+  await expect(rows(page)).toHaveCount(12);
+  const row = rows(page).nth(9);
+  await row.scrollIntoViewIfNeeded();
+  const top = await page.evaluate(() => window.scrollY);
+  expect(top).toBeGreaterThan(100);
+  await row.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/servers\/srv_/);
+  await expect(rows(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]ownership=owner\b/);
+  await expect(rows(page)).toHaveCount(12);
+  await expect(toolbar(page).getByRole("button", { name: "Mine", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect
+    .poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - top))
+    .toBeLessThanOrEqual(2);
 });
 
 test.describe("German, long names, 320 px (TASK-0587 AC-02)", () => {

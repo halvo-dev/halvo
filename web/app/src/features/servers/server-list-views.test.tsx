@@ -298,7 +298,9 @@ describe("/servers card and table views (TASK-0587 AC-01, AC-02)", () => {
         address: within(item).queryAllByText(/^203\.0\.113\.\d+:\d+$/)[0]?.textContent ?? "",
         cpu: item.querySelector('[data-usage="cpu"]')?.textContent ?? "",
         memory: item.querySelector('[data-usage="memory"]')?.textContent ?? "",
-        copy: within(item).queryAllByRole("button", { name: `Copy the address of ${name}` }).length,
+        copy: within(item).queryAllByRole("button", {
+          name: new RegExp(`^Copy the address of ${name}: 203\\.`),
+        }).length,
         menu: within(item).getAllByRole("button", { name: `More actions for ${name}` }).length,
       };
     };

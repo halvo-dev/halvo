@@ -48,7 +48,7 @@ describe("/admin/servers one layout (TASK-0278, TASK-0432)", () => {
     expect(link).toHaveAttribute("href", "/admin/servers/srv_01jd0000000000000000000001");
     expect(container.querySelector("[data-server-card]")).toBeNull();
     const heads = [...container.querySelectorAll("thead th")].map((head) => head.textContent);
-    expect(heads).toEqual(["State", "Server", "Address", "Node", "Owner", "Actions"]);
+    expect(heads).toEqual(["Server", "State", "Address", "Node", "Owner", "Actions"]);
     const row = link.closest("tr") as HTMLElement;
     expect(row).toHaveAttribute("data-server-row", "srv_01jd0000000000000000000001");
     expect(within(row).getByText("External ID: shop-42")).toBeInTheDocument();

@@ -2,13 +2,13 @@ import { useLingui } from "@lingui/react/macro";
 import { useSyncExternalStore } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StateMark } from "@/components/ui/state-mark";
+import { UsageBar } from "@/components/ui/usage-meter";
 import { share } from "@/features/resources/resource-model";
 import type { ServerSummary, ServerTone } from "@/features/servers/server-overview-model";
-import { Meter } from "@/features/servers/server-usage";
 import { formatBytes, getUnitSystem, subscribeUnitSystem } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-// TASK-0278 AC-01: a quiet strip above the list with the key numbers of the
+// TASK-0278 AC-01: a quiet strip below the list with the key numbers of the
 // listed servers. Only the list's own data; a value the list cannot know is a
 // dash, never a zero.
 //
@@ -73,7 +73,7 @@ export function ServerSummaryStrip({
       aria-label={pending ? undefined : t`Summary`}
       aria-hidden={pending || undefined}
       data-summary-strip={pending ? "loading" : ""}
-      className="@container/strip rounded-xl border bg-panel px-4 py-3 shadow-sm"
+      className="@container/strip rounded-xl border bg-card px-[23px] py-4 max-sm:px-4"
     >
       <div
         className={cn(
@@ -169,15 +169,13 @@ function Total({
   missing,
   loading,
 }: {
-  id: string;
+  id: "memory" | "disk";
   term: string;
   used?: string | undefined;
   limit?: string | undefined;
   share?: number | undefined;
   missing?: string;
   loading?: boolean;
-  /** While loading: draw the usage part (the viewer's remembered variant). */
-  loadingUsage?: boolean;
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5" data-summary={id}>
@@ -202,7 +200,7 @@ function Total({
             <span className="text-xs text-muted-foreground tabular-nums">/ {limit}</span>
           )}
         </span>
-        <Meter value={value} className="w-full max-w-40" />
+        <UsageBar share={value} metric={id} className="max-w-40" />
       </dd>
     </div>
   );

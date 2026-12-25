@@ -24,9 +24,9 @@ import { cn } from "@/lib/utils";
 /** The container the cells measure themselves against. */
 export const serverRowsContainer = "@container/servers min-w-0";
 
-/** The name link; its `::after` covers the nearest `relative` ancestor (row or card). */
+/** The name link (24 px target, also beside the copy button); its `::after` covers the nearest `relative` ancestor (row or card). */
 export const serverNameLinkClass =
-  "min-w-0 rounded-sm text-[15px] leading-5 font-[560] break-words text-foreground after:absolute after:inset-0 after:content-[''] hover:text-primary @max-[36rem]/servers:text-sm";
+  "min-h-6 max-w-full min-w-0 content-center rounded-sm text-[15px] leading-5 font-[560] break-words text-foreground after:absolute after:inset-0 after:content-[''] hover:text-primary @max-[40rem]/servers:text-sm";
 
 /** The picture, the name as the row's link, and the lines below it. */
 export function ServerNameCell({
@@ -47,7 +47,7 @@ export function ServerNameCell({
 }) {
   return (
     <div className="flex min-w-0 items-start gap-3">
-      <ServerThumb serverId={serverId} className="@max-[36rem]/servers:hidden" />
+      <ServerThumb serverId={serverId} className="@max-[46rem]/servers:hidden" />
       <div className="flex min-w-0 flex-1 flex-col items-start">
         {target === "admin" ? (
           <Link to="/admin/servers/$serverId" params={{ serverId }} className={serverNameLinkClass}>
@@ -66,6 +66,42 @@ export function ServerNameCell({
         {children}
       </div>
     </div>
+  );
+}
+
+/** The facts of a row's second line: software · node · access. */
+export function ServerFacts({
+  software,
+  node,
+  access,
+  nodeClassName,
+}: {
+  software?: string | undefined;
+  node?: string | undefined;
+  /** How the viewer reaches the server; `kind` is `data-row-access` for tests. */
+  access?: { kind: string; text: string } | undefined;
+  /** Hides the node where the table shows it in a column. */
+  nodeClassName?: string | undefined;
+}) {
+  return (
+    <span data-row-meta="">
+      {software}
+      {node !== undefined && (
+        <span className={nodeClassName} data-row-node="">
+          {software !== undefined && " · "}
+          {node}
+        </span>
+      )}
+      {access !== undefined && (
+        <>
+          {(software !== undefined || node !== undefined) && " · "}
+          {/* On a phone always on its own line, so the skeleton knows the row's height. */}
+          <span className="@max-[26rem]/servers:block" data-row-access={access.kind}>
+            {access.text}
+          </span>
+        </>
+      )}
+    </span>
   );
 }
 
@@ -89,7 +125,7 @@ export function ServerStateCell({
         variant="pill"
         state={state}
         data-state={value}
-        className="@max-[36rem]/servers:px-2 @max-[36rem]/servers:py-0.5 @max-[36rem]/servers:text-xs"
+        className="rounded-[14px] @max-[40rem]/servers:px-2 @max-[40rem]/servers:py-0.5 @max-[40rem]/servers:text-xs"
       >
         {label}
       </StateLabel>
@@ -118,6 +154,7 @@ export function ServerUsageCell({
   reading,
   label,
   id,
+  wide,
 }: {
   metric: UsageMetric;
   usage: UsageValue | undefined;
@@ -129,6 +166,8 @@ export function ServerUsageCell({
   label?: string | undefined;
   /** `data-usage` for tests; the metric by default. */
   id?: string | undefined;
+  /** The bar takes the full width (cards) instead of a table cell's 110 px. */
+  wide?: boolean | undefined;
 }) {
   const { t } = useLingui();
   const kind = reading?.kind ?? (usage === undefined ? "unknown" : "live");
@@ -141,7 +180,7 @@ export function ServerUsageCell({
     <span
       data-usage={id ?? metric}
       data-reading={kind}
-      className="flex min-w-0 flex-col items-start text-sm @max-[36rem]/servers:text-[13px]"
+      className="flex min-w-0 flex-col items-start text-sm @max-[40rem]/servers:text-[13px]"
     >
       {label !== undefined && (
         <span className="text-xs leading-4 text-muted-foreground">{label}</span>
@@ -164,7 +203,12 @@ export function ServerUsageCell({
         )}
       </span>
       {scale ? (
-        <UsageBar share={share} metric={metric} dim={dim} className="mt-1 max-w-[110px]" />
+        <UsageBar
+          share={share}
+          metric={metric}
+          dim={dim}
+          className={cn("mt-1", wide !== true && "max-w-[110px]")}
+        />
       ) : (
         <span aria-hidden="true" className="mt-1 block h-[5px]" />
       )}
