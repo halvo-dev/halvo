@@ -121,7 +121,7 @@ func timesCommand(args []string, out io.Writer) error {
 		return err
 	}
 	if fs.NArg() == 0 || *source == "" {
-		return errors.New("usage: testselect times -source '<run IDs, date>' <log file>...")
+		return errors.New("usage: testselect times -source '<run IDs, date>' <log files>")
 	}
 	t, err := loadTimes()
 	if err != nil {

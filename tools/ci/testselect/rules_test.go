@@ -133,7 +133,7 @@ func TestAllBuildTagsAreListed(t *testing.T) {
 		if !strings.HasSuffix(file, ".go") || strings.Contains(file, "/testdata/") {
 			continue
 		}
-		data, err := os.ReadFile(file)
+		data, err := os.ReadFile(file) //nolint:gosec // a file of this repository
 		if os.IsNotExist(err) {
 			continue // deleted in the working tree
 		}
@@ -318,7 +318,7 @@ func TestHarnessReadsAreComplete(t *testing.T) {
 		if path.Dir(source) != "test/e2e/harness" || !strings.HasSuffix(source, ".ts") {
 			continue
 		}
-		data, err := os.ReadFile(source)
+		data, err := os.ReadFile(source) //nolint:gosec // a file of this repository
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -350,7 +350,7 @@ func TestWebReadsAreComplete(t *testing.T) {
 		if !strings.HasPrefix(source, "web/app/src/") && !strings.HasPrefix(source, "web/app/scripts/") || !regexp.MustCompile(`\.(ts|tsx|mjs)$`).MatchString(source) {
 			continue
 		}
-		data, err := os.ReadFile(source)
+		data, err := os.ReadFile(source) //nolint:gosec // a file of this repository
 		if err != nil {
 			t.Fatal(err)
 		}

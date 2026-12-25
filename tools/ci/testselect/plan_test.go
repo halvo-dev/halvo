@@ -335,7 +335,7 @@ func TestPlanErrorsWriteNoOutput(t *testing.T) {
 			if err := planCommand(nil); err == nil {
 				t.Error("no error")
 			}
-			if data, err := os.ReadFile(outputs); err != nil || len(data) > 0 {
+			if data, err := os.ReadFile(outputs); err != nil || len(data) > 0 { //nolint:gosec // this test's private temporary directory
 				t.Errorf("outputs %q, %v", data, err)
 			}
 		})
@@ -362,7 +362,7 @@ func TestPlanOutput(t *testing.T) {
 			if err := writePlan(tc.plan, &bytes.Buffer{}); err != nil {
 				t.Fatal(err)
 			}
-			data, err := os.ReadFile(filepath.Join(dir, "output"))
+			data, err := os.ReadFile(filepath.Join(dir, "output")) //nolint:gosec // this test's private temporary directory
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -372,7 +372,7 @@ func TestPlanOutput(t *testing.T) {
 			if err := json.Unmarshal([]byte(encoded), &got); err != nil || !ok || full != tc.full || len(got) != len(planJobs) {
 				t.Errorf("output %q: %v", data, err)
 			}
-			summary, err := os.ReadFile(filepath.Join(dir, "summary"))
+			summary, err := os.ReadFile(filepath.Join(dir, "summary")) //nolint:gosec // this test's private temporary directory
 			if err != nil {
 				t.Fatal(err)
 			}

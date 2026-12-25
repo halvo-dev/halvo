@@ -2,7 +2,6 @@ package main
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 )
@@ -257,5 +256,3 @@ func fullRunReason(path string) string {
 	}
 	return ""
 }
-
-func isE2EJob(job string) bool { return slices.Contains(e2eJobs, job) }
