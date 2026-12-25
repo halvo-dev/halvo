@@ -694,7 +694,8 @@ describe("admin server page backups (AC-29, D18, D29)", () => {
     expect(limits).toEqual([{ backup_limit: 0 }]);
 
     // TASK-0435: deletion is in the settings tab's lifecycle section.
-    await user.click(screen.getByRole("link", { name: "Settings" }));
+    const tabs = screen.getByRole("navigation", { name: "Server sections" });
+    await user.click(within(tabs).getByRole("link", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Delete server" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete Lobby?" });
     const keep = within(dialog).getByLabelText("Keep the backups");

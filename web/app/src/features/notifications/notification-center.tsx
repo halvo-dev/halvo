@@ -66,16 +66,28 @@ export function NotificationCenter() {
     >
       <Popover.Trigger
         ref={triggerRef}
-        className={cn(buttonVariants({ variant: "ghost", size: "icon-lg" }), "relative")}
+        className={cn(
+          buttonVariants({ variant: "ghost", size: "icon-lg" }),
+          "text-muted-foreground",
+        )}
         data-notification-bell=""
         data-unread={unread}
       >
-        <BellIcon aria-hidden="true" />
-        {/* The name is the visible count plus screen-reader text, so it contains what is shown. */}
+        <span className="relative flex">
+          <BellIcon aria-hidden="true" className="size-4.5" />
+          {unread > 0 && (
+            <span
+              aria-hidden="true"
+              data-unread-dot=""
+              className="absolute -top-[3px] -right-[3px] size-[11px] rounded-full border-2 border-sidebar bg-primary forced-colors:bg-[Highlight]"
+            />
+          )}
+        </span>
+        {/* The dot only says that there is something new; the name has the count. */}
         <span className="sr-only">{t`Notifications`}</span>{" "}
         {unread > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-semibold text-destructive-foreground tabular-nums">
-            {badge} <span className="sr-only">{t`unread`}</span>
+          <span className="sr-only">
+            {badge} {t`unread`}
           </span>
         )}
       </Popover.Trigger>

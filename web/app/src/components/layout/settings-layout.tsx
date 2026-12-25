@@ -33,7 +33,7 @@ export interface SettingsNavSection {
 }
 
 const navLinkClass =
-  "relative flex min-h-10 items-center rounded-md px-3 py-2 text-sm break-words text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-offset-[-2px] aria-[current=true]:bg-muted aria-[current=true]:font-semibold aria-[current=true]:text-foreground aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-2 aria-[current=true]:before:left-0 aria-[current=true]:before:w-0.5 aria-[current=true]:before:rounded-full aria-[current=true]:before:bg-primary";
+  "relative flex min-h-10 items-center rounded-md px-3 py-2 text-sm break-words text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-offset-[-2px] aria-[current=true]:bg-primary/12 aria-[current=true]:font-semibold aria-[current=true]:text-primary";
 
 function supportsTargetGroup(): boolean {
   return typeof CSS !== "undefined" && CSS.supports("scroll-target-group: auto");
@@ -172,7 +172,7 @@ export function SettingsLayout({
           <nav
             ref={desktopNav}
             aria-label={label}
-            className="hidden self-start lg:sticky lg:top-[calc(var(--shell-top,3.5rem)+1.5rem)] lg:flex lg:flex-col lg:gap-6"
+            className="hidden self-start lg:sticky lg:top-[calc(var(--shell-top,4.25rem)+1.5rem)] lg:flex lg:flex-col lg:gap-6"
           >
             <SectionLinks sections={sections} active={active} onNavigate={choose} />
             {aside}
@@ -180,11 +180,11 @@ export function SettingsLayout({
           {/* Phones and tablets: the same links behind one disclosure, so the
               fields start on the first screen (audit §3.6: no link cloud). */}
           <details
-            className="group min-w-0 rounded-[10px] border bg-panel lg:hidden"
+            className="group min-w-0 rounded-xl border bg-card lg:hidden"
             open={open}
             onToggle={(event) => setOpen(event.currentTarget.open)}
           >
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-[10px] px-4 py-2 text-sm font-medium focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-2 text-sm font-medium focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
               <span className="min-w-0 break-words">
                 <Trans>On this page</Trans>
                 {activeTitle !== undefined && (
@@ -272,7 +272,7 @@ export function SettingsPanel({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "@container/settings flex min-w-0 flex-col divide-y rounded-[10px] border bg-panel shadow-sm",
+        "@container/settings flex min-w-0 flex-col divide-y rounded-xl border bg-card",
         className,
       )}
       {...props}
@@ -299,7 +299,7 @@ export function SettingsRow({
   return (
     <div
       className={cn(
-        "grid min-w-0 gap-x-8 gap-y-2 px-4 py-3 transition-shadow duration-200 data-dirty:shadow-[inset_2px_0_0_var(--primary)] sm:px-5 @lg/settings:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] motion-reduce:transition-none",
+        "grid min-w-0 gap-x-8 gap-y-2 px-4 py-3.5 transition-shadow duration-200 data-dirty:shadow-[inset_2px_0_0_var(--primary)] sm:px-[1.4375rem] @lg/settings:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] motion-reduce:transition-none",
         className,
       )}
       {...props}
@@ -418,7 +418,7 @@ export function SettingsSaveBar({
         <section
           ref={bar}
           aria-label={t`Unsaved changes`}
-          className="sticky bottom-4 z-30 flex min-w-0 flex-col gap-2 rounded-[10px] border border-border-strong bg-popover px-4 py-3 shadow-lg"
+          className="sticky bottom-4 z-30 flex min-w-0 flex-col gap-2 rounded-xl border border-border-strong bg-popover px-4 py-3 shadow-lg"
           data-save-bar
         >
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -505,7 +505,7 @@ export function SaveRow({
         "flex flex-wrap items-center gap-x-3 gap-y-2",
         className,
         dirty &&
-          "sticky bottom-4 z-20 rounded-[10px] border border-border-strong bg-popover px-4 py-3 shadow-lg",
+          "sticky bottom-4 z-20 rounded-xl border border-border-strong bg-popover px-4 py-3 shadow-lg",
       )}
     >
       {children}

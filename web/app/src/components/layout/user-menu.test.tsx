@@ -29,11 +29,11 @@ describe("user menu language (D16)", () => {
     signIn();
     const bodies = serve();
     const { user } = renderApp("/servers");
-    await user.click(await screen.findByRole("button", { name: "User menu" }));
+    await user.click(await screen.findByRole("button", { name: /^User menu/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Deutsch" }));
     await waitFor(() => expect(bodies).toEqual([{ language: "de" }]));
     expect(i18n.locale).toBe("de");
-    expect(await screen.findByRole("button", { name: "Benutzermenü" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Benutzermenü/ })).toBeInTheDocument();
     expect(window.localStorage.getItem("halvo.locale")).toBe("de");
   });
 
@@ -41,7 +41,7 @@ describe("user menu language (D16)", () => {
     signIn();
     const bodies = serve(true);
     const { user } = renderApp("/servers");
-    await user.click(await screen.findByRole("button", { name: "User menu" }));
+    await user.click(await screen.findByRole("button", { name: /^User menu/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Deutsch" }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     await waitFor(() => expect(i18n.locale).toBe("en"));

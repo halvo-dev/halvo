@@ -133,7 +133,7 @@ describe("401 handling and the return path (AC-45)", () => {
     );
     const { router, queryClient, user } = renderApp("/servers");
 
-    await user.click(await screen.findByRole("button", { name: "User menu" }));
+    await user.click(await screen.findByRole("button", { name: /^User menu/ }));
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
 
     await screen.findByRole("heading", { level: 1, name: "Sign in to Halvo" });
@@ -158,7 +158,7 @@ describe("401 handling and the return path (AC-45)", () => {
     );
     const { router, queryClient, user } = renderApp("/servers");
 
-    await user.click(await screen.findByRole("button", { name: "User menu" }));
+    await user.click(await screen.findByRole("button", { name: /^User menu/ }));
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
 
     const alert = await screen.findByRole("alert");
@@ -183,7 +183,7 @@ describe("401 handling and the return path (AC-45)", () => {
       onPost("/api/client/auth/logout", () => problem("unauthorized")),
     );
     const { router, user } = renderApp("/servers");
-    await user.click(await screen.findByRole("button", { name: "User menu" }));
+    await user.click(await screen.findByRole("button", { name: /^User menu/ }));
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
     await screen.findByRole("heading", { level: 1, name: "Sign in to Halvo" });
     expect(router.state.location.pathname).toBe("/login");
