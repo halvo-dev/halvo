@@ -18498,7 +18498,7 @@ components:
         dashboard_layout:
           type: string
           enum: [grid, table]
-          description: TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+          description: TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent shows the table; the cards are opt-in.
         button_style:
           type: string
           enum: [icon, icon_button]
@@ -18559,7 +18559,7 @@ components:
         dashboard_layout:
           type: string
           enum: [grid, table]
-          description: TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent keeps the existing grid.
+          description: TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent shows the table; the cards are opt-in.
         button_style:
           type: string
           enum: [icon, icon_button]

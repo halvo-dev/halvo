@@ -37,6 +37,53 @@ export const serverListQueryOptions = infiniteQueryOptions({
   getNextPageParam: (page) => page.next_cursor ?? undefined,
 });
 
+/** What narrows `/servers` (TASK-0587): the ownership tab, the text search and the page size. */
+export interface ServerListFilters {
+  ownership?: "owner" | "others" | undefined;
+  search?: string | undefined;
+  /** The account's `servers_per_page`; the default page size otherwise. */
+  pageSize: number;
+}
+
+/**
+ * The list of `/servers` with its tab, search and page size (TASK-0587). The
+ * unfiltered list at the default page size is the request of
+ * `serverListQueryOptions` under its key, so the page and the command palette
+ * share one cache entry; every
+ * other combination has its own key under `serverKeys.list()`, so existing
+ * invalidations still reach it.
+ */
+export function filteredServerListQueryOptions(filters: ServerListFilters) {
+  const { ownership, search, pageSize } = filters;
+  const unfiltered =
+    ownership === undefined && search === undefined && pageSize === SERVER_PAGE_SIZE;
+  // The same request as `serverListQueryOptions` under the same key when unfiltered.
+  const queryKey: readonly unknown[] = unfiltered
+    ? serverKeys.list()
+    : [
+        ...serverKeys.list(),
+        { ownership: ownership ?? "all", search: search ?? "", limit: pageSize },
+      ];
+  return infiniteQueryOptions({
+    queryKey,
+    queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+      unwrap(
+        api.GET("/api/client/servers", {
+          params: {
+            query: {
+              limit: pageSize,
+              ...(ownership !== undefined ? { ownership } : {}),
+              ...(search !== undefined ? { search } : {}),
+              ...(pageParam !== undefined ? { cursor: pageParam } : {}),
+            },
+          },
+        }),
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+  });
+}
+
 const UNRESOLVED_COMMAND = new Set(["pending", "sent", "accepted"]);
 
 /** Whether the server is still changing, so the page keeps refetching it. */

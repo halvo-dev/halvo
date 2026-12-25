@@ -12,6 +12,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Pill, useRestartFieldLabel } from "@/features/resources/resource-ui";
 import type { DeletionState, Server } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 /** `ip:port`, with IPv6 addresses in brackets (`[2001:db8::5]:25565`). */
 export function formatAddress(ip: string, port: number): string {
@@ -135,6 +136,36 @@ export function RowFlag({ tone }: { tone: ServerAdvisory["tone"] }) {
     >
       <Icon aria-hidden="true" className="size-3.5 shrink-0" />
       <span className="sr-only">{tone === "bad" ? t`Needs attention:` : t`Note:`}</span>
+    </span>
+  );
+}
+
+/**
+ * The advisories of a server row or card: one flag for the most severe, then
+ * every reason in one muted line (TASK-0432; shared with the cards, TASK-0587).
+ */
+export function AdvisoryLine({ advisories }: { advisories: readonly ServerAdvisory[] }) {
+  const flag = advisories[0];
+  if (flag === undefined) return null;
+  return (
+    <span
+      className={cn(
+        "flex min-w-0 items-start gap-1.5 text-xs break-words",
+        flag.tone === "bad" ? "text-destructive" : "text-muted-foreground",
+      )}
+      data-advisories={advisories.map((entry) => entry.key).join(" ")}
+    >
+      <span className="mt-0.5 flex">
+        <RowFlag tone={flag.tone} />
+      </span>
+      <span className="min-w-0">
+        {advisories.map((entry, index) => (
+          <span key={entry.key}>
+            {index > 0 && <span aria-hidden="true"> · </span>}
+            <span>{entry.text}</span>
+          </span>
+        ))}
+      </span>
     </span>
   );
 }
