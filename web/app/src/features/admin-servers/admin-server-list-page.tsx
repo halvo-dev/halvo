@@ -63,7 +63,11 @@ import { useAllPages } from "@/features/servers/server-queries";
 import { useCopyAddressItem } from "@/features/servers/server-quick-actions";
 import { ServerStateCell } from "@/features/servers/server-row-cells";
 import { ServerSummaryStrip } from "@/features/servers/server-summary-strip";
-import { type ServerAdvisory, useDeletionStateLabel } from "@/features/servers/server-ui";
+import {
+  AdvisoryMenuGroup,
+  type ServerAdvisory,
+  useDeletionStateLabel,
+} from "@/features/servers/server-ui";
 import { AdminServersRail } from "@/features/servers/servers-rail";
 import { type AdminServerListItem, isApiError } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
@@ -741,7 +745,7 @@ function useAdminColumns(): ServerTableColumn<AdminServerListItem>[] {
     {
       key: "address",
       header: t`Address`,
-      className: "w-56 @max-[60rem]/servers:hidden",
+      className: "w-56 @max-[70rem]/servers:w-46 @max-[60rem]/servers:hidden",
       skeleton: "w-32",
       cell: (server) => (
         <ServerAddress
@@ -754,14 +758,16 @@ function useAdminColumns(): ServerTableColumn<AdminServerListItem>[] {
     {
       key: "node",
       header: t`Node`,
-      className: "w-40 @max-[60rem]/servers:w-32 @max-[40rem]/servers:hidden",
+      className:
+        "w-40 @max-[70rem]/servers:w-30 @max-[60rem]/servers:w-32 @max-[40rem]/servers:hidden",
       skeleton: "w-20",
       cell: (server) => <NodeName nodeId={server.node_id} />,
     },
     {
       key: "owner",
       header: t`Owner`,
-      className: "w-40 @max-[60rem]/servers:w-32 @max-[48rem]/servers:hidden",
+      className:
+        "w-40 @max-[70rem]/servers:w-30 @max-[60rem]/servers:w-32 @max-[48rem]/servers:hidden",
       skeleton: "w-24",
       cell: (server) => <OwnerName ownerId={server.owner_id} />,
     },
@@ -797,9 +803,22 @@ function AdminServerRow({
   const node = nodes.nodes.find((entry) => entry.id === server.node_id)?.name;
   const advisories: ServerAdvisory[] = [];
   if (server.deletion_state !== null) {
-    advisories.push({ key: "deletion", tone: "bad", text: deletionLabel(server.deletion_state) });
+    const text = deletionLabel(server.deletion_state);
+    advisories.push({
+      key: "deletion",
+      tone: "bad",
+      text,
+      short: server.deletion_state === "forced" ? t`Force-deleted` : text,
+    });
   }
-  if (server.suspended) advisories.push({ key: "suspended", tone: "bad", text: t`Suspended` });
+  if (server.suspended) {
+    advisories.push({
+      key: "suspended",
+      tone: "bad",
+      text: t`Suspended`,
+      short: t`Suspended`,
+    });
+  }
   return (
     <ServerTableRow
       item={server}
@@ -842,7 +861,7 @@ function AdminServerRow({
             )}
           </>
         ),
-        menu: <AdminServerRowMenu server={server} />,
+        menu: <AdminServerRowMenu server={server} advisories={advisories} />,
       }}
     />
   );
@@ -853,7 +872,14 @@ function AdminServerRow({
  * admin page's details form in a side sheet; the other items lead to the
  * existing destinations. Focus returns to the menu button.
  */
-export function AdminServerRowMenu({ server }: { server: AdminServerListItem }) {
+export function AdminServerRowMenu({
+  server,
+  advisories,
+}: {
+  server: AdminServerListItem;
+  /** Notices the row shows only in short on a phone. */
+  advisories?: readonly ServerAdvisory[];
+}) {
   const { t } = useLingui();
   const user = useCurrentUser();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -866,6 +892,7 @@ export function AdminServerRowMenu({ server }: { server: AdminServerListItem }) 
     <span className="relative inline-flex">
       {copyAddress.status}
       <RowMenu label={t`Actions for ${server.name}`} triggerRef={trigger}>
+        <AdvisoryMenuGroup advisories={advisories ?? []} />
         {canEdit && (
           <DropdownMenuItem onClick={() => setEditing(true)}>
             <PencilIcon aria-hidden="true" />

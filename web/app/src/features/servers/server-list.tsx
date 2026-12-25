@@ -158,20 +158,26 @@ type RowDensity = keyof typeof cellY;
  * The server column takes the rest.
  */
 const col = {
-  server: "pl-[22px] @max-[40rem]/servers:pr-1.5 @max-[40rem]/servers:pl-3",
+  server:
+    "pl-[22px] @max-[78rem]/servers:pr-2.5 @max-[40rem]/servers:pr-1.5 @max-[40rem]/servers:pl-3",
+  // From 60 rem (a 1280 px window) the longest state ("Einrichtung
+  // fehlgeschlagen") stays on one line.
   state:
-    "w-40 px-2.5 @max-[54rem]/servers:w-32 @max-[28rem]/servers:w-[6.5rem] @max-[28rem]/servers:px-1.5",
+    "w-40 px-2.5 @min-[60rem]/servers:w-50 @min-[60rem]/servers:px-1.5 @min-[78rem]/servers:w-56 @max-[54rem]/servers:w-32 @max-[28rem]/servers:w-[6.5rem] @max-[28rem]/servers:px-1.5",
+  // The admin list has only the runtime states, which are shorter.
+  adminState:
+    "w-42 px-2.5 @max-[54rem]/servers:w-32 @max-[28rem]/servers:w-[6.5rem] @max-[28rem]/servers:px-1.5",
   critical: "w-[5.25rem] px-1.5 @min-[40rem]/servers:hidden @max-[21.5rem]/servers:hidden",
   actions: "w-14 pr-3 pl-1 @max-[40rem]/servers:w-11 @max-[40rem]/servers:pr-1",
 } as const;
 
 /** The widths of the shared usage, node and uptime columns. */
 const usageCol =
-  "w-[8.75rem] px-2.5 @min-[96rem]/servers:w-44 @max-[54rem]/servers:w-[6.5rem] @max-[54rem]/servers:px-2 @max-[40rem]/servers:hidden";
+  "w-[8.75rem] px-2.5 @min-[96rem]/servers:w-44 @max-[66rem]/servers:w-34 @max-[66rem]/servers:px-2 @max-[54rem]/servers:w-[6.5rem] @max-[40rem]/servers:hidden";
 const cpuCol =
-  "w-[8.25rem] px-2.5 @min-[96rem]/servers:w-40 @max-[54rem]/servers:w-[5.5rem] @max-[54rem]/servers:px-2 @max-[40rem]/servers:hidden";
+  "w-[8.25rem] px-2.5 @min-[96rem]/servers:w-40 @max-[66rem]/servers:w-31 @max-[66rem]/servers:px-2 @max-[54rem]/servers:w-[5.5rem] @max-[40rem]/servers:hidden";
 const uptimeCol = "w-[5.5rem] px-2.5 @min-[96rem]/servers:w-36 @max-[66rem]/servers:hidden";
-const nodeCol = "w-[6.5rem] px-2.5 @min-[96rem]/servers:w-44 @max-[70rem]/servers:hidden";
+const nodeCol = "w-24 px-2.5 @min-[96rem]/servers:w-44 @max-[70rem]/servers:hidden";
 
 /** True on a touch screen (`pointer: coarse`), where nothing hides behind hover. */
 function useCoarsePointer(): boolean {
@@ -221,7 +227,9 @@ export function ServerTable<T>({
           <TableHeader sticky>
             <TableRow className="hover:bg-transparent">
               <TableHead className={col.server}>{t`Server`}</TableHead>
-              <TableHead className={col.state}>{t`State`}</TableHead>
+              <TableHead
+                className={usage === true ? col.state : col.adminState}
+              >{t`Status`}</TableHead>
               {columns.map((column) => (
                 <TableHead key={column.key} className={column.className}>
                   {column.header}
@@ -265,7 +273,7 @@ function RowCells<T>({
   return (
     <>
       <TableCell className={cn("min-w-0", y, col.server)}>{server}</TableCell>
-      <TableCell className={cn(y, col.state)}>
+      <TableCell className={cn(y, critical !== undefined ? col.state : col.adminState)}>
         {state}
         {/* 320 px and 400 % zoom: no room for a third column. */}
         {critical !== undefined && (
@@ -364,7 +372,7 @@ export function ServerTableRow<T>({
                   {address}
                 </span>
               )}
-              <AdvisoryLine advisories={parts.advisories ?? []} />
+              <AdvisoryLine advisories={parts.advisories ?? []} collapse />
               {parts.note}
               {/* Touch screens: the quick actions stay visible, as a line of the row. */}
               {coarse && parts.quickActions !== undefined && (
@@ -1088,7 +1096,15 @@ function ClientServerRow({
       </>
     ),
     quickActions: <ServerQuickActions server={server} power={power} named={grid} />,
-    menu: <ServerRowMenu server={server} power={power} label={t`More actions for ${name}`} />,
+    menu: (
+      <ServerRowMenu
+        server={server}
+        power={power}
+        label={t`More actions for ${name}`}
+        // A card always shows its advisories in full.
+        advisories={grid ? [] : advisories}
+      />
+    ),
   };
   if (grid) {
     // TASK-0587 AC-02: the card shows the row's facts and values.

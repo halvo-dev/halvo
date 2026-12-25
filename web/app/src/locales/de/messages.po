@@ -239,6 +239,11 @@ msgstr "{0, plural, one {# Ausgabezeile wurde zurückgehalten, weil der Server z
 msgid "{0, plural, one {# new line} other {# new lines}}"
 msgstr "{0, plural, one {# neue Zeile} other {# neue Zeilen}}"
 
+#. placeholder {0}: advisories.length
+#: src/features/servers/server-ui.tsx
+msgid "{0, plural, one {# notice} other {# notices}}"
+msgstr "{0, plural, one {# Hinweis} other {# Hinweise}}"
+
 #. placeholder {0}: allocations.length
 #: src/features/network/network-page.tsx
 msgid "{0, plural, one {# port assigned} other {# ports assigned}}"
@@ -8482,6 +8487,10 @@ msgstr "Löschen erzwingen"
 msgid "Force the outgoing IP"
 msgstr "Ausgehende IP erzwingen"
 
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Force-deleted"
+msgstr "Erzwungen gelöscht"
+
 #: src/features/servers/server-ui.tsx
 msgid "Force-deleted, node cleanup pending"
 msgstr "Erzwungen gelöscht, Aufräumen auf dem Knoten ausstehend"
@@ -11700,6 +11709,10 @@ msgstr "Keine CPU-Obergrenze; CPU (%) legt dann nur den Anteil des Servers fest,
 msgid "No CPU data"
 msgstr "Keine CPU-Daten"
 
+#: src/features/servers/server-ui.tsx
+msgid "No CPU limit"
+msgstr "Kein CPU-Limit"
+
 #: src/features/console/server-charts.tsx
 #: src/features/resources/server-resources.tsx
 msgid "No current values: the server is not running."
@@ -11755,6 +11768,10 @@ msgstr "Im verglichenen Teil keine Unterschiede in Dateityp, Größe und Änderu
 #: src/features/backups/safety-rope.tsx
 msgid "No differences in type, size or modification time found. The contents were not compared."
 msgstr "Keine Unterschiede in Dateityp, Größe und Änderungszeit gefunden. Der Inhalt wurde nicht verglichen."
+
+#: src/features/servers/server-ui.tsx
+msgid "No disk limit"
+msgstr "Kein Speicherlimit"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "No effect for your account: SFTP accepts only your SSH keys."
@@ -12339,6 +12356,10 @@ msgstr "Knoten nicht gefunden"
 #: src/features/servers/server-ui.tsx
 msgid "Node not reachable"
 msgstr "Knoten nicht erreichbar"
+
+#: src/features/servers/server-ui.tsx
+msgid "Node offline"
+msgstr "Knoten offline"
 
 #: src/features/servers/runtime-notices.tsx
 msgid "Node outdated: denylist, crash policy and IO weight are not applied"
@@ -14833,10 +14854,19 @@ msgstr "Neustart nach einem Absturz"
 msgid "Restart command sent. Waiting for the server…"
 msgstr "Neustartbefehl gesendet. Warten auf den Server …"
 
+#: src/features/servers/server-ui.tsx
+msgid "Restart pending"
+msgstr "Neustart offen"
+
 #: src/features/resources/resource-ui.tsx
 #: src/features/servers/server-ui.tsx
 msgid "Restart required"
 msgstr "Neustart erforderlich"
+
+#: src/features/servers/server-ui.tsx
+msgctxt "short, narrow table column"
+msgid "Restart required"
+msgstr "Neustart nötig"
 
 #: src/features/resources/resource-ui.tsx
 #: src/features/servers/server-ui.tsx
@@ -17191,7 +17221,6 @@ msgstr "Start-Zeitlimit (Sekunden)"
 #: src/features/databases/database-list.tsx
 #: src/features/eggs/admin-server-page.tsx
 #: src/features/schedules/schedules-page.tsx
-#: src/features/servers/server-list.tsx
 #: src/features/transfers/transfer-pages.tsx
 #: src/features/transfers/transfer-ui.tsx
 #: src/features/webhooks/delivery-log.tsx
@@ -17220,6 +17249,7 @@ msgstr "Zustände live"
 #: src/features/admin-logs/log-table.tsx
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/backups/recovery-page.tsx
+#: src/features/servers/server-list.tsx
 msgid "Status"
 msgstr "Status"
 

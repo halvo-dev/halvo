@@ -125,7 +125,7 @@ export function ServerStateCell({
         variant="pill"
         state={state}
         data-state={value}
-        className="rounded-[14px] @max-[40rem]/servers:px-2 @max-[40rem]/servers:py-0.5 @max-[40rem]/servers:text-xs"
+        className="rounded-[14px] @max-[78rem]/servers:text-xs @max-[40rem]/servers:px-2 @max-[40rem]/servers:py-0.5"
       >
         {label}
       </StateLabel>
