@@ -66,5 +66,5 @@ curl --config api.conf -H 'Content-Type: application/json' -H 'Idempotency-Key: 
 - 204 means the line was written to the server. The answer never contains the server's output.
 - A line has at most 1024 bytes and no control characters.
 - 502 `console_write_uncertain` means the panel cannot tell whether the line arrived. It does not send the line again by itself; check the console before you repeat a command that must not run twice.
-- With an `Idempotency-Key`, a repeated request with the same key and body does not send the line a second time.
+- With an `Idempotency-Key`, a repeated request with the same key and body does not send the line a second time. The panel remembers a key for at least seven days; after that, the same key counts as a new request.
 - The activity log records that a command was sent and how long it was, not its text.

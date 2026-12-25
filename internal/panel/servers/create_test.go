@@ -188,6 +188,49 @@ func TestIdempotencyKey(t *testing.T) {
 	}
 }
 
+// An Idempotency-Key replays its response for seven days; the daily job then
+// deletes it, and only then the same request creates a second server.
+func TestIdempotencyKeyRetention(t *testing.T) {
+	t.Parallel()
+	p := paneltest.New(t, paneltest.Options{})
+	admin := p.CreateUser("admin", true)
+	d := p.EnrollNode("idem")
+	create := func(key string) paneltest.Response {
+		t.Helper()
+		// The clock outlives the session.
+		res := p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/servers", Cookie: p.Login(admin),
+			Body: createBody(d.NodeID, "a"), Headers: map[string]string{"Idempotency-Key": key}})
+		if res.Status != http.StatusCreated {
+			t.Fatalf("%s: %d %s", key, res.Status, res.Body)
+		}
+		return res
+	}
+	prune := func() {
+		t.Helper()
+		if err := p.App.Servers.PruneIdempotencyKeys(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := create("old")
+	p.Clock.Advance(servers.IdempotencyRetention)
+	recent := create("recent")
+	prune()
+	if again := create("old"); !bytes.Equal(again.Body, old.Body) {
+		t.Fatalf("the key was gone after exactly seven days:\n%s", again.Body)
+	}
+	p.Clock.Advance(time.Second)
+	prune()
+	if again := create("recent"); !bytes.Equal(again.Body, recent.Body) {
+		t.Fatalf("a recent key was deleted:\n%s", again.Body)
+	}
+	if again := create("old"); bytes.Equal(again.Body, old.Body) {
+		t.Fatal("an expired key still replays")
+	}
+	if s, _, _ := counts(t, p.Pool); s != 3 {
+		t.Fatalf("%d servers, want 3", s)
+	}
+}
+
 // AC-33, S-11, D26: a node with 100 servers answers 409 node_full; with 99,
 // two parallel creates yield exactly one 201 and one 409.
 // AC: SPEC-0001 AC-33
