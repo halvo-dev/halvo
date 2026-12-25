@@ -9,7 +9,9 @@ The explicit stable entry-point registry is `routes.ts`; each entry also
 gets Axe, 320 CSS px overflow and a visible keyboard focus check. New
 surface-specific states belong in their existing flow and are picked up
 without maintaining a second list of spec files. No grep or environment
-flag excludes a surface. Axe uses WCAG 2 A/AA, 2.1 A/AA, 2.2 AA and best
+flag excludes a surface. CI runs the gate in two parallel parts
+(`task a11y SHARD=1/2` and `SHARD=2/2`, `release-gates.yml`), which together
+are the whole test list. Axe uses WCAG 2 A/AA, 2.1 A/AA, 2.2 AA and best
 practice tags through the existing shared helper.
 
 The mock build supplies deterministic API data, not a replacement UI.
