@@ -11,6 +11,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -20,7 +21,7 @@ import (
 	"time"
 
 	"github.com/halvo/halvo/internal/shared/atomicfile"
-
+	"github.com/halvo/halvo/internal/shared/backoff"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 )
 
@@ -49,24 +50,99 @@ func Fetch(ctx context.Context, name, platform, dir string) error {
 		return e
 	}
 	defer client.CloseIdleConnections()
-	req, e := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
+	data, e := download(ctx, client.Stream().Do, asset.URL)
 	if e != nil {
-		return ErrRequirement
-	}
-	resp, e := client.Stream().Do(req)
-	if e != nil {
-		return errors.New("binary download failed")
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return errors.New("binary download rejected")
-	}
-	data, e := io.ReadAll(io.LimitReader(resp.Body, 128<<20+1))
-	if e != nil || len(data) > 128<<20 {
-		return ErrRequirement
+		return e
 	}
 	return installArchive(name, asset, data, dir)
 }
+
+const (
+	maxArchive       = 128 << 20
+	downloadAttempts = 4
+	// stallTimeout ends an attempt that received nothing for this long. It
+	// leaves room for safehttp's dial, TLS and response header timeouts, which
+	// add up to 50 s.
+	stallTimeout = time.Minute
+)
+
+var (
+	errStalled = errors.New("no data received in time")
+	// errPermanent marks a failure that another attempt cannot fix.
+	errPermanent = errors.New("not retried")
+)
+
+type sender func(*http.Request) (*http.Response, error)
+
+// download returns the body of url. A failed, interrupted or stalled transfer
+// starts over with a growing delay, until downloadAttempts are used up or ctx
+// ends. The caller verifies the content.
+func download(ctx context.Context, do sender, url string) ([]byte, error) {
+	delay := backoff.New(time.Second, 10*time.Second)
+	for attempt := 1; ; attempt++ {
+		data, err := downloadOnce(ctx, do, url)
+		if err == nil {
+			return data, nil
+		}
+		if attempt == downloadAttempts || errors.Is(err, errPermanent) || !backoff.Wait(ctx, delay.Next()) {
+			return nil, fmt.Errorf("binary download failed after %d attempt(s): %w", attempt, err)
+		}
+	}
+}
+
+func downloadOnce(ctx context.Context, do sender, url string) ([]byte, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	stall := time.AfterFunc(stallTimeout, func() { cancel(errStalled) })
+	defer stall.Stop()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errPermanent, err)
+	}
+	resp, err := do(req)
+	if err != nil {
+		if cause := context.Cause(ctx); cause != nil {
+			return nil, cause
+		}
+		for _, policy := range []error{safehttp.ErrBlockedAddress, safehttp.ErrWrongAuthority, safehttp.ErrRedirect} {
+			if errors.Is(err, policy) {
+				return nil, fmt.Errorf("%w: %w", errPermanent, err)
+			}
+		}
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	stall.Reset(stallTimeout)
+	switch code := resp.StatusCode; {
+	case code == http.StatusOK:
+	case code >= 500, code == http.StatusRequestTimeout, code == http.StatusTooManyRequests:
+		return nil, fmt.Errorf("HTTP status %d", code)
+	default:
+		return nil, fmt.Errorf("%w: HTTP status %d", errPermanent, code)
+	}
+	body := readerFunc(func(p []byte) (int, error) {
+		n, err := resp.Body.Read(p)
+		if n > 0 {
+			stall.Reset(stallTimeout)
+		}
+		return n, err
+	})
+	data, err := io.ReadAll(io.LimitReader(body, maxArchive+1))
+	if err != nil {
+		if cause := context.Cause(ctx); cause != nil {
+			return nil, cause
+		}
+		return nil, err
+	}
+	if len(data) > maxArchive {
+		return nil, fmt.Errorf("%w: archive too large", errPermanent)
+	}
+	return data, nil
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
 
 func installArchive(name string, asset Asset, data []byte, dir string) error {
 	digest := sha256.Sum256(data)
