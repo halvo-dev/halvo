@@ -299,3 +299,22 @@ func TestAttackDeleteFilesFences(t *testing.T) {
 		t.Fatal("deleted behind a fence")
 	}
 }
+
+// An unexpected error is logged with its cause, but without the name that the
+// server's owner gave the file.
+//
+// Task: TASK-0622
+func TestDeleteFilesLogsNoPath(t *testing.T) {
+	h := newHarness(t, 64<<20)
+	h.put("private-customer-name/a")
+	if err := h.root.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.m.DeleteFiles(t.Context(), h.serverID, []string{"private-customer-name"})
+	if err != nil || len(got) != 1 || got[0].Code != apierrors.Internal {
+		t.Fatal(got, err)
+	}
+	if log := h.logs.String(); strings.Contains(log, "private-customer-name") || !strings.Contains(log, "file deletion failed") || !strings.Contains(log, fs.ErrClosed.Error()) {
+		t.Fatal(log)
+	}
+}

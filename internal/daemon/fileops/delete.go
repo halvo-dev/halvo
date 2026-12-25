@@ -3,6 +3,7 @@ package fileops
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -82,11 +83,22 @@ func (m *Manager) deletePath(ctx context.Context, root *fs.Root, serverID, p str
 		d.Code, _ = FileCode(err)
 	}
 	if d.Code == apierrors.Internal {
-		m.logger().Error("file deletion failed", "server_id", serverID, "error", err.Error())
+		m.logger().Error("file deletion failed", "server_id", serverID, "error", errorCause(err))
 	}
 	if d.Code == apierrors.FileDenied || d.Code == apierrors.FileLimitExceeded {
 		d.Kept = count.Kept
 	}
 	d.Partial = d.Deleted > 0 || d.Kept > 0
 	return d
+}
+
+// errorCause says why err happened without the path it names: the server's
+// owner chooses that, and the node's log is not theirs. The fs package renders
+// its causes without a path; of any other error only the type is safe.
+func errorCause(err error) string {
+	var e *fs.Error
+	if errors.As(err, &e) {
+		return e.Op + ": " + e.Cause.Error()
+	}
+	return fmt.Sprintf("%T", err)
 }
