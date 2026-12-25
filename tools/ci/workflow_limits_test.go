@@ -420,7 +420,20 @@ func TestEvidenceGatesBlockOnFullRuns(t *testing.T) {
 // first of them to finish had built. A job family that builds much has a key
 // of its own: go.sum plus one file of tools/ci/go-cache, whose number is
 // raised to refill that cache from main.
+//
+// TASK-0627: a pull request that changes a key uses no cache in ci.yml, so it
+// cannot push the entries of main out of GitHub's 10 GB.
 func TestGoCacheKeys(t *testing.T) {
+	for name, job := range readLimitedWorkflow(t, "ci.yml").Jobs {
+		for _, step := range job.Steps {
+			if !strings.HasPrefix(step.Uses, "actions/setup-go@") {
+				continue
+			}
+			if got := step.With["cache"].Value; got != "false" && got != "${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}" {
+				t.Errorf("ci.yml: job %s uses the Go cache if %q", name, got)
+			}
+		}
+	}
 	used := map[string][]string{}
 	for _, name := range []string{"ci.yml", "e2e-eggs.yml"} {
 		for jobName, job := range readLimitedWorkflow(t, name).Jobs {

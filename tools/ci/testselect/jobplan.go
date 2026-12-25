@@ -25,6 +25,19 @@ type jobPlan struct {
 	Paths []pathDecision
 	// Tests are the packages whose tests can notice the change; nil with All.
 	Tests map[string]string
+	// GoCache: setup-go may use its cache (goCacheKeys).
+	GoCache bool
+}
+
+// goCacheKeys are the files setup-go's cache keys follow. setup-go saves an
+// entry when it found none for its key. A change to one of these files would
+// save a second set of about 6 GB that only its own pull request can read, and
+// GitHub evicts entries of main above 10 GB. Such a run therefore uses no Go
+// cache, and only main saves (docs/dev/ci-selection.md).
+var goCacheKeys = globs{"go.mod", "go.sum", "tools/ci/go-cache/**"}
+
+func mayUseGoCache(changed []string) bool {
+	return !slices.ContainsFunc(changed, goCacheKeys.match)
 }
 
 type pathDecision struct {
@@ -195,7 +208,9 @@ func planRun(base string, force bool, load func() (inputs, error)) (jobPlan, err
 		return jobPlan{}, err
 	}
 	if full {
-		return everyJob(true, "this event always runs everything"), nil
+		plan := everyJob(true, "this event always runs everything")
+		plan.GoCache = os.Getenv("GITHUB_REF") == "refs/heads/main"
+		return plan, nil
 	}
 	draft, err := draftPullRequest()
 	if err != nil {
@@ -205,7 +220,9 @@ func planRun(base string, force bool, load func() (inputs, error)) (jobPlan, err
 	if err != nil {
 		return jobPlan{}, err
 	}
-	return planChange(changed, draft, in), nil
+	plan := planChange(changed, draft, in)
+	plan.GoCache = mayUseGoCache(changed)
+	return plan, nil
 }
 
 func planCommand(args []string) error {
@@ -252,7 +269,9 @@ func dryPlan(file string, load func() (inputs, error)) error {
 			changed = append(changed, line)
 		}
 	}
-	return writePlan(planChange(changed, false, in), os.Stdout)
+	plan := planChange(changed, false, in)
+	plan.GoCache = mayUseGoCache(changed)
+	return writePlan(plan, os.Stdout)
 }
 
 func writePlan(plan jobPlan, w io.Writer) error {
@@ -269,7 +288,7 @@ func writePlan(plan jobPlan, w io.Writer) error {
 		return err
 	}
 	// Last: without these outputs no planned job starts and the gates fail.
-	lines := fmt.Sprintf("full=%t\njobs=%s\n", plan.Full, encoded)
+	lines := fmt.Sprintf("full=%t\ngo_cache=%t\njobs=%s\n", plan.Full, plan.GoCache, encoded)
 	if err := appendFile("GITHUB_OUTPUT", lines); err != nil {
 		return err
 	}

@@ -73,6 +73,8 @@ jobs:
     timeout-minutes: 10
     outputs:
       full: ${{ steps.jobs.outputs.full }}
+      # Only main saves Go caches (docs/dev/ci-selection.md).
+      go_cache: ${{ steps.jobs.outputs.go_cache }}
       jobs: ${{ steps.jobs.outputs.jobs }}
       distro: ${{ steps.plan.outputs.distro }}
       root_matrix: ${{ steps.plan.outputs.root_matrix }}
@@ -142,7 +144,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/go-lint
@@ -231,7 +233,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -290,7 +292,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -349,7 +351,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/go-tests-3
@@ -411,7 +413,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/go-release
@@ -462,7 +464,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/go-attack
@@ -508,7 +510,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
       - run: go run ./tools/binaries fetch
         timeout-minutes: 10
       # TASK-0626: only the packages with halvo_restic files; the shards and
@@ -546,7 +548,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
       - run: go run ./tools/binaries fetch
         timeout-minutes: 10
       # Stay below the job's 30 minutes.
@@ -591,7 +593,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
       - name: Install host requirements
         timeout-minutes: 15
         run: bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup
@@ -635,7 +637,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/dbhost
@@ -705,7 +707,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -772,7 +774,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/daemon-root-userns-${{ matrix.userns }}
@@ -895,7 +897,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/e2e
@@ -966,7 +968,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/e2e
@@ -1038,7 +1040,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/e2e
@@ -1106,7 +1108,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/e2e
@@ -1175,7 +1177,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/e2e
@@ -1240,7 +1242,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/e2e
@@ -1307,7 +1309,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/e2e
@@ -1375,7 +1377,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/e2e
@@ -1443,7 +1445,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/e2e
@@ -1518,7 +1520,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
           cache-dependency-path: |
             go.sum
             tools/ci/go-cache/e2e
@@ -1602,7 +1604,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -1664,7 +1666,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: false # runs by hand and for candidate tags; only main saves caches
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         timeout-minutes: 5
         with:
@@ -1774,7 +1776,7 @@ jobs:
         if: needs.changes.outputs.full == 'true'
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.changes.outputs.full == 'true'
         # No artifact (every test job failed) leaves accheck to report the gap.
@@ -1860,7 +1862,7 @@ jobs:
         timeout-minutes: 5
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment != 'self-hosted' }}
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
       - name: Threat model, walk-through and S-rule evidence
         id: evidence
         continue-on-error: ${{ env.HALVO_EVIDENCE_BLOCKING != 'true' || needs.changes.outputs.full != 'true' }}

@@ -367,9 +367,10 @@ func TestPlanOutput(t *testing.T) {
 				t.Fatal(err)
 			}
 			full, rest, _ := strings.Cut(string(data), "\n")
+			cache, rest, _ := strings.Cut(rest, "\n")
 			encoded, ok := strings.CutPrefix(strings.TrimSuffix(rest, "\n"), "jobs=")
 			var got map[string]bool
-			if err := json.Unmarshal([]byte(encoded), &got); err != nil || !ok || full != tc.full || len(got) != len(planJobs) {
+			if err := json.Unmarshal([]byte(encoded), &got); err != nil || !ok || full != tc.full || cache != "go_cache=false" || len(got) != len(planJobs) {
 				t.Errorf("output %q: %v", data, err)
 			}
 			summary, err := os.ReadFile(filepath.Join(dir, "summary")) //nolint:gosec // this test's private temporary directory
@@ -382,6 +383,37 @@ func TestPlanOutput(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Task: TASK-0627 AC-10
+//
+// Only main saves Go caches. A pull request reads them unless it changes a
+// key, and any other event uses them on main only.
+func TestOnlyMainSavesGoCaches(t *testing.T) {
+	in := repository(t)
+	clearCIEnvironment(t)
+	load := func() (inputs, error) { return in, nil }
+	for ref, want := range map[string]bool{"refs/heads/main": true, "refs/heads/feature": false, "refs/tags/v1.0.0-rc.1": false, "": false} {
+		for _, event := range []string{"push", "schedule", "workflow_dispatch"} {
+			t.Setenv("GITHUB_EVENT_NAME", event)
+			t.Setenv("GITHUB_REF", ref)
+			plan, err := planRun("", false, load)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if plan.GoCache != want {
+				t.Errorf("%s on %q: Go cache %t, want %t", event, ref, plan.GoCache, want)
+			}
+		}
+	}
+	for changed, want := range map[string]bool{
+		"go.mod": false, "go.sum": false, "tools/ci/go-cache/e2e": false,
+		"tools/release/go.sum": true, "cmd/halvo/main.go": true, "docs/go.sum.md": true,
+	} {
+		if got := mayUseGoCache([]string{"README.md", changed}); got != want {
+			t.Errorf("a change of %s uses the Go cache: %t, want %t", changed, got, want)
+		}
 	}
 }
 

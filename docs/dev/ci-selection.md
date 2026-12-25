@@ -225,20 +225,25 @@ programs and share the key `e2e`. The other jobs keep the default key: the short
 ones, and Go shards 1 and 2, whose time goes into a few long test packages. A
 cache of their own did not make those two faster.
 
-- Pull requests read the entries `main` wrote. One that changes `go.sum` or a
-  key file misses, and saves entries only its own branch can read.
+- Only `main` saves entries, and pull requests read them. A pull request that
+  changes `go.mod`, `go.sum` or a key file would find none and save a set of its
+  own, so the CI plan turns the Go cache off for it (`go_cache`), and also for a
+  tag and a manual run of another branch. Measured once, the jobs without a
+  cache took about 19 runner minutes more in total. In the month before, 4 of 89
+  commits were of this kind.
 - The content ages as the code changes. To refill a cache from `main`, raise the
   number in its key file. A `go.sum` change refills every cache with a key file.
   The default key follows `go.mod` instead.
 - Root test commands keep their own uncached directories below `/root`.
 - `task lint` keeps golangci-lint's results in the same directory. The jobs that
   fuzz drop the generated corpus before the cache is saved.
-- GitHub evicts the least recently used entries above 10 GB per repository. In
-  December 2026 the entries of `main` took 0.8 GB, before the key files existed.
-  With them about 5 GB are expected, estimated from the entries of the pull
-  request that added them; a pull request that changes `go.sum` adds as much
-  until it is merged. Check the total with
-  `gh cache list` before you add a key.
+- GitHub evicts the least recently used entries above 10 GB per repository. On
+  2026-12-25 the 9 entries of `main` took 5.74 GB, and those of the pull request
+  that added the key files 6.07 GB. Two exceptions still save outside `main`:
+  `e2e-eggs.yml` on a pull request that changes `go.sum` (one entry, about
+  1 GB), and a pull request that runs after a new key was merged and before the
+  run of `main` has saved it. Check the total with `gh cache list` before you add
+  a key.
 
 ## Quarantine
 
