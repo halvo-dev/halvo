@@ -1,11 +1,14 @@
-// TASK-0280: the usage helpers of the node cards (features/admin-dashboard/relief-model.ts).
+// TASK-0280: the usage helpers of the node cards (node-usage.ts).
 import { describe, expect, it } from "vitest";
 import {
   cpuShareSeries,
+  logicalCpus,
+  nodeCpuPercent,
   nodeDiskUsage,
+  nodeMemory,
   nodeMemoryUsage,
   usagePercent,
-} from "@/features/admin-dashboard/relief-model";
+} from "@/features/nodes/node-usage";
 
 const core = (logical: number[]) => ({
   index: 0,
@@ -78,5 +81,21 @@ describe("node card usage (TASK-0280)", () => {
     ]);
     expect(cpuShareSeries({ cpu_cores: [] }, [sample(2000)])).toEqual([]);
     expect(cpuShareSeries(node, undefined)).toEqual([]);
+  });
+
+  it("takes the CPU share of the whole node from the newest sample", () => {
+    const node = { cpu_cores: [core([0, 4]), core([1, 5])] };
+    expect(logicalCpus(node)).toBe(4);
+    expect(nodeCpuPercent(node, [sample(100), sample(1600)])).toBe(40);
+    expect(nodeCpuPercent(node, [sample(9000)])).toBe(100);
+    // No sample or no reported CPUs: no data, never a made-up zero.
+    expect(nodeCpuPercent(node, [])).toBeUndefined();
+    expect(nodeCpuPercent(node, undefined)).toBeUndefined();
+    expect(nodeCpuPercent({ cpu_cores: null }, [sample(500)])).toBeUndefined();
+  });
+
+  it("reads memory in use from the newest sample", () => {
+    expect(nodeMemory([sample(1)])).toEqual({ used: 10, total: 16 });
+    expect(nodeMemory([])).toBeUndefined();
   });
 });

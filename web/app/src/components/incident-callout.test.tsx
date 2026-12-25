@@ -273,7 +273,7 @@ describe("RetryingNote (AC-05)", () => {
 
 describe("Nachtwache (TASK-0455)", () => {
   // Task: TASK-0455 AC-01
-  it("draws the silent node's terrain, the last contact and the open outage line", () => {
+  it("draws the state tile, the last contact and the open outage line", () => {
     const since = ago(14);
     render(
       wrap(
@@ -285,11 +285,9 @@ describe("Nachtwache (TASK-0455)", () => {
       ),
     );
     const callout = document.querySelector("[data-incident=node]") as HTMLElement;
-    const relief = callout.querySelector("[data-incident-relief]") as HTMLElement;
-    expect(relief).toHaveAttribute("aria-hidden", "true");
-    // The dashed coast plus seven dotted ghost rings, no summit.
-    expect(relief.querySelectorAll("[data-ring=ghost]")).toHaveLength(7);
-    expect(relief.querySelector("path")).toBeNull();
+    const mark = callout.querySelector("[data-incident-mark]") as HTMLElement;
+    expect(mark).toHaveAttribute("data-incident-mark", "down");
+    expect(mark).toHaveAttribute("aria-hidden", "true");
     // No live region: the minutes count on without being announced.
     expect(callout.closest("[role=status],[role=alert],[aria-live]")).toBeNull();
     expect(callout).toHaveTextContent(/Last contact at \d\d:\d\d( [AP]M)?\./);
@@ -319,12 +317,14 @@ describe("Nachtwache (TASK-0455)", () => {
   });
 
   // Task: TASK-0455 AC-01
-  it("draws up to three reliefs for several nodes, then a count", () => {
+  it("draws one tile for several nodes and names every one of them", () => {
     const nodes = ["a", "b", "c", "d", "e"].map((id) => ({ id, name: id, since: ago(20) }));
     render(wrap(<IncidentCallout scope="dashboard" nodes={nodes} />));
-    const relief = document.querySelector("[data-incident-relief]") as HTMLElement;
-    expect(relief.querySelectorAll("svg")).toHaveLength(3);
-    expect(relief).toHaveTextContent("+2");
+    expect(document.querySelectorAll("[data-incident-mark]")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-incident-node]")).toHaveLength(5);
+    expect(document.querySelector("[data-incident=several]")).toHaveTextContent(
+      "5 nodes are not responding",
+    );
   });
 
   // Task: TASK-0455 AC-02b
@@ -474,6 +474,6 @@ describe("Nachtwache (TASK-0455)", () => {
     const drawn = line.querySelector("[data-outage-line]") as HTMLElement;
     expect(drawn).toHaveAttribute("data-outage-line", "closed");
     expect(drawn).toHaveTextContent("14 min");
-    expect(line.querySelector("svg[data-rings='2']")).not.toBeNull();
+    expect(line.querySelector("[data-incident-mark=back]")).not.toBeNull();
   });
 });

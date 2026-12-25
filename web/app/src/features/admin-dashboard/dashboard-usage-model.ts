@@ -1,4 +1,4 @@
-import { logicalCpus } from "@/features/admin-dashboard/relief-model";
+import { logicalCpus } from "@/features/nodes/node-usage";
 import { mibToBytes } from "@/features/resources/resource-model";
 import type { Node, Schemas } from "@/lib/api";
 

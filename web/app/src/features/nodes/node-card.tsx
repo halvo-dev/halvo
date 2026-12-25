@@ -16,6 +16,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UsageMeter, type UsageValue } from "@/components/ui/usage-meter";
 import { useNumber } from "@/features/admin/admin-ui";
+import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
+import { DiskQuotaWarning } from "@/features/nodes/disk-quota-warning";
+import { nodeKeys } from "@/features/nodes/node-queries";
+import { NODE_STATS_POLL_MS, TagList } from "@/features/nodes/node-remainder";
+import { NodeStatusBadge } from "@/features/nodes/node-status-badge";
 import {
   cpuShareSeries,
   logicalCpus,
@@ -24,12 +29,7 @@ import {
   nodeMemoryUsage,
   type Usage,
   usagePercent,
-} from "@/features/admin-dashboard/relief-model";
-import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
-import { DiskQuotaWarning } from "@/features/nodes/disk-quota-warning";
-import { nodeKeys } from "@/features/nodes/node-queries";
-import { NODE_STATS_POLL_MS, TagList } from "@/features/nodes/node-remainder";
-import { NodeStatusBadge } from "@/features/nodes/node-status-badge";
+} from "@/features/nodes/node-usage";
 import { formatPercent } from "@/features/resources/resource-model";
 import { NodeSelfUpdateMark } from "@/features/updates/node-self-update";
 import { api, isApiError, type Node, unwrap } from "@/lib/api";
