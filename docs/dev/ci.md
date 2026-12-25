@@ -57,6 +57,63 @@ GitHub schedules run on the default branch. There is no nightly dispatcher for
 `integration/m5`; the explicit trigger avoids another workflow and write
 permissions. The existing online-egg schedule still runs on the default branch.
 
+## What the required checks report
+
+A newer push to a branch cancels its older run. The cancelled run must end at
+once, because its successor waits for the concurrency group. So no job in a
+workflow with a concurrency group uses `always()`, which would keep the run
+alive until that job got a runner. `!cancelled()` also runs after a failed or
+skipped job, and only the cancellation of the whole run stops it.
+
+`lint and test` is the job `go`, a gate over `go-lint`, `go-tests-1` to
+`go-tests-3` and `go-attack`:
+
+| Case | `lint and test` | `web checks`, `task scope`, `in-repo branch` |
+|---|---|---|
+| Every needed job succeeded | runs, success | own result |
+| A needed job failed or hit its time limit | runs, failure | own result |
+| A needed job was skipped | runs, failure | own result |
+| Run cancelled by a newer push | cancelled; the newer run reports on the new commit | cancelled, or the result they already had |
+| Run cancelled by hand | cancelled, blocks the merge until a re-run | cancelled, or the result they already had |
+| Pull request from a fork | skipped | skipped, but `in-repo branch` fails |
+| Push to `main`, tag, schedule or manual run | as above | as above; `task scope` runs on pull requests only |
+
+GitHub accepts success, skipped and neutral for a required check, never
+cancelled. `task scope` is also skipped for `integration/` branches.
+`TestRequiredGoGate` runs the gate's script with every result of every needed
+job; `TestCancelledRunsLeaveTheirConcurrencyGroup` refuses `always()`.
+
+A push to `main` also cancels the `release-candidate` build of the commit it
+replaces. Only the first attempt of a push run can be superseded: dispatched
+runs and re-runs have a concurrency group of their own. To release a commit
+whose build shows `cancelled`, run `gh run rerun <run id>`.
+
+## Time limits and retries
+
+Every job has a `timeout-minutes`, and so has every step that downloads tools
+or packages. `tools/ci/apt-install.sh`, `tools/ci/retry.sh` and
+`tools/ci/prepare-host.sh` limit each attempt and stop after three. The two apt
+scripts download first and install without the network, so no limit interrupts
+dpkg; `retry.sh` (Playwright) repairs dpkg before the next attempt.
+Use them for new steps; `TestJobsAndNetworkStepsHaveTimeLimits` refuses a
+download without a limit or a retry. `release-candidate.yml` has limits per job
+only, because the release checks allow no other step fields.
+
+`prepare-host.sh` deletes the preinstalled SDKs of a hosted runner only when
+less than `min_free_gib` is free. It prints `df` before and after.
+
+## Checks that run once
+
+| Check | Runs in | Not repeated in |
+|---|---|---|
+| `task vuln` | `go lint` (part of the required `lint and test`) | release gates |
+| `task i18n:check` | `web checks` (required) and `task lint` | release gates |
+| bot licenses | release gates (`task license:audit`) on pull requests | `bot license audit`, which covers `main`, tags and the weekly run |
+| harness unit tests | the `e2e` job (`HALVO_CI_HARNESS_JOB`) | every other E2E job of the run |
+
+Online eggs start only for files the suite builds or runs. Go tests, harness
+unit tests, documents and the specs of other suites do not start it.
+
 ## Merge and release evidence
 
 A draft run is development feedback and cannot satisfy the full-run requirement
