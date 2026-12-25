@@ -187,7 +187,13 @@ func (s *Service) installOutcome(ctx context.Context, tx pgx.Tx, cmd store.LockC
 	}
 	ev := genactivity.Event{Name: name, Actor: genactivity.Actor{Kind: genactivity.SystemActor}, ServerID: cmd.ServerID,
 		Properties: map[string]any{"succeeded": code == nil, "exit_code": exitCode}}
-	return s.record(ctx, tx, ev)
+	if err := s.record(ctx, tx, ev); err != nil {
+		return err
+	}
+	if cmd.Action == ActionInstall {
+		return settleCompletionStartTx(ctx, tx, s.Inserter, cmd.ServerID, nil, false, code == nil)
+	}
+	return nil
 }
 
 // queueFirstInstall enqueues InstallServer{reinstall: false} in the
@@ -289,6 +295,9 @@ func (s *Service) applyResult(ctx context.Context, tx pgx.Tx, nodeID string, res
 			} else if err := s.queueFirstInstall(ctx, tx, cmd.ServerID, now); err != nil {
 				return false, err
 			}
+		}
+		if err := settleCompletionStartTx(ctx, tx, s.Inserter, cmd.ServerID, nil, code == nil, code == nil); err != nil {
+			return false, err
 		}
 	case isInstall(cmd.Action):
 		if err := s.installOutcome(ctx, tx, cmd, code, res.GetInstall(), now); err != nil {
@@ -690,7 +699,10 @@ func (s *Service) expire(ctx context.Context, cmdID string) error {
 		}
 		switch {
 		case cmd.Action == ActionCreate:
-			return q.SetProvisioning(ctx, store.SetProvisioningParams{ID: cmd.ServerID, Provisioning: ProvisioningFailed, ErrorCode: &code})
+			if err := q.SetProvisioning(ctx, store.SetProvisioningParams{ID: cmd.ServerID, Provisioning: ProvisioningFailed, ErrorCode: &code}); err != nil {
+				return err
+			}
+			return settleCompletionStartTx(ctx, tx, s.Inserter, cmd.ServerID, nil, false, false)
 		case isInstall(cmd.Action):
 			// An install not accepted before expires_at (§ Behavior 5.5).
 			return s.installOutcome(ctx, tx, cmd, &code, nil, now)
@@ -812,7 +824,10 @@ func (s *Service) markLost(ctx context.Context, cmdID string) error {
 		}
 		switch {
 		case cmd.Action == ActionCreate:
-			return q.SetProvisioning(ctx, store.SetProvisioningParams{ID: cmd.ServerID, Provisioning: ProvisioningFailed, ErrorCode: &code})
+			if err := q.SetProvisioning(ctx, store.SetProvisioningParams{ID: cmd.ServerID, Provisioning: ProvisioningFailed, ErrorCode: &code}); err != nil {
+				return err
+			}
+			return settleCompletionStartTx(ctx, tx, s.Inserter, cmd.ServerID, nil, false, false)
 		case isInstall(cmd.Action):
 			return s.installOutcome(ctx, tx, cmd, &code, nil, now)
 		case cmd.Action == ActionUpdateResources:

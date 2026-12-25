@@ -60,6 +60,7 @@ type NewAccount struct {
 	Username string
 	Email    string
 	Password *secret.Secret
+	auth.AdminIdentityUpdate
 }
 
 // ErrNotImplemented answers the operations whose auth service has not
@@ -81,17 +82,21 @@ type Users struct {
 
 // User is the AdminUser view (never a credential, factor secret or token).
 type User struct {
-	ID            string
-	Username      string
-	Email         string
-	EmailVerified bool
-	RootAdmin     bool
-	SuspendedAt   *time.Time
-	SetupPending  bool
-	HasPassword   bool
-	MFAEnabled    bool
-	Roles         []authz.RoleRef
-	CreatedAt     time.Time
+	ID                  string
+	Username            string
+	Email               string
+	EmailVerified       bool
+	ExternalID          *string
+	IsManagedExternally bool
+	FirstName           string
+	LastName            string
+	RootAdmin           bool
+	SuspendedAt         *time.Time
+	SetupPending        bool
+	HasPassword         bool
+	MFAEnabled          bool
+	Roles               []authz.RoleRef
+	CreatedAt           time.Time
 }
 
 // ListEntry is one user directory entry (UserDirectoryEntry).
@@ -257,26 +262,42 @@ func (u *Users) view(ctx context.Context, userID string) (User, error) {
 	if !ids.Valid(ids.User, userID) {
 		return User{}, auth.ErrNoSuchUser
 	}
+	return u.findUser(ctx, store.GetAdminUserParams{ID: &userID})
+}
+
+// GetByExternalID applies the same read permission and projection as Get.
+func (u *Users) GetByExternalID(ctx context.Context, subj authz.Subject, externalID string) (User, error) {
+	if err := u.requireRead(ctx, subj); err != nil {
+		return User{}, err
+	}
+	if !auth.ValidUserExternalID(externalID) {
+		return User{}, problem.Validation(problem.Field("/external_id", apierrors.ValidationFailed))
+	}
+	return u.findUser(ctx, store.GetAdminUserParams{ExternalID: &externalID})
+}
+
+func (u *Users) findUser(ctx context.Context, params store.GetAdminUserParams) (User, error) {
 	qs := store.New(u.Pool)
-	row, err := qs.GetAdminUser(ctx, userID)
+	row, err := qs.GetAdminUser(ctx, params)
 	if db.IsNoRows(err) {
 		return User{}, auth.ErrNoSuchUser
 	}
 	if err != nil {
 		return User{}, fmt.Errorf("admin: user: %w", err)
 	}
-	mfa, err := u.Auth.HasSecondFactor(ctx, u.Pool, userID)
+	mfa, err := u.Auth.HasSecondFactor(ctx, u.Pool, row.ID)
 	if err != nil {
 		return User{}, err
 	}
-	roles, err := u.rolesOf(ctx, qs, []string{userID})
+	roles, err := u.rolesOf(ctx, qs, []string{row.ID})
 	if err != nil {
 		return User{}, err
 	}
 	return User{
 		ID: row.ID, Username: row.Username, Email: row.Email, EmailVerified: row.EmailVerified, RootAdmin: row.RootAdmin,
+		ExternalID: row.ExternalID, IsManagedExternally: row.IsManagedExternally, FirstName: row.FirstName, LastName: row.LastName,
 		SuspendedAt: row.SuspendedAt, SetupPending: row.SetupPending, HasPassword: row.HasPassword, MFAEnabled: mfa,
-		Roles: roles[userID], CreatedAt: row.CreatedAt,
+		Roles: roles[row.ID], CreatedAt: row.CreatedAt,
 	}, nil
 }
 
@@ -324,11 +345,12 @@ type Update struct {
 	Password      *secret.Secret
 	RoleIDs       *[]string
 	Suspended     *bool
+	auth.AdminIdentityUpdate
 }
 
 // Update serves updateAdminUser. Each field is one service of its owner
 // with its own transaction, applied in this order: roles, username,
-// email (with email_verified), password, suspension. Every refusal that
+// identity, email (with email_verified), password, suspension. Every refusal that
 // the state at the start of the request decides is checked first
 // (precheck: formats, self-edit, the target, the root session and sudo of
 // email_verified, dominance per mutated class, the role grant rule and
@@ -362,6 +384,11 @@ func (u *Users) Update(ctx context.Context, actor auth.AdminActor, subj authz.Su
 	}
 	if in.Username != nil {
 		if err := u.Accounts.SetUsername(ctx, actor, userID, *in.Username); err != nil {
+			return User{}, err
+		}
+	}
+	if in.Present() {
+		if err := admin.SetIdentity(ctx, actor, userID, in.AdminIdentityUpdate); err != nil {
 			return User{}, err
 		}
 	}
@@ -402,7 +429,7 @@ func (u *Users) Update(ctx context.Context, actor auth.AdminActor, subj authz.Su
 // precheckUpdate applies, before the first service, every refusal of
 // Update that the current state decides (see Update).
 func (u *Users) precheckUpdate(ctx context.Context, actor auth.AdminActor, subj authz.Subject, userID string, in Update) error {
-	var fields []problem.FieldError
+	fields := in.Validate()
 	if in.Username != nil && auth.ValidateUsername(auth.NormalizeIdentifier(*in.Username)) != nil {
 		fields = append(fields, problem.Field("/username", apierrors.ValidationFailed))
 	}
@@ -450,7 +477,8 @@ func (u *Users) precheckUpdate(ctx context.Context, actor auth.AdminActor, subj 
 	if err != nil {
 		return err
 	}
-	credentials := in.RoleIDs != nil || in.Username != nil || in.Email != nil || in.EmailVerified != nil || in.Password != nil
+	credentials := in.RoleIDs != nil || in.Username != nil || in.Email != nil || in.EmailVerified != nil ||
+		in.Password != nil || in.Present()
 	for class, needed := range map[permissions.Permission]bool{auth.ClassCredentials: credentials, auth.ClassSuspension: in.Suspended != nil} {
 		if !needed {
 			continue
@@ -464,6 +492,15 @@ func (u *Users) precheckUpdate(ctx context.Context, actor auth.AdminActor, subj 
 		}
 	}
 	qs := store.New(u.Pool)
+	if in.ExternalIDSet && in.ExternalID != nil {
+		taken, err := qs.UserExternalIDTaken(ctx, store.UserExternalIDTakenParams{ID: userID, ExternalID: in.ExternalID})
+		if err != nil {
+			return fmt.Errorf("admin: external ID: %w", err)
+		}
+		if taken {
+			return auth.ErrUserExternalIDTaken
+		}
+	}
 	if in.RoleIDs != nil {
 		if err := u.precheckRoles(ctx, qs, g, target, *in.RoleIDs); err != nil {
 			return err

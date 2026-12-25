@@ -266,9 +266,16 @@ func writeJSONValue(b *bytes.Buffer, n *yaml.Node, depth int, where string) erro
 func optionalEggProperties(where string) []string {
 	switch where {
 	case "EggDefinition", "$defs.EggDefinition":
-		return []string{"runtime"}
+		return []string{"runtime", "startup_mode"}
 	case "EggImage", "$defs.EggImage":
 		return []string{"java_major"}
+	// TASK-0510 (SPEC-0002 D63, D68; F1-06): optional so stored eggs stay valid.
+	case "EggInstall", "$defs.EggInstall":
+		return []string{"rootfs"}
+	case "EggConfigEdit", "$defs.EggConfigEdit":
+		return []string{"when_current_matches"}
+	case "EggConfigFile", "$defs.EggConfigFile":
+		return []string{"path_template"}
 	default:
 		return nil
 	}

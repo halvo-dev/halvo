@@ -945,6 +945,62 @@ export const activityCatalog = [
     "description_de": "Egg: Löschen."
   },
   {
+    "name": "admin:egg.duplicate",
+    "scope": "admin",
+    "subjects": [
+      "egg"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "max_len": 191
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/eggs",
+    "description_en": "Egg duplicate.",
+    "description_de": "Egg: Duplizieren."
+  },
+  {
+    "name": "admin:egg.icon-delete",
+    "scope": "admin",
+    "subjects": [
+      "egg"
+    ],
+    "properties": {},
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/eggs",
+    "description_en": "Egg icon removed.",
+    "description_de": "Egg-Icon: Entfernt."
+  },
+  {
+    "name": "admin:egg.icon-update",
+    "scope": "admin",
+    "subjects": [
+      "egg"
+    ],
+    "properties": {
+      "source": {
+        "type": "string",
+        "max_len": 6,
+        "values": [
+          "upload",
+          "url"
+        ]
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/eggs",
+    "description_en": "Egg icon set.",
+    "description_de": "Egg-Icon: Gesetzt."
+  },
+  {
     "name": "admin:egg.import",
     "scope": "admin",
     "subjects": [
@@ -3647,6 +3703,43 @@ export const activityCatalog = [
     "description_de": "Einstellungen: Beschreibung ändern."
   },
   {
+    "name": "server:settings.icon-delete",
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {},
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/servers",
+    "description_en": "Server icon removed.",
+    "description_de": "Server-Icon: Entfernt."
+  },
+  {
+    "name": "server:settings.icon-update",
+    "scope": "server",
+    "subjects": [
+      "server"
+    ],
+    "properties": {
+      "source": {
+        "type": "string",
+        "max_len": 6,
+        "values": [
+          "upload",
+          "url"
+        ]
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/servers",
+    "description_en": "Server icon set.",
+    "description_de": "Server-Icon: Gesetzt."
+  },
+  {
     "name": "server:settings.rename",
     "scope": "server",
     "subjects": [
@@ -4509,6 +4602,32 @@ export const activityTemplatePlaceholders = {
     "server.id",
     "server.name",
     "properties.name"
+  ],
+  "admin:egg.duplicate": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.name"
+  ],
+  "admin:egg.icon-delete": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
+  ],
+  "admin:egg.icon-update": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.source"
   ],
   "admin:egg.import": [
     "event",
@@ -5730,6 +5849,23 @@ export const activityTemplatePlaceholders = {
     "actor.id",
     "server.id",
     "server.name"
+  ],
+  "server:settings.icon-delete": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
+  ],
+  "server:settings.icon-update": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.source"
   ],
   "server:settings.rename": [
     "event",

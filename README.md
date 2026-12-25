@@ -22,7 +22,7 @@ One command to install, a setup wizard in the browser, signed updates with one c
 </div>
 
 > [!WARNING]
-> Halvo is working towards v1 (feature parity with Pelican 1.0, without plugins). There is no stable release yet. Please do not run it in production.
+> Halvo is working towards v1 (feature parity with Pelican 1.0, without plugins). It is in public beta; there is no stable release yet. Please do not run it in production.
 
 ## Why Halvo
 
@@ -30,7 +30,7 @@ Panels like Pterodactyl and Pelican made game server hosting accessible. Halvo k
 
 - **Setup.** One script installs the panel with PostgreSQL. Domain, TLS, the first admin, backups and the first node are steps in a wizard in your browser.
 - **Shared hosts.** Every server runs in its own container. On a fresh node, root inside a container is an unprivileged user on the host, and the kernel enforces disk quotas. Where a limit is only measured, the panel says so.
-- **Updates.** Releases are reproducible and signed offline. Panel and nodes check every download against keys built into the binary, and you can roll an update back.
+- **Updates.** Releases are reproducible and signed with a key that CI never holds. Panel and nodes check every download against keys built into the binary, and you can roll an update back.
 - **Backups.** Each server gets an encrypted, deduplicated restic repository, optionally on an append-only target. 24 recovery words open your backups even when the panel and its database are gone.
 
 ## Features
@@ -66,13 +66,13 @@ Panels like Pterodactyl and Pelican made game server hosting accessible. Halvo k
 
 ## Install
 
-On a fresh Ubuntu or Debian server:
+On a fresh Ubuntu or Debian server, install the public beta:
 
 ```bash
-curl -fsSL https://get.halvo.dev/install.sh | sudo bash
+curl -fsSL https://get.halvo.dev/channels/install.sh | sudo bash -s -- --channel beta
 ```
 
-Then open the address the installer prints and follow the setup wizard. Add game server hosts with `node.sh`; the panel shows the exact command for each node.
+Then open the address the installer prints and follow the setup wizard. Add game server hosts with `node.sh`; the panel shows the exact command for each node. The short address `https://get.halvo.dev/install.sh` always points to the latest stable release and works once there is one.
 
 <details>
 <summary><b>Verify the installer before you run it</b></summary>
@@ -82,9 +82,10 @@ Then open the address the installer prints and follow the setup wizard. Add game
 The installer is signed with the Halvo release key (minisign). The public keys are listed in [docs/release/release-keys.md](docs/release/release-keys.md).
 
 ```bash
-curl -fsSLO https://get.halvo.dev/install.sh
-curl -fsSLO https://get.halvo.dev/install.sh.minisig
-minisign -Vm install.sh -P '<Halvo release public key>' && sudo bash install.sh
+curl -fsSLO https://get.halvo.dev/channels/install.sh &&
+curl -fsSLO https://get.halvo.dev/channels/install.sh.minisig &&
+minisign -Vm install.sh -P '<Halvo release public key>' &&
+sudo bash install.sh --channel beta
 ```
 
 </details>

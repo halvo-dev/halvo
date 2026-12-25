@@ -34,6 +34,9 @@ func packagesSBOMName(v, arch string) string {
 	return "halvo-packages_" + v + "_linux_" + arch + ".spdx.json"
 }
 func imageName(v, arch string) string { return "halvo-panel_" + v + "_linux_" + arch + ".tar" }
+func imageSBOMName(v, arch string) string {
+	return "halvo-panel_" + v + "_linux_" + arch + ".spdx.json"
+}
 func debName(pkg, v, distro, arch string) string {
 	return pkg + "_" + v + "_" + distro + "_" + arch + ".deb"
 }
@@ -61,7 +64,13 @@ type buildOptions struct {
 	Binaries map[string]string
 	// ImageArches limits the images to these architectures (nil: all).
 	ImageArches []string
+	// buildImage replaces the Docker build of the panel image (tests).
+	buildImage imageBuilder
 }
+
+// imageBuilder writes the panel image archive of arch with the halvo binary
+// of bins to dst.
+type imageBuilder func(ctx context.Context, o buildOptions, bins, arch, dst string) error
 
 func runBuild(ctx context.Context, args []string, stdout io.Writer) error {
 	fs := newFlags("build")
@@ -171,7 +180,11 @@ func buildRelease(ctx context.Context, o buildOptions, stdout io.Writer) (buildR
 		}
 		if o.Images && (o.ImageArches == nil || slices.Contains(o.ImageArches, arch)) {
 			_, _ = fmt.Fprintf(stdout, "build panel image linux/%s\n", arch)
-			if err := buildImage(ctx, o, bins, arch, filepath.Join(rel, imageName(o.Version, arch))); err != nil {
+			build := o.buildImage
+			if build == nil {
+				build = buildImage
+			}
+			if err := build(ctx, o, bins, arch, filepath.Join(rel, imageName(o.Version, arch))); err != nil {
 				return buildResult{}, err
 			}
 		}

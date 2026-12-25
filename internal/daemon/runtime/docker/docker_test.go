@@ -32,7 +32,7 @@ func dockerSpec() *daemonv1.ServerSpec {
 func TestHardenedCreateOptions(t *testing.T) {
 	s := dockerSpec()
 	r := &Runtime{config: Config{UID: 988, GID: 988, Policy: testPolicy(s.GetImage()), LogMaxSize: "10m", LogMaxFile: 3}}
-	options, err := r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server", "a b {{x}}"}, Volume: "/var/lib/halvo/servers/" + s.GetServerId(), Network: true, HeapMiB: 32})
+	options, err := r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server", "a b {{x}}"}, Volume: "/var/lib/halvo/servers/" + s.GetServerId(), Network: true, HeapMiB: 32}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,17 +70,17 @@ func TestHardenedCreateOptions(t *testing.T) {
 	if h.BlkioWeight != 0 {
 		t.Fatal("IO weight without a launch value", h.BlkioWeight)
 	}
-	options, err = r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32, IOWeight: 300})
+	options, err = r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32, IOWeight: 300}, nil)
 	if err != nil || options.HostConfig.BlkioWeight != 300 {
 		t.Fatal("IO weight", options.HostConfig.BlkioWeight, err)
 	}
 	for _, bad := range []uint32{9, 1001} {
-		if _, err = r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32, IOWeight: bad}); runtime.Code(err) != "validation_failed" {
+		if _, err = r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32, IOWeight: bad}, nil); runtime.Code(err) != "validation_failed" {
 			t.Fatal("IO weight out of range accepted", bad, err)
 		}
 	}
 	// Without a bridge (tests only) the container keeps network mode none.
-	options, err = r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32})
+	options, err = r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32}, nil)
 	if err != nil || options.HostConfig.NetworkMode != "none" || len(options.HostConfig.Mounts) != 0 {
 		t.Fatal(options.HostConfig, err)
 	}
@@ -97,7 +97,7 @@ func TestMacvlanCreateOptions(t *testing.T) {
 	s := dockerSpec()
 	r := &Runtime{config: Config{UID: 988, GID: 988, Policy: testPolicy(s.GetImage()), LogMaxSize: "10m", LogMaxFile: 3}}
 	sandbox := strings.Repeat("ab", 32)
-	options, err := r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32, NetworkContainer: sandbox})
+	options, err := r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32, NetworkContainer: sandbox}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestMacvlanCreateOptions(t *testing.T) {
 		"with ports":  {NetworkContainer: sandbox, Ports: []runtime.PortBinding{{HostPort: 25565, ContainerPort: 25565, Primary: true}}},
 	} {
 		l.Argv, l.HeapMiB = []string{"/halvo-test-server"}, 32
-		if _, err = r.createOptions(s, l); runtime.Code(err) != "validation_failed" {
+		if _, err = r.createOptions(s, l, nil); runtime.Code(err) != "validation_failed" {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -134,7 +134,7 @@ func TestPolicyBeforeDocker(t *testing.T) {
 		}
 	}
 	// A rendered launch argv is checked again.
-	if _, err := r.createOptions(dockerSpec(), runtime.Launch{Argv: []string{"/bin/sh", "-c", "x"}}); runtime.Code(err) != "validation_failed" {
+	if _, err := r.createOptions(dockerSpec(), runtime.Launch{Argv: []string{"/bin/sh", "-c", "x"}}, nil); runtime.Code(err) != "validation_failed" {
 		t.Fatal(err)
 	}
 }

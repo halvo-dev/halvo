@@ -48,7 +48,10 @@ func TestAccountProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := auth.Preferences{Navigation: "top", ConsoleFontFamily: "fira_code", ConsoleFontSize: 14, ConsoleScrollback: 5000, GraphPeriodMinutes: 5, InstanceUnits: "binary"}
+	want := auth.Preferences{
+		Navigation: "top", ConsoleFontFamily: "fira_code", ConsoleFontSize: 14, ConsoleScrollback: 5000,
+		GraphPeriodMinutes: 5, InstanceUnits: "binary", ContentWidth: "default", DashboardLayout: "grid", ServersPerPage: 25,
+	}
 	if a.Timezone != "UTC" || a.Language != "en" || a.Preferences != want || !a.SecurityNotices || !a.SftpPasswordLogin ||
 		!a.HasPassword || a.Username != u.Username || a.Email != u.Email || a.EmailVerified {
 		t.Fatalf("defaults %+v", a)
@@ -57,12 +60,17 @@ func TestAccountProfile(t *testing.T) {
 	got, err := w.p.App.Auth.UpdateAccount(ctx, s, auth.AccountUpdate{
 		Timezone: ref("Europe/Berlin"), Language: ref("de"), Navigation: ref("sidebar"), ConsoleFontFamily: ref("ibm_plex_mono"),
 		ConsoleFontSize: ref(18), ConsoleScrollback: ref(100000), GraphPeriodMinutes: ref(60), UnitsSet: true, Units: "decimal",
+		ContentWidth: ref("wide"), DashboardLayout: ref("table"), ButtonStyle: ref("icon"), ServersPerPage: ref(50), RedirectToAdmin: ref(true),
 		SecurityNotices: ref(false),
 	}, testClient)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = auth.Preferences{Navigation: "sidebar", ConsoleFontFamily: "ibm_plex_mono", ConsoleFontSize: 18, ConsoleScrollback: 100000, GraphPeriodMinutes: 60, Units: "decimal", InstanceUnits: "binary"}
+	want = auth.Preferences{
+		Navigation: "sidebar", ConsoleFontFamily: "ibm_plex_mono", ConsoleFontSize: 18, ConsoleScrollback: 100000,
+		GraphPeriodMinutes: 60, Units: "decimal", InstanceUnits: "binary",
+		ContentWidth: "wide", DashboardLayout: "table", ButtonStyle: "icon", ServersPerPage: 50, RedirectToAdmin: true,
+	}
 	if got.Timezone != "Europe/Berlin" || got.Language != "de" || got.Preferences != want || got.SecurityNotices {
 		t.Fatalf("updated %+v", got)
 	}
@@ -71,11 +79,15 @@ func TestAccountProfile(t *testing.T) {
 		t.Fatalf("%d profile events", len(evs))
 	}
 	if changed := strings.Join(changedKeys(evs[0]), ","); changed != "timezone,language,preferences.navigation,preferences.console_font_family,"+
-		"preferences.console_font_size,preferences.console_scrollback,preferences.graph_period_minutes,preferences.units,security_notices" {
+		"preferences.console_font_size,preferences.console_scrollback,preferences.graph_period_minutes,"+
+		"preferences.content_width,preferences.dashboard_layout,preferences.button_style,preferences.servers_per_page,"+
+		"preferences.redirect_to_admin,preferences.units,security_notices" {
 		t.Fatalf("changed %s", changed)
 	}
 	// The same values again record nothing; units null follows the instance.
-	if _, err := w.p.App.Auth.UpdateAccount(ctx, s, auth.AccountUpdate{Timezone: ref("Europe/Berlin"), ConsoleFontSize: ref(18)}, testClient); err != nil {
+	if _, err := w.p.App.Auth.UpdateAccount(ctx, s, auth.AccountUpdate{
+		Timezone: ref("Europe/Berlin"), ConsoleFontSize: ref(18), ContentWidth: ref("wide"), RedirectToAdmin: ref(true),
+	}, testClient); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(w.rec.Events(t, activity.AccountProfileUpdate)); n != 1 {

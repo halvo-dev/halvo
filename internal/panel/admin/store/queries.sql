@@ -18,8 +18,9 @@ DELETE FROM platform.branding WHERE asset = $1;
 -- name: GetAdminUser :one
 -- One user as admins see it (D8); never a credential column.
 SELECT id, username, email, email_verified, root_admin, suspended_at, setup_pending,
-       (password_hash IS NOT NULL)::boolean AS has_password, created_at
-FROM auth.users WHERE id = $1;
+       (password_hash IS NOT NULL)::boolean AS has_password, created_at,
+       external_id, is_managed_externally, first_name, last_name
+FROM auth.users WHERE id = sqlc.narg(id) OR external_id = sqlc.narg(external_id);
 
 -- name: ListAdminUsers :many
 -- One keyset page of the user directory with the D8 filters: prefix match
@@ -61,3 +62,9 @@ SELECT EXISTS (SELECT 1 FROM auth.users WHERE id <> sqlc.arg(id)
 -- The root admins other than id that are not suspended (the precheck of
 -- the root guard; auth.RootGuard decides under its lock).
 SELECT count(*) FROM auth.users WHERE root_admin AND suspended_at IS NULL AND id <> sqlc.arg(id);
+
+-- TASK-0544
+
+-- name: UserExternalIDTaken :one
+SELECT EXISTS (SELECT 1 FROM auth.users WHERE external_id = sqlc.arg(external_id)
+               AND id <> sqlc.arg(id))::boolean;

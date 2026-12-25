@@ -28,7 +28,10 @@ populate an approval on Jonas's behalf.
 
 | Advisory | Module | Version | Scanned module | Expires | Reason | Yes/no | Name | Date |
 |---|---|---|---|---|---|---|---|---|
-| GO-2026-7043 | `github.com/blakesmith/ar` | `v0.0.0-20190502131153-809d4375e1fb` | `tools/release` | 2027-03-11 | Unreviewed duplicate of GO-2026-6905 without symbol data ([golang/vulndb#7043](https://github.com/golang/vulndb/issues/7043)), so govulncheck reports every use of the package. The flaw is in `Reader.Next`/`Reader.Read` (GHSA-8r27-mm5g-38ww). `tools/release` reaches only the writer through nfpm's deb packager and writes its own packages. No fixed version exists. Remove the row when the Go database marks the entry as a duplicate or adds symbols. | yes | Jonas | 2026-12-11 |
+
+No exception is active. The signed row for GO-2026-7043 was removed on
+2026-12-22, as the row itself required: the Go database withdrew that entry on
+2026-12-11 and govulncheck reports no reachable finding without it.
 
 The unreachable `github.com/blakesmith/ar` reader advisory GO-2026-6905
 recorded in `docs/licenses.md` is a reachability assessment, not a signed

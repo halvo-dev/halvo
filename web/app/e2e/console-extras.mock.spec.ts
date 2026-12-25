@@ -22,21 +22,30 @@ async function send(page: Page, line: string) {
   await page.keyboard.press("Enter");
 }
 
-function cell(page: Page, text: string) {
-  return page.locator(".halvo-terminal .xterm-rows span").filter({ hasText: text }).first();
+// xterm replaces its row elements whenever it redraws, so an element found a
+// moment ago can already be gone. Its place on the screen stays the same:
+// find and measure it in one step (evaluateAll), then point there, as a
+// person does. This also reaches xterm's screen layer, which takes the
+// pointer above the rows.
+async function pointAt(page: Page, text: string) {
+  const cells = page.locator(".halvo-terminal .xterm-rows span").filter({ hasText: text });
+  let point = { x: 0, y: 0 };
+  await expect(async () => {
+    const box = await cells.evaluateAll((found) => {
+      const { x, y, width, height } = found[0]?.getBoundingClientRect() ?? new DOMRect();
+      return { x, y, width, height };
+    });
+    expect(box.width).toBeGreaterThan(0);
+    point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }).toPass({ timeout: 5000 });
+  await page.mouse.move(point.x, point.y);
+  return point;
 }
 
-// xterm redraws its rows after a click, so a resolved cell can be
-// momentarily hidden; wait for it to be drawn before pointing at it.
-async function drawnCell(page: Page, text: string) {
-  const at = cell(page, text);
-  await expect(at).toBeVisible();
-  return at;
+async function clickAt(page: Page, text: string) {
+  const { x, y } = await pointAt(page, text);
+  await page.mouse.click(x, y);
 }
-
-// xterm's screen layer takes the pointer above its rows, as for a person: the
-// pointer goes to the cell's position (force skips the "receives events" check).
-const AT_CELL = { force: true } as const;
 
 test("AC-01: copy all and download give the console output as plain text with a timestamped name", async ({
   page,
@@ -161,18 +170,17 @@ test("AC-03: an http(s) address opens in a new tab without opener and referrer; 
   // Negative case 1: hovering javascript: or data: text shows no link, and a click opens nothing.
   const opened: string[] = [];
   context.on("page", (other) => opened.push(other.url()));
-  const hostile = await drawnCell(page, "javascript:alert(document.domain)");
-  await hostile.hover(AT_CELL);
+  const hostile = "javascript:alert(document.domain)";
+  await pointAt(page, hostile);
   await expect(page.locator(".halvo-terminal .xterm-screen")).not.toHaveClass(
     /xterm-cursor-pointer/,
   );
-  await hostile.click(AT_CELL);
-  await (await drawnCell(page, "data:text/html,hi")).click(AT_CELL);
+  await clickAt(page, hostile);
+  await clickAt(page, "data:text/html,hi");
 
-  const link = await drawnCell(page, DOCS_URL);
-  await link.hover(AT_CELL);
+  await pointAt(page, DOCS_URL);
   await expect(page.locator(".halvo-terminal .xterm-screen")).toHaveClass(/xterm-cursor-pointer/);
-  const [docs] = await Promise.all([context.waitForEvent("page"), link.click(AT_CELL)]);
+  const [docs] = await Promise.all([context.waitForEvent("page"), clickAt(page, DOCS_URL)]);
   await docs.waitForLoadState();
   expect(docs.url()).toBe(DOCS_URL);
   // rel="noopener noreferrer": no way back to the console page, no referrer.

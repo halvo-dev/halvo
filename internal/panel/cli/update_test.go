@@ -17,7 +17,7 @@ import (
 
 // SPEC-0012 D32, D45(3) (TASK-0114 AC-3, AC-8): halvo version --json names
 // the product, version, contract and the built-in release key IDs (slot 1:
-// Jonas's production key FA2FB7405E648E08, slot 2 empty, no test keys;
+// Jonas's production key CDE318EA2269FB9C, slot 2 empty, no test keys;
 // TASK-0334).
 // Task: TASK-0334 AC-01
 func TestVersionJSON(t *testing.T) {
@@ -31,10 +31,10 @@ func TestVersionJSON(t *testing.T) {
 	if err := dec.Decode(&v); err != nil {
 		t.Fatalf("%v: %s", err, r.stdout)
 	}
-	if v.Product != "halvo" || v.ContractVersion != "v1.11" || !slices.Equal(v.ReleaseKeyIDs, []string{"FA2FB7405E648E08"}) || v.TestKeys || v.Version == "" {
+	if v.Product != "halvo" || v.ContractVersion != "v1.11" || !slices.Equal(v.ReleaseKeyIDs, []string{"CDE318EA2269FB9C"}) || v.TestKeys || v.Version == "" {
 		t.Fatalf("%+v", v)
 	}
-	if !strings.Contains(r.stdout, `"release_key_ids":["FA2FB7405E648E08"]`) {
+	if !strings.Contains(r.stdout, `"release_key_ids":["CDE318EA2269FB9C"]`) {
 		t.Fatalf("key IDs not exactly the production key: %s", r.stdout)
 	}
 	if r := halvo(t, nil, "", "version", "--bogus"); r.code == 0 {

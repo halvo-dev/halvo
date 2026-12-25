@@ -15,6 +15,14 @@ import genactivity "github.com/halvo/halvo/gen/activity"
 // still 501 stubs; the matrix lists them as no-ops until their owner
 // removes the stub.
 var OperationEvents = map[string][]genactivity.Name{
+	"applyEggUpdates":                {genactivity.AdminEggUpdate},
+	"deleteEggIcon":                  {genactivity.AdminEggIconDelete},
+	"deleteServerIcon":               {genactivity.ServerSettingsIconDelete},
+	"duplicateEgg":                   {genactivity.AdminEggDuplicate},
+	"fetchEggIcon":                   {genactivity.AdminEggIconUpdate},
+	"fetchServerIcon":                {genactivity.ServerSettingsIconUpdate},
+	"uploadEggIcon":                  {genactivity.AdminEggIconUpdate},
+	"uploadServerIcon":               {genactivity.ServerSettingsIconUpdate},
 	"bulkUpdateNodeAllocationIP":     {genactivity.AdminAllocationIpChange},
 	"deleteAdminUserApiKey":          {genactivity.AdminUserApiKeyDelete},
 	"deleteAdminUserSshKey":          {genactivity.AdminUserSshKeyDelete},

@@ -106,6 +106,20 @@ func (s *Service) ListSubusers(ctx context.Context, subj authz.Subject, serverID
 	return s.Subusers.List(ctx, s.Pool, srv.ID)
 }
 
+// GetSubuser looks up a membership using the same scope and grant filtering as the list.
+func (s *Service) GetSubuser(ctx context.Context, subj authz.Subject, serverID, subuserID string) (authz.Subuser, error) {
+	list, err := s.ListSubusers(ctx, subj, serverID)
+	if err != nil {
+		return authz.Subuser{}, err
+	}
+	for _, sub := range list {
+		if sub.ID == subuserID {
+			return sub, nil
+		}
+	}
+	return authz.Subuser{}, errNotFound
+}
+
 // AdmitSubuserCreate runs the steps of a create before the body is read:
 // 404, 409 server_suspended, server.subusers.create (403), then it charges
 // the create budgets (D52), so every attempt past the permission check

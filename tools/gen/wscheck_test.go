@@ -57,6 +57,8 @@ var (
 		regexp.MustCompile(`^export interface ` + tsIdentifier + ` \{$`),
 		regexp.MustCompile(`^  type: ` + tsLiteral + `;$`),
 		regexp.MustCompile(`^  [a-z][a-z0-9_]*: (?:string|number|` + tsIdentifier + `)(?:\[\])?;$`),
+		// An optional object property (SPEC-0013 D35, TASK-0510).
+		regexp.MustCompile(`^  [a-z][a-z0-9_]*\?: ` + tsIdentifier + `;$`),
 		regexp.MustCompile(`^\}$`),
 	}
 	tsStringLiteral = regexp.MustCompile(tsLiteral)
@@ -109,6 +111,15 @@ func checkTS(source []byte, schema *wsSchema) error {
 	for _, variant := range schema.Variants {
 		if !strings.Contains(string(source), "export interface "+variant.Title+" {\n  type: "+tsString(variant.Type)+";\n") {
 			return fmt.Errorf("TS lacks interface %s", variant.Title)
+		}
+		for _, field := range variant.Fields {
+			if field.Object == nil {
+				continue
+			}
+			object := field.objectVariant(variant).Title
+			if !strings.Contains(string(source), "export interface "+object+" {\n") || !strings.Contains(string(source), "  "+field.Name+"?: "+object+";\n") {
+				return fmt.Errorf("TS lacks the optional object %s of %s", object, variant.Title)
+			}
 		}
 		if variant.Client {
 			clients = append(clients, variant.Title)

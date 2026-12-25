@@ -219,7 +219,7 @@ func (s *Service) serverCounts(ctx context.Context, scope authz.NodeScope) (Serv
 
 func (s *Service) nodeCounts(ctx context.Context, scope authz.NodeScope) (NodeCounts, error) {
 	where, args := authz.NodeFilterSQL(scope, "id", 3)
-	args = append([]any{s.now().Add(-infra.OnlineWindow), []string{infra.ContractVersion, infra.PreviousContractVersion}}, args...)
+	args = append([]any{s.now().Add(-infra.OnlineWindow), infra.SupportedContractVersions}, args...)
 	var n NodeCounts
 	if err := s.Pool.QueryRow(ctx, fmt.Sprintf(NodeCountsSQL, 1, 2, where), args...).Scan(&n.Total, &n.Online); err != nil {
 		return NodeCounts{}, fmt.Errorf("dashboard: nodes: %w", err)

@@ -79,12 +79,35 @@ type Key struct {
 	w.line("\t}\n}\n")
 	w.line("// BaseEnv returns the environment names the daemon sets for every server.\nfunc BaseEnv() []string { return %s }\n", goStrings(c.BaseEnv))
 	w.line("// ReservedEnv returns the environment names no egg variable may use.\nfunc ReservedEnv() []string { return %s }\n", goStrings(c.ReservedEnv))
+	w.line(`// ShellReservedEnv returns the shell-sensitive environment names of SPEC-0002
+// D66: an egg whose startup mode is shell or whose installer rootfs is
+// writable declares no variable with one of these names.`)
+	w.line("func ShellReservedEnv() []string { return %s }\n", goStrings(c.ShellReservedEnv))
+	w.line(`// Location is a template location whose rendering differs from the default
+// substitution (TASK-0510). With VariablesAsReferences a declared var.NAME
+// renders as the literal text {{NAME}} and its value is never read
+// (startup_shell, SPEC-0002 D65); otherwise the value is substituted
+// (config_path). Every substituted value must match ValuePattern (RE2 and
+// ECMA-262), else the template fails with ErrorValueInvalid.
+type Location struct {
+	Name                  string
+	VariablesAsReferences bool
+	ValuePattern          string
+}
+`)
+	w.line("// Locations returns fresh copies of the special locations in contract order.\nfunc Locations() []Location {\n\treturn []Location{")
+	for _, loc := range c.Locations {
+		w.line("\t\t{Name: %q, VariablesAsReferences: %t, ValuePattern: %q},", loc.Name, loc.Variables == variablesReference, loc.ValuePattern)
+	}
+	w.line("\t}\n}\n")
 	w.line(`// ErrorKind is the expected failure class of a negative vector:
 //   - ErrorSyntax: an unterminated or empty placeholder, or a nested {{;
 //   - ErrorUnknownKey: placeholder text that is not an allowlisted key;
 //   - ErrorUndeclaredVariable: var.NAME whose NAME the egg does not declare;
 //   - ErrorTooLong: the template, the placeholder count or the rendering
-//     exceeds its limit.
+//     exceeds its limit;
+//   - ErrorValueInvalid: in a special Location, a substituted value does not
+//     match the location's ValuePattern.
 type ErrorKind string
 
 const (
@@ -92,6 +115,7 @@ const (
 	ErrorUnknownKey         ErrorKind = "unknown_key"
 	ErrorUndeclaredVariable ErrorKind = "undeclared_variable"
 	ErrorTooLong            ErrorKind = "too_long"
+	ErrorValueInvalid       ErrorKind = "value_invalid"
 )
 `)
 	w.line("// Context is the template context of a vector: one optional field per full\n// key of the allowlist, and the declared variables.\ntype Context struct {")
@@ -127,6 +151,7 @@ type Vector struct {
 		{"Vectors", "", "the SPEC-0002/0003 conformance vectors"},
 		{"ResourceVectors", "SPEC-0004", "the SPEC-0004 resource and splice vectors"},
 		{"NetworkVectors", "SPEC-0005", "the SPEC-0005 primary allocation vectors (server.primary_ip, server.primary_port)"},
+		{"LocationVectors", "SPEC-0002", "the TASK-0510 vectors of the special locations (startup_shell, SPEC-0002 D65; config_path)"},
 	} {
 		accessor := set.accessor
 		w.line("// %s returns fresh copies of %s.\nfunc %s() []Vector {\n\treturn []Vector{", accessor, set.doc, accessor)
@@ -165,8 +190,11 @@ type Vector struct {
 				w.line("},")
 			}
 			w.line("\t\t\t},")
-			if v.Spec == "SPEC-0004" {
+			switch v.Spec {
+			case "SPEC-0004":
 				w.line("Location: %q, Runtime: %q,", v.Location, v.Runtime)
+			case "SPEC-0002":
+				w.line("Location: %q,", v.Location)
 			}
 			if v.Error != "" {
 				w.line("\t\t\tError: %q,", v.Error)
@@ -213,7 +241,13 @@ func renderEggTS(contract *eggContract) []byte {
 	w.line("export const templateLimits = {\n  placeholdersPerTemplate: %d,\n  templateBytes: %d,\n  renderedBytes: %d,\n} as const;\n",
 		c.Limits.PlaceholdersPerTemplate, c.Limits.TemplateBytes, c.Limits.RenderedBytes)
 	w.line("/** Environment names the daemon sets for every server. */\nexport const templateBaseEnv: readonly string[] = %s;\n", tsStrings(c.BaseEnv))
-	w.line("/** Environment names no egg variable may use. */\nexport const templateReservedEnv: readonly string[] = %s;", tsStrings(c.ReservedEnv))
+	w.line("/** Environment names no egg variable may use. */\nexport const templateReservedEnv: readonly string[] = %s;\n", tsStrings(c.ReservedEnv))
+	w.line("/** SPEC-0002 D66: names a shell-mode egg or an egg with a writable installer may not use. */\nexport const templateShellReservedEnv: readonly string[] = %s;\n", tsStrings(c.ShellReservedEnv))
+	w.line("/** Locations whose rendering differs (TASK-0510); every substituted value matches valuePattern (u flag). */\nexport const templateLocations = [")
+	for _, loc := range c.Locations {
+		w.line("  { name: %s, variablesAsReferences: %t, valuePattern: %s },", tsString(loc.Name), loc.Variables == variablesReference, tsString(loc.ValuePattern))
+	}
+	w.line("] as const;")
 	return w.Bytes()
 }
 

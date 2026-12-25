@@ -33,6 +33,11 @@ var noCodePath = map[genactivity.Name]string{
 	genactivity.AdminUserServersSuspension: "TASK-0509 contract stub",
 	genactivity.AdminUserSshKeyDelete:      "TASK-0509 contract stub",
 	genactivity.AdminUserSshKeysRead:       "TASK-0509 contract stub",
+	genactivity.AdminEggDuplicate:          "TASK-0510 contract stub",
+	genactivity.AdminEggIconDelete:         "TASK-0510 contract stub",
+	genactivity.AdminEggIconUpdate:         "TASK-0510 contract stub",
+	genactivity.ServerSettingsIconDelete:   "TASK-0510 contract stub",
+	genactivity.ServerSettingsIconUpdate:   "TASK-0510 contract stub",
 	// SPEC-0012 (TASK-0111, D47(5)): TASK-0114 and TASK-0116 removed
 	// their update, egg index and setup events.
 	// SPEC-0014 (TASK-0128, D64): the daemon's copy and pull events
@@ -99,6 +104,69 @@ func TestTASK0509PanelActivityFixtures(t *testing.T) {
 				t.Error("node may not emit a panel administration event")
 			}
 		})
+	}
+}
+
+// Task: TASK-0510 AC-02
+func TestTASK0510PanelActivityFixtures(t *testing.T) {
+	const serverID = "srv_01jd6x1q3hf8r9e3t5x4mbz701"
+	egg := []genactivity.Subject{{Type: "egg", ID: "egg_01jd6x1q3hf8r9e3t5x4mbz701"}}
+	server := []genactivity.Subject{{Type: "server", ID: serverID}}
+	for _, fixture := range []struct {
+		operation  string
+		event      genactivity.Name
+		subjects   []genactivity.Subject
+		properties map[string]any
+	}{
+		{"duplicateEgg", genactivity.AdminEggDuplicate, egg, map[string]any{"name": "Paper (copy)"}},
+		{"applyEggUpdates", genactivity.AdminEggUpdate, egg, map[string]any{"changed": []string{"startup", "config_files"}}},
+		{"uploadEggIcon", genactivity.AdminEggIconUpdate, egg, map[string]any{"source": "upload"}},
+		{"fetchEggIcon", genactivity.AdminEggIconUpdate, egg, map[string]any{"source": "url"}},
+		{"deleteEggIcon", genactivity.AdminEggIconDelete, egg, map[string]any{}},
+		{"uploadServerIcon", genactivity.ServerSettingsIconUpdate, server, map[string]any{"source": "upload"}},
+		{"fetchServerIcon", genactivity.ServerSettingsIconUpdate, server, map[string]any{"source": "url"}},
+		{"deleteServerIcon", genactivity.ServerSettingsIconDelete, server, map[string]any{}},
+	} {
+		t.Run(fixture.operation, func(t *testing.T) {
+			if events := activitytest.OperationEvents[fixture.operation]; !slices.Equal(events, []genactivity.Name{fixture.event}) {
+				t.Fatalf("operation maps to %v, want %s", events, fixture.event)
+			}
+			e := genactivity.Event{
+				Name:       fixture.event,
+				Actor:      genactivity.Actor{Kind: genactivity.UserActor, ID: "usr_01jd6x1q3hf8r9e3t5x4mbz703", IsAdmin: true},
+				Subjects:   fixture.subjects,
+				Properties: fixture.properties,
+				OccurredAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
+			}
+			if fixture.subjects[0].Type == "server" {
+				e.ServerID = serverID
+			}
+			if err := genactivity.ValidateEvent(e); err != nil {
+				t.Fatalf("panel fixture was refused: %v", err)
+			}
+			e.ReportedByNode = true
+			if err := genactivity.ValidateEvent(e); err == nil {
+				t.Error("node may not emit a panel event")
+			}
+		})
+	}
+	// The icon source is a closed set: a URL or file name never becomes a
+	// property value.
+	good := genactivity.Event{
+		Name:       genactivity.ServerSettingsIconUpdate,
+		Actor:      genactivity.Actor{Kind: genactivity.UserActor, ID: "usr_01jd6x1q3hf8r9e3t5x4mbz703"},
+		Subjects:   server,
+		ServerID:   serverID,
+		Properties: map[string]any{"source": "url"},
+		OccurredAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
+	}
+	if err := genactivity.ValidateEvent(good); err != nil {
+		t.Fatalf("the reference event was refused: %v", err)
+	}
+	bad := good
+	bad.Properties = map[string]any{"source": "https://example.com/icon.png"}
+	if err := genactivity.ValidateEvent(bad); err == nil {
+		t.Error("an icon URL was accepted as the source property")
 	}
 }
 

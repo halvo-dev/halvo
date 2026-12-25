@@ -71,7 +71,7 @@ setup() {
 	HALVO_RELEASE_KEYS=("${BASH_REMATCH[1]}")
 	b64_decode "${HALVO_RELEASE_KEYS[0]}" "$T/prod.pub" 42
 	[ "$(head -c 2 "$T/prod.pub")" = Ed ]
-	[ "$(reverse_hex "$(head -c 10 "$T/prod.pub" | tail -c 8 | hex_of)")" = fa2fb7405e648e08 ]
+	[ "$(reverse_hex "$(head -c 10 "$T/prod.pub" | tail -c 8 | hex_of)")" = cde318ea2269fb9c ]
 	printf '{"a":1}' >"$T/doc.json"
 	sign "$T/doc.json" ED
 	run minisign_verify "$T/doc.json" "$T/doc.json.sigs"
