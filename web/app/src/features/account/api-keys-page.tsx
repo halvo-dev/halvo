@@ -226,7 +226,7 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
   );
 
   return (
-    <div className="grid min-w-0 gap-6 min-[88rem]:grid-cols-[minmax(0,1fr)_18rem] min-[88rem]:items-start">
+    <div className="grid min-w-0 gap-6 min-[100rem]:grid-cols-[minmax(0,1fr)_18rem] min-[100rem]:items-start">
       <div className="flex min-w-0 flex-col gap-6">
         {created !== undefined && (
           <NewKeyPanel
@@ -518,7 +518,7 @@ function KeyRow({
               {relativeTo(apiKey.last_used_at, now, i18n.locale)}
             </time>
             {apiKey.last_used_ip !== null && (
-              <span translate="no" className={cn("font-mono text-xs", muted)}>
+              <span translate="no" className={cn("text-xs tabular-nums", muted)}>
                 {apiKey.last_used_ip}
               </span>
             )}
@@ -655,7 +655,7 @@ function AddressSummary({ ips, name }: { ips: readonly string[]; name: string })
     return (
       <span className="flex flex-col gap-0.5">
         {ips.map((ip) => (
-          <span key={ip} translate="no" className="font-mono text-[0.8125rem] whitespace-nowrap">
+          <span key={ip} translate="no" className="whitespace-nowrap tabular-nums">
             {ip}
           </span>
         ))}
@@ -666,7 +666,7 @@ function AddressSummary({ ips, name }: { ips: readonly string[]; name: string })
     <ListPopover label={t`${ips.length} addresses`} title={t`Allowed addresses of “${name}”`}>
       <ul className="flex flex-col gap-1">
         {ips.map((ip) => (
-          <li key={ip} translate="no" className="font-mono text-[0.8125rem] break-all">
+          <li key={ip} translate="no" className="break-all tabular-nums">
             {ip}
           </li>
         ))}
@@ -678,7 +678,7 @@ function AddressSummary({ ips, name }: { ips: readonly string[]; name: string })
 /** The table while the first page loads: the frame and three rows of bars. */
 function KeysTableSkeleton({ label }: { label: string }) {
   return (
-    <div aria-busy="true" className="min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm">
+    <div aria-busy="true" className="min-w-0 overflow-hidden rounded-xl border bg-card">
       <p role="status" className="sr-only">
         {label}
       </p>
@@ -904,13 +904,13 @@ function CreateKeyForm({
   return (
     <section
       aria-labelledby={`${id}-heading`}
-      className="flex max-w-3xl min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm sm:p-5"
+      className="flex max-w-3xl min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 sm:px-[1.4375rem] sm:py-5"
     >
       <h2
         id={`${id}-heading`}
         ref={headingRef}
         tabIndex={-1}
-        className={cn("text-lg font-semibold", headingFocusClass)}
+        className={cn("text-section", headingFocusClass)}
       >
         {kind === "account" ? t`New API key` : t`New application API key`}
       </h2>
@@ -1079,7 +1079,7 @@ function NewKeyPanel({ created, onDone }: { created: ApiKeyCreated; onDone: () =
         id={`${id}-heading`}
         ref={headingRef}
         tabIndex={-1}
-        className={cn("flex items-center gap-2 text-lg font-semibold", headingFocusClass)}
+        className={cn("flex items-center gap-2 text-section", headingFocusClass)}
       >
         <KeyRoundIcon aria-hidden="true" className="size-5 shrink-0" />
         {t`Your new API key`}

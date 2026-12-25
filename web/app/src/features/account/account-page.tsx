@@ -194,7 +194,7 @@ function PasswordForm() {
           name={name}
           type="password"
           autoComplete={autoComplete}
-          className="h-10"
+          className="h-10 max-w-sm"
           aria-invalid={error !== undefined}
           aria-describedby={describedBy === "" ? undefined : describedBy}
         />

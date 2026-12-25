@@ -8,7 +8,11 @@ export function AccountNav() {
   return (
     <SectionTabs label={t`Account sections`}>
       <li>
-        <Link to="/account" activeOptions={{ exact: true }} className={sectionTabClass}>
+        <Link
+          to="/account"
+          activeOptions={{ exact: true, includeSearch: false }}
+          className={sectionTabClass}
+        >
           <Trans>Profile</Trans>
         </Link>
       </li>

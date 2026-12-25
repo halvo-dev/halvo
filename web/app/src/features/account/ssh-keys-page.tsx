@@ -137,7 +137,7 @@ export function AccountSshKeysPage() {
   return (
     <>
       <PageHeader title={t`SSH keys`} meta={user?.username} tabs={<AccountNav />} />
-      <div className="grid min-w-0 gap-6 min-[88rem]:grid-cols-[minmax(0,1fr)_20rem] min-[88rem]:items-start">
+      <div className="grid min-w-0 gap-6 min-[100rem]:grid-cols-[minmax(0,1fr)_20rem] min-[100rem]:items-start">
         <div className="flex min-w-0 flex-col gap-6">
           <SshKeysSection adding={adding} setAdding={setAdding} />
         </div>
@@ -451,7 +451,7 @@ function formatDay(iso: string, locale: string): string {
 /** The table while the keys load: the frame and two rows of bars. */
 function SshKeysSkeleton({ label }: { label: string }) {
   return (
-    <div aria-busy="true" className="min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm">
+    <div aria-busy="true" className="min-w-0 overflow-hidden rounded-xl border bg-card">
       <p role="status" className="sr-only">
         {label}
       </p>
