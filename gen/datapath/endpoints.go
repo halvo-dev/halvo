@@ -138,7 +138,7 @@ func Endpoints() []Endpoint {
 			RouteClass: RouteTransfer, CredentialFormField: "token", Errors: []apierrors.Code{apierrors.AuthorizationUnavailable, apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.FileTypeUnsupported, apierrors.Forbidden, apierrors.Internal, apierrors.NotFound, apierrors.RateLimited, apierrors.ServerDeleting, apierrors.ServerNotReady, apierrors.SessionRevoked, apierrors.StorageFailed, apierrors.StorageMigrationRequired, apierrors.TokenExpired, apierrors.TokenInvalid, apierrors.ValidationFailed}},
 		{OperationID: "extractArchive", Method: "POST", Path: "/api/servers/{server_id}/fs/extractions", Scope: ScopeFilesWrite,
 			Perms:      []Perm{PermFilesArchive, PermFilesCreate},
-			RouteClass: RouteREST, CredentialFormField: "", Errors: []apierrors.Code{apierrors.AuthorizationUnavailable, apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.FileExists, apierrors.FileTypeUnsupported, apierrors.Forbidden, apierrors.Internal, apierrors.NotFound, apierrors.RateLimited, apierrors.ServerBusy, apierrors.ServerDeleting, apierrors.ServerNotReady, apierrors.ServerRestoring, apierrors.SessionRevoked, apierrors.StorageFailed, apierrors.StorageMigrationRequired, apierrors.TokenExpired, apierrors.TokenInvalid, apierrors.ValidationFailed}},
+			RouteClass: RouteREST, CredentialFormField: "", Errors: []apierrors.Code{apierrors.AuthorizationUnavailable, apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.FileDenied, apierrors.FileExists, apierrors.FileTypeUnsupported, apierrors.Forbidden, apierrors.Internal, apierrors.NotFound, apierrors.RateLimited, apierrors.ServerBusy, apierrors.ServerDeleting, apierrors.ServerNotReady, apierrors.ServerRestoring, apierrors.SessionRevoked, apierrors.StorageFailed, apierrors.StorageMigrationRequired, apierrors.TokenExpired, apierrors.TokenInvalid, apierrors.ValidationFailed}},
 		{OperationID: "getConsoleLog", Method: "GET", Path: "/api/servers/{server_id}/console/log", Scope: ScopeConsoleRead,
 			Perms:      []Perm{},
 			RouteClass: RouteREST, CredentialFormField: "", Errors: []apierrors.Code{apierrors.AuthorizationUnavailable, apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.Internal, apierrors.NotFound, apierrors.NotImplemented, apierrors.RateLimited, apierrors.ServerDeleting, apierrors.ServerNotReady, apierrors.SessionRevoked, apierrors.TokenExpired, apierrors.TokenInvalid, apierrors.ValidationFailed}},
@@ -186,14 +186,20 @@ func PeerEndpoints() []Endpoint {
 }
 
 // SessionEndpoints returns a fresh copy of the download-session reads
-// (SPEC-0014 D34, D61): authorized by the CredentialCookie, never by a
+// (SPEC-0014 D34, D61; SPEC-0006 D124): authorized by the CredentialCookie, never by a
 // token, so they are not part of Endpoints and its token S-02 table; every
 // refusal is 404 download_session_invalid.
 func SessionEndpoints() []Endpoint {
 	return []Endpoint{
+		{OperationID: "getBackupDownloadSession", Method: "GET", Path: "/api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id}", Scope: ScopeBackupDownload,
+			Perms:      []Perm{},
+			RouteClass: RouteTransfer, CredentialFormField: "", CredentialCookie: "__Secure-halvo_dl", Errors: []apierrors.Code{apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.DownloadSessionInvalid, apierrors.Internal, apierrors.NotImplemented, apierrors.RateLimited, apierrors.ServerNotReady, apierrors.StorageFailed, apierrors.ValidationFailed}},
 		{OperationID: "getDownloadSession", Method: "GET", Path: "/api/servers/{server_id}/fs/download-sessions/{session_id}", Scope: ScopeFilesRead,
 			Perms:      []Perm{},
 			RouteClass: RouteTransfer, CredentialFormField: "", CredentialCookie: "__Secure-halvo_dl", Errors: []apierrors.Code{apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.DownloadSessionInvalid, apierrors.Internal, apierrors.NotImplemented, apierrors.RateLimited, apierrors.ServerNotReady, apierrors.StorageFailed, apierrors.ValidationFailed}},
+		{OperationID: "headBackupDownloadSession", Method: "HEAD", Path: "/api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id}", Scope: ScopeBackupDownload,
+			Perms:      []Perm{},
+			RouteClass: RouteREST, CredentialFormField: "", CredentialCookie: "__Secure-halvo_dl", Errors: []apierrors.Code{apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.DownloadSessionInvalid, apierrors.Internal, apierrors.NotImplemented, apierrors.RateLimited, apierrors.ServerNotReady, apierrors.StorageFailed, apierrors.ValidationFailed}},
 		{OperationID: "headDownloadSession", Method: "HEAD", Path: "/api/servers/{server_id}/fs/download-sessions/{session_id}", Scope: ScopeFilesRead,
 			Perms:      []Perm{},
 			RouteClass: RouteREST, CredentialFormField: "", CredentialCookie: "__Secure-halvo_dl", Errors: []apierrors.Code{apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.DownloadSessionInvalid, apierrors.Internal, apierrors.NotImplemented, apierrors.RateLimited, apierrors.ServerNotReady, apierrors.StorageFailed, apierrors.ValidationFailed}},

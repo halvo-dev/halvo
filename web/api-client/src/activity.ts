@@ -2786,7 +2786,17 @@ export const activityCatalog = [
       "server",
       "backup"
     ],
-    "properties": {},
+    "properties": {
+      "reason": {
+        "type": "string",
+        "max_len": 16,
+        "values": [
+          "user",
+          "transfer"
+        ],
+        "optional": true
+      }
+    },
     "webhook": true,
     "mail": null,
     "node_allowed": false,
@@ -5466,7 +5476,8 @@ export const activityTemplatePlaceholders = {
     "actor.kind",
     "actor.id",
     "server.id",
-    "server.name"
+    "server.name",
+    "properties.reason"
   ],
   "server:backup.download": [
     "event",

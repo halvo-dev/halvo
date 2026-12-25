@@ -47,6 +47,16 @@ func (f *roundTripFixture) HeadDownloadSession(_ context.Context, r daemonapi.He
 	return daemonapi.HeadDownloadSession200Response{}, nil
 }
 
+func (f *roundTripFixture) GetBackupDownloadSession(_ context.Context, r daemonapi.GetBackupDownloadSessionRequestObject) (daemonapi.GetBackupDownloadSessionResponseObject, error) {
+	f.record("getBackupDownloadSession", r)
+	return daemonapi.GetBackupDownloadSession200ApplicationgzipResponse{Body: strings.NewReader("gzip"), ContentLength: 4}, nil
+}
+
+func (f *roundTripFixture) HeadBackupDownloadSession(_ context.Context, r daemonapi.HeadBackupDownloadSessionRequestObject) (daemonapi.HeadBackupDownloadSessionResponseObject, error) {
+	f.record("headBackupDownloadSession", r)
+	return daemonapi.HeadBackupDownloadSession200Response{}, nil
+}
+
 func (f *roundTripFixture) DownloadArchive(_ context.Context, r daemonapi.DownloadArchiveRequestObject) (daemonapi.DownloadArchiveResponseObject, error) {
 	f.record("downloadArchive", r)
 	return daemonapi.DownloadArchive200ApplicationgzipResponse{Body: strings.NewReader("gzip"), ContentLength: 4}, nil
@@ -77,6 +87,10 @@ var spec0014DaemonOperations = []string{"copyFile", "createDownloadSession", "cr
 
 var spec0014SessionOperations = []string{"getDownloadSession", "headDownloadSession"}
 
+// task0511SessionOperations are the cookie reads of a resumable backup
+// download (SPEC-0006 D124), listed in SessionEndpoints too.
+var task0511SessionOperations = []string{"getBackupDownloadSession", "headBackupDownloadSession"}
+
 // spec0014ErrorStatuses are the new codes of SPEC-0014 § Contract delta
 // (D10, D13, D15, D21, D34, D39, D48, D59, D61, D65).
 var spec0014ErrorStatuses = map[apierrors.Code]int{
@@ -93,6 +107,9 @@ var spec0014AddedErrors = func() map[string][]apierrors.Code {
 	added := map[string][]apierrors.Code{
 		"createServer":       {"no_deployable_node", "not_implemented"},
 		"updateNodeSettings": {"remote_settings_disabled"},
+	}
+	for id, codes := range task0511AddedErrors {
+		added[id] = append(added[id], codes...)
 	}
 	for _, id := range spec0014NodeMaintenanceOperations {
 		added[id] = append(added[id], "node_maintenance")
@@ -163,17 +180,21 @@ const (
 )
 
 // withoutLaterEventChanges drops the later changes to frozen events — SPEC-0014
-// D63 (server:crashed gains the optional restart_decision) and G2-GAP-2
-// (command_id) — so the earlier frozen-event comparisons keep pinning
+// D63 (server:crashed gains the optional restart_decision), G2-GAP-2
+// (command_id) and SPEC-0011 D51 (server:backup.delete gains the optional
+// reason, TestTASK0511BackupDeleteReason) — so the earlier frozen-event comparisons keep pinning
 // everything else.
 func withoutLaterEventChanges(e activityEntry) activityEntry {
 	_, linked := e.Properties["command_id"]
-	if e.Name != "server:crashed" && e.Name != "server:console.command" && !linked {
+	if e.Name != "server:crashed" && e.Name != "server:console.command" && e.Name != "server:backup.delete" && !linked {
 		return e
 	}
 	properties := maps.Clone(e.Properties)
 	if e.Name == "server:crashed" {
 		delete(properties, "restart_decision")
+	}
+	if e.Name == "server:backup.delete" {
+		delete(properties, "reason")
 	}
 	if e.Name == "server:console.command" {
 		source := properties["source"]

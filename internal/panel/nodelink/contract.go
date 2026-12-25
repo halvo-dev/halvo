@@ -24,28 +24,54 @@ func SupportedContract(v string) bool { return slices.Contains(SupportedContract
 // newerFields lists fields in existing messages that v1.10 cannot receive.
 // A v1.10 node supports all of the earlier fields and enum values.
 var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
-	"halvo.daemon.v1.ServerLimits":      {7},
-	"halvo.daemon.v1.ServerSpec":        {30, 31, 32, 33},
-	"halvo.daemon.v1.NodeSettings":      {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28},
-	"halvo.daemon.v1.NodeRuntimeReport": {9},
-	"halvo.daemon.v1.SystemInfo":        {19},
-	"halvo.daemon.v1.InstallSpec":       {5},
-	"halvo.daemon.v1.ConfigEdit":        {5},
-	"halvo.daemon.v1.ConfigFile":        {5},
-	"halvo.daemon.v1.StopMethod":        {3},
+	"halvo.daemon.v1.ServerLimits":          {7},
+	"halvo.daemon.v1.ServerSpec":            {30, 31, 32, 33, 34},
+	"halvo.daemon.v1.NodeSettings":          {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33},
+	"halvo.daemon.v1.NodeRuntimeReport":     {9},
+	"halvo.daemon.v1.SystemInfo":            {19},
+	"halvo.daemon.v1.InstallSpec":           {5},
+	"halvo.daemon.v1.ConfigEdit":            {5},
+	"halvo.daemon.v1.ConfigFile":            {5},
+	"halvo.daemon.v1.StopMethod":            {3},
+	"halvo.daemon.v1.Command":               {48, 49, 50, 51},
+	"halvo.daemon.v1.CommandResult":         {20, 21, 22, 23},
+	"halvo.daemon.v1.HelloRequest":          {16, 17},
+	"halvo.daemon.v1.PrepareBackupDownload": {10},
+	"halvo.daemon.v1.OperationEvent":        {5, 6},
+	"halvo.daemon.v1.BackupOutcome":         {11},
+	"halvo.daemon.v1.SnapshotInfo":          {5},
 }
 
-// v113Fields are the fields TASK-0510 reserves for v1.13 (SPEC-0002 D72),
+// v113Fields are the fields TASK-0510 and TASK-0511 reserve for v1.13 (SPEC-0002 D72),
 // with the enum value that keeps the legacy meaning (0: none). No negotiated
 // version has them yet: ForContract strips a field set to that value and
 // refuses any other value, as it does v113Values in existing enum fields.
 var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoreflect.EnumNumber{
 	"halvo.daemon.v1.SystemInfo":  {19: 0},
-	"halvo.daemon.v1.ServerSpec":  {33: protoreflect.EnumNumber(daemonv1.StartupMode_STARTUP_MODE_ARGV)},
+	"halvo.daemon.v1.ServerSpec":  {33: protoreflect.EnumNumber(daemonv1.StartupMode_STARTUP_MODE_ARGV), 34: 0},
 	"halvo.daemon.v1.InstallSpec": {5: protoreflect.EnumNumber(daemonv1.InstallRootfs_INSTALL_ROOTFS_READ_ONLY)},
 	"halvo.daemon.v1.ConfigEdit":  {5: 0},
 	"halvo.daemon.v1.ConfigFile":  {5: 0},
 	"halvo.daemon.v1.StopMethod":  {3: 0},
+	// TASK-0511: DeleteServerFiles, the shared-storage transfer commands and
+	// their results, and the reports of a v1.13 daemon.
+	"halvo.daemon.v1.Command":        {48: 0, 49: 0, 50: 0, 51: 0},
+	"halvo.daemon.v1.CommandResult":  {20: 0, 21: 0, 22: 0, 23: 0},
+	"halvo.daemon.v1.HelloRequest":   {16: 0, 17: 0},
+	"halvo.daemon.v1.OperationEvent": {5: 0, 6: 0},
+}
+
+// v113Dropped are the v1.13 fields of TASK-0511 that ForContract strips with
+// any value: node setting overrides, which never refuse a snapshot (the panel
+// reports them as node_outdated), resumable_export, without which the node
+// streams the download (SPEC-0006 D124), and the informative tree_id: a daemon
+// rolled back from v1.13 still sends it from its journal, and the result of a
+// finished backup must not be lost over it.
+var v113Dropped = map[protoreflect.FullName][]protoreflect.FieldNumber{
+	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33},
+	"halvo.daemon.v1.PrepareBackupDownload": {10},
+	"halvo.daemon.v1.BackupOutcome":         {11},
+	"halvo.daemon.v1.SnapshotInfo":          {5},
 }
 
 // v113Values are the enum values TASK-0510 adds to existing enums.
@@ -59,8 +85,9 @@ var v113Values = map[protoreflect.FullName][]protoreflect.EnumNumber{
 // The v1.12 upload and SFTP fields are stripped for v1.11 and v1.10.
 // Strip node overrides from every snapshot. Only unsupported server
 // overrides or an unknown contract version refuse the message. v1.13
-// fields (TASK-0510) are stripped where they keep the legacy meaning and
-// refuse the message otherwise, for every negotiated version.
+// fields (TASK-0510, TASK-0511) are stripped where they keep the legacy
+// meaning or are in v113Dropped, and refuse the message otherwise, for every
+// negotiated version.
 func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 	var zero M
 	if found, _ := withoutV113(msg.ProtoReflect(), false); found {
@@ -102,7 +129,8 @@ func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 
 // withoutV113 reports whether m carries a v1.13 field or enum value. A dry
 // run (apply false) never changes m and stops at the first find; with apply
-// it clears the v1.13 fields set to their legacy value, and ok is false when
+// it clears the v1.13 fields set to their legacy value and those of
+// v113Dropped, and ok is false when
 // one carries a meaning no negotiated node knows.
 func withoutV113(m protoreflect.Message, apply bool) (found, ok bool) {
 	if !m.IsValid() {
@@ -112,7 +140,10 @@ func withoutV113(m protoreflect.Message, apply bool) (found, ok bool) {
 	var clear []protoreflect.FieldDescriptor
 	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		var f, k bool
-		if legacy, reserved := v113Fields[fd.ContainingMessage().FullName()][fd.Number()]; reserved {
+		if slices.Contains(v113Dropped[fd.ContainingMessage().FullName()], fd.Number()) {
+			f, k = true, true
+			clear = append(clear, fd)
+		} else if legacy, reserved := v113Fields[fd.ContainingMessage().FullName()][fd.Number()]; reserved {
 			f, k = true, fd.Kind() == protoreflect.EnumKind && legacy != 0 && v.Enum() == legacy
 			if k {
 				clear = append(clear, fd)
@@ -245,4 +276,52 @@ func unsetOr(value, legacy uint32) bool {
 // commandFor is ForContract for a command on the node's stream.
 func commandFor(cmd *daemonv1.Command, contract string) (*daemonv1.Command, bool) {
 	return ForContract(cmd, contract)
+}
+
+// helloNewer is what helloForContract dropped from a Hello.
+type helloNewer struct {
+	fields  []string // proto names, from the panel's own schema
+	entries helloCommandDrops
+}
+
+// helloForContract is ForContract for a Hello. ForContract refuses a message
+// with a shape newer than the contract as a whole, which would keep the node
+// offline; here only the command entries that carry one and the newer fields
+// of the Hello and its system info are dropped. ok is false for any other
+// newer shape (none exists, TestTASK0511HelloDropsEveryNewShape) and for an
+// unknown contract version. The input is never changed.
+func helloForContract(req *daemonv1.HelloRequest, contract string) (*daemonv1.HelloRequest, helloNewer, bool) {
+	var newer helloNewer
+	if out, ok := ForContract(req, contract); ok {
+		return out, newer, true
+	}
+	out := proto.CloneOf(req)
+	newer.fields = append(clearV113(out.ProtoReflect()), clearV113(out.GetSystem().ProtoReflect())...)
+	out.Commands = slices.DeleteFunc(out.GetCommands(), func(st *daemonv1.CommandStatus) bool {
+		if _, ok := ForContract(st, contract); ok {
+			return false
+		}
+		newer.entries.add(st.GetCommandId(), false)
+		return true
+	})
+	out, ok := ForContract(out, contract)
+	return out, newer, ok
+}
+
+// clearV113 clears the v113Fields of m itself, with any value, and returns
+// their names in field order.
+func clearV113(m protoreflect.Message) []string {
+	var names []string
+	if !m.IsValid() {
+		return nil
+	}
+	reserved, fields := v113Fields[m.Descriptor().FullName()], m.Descriptor().Fields()
+	for i := range fields.Len() {
+		fd := fields.Get(i)
+		if _, ok := reserved[fd.Number()]; ok && m.Has(fd) {
+			m.Clear(fd)
+			names = append(names, string(fd.Name()))
+		}
+	}
+	return names
 }

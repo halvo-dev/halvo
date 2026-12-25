@@ -130,7 +130,7 @@ func frozenErrorCodes(t *testing.T) map[string]bool {
 // each lists server_transferring, and no read is ever in conflict.
 func TestSPEC0011TransferAnnotations(t *testing.T) {
 	want := slices.Clone(spec0011ConflictOperations)
-	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations) {
+	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations) {
 		if op.Transfer == transferConflict {
 			want = append(want, op.ID)
 		}
@@ -449,9 +449,10 @@ func TestSPEC0011SchemaBounds(t *testing.T) {
 	if s := lookup(lookup(schemas, "Server"), "required"); slices.Contains(names(s), "transferring") {
 		t.Error("Server.transferring stays optional (additive)")
 	}
-	for _, schema := range []string{"TransferCreate", "TransferBatchCreate"} {
-		if lookup(lookup(lookup(schemas, schema), "properties"), "take_node_local_repository") == nil || lookup(lookup(lookup(schemas, schema), "properties"), "take_backup_ids") != nil {
-			t.Errorf("%s: take_node_local_repository replaces take_backup_ids (D26)", schema)
+	// D26; D51 (TASK-0511) adds the selection to a single transfer only.
+	for schema, selection := range map[string]bool{"TransferCreate": true, "TransferBatchCreate": false} {
+		if lookup(lookup(lookup(schemas, schema), "properties"), "take_node_local_repository") == nil || (lookup(lookup(lookup(schemas, schema), "properties"), "take_backup_ids") != nil) != selection {
+			t.Errorf("%s: take_node_local_repository (D26) and take_backup_ids %v (D51)", schema, selection)
 		}
 	}
 }
