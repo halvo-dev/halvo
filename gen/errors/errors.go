@@ -82,6 +82,8 @@ const (
 	Forbidden                  Code = "forbidden"
 	ForceOutgoingIpMacvlan     Code = "force_outgoing_ip_macvlan"
 	HostRequirementFailed      Code = "host_requirement_failed"
+	IconFetchFailed            Code = "icon_fetch_failed"
+	IconInvalid                Code = "icon_invalid"
 	IdempotencyKeyReused       Code = "idempotency_key_reused"
 	IdentityLastLoginMethod    Code = "identity_last_login_method"
 	IdentityProviderInUse      Code = "identity_provider_in_use"
@@ -382,6 +384,10 @@ func Describe(code Code) (Definition, bool) {
 		return Definition{Type: "urn:halvo:problem:force_outgoing_ip_macvlan", Title: "Forced outgoing IP is not available in macvlan mode", Status: 422}, true
 	case HostRequirementFailed:
 		return Definition{Type: "urn:halvo:problem:host_requirement_failed", Title: "Node host requirement not met", Status: 503}, true
+	case IconFetchFailed:
+		return Definition{Type: "urn:halvo:problem:icon_fetch_failed", Title: "Icon could not be fetched", Status: 502}, true
+	case IconInvalid:
+		return Definition{Type: "urn:halvo:problem:icon_invalid", Title: "Invalid icon image", Status: 422}, true
 	case IdempotencyKeyReused:
 		return Definition{Type: "urn:halvo:problem:idempotency_key_reused", Title: "Idempotency key reused with a different request", Status: 422}, true
 	case IdentityLastLoginMethod:
@@ -741,6 +747,8 @@ func All() []Code {
 		Forbidden,
 		ForceOutgoingIpMacvlan,
 		HostRequirementFailed,
+		IconFetchFailed,
+		IconInvalid,
 		IdempotencyKeyReused,
 		IdentityLastLoginMethod,
 		IdentityProviderInUse,

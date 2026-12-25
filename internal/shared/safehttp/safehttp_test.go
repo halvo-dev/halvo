@@ -31,8 +31,25 @@ func newResolver() *fakeResolver {
 }
 
 func (r *fakeResolver) set(host string, answers ...string) {
+	seq := parseAnswers(answers)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.answers[host] = seq
+}
+
+// rebind replaces the script for host and restarts its lookup count in one
+// step, so no lookup can see the new count with the old answers. It returns
+// the number of lookups before.
+func (r *fakeResolver) rebind(host string, answers ...string) int {
+	seq := parseAnswers(answers)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	before := r.calls[host]
+	r.answers[host], r.calls[host] = seq, 0
+	return before
+}
+
+func parseAnswers(answers []string) [][]netip.Addr {
 	var seq [][]netip.Addr
 	for _, a := range answers {
 		var one []netip.Addr
@@ -41,7 +58,7 @@ func (r *fakeResolver) set(host string, answers ...string) {
 		}
 		seq = append(seq, one)
 	}
-	r.answers[host] = seq
+	return seq
 }
 
 func (r *fakeResolver) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
@@ -66,6 +83,9 @@ type fakeDialer struct {
 	routes map[string]string // virtual ip:port -> real listener address
 	remote map[string]string // optional RemoteAddr override per virtual address
 	dialed []string
+	// gate, when set, runs before every connection attempt; an error fails
+	// the attempt.
+	gate func(address string) error
 }
 
 func newDialer() *fakeDialer {
@@ -84,14 +104,26 @@ func (d *fakeDialer) dials() []string {
 	return append([]string(nil), d.dialed...)
 }
 
+func (d *fakeDialer) setGate(gate func(address string) error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.gate = gate
+}
+
 func (d *fakeDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	d.mu.Lock()
 	d.dialed = append(d.dialed, address)
 	real, ok := d.routes[address]
 	remote := d.remote[address]
+	gate := d.gate
 	d.mu.Unlock()
 	if !ok {
 		return nil, fmt.Errorf("fake dialer: no route to %s", address)
+	}
+	if gate != nil {
+		if err := gate(address); err != nil {
+			return nil, err
+		}
 	}
 	var nd net.Dialer
 	c, err := nd.DialContext(ctx, network, real)

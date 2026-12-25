@@ -13,6 +13,8 @@
 #   undeclared_variable  var.NAME whose NAME is not in the vector's vars
 #   too_long             the template (bytes), the placeholder count or the
 #                        rendering (bytes) exceeds its limit
+#   value_invalid        (spec SPEC-0002 only) a substituted value does not
+#                        match the value_pattern of the vector's location
 #
 # Every negative vector has exactly one defect. tools/gen rejects a context
 # field outside the allowlist in every vector, and a placeholder key outside
@@ -413,3 +415,187 @@
   template: "{{server.primary_ip.v6}}"
   context: {"server": {"primary_ip": "203.0.113.5", "primary_port": 25566}}
   expect: {"error": "unknown_key"}
+
+# TASK-0510: vectors of the special locations (contracts/egg/template.yaml
+# locations), generated separately as egg.LocationVectors(). Each re-renders
+# in a single pass (S-05).
+#
+# startup_shell (SPEC-0002 D65, AC-55): {{var.X}} becomes the literal text
+# {{X}} and its value never reaches the output; every other key renders its
+# value, which must match ^[A-Za-z0-9._:-]{0,255}$.
+- name: shell.var.reference
+  spec: SPEC-0002
+  location: startup_shell
+  template: "./RustDedicated -batchmode +server.port {{var.SERVER_PORT_GAME}} +server.hostname \"{{var.HOSTNAME_TEXT}}\""
+  context: {"vars": {"SERVER_PORT_GAME": "28015", "HOSTNAME_TEXT": "My server"}}
+  expect: {"output": "./RustDedicated -batchmode +server.port {{SERVER_PORT_GAME}} +server.hostname \"{{HOSTNAME_TEXT}}\""}
+- name: shell.var.hostile_value
+  spec: SPEC-0002
+  location: startup_shell
+  template: "java -jar {{var.JAR}}"
+  context: {"vars": {"JAR": "$(touch /home/container/pwned); `id`; {{server.id}} {{config.token}}"}}
+  expect: {"output": "java -jar {{JAR}}"}
+- name: shell.var.other_values
+  spec: SPEC-0002
+  location: startup_shell
+  template: "java -jar {{var.JAR}}"
+  context: {"vars": {"JAR": "server.jar"}}
+  expect: {"output": "java -jar {{JAR}}"}
+- name: shell.var.repeated
+  spec: SPEC-0002
+  location: startup_shell
+  template: "{{var.A}}{{var.A}}-{{var.B}}"
+  context: {"vars": {"A": "x", "B": "'\""}}
+  expect: {"output": "{{A}}{{A}}-{{B}}"}
+- name: shell.literal.shell_code
+  spec: SPEC-0002
+  location: startup_shell
+  template: "if [ -f ./update.sh ]; then ./update.sh && echo $(date); fi; exec ./srcds_run ${SRCDS_ARGS} | tee log.txt"
+  context: {}
+  expect: {"output": "if [ -f ./update.sh ]; then ./update.sh && echo $(date); fi; exec ./srcds_run ${SRCDS_ARGS} | tee log.txt"}
+- name: shell.server.values
+  spec: SPEC-0002
+  location: startup_shell
+  template: "--ip {{server.ip}} --port {{server.container_port}} --mem {{server.memory_mib}} --id {{server.id}} --gw {{node.gateway_ipv4}}"
+  context: {"server": {"id": "srv_01jd5m3w9q8k7c6v5b4n3x2z1a", "ip": "0.0.0.0", "container_port": 25565, "memory_mib": 1024}, "node": {"gateway_ipv4": "172.29.0.1"}}
+  expect: {"output": "--ip 0.0.0.0 --port 25565 --mem 1024 --id srv_01jd5m3w9q8k7c6v5b4n3x2z1a --gw 172.29.0.1"}
+- name: shell.server.ipv6_and_empty
+  spec: SPEC-0002
+  location: startup_shell
+  template: "[{{server.primary_ip}}]:{{server.primary_port}} {{server.bridge_host}}"
+  context: {"server": {"primary_ip": "2001:db8::5", "primary_port": 0, "bridge_host": ""}}
+  expect: {"output": "[2001:db8::5]:0 "}
+- name: shell.value_invalid.blank
+  spec: SPEC-0002
+  location: startup_shell
+  template: "--host {{server.bridge_host}}"
+  context: {"server": {"bridge_host": "a b"}}
+  expect: {"error": "value_invalid"}
+- name: shell.value_invalid.substitution
+  spec: SPEC-0002
+  location: startup_shell
+  template: "--ip {{server.ip}}"
+  context: {"server": {"ip": "$(id)"}}
+  expect: {"error": "value_invalid"}
+- name: shell.value_invalid.semicolon
+  spec: SPEC-0002
+  location: startup_shell
+  template: "--ip {{server.primary_ip}}"
+  context: {"server": {"primary_ip": "1.2.3.4;id"}}
+  expect: {"error": "value_invalid"}
+- name: shell.value_invalid.placeholder
+  spec: SPEC-0002
+  location: startup_shell
+  template: "--id {{server.id}}"
+  context: {"server": {"id": "{{server.ip}}"}}
+  expect: {"error": "value_invalid"}
+- name: shell.value_invalid.too_long
+  spec: SPEC-0002
+  location: startup_shell
+  template: "--id {{server.id}}"
+  context: {"server": {"id": "srv_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+  expect: {"error": "value_invalid"}
+- name: shell.jvm_opts
+  spec: SPEC-0002
+  location: startup_shell
+  template: "java {{JVM_OPTS}} -jar server.jar"
+  context: {}
+  expect: {"error": "unknown_key"}
+- name: shell.unknown_key
+  spec: SPEC-0002
+  location: startup_shell
+  template: "./start {{config.token}}"
+  context: {}
+  expect: {"error": "unknown_key"}
+- name: shell.env_form_unknown
+  spec: SPEC-0002
+  location: startup_shell
+  template: "./start {{SERVER_PORT}}"
+  context: {}
+  expect: {"error": "unknown_key"}
+- name: shell.undeclared_variable
+  spec: SPEC-0002
+  location: startup_shell
+  template: "./start {{var.MISSING}}"
+  context: {"vars": {"PRESENT": "x"}}
+  expect: {"error": "undeclared_variable"}
+- name: shell.syntax
+  spec: SPEC-0002
+  location: startup_shell
+  template: "./start {{var.A"
+  context: {"vars": {"A": "x"}}
+  expect: {"error": "syntax"}
+# config_path (F1-06, interpolated config file names): every value is
+# substituted and must be one segment ^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$.
+- name: path.var
+  spec: SPEC-0002
+  location: config_path
+  template: "worlds/{{var.LEVEL_NAME}}/server.properties"
+  context: {"vars": {"LEVEL_NAME": "survival_1"}}
+  expect: {"output": "worlds/survival_1/server.properties"}
+- name: path.server
+  spec: SPEC-0002
+  location: config_path
+  template: "logs/{{server.id}}-{{server.container_port}}.cfg"
+  context: {"server": {"id": "srv_01jd5m3w9q8k7c6v5b4n3x2z1a", "container_port": 27015}}
+  expect: {"output": "logs/srv_01jd5m3w9q8k7c6v5b4n3x2z1a-27015.cfg"}
+- name: path.value_invalid.slash
+  spec: SPEC-0002
+  location: config_path
+  template: "worlds/{{var.LEVEL_NAME}}/level.dat"
+  context: {"vars": {"LEVEL_NAME": "../../etc"}}
+  expect: {"error": "value_invalid"}
+- name: path.value_invalid.dotdot
+  spec: SPEC-0002
+  location: config_path
+  template: "worlds/{{var.LEVEL_NAME}}/level.dat"
+  context: {"vars": {"LEVEL_NAME": ".."}}
+  expect: {"error": "value_invalid"}
+- name: path.value_invalid.hidden
+  spec: SPEC-0002
+  location: config_path
+  template: "{{var.LEVEL_NAME}}"
+  context: {"vars": {"LEVEL_NAME": ".ssh"}}
+  expect: {"error": "value_invalid"}
+- name: path.value_invalid.empty
+  spec: SPEC-0002
+  location: config_path
+  template: "worlds/{{var.LEVEL_NAME}}/level.dat"
+  context: {"vars": {"LEVEL_NAME": ""}}
+  expect: {"error": "value_invalid"}
+- name: path.value_invalid.backslash
+  spec: SPEC-0002
+  location: config_path
+  template: "worlds/{{var.LEVEL_NAME}}"
+  context: {"vars": {"LEVEL_NAME": "a\\b"}}
+  expect: {"error": "value_invalid"}
+- name: path.value_invalid.placeholder
+  spec: SPEC-0002
+  location: config_path
+  template: "worlds/{{var.LEVEL_NAME}}"
+  context: {"vars": {"LEVEL_NAME": "{{server.id}}"}}
+  expect: {"error": "value_invalid"}
+- name: path.value_invalid.too_long
+  spec: SPEC-0002
+  location: config_path
+  template: "worlds/{{var.LEVEL_NAME}}"
+  context: {"vars": {"LEVEL_NAME": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+  expect: {"error": "value_invalid"}
+- name: path.value_invalid.ip
+  spec: SPEC-0002
+  location: config_path
+  template: "{{server.ip}}.cfg"
+  context: {"server": {"ip": "2001:db8::5"}}
+  expect: {"error": "value_invalid"}
+- name: path.unknown_key
+  spec: SPEC-0002
+  location: config_path
+  template: "{{config.file}}"
+  context: {}
+  expect: {"error": "unknown_key"}
+- name: path.undeclared_variable
+  spec: SPEC-0002
+  location: config_path
+  template: "worlds/{{var.MISSING}}"
+  context: {"vars": {}}
+  expect: {"error": "undeclared_variable"}

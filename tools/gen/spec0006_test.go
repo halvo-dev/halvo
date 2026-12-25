@@ -439,7 +439,7 @@ func TestSPEC0006SchemasAndSecrets(t *testing.T) {
 		}
 		if n.Kind == yaml.MappingNode {
 			if typ := lookup(n, "type"); typ != nil && typ.Value == "object" {
-				if a := lookup(n, "additionalProperties"); (a == nil || a.Value != "false") && where != "WebhookUpdate/properties/headers" && !spec0013BoundedMaps[where] {
+				if a := lookup(n, "additionalProperties"); (a == nil || a.Value != "false") && where != "WebhookUpdate/properties/headers" && !spec0013BoundedMaps[where] && !task0510BoundedMaps[where] {
 					t.Errorf("%s: open object", where)
 				}
 			}

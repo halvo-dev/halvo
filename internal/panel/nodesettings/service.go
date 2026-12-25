@@ -272,9 +272,22 @@ func readSnapshot(ctx context.Context, tx pgx.Tx, node string) (Snapshot, error)
 	var out Snapshot
 	out.Settings = &daemonv1.NodeSettings{}
 	st := out.Settings
-	// SPEC-0013 D28 (TASK-0123): the macvlan pool is NodeSettings.macvlan.
+	// Omit the TASK-0509 defaults on the wire. An unset override in the
+	// complete snapshot selects the legacy value, including after a reset.
 	var subnet, gateway, ipRange *string
-	err := tx.QueryRow(ctx, `SELECT settings_revision,settings_revision,enrollment_epoch,disk_overallocation_percent,memory_overallocation_percent,reserved_shared_cores,memory_reserve_mib,backup_upload_limit_kib,backup_download_limit_kib,backup_local_max_bytes,sftp_read_only,macvlan_subnet,macvlan_gateway,macvlan_ip_range FROM infra.nodes WHERE id=$1 FOR UPDATE`, node).Scan(&out.Revision, &st.SettingsRevision, &out.Epoch, &st.DiskOverallocationPercent, &st.MemoryOverallocationPercent, &st.ReservedSharedCores, &st.MemoryReserveMib, &st.BackupUploadLimitKib, &st.BackupDownloadLimitKib, &st.BackupLocalMaxBytes, &st.SftpReadOnly, &subnet, &gateway, &ipRange)
+	err := tx.QueryRow(ctx, `SELECT settings_revision, settings_revision, enrollment_epoch,
+disk_overallocation_percent, memory_overallocation_percent, reserved_shared_cores, memory_reserve_mib,
+backup_upload_limit_kib, backup_download_limit_kib, backup_local_max_bytes, sftp_read_only,
+macvlan_subnet, macvlan_gateway, macvlan_ip_range,
+NULLIF(upload_limit_mib, 0), NULLIF(sftp_max_sessions_per_user_server, $2),
+NULLIF(sftp_max_authenticating_connections_per_ip, $3), NULLIF(sftp_key_only, false)
+FROM infra.nodes WHERE id = $1 FOR UPDATE`, node, DefaultSFTPUserSessions, DefaultSFTPPreAuth).Scan(
+		&out.Revision, &st.SettingsRevision, &out.Epoch,
+		&st.DiskOverallocationPercent, &st.MemoryOverallocationPercent, &st.ReservedSharedCores, &st.MemoryReserveMib,
+		&st.BackupUploadLimitKib, &st.BackupDownloadLimitKib, &st.BackupLocalMaxBytes, &st.SftpReadOnly,
+		&subnet, &gateway, &ipRange,
+		&st.UploadLimitMib, &st.SftpMaxSessionsPerUserServer, &st.SftpMaxAuthenticatingConnectionsPerIp, &st.SftpKeyOnly,
+	)
 	if err != nil {
 		return out, err
 	}

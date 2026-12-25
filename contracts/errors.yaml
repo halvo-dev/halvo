@@ -963,3 +963,12 @@ errors:
     type: urn:halvo:problem:node_capability_missing
     title: An enrolled node does not support public origin transitions
     status: 409
+  # TASK-0510 (F2-UI-01): server and egg icons.
+  - code: icon_invalid
+    type: urn:halvo:problem:icon_invalid
+    title: Invalid icon image
+    status: 422
+  - code: icon_fetch_failed
+    type: urn:halvo:problem:icon_fetch_failed
+    title: Icon could not be fetched
+    status: 502

@@ -29,7 +29,7 @@ func TestIdentityMountsAndTimezone(t *testing.T) {
 	s := dockerSpec()
 	identity := &fakeIdentity{}
 	r := &Runtime{config: Config{UID: 988, GID: 988, Policy: testPolicy(s.GetImage()), LogMaxSize: "10m", LogMaxFile: 3, Timezone: "Europe/Berlin", Identity: identity}}
-	options, err := r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, Volume: "/var/lib/halvo/servers/" + s.GetServerId(), HeapMiB: 32})
+	options, err := r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, Volume: "/var/lib/halvo/servers/" + s.GetServerId(), HeapMiB: 32}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,11 +58,11 @@ func TestIdentityMountsAndTimezone(t *testing.T) {
 	// A machine ID that cannot be written fails the create, never a
 	// container with the image's (or the host's) ID.
 	identity.machineErr = errors.New("disk full")
-	if _, err = r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32}); runtime.Code(err) != "runtime_failed" {
+	if _, err = r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32}, nil); runtime.Code(err) != "runtime_failed" {
 		t.Fatal(err)
 	}
 	r.config.Identity, r.config.Timezone = nil, ""
-	options, err = r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32})
+	options, err = r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32}, nil)
 	if err != nil || !slices.Contains(options.Config.Env, "TZ=UTC") || len(options.HostConfig.Mounts) != 0 {
 		t.Fatal(options.Config.Env, options.HostConfig.Mounts, err)
 	}

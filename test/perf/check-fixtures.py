@@ -41,7 +41,7 @@ def inventory(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("test/perf"))
-    parser.add_argument("--profile", choices=("validation", "gate", "smoke"), default="validation")
+    parser.add_argument("--profile", choices=("validation", "gate", "smoke", "absolute"), default="validation")
     args = parser.parse_args()
     lock = json.loads((args.root / "artifacts.lock").read_text())
     upstream = {}

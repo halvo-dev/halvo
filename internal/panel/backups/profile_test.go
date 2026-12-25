@@ -409,7 +409,7 @@ func TestProfileSkipsOutdatedDaemonsWithoutFailing(t *testing.T) {
 		t.Fatalf("outdated state %v %d %v %v", outdated, failures, next, pending)
 	}
 	// The node reconnects on a supported contract: written on the next pass.
-	contract(infra.PreviousContractVersion)
+	contract(infra.UploadSFTPContractVersion)
 	writeProfiles(t, w)
 	if sender.cmd.GetWriteProfileChunk() == nil {
 		t.Fatalf("no profile after the upgrade: %v", sender.cmd)
@@ -419,11 +419,11 @@ func TestProfileSkipsOutdatedDaemonsWithoutFailing(t *testing.T) {
 	}
 }
 
-// Both supported NodeLink contracts can carry the profile commands.
+// Negotiated NodeLink contracts can carry the profile commands.
 // AC: SPEC-0006 AC-69
 // Task: TASK-0415 AC-05
 func TestProfileContractsIncludeTheCurrentContract(t *testing.T) {
-	if !slices.Equal(backups.ProfileContracts, []string{infra.ContractVersion, infra.PreviousContractVersion}) {
-		t.Fatalf("ProfileContracts %v, current %s, previous %s", backups.ProfileContracts, infra.ContractVersion, infra.PreviousContractVersion)
+	if !slices.Equal(backups.ProfileContracts, infra.SupportedContractVersions) || !slices.Contains(backups.ProfileContracts, "v1.12") {
+		t.Fatalf("ProfileContracts %v, want all negotiated minors including v1.12", backups.ProfileContracts)
 	}
 }

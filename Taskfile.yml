@@ -86,6 +86,17 @@ tasks:
       # git diff alone does not detect a newly generated, untracked file.
       - test -z "$(git ls-files --others --exclude-standard -- {{.GENERATED}})"
 
+  perf:absolute:
+    desc: ADR-0049 candidate smoke on an isolated Linux amd64 release test host
+    requires:
+      vars: [CANDIDATE]
+    env:
+      HALVO_PERF_CANDIDATE: '{{.CANDIDATE}}'
+      HALVO_PERF_CONFIG: '{{.CONFIG}}'
+    cmds:
+      - go build -o test/perf/bin/halvo-bench ./test/perf/cmd/halvo-bench
+      - python3 test/perf/release.py absolute --candidate "$HALVO_PERF_CANDIDATE" {{if .CONFIG}}--config "$HALVO_PERF_CONFIG"{{end}} {{if eq .PREFLIGHT "true"}}--preflight{{end}}
+
   lint:
     desc: Formatting, linters, import boundaries and task files
     cmds:

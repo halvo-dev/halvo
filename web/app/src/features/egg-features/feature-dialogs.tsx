@@ -62,6 +62,8 @@ function useFeatureTitle(): (feature: EggFeature) => string {
         return t`The server reached its process limit`;
       case "steam_disk_space":
         return t`SteamCMD ran out of disk space`;
+      case "hytale_oauth":
+        return t`The Hytale server needs an account sign-in`;
     }
   };
 }
@@ -213,6 +215,8 @@ function useNoticeText(): (feature: EggFeature) => string {
         return t`The server could not create more processes or threads.`;
       case "steam_disk_space":
         return t`SteamCMD reported that there is not enough disk space for the game files.`;
+      case "hytale_oauth":
+        return t`The server is waiting for a Hytale account sign-in.`;
     }
   };
 }

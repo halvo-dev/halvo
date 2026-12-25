@@ -70,8 +70,8 @@ func TestNodeSettingsPersistOnlyValidatedEntries(t *testing.T) {
 	}
 }
 
-func TestTASK0508NodeKnobsRefused(t *testing.T) {
-	want := []string{"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_servers", "bridge_mtu", "chown_on_start", "console_lines_per_second", "console_backlog_lines"}
+func TestNodeContainerKnobSettings(t *testing.T) {
+	want := []string{"console_lines_per_second", "console_backlog_lines"}
 	for _, locked := range []bool{false, true} {
 		if got := nodeRuntimeReport(locked).GetUnsupportedNodeSettings(); !slices.Equal(got, want) {
 			t.Fatalf("unsupported_node_settings (locked %t) = %v", locked, got)
@@ -88,17 +88,17 @@ func TestTASK0508NodeKnobsRefused(t *testing.T) {
 		t.Fatalf("apply defaults = %d, %v", revision, err)
 	}
 	for _, tc := range []struct {
-		name string
-		set  func(*daemonv1.NodeSettings)
+		name        string
+		set         func(*daemonv1.NodeSettings)
+		unsupported bool
 	}{
-		{"tmpfs size", func(s *daemonv1.NodeSettings) { s.TmpfsSizeMib = 200 }},
-		{"tmpfs exec", func(s *daemonv1.NodeSettings) { s.TmpfsExec = true }},
-		{"pids", func(s *daemonv1.NodeSettings) { s.Pids = 1024 }},
-		{"DNS", func(s *daemonv1.NodeSettings) { s.DnsServers = []string{"192.0.2.53"} }},
-		{"MTU", func(s *daemonv1.NodeSettings) { s.BridgeMtu = 1400 }},
-		{"chown", func(s *daemonv1.NodeSettings) { s.ChownOnStart = true }},
-		{"throttle", func(s *daemonv1.NodeSettings) { s.ConsoleLinesPerSecond = 1000 }},
-		{"backlog", func(s *daemonv1.NodeSettings) { s.ConsoleBacklogLines = 1000 }},
+		{"tmpfs size", func(s *daemonv1.NodeSettings) { s.TmpfsSizeMib = 200 }, false},
+		{"tmpfs exec", func(s *daemonv1.NodeSettings) { s.TmpfsExec = true }, false},
+		{"pids", func(s *daemonv1.NodeSettings) { s.Pids = 1024 }, false},
+		{"DNS", func(s *daemonv1.NodeSettings) { s.DnsServers = []string{"192.0.2.53"} }, false},
+		{"chown", func(s *daemonv1.NodeSettings) { s.ChownOnStart = true }, false},
+		{"throttle", func(s *daemonv1.NodeSettings) { s.ConsoleLinesPerSecond = 1000 }, true},
+		{"backlog", func(s *daemonv1.NodeSettings) { s.ConsoleBacklogLines = 1000 }, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base.SettingsRevision++
@@ -108,9 +108,22 @@ func TestTASK0508NodeKnobsRefused(t *testing.T) {
 			if revision, err := c.Apply(ctx, settings); revision != base.SettingsRevision || err != nil {
 				t.Fatalf("apply = %d, %v", revision, err)
 			}
-			if stored, err := db.NodeSettings(ctx); err != nil || !proto.Equal(stored, base) || c.applied != base.SettingsRevision || c.guard.Require() != nil {
-				t.Fatalf("applied = %d, stored = %v, want %v, err = %v", c.applied, stored, base, err)
+			expected := settings
+			if tc.unsupported {
+				expected = base
+			}
+			if stored, err := db.NodeSettings(ctx); err != nil || !proto.Equal(stored, expected) || c.applied != base.SettingsRevision || c.guard.Require() != nil {
+				t.Fatalf("applied = %d, stored = %v, want %v, err = %v", c.applied, stored, expected, err)
 			}
 		})
+	}
+	mtu := proto.CloneOf(base)
+	mtu.SettingsRevision++
+	mtu.BridgeMtu = 1400
+	if revision, err := c.Apply(ctx, mtu); revision != 0 || !errors.Is(err, network.ErrUnavailable) || c.guard.Require() == nil {
+		t.Fatalf("applied MTU to an incompatible bridge: %d, %v", revision, err)
+	}
+	if stored, err := db.NodeSettings(ctx); err != nil || stored.GetBridgeMtu() != 1400 {
+		t.Fatalf("desired MTU was not persisted: %v, %v", stored, err)
 	}
 }

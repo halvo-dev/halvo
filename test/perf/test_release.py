@@ -1,5 +1,6 @@
 """Offline regression tests for the release benchmark entry points."""
 import argparse
+from copy import deepcopy
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import re
@@ -153,16 +154,20 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(fixture.pregen_timeout_seconds("gate"), 14400)
         self.assertEqual(fixture.pregen_timeout_seconds("validation"), 3600)
         self.assertEqual(fixture.pregen_timeout_seconds("smoke"), 3600)
+        self.assertEqual(fixture.get_profile("absolute"),
+                         {"name": "absolute", "radius": 2000, "bots": 40, "warmup_seconds": 120,
+                          "measure_seconds": 1200, "repetitions": 1})
         # The manifest profile must keep exactly the Go collector's fields.
         go = (Path(__file__).resolve().parent / "harness/metrics.go").read_text()
         struct = go[go.index("type Profile struct"):]
         go_fields = set(re.findall(r'json:"([a-z_]+)"', struct[:struct.index("}")]))
-        for name in ("gate", "validation", "smoke"):
+        for name in ("gate", "validation", "smoke", "absolute"):
             self.assertEqual(set(fixture.get_profile(name)), go_fields)
         artifacts = json.loads((release.BENCH / "artifacts.lock").read_text())["artifacts"]
         selected = fixture.profile_artifacts(artifacts, "smoke")
         self.assertEqual(len(selected), len(artifacts) - 6)
         self.assertFalse({"wings", "panel", "php", "mariadb", "paper-egg", "velocity-egg"} & {a["id"] for a in selected})
+        self.assertEqual(fixture.profile_artifacts(artifacts, "absolute"), selected)
         self.assertEqual(fixture.profile_artifacts(artifacts, "gate"), artifacts)
 
     def test_smoke_direct_fixture_rejects_wrong_variant_and_repetition(self):
@@ -187,28 +192,67 @@ class ReleaseTests(unittest.TestCase):
                 host.fixture().host_preflight()
             self.assertEqual(host.mutations(), [])
 
-    def test_gate_report_rejects_smoke_preserves_m3_and_records_failure(self):
+
+    def test_absolute_report_round_trips_through_criterion_four(self):
+        candidate = "a" * 40
+        run = {
+            "variant": "halvod-default", "valid": True, "healthy_ticks": 95, "measured_ticks": 100,
+            "manifest": {"profile": fixture.get_profile("absolute"), "seed": 731993, "artifacts": [],
+                         "cpu_percent": 200, "container_ram_mib": 4096},
+            "memory_limits": {"paper_bytes": 4096 << 20, "velocity_bytes": 1024 << 20},
+            "paper_cgroup": {"oom_kills": 0}, "velocity_cgroup": {"oom_kills": 0},
+            "docker_oom_kills": 0, "mspt": {"p99_ms": 50},
+        }
+        cases = {
+            "valid": (("valid",), False, "D70 load valid"),
+            "paper": (("memory_limits", "paper_bytes"), (4097 << 20) + 1, "Memory limit matches L"),
+            "velocity": (("memory_limits", "velocity_bytes"), 0, "Memory limit matches L"),
+            "paper-oom": (("paper_cgroup", "oom_kills"), 1, "OOM kills"),
+            "velocity-oom": (("velocity_cgroup", "oom_kills"), 1, "OOM kills"),
+            "docker-oom": (("docker_oom_kills",), 1, "OOM kills"),
+            "p99": (("mspt", "p99_ms"), 50.0000001, "MSPT p99"),
+            "p99-zero": (("mspt", "p99_ms"), 0, "MSPT p99"),
+        }
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "perf.md"
-            original = "**Release gate: NOT RUN. No passing performance gate is claimed.**\nM3 gate: never passed; finding.\n" + release.GATE_MARKER + "\nold result\n"
-            path.write_text(original)
-            with self.assertRaisesRegex(RuntimeError, "Only the gate profile"):
-                release.write_gate(path, {"profile": "smoke", "gate_numbers": False}, "smoke", "abc123")
-            self.assertEqual(path.read_text(), original)
-            report = {"profile": "gate", "gate_numbers": True, "d32": {"evaluated": True, "passed": False}, "runs": [{"manifest": {"artifacts": [{"id": "paper", "version": "test-build"}], "kernel": "linux-test", "docker": "29", "seed": 731993, "container_ram_mib": 4096, "cpu_percent": 200}}]}
-            with patch("release.socket.gethostname", return_value="dedicated"):
-                release.write_gate(path, report, "D32 failed\n", "abc123")
-            output = path.read_text()
-            for value in ("M3 gate: never passed", "FAIL", "linux-test", "paper test-build", "731993", "abc123", "dedicated"):
-                self.assertIn(value, output)
-            self.assertNotIn("old result", output)
-            self.assertNotIn("NOT RUN", output)
-            self.assertIn("**Release gate: FAIL / incomplete", output)
-            report["d32"]["passed"] = True
-            release.write_gate(path, report, "D32 passed\n", "def456")
-            self.assertIn("**Release gate: PASS", path.read_text())
-            self.assertIn("M3 gate: never passed", path.read_text())
-            self.assertNotIn("**Release gate: FAIL", path.read_text())
+            dest = Path(tmp)
+            path = dest / "perf.md"
+            path.write_text((release.ROOT / "docs/release/perf.md").read_text())
+
+            def write(row, error=""):
+                return release.write_absolute(path, {"profile": "absolute", "runs": [row]}, "",
+                                              candidate, {"Start UTC": "fixed"}, error)
+
+            self.assertTrue(write(run))
+            good = path.read_text()
+            parser_input = {"pass": [good, ""], "wrong-candidate": [good.replace(candidate, "b" * 40), "candidate commit"]}
+            parser_input["variant"] = [good.replace("- Variant: halvod-default", "- Variant: wings-default"), "Variant"]
+            parser_input["bots"] = [good.replace("- Bots: 40", "- Bots: 2"), "Bots"]
+            self.assertFalse(write(run, "fixture cleanup failed"))
+            parser_input["cleanup"] = [path.read_text(), "no passing absolute smoke"]
+            for name, (keys, value, diagnostic) in cases.items():
+                with self.subTest(name=name):
+                    bad = deepcopy(run)
+                    if len(keys) == 1:
+                        bad[keys[0]] = value
+                    else:
+                        bad[keys[0]][keys[1]] = value
+                    self.assertFalse(write(bad))
+                    output = path.read_text()
+                    self.assertIn("**Release gate: FAIL (absolute smoke).**", output)
+                    # Verify the reader rejects the value even if a report claims PASS.
+                    parser_input[name] = [output.replace("**Release gate: FAIL", "**Release gate: PASS"), diagnostic]
+
+            payload = dest / "reports.json"
+            payload.write_text(json.dumps(parser_input))
+            overlay = dest / "overlay.json"
+            # Go's overlay adds the test to package main without editing releasecheck.
+            virtual_test = release.ROOT / "tools/releasecheck/perf_writer_test.go"
+            source = release.BENCH / "testdata/perf_writer_test.go"
+            overlay.write_text(json.dumps({"Replace": {str(virtual_test): str(source)}}))
+            proc = subprocess.run(["go", "test", "-overlay", str(overlay), "-run", "^TestPerfWriterOutput$", "./tools/releasecheck"],
+                                  cwd=release.ROOT, env={**release.os.environ, "HALVO_PERF_WRITER_REPORTS": str(payload)},
+                                  capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 
 class InternalNotesTests(unittest.TestCase):

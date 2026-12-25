@@ -8951,6 +8951,10 @@ msgstr "HTTP {0}"
 msgid "HTTPS origin for node commands, mail links and passkeys. Changes apply immediately. Configure DNS and TLS first."
 msgstr "HTTPS origin for node commands, mail links and passkeys. Changes apply immediately. Configure DNS and TLS first."
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Hytale sign-in"
+msgstr "Hytale sign-in"
+
 #: src/features/resources/resource-fields.tsx
 msgid "I accept that servers with unlimited CPU and dedicated cores compete on this node"
 msgstr "I accept that servers with unlimited CPU and dedicated cores compete on this node"
@@ -18766,6 +18770,18 @@ msgstr "The host is removed from the panel. Nothing on the database server chang
 msgid "The host still has databases; delete them first."
 msgstr "The host still has databases; delete them first."
 
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "The Hytale server needs an account sign-in"
+msgstr "The Hytale server needs an account sign-in"
+
+#: src/lib/problem-messages.ts
+msgid "The icon could not be downloaded from the URL."
+msgstr "The icon could not be downloaded from the URL."
+
+#: src/lib/problem-messages.ts
+msgid "The icon was not accepted. Use a PNG, JPEG, GIF or WebP image within the size limit."
+msgstr "The icon was not accepted. Use a PNG, JPEG, GIF or WebP image within the size limit."
+
 #: src/features/backups/server-backups-page.tsx
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The ignore list is not valid."
@@ -20534,6 +20550,10 @@ msgstr "The server is suspended."
 #: src/lib/problem-messages.ts
 msgid "The server is suspended. Only an admin can unsuspend it."
 msgstr "The server is suspended. Only an admin can unsuspend it."
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "The server is waiting for a Hytale account sign-in."
+msgstr "The server is waiting for a Hytale account sign-in."
 
 #: src/features/resources/server-resources.tsx
 msgid "The server keeps its previous values."

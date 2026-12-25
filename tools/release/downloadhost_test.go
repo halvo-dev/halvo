@@ -21,6 +21,8 @@ func TestGitHubAssetURL(t *testing.T) {
 		"releases/1.3.0-beta.1/halvo_1.3.0-beta.1_noble_amd64.deb": gh + "download/v1.3.0-beta.1/halvo_1.3.0-beta.1_noble_amd64.deb",
 		"channels/stable.json":                                     gh + "download/channels/stable.json",
 		"channels/beta.json.sigs":                                  gh + "download/channels/beta.json.sigs",
+		"channels/install.sh":                                      gh + "download/channels/install.sh",
+		"channels/node.sh.minisig":                                 gh + "download/channels/node.sh.minisig",
 		"advisories/runtime.json":                                  gh + "download/channels/advisories-runtime.json",
 		"advisories/runtime.json.sigs":                             gh + "download/channels/advisories-runtime.json.sigs",
 		"install.sh":                                               gh + "latest/download/install.sh",
@@ -33,7 +35,7 @@ func TestGitHubAssetURL(t *testing.T) {
 	}
 	for _, p := range []string{
 		"", "releases/1.2.3", "releases/v1.2.3/manifest.json", "releases/1.2/x", "releases/1.2.3/../x", "releases/1.2.3/a/b",
-		"channels/nightly.json", "channels/stable.json.minisig", "channels/../x", "advisories/other.json", "evil.sh",
+		"channels/nightly.json", "channels/evil.sh", "channels/install.sh.sigstore.json", "channels/stable.json.minisig", "channels/../x", "advisories/other.json", "evil.sh",
 		"releases/1.2.3/.hidden", "/install.sh", "install.sh/", "releases/1.2.3+build/x",
 	} {
 		if got, err := githubAssetURL(PublicRepository, p); err == nil {

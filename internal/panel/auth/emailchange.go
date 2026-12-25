@@ -83,9 +83,6 @@ func (s *Service) RequestEmailChange(ctx context.Context, sess Session, email st
 	if err != nil {
 		return err
 	}
-	if !configured {
-		return ErrMailNotConfigured
-	}
 	work := FlowWork{Flow: FlowEmailChange}
 	tok, h := newTicketToken()
 	work.Tokens++
@@ -100,6 +97,15 @@ func (s *Service) RequestEmailChange(ctx context.Context, sess Session, email st
 			return err
 		}
 		now := s.clock.Now()
+		if u.IsManagedExternally {
+			if err := s.requireSession(ctx, tx, sess, u.AuthVersion, now); err != nil {
+				return err
+			}
+			return errManagedAccount
+		}
+		if !configured {
+			return ErrMailNotConfigured
+		}
 		if err := s.requireSudo(ctx, tx, sess, u.AuthVersion, now); err != nil {
 			return err
 		}
@@ -210,6 +216,9 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, token secret.Secret, c
 		}
 		if err != nil {
 			return err
+		}
+		if u.IsManagedExternally {
+			return ErrTokenInvalid
 		}
 		t, err := q.ConsumeEmailChange(ctx, h)
 		if db.IsNoRows(err) {

@@ -444,6 +444,7 @@ function GeneralSection({ draft, change }: { draft: EggDraft; change: Change }) 
     gsl_token: t`GSL token`,
     pid_limit: t`Process limit`,
     steam_disk_space: t`Steam disk space`,
+    hytale_oauth: t`Hytale sign-in`,
   };
   return (
     <Section title={t`General`}>

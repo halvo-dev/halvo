@@ -57,6 +57,7 @@ type NodeView struct {
 	// SftpReadOnlyState its off|pending|applied state (SPEC-0010 D46).
 	SftpReadOnly      bool
 	SftpReadOnlyState string
+	UploadSFTP        nodesettings.UploadSFTP
 	// Macvlan is the node's macvlan pool, nil without one (SPEC-0013 D1).
 	Macvlan *infra.MacvlanPool
 	// MaintenanceMode is Node.maintenance_mode (SPEC-0014 D70).
@@ -80,6 +81,9 @@ func (s *Service) nodeView(ctx context.Context, dbtx db.DBTX, nodeID string) (No
 	}
 	v := NodeView{Resources: r, Usage: u}
 	if v.SftpReadOnly, v.SftpReadOnlyState, err = nodesettings.SftpReadOnlyState(ctx, dbtx, nodeID); err != nil {
+		return NodeView{}, err
+	}
+	if v.UploadSFTP, err = nodesettings.ReadUploadSFTP(ctx, dbtx, nodeID); err != nil {
 		return NodeView{}, err
 	}
 	if v.Macvlan, err = s.Infra.MacvlanPoolOf(ctx, dbtx, nodeID); err != nil {
@@ -135,6 +139,7 @@ func (s *Service) nodeView(ctx context.Context, dbtx db.DBTX, nodeID string) (No
 
 // SettingsUpdate is a NodeSettingsUpdate: nil keeps a value.
 type SettingsUpdate struct {
+	UploadSFTP                  nodesettings.UploadSFTPUpdate
 	BackupUploadLimitKiB        *int64
 	BackupDownloadLimitKiB      *int64
 	BackupLocalMaxBytes         *int64
@@ -203,6 +208,18 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
 			return err
+		}
+		var uploadSFTPChanged []string
+		if upd.UploadSFTP != (nodesettings.UploadSFTPUpdate{}) {
+			node, err := s.Infra.GetNode(ctx, tx, nodeID)
+			if err != nil {
+				return err
+			}
+			unsupported, _ := s.Infra.UnsupportedNodeSettings(node)
+			uploadSFTPChanged, err = nodesettings.SetUploadSFTPTx(ctx, tx, nodeID, upd.UploadSFTP, node.SupportsUploadSFTP(), unsupported)
+			if err != nil {
+				return err
+			}
 		}
 		r, err := s.Infra.NodeResources(ctx, tx, nodeID)
 		if err != nil {
@@ -324,6 +341,7 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 			activity.Field("macvlan", macvlanChanged),
 			activity.Field("tags", tagsChanged),
 			activity.Field("maintenance_mode", maintenanceChanged))
+		changed = append(changed, uploadSFTPChanged...)
 		if len(changed) > 0 {
 			p, err := activity.Properties(genactivity.AdminNodeUpdateProperties{Changed: changed})
 			if err != nil {
