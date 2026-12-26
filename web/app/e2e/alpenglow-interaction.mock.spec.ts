@@ -203,6 +203,28 @@ test.describe("the sidebar in a low window", () => {
     await expect(below).not.toHaveAttribute("data-shown", "");
     await expect(failed).toHaveCount(0);
   });
+
+  test("the way to the failed checks ends on the health page", async ({ page }) => {
+    await page.goto("/admin/activity?mock=servers");
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+    await sidebar.getByRole("link", { name: "1 check failed", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Health" })).toBeFocused();
+    // One current entry, in view with its mark; the shortcut is gone.
+    await expect(sidebar.locator("[data-nav-failed-checks]")).toHaveCount(0);
+    await expect(sidebar.locator("a[aria-current=page]")).toHaveCount(1);
+    await expect(sidebar.locator("[data-badge=health]")).toBeInViewport({ ratio: 1 });
+  });
+});
+
+test("the advanced filters stand on the line of the period on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/activity?mock=servers");
+  const bottom = async (name: RegExp) => {
+    const box = await page.getByRole("button", { name }).boundingBox();
+    return (box?.y ?? 0) + (box?.height ?? 0);
+  };
+  await expect(page.getByRole("button", { name: /^Advanced/ })).toBeVisible();
+  expect(Math.abs((await bottom(/^Advanced/)) - (await bottom(/^Period/)))).toBeLessThanOrEqual(1);
 });
 
 test("the controls of a filter bar are 44 px high on touch", async ({ browser }) => {

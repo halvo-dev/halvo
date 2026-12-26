@@ -546,12 +546,16 @@ function ScrollFade({ edge, shown }: { edge: "top" | "bottom"; shown: boolean })
  * The failed checks at the foot of the navigation while the list above does not
  * fit, so its mark on "Health" may be out of view: a failure is noticed without
  * scrolling. It does not follow the scroll position: coming and going, it would
- * change the list's height and cover the entry that has the focus.
+ * change the list's height and cover the entry that has the focus. The health
+ * page itself needs no way there: its own entry is current and kept in view.
  */
 function FailedChecksLink({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
   const { t, i18n } = useLingui();
   const failed = useQuery(healthQueryOptions).data?.failed_count ?? 0;
-  if (failed === 0) return null;
+  const onHealthPage = useRouterState({
+    select: (state) => state.location.pathname === "/admin/health",
+  });
+  if (failed === 0 || onHealthPage) return null;
   const count = new Intl.NumberFormat(i18n.locale).format(failed);
   return (
     <Link

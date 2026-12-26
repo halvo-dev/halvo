@@ -501,9 +501,10 @@ function AdvancedFilter({
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      {/* On the line of the controls beside it: a label is 14 px high, 6 px above them. */}
+      {/* On the line of the controls beside it: a label is 14 px high, 6 px above them. On a
+          phone only the period stands beside it, or nothing. */}
       <Popover.Trigger
-        render={<Button type="button" variant="outline" className="sm:mt-5" />}
+        render={<Button type="button" variant="outline" className="max-sm:self-end sm:mt-5" />}
         data-active={count > 0}
       >
         <SlidersHorizontalIcon aria-hidden="true" />
