@@ -365,7 +365,7 @@ func (s *Service) Execute(ctx context.Context, c *store.Command, b *daemonv1.Bac
 			// D111: the panel warns at backup time when a restore of this
 			// snapshot must exceed the restore index budget.
 			Entries: summary.Entries(), RestorableEntryCeiling: uint64(fs.MaxRestorableEntries),
-			TreeId: snapshotTree(ctx, r, repo, summary.SnapshotID)}
+			TreeId: treeID(summary.Tree)}
 		if b.GetRepository().GetKind() == daemonv1.RepositoryKind_REPOSITORY_KIND_NODE_LOCAL {
 			stats, e := r.Stats(ctx, repo, "", restic.StatsRawData)
 			if e != nil {
@@ -732,31 +732,14 @@ func (s *Service) terminal(c *store.Command, cause error) (*daemonv1.CommandResu
 	return result, nil
 }
 
-// snapshotTree is the ID of the snapshot's root tree, the backup's content
-// digest (SPEC-0006 D125). It is metadata: when it cannot be read the backup
-// still succeeds without it, and the panel takes it from a snapshot listing.
-func snapshotTree(ctx context.Context, r Runner, repo restic.Repo, id string) string {
-	reader, ok := r.(interface {
-		CatSnapshot(context.Context, restic.Repo, string) (restic.Snapshot, error)
-	})
-	if !ok {
+// treeID is a snapshot's root tree, the backup's content digest (SPEC-0006
+// D125), as the contract allows it, or empty. It is metadata: a backup without
+// it still succeeds, and the panel takes it from a snapshot listing.
+func treeID(tree string) string {
+	if !hexID.MatchString(tree) {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	snapshot, err := reader.CatSnapshot(ctx, repo, id)
-	if err != nil {
-		return ""
-	}
-	return treeID(snapshot)
-}
-
-// treeID is the snapshot's tree as the contract allows it, or empty.
-func treeID(s restic.Snapshot) string {
-	if !hexID.MatchString(s.Tree) {
-		return ""
-	}
-	return s.Tree
+	return tree
 }
 
 type sandboxedRunner struct {

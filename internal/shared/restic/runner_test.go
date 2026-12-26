@@ -195,7 +195,7 @@ func TestBackupReceiptExitCodesAndSecrets(t *testing.T) {
 				if e != nil && strings.Contains(e.Error(), fixturePassword) {
 					t.Fatal("secret in error")
 				}
-				if e == nil && (s.ExitCode != code || s.Incomplete != (code == 3) || calls != 1 || code == 3 && s.UnreadableFiles != 1) {
+				if e == nil && (s.ExitCode != code || s.Incomplete != (code == 3) || s.Tree != fixtureTree || calls != 1 || code == 3 && s.UnreadableFiles != 1) {
 					t.Fatal(s, calls)
 				}
 			})
