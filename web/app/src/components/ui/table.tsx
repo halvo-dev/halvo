@@ -210,9 +210,9 @@ const stackedTable = {
   /** Details and the row menu end at the right edge; a page may set
    * `@max-3xl/rows:mr-auto` on a visible main action. */
   actionsRow: "flex items-center justify-end gap-1",
-  /** The expansion row under an item. */
+  /** The expansion row under an item; it starts where the first column does. */
   details: "bg-subtle hover:bg-subtle @max-3xl/rows:block",
-  detailsCell: "px-4 pt-3 pb-4 @max-3xl/rows:block",
+  detailsCell: "pt-3 pb-4 @max-3xl/rows:block @max-3xl/rows:px-4",
   /** The details toggle: an icon button that shows its label when stacked. */
   toggle: "size-10 @max-3xl/rows:w-auto @max-3xl/rows:gap-1.5 @max-3xl/rows:px-2.5",
   toggleLabel: "hidden @max-3xl/rows:inline",

@@ -314,7 +314,7 @@ function NotificationItem({
           aria-hidden="true"
           className={cn(
             "mt-1.5 size-2 shrink-0 rounded-full",
-            unread ? "bg-primary" : "bg-transparent",
+            unread ? "bg-primary forced-colors:bg-[Highlight]" : "bg-transparent",
           )}
         />
         <span className="min-w-0 break-words">

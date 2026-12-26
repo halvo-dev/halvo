@@ -624,7 +624,11 @@ function StepList({
       {/* On a phone the step itself comes first: a bar with one part per step
           stands for the list, which opens on request. */}
       <div className="flex min-w-0 items-center justify-between gap-4 md:hidden">
-        <span aria-hidden="true" className="flex min-w-0 flex-1 gap-1" data-setup-progress="">
+        <span
+          aria-hidden="true"
+          className="flex min-w-0 flex-1 gap-1 forced-color-adjust-none"
+          data-setup-progress=""
+        >
           {["done", ...state.steps.map((step) => step.state), "pending"].map((value, index) => (
             <span
               key={index === 0 ? "code" : (state.steps[index - 1]?.step ?? "finish")}

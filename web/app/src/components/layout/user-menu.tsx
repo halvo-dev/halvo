@@ -208,7 +208,7 @@ export function AccountBlock({
         <span className="sr-only">{t`User menu`}</span>{" "}
         <span
           aria-hidden="true"
-          className="grid size-8.75 shrink-0 place-items-center rounded-full bg-linear-135 from-cta-hover to-cta text-[0.8125rem] font-bold text-cta-foreground"
+          className="grid size-8.75 shrink-0 place-items-center rounded-full bg-linear-135 from-cta-hover to-cta text-[0.8125rem] font-bold text-cta-foreground forced-colors:border forced-colors:text-[CanvasText]"
         >
           {user === undefined ? "" : accountInitials(user.username)}
         </span>

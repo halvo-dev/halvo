@@ -780,7 +780,9 @@
     background-color: var(--background);
     letter-spacing: -0.018em;
     overflow-wrap: anywhere;
+    /* Long German words only: "Panel" or "Server" never split. */
     hyphens: auto;
+    hyphenate-limit-chars: 10 4 4;
     text-rendering: optimizeLegibility;
   }
 

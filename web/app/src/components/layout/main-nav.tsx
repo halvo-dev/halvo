@@ -213,8 +213,10 @@ export function PageContext({
       <span aria-hidden="true" className="h-5 w-px shrink-0 bg-sidebar-border max-sm:hidden" />
       <p
         data-shell="context"
+        // The page's own h1 has the full words; the bar stays on one line.
+        title={label}
         className={cn(
-          "min-w-0 text-[0.9375rem] leading-tight font-semibold tracking-[-0.025em] hyphens-auto break-words sm:text-base min-[78.1875rem]:text-[1.0625rem]",
+          "min-w-0 truncate text-[0.9375rem] leading-tight font-semibold tracking-[-0.025em] sm:text-base min-[78.1875rem]:text-[1.0625rem]",
           className,
         )}
       >
@@ -270,9 +272,10 @@ function useGroupState(activeGroup: NavGroupId | undefined) {
  * The look of an entry, shared with the bar of the top layout: quiet text, the
  * current page on a 12 % accent tint. 40 px high, 36 px in a low window, 44 px
  * on touch. The focus ring sits inside, because the panels clip overflow.
+ * Forced colours drop the tint, so the current page takes the system's highlight.
  */
 export const navItemClass =
-  "flex min-h-10 items-center rounded-md text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:-outline-offset-2 data-[status=active]:bg-primary/12 data-[status=active]:font-semibold data-[status=active]:text-primary motion-reduce:transition-none pointer-coarse:min-h-11 [@media(max-height:56.1875rem)_and_(pointer:fine)]:min-h-9";
+  "flex min-h-10 items-center rounded-md text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:-outline-offset-2 data-[status=active]:bg-primary/12 data-[status=active]:font-semibold data-[status=active]:text-primary forced-colors:data-[status=active]:forced-color-adjust-none forced-colors:data-[status=active]:bg-[Highlight] forced-colors:data-[status=active]:text-[HighlightText] motion-reduce:transition-none pointer-coarse:min-h-11 [@media(max-height:56.1875rem)_and_(pointer:fine)]:min-h-9";
 
 /** Marks the entry on a page of its area that lies outside its path; the link itself knows only its path. */
 export function useCurrentElsewhere(to: NavPath): {
