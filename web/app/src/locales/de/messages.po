@@ -3716,7 +3716,7 @@ msgstr "Wie für dieses Panel eingestellt"
 
 #: src/features/servers/servers-rail.tsx
 msgid "Ask the owner of a server for more rights if an action you need is missing."
-msgstr "Fehlt Ihnen eine Aktion, bitten Sie die Eigentümerin oder den Eigentümer des Servers um weitere Rechte."
+msgstr "Fehlt Ihnen eine Aktion, bitten Sie den Besitzer des Servers um weitere Rechte."
 
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Ask these admins to add a second factor to protect their accounts."
@@ -5233,6 +5233,10 @@ msgstr "Die Bestätigung mit dem Passwort ist in diesem Panel ausgeschaltet. Ric
 msgid "Confirming…"
 msgstr "Wird bestätigt …"
 
+#: src/features/files/file-browser.tsx
+msgid "Connect with SFTP"
+msgstr "Mit SFTP verbinden"
+
 #: src/features/console/console-panel.tsx
 #: src/features/nodes/enrollment-panel.tsx
 msgid "Connected"
@@ -5311,6 +5315,7 @@ msgid "Console messages"
 msgstr "Konsolenmeldungen"
 
 #: src/features/console/console-panel.tsx
+#: src/features/console/terminal-view.tsx
 msgid "Console output"
 msgstr "Konsolenausgabe"
 
@@ -5992,7 +5997,6 @@ msgstr "Eigener Ausdruck"
 msgid "Custom headers"
 msgstr "Eigene Header"
 
-#: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Custom template"
 msgstr "Eigene Vorlage"
@@ -6289,7 +6293,6 @@ msgstr "Voreinstellungen für alle Benutzer, bis sie eigene wählen."
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/databases/database-list.tsx
 #: src/features/files/file-browser.tsx
-#: src/features/files/file-dialogs.tsx
 #: src/features/schedules/schedules-page.tsx
 msgid "Delete"
 msgstr "Löschen"
@@ -6367,6 +6370,14 @@ msgstr "Datenbank löschen"
 #: src/features/eggs/egg-page.tsx
 msgid "Delete egg"
 msgstr "Egg löschen"
+
+#: src/features/files/file-dialogs.tsx
+msgid "Delete entries"
+msgstr "Einträge löschen"
+
+#: src/features/files/file-dialogs.tsx
+msgid "Delete entry"
+msgstr "Eintrag löschen"
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "Delete host"
@@ -8541,8 +8552,8 @@ msgid "For your security this step ends at {time}. After that, sign in again."
 msgstr "Zu Ihrer Sicherheit endet dieser Schritt um {time}. Danach melden Sie sich bitte erneut an."
 
 #: src/features/admin-servers/lifecycle-section.tsx
-msgid "Force delete"
-msgstr "Löschen erzwingen"
+msgid "Force delete server"
+msgstr "Löschen des Servers erzwingen"
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Force the deletion"
@@ -9024,7 +9035,7 @@ msgstr "Host-Angaben, Prüfungen und Kerne erscheinen, sobald sich der Daemon mi
 
 #: src/features/settings/settings-page.tsx
 msgid "Host key fingerprint"
-msgstr "Host-Key-Fingerabdruck"
+msgstr "Hostschlüssel-Fingerabdruck"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Host name or IP address. Leave it empty to send no mails."
@@ -9984,6 +9995,10 @@ msgstr "Zuletzt gelaufen {ago}."
 msgid "Last run <0>{ago}</0> ({0}). The checks run every 5 minutes."
 msgstr "Letzter Lauf <0>{ago}</0> ({0}). Die Prüfungen laufen alle 5 Minuten."
 
+#: src/features/databases/database-ui.tsx
+msgid "Last step: {phase}"
+msgstr "Letzter Schritt: {phase}"
+
 #: src/features/transfers/transfer-section.tsx
 msgid "Last transfer"
 msgstr "Letzte Übertragung"
@@ -10040,6 +10055,10 @@ msgstr "Lassen Sie das Feld leer, um ihn zu behalten."
 #: src/features/subusers/subusers-page.tsx
 msgid "Leave this server"
 msgstr "Diesen Server verlassen"
+
+#: src/features/webhooks/secret-panel.tsx
+msgid "Leave without storing the signing secret? It cannot be shown again."
+msgstr "Seite verlassen, ohne das Signaturgeheimnis zu sichern? Es kann nicht noch einmal angezeigt werden."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "Leaving ends your access at once. Only the owner or a subuser with permission can add you again."
@@ -11658,6 +11677,7 @@ msgid "New version {version}"
 msgstr "Neue Version {version}"
 
 #: src/features/webhooks/webhook-list.tsx
+#: src/features/webhooks/webhook-pages.tsx
 msgid "New webhook"
 msgstr "Neuer Webhook"
 
@@ -12028,6 +12048,10 @@ msgstr "Es konnte kein neues Registrierungstoken ausgestellt werden. Versuchen S
 #: src/features/console/server-charts.tsx
 msgid "No new samples: the console is not connected. Last sample: {at}."
 msgstr "Keine neuen Messwerte: Die Konsole ist nicht verbunden. Letzter Messwert: {at}."
+
+#: src/features/console/server-charts.tsx
+msgid "No new samples: the server is not running. Last sample: {at}."
+msgstr "Keine neuen Messwerte: Der Server läuft nicht. Letzter Messwert: {at}."
 
 #: src/features/updates/updates-page.tsx
 msgid "No new version is known. Check for updates to look again."
@@ -13529,8 +13553,8 @@ msgid "Overview"
 msgstr "Übersicht"
 
 #: src/features/files/editor-page.tsx
-msgid "Overwrite"
-msgstr "Überschreiben"
+msgid "Overwrite the file"
+msgstr "Datei überschreiben"
 
 #: src/features/servers/server-ui.tsx
 msgid "Own LAN address (macvlan)"
@@ -14589,6 +14613,10 @@ msgstr "Entfernen Sie Zeilenumbrüche und andere Steuerzeichen."
 msgid "Remove passkey {0}"
 msgstr "Passkey {0} entfernen"
 
+#: src/features/network/network-page.tsx
+msgid "Remove port"
+msgstr "Port entfernen"
+
 #: src/features/admin-users/user-page.tsx
 msgid "Remove root admin"
 msgstr "Root-Admin entziehen"
@@ -14602,6 +14630,10 @@ msgstr "{0} den Root-Admin entziehen?"
 #: src/features/account/ssh-keys-page.tsx
 msgid "Remove SSH key {0}"
 msgstr "SSH-Schlüssel {0} entfernen"
+
+#: src/features/subusers/subusers-page.tsx
+msgid "Remove subuser"
+msgstr "Unterbenutzer entfernen"
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "Remove task {number}"
@@ -15551,6 +15583,7 @@ msgstr "Beim Speichern wird die Verbindung getestet und geprüft, ob der Admin-B
 #: src/features/admin-roles/role-pages.tsx
 #: src/features/admin-servers/allocations-editor.tsx
 #: src/features/admin-servers/details-form.tsx
+#: src/features/admin-servers/feature-limit-form.tsx
 #: src/features/admin-servers/lifecycle-section.tsx
 #: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-users/user-page.tsx
@@ -15559,12 +15592,10 @@ msgstr "Beim Speichern wird die Verbindung getestet und geprüft, ob der Admin-B
 #: src/features/auth/password-reset-confirm-page.tsx
 #: src/features/auth/recover-page.tsx
 #: src/features/backups/admin-backups-dialogs.tsx
-#: src/features/backups/admin-server-backups.tsx
 #: src/features/backups/backup-notifications.tsx
 #: src/features/backups/backup-targets-page.tsx
 #: src/features/backups/node-backups.tsx
 #: src/features/backups/server-backups-page.tsx
-#: src/features/databases/admin-server-databases.tsx
 #: src/features/eggs/egg-page.tsx
 #: src/features/eggs/import-page.tsx
 #: src/features/files/editor-page.tsx
@@ -17656,6 +17687,10 @@ msgstr "Sperren"
 msgid "Suspend {0}?"
 msgstr "{0} sperren?"
 
+#: src/features/admin-servers/lifecycle-section.tsx
+msgid "Suspend server"
+msgstr "Server sperren"
+
 #: src/features/admin-users/user-page.tsx
 msgid "Suspend the user to stop every sign-in and API key at once."
 msgstr "Sperren Sie den Benutzer, um jede Anmeldung und jeden API-Schlüssel sofort zu stoppen."
@@ -18135,7 +18170,7 @@ msgstr "Das Backup gehört zu einem anderen Knoten. Wählen Sie den Knoten des B
 msgid "The backup limit could not be saved. Try again."
 msgstr "Das Backup-Limit konnte nicht gespeichert werden. Versuchen Sie es erneut."
 
-#. placeholder {0}: n(saved.backup_limit)
+#. placeholder {0}: n(saved)
 #: src/features/backups/admin-server-backups.tsx
 msgid "The backup limit is now {0}."
 msgstr "Das Backup-Limit ist jetzt {0}."
@@ -18599,6 +18634,14 @@ msgstr "Die Datenbank antwortet nicht."
 msgid "The database host changed its engine or version; the change was stopped. Test the host and try again."
 msgstr "Der Datenbank-Host hat seine Engine oder Version geändert; die Änderung wurde gestoppt. Testen Sie den Host und versuchen Sie es erneut."
 
+#: src/features/databases/database-ui.tsx
+msgid "The database host did not confirm the last step. Attempt {attempt}; the panel tries again at {next}."
+msgstr "Der Datenbank-Host hat den letzten Schritt nicht bestätigt. Versuch {attempt}; das Panel versucht es um {next} erneut."
+
+#: src/features/databases/database-ui.tsx
+msgid "The database host did not confirm the last step. Attempt {attempt}; the panel tries again."
+msgstr "Der Datenbank-Host hat den letzten Schritt nicht bestätigt. Versuch {attempt}; das Panel versucht es erneut."
+
 #: src/lib/problem-messages.ts
 msgid "The database host runs an unsupported version. MySQL 8.0 or MariaDB 10.6 and newer are supported."
 msgstr "Auf dem Datenbank-Host läuft eine nicht unterstützte Version. Unterstützt werden MySQL 8.0 und MariaDB 10.6 oder neuer."
@@ -18648,6 +18691,10 @@ msgstr "Die Datenbanken konnten nicht geladen werden."
 #: src/features/backups/suspicious-page.tsx
 msgid "The decision could not be saved. Try again."
 msgstr "Die Entscheidung konnte nicht gespeichert werden. Versuchen Sie es erneut."
+
+#: src/features/backups/server-backups-page.tsx
+msgid "The deletion of “{name}” has started."
+msgstr "Das Löschen von „{name}“ hat begonnen."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The deletion was queued."
@@ -18877,10 +18924,6 @@ msgstr "Das Registrierungstoken ist ungültig oder abgelaufen. Erstellen Sie auf
 #: src/features/files/file-browser.tsx
 msgid "The entries are already in this folder."
 msgstr "Die Einträge sind bereits in diesem Ordner."
-
-#: src/features/files/file-browser.tsx
-msgid "The entry was not renamed"
-msgstr "Der Eintrag wurde nicht umbenannt"
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The EULA could not be accepted. Try again."
@@ -22491,6 +22534,10 @@ msgstr "Zu viele falsche Codes. Versuchen Sie es in {wait} erneut."
 msgid "Too many wrong codes. Wait a moment and try again."
 msgstr "Zu viele falsche Codes. Warten Sie einen Moment und versuchen Sie es erneut."
 
+#: src/features/console/terminal-view.tsx
+msgid "Too much new output to read aloud. Go through the lines yourself."
+msgstr "Zu viele neue Ausgaben zum Vorlesen. Gehen Sie die Zeilen selbst durch."
+
 #. placeholder {0}: format(top)
 #: src/components/charts/usage-history-chart.tsx
 msgid "Top {0}"
@@ -22963,6 +23010,10 @@ msgstr "Sperre aufheben"
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Unsuspend {0}?"
 msgstr "Sperre von {0} aufheben?"
+
+#: src/features/admin-servers/lifecycle-section.tsx
+msgid "Unsuspend server"
+msgstr "Server entsperren"
 
 #: src/features/activity/admin-activity-page.tsx
 msgid "Until"
@@ -23612,6 +23663,10 @@ msgstr "wartet auf Versand"
 #: src/features/updates/update-model.ts
 msgid "Waiting to start"
 msgstr "Wartet auf den Start"
+
+#: src/features/databases/database-ui.tsx
+msgid "Waiting to start…"
+msgstr "Wartet auf den Start …"
 
 #: src/features/admin-health/health-model.ts
 #: src/features/admin-logs/log-table.tsx

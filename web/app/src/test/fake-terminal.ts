@@ -1,6 +1,8 @@
 // jsdom cannot run xterm.js (no canvas, no layout). Tests use this stand-in,
 // which records what the app writes as terminal data.
 export class FakeTerminal {
+  /** What the real terminal announces; the console sets the translations. */
+  static strings = { promptLabel: "", tooMuchOutput: "" };
   static instances: FakeTerminal[] = [];
   readonly written: string[] = [];
   readonly options: Record<string, unknown>;

@@ -1,3 +1,4 @@
+import { useLingui } from "@lingui/react/macro";
 import "@xterm/xterm/css/xterm.css";
 import "@/features/console/terminal.css";
 import "@/features/console/terminal-colors.css";
@@ -81,6 +82,7 @@ export function TerminalView({
   /** Overlays inside the output region (the console's "new lines" button). */
   children?: ReactNode;
 }) {
+  const { t } = useLingui();
   const containerRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const handleRef = useRef<TerminalHandle | null>(null);
@@ -93,6 +95,14 @@ export function TerminalView({
   useEffect(() => {
     latest.current = settings;
   });
+
+  // xterm speaks English by itself; it reads these when it announces something.
+  const promptLabel = t`Console output`;
+  const tooMuchOutput = t`Too much new output to read aloud. Go through the lines yourself.`;
+  useEffect(() => {
+    Terminal.strings.promptLabel = promptLabel;
+    Terminal.strings.tooMuchOutput = tooMuchOutput;
+  }, [promptLabel, tooMuchOutput]);
 
   useEffect(() => {
     const container = containerRef.current;

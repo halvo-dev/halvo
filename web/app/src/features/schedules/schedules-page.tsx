@@ -61,6 +61,12 @@ import { rowToggle } from "@/features/servers/row-toggle";
 import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys } from "@/features/servers/server-queries";
+import {
+  type RemovalFocus,
+  useFocusTarget,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { ApiError, api, problemCodeFromType, type Server, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -108,6 +114,12 @@ function ServerSchedules({ server }: { server: Server }) {
   const [status, setStatus] = useState("");
   const fullId = useId();
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const createRef = useRef<HTMLSpanElement>(null);
+  const removal = useRemovalFocus(
+    useFocusTarget(() => createRef.current?.querySelector("button") ?? null),
+    headingRef,
+  );
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: scheduleKeys.server(server.id) });
@@ -135,6 +147,7 @@ function ServerSchedules({ server }: { server: Server }) {
           TASK-0306: the explanation sits behind an info button. */}
       <SectionHead
         id={headingId}
+        headingRef={headingRef}
         title={t`Schedules`}
         count={
           query.isSuccess && (
@@ -153,15 +166,17 @@ function ServerSchedules({ server }: { server: Server }) {
         action={
           canCreate && (
             <>
-              <ScheduleDialog
-                server={server}
-                disabled={full}
-                describedBy={full ? fullId : undefined}
-                onSaved={async (saved) => {
-                  setStatus(t`The schedule “${saved.name}” was created.`);
-                  await refresh();
-                }}
-              />
+              <span ref={createRef} className="contents">
+                <ScheduleDialog
+                  server={server}
+                  disabled={full}
+                  describedBy={full ? fullId : undefined}
+                  onSaved={async (saved) => {
+                    setStatus(t`The schedule “${saved.name}” was created.`);
+                    await refresh();
+                  }}
+                />
+              </span>
               {full && (
                 <p id={fullId} className="text-sm text-muted-foreground">
                   <Trans>The server has the maximum of 20 schedules. Delete one first.</Trans>
@@ -211,6 +226,7 @@ function ServerSchedules({ server }: { server: Server }) {
         <ScheduleTable
           server={server}
           schedules={schedules}
+          removal={removal}
           onChanged={refresh}
           onStatus={setStatus}
         />
@@ -222,11 +238,13 @@ function ServerSchedules({ server }: { server: Server }) {
 function ScheduleTable({
   server,
   schedules,
+  removal,
   onChanged,
   onStatus,
 }: {
   server: Server;
   schedules: readonly Schedule[];
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
   onStatus: (status: string) => void;
 }) {
@@ -257,6 +275,7 @@ function ScheduleTable({
                 key={schedule.id}
                 server={server}
                 schedule={schedule}
+                removal={removal}
                 onChanged={onChanged}
                 onStatus={onStatus}
               />
@@ -271,11 +290,13 @@ function ScheduleTable({
 function ScheduleRow({
   server,
   schedule,
+  removal,
   onChanged,
   onStatus,
 }: {
   server: Server;
   schedule: Schedule;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
   onStatus: (status: string) => void;
 }) {
@@ -294,6 +315,7 @@ function ScheduleRow({
   const [expanded, setExpanded] = useState(false);
   const [dialog, setDialog] = useState<"edit" | "delete" | undefined>(undefined);
   const menuRef = useRef<HTMLButtonElement>(null);
+  const afterRemoval = useRowRemovalFocus(removal, menuRef);
   const name = schedule.name;
   const authorityLost = !schedule.active && schedule.paused_reason === "schedule_authority_lost";
   const running = isRunActive(schedule.last_run_state);
@@ -302,7 +324,7 @@ function ScheduleRow({
   const flagged = authorityLost || showBlocked;
 
   async function execute() {
-    if (pending !== undefined) return;
+    if (pending !== undefined || running) return;
     setPending("run");
     setError(undefined);
     try {
@@ -357,6 +379,7 @@ function ScheduleRow({
         }),
       );
       onStatus(t`The schedule “${name}” was deleted.`);
+      removal.removed(schedule.id);
       await onChanged();
       return undefined;
     } catch (failure) {
@@ -450,8 +473,8 @@ function ScheduleRow({
                 size="sm"
                 className={rowToggle.mainAction}
                 aria-busy={pending === "run"}
-                disabled={blocked || running}
-                aria-disabled={pending === "run"}
+                disabled={blocked}
+                aria-disabled={pending === "run" || running}
                 aria-label={`${runText}: ${name}`}
                 title={runText}
                 {...(showBlocked ? { "aria-describedby": reasonId } : {})}
@@ -482,34 +505,36 @@ function ScheduleRow({
               </span>
             </button>
             {(canUpdate || canDelete) && (
-              <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
-                {canUpdate && (
-                  <DropdownMenuItem
-                    disabled={blocked || pending === "toggle"}
-                    onClick={() => void toggle()}
-                  >
-                    {schedule.active ? (
-                      <PauseIcon aria-hidden="true" />
-                    ) : (
-                      <PlayIcon aria-hidden="true" />
-                    )}
-                    {schedule.active ? <Trans>Pause</Trans> : <Trans>Resume</Trans>}
-                  </DropdownMenuItem>
-                )}
-                {canUpdate && (
-                  <DropdownMenuItem onClick={() => setDialog("edit")}>
-                    <PencilIcon aria-hidden="true" />
-                    <Trans>Edit</Trans>
-                  </DropdownMenuItem>
-                )}
-                {canUpdate && canDelete && <DropdownMenuSeparator />}
-                {canDelete && (
-                  <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}>
-                    <Trash2Icon aria-hidden="true" />
-                    <Trans>Delete</Trans>
-                  </DropdownMenuItem>
-                )}
-              </RowMenu>
+              <span className="contents" {...removal.control(schedule.id)}>
+                <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
+                  {canUpdate && (
+                    <DropdownMenuItem
+                      disabled={blocked || pending === "toggle"}
+                      onClick={() => void toggle()}
+                    >
+                      {schedule.active ? (
+                        <PauseIcon aria-hidden="true" />
+                      ) : (
+                        <PlayIcon aria-hidden="true" />
+                      )}
+                      {schedule.active ? <Trans>Pause</Trans> : <Trans>Resume</Trans>}
+                    </DropdownMenuItem>
+                  )}
+                  {canUpdate && (
+                    <DropdownMenuItem onClick={() => setDialog("edit")}>
+                      <PencilIcon aria-hidden="true" />
+                      <Trans>Edit</Trans>
+                    </DropdownMenuItem>
+                  )}
+                  {canUpdate && canDelete && <DropdownMenuSeparator />}
+                  {canDelete && (
+                    <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}>
+                      <Trash2Icon aria-hidden="true" />
+                      <Trans>Delete</Trans>
+                    </DropdownMenuItem>
+                  )}
+                </RowMenu>
+              </span>
             )}
           </span>
           {canUpdate && (
@@ -529,7 +554,7 @@ function ScheduleRow({
             <ConfirmDialog
               open={dialog === "delete"}
               onOpenChange={(open) => setDialog(open ? "delete" : undefined)}
-              finalFocus={menuRef}
+              finalFocus={afterRemoval}
               title={t`Delete ${name}?`}
               description={
                 <Trans>

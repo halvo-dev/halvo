@@ -340,6 +340,20 @@ export function ServerHeader({
       {label}
     </h1>
   );
+  // The state is the server's: beside its name, which a trail moves above the title.
+  const badges = server !== undefined && shown !== undefined && (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1.5" data-header-badges="">
+      <ServerStateBadge server={shown} />
+      {startedAt !== undefined && <Uptime key={startedAt} since={startedAt} />}
+      {server.install_state !== undefined && server.install_state !== "succeeded" && (
+        <InstallStateBadge state={server.install_state} />
+      )}
+      <SuspendedBadge suspended={server.suspended} />
+      <TransferringBadge transferring={server.transferring} />
+      <ConfigPendingBadge server={server} />
+      <RestartRequiredBadge server={server} />
+    </span>
+  );
   return (
     <div className="mb-2 min-w-0 sm:mb-3">
       <title>{`${title} · ${BRAND_NAME}`}</title>
@@ -383,8 +397,8 @@ export function ServerHeader({
             <div className="min-w-0">
               {trail.length > 0 && (
                 <nav aria-label={t`Server path`} className="text-sm text-muted-foreground">
-                  <ol className="flex flex-wrap gap-x-1.5 [overflow-wrap:anywhere]">
-                    <li>
+                  <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 [overflow-wrap:anywhere]">
+                    <li className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                       {server !== undefined ? (
                         <Link to="/servers/$serverId" params={{ serverId: server.id }}>
                           {serverName}
@@ -392,6 +406,7 @@ export function ServerHeader({
                       ) : (
                         serverName
                       )}
+                      {badges}
                     </li>
                     {trail.slice(0, -1).map((crumb) => (
                       <Fragment key={crumb.label}>
@@ -404,22 +419,7 @@ export function ServerHeader({
               )}
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                 {heading(trail.at(-1)?.label ?? title)}
-                {server !== undefined && shown !== undefined && (
-                  <span
-                    className="flex flex-wrap items-center gap-x-2 gap-y-1.5"
-                    data-header-badges=""
-                  >
-                    <ServerStateBadge server={shown} />
-                    {startedAt !== undefined && <Uptime key={startedAt} since={startedAt} />}
-                    {server.install_state !== undefined && server.install_state !== "succeeded" && (
-                      <InstallStateBadge state={server.install_state} />
-                    )}
-                    <SuspendedBadge suspended={server.suspended} />
-                    <TransferringBadge transferring={server.transferring} />
-                    <ConfigPendingBadge server={server} />
-                    <RestartRequiredBadge server={server} />
-                  </span>
-                )}
+                {trail.length === 0 && badges}
               </div>
               {server !== undefined && (
                 <div className="mt-0.5 min-w-0" data-fact="game-address">
