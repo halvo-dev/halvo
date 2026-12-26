@@ -856,6 +856,14 @@ msgid "{actor} changed the feature limits of {object}"
 msgstr "{actor} changed the feature limits of {object}"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} changed the icon of {object}"
+msgstr "{actor} changed the icon of {object}"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} changed the IP of ports on {object}"
+msgstr "{actor} changed the IP of ports on {object}"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the mounts of {object}"
 msgstr "{actor} changed the mounts of {object}"
 
@@ -874,6 +882,10 @@ msgstr "{actor} changed the permissions of {object}"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the ports of {object}"
 msgstr "{actor} changed the ports of {object}"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} changed the preferences of {object}"
+msgstr "{actor} changed the preferences of {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the profile"
@@ -898,6 +910,10 @@ msgstr "{actor} changed the startup of {object}"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the startup variable {detail}"
 msgstr "{actor} changed the startup variable {detail}"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} changed the suspension of the servers of {object}"
+msgstr "{actor} changed the suspension of the servers of {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the user {object}"
@@ -964,6 +980,10 @@ msgid "{actor} deleted {object} over SFTP"
 msgstr "{actor} deleted {object} over SFTP"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} deleted an SSH key of {object}"
+msgstr "{actor} deleted an SSH key of {object}"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted the account"
 msgstr "{actor} deleted the account"
 
@@ -980,6 +1000,10 @@ msgid "{actor} downloaded {object}"
 msgstr "{actor} downloaded {object}"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} duplicated {object}"
+msgstr "{actor} duplicated {object}"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} ended sessions"
 msgstr "{actor} ended sessions"
 
@@ -990,6 +1014,10 @@ msgstr "{actor} entered a wrong second factor"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} exported the account data"
 msgstr "{actor} exported the account data"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} exported the account data of {object}"
+msgstr "{actor} exported the account data of {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} fetched a file from {detail}"
@@ -1092,6 +1120,10 @@ msgid "{actor} removed root admin from {object}"
 msgstr "{actor} removed root admin from {object}"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} removed the icon of {object}"
+msgstr "{actor} removed the icon of {object}"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} removed the passkey {detail}"
 msgstr "{actor} removed the passkey {detail}"
 
@@ -1168,12 +1200,20 @@ msgid "{actor} reviewed the suspicious {object}"
 msgstr "{actor} reviewed the suspicious {object}"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} revoked an API key of {object}"
+msgstr "{actor} revoked an API key of {object}"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} saved {object}"
 msgstr "{actor} saved {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} sent a console command"
 msgstr "{actor} sent a console command"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} sent a password reset mail to {object}"
+msgstr "{actor} sent a password reset mail to {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} sent a test webhook"
@@ -1202,6 +1242,10 @@ msgstr "{actor} signed out"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} started {object}"
 msgstr "{actor} started {object}"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} started a power action for the servers on {object}"
+msgstr "{actor} started a power action for the servers on {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} started reinstalling {object}"
@@ -1252,6 +1296,10 @@ msgid "{actor} unlinked an external account"
 msgstr "{actor} unlinked an external account"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} unlinked an external account of {object}"
+msgstr "{actor} unlinked an external account of {object}"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} unlocked {object}"
 msgstr "{actor} unlocked {object}"
 
@@ -1274,6 +1322,14 @@ msgstr "{actor} uploaded {object} over SFTP"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} used a recovery code"
 msgstr "{actor} used a recovery code"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} viewed the API keys of {object}"
+msgstr "{actor} viewed the API keys of {object}"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} viewed the SSH keys of {object}"
+msgstr "{actor} viewed the SSH keys of {object}"
 
 #: src/features/servers/create-server-page.tsx
 msgid "{address} (from backup)"
@@ -1319,7 +1375,7 @@ msgstr "{count, plural, one {# failed restore} other {# failed restores}} ({list
 msgid "{count, plural, one {# field needs attention} other {# fields need attention}}"
 msgstr "{count, plural, one {# field needs attention} other {# fields need attention}}"
 
-#: src/features/activity/activity-event-list.tsx
+#: src/features/activity/event-sentence.tsx
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, one {# file} other {# files}}"
 
@@ -3516,7 +3572,7 @@ msgstr "An install is running. New lines appear as they are written."
 msgid "An interrupted download can be resumed in your browser for 10 minutes. After that, start it again here."
 msgstr "An interrupted download can be resumed in your browser for 10 minutes. After that, start it again here."
 
-#: src/features/activity/activity-event-list.tsx
+#: src/features/activity/event-sentence.tsx
 msgid "an object"
 msgstr "an object"
 
@@ -8218,7 +8274,7 @@ msgstr "File name (optional)"
 msgid "File operations"
 msgstr "File operations"
 
-#: src/features/activity/activity-event-list.tsx
+#: src/features/activity/event-sentence.tsx
 msgid "files"
 msgstr "files"
 

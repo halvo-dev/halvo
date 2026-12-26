@@ -856,6 +856,14 @@ msgid "{actor} changed the feature limits of {object}"
 msgstr "{actor} hat die Funktionslimits von {object} geändert"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} changed the icon of {object}"
+msgstr "{actor} hat das Symbol von {object} geändert"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} changed the IP of ports on {object}"
+msgstr "{actor} hat die IP von Ports auf {object} geändert"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the mounts of {object}"
 msgstr "{actor} hat die Mounts von {object} geändert"
 
@@ -874,6 +882,10 @@ msgstr "{actor} hat die Rechte von {object} geändert"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the ports of {object}"
 msgstr "{actor} hat die Ports von {object} geändert"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} changed the preferences of {object}"
+msgstr "{actor} hat die Einstellungen von {object} geändert"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the profile"
@@ -898,6 +910,10 @@ msgstr "{actor} hat die Startkonfiguration von {object} geändert"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the startup variable {detail}"
 msgstr "{actor} hat die Startvariable {detail} geändert"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} changed the suspension of the servers of {object}"
+msgstr "{actor} hat die Sperre der Server von {object} geändert"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the user {object}"
@@ -964,6 +980,10 @@ msgid "{actor} deleted {object} over SFTP"
 msgstr "{actor} hat {object} per SFTP gelöscht"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} deleted an SSH key of {object}"
+msgstr "{actor} hat einen SSH-Schlüssel von {object} gelöscht"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted the account"
 msgstr "{actor} hat das Konto gelöscht"
 
@@ -980,6 +1000,10 @@ msgid "{actor} downloaded {object}"
 msgstr "{actor} hat {object} heruntergeladen"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} duplicated {object}"
+msgstr "{actor} hat {object} dupliziert"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} ended sessions"
 msgstr "{actor} hat Sitzungen beendet"
 
@@ -990,6 +1014,10 @@ msgstr "{actor} hat einen falschen zweiten Faktor eingegeben"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} exported the account data"
 msgstr "{actor} hat die Kontodaten exportiert"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} exported the account data of {object}"
+msgstr "{actor} hat die Kontodaten von {object} exportiert"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} fetched a file from {detail}"
@@ -1092,6 +1120,10 @@ msgid "{actor} removed root admin from {object}"
 msgstr "{actor} hat {object} den Root-Admin entzogen"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} removed the icon of {object}"
+msgstr "{actor} hat das Symbol von {object} entfernt"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} removed the passkey {detail}"
 msgstr "{actor} hat den Passkey {detail} entfernt"
 
@@ -1168,12 +1200,20 @@ msgid "{actor} reviewed the suspicious {object}"
 msgstr "{actor} hat das verdächtige {object} geprüft"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} revoked an API key of {object}"
+msgstr "{actor} hat einen API-Schlüssel von {object} widerrufen"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} saved {object}"
 msgstr "{actor} hat {object} gespeichert"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} sent a console command"
 msgstr "{actor} hat einen Konsolenbefehl gesendet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} sent a password reset mail to {object}"
+msgstr "{actor} hat {object} eine Mail zum Zurücksetzen des Passworts gesendet"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} sent a test webhook"
@@ -1202,6 +1242,10 @@ msgstr "{actor} hat sich abgemeldet"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} started {object}"
 msgstr "{actor} hat {object} gestartet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} started a power action for the servers on {object}"
+msgstr "{actor} hat eine Start- oder Stopp-Aktion für die Server auf {object} ausgelöst"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} started reinstalling {object}"
@@ -1252,6 +1296,10 @@ msgid "{actor} unlinked an external account"
 msgstr "{actor} hat ein externes Konto getrennt"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} unlinked an external account of {object}"
+msgstr "{actor} hat die Verknüpfung eines externen Kontos von {object} gelöst"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} unlocked {object}"
 msgstr "{actor} hat {object} entsperrt"
 
@@ -1274,6 +1322,14 @@ msgstr "{actor} hat {object} per SFTP hochgeladen"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} used a recovery code"
 msgstr "{actor} hat einen Wiederherstellungscode verwendet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} viewed the API keys of {object}"
+msgstr "{actor} hat die API-Schlüssel von {object} angesehen"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} viewed the SSH keys of {object}"
+msgstr "{actor} hat die SSH-Schlüssel von {object} angesehen"
 
 #: src/features/servers/create-server-page.tsx
 msgid "{address} (from backup)"
@@ -1319,7 +1375,7 @@ msgstr "{count, plural, one {# fehlgeschlagene Wiederherstellung} other {# fehlg
 msgid "{count, plural, one {# field needs attention} other {# fields need attention}}"
 msgstr "{count, plural, one {# Feld braucht Ihre Aufmerksamkeit} other {# Felder brauchen Ihre Aufmerksamkeit}}"
 
-#: src/features/activity/activity-event-list.tsx
+#: src/features/activity/event-sentence.tsx
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, one {# Datei} other {# Dateien}}"
 
@@ -3516,7 +3572,7 @@ msgstr "Eine Installation läuft. Neue Zeilen erscheinen, sobald sie geschrieben
 msgid "An interrupted download can be resumed in your browser for 10 minutes. After that, start it again here."
 msgstr "Einen unterbrochenen Download können Sie 10 Minuten lang in Ihrem Browser fortsetzen. Danach starten Sie ihn hier neu."
 
-#: src/features/activity/activity-event-list.tsx
+#: src/features/activity/event-sentence.tsx
 msgid "an object"
 msgstr "ein Objekt"
 
@@ -8218,7 +8274,7 @@ msgstr "Dateiname (optional)"
 msgid "File operations"
 msgstr "Dateivorgänge"
 
-#: src/features/activity/activity-event-list.tsx
+#: src/features/activity/event-sentence.tsx
 msgid "files"
 msgstr "Dateien"
 
