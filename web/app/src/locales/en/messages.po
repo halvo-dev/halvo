@@ -696,8 +696,6 @@ msgid "{0} of your {1} servers running"
 msgstr "{0} of your {1} servers running"
 
 #. placeholder {0}: reading.age
-#. placeholder {0}: usage.diskReading.age
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-row-cells.tsx
 msgid "{0} old"
 msgstr "{0} old"
@@ -5671,6 +5669,7 @@ msgstr "Counts only the loaded entries. Choose an entry to see who did what, fro
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-usage-panel.tsx
 #: src/features/resources/resource-ui.tsx
+#: src/features/servers/server-cards.tsx
 #: src/features/servers/server-list.tsx
 #: src/features/settings/settings-page.tsx
 msgid "CPU"
@@ -10260,10 +10259,6 @@ msgstr "Limits"
 msgid "Limits, last sample, last exit, command line and JVM, bridge address"
 msgstr "Limits, last sample, last exit, command line and JVM, bridge address"
 
-#: src/features/servers/server-cards.tsx
-msgid "Limits: CPU {cpu}, memory {memory}"
-msgstr "Limits: CPU {cpu}, memory {memory}"
-
 #. placeholder {0}: n(record.index + 1)
 #: src/features/admin-logs/log-table.tsx
 msgid "Line {0}"
@@ -11127,6 +11122,10 @@ msgstr "Matching free addresses are marked in the host port selector above."
 msgid "Matching users"
 msgstr "Matching users"
 
+#: src/features/servers/server-cards.tsx
+msgid "max. {value}"
+msgstr "max. {value}"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Maximum"
 msgstr "Maximum"
@@ -11181,6 +11180,7 @@ msgstr "Member since <0>{since}</0>"
 #: src/features/nodes/node-overview.tsx
 #: src/features/nodes/node-usage-panel.tsx
 #: src/features/resources/server-resources.tsx
+#: src/features/servers/server-cards.tsx
 #: src/features/servers/server-list.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Memory"
@@ -12078,7 +12078,7 @@ msgstr "No lines on this day"
 msgid "no live values"
 msgstr "no live values"
 
-#: src/features/servers/server-list.tsx
+#: src/features/servers/server-cards.tsx
 #: src/features/servers/server-row-cells.tsx
 msgid "No live values"
 msgstr "No live values"
@@ -12094,6 +12094,10 @@ msgstr "No live values while the node is offline."
 #: src/features/servers/server-cards.tsx
 msgid "No live values while the server is not running."
 msgstr "No live values while the server is not running."
+
+#: src/features/servers/server-cards.tsx
+msgid "No live values while the server is stopping."
+msgstr "No live values while the server is stopping."
 
 #: src/features/console/server-charts.tsx
 msgid "No live values yet. Shown: the panel's last sample from {at}."

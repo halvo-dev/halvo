@@ -196,9 +196,10 @@ test.describe("card and table views (TASK-0587 AC-01, AC-02)", () => {
     await expect(card.locator("[data-row-meta]")).toHaveText(rowMeta);
     await expect(card.locator("[data-card-address] button [translate=no]")).toHaveText(rowAddress);
     expect(await card.locator("[data-advisories]").allTextContents()).toEqual(rowAdvisories);
-    // Survival is offline: one sentence and its limits instead of two dashes.
+    // Survival is offline: its limits instead of two dashes, the reason for screen readers.
     await expect(card).toContainText("No live values while the server is not running.");
-    await expect(card).toContainText("Limits: CPU 200%, memory 4 GiB");
+    await expect(card.locator("[data-usage=cpu] dd")).toHaveText("max. 200%");
+    await expect(card.locator("[data-usage=memory] dd")).toHaveText("max. 4 GiB");
     await expect(card.locator("[data-usage=disk]")).toBeVisible();
     for (const usage of ["cpu", "memory", "disk"]) {
       await expect(
