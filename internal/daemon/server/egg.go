@@ -682,6 +682,13 @@ func (a *actor) heap() int64 {
 // targets renders the config files of the spec (values are templates).
 func (a *actor) targets(gateway string) ([]configfile.Target, error) {
 	ctx := template.NewContext(a.spec, gateway, a.heap())
+	// In the replacement of a regex edit only the egg names groups: a dollar
+	// sign in a variable stays text (S-05). No other value contains one.
+	replacement := ctx
+	replacement.Vars = make(map[string]string, len(ctx.Vars))
+	for name, value := range ctx.Vars {
+		replacement.Vars[name] = configfile.EscapeReplacement(value)
+	}
 	var out []configfile.Target
 	for _, f := range a.spec.GetConfigFiles() {
 		parser, ok := runtime.ConfigParser(f.GetParser())
@@ -696,7 +703,11 @@ func (a *actor) targets(gateway string) ([]configfile.Target, error) {
 		}
 		t := configfile.Target{Path: f.GetPath(), Parser: parser, Create: f.GetCreate()}
 		for _, e := range f.GetEdits() {
-			value, err := template.Render(e.GetValue(), ctx)
+			values := ctx
+			if configfile.IsRegexCondition(parser, e.WhenCurrentEquals) {
+				values = replacement
+			}
+			value, err := template.Render(e.GetValue(), values)
 			if err != nil {
 				return nil, runtime.Failure(template.Code)
 			}

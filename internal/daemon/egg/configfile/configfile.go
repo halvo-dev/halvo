@@ -5,6 +5,15 @@
 // internal/daemon/fs (plan.go). Every parser has size, depth, node and time
 // limits. Edit conditions (when_current_equals) are evaluated against the file
 // as read, never against the result of earlier edits.
+//
+// A json or yaml key is a dot path. `name[n]` is element n of an array and
+// `name[]` every element of an existing array; like `*`, `name[]` never
+// creates or appends anything, so that a start does not grow the file.
+// `name[0]` creates a missing array with one element, and any other index
+// outside the array fails with config_patch_failed. A condition
+// "regex:<pattern>" replaces every match in the current value; the edit value
+// may name groups as $1 or ${name}. An egg writes ${1} before a placeholder
+// and $$ for a dollar sign, since text after $ extends the name.
 package configfile
 
 import (
@@ -47,8 +56,8 @@ type Edit struct {
 	Value string
 	Type  ValueType
 	// When is when_current_equals; nil is an unconditional edit. For json and
-	// yaml "regex:<pattern>" makes Value a replacement (regex.go), in which
-	// the caller writes a literal dollar sign as $$.
+	// yaml "regex:<pattern>" makes Value a replacement (regex.go), into which
+	// the caller substitutes values only with EscapeReplacement.
 	When *string
 }
 

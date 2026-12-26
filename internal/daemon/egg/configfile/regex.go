@@ -15,6 +15,17 @@ import (
 // (S-05). The other parsers compare such a condition literally.
 const regexPrefix = "regex:"
 
+// IsRegexCondition reports whether an edit of parser with this condition is a
+// regex edit, whose value is a replacement.
+func IsRegexCondition(parser Parser, condition *string) bool {
+	return (parser == JSON || parser == YAML) && condition != nil && strings.HasPrefix(*condition, regexPrefix)
+}
+
+// EscapeReplacement returns s as literal text of a replacement. Values that
+// are substituted into one must be escaped, or a dollar sign in them would be
+// read as a group reference (S-05).
+func EscapeReplacement(s string) string { return strings.ReplaceAll(s, "$", "$$") }
+
 // Limits of one regex edit (S-07). RE2 has no exponential patterns, but Go
 // cannot interrupt a running match, so the size of the compiled program and
 // the work of one replacement are bounded before they start. The edit's
