@@ -28,9 +28,9 @@ for (const colorScheme of ["dark", "light"] as const) {
   });
 }
 
-test("shows offline hints, the 501 case and the grid with 12 nodes", async ({ page }) => {
+test("shows offline hints, the 501 case and one list with 12 nodes", async ({ page }) => {
   await page.goto("/admin/nodes?mock=nodes-12");
-  await expect(page.locator("[data-node-cards=grid]")).toBeVisible();
+  await expect(page.locator("[data-node-cards] article")).toHaveCount(12);
   await expect(page.locator("[data-attention=offline]")).toHaveCount(2);
   await expect(page.locator("[data-attention=offline]").first()).toContainText(
     "systemctl status halvod",

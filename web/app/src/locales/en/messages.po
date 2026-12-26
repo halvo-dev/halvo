@@ -1379,6 +1379,7 @@ msgid "{count} backups shown."
 msgstr "{count} backups shown."
 
 #: src/features/admin-health/health-page.tsx
+#: src/features/nodes/node-page.tsx
 msgid "{count} checks passed"
 msgstr "{count} checks passed"
 
@@ -1933,6 +1934,7 @@ msgid "1 check failed"
 msgstr "1 check failed"
 
 #: src/features/admin-health/health-page.tsx
+#: src/features/nodes/node-page.tsx
 msgid "1 check passed"
 msgstr "1 check passed"
 
@@ -1951,6 +1953,10 @@ msgstr "1 file"
 #: src/features/console/server-history.tsx
 msgid "1 h"
 msgstr "1 h"
+
+#: src/features/nodes/node-card.tsx
+msgid "1 h: peak {highest}"
+msgstr "1 h: peak {highest}"
 
 #: src/features/admin-health/health-model.ts
 msgid "1 job has been running for too long."
@@ -2522,6 +2528,10 @@ msgstr "About subusers"
 #: src/features/admin-health/health-page.tsx
 msgid "About the checks"
 msgstr "About the checks"
+
+#: src/features/nodes/node-remainder.tsx
+msgid "About the live usage"
+msgstr "About the live usage"
 
 #: src/features/servers/servers-rail.tsx
 msgid "About these servers"
@@ -4277,6 +4287,7 @@ msgstr "Can see"
 #: src/features/identity-providers/idp-form.tsx
 #: src/features/mounts/mount-editor.tsx
 #: src/features/network/network-page.tsx
+#: src/features/nodes/node-enroll-dialog.tsx
 #: src/features/resources/resource-edit-dialog.tsx
 #: src/features/schedules/schedule-dialog.tsx
 #: src/features/servers/create-server-page.tsx
@@ -6252,7 +6263,6 @@ msgstr "Defaults for every user until they choose their own."
 #: src/features/egg-index/egg-index.tsx
 #: src/features/files/file-browser.tsx
 #: src/features/files/file-dialogs.tsx
-#: src/features/identity-providers/idp-pages.tsx
 #: src/features/schedules/schedules-page.tsx
 msgid "Delete"
 msgstr "Delete"
@@ -8310,6 +8320,10 @@ msgstr "Find the cause in the console, then start the server by hand."
 msgid "Find…"
 msgstr "Find…"
 
+#: src/features/nodes/node-page.tsx
+msgid "Findings"
+msgstr "Findings"
+
 #: src/features/account/ssh-keys-page.tsx
 #: src/features/backups/recovery-page.tsx
 msgid "Fingerprint"
@@ -9004,6 +9018,10 @@ msgstr "Hosts"
 #: src/features/auth/mfa-page.tsx
 msgid "How do you want to confirm?"
 msgstr "How do you want to confirm?"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "How Halvo hands over its mails. The fields of a service count only while it is chosen here."
+msgstr "How Halvo hands over its mails. The fields of a service count only while it is chosen here."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "How long the panel waits for a connection to a node."
@@ -12623,6 +12641,7 @@ msgstr "Not public"
 msgid "Not reachable"
 msgstr "Not reachable"
 
+#: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
 msgid "Not remapped"
 msgstr "Not remapped"
@@ -12800,10 +12819,6 @@ msgstr "now"
 msgid "Now"
 msgstr "Now"
 
-#: src/features/nodes/node-card.tsx
-msgid "now {current} · peak {highest}"
-msgstr "now {current} · peak {highest}"
-
 #: src/components/charts/live-chart.tsx
 msgid "now {now}, min {min}, max {most}"
 msgstr "now {now}, min {min}, max {most}"
@@ -12878,10 +12893,6 @@ msgstr "offline"
 #: src/features/updates/updates-page.tsx
 msgid "Offline"
 msgstr "Offline"
-
-#: src/features/nodes/node-card.tsx
-msgid "Offline since"
-msgstr "Offline since"
 
 #: src/features/admin-health/health-model.ts
 #: src/features/nodes/node-page.tsx
@@ -13644,6 +13655,7 @@ msgid "Passed"
 msgstr "Passed"
 
 #: src/features/admin-health/health-page.tsx
+#: src/features/nodes/node-page.tsx
 msgid "Passed checks"
 msgstr "Passed checks"
 
@@ -14815,10 +14827,12 @@ msgstr "Reset"
 #: src/features/activity/admin-activity-page.tsx
 #: src/features/admin-logs/logs-page.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/admin-users/user-list-pages.tsx
 #: src/features/admin/admin-filters.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/backups/admin-backups-page.tsx
 #: src/features/files/file-browser.tsx
+#: src/features/nodes/nodes-page.tsx
 #: src/features/servers/server-list.tsx
 msgid "Reset filters"
 msgstr "Reset filters"
@@ -15212,8 +15226,8 @@ msgid "Run sudo halvod doctor on the node: it prints the steps to restore the pr
 msgstr "Run sudo halvod doctor on the node: it prints the steps to restore the previous version by hand."
 
 #: src/features/nodes/repoint-node.tsx
-msgid "Run the command as root on the node, then restart halvod with sudo systemctl restart halvod."
-msgstr "Run the command as root on the node, then restart halvod with sudo systemctl restart halvod."
+msgid "Run the command as root on the node, then restart halvod with <0>sudo systemctl restart halvod</0>."
+msgstr "Run the command as root on the node, then restart halvod with <0>sudo systemctl restart halvod</0>."
 
 #: src/features/nodes/enrollment-panel.tsx
 msgid "Run this command on the node. It is shown only once: copy it now. It expires at {expires}."
@@ -16763,6 +16777,7 @@ msgstr "Signal {0}"
 msgid "Signed"
 msgstr "Signed"
 
+#. placeholder {0}: methodLabel(revoke.session.auth_method)
 #. placeholder {0}: methodLabel(session.auth_method)
 #: src/features/account/sessions-section.tsx
 msgid "Signed in <0/> with {0}"
@@ -23312,21 +23327,10 @@ msgstr "user created"
 msgid "User menu"
 msgstr "User menu"
 
+#: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
 msgid "User namespaces"
 msgstr "User namespaces"
-
-#: src/features/nodes/node-card.tsx
-msgid "User namespaces: not remapped"
-msgstr "User namespaces: not remapped"
-
-#: src/features/nodes/node-card.tsx
-msgid "User namespaces: remapped"
-msgstr "User namespaces: remapped"
-
-#: src/features/nodes/node-card.tsx
-msgid "User namespaces: unknown until the daemon connects"
-msgstr "User namespaces: unknown until the daemon connects"
 
 #: src/features/databases/database-ui.tsx
 msgid "user removed"

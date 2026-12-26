@@ -50,7 +50,10 @@ export function AdminUserPage({ userId }: { userId: string }) {
       <BackLink to="/admin/users">
         <Trans>All users</Trans>
       </BackLink>
-      <PageHeader title={user.data?.username ?? t`User`} />
+      <PageHeader
+        title={user.data?.username ?? t`User`}
+        meta={user.data !== undefined && <UserMeta user={user.data} />}
+      />
       {/* TASK-0304 (density rule 3): from 1280 px the cards flow into two
           columns (top to bottom, then the second column), so reading and
           focus order stay the order of the cards. */}
@@ -73,6 +76,21 @@ export function AdminUserPage({ userId }: { userId: string }) {
         </AdminQueryFrame>
       </div>
     </>
+  );
+}
+
+/** The account's state beside its name: suspended, pending, root, second factor. */
+function UserMeta({ user }: { user: AdminUser }) {
+  const { t } = useLingui();
+  return (
+    <span className="flex flex-wrap gap-2">
+      <UserBadges user={user} />
+      {user.mfa_enabled ? (
+        <Badge tone="success">{t`Second factor on`}</Badge>
+      ) : (
+        <Badge>{t`No second factor`}</Badge>
+      )}
+    </span>
   );
 }
 
@@ -175,20 +193,21 @@ function UserDetail({ target }: { target: AdminUser }) {
   };
   const dialog = action === undefined ? undefined : dialogs[action];
 
+  // What the admin came for (account, roles, access) comes first; the servers
+  // and the export follow, right above the deletion they decide about.
+  const rest = (
+    <>
+      <OwnedServersSection target={target} />
+      <ExportUserSection target={target} />
+    </>
+  );
+
   return (
     <>
       <p role="status" className="text-sm break-words empty:sr-only">
         {status}
       </p>
       <SectionCard title={t`Overview`}>
-        <p className="flex flex-wrap gap-2">
-          <UserBadges user={target} />
-          {target.mfa_enabled ? (
-            <Badge tone="success">{t`Second factor on`}</Badge>
-          ) : (
-            <Badge>{t`No second factor`}</Badge>
-          )}
-        </p>
         <Facts>
           <Fact label={t`Email address`}>
             <span className="break-all">{target.email}</span>{" "}
@@ -210,24 +229,27 @@ function UserDetail({ target }: { target: AdminUser }) {
           <Fact label={t`Created`}>{formatDateTime(target.created_at, i18n.locale)}</Fact>
         </Facts>
       </SectionCard>
-      <OwnedServersSection target={target} />
-      <ExportUserSection target={target} />
-
       {self ? (
-        <Notice>
-          <Trans>
-            This is your own account. Change your email address, password and second factors in{" "}
-            <Link to="/account" className="underline underline-offset-3">
-              your account settings
-            </Link>
-            . Nobody can change their own roles, suspension or root flag.
-          </Trans>
-        </Notice>
+        <>
+          <Notice>
+            <Trans>
+              This is your own account. Change your email address, password and second factors in{" "}
+              <Link to="/account" className="underline underline-offset-3">
+                your account settings
+              </Link>
+              . Nobody can change their own roles, suspension or root flag.
+            </Trans>
+          </Notice>
+          {rest}
+        </>
       ) : target.root_admin && !actorRoot ? (
         // D25: a root target needs a human root actor; every change would be refused.
-        <Notice>
-          <Trans>This user is a root admin. Only root admins can change root admins.</Trans>
-        </Notice>
+        <>
+          <Notice>
+            <Trans>This user is a root admin. Only root admins can change root admins.</Trans>
+          </Notice>
+          {rest}
+        </>
       ) : !canManage ? (
         <>
           {target.setup_pending && canSetup && (
@@ -236,6 +258,7 @@ function UserDetail({ target }: { target: AdminUser }) {
           <Notice>
             <Trans>You can view this user but not change them.</Trans>
           </Notice>
+          {rest}
         </>
       ) : (
         <>
@@ -305,6 +328,7 @@ function UserDetail({ target }: { target: AdminUser }) {
               </ActionRow>
             </div>
           </SectionCard>
+          {rest}
           <SectionCard title={t`Delete user`}>
             <ActionRow
               text={

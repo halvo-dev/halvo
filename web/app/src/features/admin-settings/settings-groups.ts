@@ -68,6 +68,8 @@ const ORDER: Partial<Record<SettingsSection, readonly SettingKey[]>> = {
   ],
   proxies: ["security.trusted_proxies", "security.edge"],
   "mail-server": [
+    // The way mails go out comes first: it decides which fields below count.
+    "mail.transport",
     "mail.host",
     "mail.port",
     "mail.encryption",

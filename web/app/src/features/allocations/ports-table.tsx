@@ -69,15 +69,14 @@ import { failureText } from "@/lib/form-errors";
 import { cn } from "@/lib/utils";
 
 const stack = {
-  table: "@max-xl/ports:block",
-  head: "@max-xl/ports:hidden",
-  body: "@max-xl/ports:block",
-  group:
-    "@max-xl/ports:flex @max-xl/ports:flex-wrap @max-xl/ports:items-baseline @max-xl/ports:gap-x-3",
-  row: "@max-xl/ports:grid @max-xl/ports:grid-cols-[auto_minmax(0,1fr)_auto] @max-xl/ports:gap-x-3 @max-xl/ports:gap-y-2.5 @max-xl/ports:px-4 @max-xl/ports:py-3.5",
-  cell: "@max-xl/ports:block @max-xl/ports:min-w-0 @max-xl/ports:p-0 @max-xl/ports:text-left @max-xl/ports:whitespace-normal",
+  table: "@max-3xl/ports:block",
+  head: "@max-3xl/ports:hidden",
+  body: "@max-3xl/ports:block",
+  group: "@max-3xl/ports:flex @max-3xl/ports:flex-wrap @max-3xl/ports:gap-x-3",
+  row: "@max-3xl/ports:grid @max-3xl/ports:grid-cols-[auto_minmax(0,1fr)_auto] @max-3xl/ports:gap-x-3 @max-3xl/ports:gap-y-2.5 @max-3xl/ports:px-4 @max-3xl/ports:py-3.5",
+  cell: "@max-3xl/ports:block @max-3xl/ports:min-w-0 @max-3xl/ports:p-0 @max-3xl/ports:pointer-coarse:py-0 @max-3xl/ports:text-left @max-3xl/ports:whitespace-normal",
   labelled:
-    "@max-xl/ports:col-span-3 @max-xl/ports:before:block @max-xl/ports:before:text-xs @max-xl/ports:before:font-normal @max-xl/ports:before:text-muted-foreground @max-xl/ports:before:content-[attr(data-label)]",
+    "@max-3xl/ports:col-span-3 @max-3xl/ports:flex @max-3xl/ports:items-baseline @max-3xl/ports:gap-3 @max-3xl/ports:before:w-20 @max-3xl/ports:before:shrink-0 @max-3xl/ports:before:text-xs @max-3xl/ports:before:font-normal @max-3xl/ports:before:text-muted-foreground @max-3xl/ports:before:content-[attr(data-label)]",
 } as const;
 
 export function PortsTable({
@@ -283,17 +282,17 @@ export function PortsTable({
               </TableHeader>
               {groups.map((group) => (
                 <TableBody key={group.ip} className={stack.body} data-address={group.ip}>
-                  <TableRow className="bg-subtle hover:bg-subtle @max-xl/ports:block">
+                  <TableRow className="bg-subtle hover:bg-subtle @max-3xl/ports:block">
                     <TableHead
                       scope="rowgroup"
                       colSpan={7}
                       className={cn(
                         "px-3 py-2 text-sm text-foreground",
                         stack.cell,
-                        "@max-xl/ports:px-4 @max-xl/ports:py-2",
+                        "@max-3xl/ports:px-4 @max-3xl/ports:py-2 @max-3xl/ports:pointer-coarse:py-2",
                       )}
                     >
-                      <span className={cn("flex flex-wrap items-baseline gap-x-3", stack.group)}>
+                      <span className={cn("flex flex-wrap items-center gap-x-3", stack.group)}>
                         <span translate="no" className="font-mono font-semibold break-all">
                           {group.ip}
                         </span>
@@ -511,7 +510,9 @@ function PortRow({
       data-allocation={allocation.id}
       aria-selected={selected || undefined}
     >
-      <TableCell className={cn(stack.cell, "w-0 pr-0 @max-xl/ports:w-auto")}>
+      <TableCell
+        className={cn(stack.cell, "w-0 pr-0 @max-3xl/ports:w-auto @max-3xl/ports:self-center")}
+      >
         {free ? (
           <input
             type="checkbox"
@@ -524,7 +525,10 @@ function PortRow({
           <span className="block size-4" />
         )}
       </TableCell>
-      <TableHead scope="row" className={cn(stack.cell, "font-normal text-foreground")}>
+      <TableHead
+        scope="row"
+        className={cn(stack.cell, "font-normal text-foreground @max-3xl/ports:self-center")}
+      >
         <span className="flex flex-wrap items-center gap-2">
           <span translate="no" className="font-mono text-sm font-medium tabular-nums">
             <span className="sr-only">{allocation.ip}</span>:{allocation.port}
@@ -547,9 +551,9 @@ function PortRow({
         className={cn(
           stack.cell,
           stack.labelled,
-          "max-w-56 min-w-28 break-all hyphens-none",
+          "max-w-56 min-w-40 break-words hyphens-none",
           // An empty value is a dash in the table and nothing in the stacked row.
-          (allocation.alias ?? "") === "" && "@max-xl/ports:hidden",
+          (allocation.alias ?? "") === "" && "@max-3xl/ports:hidden",
         )}
       >
         {allocation.alias !== null && allocation.alias !== "" ? (
@@ -573,7 +577,7 @@ function PortRow({
             <Link
               to="/admin/servers/$serverId"
               params={{ serverId: allocation.server_id ?? "" }}
-              className="min-w-0 font-medium break-all text-foreground hover:text-primary"
+              className="inline-flex min-h-6 min-w-0 items-center rounded-sm font-medium break-all text-foreground hover:text-primary pointer-coarse:min-h-11"
             >
               {allocation.server_name ?? allocation.server_id}
             </Link>
@@ -604,7 +608,7 @@ function PortRow({
           stack.cell,
           stack.labelled,
           "max-w-72 min-w-32 break-words text-muted-foreground",
-          (allocation.notes ?? "") === "" && "@max-xl/ports:hidden",
+          (allocation.notes ?? "") === "" && "@max-3xl/ports:hidden",
         )}
       >
         {allocation.notes !== null && allocation.notes !== "" ? allocation.notes : dash}
@@ -612,7 +616,7 @@ function PortRow({
       <TableCell
         className={cn(
           stack.cell,
-          "w-0 py-1.5 @max-xl/ports:col-start-3 @max-xl/ports:row-start-1 @max-xl/ports:self-center",
+          "w-0 py-1.5 @max-3xl/ports:col-start-3 @max-3xl/ports:row-start-1 @max-3xl/ports:self-center",
         )}
       >
         <RowActions

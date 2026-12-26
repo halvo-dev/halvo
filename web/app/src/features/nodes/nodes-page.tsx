@@ -4,7 +4,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleAlertIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadMoreButton } from "@/components/ui/load-more";
@@ -28,7 +28,16 @@ import { problemMessage } from "@/lib/problem-messages";
 import { cn } from "@/lib/utils";
 
 /** SPEC-0014 D20: filter the node list by tags (a node must carry every one). */
-function TagFilter({ value, onChange }: { value: string[]; onChange: (tags: string[]) => void }) {
+function TagFilter({
+  value,
+  onChange,
+  empty,
+}: {
+  value: string[];
+  onChange: (tags: string[]) => void;
+  /** No node matches: the empty state holds "Reset filters" then. */
+  empty: boolean;
+}) {
   const { t } = useLingui();
   const [error, setError] = useState<string | undefined>(undefined);
 
@@ -52,7 +61,7 @@ function TagFilter({ value, onChange }: { value: string[]; onChange: (tags: stri
     <FilterBar
       label={t`Filter nodes by tags`}
       onReset={
-        value.length > 0
+        value.length > 0 && !empty
           ? () => {
               setError(undefined);
               onChange([]);
@@ -71,13 +80,9 @@ function TagFilter({ value, onChange }: { value: string[]; onChange: (tags: stri
   );
 }
 
-/**
- * `/admin/nodes` (TASK-0280): the nodes as panels with state, usage
- * and CPU line, a quiet summary under the title and, on wide screens, a rail
- * with node activity and notes. Adding a node and showing an enrollment
- * command happen in a dialog (AC-02); the command is shown once and dropped
- * when the dialog closes.
- */
+/** One framed list with hairlines, for one node as for fifty (density rule 4). */
+const nodeListClass = "flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card";
+
 /** At most 16 tags (SPEC-0014 D20), each a non-empty name. */
 function parseTagSearch(value: unknown): string[] {
   if (typeof value !== "string") return [];
@@ -94,6 +99,12 @@ export function validateNodesSearch(search: Record<string, unknown>): {
   return tags.length > 0 ? { tags: tags.join(",") } : {};
 }
 
+/**
+ * `/admin/nodes` (TASK-0280): the nodes as one framed list with state, usage
+ * and CPU line, a quiet summary above it and, below, the node activity and
+ * notes. Adding a node and showing an enrollment command happen in a dialog
+ * (AC-02); the command is shown once and dropped when the dialog closes.
+ */
 export function NodesPage() {
   const { t } = useLingui();
   const queryClient = useQueryClient();
@@ -102,6 +113,10 @@ export function NodesPage() {
   const [content, setContent] = useState<EnrollDialogContent | undefined>(undefined);
   const opener = useRef<HTMLElement | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+
+  // The panel's 403 hides what needs the same permission (S-01: it decides).
+  const list = useInfiniteQuery(nodeListQueryOptions);
+  const forbidden = list.isError && isApiError(list.error, "forbidden");
 
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: nodeKeys.list() });
@@ -129,21 +144,24 @@ export function NodesPage() {
         title={t`Nodes`}
         description={<Trans>Machines that run game servers with the Halvo daemon.</Trans>}
         action={
-          <Button
-            ref={addButton}
-            onClick={(event) => openWith({ kind: "create" }, event.currentTarget)}
-          >
-            <PlusIcon aria-hidden="true" />
-            <Trans>Add a node</Trans>
-          </Button>
+          !forbidden && (
+            <Button
+              ref={addButton}
+              onClick={(event) => openWith({ kind: "create" }, event.currentTarget)}
+            >
+              <PlusIcon aria-hidden="true" />
+              <Trans>Add a node</Trans>
+            </Button>
+          )
         }
       />
-      <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
+      {/* The list takes the width; the rail is a row of two cards under it. */}
+      <div className="flex min-w-0 flex-col gap-5">
         <NodeList
           onAdd={(trigger) => openWith({ kind: "create" }, trigger)}
           onEnrollment={(value, trigger) => openWith({ kind: "enroll", ...value }, trigger)}
         />
-        <NodesRail />
+        {!forbidden && <NodesRail />}
       </div>
       <NodeEnrollDialog
         open={open}
@@ -268,7 +286,7 @@ function NodeList({
   let body: ReactNode;
   if (query.isPending) {
     body = (
-      <div aria-busy="true" className="flex min-w-0 flex-col gap-5" data-nodes="loading">
+      <div aria-busy="true" className={nodeListClass} data-nodes="loading">
         <p role="status" className="sr-only">
           {t`Loading nodes…`}
         </p>
@@ -278,11 +296,11 @@ function NodeList({
     );
   } else if (query.isError) {
     body = isApiError(query.error, "forbidden") ? (
-      <Alert variant="destructive">
+      <Alert>
         <CircleAlertIcon aria-hidden="true" />
-        <AlertTitle>
+        <AlertDescription>
           <Trans>You do not have permission to manage nodes.</Trans>
-        </AlertTitle>
+        </AlertDescription>
       </Alert>
     ) : (
       <LoadError
@@ -302,6 +320,11 @@ function NodeList({
           titleAs="h3"
           title={<Trans>No node carries all of these tags.</Trans>}
           description={<Trans>Check the tags or reset the filters.</Trans>}
+          action={
+            <Button variant="outline" onClick={() => setTagFilter([])}>
+              <Trans>Reset filters</Trans>
+            </Button>
+          }
         />
       ) : nodes.length === 0 ? (
         <EmptyState
@@ -321,20 +344,9 @@ function NodeList({
           }
         />
       ) : (
-        // With 1–3 nodes each card spans the column and shows its details side
-        // by side; more nodes share the column in a grid of compact cards.
-        <ul
-          aria-labelledby={headingId}
-          data-node-cards={nodes.length <= 3 ? "detail" : "grid"}
-          className={cn(
-            "grid min-w-0 gap-5",
-            nodes.length <= 3
-              ? "grid-cols-1"
-              : "grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]",
-          )}
-        >
+        <ul aria-labelledby={headingId} data-node-cards="" className={nodeListClass}>
           {nodes.map((node) => (
-            <li key={node.id} className="flex min-w-0 flex-col">
+            <li key={node.id} className="min-w-0">
               <NodeCard
                 node={node}
                 issuing={issuing !== undefined}
@@ -348,23 +360,27 @@ function NodeList({
 
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
-      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h2 id={headingId} className="text-section">
-          <Trans>All nodes</Trans>
-        </h2>
-        {everything.isSuccess && allNodes.length > 0 ? (
-          <NodeSummary nodes={allNodes} more={everything.hasNextPage} />
-        ) : everything.isPending ? (
-          <Skeleton className="h-4 w-48" />
-        ) : null}
-      </div>
+      <h2 id={headingId} className="sr-only">
+        <Trans>All nodes</Trans>
+      </h2>
+      {everything.isSuccess && allNodes.length > 0 ? (
+        <NodeSummary nodes={allNodes} more={everything.hasNextPage} />
+      ) : everything.isPending ? (
+        <Skeleton className="h-5 w-48" />
+      ) : null}
       {issueError !== undefined && (
         <Alert variant="destructive">
           <CircleAlertIcon aria-hidden="true" />
           <AlertDescription>{issueError}</AlertDescription>
         </Alert>
       )}
-      {(anyTags || tagFilter.length > 0) && <TagFilter value={tagFilter} onChange={setTagFilter} />}
+      {(anyTags || tagFilter.length > 0) && (
+        <TagFilter
+          value={tagFilter}
+          onChange={setTagFilter}
+          empty={query.data?.pages.every((page) => page.data.length === 0) ?? false}
+        />
+      )}
       {body}
       {query.hasNextPage && (
         <div>

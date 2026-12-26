@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { CircleAlertIcon } from "lucide-react";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,6 +47,8 @@ export function CreateNodeForm({
   local = false,
   panelUrls,
   onCreated,
+  onPendingChange,
+  footer,
 }: {
   defaultName?: string;
   defaultUrl?: string;
@@ -55,6 +57,10 @@ export function CreateNodeForm({
   /** The panel's addresses (`usePanelUrls`, or `panelUrlsFrom` in the setup wizard). */
   panelUrls: PanelUrls;
   onCreated: (value: CreatedNode) => void;
+  /** Tells a dialog around the form to stay open while the request runs. */
+  onPendingChange?: (pending: boolean) => void;
+  /** Draws a dialog's action row around the submit button. */
+  footer?: (submit: ReactNode) => ReactNode;
 }) {
   const { t, i18n } = useLingui();
   const id = useId();
@@ -84,6 +90,7 @@ export function CreateNodeForm({
     if (next.public_url !== undefined) return urlRef.current?.focus();
 
     setPending(true);
+    onPendingChange?.(true);
     try {
       const created = await unwrap(
         api.POST("/api/application/nodes", { body: { name, public_url: publicUrl } }),
@@ -115,9 +122,15 @@ export function CreateNodeForm({
       }
     } finally {
       setPending(false);
+      onPendingChange?.(false);
     }
   }
 
+  const submit = (
+    <Button type="submit" aria-busy={pending} disabled={pending}>
+      {pending ? <Trans>Creating…</Trans> : (submitLabel ?? <Trans>Create node</Trans>)}
+    </Button>
+  );
   return (
     <form
       ref={formRef}
@@ -186,11 +199,7 @@ export function CreateNodeForm({
         </div>
       </div>
       <SameHostWarning nodeUrl={url} local={local} id={`${id}-same-host`} panelUrls={panelUrls} />
-      <div>
-        <Button type="submit" aria-busy={pending} disabled={pending}>
-          {pending ? <Trans>Creating…</Trans> : (submitLabel ?? <Trans>Create node</Trans>)}
-        </Button>
-      </div>
+      {footer !== undefined ? footer(submit) : <div>{submit}</div>}
     </form>
   );
 }

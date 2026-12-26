@@ -174,7 +174,7 @@ export { LoadError } from "@/components/load-error";
 
 /** The link that names a row: the row's first, strongest text; no underline at rest. */
 export const rowLinkClass =
-  "rounded-sm font-semibold break-words hyphens-manual text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "inline-flex min-h-6 max-w-full min-w-0 items-center rounded-sm font-semibold break-words hyphens-manual text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:-my-2.5 pointer-coarse:min-h-11";
 
 /** A secondary line under a row's name (kind, version, identifiers). */
 export function RowMeta({ children, className }: { children: ReactNode; className?: string }) {
@@ -208,14 +208,14 @@ export function DisclosureSummary({ className, children, ...props }: ComponentPr
   return (
     <summary
       className={cn(
-        "flex min-h-8 w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-sm text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11 motion-reduce:transition-none [&::-webkit-details-marker]:hidden",
+        "flex min-h-8 w-fit max-w-full cursor-pointer list-none items-start gap-1.5 rounded-sm py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11 pointer-coarse:py-3 motion-reduce:transition-none [&::-webkit-details-marker]:hidden",
         className,
       )}
       {...props}
     >
       <ChevronRightIcon
         aria-hidden="true"
-        className="size-4 shrink-0 transition-transform group-open/disclosure:rotate-90 motion-reduce:transition-none"
+        className="mt-0.5 size-4 shrink-0 transition-transform group-open/disclosure:rotate-90 motion-reduce:transition-none"
       />
       <span className="min-w-0 break-words">{children}</span>
     </summary>

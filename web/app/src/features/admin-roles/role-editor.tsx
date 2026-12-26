@@ -514,14 +514,17 @@ export function RoleEditor({
                   className="group/area min-w-0 rounded-lg border"
                   data-group={group}
                 >
-                  <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg px-3 py-2 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-x-2 rounded-lg px-3 py-2 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                     <ChevronRightIcon
                       aria-hidden="true"
                       className="size-4 shrink-0 text-muted-foreground transition-transform group-open/area:rotate-90 motion-reduce:transition-none"
                     />
-                    <span className="text-sm font-medium break-words">{groupLabel(group)}</span>
+                    <span className="min-w-0 flex-1 text-sm font-medium break-words">
+                      {groupLabel(group)}
+                    </span>
+                    {/* At the right edge, so the counts of all groups line up. */}
                     <span
-                      className="text-sm text-muted-foreground tabular-nums"
+                      className="shrink-0 text-sm text-muted-foreground tabular-nums"
                       data-group-count=""
                     >
                       {t`${n(granted)} of ${n(keys.length)}`}

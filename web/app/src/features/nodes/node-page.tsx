@@ -15,7 +15,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type MapState, StateLabel } from "@/components/ui/state-mark";
 import { type AdminTab, AdminTabs } from "@/features/admin/admin-tabs";
-import { BackLink } from "@/features/admin/admin-ui";
+import { BackLink, Disclosure } from "@/features/admin/admin-ui";
 import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
 import { RuntimeState } from "@/features/admin-servers/admin-server-list-page";
 import { NodeBackups } from "@/features/backups/node-backups";
@@ -74,6 +74,9 @@ import { cn } from "@/lib/utils";
 
 const linkClass =
   "rounded-sm font-mono text-xs break-all underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+const serverLinkClass =
+  "inline-flex min-h-6 items-center self-start rounded-sm font-medium break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
 
 /** A host check as a map symbol: a warning is the half circle, a failure the crossed square. */
 const checkMapState: Record<Tone, MapState> = {
@@ -232,9 +235,9 @@ function NodeDetails({
       <DiskQuotaWarning node={node} />
       <NodeSelfUpdateCallout nodeId={node.id} />
       {/* TASK-0304 (density rules 1 and 5): four tabs (?tab=) instead of 19
-          panels in one page. The overview keeps P-12's order: the live charts
-          first, then the daemon's report and the allocation; checks, host
-          facts and reachability beside them from 1280 px. */}
+          panels in one page. The overview answers in the order of the
+          questions: is something wrong and is there room (checks,
+          allocation), how busy is it (charts), then the details. */}
       <AdminTabs
         label={t`Sections of this node`}
         tabs={tabs}
@@ -245,15 +248,17 @@ function NodeDetails({
           <>
             {id === "overview" && (
               <>
+                <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
+                  <Checks node={node} />
+                  <AllocationSection node={node} />
+                </div>
                 <NodeCharts node={node} />
                 <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
                   <div className="flex min-w-0 flex-col gap-5" data-node-column="state">
                     <UsageSection node={node} />
-                    <AllocationSection node={node} />
                     <CoreMap node={node} />
                   </div>
                   <div className="flex min-w-0 flex-col gap-5" data-node-column="host">
-                    <Checks node={node} />
                     <NodeReachability node={node} />
                     <HostFacts node={node} />
                     <Migrations node={node} />
@@ -269,8 +274,8 @@ function NodeDetails({
             )}
             {id === "servers" && (
               <div className="flex min-w-0 flex-col gap-5">
-                <NodeBulkPower node={node} />
                 <NodeServers node={node} />
+                <NodeBulkPower node={node} />
               </div>
             )}
             {id === "settings" && (
@@ -530,10 +535,14 @@ function useCheckText() {
   };
 }
 
+/** The findings first, each with its fix; what passed is one line that opens. */
 function Checks({ node }: { node: Node }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const text = useCheckText();
   const checks = node.checks;
+  const passed = (checks ?? []).filter((check) => check.status === "ok");
+  const findings = (checks ?? []).filter((check) => check.status !== "ok");
+  const count = formatNumber(passed.length, i18n.locale);
   return (
     <PreviewSection title={t`Checks`}>
       {checks === null || checks === undefined ? (
@@ -541,46 +550,75 @@ function Checks({ node }: { node: Node }) {
           <Trans>Unknown until the daemon connects.</Trans>
         </p>
       ) : (
-        <ul className="flex flex-col divide-y">
-          {checks.map((check) => {
-            const { name, detail } = text(check);
-            const tone: Tone =
-              check.status === "ok" ? "good" : check.status === "warning" ? "warn" : "bad";
-            return (
-              <li
-                key={check.id}
-                data-check={check.id}
-                className="flex flex-col gap-1 py-2 first:pt-0 sm:flex-row sm:items-start sm:gap-4"
-              >
-                <span className="flex min-w-0 items-center gap-2 sm:w-56 sm:shrink-0">
-                  <StateLabel state={checkMapState[tone]} pulse={false}>
-                    {check.status === "ok"
-                      ? t`OK`
-                      : check.status === "warning"
-                        ? t`Warning`
-                        : t`Failed`}
-                  </StateLabel>
-                  <span className="font-medium break-words">{name}</span>
-                </span>
-                <span className="flex min-w-0 flex-col gap-2 text-sm break-words text-muted-foreground">
-                  <span>{detail}</span>
-                  {check.id === "firewall" &&
-                    check.status === "warning" &&
-                    check.firewall_manager !== undefined &&
-                    check.firewall_blocked_ports !== undefined &&
-                    check.firewall_blocked_ports.length > 0 && (
-                      <FirewallCommands
-                        manager={check.firewall_manager}
-                        ports={check.firewall_blocked_ports}
-                      />
-                    )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="flex min-w-0 flex-col gap-3">
+          {findings.length > 0 && (
+            <ul aria-label={t`Findings`} className="flex flex-col divide-y">
+              {findings.map((check) => (
+                <CheckRow key={check.id} check={check} />
+              ))}
+            </ul>
+          )}
+          {passed.length > 0 && (
+            <Disclosure
+              className={findings.length > 0 ? "border-t pt-3" : undefined}
+              data-passed=""
+              label={
+                <>
+                  <span className="text-foreground">
+                    {passed.length === 1 ? t`1 check passed` : t`${count} checks passed`}
+                  </span>
+                  <span className="font-normal">
+                    <span aria-hidden="true" className="mx-1.5">
+                      ·
+                    </span>
+                    <span className="sr-only">: </span>
+                    {passed.map((check) => text(check).name).join(", ")}
+                  </span>
+                </>
+              }
+            >
+              <ul aria-label={t`Passed checks`} className="mt-2 flex flex-col divide-y">
+                {passed.map((check) => (
+                  <CheckRow key={check.id} check={check} />
+                ))}
+              </ul>
+            </Disclosure>
+          )}
+        </div>
       )}
     </PreviewSection>
+  );
+}
+
+function CheckRow({ check }: { check: NodeCheck }) {
+  const { t } = useLingui();
+  const { name, detail } = useCheckText()(check);
+  const tone: Tone = check.status === "ok" ? "good" : check.status === "warning" ? "warn" : "bad";
+  return (
+    <li
+      data-check={check.id}
+      className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:gap-4"
+    >
+      <span className="flex min-w-0 items-center gap-2 sm:w-56 sm:shrink-0">
+        <StateLabel state={checkMapState[tone]} pulse={false}>
+          {check.status === "ok" ? t`OK` : check.status === "warning" ? t`Warning` : t`Failed`}
+        </StateLabel>
+        <span className="font-medium break-words">{name}</span>
+      </span>
+      <span className="flex min-w-0 flex-col gap-2 text-sm break-words text-muted-foreground">
+        <span>{detail}</span>
+        {check.id === "firewall" &&
+          check.status === "warning" &&
+          check.firewall_manager !== undefined &&
+          check.firewall_blocked_ports !== undefined &&
+          check.firewall_blocked_ports.length > 0 && (
+            <FirewallCommands
+              manager={check.firewall_manager}
+              ports={check.firewall_blocked_ports}
+            />
+          )}
+      </span>
+    </li>
   );
 }
 
@@ -758,20 +796,27 @@ function CoreMap({ node }: { node: Node }) {
                       <Link
                         to="/admin/servers/$serverId"
                         params={{ serverId: core.server_id }}
-                        className={
-                          names.has(core.server_id)
-                            ? "rounded-sm font-medium break-words underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
-                            : linkClass
-                        }
+                        className={cn(
+                          serverLinkClass,
+                          !names.has(core.server_id) && "font-mono text-xs break-all",
+                        )}
                         translate={names.has(core.server_id) ? undefined : "no"}
                       >
                         {names.get(core.server_id) ?? core.server_id}
                       </Link>
                       <span className="text-xs text-muted-foreground">{role}</span>
                       {core.contention_acknowledged && (
-                        <Pill tone="warn" data-badge="contention-acknowledged">
+                        // A sentence, not a state: a pill would wrap in the narrow tile.
+                        <span
+                          className="flex items-start gap-1.5 text-xs text-warning"
+                          data-badge="contention-acknowledged"
+                        >
+                          <TriangleAlertIcon
+                            aria-hidden="true"
+                            className="mt-px size-3.5 shrink-0"
+                          />
                           {t`Contention with unlimited CPU acknowledged`}
-                        </Pill>
+                        </span>
                       )}
                     </>
                   ) : (
@@ -933,15 +978,18 @@ function NodeServerRow({ server }: { server: AdminServerListItem }) {
   });
   const primary = server.primary_allocation;
   return (
-    <li className="flex flex-col gap-1.5 py-2 first:pt-0" data-server={server.id}>
+    <li
+      className="flex flex-col gap-x-4 gap-y-1 py-2 first:pt-0 last:pb-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+      data-server={server.id}
+    >
       <Link
         to="/admin/servers/$serverId"
         params={{ serverId: server.id }}
-        className="rounded-sm font-medium break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className={serverLinkClass}
       >
         {server.name}
       </Link>
-      <span className="flex flex-wrap gap-2">
+      <span className="flex flex-wrap items-center gap-2">
         <RuntimeState state={server.runtime_state} />
         {primary !== null && (
           <Pill>
