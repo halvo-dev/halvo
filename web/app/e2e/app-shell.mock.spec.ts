@@ -622,7 +622,7 @@ test.describe("phone: navigation drawer", () => {
     await expect(page).toHaveURL(/\/servers/);
     await open.click();
     await account.click();
-    await menu.getByRole("menuitem", { name: "Sign out" }).click();
+    await menu.getByRole("menuitem", { name: "Sign out" }).click({ scroll: "none" });
     await expect(page).toHaveURL(/\/login/);
   });
 

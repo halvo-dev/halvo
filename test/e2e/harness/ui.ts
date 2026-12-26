@@ -597,7 +597,11 @@ export const resources = (page: Page) => ({
   /** Server page: the last-exit line of the power card. */
   lastExit: (reason: string) => page.locator(`[data-last-exit="${reason}"]`),
   /** Section and fact labels that show the SPEC-0004 parts of a page rendered. */
-  diskQuotasFact: page.getByText("Disk quotas", { exact: true }).first(),
+  // The host fact, not the check of the same name in the folded checks list.
+  diskQuotasFact: page
+    .locator("[data-node-details]")
+    .getByText("Disk quotas", { exact: true })
+    .first(),
   resourcesSection: page.getByText("Resources", { exact: true }).first(),
   /** Exit and failure texts (resource-ui.tsx, server-resources.tsx). */
   outOfMemory: page.getByText("Out of memory", { exact: true }).first(),
