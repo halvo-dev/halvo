@@ -2,28 +2,75 @@ package configfile
 
 import (
 	"context"
+	"iter"
 	"strconv"
 	"strings"
 )
 
 // segment is one dot-path segment. wildcard is `*`; index is set for a
-// segment of decimal digits (an array index, or a key on an object).
+// segment of decimal digits (an array index, or a key on an object). array
+// marks the forms `[n]` and `[]` of tree paths, which only address arrays;
+// `[]` is a wildcard and their text is empty.
 type segment struct {
 	text     string
 	wildcard bool
+	array    bool
 	index    int // -1 unless the segment is all digits
 }
 
+// maxPathBytes bounds the concrete paths of one file: under wildcards every
+// target repeats the member names above it, which come from the file (S-07).
+const maxPathBytes = 64 << 20
+
 // splitPath splits a dot path: `.` separates, `\.` is a literal dot and `\\`
 // a backslash; any other backslash, an empty segment or more than MaxDepth
-// segments is an invalid key.
-func splitPath(key string) ([]segment, error) {
+// segments is an invalid key. Brackets are ordinary characters.
+func splitPath(key string) ([]segment, error) { return splitSegments(key, false) }
+
+// splitTreePath splits a json or yaml path. A segment may end in array
+// segments, `name[0]`, `name[]` or `name[0][1]`, or consist of them; `\[` and
+// `\]` are literal brackets. Brackets of any other form (`a[b]`, `a[0]b`)
+// belong to the name.
+func splitTreePath(key string) ([]segment, error) { return splitSegments(key, true) }
+
+// arraySegments parses the array segments that s starts with, up to the end
+// of the dot-path segment; n is 0 if there are none. No array has MaxNodes
+// elements, so a larger index becomes MaxNodes and stays out of range.
+func arraySegments(s string) (segments []segment, n int) {
+	for n < len(s) && s[n] == '[' {
+		end := strings.IndexByte(s[n:], ']')
+		if end < 0 {
+			return nil, 0
+		}
+		digits := s[n+1 : n+end]
+		if strings.Trim(digits, "0123456789") != "" {
+			return nil, 0
+		}
+		seg := segment{array: true, index: -1, wildcard: digits == ""}
+		if !seg.wildcard {
+			index, err := strconv.Atoi(digits)
+			if err != nil || index > MaxNodes {
+				index = MaxNodes
+			}
+			seg.index = index
+		}
+		segments = append(segments, seg)
+		n += end + 1
+	}
+	if n < len(s) && s[n] != '.' {
+		return nil, 0
+	}
+	return segments, n
+}
+
+func splitSegments(key string, tree bool) ([]segment, error) {
 	if key == "" {
 		return nil, ErrInvalidKey
 	}
 	var segments []segment
 	var cur strings.Builder
 	escaped := false
+	arrays := false // the current segment ended in array segments
 	flush := func() error {
 		text := cur.String()
 		cur.Reset()
@@ -47,22 +94,46 @@ func splitPath(key string) ([]segment, error) {
 		c := key[i]
 		switch c {
 		case '\\':
-			if i+1 >= len(key) || (key[i+1] != '.' && key[i+1] != '\\') {
+			if i+1 >= len(key) {
+				return nil, ErrInvalidKey
+			}
+			switch next := key[i+1]; {
+			case next == '.', next == '\\', tree && (next == '[' || next == ']'):
+			default:
 				return nil, ErrInvalidKey
 			}
 			cur.WriteByte(key[i+1])
 			escaped = true
 			i++
 		case '.':
+			if arrays {
+				arrays = false // the array segments ended the segment
+				continue
+			}
 			if err := flush(); err != nil {
 				return nil, err
 			}
 		default:
+			if tree && c == '[' {
+				if found, n := arraySegments(key[i:]); n > 0 {
+					if cur.Len() > 0 {
+						if err := flush(); err != nil {
+							return nil, err
+						}
+					}
+					segments = append(segments, found...)
+					arrays = true
+					i += n - 1
+					continue
+				}
+			}
 			cur.WriteByte(c)
 		}
 	}
-	if err := flush(); err != nil {
-		return nil, err
+	if !arrays {
+		if err := flush(); err != nil {
+			return nil, err
+		}
 	}
 	if len(segments) > MaxDepth {
 		return nil, ErrInvalidKey
@@ -87,13 +158,14 @@ type tree[N any] interface {
 	kind(N) nodeKind
 	// member returns the member of an object by key.
 	member(N, string) (N, bool)
-	// keys returns the member keys of an object in order.
-	keys(N) []string
+	// members yields the members of an object in order.
+	members(N) iter.Seq2[string, N]
 	elements(N) []N
 	// setMember sets (or appends) an object member.
 	setMember(obj N, key string, value N)
 	setElement(arr N, index int, value N)
 	newObject() N
+	newArray(element N) N
 	newScalar(kind, value string) N
 	// scalarText is the comparable text of a scalar (false for null).
 	scalarText(N) (string, bool)
@@ -110,10 +182,28 @@ const (
 
 // expand resolves an edit path against the snapshot root into concrete
 // targets. `*` matches every member or element and never creates; matching
-// nothing yields no targets. Intermediate missing object members are
-// reported with create=true so that set can create them.
-func expand[N any](ctx context.Context, t tree[N], root N, segments []segment) ([]string, error) {
+// nothing yields no targets. Members that do not exist keep their segments,
+// so that set can create them; an array index becomes its digits, and the
+// path of the missing array is added to arrays. room is the rest of
+// maxPathBytes.
+func expand[N any](ctx context.Context, t tree[N], root N, segments []segment, arrays map[string]bool, room *int) ([]string, error) {
 	var out []string
+	join := func(p []string) (string, error) {
+		for _, s := range p {
+			*room -= len(s) + 1
+		}
+		if *room < 0 {
+			return "", fail("too many targets")
+		}
+		return strings.Join(p, "."), nil
+	}
+	emit := func(p []string) error {
+		path, err := join(p)
+		if err == nil {
+			out = append(out, path)
+		}
+		return err
+	}
 	var walk func(n N, i int, prefix []string, exists bool) error
 	walk = func(n N, i int, prefix []string, exists bool) error {
 		if err := ctx.Err(); err != nil {
@@ -129,22 +219,37 @@ func expand[N any](ctx context.Context, t tree[N], root N, segments []segment) (
 			if s.wildcard {
 				return nil
 			}
-			p := append(append([]string{}, prefix...), escapeSegment(s.text))
+			name := escapeTreeSegment(s.text)
+			if s.array {
+				array, err := join(prefix)
+				if err != nil {
+					return err
+				}
+				arrays[array] = true
+				name = strconv.Itoa(s.index)
+			}
+			p := append(append([]string{}, prefix...), name)
 			if last {
-				out = append(out, strings.Join(p, "."))
-				return nil
+				return emit(p)
 			}
 			var zero N
 			return walk(zero, i+1, p, false)
 		}
 		switch t.kind(n) {
 		case kindObject:
+			if s.array {
+				return fail("array index on an object")
+			}
 			if s.wildcard {
-				for _, k := range t.keys(n) {
-					child, _ := t.member(n, k)
-					p := append(append([]string{}, prefix...), escapeSegment(k))
+				for k, child := range t.members(n) {
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					p := append(append([]string{}, prefix...), escapeTreeSegment(k))
 					if last {
-						out = append(out, strings.Join(p, "."))
+						if err := emit(p); err != nil {
+							return err
+						}
 					} else if err := walk(child, i+1, p, true); err != nil {
 						return err
 					}
@@ -152,19 +257,23 @@ func expand[N any](ctx context.Context, t tree[N], root N, segments []segment) (
 				return nil
 			}
 			child, ok := t.member(n, s.text)
-			p := append(append([]string{}, prefix...), escapeSegment(s.text))
+			p := append(append([]string{}, prefix...), escapeTreeSegment(s.text))
 			if last {
-				out = append(out, strings.Join(p, "."))
-				return nil
+				return emit(p)
 			}
 			return walk(child, i+1, p, ok)
 		case kindArray:
 			elements := t.elements(n)
 			if s.wildcard {
 				for idx, child := range elements {
+					if err := ctx.Err(); err != nil {
+						return err
+					}
 					p := append(append([]string{}, prefix...), strconv.Itoa(idx))
 					if last {
-						out = append(out, strings.Join(p, "."))
+						if err := emit(p); err != nil {
+							return err
+						}
 					} else if err := walk(child, i+1, p, true); err != nil {
 						return err
 					}
@@ -177,10 +286,9 @@ func expand[N any](ctx context.Context, t tree[N], root N, segments []segment) (
 			if s.index >= len(elements) {
 				return fail("array index out of range")
 			}
-			p := append(append([]string{}, prefix...), s.text)
+			p := append(append([]string{}, prefix...), strconv.Itoa(s.index))
 			if last {
-				out = append(out, strings.Join(p, "."))
-				return nil
+				return emit(p)
 			}
 			return walk(elements[s.index], i+1, p, true)
 		default:
@@ -198,12 +306,38 @@ func escapeSegment(s string) string {
 	return strings.ReplaceAll(s, ".", `\.`)
 }
 
-// lookup returns the snapshot scalar text at a concrete path.
-func lookup[N any](t tree[N], root N, path string) (string, bool) {
-	segments, err := splitPath(path)
-	if err != nil {
-		return "", false
+// escapeTreeSegment escapes a member name for splitTreePath: a name of the
+// file such as "a[0]" must not become an array segment.
+func escapeTreeSegment(s string) string {
+	return strings.ReplaceAll(escapeSegment(s), "[", `\[`)
+}
+
+// concrete splits a path of expand. Digits below one of the missing arrays
+// are an index however the edit wrote them, so that `l[0]` and `l.0` are the
+// same element; key is equal for equal elements.
+func concrete(path string, arrays map[string]bool) (segments []segment, key string, err error) {
+	segments, err = splitTreePath(path)
+	if err != nil || len(arrays) == 0 {
+		return segments, path, err
 	}
+	var prefix strings.Builder
+	for i := range segments {
+		s := &segments[i]
+		name := escapeTreeSegment(s.text)
+		if s.index >= 0 && arrays[prefix.String()] {
+			s.array = true
+			name = strconv.Itoa(s.index)
+		}
+		if i > 0 {
+			prefix.WriteByte('.')
+		}
+		prefix.WriteString(name)
+	}
+	return segments, prefix.String(), nil
+}
+
+// lookup returns the snapshot scalar text at a concrete path.
+func lookup[N any](t tree[N], root N, segments []segment) (string, bool) {
 	n := root
 	for _, s := range segments {
 		switch t.kind(n) {
@@ -229,31 +363,54 @@ func lookup[N any](t tree[N], root N, path string) (string, bool) {
 	return t.scalarText(n)
 }
 
-// set writes a scalar at a concrete path in the working tree: a missing
-// member is created (an object in the middle); an index never extends an
-// array; a scalar or null in the middle and a container at the last segment
-// fail.
-func set[N any](t tree[N], root N, path string, kind, value string) error {
-	segments, err := splitPath(path)
-	if err != nil {
-		return fail("invalid path")
+// create builds the missing nodes below segments with value at the end: an
+// object per name and, for `[0]`, an array with one element. A higher index
+// would leave a gap and fails.
+func create[N any](t tree[N], segments []segment, value N) (N, error) {
+	for i := len(segments) - 1; i >= 0; i-- {
+		s := segments[i]
+		if s.array {
+			if s.index != 0 {
+				return value, fail("array index out of range")
+			}
+			value = t.newArray(value)
+			continue
+		}
+		obj := t.newObject()
+		t.setMember(obj, s.text, value)
+		value = obj
 	}
+	return value, nil
+}
+
+// set writes a scalar at a concrete path in the working tree: a missing
+// member is created with everything below it (create); an index never extends
+// an existing array; a scalar or null in the middle and a container at the
+// last segment fail.
+func set[N any](t tree[N], root N, segments []segment, kind, value string) error {
 	n := root
 	for i, s := range segments {
 		last := i == len(segments)-1
 		switch t.kind(n) {
 		case kindObject:
+			if s.array {
+				return fail("array index on an object")
+			}
 			child, ok := t.member(n, s.text)
+			if !ok {
+				created, err := create(t, segments[i+1:], t.newScalar(kind, value))
+				if err != nil {
+					return err
+				}
+				t.setMember(n, s.text, created)
+				return nil
+			}
 			if last {
-				if ok && (t.kind(child) == kindObject || t.kind(child) == kindArray) {
+				if k := t.kind(child); k == kindObject || k == kindArray {
 					return fail("container at the last segment")
 				}
 				t.setMember(n, s.text, t.newScalar(kind, value))
 				return nil
-			}
-			if !ok {
-				child = t.newObject()
-				t.setMember(n, s.text, child)
 			}
 			n = child
 		case kindArray:
@@ -278,46 +435,86 @@ func set[N any](t tree[N], root N, path string, kind, value string) error {
 
 // applyTree is the shared edit evaluation of json and yaml: every edit path
 // is expanded against the snapshot, the first matching edit per concrete
-// path wins, and the winners are written in edit order.
+// path wins, and the winners are written in edit order. A regex edit matches
+// and replaces the value of the snapshot.
 func applyTree[N any](ctx context.Context, t tree[N], snapshot, working N, edits []Edit) error {
 	type planned struct {
-		edit Edit
-		path string
+		edit  Edit
+		regex *regexEdit
+		path  string
 	}
 	var expanded []planned
+	arrays := map[string]bool{}
+	room := maxPathBytes
 	for _, e := range edits {
-		segments, err := splitPath(e.Key)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		segments, err := splitTreePath(e.Key)
 		if err != nil {
 			return fail("invalid key")
 		}
-		paths, err := expand(ctx, t, snapshot, segments)
+		regex, err := compileRegexEdit(e)
+		if err != nil {
+			return keyFail(e.Key, err)
+		}
+		paths, err := expand(ctx, t, snapshot, segments, arrays, &room)
 		if err != nil {
 			return err
 		}
 		for _, p := range paths {
-			expanded = append(expanded, planned{edit: e, path: p})
+			expanded = append(expanded, planned{edit: e, regex: regex, path: p})
 		}
 	}
 	decided := map[string]bool{}
+	written := 0
 	for _, p := range expanded {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if decided[p.path] {
+		segments, key, err := concrete(p.path, arrays)
+		if err != nil {
+			if p.edit.When != nil {
+				continue // nothing to compare with
+			}
+			return fail("invalid path")
+		}
+		if decided[key] {
 			continue
 		}
 		if p.edit.When != nil {
-			v, ok := lookup(t, snapshot, p.path)
-			if !ok || v != *p.edit.When {
+			v, ok := lookup(t, snapshot, segments)
+			if !ok {
+				continue
+			}
+			if p.regex != nil {
+				result, matched, err := p.regex.replace(v)
+				if err != nil {
+					return keyFail(p.edit.Key, err)
+				}
+				if !matched {
+					continue
+				}
+				if result == v {
+					decided[key] = true // the scalar keeps its type and style
+					continue
+				}
+				p.edit.Value = result
+			} else if v != *p.edit.When {
 				continue
 			}
 		}
-		decided[p.path] = true
+		decided[key] = true
+		// The result holds every written value; stop before the tree grows
+		// far beyond the limit that Apply enforces on it.
+		if written += len(p.edit.Value); written > MaxFileBytes {
+			return fail("result too large")
+		}
 		kind, err := scalarKind(p.edit)
 		if err != nil {
 			return err
 		}
-		if err = set(t, working, p.path, kind, p.edit.Value); err != nil {
+		if err = set(t, working, segments, kind, p.edit.Value); err != nil {
 			return err
 		}
 	}

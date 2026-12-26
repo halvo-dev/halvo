@@ -682,6 +682,7 @@ func (a *actor) heap() int64 {
 // targets renders the config files of the spec (values are templates).
 func (a *actor) targets(gateway string) ([]configfile.Target, error) {
 	ctx := template.NewContext(a.spec, gateway, a.heap())
+	render := func(text string) (string, error) { return template.Render(text, ctx) }
 	var out []configfile.Target
 	for _, f := range a.spec.GetConfigFiles() {
 		parser, ok := runtime.ConfigParser(f.GetParser())
@@ -696,12 +697,20 @@ func (a *actor) targets(gateway string) ([]configfile.Target, error) {
 		}
 		t := configfile.Target{Path: f.GetPath(), Parser: parser, Create: f.GetCreate()}
 		for _, e := range f.GetEdits() {
-			value, err := template.Render(e.GetValue(), ctx)
+			value, err := render(e.GetValue())
 			if err != nil {
 				return nil, runtime.Failure(template.Code)
 			}
 			vt, _ := runtime.ConfigValueType(e.GetType())
-			t.Edits = append(t.Edits, configfile.Edit{Key: e.GetKey(), Value: value, Type: vt, When: e.WhenCurrentEquals})
+			edit := configfile.Edit{Key: e.GetKey(), Value: value, Type: vt, When: e.WhenCurrentEquals}
+			if configfile.IsRegexCondition(parser, e.WhenCurrentEquals) {
+				// The whole template has passed Render and its limits above.
+				edit.Replacement, err = configfile.RenderReplacement(e.GetValue(), render)
+				if err != nil {
+					return nil, runtime.Failure(template.Code)
+				}
+			}
+			t.Edits = append(t.Edits, edit)
 		}
 		out = append(out, t)
 	}

@@ -5,6 +5,18 @@
 // internal/daemon/fs (plan.go). Every parser has size, depth, node and time
 // limits. Edit conditions (when_current_equals) are evaluated against the file
 // as read, never against the result of earlier edits.
+//
+// A json or yaml key is a dot path. `name[n]` is element n of an array and
+// `name[]` every element of an existing array; like `*`, `name[]` never
+// creates or appends anything, so that a start does not grow the file.
+// `name[0]` creates a missing array with one element, and any other index
+// outside the array fails with config_patch_failed. A condition
+// "regex:<pattern>" replaces every match in the current value; the edit value
+// may name groups as $1 or ${name} and writes a dollar sign as $$. Only the
+// text of the egg names groups, never the value of a placeholder. A result
+// equal to the current text leaves the scalar as it is. Otherwise the type of
+// the edit applies to the whole result: auto knows integers and booleans, so
+// a changed decimal number (1.5 to 2.5) is written as the string "2.5".
 package configfile
 
 import (
@@ -46,8 +58,12 @@ type Edit struct {
 	Key   string
 	Value string
 	Type  ValueType
-	// When is when_current_equals; nil is an unconditional edit.
+	// When is when_current_equals; nil is an unconditional edit. For json and
+	// yaml "regex:<pattern>" is a regex edit, which writes Replacement.
 	When *string
+	// Replacement is the rendered replacement of a regex edit
+	// (RenderReplacement); every other edit writes Value.
+	Replacement []ReplacementPart
 }
 
 // Limits of § Behavior 8 and § Limits.
@@ -121,6 +137,11 @@ func Apply(ctx context.Context, parser Parser, content []byte, edits []Edit) ([]
 	for _, e := range edits {
 		if !utf8.ValidString(e.Key) || !utf8.ValidString(e.Value) || (e.When != nil && !utf8.ValidString(*e.When)) {
 			return nil, fail("edit is not UTF-8")
+		}
+		for _, p := range e.Replacement {
+			if !utf8.ValidString(p.Text) {
+				return nil, fail("edit is not UTF-8")
+			}
 		}
 	}
 	var (
@@ -226,7 +247,7 @@ func ValidKey(parser Parser, key string) bool {
 	case Properties, File:
 		return true
 	case JSON:
-		_, err := splitPath(key)
+		_, err := splitTreePath(key)
 		return err == nil
 	case YAML:
 		return validYAMLKey(key) == nil
@@ -244,7 +265,7 @@ func ValidKey(parser Parser, key string) bool {
 // validYAMLKey rejects a key that cannot be written to YAML and read again:
 // a segment "<<" would become a merge key, which decodeYAML refuses.
 func validYAMLKey(key string) error {
-	segments, err := splitPath(key)
+	segments, err := splitTreePath(key)
 	if err != nil {
 		return err
 	}

@@ -606,6 +606,9 @@ tasks:
         - FuzzIniEdit
         - FuzzXmlEdit
         - FuzzTomlEdit
+        # TASK-0562: array paths and regex edits of the json and yaml editors.
+        - FuzzConfigPath
+        - FuzzConfigRegex
     cmds:
       - go run ./tools/attackcheck short -jobs {{.ATTACK_JOBS}}
 

@@ -16,6 +16,8 @@ func fuzzParser(f *testing.F, parser Parser, seeds []string) {
 		f.Add([]byte(s), "a", "v")
 		f.Add([]byte(s), "a.b", "1")
 		f.Add([]byte(s), "x.*.y", "true")
+		f.Add([]byte(s), "a[0].b", "1")
+		f.Add([]byte(s), "x[].y", "1")
 	}
 	f.Fuzz(func(t *testing.T, content []byte, key, value string) {
 		if !ValidKey(parser, key) {
