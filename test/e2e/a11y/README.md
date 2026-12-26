@@ -11,8 +11,8 @@ surface-specific states belong in their existing flow and are picked up
 without maintaining a second list of spec files. No grep or environment
 flag excludes a surface. So this gate is the whole browser suite of the SPA,
 although its name says accessibility. CI runs it in the job `a11y` of `ci.yml`,
-which the required check `lint and test` covers, in two parallel parts
-(`task a11y SHARD=1/2` and `SHARD=2/2`), which together are the whole test
+which the required check `lint and test` covers, in three parallel parts
+(`task a11y SHARD=1/3` to `SHARD=3/3`), which together are the whole test
 list. There `HALVO_A11Y_ENGINES=all` adds the editor tests in WebKit and
 Firefox at the beginning of the list ([docs/dev/ci.md](../../../docs/dev/ci.md#the-browser-suite-of-the-web-app)).
 A report with the traces of failed tests is written to

@@ -119,13 +119,13 @@ request, which can therefore change its own plan; review changes to
 
 ### The browser suite of the web app
 
-The job `a11y` of `ci.yml` is shown as `accessibility (part 1/2)` and
-`(part 2/2)`, but it runs **every** browser test of `web/app/e2e`, not only the
+The job `a11y` of `ci.yml` is shown as `accessibility (part 1/3)` to
+`(part 3/3)`, but it runs **every** browser test of `web/app/e2e`, not only the
 accessibility checks (`task a11y`, [its README](../../test/e2e/a11y/README.md)):
 
 | Tests | Number (2026-12-26) | Browser |
 |---|---|---|
-| `*.mock.spec.ts`, against the app with mocked data | 1703 | Chromium |
+| `*.mock.spec.ts`, against the app with mocked data | 1903 | Chromium |
 | `*.prod.spec.ts`, against the production build | 17 | Chromium |
 | `test/e2e/a11y/routes.spec.ts`, every release route | 21 | Chromium |
 | `editor.mock.spec.ts` again | 7 + 7 | WebKit and Firefox |
@@ -137,19 +137,16 @@ accessibility checks (`task a11y`, [its README](../../test/e2e/a11y/README.md)):
   adds the WebKit and Firefox tests at its beginning, so part 1 runs them and
   installs these browsers. The variable must be the same in every part. A test
   without its browser fails.
-- After a failure the artifact `browser-report-0` (part 1) or `browser-report-1`
-  (part 2) holds Playwright's report with the traces of the failed tests for
+- After a failure the artifact `browser-report-0` (part 1), `browser-report-1`
+  (part 2) or `browser-report-2` (part 3) holds Playwright's report with the traces of the failed tests for
   seven days. Unpack it and run `pnpm exec playwright show-report <directory>`
   in `web/app`. It holds mock data and public data of the commit (author with
   e-mail address, message), the pull request and the run, which Playwright adds.
 - The project `mock-en-XA` runs in no job yet.
-- `lint and test` waits for this job. In its first run in `ci.yml` (51942755772)
-  part 1 took 23 minutes and part 2 took 17; the slowest end-to-end job takes 18
-  to 19. `lint and test` was finished 23.6 minutes after the start of the run. So
-  expect the result of a pull request for the web app after about 24 minutes,
-  plus the time it waits for runners. This is one run, and runners differ: before
-  the traces and the two further browsers the slower part took 14 to 22 minutes
-  in 30 runs.
+- `lint and test` waits for this job. The speed of the hosted runners differs:
+  the same tests of one part took 1.5 times as long in one run as in another.
+  With two parts the slower one took 17 to 32 minutes. Three parts keep a slow
+  runner below about 20 minutes, which the slowest end-to-end job takes too.
 
 ### Edited pull requests
 

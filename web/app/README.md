@@ -28,7 +28,7 @@ Playwright has two projects. Both previews send a CSP without `'unsafe-inline'` 
 
 `mock-webkit` and `mock-firefox` run `editor.mock.spec.ts` (the CodeMirror editor in its shadow root, SPEC-0003 AC-42) in those engines against the same preview.
 
-CI runs the projects `production`, `mock`, `mock-webkit` and `mock-firefox` in the job `accessibility (part 1/2)` and `(part 2/2)` of `ci.yml` for every change of the app or of these tests, and a red test blocks the merge ([the browser suite of the web app](../../docs/dev/ci.md#the-browser-suite-of-the-web-app)). Run them locally:
+CI runs the projects `production`, `mock`, `mock-webkit` and `mock-firefox` in the job `accessibility (part 1/3)` to `(part 3/3)` of `ci.yml` for every change of the app or of these tests, and a red test blocks the merge ([the browser suite of the web app](../../docs/dev/ci.md#the-browser-suite-of-the-web-app)). Run them locally:
 
 ```sh
 pnpm exec playwright test --project=mock files.mock.spec.ts             # one file, in web/app

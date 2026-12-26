@@ -60,14 +60,14 @@ the SPA (200).
 | Change | Jobs besides `go lint` | Minutes |
 |---|---|---|
 | documents | shards 1 and 3 | 23 |
-| one SPA component | shards 1 and 3, web tests, all E2E jobs, the browser suite (job `a11y`) | 185 |
+| one SPA component | shards 1 and 3, web tests, all E2E jobs, the browser suite (job `a11y`) | 197 |
 | one SPA unit test | shards 1 and 3, web tests, release evidence | 36 |
-| one E2E spec | shards 1 and 3, all E2E jobs (the changed spec and the smoke flow), the browser suite, release evidence | 182 |
+| one E2E spec | shards 1 and 3, all E2E jobs (the changed spec and the smoke flow), the browser suite, release evidence | 194 |
 | one daemon package | the shards, release tool, attack, database host, daemon root, all E2E jobs | 201 |
 | one test file of it | the shards, attack, database host, daemon root, release evidence | 76 |
 | one panel package | as for the daemon, and restic panel, release gates | 220 |
 | the release tool | shards 1 and 3, release tool, attack | 53 |
-| security-critical path, migration, contract, installer, workflow, lockfile, unknown path | every job | 305 |
+| security-critical path, migration, contract, installer, workflow, lockfile, unknown path | every job | 317 |
 
 E2E jobs count with their full time here, so an E2E spec costs less than shown.
 Shard 3 holds the repository's own checks, which read documents and all sources,

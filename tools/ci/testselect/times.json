@@ -1,5 +1,5 @@
 {
-  "source": "packages: median of the main runs 51865379097, 51867381483, 51872153880 and 51872602339; a11y: the slowest of the main runs 51865379046, 51867381473, 51872153804 and 51872602622, part 1 with an estimated 90 s for WebKit and Firefox; other jobs: the slowest of the pull request runs 51820023020, 51823120259 and 51835556334 with their release-gates runs, per matrix leg; go-release and every: estimated from their former parts; 2026-12-26",
+  "source": "packages: median of the main runs 51865379097, 51867381483, 51872153880 and 51872602339; a11y: estimated for three parts from the slower of the main runs 51951156362 and 51953959804, which had two; other jobs: the slowest of the pull request runs 51820023020, 51823120259 and 51835556334 with their release-gates runs, per matrix leg; go-release and every: estimated from their former parts; 2026-12-26",
   "parallel": 3,
   "shardSetup": 170,
   "every": {
@@ -13,8 +13,9 @@
   },
   "jobs": {
     "a11y": [
-      1197,
-      1281
+      1030,
+      1030,
+      1030
     ],
     "daemon-root": [
       864,
