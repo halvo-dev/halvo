@@ -3,7 +3,7 @@
 // upload against the frozen contract (typed MSW handlers), including the
 // panel's refusals (403, 409, 429, sudo) and one text per error code.
 import { operationErrors } from "@halvo/api-client";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { brandingProblem, uploadBranding } from "@/features/admin-settings/branding-section";
 import type { Schemas } from "@/lib/api";
@@ -687,6 +687,35 @@ describe("branding (D17, D32)", () => {
     const logo = await screen.findByRole("img", { name: "Current logo", hidden: true });
     expect(logo.getAttribute("src")).toMatch(/^\/branding\/logo\.png\?v=/);
     expect(document.querySelector('img[src^="blob:"], img[src^="data:"]')).toBeNull();
+  });
+
+  // Task: TASK-0640
+  it("keeps the remove button while a replaced logo loads", async () => {
+    signIn();
+    network.use(
+      onGet("/api/application/settings", () => json({ data: [] })),
+      onPut("/api/application/settings/branding/{asset}", () =>
+        json({
+          asset: "logo" as const,
+          content_type: "image/png" as const,
+          width: 1,
+          height: 1,
+          size_bytes: 4,
+          updated_at: "2026-11-25T08:00:00Z",
+        }),
+      ),
+    );
+    renderApp("/admin/settings#appearance");
+    fireEvent.load(await screen.findByRole("img", { name: "Current logo", hidden: true }));
+    const remove = await screen.findByRole("button", { name: "Remove the logo" });
+    const input = document.querySelector('[data-branding="logo"] input[type=file]');
+    if (input === null) throw new Error("No file input for the logo");
+    fireEvent.change(input, {
+      target: { files: [new File([new Uint8Array(4)], "logo.png", { type: "image/png" })] },
+    });
+    expect(await screen.findByText(/^The logo was saved/)).toBeVisible();
+    // The new picture has not loaded yet; the same button still stands there.
+    expect(screen.getByRole("button", { name: "Remove the logo" })).toBe(remove);
   });
 });
 

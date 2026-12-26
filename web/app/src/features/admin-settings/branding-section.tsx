@@ -112,7 +112,8 @@ function BrandingAssetField({ asset }: { asset: Asset }) {
     setPending(true);
     try {
       const info = await uploadBranding(asset, file);
-      setShown("loading");
+      // A replaced image stays "present", or its remove button would vanish for a moment.
+      setShown((before) => (before === "present" ? before : "loading"));
       setVersion(info.updated_at);
       const dimensions = `${new Intl.NumberFormat(i18n.locale).format(info.width)} × ${new Intl.NumberFormat(i18n.locale).format(info.height)}`;
       setStatus(
