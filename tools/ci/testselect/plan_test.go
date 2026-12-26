@@ -194,6 +194,7 @@ var changeSamples = []changeSample{
 	{"web component", []string{"web/app/src/main.tsx"}, jobs("go-lint", "go-tests-1", "go-tests-3", "web", e2eJobs, "a11y"), 200},
 	{"web unit test", []string{"web/app/src/lib/new.test.ts"}, jobs("go-lint", "go-tests-1", "go-tests-3", "web", "release-evidence"), 40},
 	{"one end-to-end spec", []string{"test/e2e/specs/backups-flow.spec.ts"}, jobs("go-lint", "go-tests-1", "go-tests-3", e2eJobs, "release-evidence", "a11y"), 0},
+	{"config of the browser suite", []string{"test/e2e/a11y/playwright.config.ts"}, jobs("go-lint", "go-tests-1", "go-tests-3", "go-release", "release-gates", "a11y"), 0},
 	{"harness unit test", []string{"test/e2e/harness/ac-ci.test.ts"}, jobs("go-lint", "go-tests-1", "go-tests-3", "e2e", "release-evidence"), 0},
 	{"one daemon package", []string{"internal/daemon/server/server.go"},
 		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack", "dbhost", "daemon-root", e2eJobs), 0},

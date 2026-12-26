@@ -35,8 +35,9 @@ export default defineConfig({
   workers: 4,
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  // The report holds the traces of failed tests; CI keeps it for a week. All
-  // data in it comes from the mocks.
+  // The report holds the traces of failed tests; CI keeps it for a week. The
+  // tests see mock data only. In CI Playwright adds public data of the commit
+  // (author with e-mail address, message), the pull request and the run.
   reporter: [
     ["list"],
     ["html", { outputFolder: "../../../.task/release-gates/a11y-report", open: "never" }],
