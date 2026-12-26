@@ -92,7 +92,7 @@ function Identity({ account }: { account: Account }) {
                   </Badge>
                   <Link
                     to="/account/security"
-                    className="font-medium text-primary underline-offset-4 hover:underline"
+                    className="inline-flex min-h-6 items-center rounded-sm font-medium text-primary underline-offset-4 hover:underline pointer-coarse:min-h-11"
                   >
                     <Trans>Set one up</Trans>
                   </Link>
