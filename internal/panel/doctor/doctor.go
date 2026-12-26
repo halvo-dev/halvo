@@ -244,9 +244,17 @@ func database(ctx context.Context, in Inputs) Check {
 	if err := in.Pool.QueryRow(ctx, `SHOW server_version`).Scan(&v); err != nil {
 		return Check{ID: "database", Status: Failed, Detail: "the database is unreachable"}
 	}
+	return postgresVersion(v)
+}
+
+// minPostgres is the oldest supported PostgreSQL major version (01 §4).
+const minPostgres = 17
+
+// postgresVersion rates the server_version v of the panel database.
+func postgresVersion(v string) Check {
 	major, _ := strconv.Atoi(strings.SplitN(v, ".", 2)[0])
-	if major > 0 && major < 15 {
-		return Check{ID: "database", Status: Warning, Detail: "PostgreSQL " + v + " is older than the supported 15"}
+	if major > 0 && major < minPostgres {
+		return Check{ID: "database", Status: Warning, Detail: fmt.Sprintf("PostgreSQL %s is older than the supported %d", v, minPostgres)}
 	}
 	return Check{ID: "database", Status: OK, Detail: "PostgreSQL " + v}
 }

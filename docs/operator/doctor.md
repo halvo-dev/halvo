@@ -13,7 +13,7 @@ sudo halvo doctor [--json]
 | Check | ok | warning | failed / unknown | What to do |
 |---|---|---|---|---|
 | `service` | `halvo.service is active` | – | failed: the unit's state; unknown: no systemd | `journalctl -u halvo.service` |
-| `database` | `PostgreSQL <version>` | older than PostgreSQL 15 | failed: unreachable | check PostgreSQL and the database URL credential |
+| `database` | `PostgreSQL <version>` | older than PostgreSQL 17 | failed: unreachable | check PostgreSQL and the database URL credential; when the version is too old, upgrade PostgreSQL |
 | `migrations` | `schema <n>` | – | failed: `schema <n>, binary <m>: run halvo migrate`, or the schema is newer than the binary (`schema_too_new`) | run `halvo migrate`; for `schema_too_new` see [Updates](updates.md#rollback) |
 | `database_logins` | separate owner and runtime logins | single-login mode (the runtime login owns the schema) | unknown: roles unreadable | install with the two logins of the installer ([Configuration](configuration.md#secret-files)) |
 | `disk` | the data directory's free share | below 10 % or 2 GiB free | failed: below 2 % or 256 MiB free | free space below `/var/lib/halvo` |
