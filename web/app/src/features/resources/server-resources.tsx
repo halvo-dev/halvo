@@ -374,6 +374,9 @@ export function LastExitSummary({ server }: { server: Server }) {
         exit.reason !== "killed" &&
         exit.exit_code === crash.exit_code &&
         Math.abs(Date.parse(crash.at) - Date.parse(exit.occurred_at)) < 1000));
+  // A normal stop or a kill after a crash is the newest event; the crash stays
+  // below it, since not everyone may read the activity log.
+  const earlierCrash = showCrash ? undefined : crash;
   const when = showCrash ? crash.at : exit?.occurred_at;
   const code = showCrash ? crash.exit_code : exit?.exit_code;
   const outcome =
@@ -452,6 +455,23 @@ export function LastExitSummary({ server }: { server: Server }) {
           )}
         </span>
       </p>
+      {earlierCrash !== undefined && (
+        <p
+          className="ps-[26px] pb-0.5 text-[13px] text-muted-foreground [overflow-wrap:anywhere]"
+          data-last-crash={earlierCrash.decision}
+        >
+          {earlierCrash.oom ? t`Last crash: out of memory` : t`Last crash`}
+          {earlierCrash.oom ? " · " : " "}
+          {time(earlierCrash.at)}
+          {" · "}
+          {t`Exit code ${earlierCrash.exit_code}`}
+          {" · "}
+          {/* It has run since, so its restart is no longer a plan. */}
+          {earlierCrash.decision === "restarted"
+            ? t`an automatic restart was scheduled`
+            : crashLabel(earlierCrash.decision)}
+        </p>
+      )}
     </div>
   );
 }
