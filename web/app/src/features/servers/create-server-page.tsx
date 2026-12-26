@@ -1470,7 +1470,7 @@ function EggFields({
           className="flex flex-col gap-4"
           aria-describedby={errors.variables !== undefined ? `${variablesId}-error` : undefined}
         >
-          <legend className="mb-3 text-sm font-medium">
+          <legend className="mb-3 text-sm font-semibold">
             <Trans>Variables</Trans>
           </legend>
           {errors.variables !== undefined && (
@@ -1478,7 +1478,7 @@ function EggFields({
               {errors.variables}
             </p>
           )}
-          <div className="grid min-w-0 gap-5 xl:grid-cols-2 xl:items-start">
+          <div className="grid min-w-0 gap-5 md:grid-cols-2 md:items-start">
             {definition.variables.map((variable, index) => (
               <VariableField
                 key={variable.env_name}
