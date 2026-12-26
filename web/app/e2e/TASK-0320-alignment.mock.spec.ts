@@ -76,7 +76,8 @@ const CARD_PAGES = [
   { name: "server-settings", path: `${LOBBY}/settings?mock=servers`, sideBySide: true },
   { name: "startup", path: `${LOBBY}/startup?mock=servers`, sideBySide: true },
   { name: "node-overview", path: `${NODE}?mock=servers`, sideBySide: true },
-  { name: "node-settings", path: `${NODE}?tab=settings&mock=servers`, sideBySide: true },
+  // One column of rows beside the list of sections, like the panel settings (TASK-0640).
+  { name: "node-settings", path: `${NODE}?tab=settings&mock=servers`, sideBySide: false },
   { name: "account-security", path: "/account/security?mock=servers", sideBySide: true },
   // The mail server form is much longer than the cards beside it: no shared edge there.
   { name: "mail-settings", path: "/admin/settings/mail?mock=servers", sideBySide: false },
