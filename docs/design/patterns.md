@@ -311,8 +311,10 @@ redirects to the tab that holds the same sections
   ("Admin") with one muted line, then the sections. Settings: placement and
   ownership, owner and external ID, install, lifecycle (transfer, suspend,
   delete) as the danger zone. Startup: resources and limits, crash policy.
-  Network: ports. Mounts, Databases, Backups: their admin section. The
-  AdminServer response stays in the tab's own state (S-13).
+  Network: ports. Mounts, Databases, Backups: their admin section. On Mounts
+  and Databases it takes the place of the owner's list; when the admin data
+  fails to load, the owner's list stands below the error for whoever may read
+  it. The AdminServer response stays in the tab's own state (S-13).
 - An admin looking at someone else's server sees them open; on a server of
   their own (owner or subuser) they are folded behind "Show admin sections"
   (a switch in the group's header, remembered per viewer) so the everyday

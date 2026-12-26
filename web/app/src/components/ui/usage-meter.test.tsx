@@ -120,3 +120,20 @@ describe("usage metric colours", () => {
     expect(container.querySelectorAll("svg")).toHaveLength(2);
   });
 });
+
+// Task: TASK-0640. An old reading keeps its sign, but not in the colour of an alarm.
+describe("UsageText of an old reading", () => {
+  it("draws the warning sign in the quiet text colour", () => {
+    const usage = { value: "7.7 GiB", limit: "/ 8 GiB", share: 96.25 };
+    const { container } = renderWithProviders(
+      <>
+        <UsageText usage={usage} />
+        <UsageText usage={usage} dim />
+      </>,
+    );
+    const [now, old] = container.querySelectorAll("svg");
+    expect(now).not.toHaveClass("text-muted-foreground");
+    expect(old).toHaveClass("text-muted-foreground");
+    expect(screen.getAllByText("at the limit")).toHaveLength(2);
+  });
+});

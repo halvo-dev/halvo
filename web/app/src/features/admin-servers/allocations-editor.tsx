@@ -229,9 +229,13 @@ export function AllocationsEditor({
                       </span>
                       <span className="flex flex-wrap items-center gap-2 max-sm:empty:hidden">
                         <MacvlanBadge kind={allocation.kind} />
-                        {allocation.running && (
-                          <Badge dot tone="success">{t`In use by the running server`}</Badge>
-                        )}
+                        {/* What the node said last is not what is true now (network-page.tsx). */}
+                        {allocation.running &&
+                          (server.node_online ? (
+                            <Badge dot tone="success">{t`In use by the running server`}</Badge>
+                          ) : (
+                            <Badge dot tone="neutral">{t`Use unknown`}</Badge>
+                          ))}
                       </span>
                       <label className="flex min-h-8 items-center gap-2 text-sm max-sm:ms-auto pointer-coarse:min-h-11">
                         <input

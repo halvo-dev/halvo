@@ -130,13 +130,17 @@ export function UsageBar({
  * readers. It sits in the line of text and never moves the text's baseline or
  * the height of the line; the caller sets the space after it.
  */
-export function UsageLevelIcon({ level }: { level: UsageLevel }) {
+export function UsageLevelIcon({ level, dim }: { level: UsageLevel; dim?: boolean | undefined }) {
   if (level === "ok") return null;
   return (
     <>
       <TriangleAlertIcon
         aria-hidden="true"
-        className={cn("-my-0.5 inline-block size-3.5 shrink-0 align-[-0.125em]", VALUE_TEXT[level])}
+        className={cn(
+          "-my-0.5 inline-block size-3.5 shrink-0 align-[-0.125em]",
+          // An old reading keeps its sign, not its alarm colour.
+          dim === true ? "text-muted-foreground" : VALUE_TEXT[level],
+        )}
       />
       <span className="sr-only">
         {level === "full" ? <Trans>at the limit</Trans> : <Trans>near the limit</Trans>}
@@ -169,7 +173,7 @@ export function UsageText({
           dim === true ? "text-muted-foreground" : VALUE_TEXT[level],
         )}
       >
-        <UsageLevelIcon level={level} />
+        <UsageLevelIcon level={level} dim={dim} />
         {usage.value}
       </span>
       {usage.limit !== undefined && (

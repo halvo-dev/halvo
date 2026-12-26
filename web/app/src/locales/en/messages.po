@@ -23718,6 +23718,7 @@ msgstr "Use the username or email address and the password of your panel account
 msgid "Use this only when the node's host is permanently gone. Decommissioning locks the node out and deletes all of its servers in the panel, so their owners can delete their accounts and the node can be removed."
 msgstr "Use this only when the node's host is permanently gone. Decommissioning locks the node out and deletes all of its servers in the panel, so their owners can delete their accounts and the node can be removed."
 
+#: src/features/admin-servers/allocations-editor.tsx
 #: src/features/network/network-page.tsx
 msgid "Use unknown"
 msgstr "Use unknown"

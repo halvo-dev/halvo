@@ -23718,6 +23718,7 @@ msgstr "Verwenden Sie den Benutzernamen oder die E-Mail-Adresse und das Passwort
 msgid "Use this only when the node's host is permanently gone. Decommissioning locks the node out and deletes all of its servers in the panel, so their owners can delete their accounts and the node can be removed."
 msgstr "Verwenden Sie dies nur, wenn der Host des Knotens dauerhaft verloren ist. Die Stilllegung sperrt den Knoten aus und löscht alle seine Server im Panel, sodass ihre Besitzer ihre Konten löschen und der Knoten entfernt werden kann."
 
+#: src/features/admin-servers/allocations-editor.tsx
 #: src/features/network/network-page.tsx
 msgid "Use unknown"
 msgstr "Belegung unbekannt"

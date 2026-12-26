@@ -142,6 +142,21 @@ describe("/admin/servers/$serverId details (D24)", () => {
 });
 
 describe("/admin/servers/$serverId allocations (D9, D10)", () => {
+  // Task: TASK-0640. The last report of a silent node is not what is true now.
+  it.each([
+    { online: true, says: "In use by the running server", never: "Use unknown" },
+    { online: false, says: "Use unknown", never: "In use by the running server" },
+  ])("says how a port is used with the node online: $online", async ({ online, says, never }) => {
+    signIn();
+    serveAdmin(
+      admin({ allocations: [makeServerAllocation({ running: true })] }, { node_online: online }),
+    );
+    renderApp(`/servers/${SERVER_ID}/network`);
+    const section = await screen.findByRole("region", { name: "Allocations" });
+    expect(await within(section).findByText(says)).toBeInTheDocument();
+    expect(within(section).queryByText(never)).toBeNull();
+  });
+
   // AC: SPEC-0005 AC-33
   it("adds, chooses the primary, refuses force outgoing IP on a wildcard and sends one request", async () => {
     signIn();
