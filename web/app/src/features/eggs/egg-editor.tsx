@@ -1,5 +1,6 @@
 // The egg editor (AC-35): every field of an EggDefinition, startup commands as
 // ordered argv lists (D34, no shell line), field errors from 422 pointers.
+import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { CircleAlertIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -152,7 +153,7 @@ export function EggEditor({
   onSubmit,
   initialErrors,
   secondaryAction,
-  quietUntilChanged = false,
+  quietUntilChanged,
   status,
   tab: linkedTab,
   onTab,
@@ -290,9 +291,13 @@ export function EggEditor({
   return (
     <FieldErrorsContext value={{ formId, errors }}>
       <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex flex-col">
-        <div ref={summaryRef} tabIndex={-1} className="flex flex-col gap-3 outline-none">
+        <div
+          ref={summaryRef}
+          tabIndex={-1}
+          className="flex flex-col gap-3 outline-none not-empty:mb-5"
+        >
           {formError !== undefined && (
-            <Alert variant="destructive" className="mb-4">
+            <Alert variant="destructive">
               <CircleAlertIcon aria-hidden="true" />
               <AlertDescription>{formError}</AlertDescription>
             </Alert>
@@ -341,15 +346,15 @@ function EditorTab({ id, draft, change }: { id: EggEditorTab; draft: EggDraft; c
     case "general":
       return <GeneralSection draft={draft} change={change} />;
     case "startup":
-      // Images and startup commands on the left, stop and start detection on
-      // the right from 1280 px (density rule 3).
+      // Images beside stop and start detection from 1280 px (density rule 3); the
+      // startup commands take the whole row, their arguments are long.
       return (
         <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-6">
-            <ImagesSection draft={draft} change={change} />
+          <ImagesSection draft={draft} change={change} />
+          <StopSection draft={draft} change={change} />
+          <div className="min-w-0 xl:col-span-full">
             <StartupSection draft={draft} change={change} />
           </div>
-          <StopSection draft={draft} change={change} />
         </div>
       );
     case "variables":
@@ -358,7 +363,7 @@ function EditorTab({ id, draft, change }: { id: EggEditorTab; draft: EggDraft; c
       return <InstallSection draft={draft} change={change} />;
     case "files":
       return (
-        <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-5">
           <ConfigFilesSection draft={draft} change={change} />
           <Section title={t`Protected files`}>
             <ListField
@@ -403,7 +408,9 @@ function ErrorSummary({
   return (
     <Alert variant="destructive">
       <CircleAlertIcon aria-hidden="true" />
-      <AlertTitle>{t`${count} fields need attention`}</AlertTitle>
+      <AlertTitle>
+        {t`${plural(count, { one: "# field needs attention", other: "# fields need attention" })}`}
+      </AlertTitle>
       <AlertDescription>
         <ul className="flex flex-col gap-1">
           {[...errors].map(([pointer, message]) => (
@@ -591,7 +598,7 @@ function StartupSection({ draft, change }: { draft: EggDraft; change: Change }) 
         value={draft.default_port}
         onChange={(value) => change("default_port", value)}
         hint={<Trans>The port the game binds inside the container, 1024 to 65535.</Trans>}
-        className="max-w-xs"
+        className="sm:max-w-xs"
       />
       <ListField<DraftStartup>
         legend={t`Startup commands`}

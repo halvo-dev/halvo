@@ -1315,6 +1315,10 @@ msgstr "{count, plural, one {# failed backup} other {# failed backups}} ({list})
 msgid "{count, plural, one {# failed restore} other {# failed restores}} ({list})"
 msgstr "{count, plural, one {# failed restore} other {# failed restores}} ({list})"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "{count, plural, one {# field needs attention} other {# fields need attention}}"
+msgstr "{count, plural, one {# field needs attention} other {# fields need attention}}"
+
 #: src/features/activity/activity-event-list.tsx
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, one {# file} other {# files}}"
@@ -1398,10 +1402,6 @@ msgstr "{count} eggs were imported."
 #: src/features/files/operations-panel.tsx
 msgid "{count} entries, {processed}"
 msgstr "{count} entries, {processed}"
-
-#: src/features/eggs/egg-editor.tsx
-msgid "{count} fields need attention"
-msgstr "{count} fields need attention"
 
 #: src/components/incident-callout.tsx
 msgid "{count} nodes are not reporting right now"
@@ -11818,8 +11818,8 @@ msgid "No effect for your account: SFTP accepts only your SSH keys."
 msgstr "No effect for your account: SFTP accepts only your SSH keys."
 
 #: src/features/egg-index/egg-index.tsx
-msgid "No egg is listed. Turn on a source or wait until it was fetched."
-msgstr "No egg is listed. Turn on a source or wait until it was fetched."
+msgid "No egg is listed"
+msgstr "No egg is listed"
 
 #: src/features/admin-servers/admin-server-create-summary.tsx
 msgid "No egg selected."
@@ -22617,6 +22617,10 @@ msgstr "Turn off maintenance mode"
 msgid "Turn on"
 msgstr "Turn on"
 
+#: src/features/egg-index/egg-index.tsx
+msgid "Turn on a source or wait until it was fetched."
+msgstr "Turn on a source or wait until it was fetched."
+
 #: src/features/account/factors-section.tsx
 msgid "Turn on codes by email"
 msgstr "Turn on codes by email"
@@ -24269,6 +24273,10 @@ msgstr "You do not have permission to see the sign-in providers."
 #: src/features/startup/startup-page.tsx
 msgid "You do not have permission to see the startup settings of this server."
 msgstr "You do not have permission to see the startup settings of this server."
+
+#: src/features/transfers/transfer-section.tsx
+msgid "You do not have permission to see the transfers of this server."
+msgstr "You do not have permission to see the transfers of this server."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "You do not have permission to see the users."

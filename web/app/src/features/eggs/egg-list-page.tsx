@@ -354,7 +354,7 @@ function EggCard({ egg, category }: { egg: EggSummary; category: Category }) {
 /** One count of a card. */
 function CardFact({
   label,
-  quiet = false,
+  quiet,
   children,
 }: {
   label: string;

@@ -205,13 +205,13 @@ export function CheckboxField({
   const { id, error, errorId, hintId } = useField(pointer);
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <div className="flex items-center gap-2">
+      <div className="flex items-start gap-2">
         <input
           id={id}
           type="checkbox"
           checked={checked}
           onChange={(event) => onChange(event.currentTarget.checked)}
-          className={checkboxClass}
+          className={cn(checkboxClass, "mt-0.5")}
           aria-invalid={error !== undefined}
           aria-describedby={describedBy(
             hint !== undefined && hintId,

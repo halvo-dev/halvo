@@ -246,13 +246,13 @@ function AddSourceForm({ onAdded }: { onAdded: (name: string) => void }) {
       <form
         noValidate
         onSubmit={(event) => void submit(event)}
-        className="flex min-w-0 flex-col gap-4 border-t pt-4"
+        className="@container flex min-w-0 flex-col gap-4 border-t pt-4"
         aria-label={t`Add a source`}
       >
         <h3 className="text-sm font-medium">
           <Trans>Add a source</Trans>
         </h3>
-        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[1fr_2fr]">
+        <div className="grid min-w-0 items-start gap-4 @2xl:grid-cols-[1fr_2fr]">
           <TextField
             pointer="/name"
             label={t`Name`}
@@ -577,9 +577,8 @@ export function IndexEggList({
             <EmptyState
               data-empty="index-eggs"
               titleAs="h3"
-              title={
-                <Trans>No egg is listed. Turn on a source or wait until it was fetched.</Trans>
-              }
+              title={<Trans>No egg is listed</Trans>}
+              description={<Trans>Turn on a source or wait until it was fetched.</Trans>}
             />
           ) : (
             <ul aria-label={t`Eggs in the index`} className={flushListClass}>

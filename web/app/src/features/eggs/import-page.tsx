@@ -312,7 +312,7 @@ function ImportSourceForm() {
 
 function RestartLink({ children }: { children: ReactNode }) {
   return (
-    <Link to="/admin/eggs/import" className={buttonVariants()}>
+    <Link to="/admin/eggs/import" className={cn(buttonVariants(), "no-underline!")}>
       {children}
     </Link>
   );

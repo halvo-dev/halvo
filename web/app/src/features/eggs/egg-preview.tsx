@@ -268,7 +268,11 @@ export function EggDefinitionView({ definition }: { definition: EggDefinition })
                 <Fact label={t`Shell`}>{definition.install.shell}</Fact>
                 <Fact label={t`Timeout`}>{t`${definition.install.timeout_seconds} s`}</Fact>
               </Facts>
-              <CodeBlock label={t`Install script`} value={definition.install.script} />
+              <CodeBlock
+                label={t`Install script`}
+                value={definition.install.script}
+                rows={Math.min(12, Math.max(4, definition.install.script.split("\n").length + 1))}
+              />
             </>
           )}
         </PreviewSection>
@@ -279,9 +283,12 @@ export function EggDefinitionView({ definition }: { definition: EggDefinition })
               <Trans>This egg has no variables.</Trans>
             </p>
           ) : (
-            <ul className="flex flex-col divide-y">
+            <ul className="grid grid-cols-1 gap-x-10 @4xl:grid-cols-2">
               {definition.variables.map((variable) => (
-                <li key={variable.env_name} className="flex flex-col gap-2 py-3 first:pt-0">
+                <li
+                  key={variable.env_name}
+                  className="flex min-w-0 flex-col gap-2 border-t py-3 first:border-t-0 first:pt-0 last:pb-0 @4xl:nth-2:border-t-0 @4xl:nth-2:pt-0"
+                >
                   <span className="font-medium break-words">{variable.name}</span>
                   <VariableFacts variable={variable} />
                 </li>
@@ -397,7 +404,7 @@ export function IssueReport({
               {icon[severity]}
               {heading[severity](group.length)}
             </h3>
-            <ul className="flex flex-col divide-y border-y">
+            <ul className="flex flex-col divide-y border-t [&>li:last-child]:pb-0">
               {group.map((issue, index) => (
                 <li key={keys[index]} className="flex flex-col gap-1 py-3 text-sm">
                   <code className="font-mono text-xs font-medium">{issue.code}</code>

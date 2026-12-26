@@ -1315,6 +1315,10 @@ msgstr "{count, plural, one {# fehlgeschlagenes Backup} other {# fehlgeschlagene
 msgid "{count, plural, one {# failed restore} other {# failed restores}} ({list})"
 msgstr "{count, plural, one {# fehlgeschlagene Wiederherstellung} other {# fehlgeschlagene Wiederherstellungen}} ({list})"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "{count, plural, one {# field needs attention} other {# fields need attention}}"
+msgstr "{count, plural, one {# Feld braucht Ihre Aufmerksamkeit} other {# Felder brauchen Ihre Aufmerksamkeit}}"
+
 #: src/features/activity/activity-event-list.tsx
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, one {# Datei} other {# Dateien}}"
@@ -1398,10 +1402,6 @@ msgstr "{count} Eggs wurden importiert."
 #: src/features/files/operations-panel.tsx
 msgid "{count} entries, {processed}"
 msgstr "{count} Einträge, {processed}"
-
-#: src/features/eggs/egg-editor.tsx
-msgid "{count} fields need attention"
-msgstr "{count} Felder brauchen Ihre Aufmerksamkeit"
 
 #: src/components/incident-callout.tsx
 msgid "{count} nodes are not reporting right now"
@@ -7817,7 +7817,7 @@ msgstr "Details zum Eintrag"
 #: src/features/eggs/egg-preview.tsx
 #: src/features/startup/startup-page.tsx
 msgid "Environment name"
-msgstr "Name der Umgebungsvariable"
+msgstr "Umgebungsvariable"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Environment variables"
@@ -11818,8 +11818,8 @@ msgid "No effect for your account: SFTP accepts only your SSH keys."
 msgstr "Für Ihr Konto ohne Wirkung: SFTP akzeptiert nur Ihre SSH-Schlüssel."
 
 #: src/features/egg-index/egg-index.tsx
-msgid "No egg is listed. Turn on a source or wait until it was fetched."
-msgstr "Es ist kein Egg aufgeführt. Schalten Sie eine Quelle ein oder warten Sie, bis sie abgerufen wurde."
+msgid "No egg is listed"
+msgstr "Es ist kein Egg aufgeführt"
 
 #: src/features/admin-servers/admin-server-create-summary.tsx
 msgid "No egg selected."
@@ -20190,7 +20190,7 @@ msgstr "Der Pfad darf keine Steuerzeichen enthalten."
 
 #: src/features/mounts/mount-editor.tsx
 msgid "The path must not end with \"/\"."
-msgstr "Der Pfad darf nicht mit \"/\" enden."
+msgstr "Der Pfad darf nicht mit „/“ enden."
 
 #: src/features/mounts/mount-editor.tsx
 msgid "The path must start with \"/\"."
@@ -22617,6 +22617,10 @@ msgstr "Wartungsmodus ausschalten"
 msgid "Turn on"
 msgstr "Einschalten"
 
+#: src/features/egg-index/egg-index.tsx
+msgid "Turn on a source or wait until it was fetched."
+msgstr "Schalten Sie eine Quelle ein oder warten Sie, bis sie abgerufen wurde."
+
 #: src/features/account/factors-section.tsx
 msgid "Turn on codes by email"
 msgstr "Codes per E-Mail einschalten"
@@ -24269,6 +24273,10 @@ msgstr "Sie haben keine Berechtigung, die Anmeldeanbieter zu sehen."
 #: src/features/startup/startup-page.tsx
 msgid "You do not have permission to see the startup settings of this server."
 msgstr "Sie dürfen die Starteinstellungen dieses Servers nicht sehen."
+
+#: src/features/transfers/transfer-section.tsx
+msgid "You do not have permission to see the transfers of this server."
+msgstr "Sie haben keine Berechtigung, die Übertragungen dieses Servers zu sehen."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "You do not have permission to see the users."

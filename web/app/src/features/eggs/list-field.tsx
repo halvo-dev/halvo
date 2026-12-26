@@ -142,7 +142,8 @@ export function ListField<T>({
               <div
                 className={cn(
                   "flex shrink-0 items-start gap-1",
-                  layout === "inline" && "max-sm:absolute max-sm:end-0 max-sm:top-0",
+                  // From sm on beside the input, below the height of its label.
+                  layout === "inline" && "max-sm:absolute max-sm:end-0 max-sm:top-0 sm:mt-5.5",
                 )}
               >
                 <Button
@@ -195,7 +196,7 @@ export function ListField<T>({
                   layout === "inline"
                     ? // On a phone the buttons stand on the line of the field's label:
                       // the field keeps the full width and no frame is needed.
-                      "relative flex items-end gap-2 max-sm:[&_label]:flex max-sm:[&_label]:min-h-11 max-sm:[&_label]:items-center max-sm:[&_label]:pe-36"
+                      "relative flex items-start gap-2 max-sm:[&_label]:flex max-sm:[&_label]:min-h-11 max-sm:[&_label]:items-center max-sm:[&_label]:pe-36"
                     : cn(
                         "flex flex-col gap-3",
                         framed
