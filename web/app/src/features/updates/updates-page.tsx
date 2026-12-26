@@ -85,7 +85,7 @@ export function UpdatesPage() {
           <Trans>You do not have permission to see updates.</Trans>
         </NoAccess>
       ) : (
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-5">
           <AdminQueryFrame
             query={overview}
             loadingLabel={t`Loading updates…`}
@@ -110,12 +110,12 @@ function UpdatesBody({ overview }: { overview: UpdateOverview }) {
       {/* TASK-0304 (density rule 3): from 1280 px the new version and
           the nodes fill the main column; the installed version and the latest
           updates are the rail beside them. */}
-      <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:items-start">
-        <div className="flex min-w-0 flex-col gap-6">
+      <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:items-start">
+        <div className="flex min-w-0 flex-col gap-5">
           <AvailableSection overview={overview} canManage={canManage} panelRun={panelRun} />
           <NodesSection overview={overview} canManage={canManage} />
         </div>
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-5">
           <InstalledSection overview={overview} canManage={canManage} />
           <HistorySection overview={overview} />
         </div>
