@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -85,18 +87,42 @@ func TestTASK0512StubsReachTheRouter(t *testing.T) {
 	}
 }
 
+// refusesField reports whether got is a 422 validation_failed that names the
+// field, with the same code, and nothing else.
+func refusesField(got paneltest.Response, pointer string) bool {
+	var p struct {
+		Errors []problem.FieldError `json:"errors"`
+	}
+	return got.Status == http.StatusUnprocessableEntity && got.Code() == string(apierrors.ValidationFailed) &&
+		json.Unmarshal(got.Body, &p) == nil && slices.Equal(p.Errors, []problem.FieldError{problem.Field(pointer, apierrors.ValidationFailed)})
+}
+
+// patchNodeSettings sends a settings update that is valid without field; an
+// empty field leaves it out.
+func patchNodeSettings(p *paneltest.Panel, path, cookie, field string, value any) paneltest.Response {
+	body := map[string]any{"disk_overallocation_percent": 0, "memory_overallocation_percent": 0, "reserved_shared_cores": 1, "memory_reserve_mib": 1024}
+	if field != "" {
+		body[field] = value
+	}
+	return p.Do(paneltest.Request{Method: http.MethodPatch, Path: path, Cookie: cookie, Body: body})
+}
+
 // The panel still refuses every bridge_mtu, the new 0 (Docker's default)
-// included, until a later task implements the setting.
+// included, with the refusal of TASK-0534, until a later task implements the
+// setting.
 //
 // Task: TASK-0512 AC-03
 func TestTASK0512BridgeMTUIsStillRefused(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	cookie := p.Login(p.CreateUser("root", true))
 	path := "/api/application/nodes/" + p.EnrollNode("node").NodeID
+	if got := patchNodeSettings(p, path, cookie, "", nil); got.Status != http.StatusOK {
+		t.Fatalf("without bridge_mtu: %d %s, want 200", got.Status, got.Body)
+	}
 	for _, mtu := range []int{0, 1, 1279, 1280, 65535} {
-		got := p.Do(paneltest.Request{Method: http.MethodPatch, Path: path, Cookie: cookie, Body: map[string]any{"bridge_mtu": mtu}})
-		if got.Status != http.StatusUnprocessableEntity || !strings.Contains(string(got.Body), `"/bridge_mtu"`) {
-			t.Errorf("bridge_mtu %d: %d %s, want 422 for the field", mtu, got.Status, got.Body)
+		got := patchNodeSettings(p, path, cookie, "bridge_mtu", mtu)
+		if !refusesField(got, "/bridge_mtu") {
+			t.Errorf("bridge_mtu %d: %d %s, want 422 validation_failed for the field", mtu, got.Status, got.Body)
 		}
 	}
 }
@@ -108,10 +134,13 @@ func TestTASK0512AdvertisedIPsAreStillRefused(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	cookie := p.Login(p.CreateUser("root", true))
 	path := "/api/application/nodes/" + p.EnrollNode("node").NodeID
+	if got := patchNodeSettings(p, path, cookie, "", nil); got.Status != http.StatusOK {
+		t.Fatalf("without advertised_ips: %d %s, want 200", got.Status, got.Body)
+	}
 	for _, ips := range [][]string{{}, {"203.0.113.7"}} {
-		got := p.Do(paneltest.Request{Method: http.MethodPatch, Path: path, Cookie: cookie, Body: map[string]any{"advertised_ips": ips}})
-		if got.Status != http.StatusUnprocessableEntity || !strings.Contains(string(got.Body), `"/advertised_ips"`) {
-			t.Errorf("advertised_ips %v: %d %s, want 422 for the field", ips, got.Status, got.Body)
+		got := patchNodeSettings(p, path, cookie, "advertised_ips", ips)
+		if !refusesField(got, "/advertised_ips") {
+			t.Errorf("advertised_ips %v: %d %s, want 422 validation_failed for the field", ips, got.Status, got.Body)
 		}
 	}
 }
@@ -137,8 +166,8 @@ func TestTASK0512IntegrationSettings(t *testing.T) {
 	}
 	for _, values := range []map[string]any{{telemetry: true}, {telemetry: false}, {telemetry: nil}, {telemetry: "yes"},
 		{telemetry: true, "integrations.telemetry.url": "https://telemetry.example.com"}} {
-		if got := patch(sudo, values); got.Status != http.StatusUnprocessableEntity || !strings.Contains(string(got.Body), `"/values/`+telemetry+`"`) {
-			t.Errorf("%v: %d %s, want 422 for the telemetry switch", values, got.Status, got.Body)
+		if got := patch(sudo, values); !refusesField(got, "/values/"+telemetry) {
+			t.Errorf("%v: %d %s, want 422 validation_failed for the telemetry switch", values, got.Status, got.Body)
 		}
 	}
 	got := p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/settings", Cookie: cookie})
