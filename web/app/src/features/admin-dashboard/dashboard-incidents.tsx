@@ -168,7 +168,7 @@ export function DashboardIncidents({ nodes: all }: { nodes: NodeOptions }) {
         to="/admin/nodes/$nodeId"
         params={{ nodeId: first.id }}
         className={buttonVariants({ variant: "outline", size: "sm" })}
-        aria-label={t`Open node ${name}`}
+        aria-label={t`Open node: ${name}`}
       >
         <Trans>Open node</Trans>
       </Link>

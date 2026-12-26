@@ -82,7 +82,7 @@ export function SearchField({
     >
       <Label htmlFor={`${id}-input`}>{label}</Label>
       <div className="flex min-w-0 flex-wrap gap-2">
-        <div className="relative min-w-0 flex-1 basis-56">
+        <div className="relative min-w-0 flex-1 basis-48">
           <SearchIcon
             aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -101,9 +101,15 @@ export function SearchField({
             aria-describedby={describedBy}
           />
         </div>
-        <Button type="submit" variant="outline" aria-disabled={busy}>
+        <Button
+          type="submit"
+          variant="outline"
+          aria-disabled={busy}
+          className="max-[23.5rem]:px-3"
+        >
           <SearchIcon aria-hidden="true" />
-          {busy ? t`Searching…` : t`Search`}
+          {/* On the narrowest phones the icon alone, so field and button share a line. */}
+          <span className="max-[23.5rem]:sr-only">{busy ? t`Searching…` : t`Search`}</span>
         </Button>
         {actions}
       </div>

@@ -26,7 +26,7 @@ interface Notice {
 }
 
 const stepClass =
-  "inline-flex min-h-6 shrink-0 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4 pointer-coarse:min-h-11";
+  "inline-flex min-h-6 shrink-0 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4 pointer-coarse:-my-2.5 pointer-coarse:min-h-11";
 
 /** Whether the panel returned anything the notices show, apart from an incident. */
 export function hasNotices(data: AdminDashboard): boolean {
@@ -129,7 +129,7 @@ function NoticeList({ data }: { data: AdminDashboard }) {
   return (
     <div
       data-dashboard="notices"
-      className="flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card text-sm [--card-inset:12px] sm:[--card-inset:23px]"
+      className="flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card text-sm [--card-inset:16px] sm:[--card-inset:23px]"
     >
       {failed > 0 && (
         <NoticeRow
@@ -206,21 +206,20 @@ function NoticeRow({
     <div
       role={alert === true ? "alert" : undefined}
       data-hint={notice.key}
-      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 px-(--card-inset) py-2.5"
+      // The icon, the first line and the step share one 24 px line; the 44 px
+      // of the step on touch reach into the row's padding.
+      className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-(--card-inset) py-2.5"
     >
       <Icon
         aria-hidden="true"
-        className={cn(
-          "mt-1 size-4 shrink-0 self-start",
-          tone === "warning" ? "text-warning" : "text-info",
-        )}
+        className={cn("mt-1 size-4 shrink-0", tone === "warning" ? "text-warning" : "text-info")}
       />
-      <p className="min-w-0 flex-1 py-0.5 leading-5 break-words text-muted-foreground">
+      <p className="min-w-0 flex-1 leading-6 break-words text-muted-foreground">
         <strong className="mr-1.5 font-semibold text-foreground">{notice.title}</strong>{" "}
         {notice.body}
       </p>
       {notice.action !== undefined && (
-        <div className="max-[580px]:w-full max-[580px]:pl-7">{notice.action}</div>
+        <div className="flex max-[580px]:w-full max-[580px]:pl-7">{notice.action}</div>
       )}
     </div>
   );

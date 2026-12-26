@@ -33,6 +33,7 @@ import { DashboardPanel, WidgetLink } from "@/features/admin-dashboard/dashboard
 import { DashboardServers } from "@/features/admin-dashboard/dashboard-servers";
 import { StatusPill } from "@/features/admin-health/health-page";
 import { type NodeOptions, useAllNodes } from "@/features/nodes/node-queries";
+import { StateCounts } from "@/features/servers/server-state-counts";
 import { api, type Schemas, unwrap } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -163,15 +164,9 @@ const COUNT_STATE: Record<string, MapState> = {
   unknown: "offline",
 };
 
-/**
- * The server states as one compact strip (mockup C "Netzwerk"): per state a
- * map symbol with its label and the number beside it, two rows at most. A
- * zero is quiet, so the states that need attention stand out (rule 8: muted
- * text instead of more emphasis). The total stands beside the panel's title.
- */
+/** The server states; the total stands beside the panel's title (mockup C "Netzwerk"). */
 function ServerCountFacts({ counts }: { counts: ServerCounts }) {
   const { t } = useLingui();
-  const n = useNumber();
   const rows = [
     { key: "running", label: t`Running`, value: counts.running },
     {
@@ -185,39 +180,10 @@ function ServerCountFacts({ counts }: { counts: ServerCounts }) {
     { key: "unknown", label: t`State unknown`, value: counts.unknown },
   ];
   return (
-    <dl
-      aria-label={t`Servers`}
-      className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-4 gap-y-1.5"
-    >
-      {rows.map((row) => {
-        const state = COUNT_STATE[row.key] ?? "offline";
-        return (
-          <div
-            key={row.key}
-            data-count={row.key}
-            className="flex min-w-0 items-baseline gap-2 py-0.5"
-          >
-            <dt className="min-w-0">
-              <StateLabel
-                state={state}
-                pulse={false}
-                className={cn(row.value === 0 && "text-muted-foreground")}
-              >
-                {row.label}
-              </StateLabel>
-            </dt>
-            <dd
-              className={cn(
-                "shrink-0 text-base font-[650] tabular-nums",
-                row.value === 0 && "font-normal text-faint-foreground",
-              )}
-            >
-              {n(row.value)}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
+    <StateCounts
+      label={t`Servers`}
+      counts={rows.map((row) => ({ ...row, state: COUNT_STATE[row.key] ?? "offline" }))}
+    />
   );
 }
 
@@ -334,14 +300,15 @@ function DashboardFacts({ data, withStates }: { data: AdminDashboard; withStates
   const { t } = useLingui();
   const n = useNumber();
   const states = withStates ? data.servers : undefined;
+  const health = t`Health`;
   if (data.health === undefined && data.users === undefined && states === undefined) return null;
   return (
     <div className="card-row grid min-w-0 grid-cols-1 gap-5 max-[780px]:gap-4 min-[581px]:grid-cols-2 min-[1081px]:grid-flow-col min-[1081px]:auto-cols-fr min-[1081px]:grid-cols-none">
       {data.health !== undefined && (
         <DashboardPanel
-          title={t`Health`}
+          title={health}
           action={
-            <WidgetLink to="/admin/health">
+            <WidgetLink to="/admin/health" label={t`Details: ${health}`}>
               <Trans>Details</Trans>
             </WidgetLink>
           }

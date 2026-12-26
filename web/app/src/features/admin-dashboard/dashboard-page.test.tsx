@@ -169,7 +169,7 @@ describe("/admin incident and order (TASK-0434)", () => {
       expect(found).toHaveTextContent(/Node hel-01 has not responded for 14 minutes/);
       return found as HTMLElement;
     });
-    expect(within(incident).getByRole("link", { name: "Open node hel-01" })).toHaveAttribute(
+    expect(within(incident).getByRole("link", { name: "Open node: hel-01" })).toHaveAttribute(
       "href",
       `/admin/nodes/${SILENT.id}`,
     );

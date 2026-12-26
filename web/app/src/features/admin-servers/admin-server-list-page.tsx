@@ -136,11 +136,7 @@ export function AdminServerListPage({
     <>
       <PageHeader
         title={t`All servers`}
-        description={
-          <span className="block max-sm:max-w-40">
-            <Trans>Administration: servers of every owner.</Trans>
-          </span>
-        }
+        description={<Trans>Administration: servers of every owner.</Trans>}
         action={
           canPerform(user, "admin.servers.create") ? (
             <Link to="/admin/servers/new" className={buttonVariants()}>
@@ -373,7 +369,7 @@ function FilterPanel({
       {panelFilterCount(search) > 0 && (
         <Button variant="ghost" className="self-start" onClick={onReset}>
           <XIcon aria-hidden="true" />
-          <Trans>Reset</Trans>
+          <Trans>Reset these filters</Trans>
         </Button>
       )}
     </div>

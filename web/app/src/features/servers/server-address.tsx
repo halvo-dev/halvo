@@ -72,11 +72,12 @@ export function ServerAddress({
         <button
           type="button"
           aria-label={`${label}: ${address.text}`}
-          // Above a row's or card's link overlay.
-          className="relative z-10 inline-flex min-h-6 min-w-0 items-center gap-1.5 rounded-sm text-left transition-colors select-text hover:text-foreground pointer-coarse:min-h-11 motion-reduce:transition-none"
+          // Above a row's or card's link overlay. The 44 px of a touch screen
+          // reach into the space around the line instead of pushing it apart.
+          className="relative z-10 inline-flex min-h-6 min-w-0 items-center gap-1.5 rounded-sm text-left transition-colors select-text hover:text-foreground pointer-coarse:-my-2 pointer-coarse:min-h-11 motion-reduce:transition-none"
           onClick={() => copy(address.text)}
         >
-          <span translate="no" className="min-w-0 break-all">
+          <span translate="no" className="min-w-0 wrap-break-word">
             {address.text}
           </span>
           <CopyIcon aria-hidden="true" className="size-[13px] shrink-0" />
@@ -87,7 +88,11 @@ export function ServerAddress({
         </span>
       )}
       {alias !== "" && (
-        <span translate="no" className="min-w-0 break-all" data-address-alias="">
+        <span
+          translate="no"
+          className="min-w-0 wrap-break-word hyphens-manual"
+          data-address-alias=""
+        >
           {alias}
         </span>
       )}

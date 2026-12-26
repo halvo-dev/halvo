@@ -24,9 +24,33 @@ import { cn } from "@/lib/utils";
 /** The container the cells measure themselves against. */
 export const serverRowsContainer = "@container/servers min-w-0";
 
+/**
+ * A server row on a phone (below 40 rem): the name with the whole width and the
+ * row menu, then the state and one named usage value. Shared by both server
+ * lists and the dashboard; a longer state moves the value to its own line.
+ */
+export const phoneRow = {
+  table: "@max-[40rem]/servers:block",
+  head: "@max-[40rem]/servers:hidden",
+  body: "@max-[40rem]/servers:block",
+  // The touch line of quick actions (`touchLineClass`) takes the row's bottom.
+  row: "@max-[40rem]/servers:flex @max-[40rem]/servers:flex-wrap @max-[40rem]/servers:items-center @max-[40rem]/servers:gap-x-3 @max-[40rem]/servers:gap-y-2 @max-[40rem]/servers:px-4 @max-[40rem]/servers:py-3 @max-[40rem]/servers:has-data-[touch-line]:pb-13",
+  server:
+    "@max-[40rem]/servers:order-1 @max-[40rem]/servers:block @max-[40rem]/servers:min-w-0 @max-[40rem]/servers:w-auto @max-[40rem]/servers:grow @max-[40rem]/servers:basis-[calc(100%-3.5rem)] @max-[40rem]/servers:p-0",
+  menu: "@max-[40rem]/servers:order-2 @max-[40rem]/servers:-mr-2 @max-[40rem]/servers:block @max-[40rem]/servers:w-auto @max-[40rem]/servers:self-start @max-[40rem]/servers:p-0",
+  state:
+    "@max-[40rem]/servers:order-3 @max-[40rem]/servers:block @max-[40rem]/servers:w-auto @max-[40rem]/servers:min-w-0 @max-[40rem]/servers:grow @max-[40rem]/servers:p-0",
+  usage:
+    "@max-[40rem]/servers:order-4 @max-[40rem]/servers:block @max-[40rem]/servers:w-40 @max-[40rem]/servers:p-0",
+} as const;
+
+/** Touch screens: the quick actions as a line of the row, on a phone its last one. */
+export const touchLineClass =
+  "mt-1 -ml-3 @max-[40rem]/servers:absolute @max-[40rem]/servers:bottom-1 @max-[40rem]/servers:left-1 @max-[40rem]/servers:m-0";
+
 /** The name link (24 px target, also beside the copy button); its `::after` covers the nearest `relative` ancestor (row or card). */
 export const serverNameLinkClass =
-  "min-h-6 max-w-full min-w-0 content-center rounded-sm text-[15px] leading-5 font-[560] break-words text-foreground after:absolute after:inset-0 after:content-[''] hover:text-primary @max-[40rem]/servers:text-sm";
+  "min-h-6 max-w-full min-w-0 content-center rounded-sm text-[15px] leading-5 font-[560] break-words hyphens-manual text-foreground after:absolute after:inset-0 after:content-[''] hover:text-primary @max-[40rem]/servers:text-sm";
 
 /** The picture, the name as the row's link, and the lines below it. */
 export function ServerNameCell({
@@ -101,16 +125,14 @@ export function ServerFacts({
       {node !== undefined && (
         <span className={nodeClassName} data-row-node="">
           {software !== undefined && " · "}
-          {node}
+          {/* Moves to the next line as a whole: "node-1" never breaks at its hyphen. */}
+          <span className="inline-block max-w-full hyphens-manual">{node}</span>
         </span>
       )}
       {access !== undefined && (
         <>
           {(software !== undefined || node !== undefined) && " · "}
-          {/* On a phone always on its own line, so the skeleton knows the row's height. */}
-          <span className="@max-[26rem]/servers:block" data-row-access={access.kind}>
-            {access.text}
-          </span>
+          <span data-row-access={access.kind}>{access.text}</span>
         </>
       )}
       {uptime !== undefined && (
@@ -146,7 +168,7 @@ export function ServerStateCell({
         variant="pill"
         state={state}
         data-state={value}
-        className="rounded-[14px] @max-[78rem]/servers:text-xs @max-[40rem]/servers:px-2 @max-[40rem]/servers:py-0.5"
+        className="@max-[78rem]/servers:text-xs @max-[40rem]/servers:px-2 @max-[40rem]/servers:py-0.5"
       >
         {label}
       </StateLabel>
@@ -174,6 +196,7 @@ export function ServerUsageCell({
   limit,
   reading,
   label,
+  phoneLabel,
   id,
   wide,
 }: {
@@ -185,6 +208,8 @@ export function ServerUsageCell({
   reading?: UsageReading | undefined;
   /** Names the metric above the value, where no column head does. */
   label?: string | undefined;
+  /** Names the metric before the value on a phone, where the table has no heads. */
+  phoneLabel?: string | undefined;
   /** `data-usage` for tests; the metric by default. */
   id?: string | undefined;
   /** The bar takes the full width (cards) instead of a table cell's 110 px. */
@@ -207,6 +232,11 @@ export function ServerUsageCell({
         <span className="text-xs leading-4 text-muted-foreground">{label}</span>
       )}
       <span className="leading-5 whitespace-nowrap tabular-nums">
+        {phoneLabel !== undefined && (
+          <span className="mr-1.5 hidden text-xs text-muted-foreground @max-[40rem]/servers:inline">
+            {phoneLabel}
+          </span>
+        )}
         <UsageText
           usage={
             usage === undefined
@@ -228,7 +258,7 @@ export function ServerUsageCell({
           share={share}
           metric={metric}
           dim={dim}
-          className={cn("mt-1", wide !== true && "max-w-[110px]")}
+          className={cn("mt-1", wide !== true && "max-w-[110px] @max-[40rem]/servers:max-w-none")}
         />
       ) : (
         <span aria-hidden="true" className="mt-1 block h-[5px]" />

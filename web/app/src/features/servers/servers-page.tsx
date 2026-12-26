@@ -33,10 +33,7 @@ export function ServersPage() {
           visit.status === "loading" || visit.status === "ready" ? (
             <SinceLastVisitLine visit={visit} now={now} />
           ) : (
-            // Narrow on phones, so the action keeps its place beside the title.
-            <span className="block max-sm:max-w-40">
-              <Trans>All game servers you have access to.</Trans>
-            </span>
+            <Trans>All game servers you have access to.</Trans>
           )
         }
         action={

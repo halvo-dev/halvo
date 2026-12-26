@@ -6635,6 +6635,10 @@ msgstr "Details unter Ressourcen"
 msgid "Details: {0}"
 msgstr "Details: {0}"
 
+#: src/features/admin-dashboard/dashboard-page.tsx
+msgid "Details: {health}"
+msgstr "Details: {health}"
+
 #: src/features/resources/resource-ui.tsx
 msgid "Detected"
 msgstr "Erkannt"
@@ -6699,11 +6703,6 @@ msgstr "Discovery-URL (optional)"
 #: src/features/settings/settings-page.tsx
 msgid "Disk"
 msgstr "Speicherplatz"
-
-#: src/features/servers/server-list.tsx
-msgctxt "short, narrow table column"
-msgid "Disk"
-msgstr "Speicher"
 
 #: src/features/resources/resource-edit-dialog.tsx
 #: src/features/servers/create-server-page.tsx
@@ -11011,11 +11010,6 @@ msgstr "Mitglied seit <0>{since}</0>"
 msgid "Memory"
 msgstr "Arbeitsspeicher"
 
-#: src/features/servers/server-list.tsx
-msgctxt "short, narrow table column"
-msgid "Memory"
-msgstr "RAM"
-
 #: src/features/nodes/node-page.tsx
 msgid "Memory available"
 msgstr "Verfügbarer Arbeitsspeicher"
@@ -13268,10 +13262,13 @@ msgstr "Navigation öffnen"
 msgid "Open node"
 msgstr "Knoten öffnen"
 
-#: src/features/admin-dashboard/dashboard-incidents.tsx
 #: src/features/servers/server-frame.tsx
 msgid "Open node {name}"
 msgstr "Knoten {name} öffnen"
+
+#: src/features/admin-dashboard/dashboard-incidents.tsx
+msgid "Open node: {name}"
+msgstr "Knoten öffnen: {name}"
 
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 msgid "Open nodes"
@@ -14808,10 +14805,6 @@ msgstr "für den nächsten Start reserviert"
 msgid "Reserved shared cores"
 msgstr "Reservierte geteilte Kerne"
 
-#: src/features/admin-servers/admin-server-list-page.tsx
-msgid "Reset"
-msgstr "Zurücksetzen"
-
 #: src/features/activity/admin-activity-page.tsx
 #: src/features/admin-logs/logs-page.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
@@ -14835,6 +14828,10 @@ msgstr "Setzen Sie die Filter zurück, um alle Zeilen des Tages zu sehen."
 #: src/features/admin-users/user-page.tsx
 msgid "Reset the second factors of {0}?"
 msgstr "Zweite Faktoren von {0} zurücksetzen?"
+
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Reset these filters"
+msgstr ""
 
 #: src/features/admin-settings/settings-form.tsx
 msgid "Reset to default"
@@ -15250,6 +15247,11 @@ msgstr "Prüfungen laufen …"
 #: src/features/admin-health/health-page.tsx
 msgid "Running every check…"
 msgstr "Alle Prüfungen werden ausgeführt …"
+
+#. placeholder {0}: formatUptime(since, now, i18n.locale)
+#: src/features/servers/server-list.tsx
+msgid "Running for {0}"
+msgstr "Läuft seit {0}"
 
 #: src/features/servers/server-quick-actions.tsx
 msgid "Running now."
@@ -23470,16 +23472,9 @@ msgid "View all"
 msgstr "Alle anzeigen"
 
 #: src/features/admin-dashboard/dashboard-activity.tsx
-msgid "View all activity"
-msgstr "Alle Aktivitäten anzeigen"
-
 #: src/features/admin-dashboard/dashboard-servers.tsx
-msgid "View all servers"
-msgstr "Alle Server anzeigen"
-
-#: src/features/admin-dashboard/dashboard-servers.tsx
-msgid "View all your servers"
-msgstr "Alle Ihre Server anzeigen"
+msgid "View all: {title}"
+msgstr "Alle anzeigen: {title}"
 
 #: src/features/subusers/permission-summary.tsx
 msgid "View only"
