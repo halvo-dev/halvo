@@ -307,7 +307,7 @@ function NavLink({ entry, onNavigate }: { entry: NavEntry; onNavigate?: () => vo
     <Link
       to={entry.to}
       activeOptions={{ exact: entry.exact === true, includeSearch: false }}
-      className={cn(navItemClass, "gap-2.5 py-1.5 pr-2 pl-3 leading-snug")}
+      className={cn(navItemClass, "gap-2.5 py-1.5 pr-1 pl-3 leading-snug")}
       onClick={onNavigate}
       {...elsewhere}
     >
@@ -468,7 +468,9 @@ function GroupedNav({
   );
   return (
     // Folded headings sit close together; the top entries and an open group get room.
-    <div ref={content} className="flex flex-col gap-1">
+    // The width comes from the panel, not from the list: a classic scrollbar
+    // (Windows, Linux) then stands in the side padding and takes no label room.
+    <div ref={content} className="flex w-[calc(100cqw-1.75rem)] flex-col gap-1">
       {sections.map(({ id, entries }) => {
         if (id === "foot") return null;
         if (id === undefined) {
@@ -561,7 +563,7 @@ function FailedChecksLink({ onNavigate }: { onNavigate?: (() => void) | undefine
     <Link
       to="/admin/health"
       data-nav-failed-checks=""
-      className={cn(navItemClass, "gap-2.5 py-1.5 pr-2 pl-3 leading-snug text-destructive")}
+      className={cn(navItemClass, "gap-2.5 py-1.5 pr-1 pl-3 leading-snug text-destructive")}
       onClick={onNavigate}
     >
       <TriangleAlertIcon
@@ -579,9 +581,9 @@ function FailedChecksLink({ onNavigate }: { onNavigate?: (() => void) | undefine
 /**
  * The inside of the sidebar and of the drawer: the brand row, the navigation
  * and the account block. Only the list scrolls (`overscroll-contain` stops it
- * from chaining into the page; the stable gutter, repeated on the foot, keeps
- * the entries from shifting when a scrollbar appears), so Settings and the
- * account stay visible. In a very low window (zoom, a phone held sideways)
+ * from chaining into the page; its entries take their width from the panel, so
+ * a scrollbar neither shifts nor narrows them), so Settings and the account
+ * stay visible. In a very low window (zoom, a phone held sideways)
  * the whole panel scrolls instead, or the list would shrink to nothing.
  */
 function NavPanel({
@@ -615,11 +617,11 @@ function NavPanel({
         data-shell="sidebar"
         className="flex min-h-0 flex-1 flex-col [@media(max-height:24rem)]:flex-none"
       >
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="@container relative flex min-h-0 flex-1 flex-col">
           <div
             ref={list}
             data-nav-scroll=""
-            className="min-h-0 flex-1 scroll-py-7 overflow-y-auto overscroll-contain px-3.5 pt-4 pb-2 [scrollbar-gutter:stable] [scrollbar-width:thin]"
+            className="min-h-0 flex-1 scroll-py-7 overflow-y-auto overscroll-contain pt-4 pb-2 pl-3.5 [scrollbar-gutter:stable] [scrollbar-width:thin]"
           >
             <GroupedNav sections={sections} onNavigate={onNavigate} />
           </div>
@@ -627,7 +629,7 @@ function NavPanel({
           <ScrollFade edge="bottom" shown={more.below} />
         </div>
         {(foot !== undefined || failedChecks) && (
-          <div className="flex shrink-0 flex-col gap-0.5 overflow-hidden px-3.5 pt-2.5 pb-3.5 [scrollbar-gutter:stable] [scrollbar-width:thin]">
+          <div className="flex shrink-0 flex-col gap-0.5 px-3.5 pt-2.5 pb-3.5">
             {failedChecks && <FailedChecksLink onNavigate={onNavigate} />}
             {foot !== undefined && <NavList entries={foot.entries} onNavigate={onNavigate} />}
           </div>

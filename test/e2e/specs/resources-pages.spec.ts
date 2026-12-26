@@ -21,6 +21,7 @@ import {
   consoleReady,
   expectReflowAt320,
   openDiagnostics,
+  openNodeDetails,
   power as powerButtons,
   resources,
   routes,
@@ -59,6 +60,7 @@ test("AC-37 (E): node page, server page, create form and resource dialog pass ax
   await test.step("node page", async () => {
     await page.goto(routes.node(nodeId));
     await expect(page.getByRole("heading", { name: NODE_NAME }).first()).toBeVisible();
+    await openNodeDetails(page);
     await expect(resources(page).diskQuotasFact).toBeVisible();
     await expectNoAxeViolations(page, "node page");
     await expectReflowAt320(page, "node page");

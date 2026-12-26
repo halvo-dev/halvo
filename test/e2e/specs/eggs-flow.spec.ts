@@ -38,6 +38,7 @@ import {
   eggEditor,
   fillIfEmpty,
   nodeUsernsRemap,
+  openNodeDetails,
   power as powerButtons,
   routes,
   serverForm,
@@ -102,7 +103,8 @@ test("AC-40: import eggs, create a server, install, patch config, start and stop
     await page.goto(routes.eggs);
     await expect(page.getByText("Halvo test server").first(), "M1 flow's native egg").toBeVisible();
     await expectNoAxeViolations(page, "egg list");
-    await page.goto(routes.nodes);
+    await page.goto(routes.node(nodeId()));
+    await openNodeDetails(page);
     await expect(nodeUsernsRemap(page), "node page shows userns_remap (D29)").toBeVisible();
     await expectNoAxeViolations(page, "node page");
   });
