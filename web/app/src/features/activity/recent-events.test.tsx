@@ -1,0 +1,88 @@
+import { activityCatalog } from "@halvo/api-client";
+import { screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { activitySentence } from "@/features/activity/activity-sentences";
+import { mainSubject } from "@/features/activity/activity-timeline-model";
+import { RecentEvents } from "@/features/activity/recent-events";
+import { makeActivityEvent } from "@/mocks/auth-flows";
+import { renderWithProviders } from "@/test/render";
+
+const NOW = Date.parse("2026-11-24T12:00:00Z");
+const admin = { kind: "user" as const, id: "usr_1", name: "admin" };
+const lobby = { type: "server" as const, id: "srv_1", name: "Lobby" };
+
+function rows(events: Parameters<typeof RecentEvents>[0]["events"]) {
+  renderWithProviders(<RecentEvents label="Recent activity" events={events} now={NOW} />);
+  return within(screen.getByRole("list", { name: "Recent activity" })).getAllByRole("listitem");
+}
+
+describe("RecentEvents", () => {
+  it("words events like the audit log and adds only what the sentence leaves out", () => {
+    const [created, saved, backup] = rows([
+      {
+        event: makeActivityEvent({
+          id: 3,
+          event: "admin:server.create",
+          actor: admin,
+          subjects: [
+            lobby,
+            { type: "node", id: "node_1", name: "Frankfurt-1" },
+            { type: "egg", id: "egg_1", name: "Paper" },
+          ],
+        }),
+      },
+      {
+        event: makeActivityEvent({
+          id: 2,
+          event: "server:file.write",
+          actor: admin,
+          subjects: [lobby],
+          properties: { file_count: 1, paths: ["server.properties"] },
+        }),
+      },
+      {
+        event: makeActivityEvent({
+          id: 1,
+          event: "server:backup.fail",
+          actor: { kind: "system", id: null, name: null },
+          subjects: [lobby, { type: "backup", id: "bkp_1", name: "Night" }],
+        }),
+      },
+    ]);
+    // The server, not the egg it was created from.
+    expect(created).toHaveTextContent(/^admin created Lobby.*Node Frankfurt-1/);
+    expect(saved).toHaveTextContent(/^admin saved server\.properties.*Lobby/);
+    expect(backup).toHaveTextContent(/^Backup Night failed.*Lobby/);
+  });
+
+  it("never shows the IP address, which only the audit log's own rows show", () => {
+    const [row] = rows([
+      {
+        event: makeActivityEvent({
+          event: "auth:login",
+          actor: admin,
+          subjects: [{ type: "user", id: "usr_1", name: "admin" }],
+          ip: "203.0.113.24",
+        }),
+      },
+    ]);
+    expect(row).toHaveTextContent(/^admin signed in/);
+    expect(row).not.toHaveTextContent("203.0.113.24");
+  });
+});
+
+it("has a sentence for every catalog event", () => {
+  const missing = activityCatalog
+    .map((entry) => entry.name)
+    .filter((name) => activitySentence(name, {}) === undefined);
+  expect(missing).toEqual([]);
+});
+
+it("names the subject the sentence is about, not always the last one", () => {
+  const subject = (event: string, types: readonly ("server" | "node" | "user" | "role")[]) =>
+    mainSubject(
+      makeActivityEvent({ event, subjects: types.map((type) => ({ type, id: type, name: type })) }),
+    )?.type;
+  expect(subject("admin:server.create", ["server", "node"])).toBe("server");
+  expect(subject("admin:user.role-assign", ["user", "role"])).toBe("user");
+});

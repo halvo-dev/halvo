@@ -34,7 +34,7 @@ export interface SettingsNavSection {
 }
 
 const navLinkClass =
-  "relative flex min-h-10 items-center rounded-md px-3 py-2 text-sm break-words text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-offset-[-2px] aria-[current=true]:bg-primary/12 aria-[current=true]:font-semibold aria-[current=true]:text-primary";
+  "relative flex min-h-10 items-center rounded-md px-3 py-2 text-sm break-words text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-offset-[-2px] aria-[current=true]:bg-primary/12 aria-[current=true]:font-semibold aria-[current=true]:text-foreground";
 
 function supportsTargetGroup(): boolean {
   return typeof CSS !== "undefined" && CSS.supports("scroll-target-group: auto");

@@ -49,6 +49,7 @@ export function AutoAllocationForm({ node }: { node: Node }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     setStatus("");
     setFormError(undefined);
     const problem = checkRange(Number(start), Number(end));
@@ -162,7 +163,7 @@ export function AutoAllocationForm({ node }: { node: Node }) {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="outline" aria-busy={pending} disabled={pending}>
+        <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
           {pending ? <Trans>Saving…</Trans> : <Trans>Save range</Trans>}
         </Button>
         <p role="status" className="text-sm">
@@ -184,8 +185,8 @@ export function RangeSummary({
   partial,
 }: {
   node: Node;
-  /** The node's allocations the page has loaded, unfiltered. */
-  allocations: readonly Allocation[];
+  /** The node's allocations the page has loaded, unfiltered; undefined when they could not be loaded. */
+  allocations: readonly Allocation[] | undefined;
   /** More allocations exist than are loaded. */
   partial: boolean;
 }) {
@@ -198,13 +199,12 @@ export function RangeSummary({
       </p>
     );
   }
-  const usage = rangeUsage(current, allocations);
+  const usage = allocations === undefined ? undefined : rangeUsage(current, allocations);
   const number = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
-  const unused = Math.max(0, usage.span - usage.assigned - usage.free);
   return (
     <div className="flex min-w-0 flex-col gap-3" data-range={current.enabled ? "on" : "off"}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <span translate="no" className="font-mono text-sm tabular-nums">
+        <span translate="no" className="text-sm font-medium tabular-nums">
           {current.port_start}–{current.port_end}
         </span>
         {current.enabled ? (
@@ -217,28 +217,41 @@ export function RangeSummary({
           </Badge>
         )}
       </div>
-      <RangeBar usage={usage} />
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-        <dt className="flex items-center gap-2 text-muted-foreground">
-          <span aria-hidden="true" className="size-2.5 rounded-full bg-primary" />
-          {t`Assigned`}
-        </dt>
-        <dd className="text-right tabular-nums">{number(usage.assigned)}</dd>
-        <dt className="flex items-center gap-2 text-muted-foreground">
-          <span aria-hidden="true" className="size-2.5 rounded-full bg-primary/35" />
-          {t`Created, free`}
-        </dt>
-        <dd className="text-right tabular-nums">{number(usage.free)}</dd>
-        <dt className="flex items-center gap-2 text-muted-foreground">
-          <span aria-hidden="true" className="size-2.5 rounded-full border border-input" />
-          {t`Not created yet`}
-        </dt>
-        <dd className="text-right tabular-nums">{number(unused)}</dd>
-      </dl>
-      <p className="text-sm text-muted-foreground">
-        {t`${number(usage.assigned)} of ${number(usage.span)} port numbers in the range are taken.`}{" "}
-        {partial && t`Counted from the ports loaded on this page.`}
-      </p>
+      {usage === undefined ? (
+        // Unknown is not zero: no bar and no counts.
+        <p className="text-sm text-muted-foreground" data-range-usage="unknown">
+          <Trans>
+            How many of these ports are taken is unknown, because the ports could not be loaded.
+          </Trans>
+        </p>
+      ) : (
+        <>
+          <RangeBar usage={usage} />
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+            <dt className="flex items-center gap-2 text-muted-foreground">
+              <span aria-hidden="true" className="size-2.5 rounded-full bg-primary" />
+              {t`Assigned`}
+            </dt>
+            <dd className="text-right tabular-nums">{number(usage.assigned)}</dd>
+            <dt className="flex items-center gap-2 text-muted-foreground">
+              <span aria-hidden="true" className="size-2.5 rounded-full bg-primary/35" />
+              {t`Created, free`}
+            </dt>
+            <dd className="text-right tabular-nums">{number(usage.free)}</dd>
+            <dt className="flex items-center gap-2 text-muted-foreground">
+              <span aria-hidden="true" className="size-2.5 rounded-full border border-input" />
+              {t`Not created yet`}
+            </dt>
+            <dd className="text-right tabular-nums">
+              {number(Math.max(0, usage.span - usage.assigned - usage.free))}
+            </dd>
+          </dl>
+          <p className="text-sm text-muted-foreground">
+            {t`${number(usage.assigned)} of ${number(usage.span)} port numbers in the range are taken.`}{" "}
+            {partial && t`Counted from the ports loaded on this page.`}
+          </p>
+        </>
+      )}
     </div>
   );
 }
@@ -247,7 +260,10 @@ function RangeBar({ usage }: { usage: RangeUsage }) {
   const pct = (value: number) =>
     `${usage.span === 0 ? 0 : Math.min(100, (value / usage.span) * 100)}%`;
   return (
-    <div aria-hidden="true" className="flex h-2.5 w-full overflow-hidden rounded-full bg-track">
+    <div
+      aria-hidden="true"
+      className="flex h-2.5 w-full overflow-hidden rounded-full bg-track forced-color-adjust-none"
+    >
       <div className="h-full bg-primary" style={{ width: pct(usage.assigned) }} />
       <div className="h-full bg-primary/35" style={{ width: pct(usage.free) }} />
     </div>

@@ -51,6 +51,7 @@ import { Route as AppAdminMountsIndexRouteImport } from './routes/_app/admin/mou
 import { Route as AppAdminMountsMountIdRouteImport } from './routes/_app/admin/mounts/$mountId'
 import { Route as AppAdminMountsNewRouteImport } from './routes/_app/admin/mounts/new'
 import { Route as AppAdminNodesIndexRouteImport } from './routes/_app/admin/nodes/index'
+import { Route as AppAdminNodesNodeIdRouteRouteImport } from './routes/_app/admin/nodes/$nodeId/route'
 import { Route as AppAdminRolesIndexRouteImport } from './routes/_app/admin/roles/index'
 import { Route as AppAdminRolesRoleIdRouteImport } from './routes/_app/admin/roles/$roleId'
 import { Route as AppAdminRolesNewRouteImport } from './routes/_app/admin/roles/new'
@@ -304,6 +305,12 @@ const AppAdminNodesIndexRoute = AppAdminNodesIndexRouteImport.update({
   path: '/admin/nodes/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAdminNodesNodeIdRouteRoute =
+  AppAdminNodesNodeIdRouteRouteImport.update({
+    id: '/admin/nodes/$nodeId',
+    path: '/admin/nodes/$nodeId',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppAdminRolesIndexRoute = AppAdminRolesIndexRouteImport.update({
   id: '/admin/roles/',
   path: '/admin/roles/',
@@ -456,15 +463,15 @@ const AppServersServerIdSubusersRoute =
   } as any)
 const AppAdminNodesNodeIdIndexRoute =
   AppAdminNodesNodeIdIndexRouteImport.update({
-    id: '/admin/nodes/$nodeId/',
-    path: '/admin/nodes/$nodeId/',
-    getParentRoute: () => AppRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppAdminNodesNodeIdRouteRoute,
   } as any)
 const AppAdminNodesNodeIdAllocationsRoute =
   AppAdminNodesNodeIdAllocationsRouteImport.update({
-    id: '/admin/nodes/$nodeId/allocations',
-    path: '/admin/nodes/$nodeId/allocations',
-    getParentRoute: () => AppRoute,
+    id: '/allocations',
+    path: '/allocations',
+    getParentRoute: () => AppAdminNodesNodeIdRouteRoute,
   } as any)
 const AppAdminTransfersBatchesBatchIdRoute =
   AppAdminTransfersBatchesBatchIdRouteImport.update({
@@ -534,6 +541,7 @@ export interface FileRoutesByFullPath {
   '/account/': typeof AppAccountIndexRoute
   '/admin/': typeof AppAdminIndexRoute
   '/servers/': typeof AppServersIndexRoute
+  '/admin/nodes/$nodeId': typeof AppAdminNodesNodeIdRouteRouteWithChildren
   '/admin/backups/recovery': typeof AppAdminBackupsRecoveryRoute
   '/admin/backups/suspicious': typeof AppAdminBackupsSuspiciousRoute
   '/admin/backups/targets': typeof AppAdminBackupsTargetsRoute
@@ -696,6 +704,7 @@ export interface FileRoutesById {
   '/_app/account/': typeof AppAccountIndexRoute
   '/_app/admin/': typeof AppAdminIndexRoute
   '/_app/servers/': typeof AppServersIndexRoute
+  '/_app/admin/nodes/$nodeId': typeof AppAdminNodesNodeIdRouteRouteWithChildren
   '/_app/admin/backups/recovery': typeof AppAdminBackupsRecoveryRoute
   '/_app/admin/backups/suspicious': typeof AppAdminBackupsSuspiciousRoute
   '/_app/admin/backups/targets': typeof AppAdminBackupsTargetsRoute
@@ -778,6 +787,7 @@ export interface FileRouteTypes {
     | '/account/'
     | '/admin/'
     | '/servers/'
+    | '/admin/nodes/$nodeId'
     | '/admin/backups/recovery'
     | '/admin/backups/suspicious'
     | '/admin/backups/targets'
@@ -939,6 +949,7 @@ export interface FileRouteTypes {
     | '/_app/account/'
     | '/_app/admin/'
     | '/_app/servers/'
+    | '/_app/admin/nodes/$nodeId'
     | '/_app/admin/backups/recovery'
     | '/_app/admin/backups/suspicious'
     | '/_app/admin/backups/targets'
@@ -1306,6 +1317,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminNodesIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/admin/nodes/$nodeId': {
+      id: '/_app/admin/nodes/$nodeId'
+      path: '/admin/nodes/$nodeId'
+      fullPath: '/admin/nodes/$nodeId'
+      preLoaderRoute: typeof AppAdminNodesNodeIdRouteRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/admin/roles/': {
       id: '/_app/admin/roles/'
       path: '/admin/roles'
@@ -1504,17 +1522,17 @@ declare module '@tanstack/react-router' {
     }
     '/_app/admin/nodes/$nodeId/': {
       id: '/_app/admin/nodes/$nodeId/'
-      path: '/admin/nodes/$nodeId'
+      path: '/'
       fullPath: '/admin/nodes/$nodeId/'
       preLoaderRoute: typeof AppAdminNodesNodeIdIndexRouteImport
-      parentRoute: typeof AppRoute
+      parentRoute: typeof AppAdminNodesNodeIdRouteRoute
     }
     '/_app/admin/nodes/$nodeId/allocations': {
       id: '/_app/admin/nodes/$nodeId/allocations'
-      path: '/admin/nodes/$nodeId/allocations'
+      path: '/allocations'
       fullPath: '/admin/nodes/$nodeId/allocations'
       preLoaderRoute: typeof AppAdminNodesNodeIdAllocationsRouteImport
-      parentRoute: typeof AppRoute
+      parentRoute: typeof AppAdminNodesNodeIdRouteRoute
     }
     '/_app/admin/transfers/batches/$batchId': {
       id: '/_app/admin/transfers/batches/$batchId'
@@ -1568,6 +1586,22 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppAdminNodesNodeIdRouteRouteChildren {
+  AppAdminNodesNodeIdAllocationsRoute: typeof AppAdminNodesNodeIdAllocationsRoute
+  AppAdminNodesNodeIdIndexRoute: typeof AppAdminNodesNodeIdIndexRoute
+}
+
+const AppAdminNodesNodeIdRouteRouteChildren: AppAdminNodesNodeIdRouteRouteChildren =
+  {
+    AppAdminNodesNodeIdAllocationsRoute: AppAdminNodesNodeIdAllocationsRoute,
+    AppAdminNodesNodeIdIndexRoute: AppAdminNodesNodeIdIndexRoute,
+  }
+
+const AppAdminNodesNodeIdRouteRouteWithChildren =
+  AppAdminNodesNodeIdRouteRoute._addFileChildren(
+    AppAdminNodesNodeIdRouteRouteChildren,
+  )
+
 interface AppRouteChildren {
   AppAccountActivityRoute: typeof AppAccountActivityRoute
   AppAccountApiKeysRoute: typeof AppAccountApiKeysRoute
@@ -1582,6 +1616,7 @@ interface AppRouteChildren {
   AppAccountIndexRoute: typeof AppAccountIndexRoute
   AppAdminIndexRoute: typeof AppAdminIndexRoute
   AppServersIndexRoute: typeof AppServersIndexRoute
+  AppAdminNodesNodeIdRouteRoute: typeof AppAdminNodesNodeIdRouteRouteWithChildren
   AppAdminBackupsRecoveryRoute: typeof AppAdminBackupsRecoveryRoute
   AppAdminBackupsSuspiciousRoute: typeof AppAdminBackupsSuspiciousRoute
   AppAdminBackupsTargetsRoute: typeof AppAdminBackupsTargetsRoute
@@ -1627,13 +1662,11 @@ interface AppRouteChildren {
   AppAdminUsersIndexRoute: typeof AppAdminUsersIndexRoute
   AppAdminWebhooksIndexRoute: typeof AppAdminWebhooksIndexRoute
   AppServersServerIdIndexRoute: typeof AppServersServerIdIndexRoute
-  AppAdminNodesNodeIdAllocationsRoute: typeof AppAdminNodesNodeIdAllocationsRoute
   AppAdminTransfersBatchesBatchIdRoute: typeof AppAdminTransfersBatchesBatchIdRoute
   AppAdminUpdatesRunsRunIdRoute: typeof AppAdminUpdatesRunsRunIdRoute
   AppServersServerIdFilesEditRoute: typeof AppServersServerIdFilesEditRoute
   AppServersServerIdWebhooksWebhookIdRoute: typeof AppServersServerIdWebhooksWebhookIdRoute
   AppServersServerIdWebhooksNewRoute: typeof AppServersServerIdWebhooksNewRoute
-  AppAdminNodesNodeIdIndexRoute: typeof AppAdminNodesNodeIdIndexRoute
   AppServersServerIdFilesIndexRoute: typeof AppServersServerIdFilesIndexRoute
   AppServersServerIdWebhooksIndexRoute: typeof AppServersServerIdWebhooksIndexRoute
 }
@@ -1652,6 +1685,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAccountIndexRoute: AppAccountIndexRoute,
   AppAdminIndexRoute: AppAdminIndexRoute,
   AppServersIndexRoute: AppServersIndexRoute,
+  AppAdminNodesNodeIdRouteRoute: AppAdminNodesNodeIdRouteRouteWithChildren,
   AppAdminBackupsRecoveryRoute: AppAdminBackupsRecoveryRoute,
   AppAdminBackupsSuspiciousRoute: AppAdminBackupsSuspiciousRoute,
   AppAdminBackupsTargetsRoute: AppAdminBackupsTargetsRoute,
@@ -1697,14 +1731,12 @@ const AppRouteChildren: AppRouteChildren = {
   AppAdminUsersIndexRoute: AppAdminUsersIndexRoute,
   AppAdminWebhooksIndexRoute: AppAdminWebhooksIndexRoute,
   AppServersServerIdIndexRoute: AppServersServerIdIndexRoute,
-  AppAdminNodesNodeIdAllocationsRoute: AppAdminNodesNodeIdAllocationsRoute,
   AppAdminTransfersBatchesBatchIdRoute: AppAdminTransfersBatchesBatchIdRoute,
   AppAdminUpdatesRunsRunIdRoute: AppAdminUpdatesRunsRunIdRoute,
   AppServersServerIdFilesEditRoute: AppServersServerIdFilesEditRoute,
   AppServersServerIdWebhooksWebhookIdRoute:
     AppServersServerIdWebhooksWebhookIdRoute,
   AppServersServerIdWebhooksNewRoute: AppServersServerIdWebhooksNewRoute,
-  AppAdminNodesNodeIdIndexRoute: AppAdminNodesNodeIdIndexRoute,
   AppServersServerIdFilesIndexRoute: AppServersServerIdFilesIndexRoute,
   AppServersServerIdWebhooksIndexRoute: AppServersServerIdWebhooksIndexRoute,
 }

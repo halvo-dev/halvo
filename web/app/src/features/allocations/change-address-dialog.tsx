@@ -272,7 +272,7 @@ export function ChangeAddressDialog({
                   <Button
                     type="submit"
                     aria-busy={step.kind === "loading"}
-                    disabled={step.kind === "loading"}
+                    aria-disabled={step.kind === "loading"}
                   >
                     {step.kind === "loading" ? (
                       <Trans>Loading the preview…</Trans>
@@ -286,8 +286,9 @@ export function ChangeAddressDialog({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={pending}
+                    aria-disabled={pending}
                     onClick={() => {
+                      if (pending) return;
                       setStep({ kind: "edit" });
                       setError(undefined);
                       requestAnimationFrame(() => inputRef.current?.focus());
@@ -298,7 +299,8 @@ export function ChangeAddressDialog({
                   <Button
                     type="button"
                     aria-busy={pending}
-                    disabled={pending || step.preview.blocked > 0 || step.preview.moves === 0}
+                    aria-disabled={pending}
+                    disabled={step.preview.blocked > 0 || step.preview.moves === 0}
                     onClick={() => void apply()}
                   >
                     {pending ? <Trans>Changing…</Trans> : <Trans>Change address</Trans>}

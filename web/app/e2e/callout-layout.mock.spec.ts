@@ -2,7 +2,7 @@
 // places its actions by its own width (container query), not the viewport's.
 // In a narrow column or on a phone the actions wrap below the text, so a long
 // action label never squeezes the text column. Checked on the node
-// reachability callout, which sits in the narrow node-page column, at 1280
+// reachability callout in the technical details of the node page, at 1280
 // and 320 px, in German-length English and in the en-XA pseudo locale.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { expectNoHorizontalScroll } from "./axe";
@@ -11,6 +11,7 @@ const NODE = "/admin/nodes/node_01jd0000000000000000000001";
 
 async function openCallout(page: Page): Promise<Locator> {
   await page.goto(`${NODE}?mock=parity`);
+  await page.locator("[data-node-details] summary").click();
   await page.locator("[data-node-reachability-check]").click();
   const callout = page.locator("[data-node-reachability=unreachable] [data-slot=callout]").first();
   await expect(callout).toBeVisible();
