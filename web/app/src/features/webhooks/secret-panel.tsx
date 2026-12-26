@@ -3,15 +3,16 @@
 // response, never in the query cache, storage or a URL, and is gone when the
 // panel is closed or the page is left. The text says how receivers verify.
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useBlocker } from "@tanstack/react-router";
 import { KeyRoundIcon } from "lucide-react";
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Disclosure } from "@/features/admin/admin-ui";
 import { headingFocusClass, useDeferredHeadingFocus } from "@/lib/focus";
+import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
 // Passed as a value: angle brackets in a message would be parsed as tags.
@@ -19,28 +20,20 @@ const signatureHeader = "X-Halvo-Signature: v1=<hex>; kid=<version>";
 
 /**
  * Asks before the page is left while the secret is still on it: it cannot be
- * shown again. Like the guard of an unsaved form (`useUnsavedChangesGuard`):
- * a question on a navigation, the browser's own prompt on reload or close. A
- * navigation that only changes the search (the filter of the deliveries below)
- * keeps the panel and does not ask. The guard knows only that a secret is
- * shown, never the secret.
+ * shown again. A navigation that only changes the search (the filter of the
+ * deliveries below) keeps the panel and does not ask. The guard knows only that
+ * a secret is shown, never the secret.
  */
 function useSecretGuard(): { release: () => void } {
   const { t } = useLingui();
-  const shown = useRef(true);
-  useBlocker({
-    shouldBlockFn: ({ current, next }) => {
-      if (!shown.current || current.pathname === next.pathname) return false;
-      return !window.confirm(
-        t`Leave without storing the signing secret? It cannot be shown again.`,
-      );
-    },
-    enableBeforeUnload: () => shown.current,
+  const [shown, setShown] = useState(true);
+  useUnsavedChangesGuard(shown, {
+    keepOnSamePage: true,
+    question: t`Leave without storing the signing secret? It cannot be shown again.`,
   });
   return {
-    release: () => {
-      shown.current = false;
-    },
+    // At once: "Done" navigates in the same step.
+    release: () => flushSync(() => setShown(false)),
   };
 }
 

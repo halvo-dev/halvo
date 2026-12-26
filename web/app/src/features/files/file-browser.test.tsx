@@ -11,7 +11,7 @@ import {
   onDaemonPut,
 } from "@/mocks/daemon-http";
 import { makeEntry, makeEntryList, makeOperation, NODE_ORIGIN } from "@/mocks/fixtures";
-import { json } from "@/mocks/http";
+import { json, onGet, problem } from "@/mocks/http";
 import { renderApp, serializedQueryCache, signIn } from "@/test/app";
 import { BASE_URL, FILES_URL, SERVER_ID, serveFiles } from "@/test/files";
 import { server } from "@/test/msw";
@@ -152,6 +152,23 @@ describe("states per code (§ 7.10)", () => {
     await openFiles(".", { tokenProblem: code });
     expect(await screen.findByRole("alert")).toHaveTextContent(text);
   });
+
+  it.each(["?path=.", "/edit?path=server.properties"])(
+    "a server that is not there has no tabs on any page: files%s",
+    async (address) => {
+      signIn();
+      serveFiles({ tokenProblem: "not_found" });
+      server.use(onGet("/api/client/servers/{server_id}", () => problem("not_found")));
+      renderApp(`${FILES_URL}${address}`);
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Server not found" }),
+      ).toBeInTheDocument();
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "This server does not exist or you cannot access it.",
+      );
+      expect(screen.queryByRole("navigation", { name: "Server sections" })).not.toBeInTheDocument();
+    },
+  );
 
   it.each([
     ["not_found", "This folder does not exist (any more)."],

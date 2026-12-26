@@ -535,24 +535,7 @@ export function FileBrowser({
 
   let body: ReactNode;
   if (query.isPending) {
-    body = (
-      <div aria-busy="true" className="overflow-hidden rounded-xl border bg-card shadow-xs">
-        <p role="status" className="sr-only">
-          {t`Loading the folder…`}
-        </p>
-        {/* TASK-0268: the skeleton follows the table (name, size, changed, mode). */}
-        <div className="h-11 border-b bg-subtle" />
-        {[0, 1, 2, 3, 4, 5].map((row) => (
-          <div key={row} className="flex items-center gap-4 border-b px-4 py-3 last:border-b-0">
-            <Skeleton className="size-4" />
-            <Skeleton className="h-4 w-48 max-w-[40%]" />
-            <Skeleton className="ms-auto h-4 w-14" />
-            <Skeleton className="hidden h-4 w-32 sm:block" />
-            <Skeleton className="hidden h-4 w-12 md:block" />
-          </div>
-        ))}
-      </div>
-    );
+    body = <FolderSkeleton label={t`Loading the folder…`} />;
   } else if (query.isError && isNodeCertificateError(query.error)) {
     body = (
       <NodeTrustHint
@@ -1089,6 +1072,31 @@ export function FileBrowser({
         />
       )}
     </section>
+  );
+}
+
+/** The list while it loads: the table's frame and columns, still empty. */
+export function FolderSkeleton({ label }: { label: string }) {
+  return (
+    <div aria-busy="true" className="overflow-hidden rounded-xl border bg-card shadow-xs">
+      <p role="status" className="sr-only">
+        {label}
+      </p>
+      {/* TASK-0268: the skeleton follows the table (name, size, changed, mode). */}
+      <div className="h-11 border-b bg-subtle" />
+      {[0, 1, 2, 3, 4, 5].map((row) => (
+        <div
+          key={row}
+          className="flex items-center gap-4 border-b px-4 py-3 sm:px-[1.4375rem] last:border-b-0"
+        >
+          <Skeleton className="size-4" />
+          <Skeleton className="h-4 w-48 max-w-[40%]" />
+          <Skeleton className="ms-auto h-4 w-14" />
+          <Skeleton className="hidden h-4 w-32 sm:block" />
+          <Skeleton className="hidden h-4 w-12 md:block" />
+        </div>
+      ))}
+    </div>
   );
 }
 

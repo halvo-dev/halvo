@@ -153,6 +153,21 @@ export function ServerFrame({
 }
 
 /**
+ * The server does not exist or is not this viewer's (404 covers both, D21), and
+ * no admin read stands in for it: its page has no tabs, on any address.
+ */
+export function useServerMissing(query: { data: unknown; error: unknown }): boolean {
+  const user = useCurrentUser();
+  return (
+    // A server that is gone only now leaves an open file on the page.
+    query.data === undefined &&
+    isApiError(query.error, "not_found") &&
+    // A root admin reads every server through the client API: a 404 is final.
+    (user?.root_admin === true || !canPerform(user, "admin.servers.read"))
+  );
+}
+
+/**
  * TASK-0435: the server of the one server page. An admin whose role holds
  * admin.servers.read on the server's node but no server.* key (a delegated
  * node admin, SPEC-0010 D27) cannot read the server through the client API

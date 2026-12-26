@@ -8,13 +8,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RestoreBanner } from "@/features/backups/backup-ui";
-import { FileBrowser } from "@/features/files/file-browser";
+import { FileBrowser, FolderSkeleton } from "@/features/files/file-browser";
 import { errorCode, fileErrorMessage } from "@/features/files/file-messages";
 import { hasParityRemainder } from "@/features/files/remainder";
 import { useFilesApi } from "@/features/files/use-files-api";
 import { NodeMaintenanceBanner } from "@/features/servers/node-maintenance-banner";
 import { PowerFailure } from "@/features/servers/power-failure";
-import { ServerHeader } from "@/features/servers/server-frame";
+import { ServerHeader, useServerMissing } from "@/features/servers/server-frame";
 import { isRestoring, serverQueryOptions } from "@/features/servers/server-queries";
 import { ServerTabs } from "@/features/servers/server-tabs";
 import { canPerform } from "@/lib/permissions";
@@ -115,17 +115,19 @@ export function FilesPage({ serverId, path }: { serverId: string; path: string }
   const { t } = useLingui();
   const user = useCurrentUser();
   const server = useQuery(serverQueryOptions(serverId));
+  const missing = useServerMissing(server);
   const { state, retry, reconnect } = useFilesApi(serverId);
 
   let body: ReactNode;
   if (state.kind === "loading") {
     body = (
-      <div aria-busy="true" className="flex flex-col gap-2">
-        <p role="status" className="sr-only">
-          {t`Opening the files…`}
+      <div aria-busy="true" className="flex min-w-0 flex-col gap-4">
+        {/* The page's own head, so only the list still has to come. */}
+        <p className="flex min-h-10 items-center text-section">
+          <Trans>Server files</Trans>
         </p>
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-64 w-full" />
+        <Skeleton aria-hidden="true" className="h-10 w-full" />
+        <FolderSkeleton label={t`Opening the files…`} />
       </div>
     );
   } else if (state.kind === "error") {
@@ -150,8 +152,11 @@ export function FilesPage({ serverId, path }: { serverId: string; path: string }
   return (
     <>
       {/* TASK-0298 (P-02): the same header as every other server tab. */}
-      <ServerHeader title={server.data?.name ?? t`Server`} server={server.data} />
-      <ServerTabs serverId={serverId} server={server.data} />
+      <ServerHeader
+        title={server.data?.name ?? (missing ? t`Server not found` : t`Server`)}
+        server={server.data}
+      />
+      {!missing && <ServerTabs serverId={serverId} server={server.data} />}
       {server.data !== undefined && <PowerFailure server={server.data} />}
       {server.data !== undefined && <RestoreBanner server={server.data} />}
       {server.data !== undefined && <NodeMaintenanceBanner server={server.data} />}

@@ -1,8 +1,10 @@
 // TASK-0443 (review S1): the palette offers exactly the power actions the
-// server page's PowerControls offers as enabled buttons, for every state,
+// server page's PowerControls offers as enabled buttons and menu items, for every state,
 // block and permission set.
 import type { Permission } from "@halvo/permissions";
+import { createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { powerActionsFor } from "@/components/command-palette/palette-model";
 import { PowerControls } from "@/features/servers/power-controls";
@@ -38,19 +40,40 @@ const PERMISSION_SETS: { name: string; keys: readonly Permission[] }[] = [
 
 const LABEL = { start: "Start", stop: "Stop", restart: "Restart" } as const;
 
+/** The menu holds links. */
+const router = createRouter({ routeTree: createRootRoute() });
+
 describe("palette power actions = PowerControls' enabled buttons", () => {
   for (const permissions of PERMISSION_SETS) {
     it.each(STATES)(`${permissions.name}: %o`, async (overrides) => {
       const user = signIn(makeUser({ root_admin: false }));
       const subject = makeServer({ ...overrides, effective_permissions: [...permissions.keys] });
-      const { container } = renderWithProviders(<PowerControls server={subject} />);
-      // Until the session loads nobody may do anything; every set here holds a power key.
+      const { container } = renderWithProviders(
+        <RouterContextProvider router={router}>
+          <PowerControls server={subject} overview />
+        </RouterContextProvider>,
+      );
+      // Until the session loads nobody may do anything, and the overview says so;
+      // every set here holds a power key.
       await waitFor(() => expect(screen.queryByText(/do not have permission/)).toBeNull());
       expect(container.querySelector("[data-power-toggle]")).not.toBeNull();
-      const enabled = (["start", "restart", "stop"] as const).filter((action) => {
-        const button = within(container).queryByRole("button", { name: LABEL[action] });
-        return button !== null && !button.hasAttribute("disabled");
-      });
+      // While a server is offline, Restart is in the menu beside Start.
+      const menu = within(container).queryByRole("button", { name: "More server actions" });
+      const available = (element: HTMLElement | null) =>
+        element !== null &&
+        !element.hasAttribute("disabled") &&
+        element.getAttribute("aria-disabled") !== "true";
+      const inRow = (["start", "restart", "stop"] as const).filter((action) =>
+        available(within(container).queryByRole("button", { name: LABEL[action] })),
+      );
+      if (menu !== null) {
+        await userEvent.click(menu);
+        await screen.findByRole("menu");
+      }
+      const restartInMenu = available(screen.queryByRole("menuitem", { name: LABEL.restart }));
+      const enabled = (["start", "restart", "stop"] as const).filter(
+        (action) => inRow.includes(action) || (action === "restart" && restartInMenu),
+      );
       // Task: TASK-0443 AC-01
       expect(powerActionsFor(user, subject)).toEqual(enabled);
     });

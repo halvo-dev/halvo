@@ -32,7 +32,7 @@ import { hasParityRemainder } from "@/features/files/remainder";
 import { useFilesApi } from "@/features/files/use-files-api";
 import { NodeMaintenanceBanner } from "@/features/servers/node-maintenance-banner";
 import { PowerFailure } from "@/features/servers/power-failure";
-import { ServerHeader } from "@/features/servers/server-frame";
+import { ServerHeader, useServerMissing } from "@/features/servers/server-frame";
 import { isRestoring, serverQueryOptions } from "@/features/servers/server-queries";
 import { ServerTabs } from "@/features/servers/server-tabs";
 import { saveTextFile } from "@/lib/download";
@@ -85,9 +85,18 @@ function saveLocally(text: string, name: string): void {
 export function EditorPage({ serverId, path }: { serverId: string; path: string }) {
   const { t } = useLingui();
   const server = useQuery(serverQueryOptions(serverId));
+  const missing = useServerMissing(server);
   const { state, retry, reconnect } = useFilesApi(serverId);
   const name = baseName(path);
 
+  if (missing) {
+    return (
+      <>
+        <ServerHeader title={t`Server not found`} server={undefined} />
+        <FilesUnavailable error={server.error} onRetry={retry} />
+      </>
+    );
+  }
   let body: ReactNode;
   if (state.kind === "loading") {
     body = <EditorSkeleton />;

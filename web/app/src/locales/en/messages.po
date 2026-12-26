@@ -16238,6 +16238,7 @@ msgid "Server events"
 msgstr "Server events"
 
 #: src/features/files/file-browser.tsx
+#: src/features/files/files-page.tsx
 msgid "Server files"
 msgstr "Server files"
 
@@ -16259,6 +16260,8 @@ msgstr "Server name"
 msgid "Server names; for your own servers also the server ID or an address such as 203.0.113.7:25570."
 msgstr "Server names; for your own servers also the server ID or an address such as 203.0.113.7:25570."
 
+#: src/features/files/editor-page.tsx
+#: src/features/files/files-page.tsx
 #: src/features/servers/server-frame.tsx
 msgid "Server not found"
 msgstr "Server not found"
