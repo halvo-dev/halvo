@@ -910,7 +910,7 @@ export function FileBrowser({
             <XIcon aria-hidden="true" />
             <Trans>Clear selection</Trans>
           </Button>
-          <div className="flex flex-wrap gap-2 max-sm:basis-full sm:ml-auto">
+          <div className="flex flex-wrap gap-2 max-sm:basis-full max-sm:[&>button]:grow max-sm:[&>button]:px-2.5 sm:ml-auto">
             {caps.update && (
               <Button
                 variant="outline"

@@ -54,6 +54,7 @@ import {
   withoutSecret,
 } from "@/features/webhooks/webhook-model";
 import {
+  SummaryFact,
   TechnicalDetails,
   useDeactivatedReasonText,
   useWebhookTypeLabel,
@@ -530,8 +531,8 @@ function WebhookDetailBody({
               />
             )}
           </div>
-          <dl className="grid min-w-0 gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            <SummaryFact label={t`Endpoint`}>
+          <dl className="grid min-w-0 grid-cols-2 gap-x-8 gap-y-3 text-sm max-sm:gap-x-4 lg:grid-cols-3">
+            <SummaryFact label={t`Endpoint`} className="max-sm:col-span-full">
               <code translate="no" className="font-mono text-xs break-all">
                 {webhook.endpoint_display}
               </code>
@@ -542,7 +543,7 @@ function WebhookDetailBody({
                 {formatDateTime(webhook.created_at, i18n.locale)}
               </time>
             </SummaryFact>
-            <SummaryFact label={t`Events (${n(eventLabels.length)})`} wide>
+            <SummaryFact label={t`Events (${n(eventLabels.length)})`} className="col-span-2">
               <span data-fact="events">
                 {firstEvents.join(", ")}
                 {moreEvents > 0 && (
@@ -632,24 +633,6 @@ function WebhookDetailBody({
 
 /** Event labels shown in the summary before "and N more". */
 const EVENTS_SHOWN = 4;
-
-function SummaryFact({
-  label,
-  children,
-  wide: wideProp,
-}: {
-  label: string;
-  children: ReactNode;
-  wide?: boolean;
-}) {
-  const wide = wideProp ?? false;
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-0.5", wide && "sm:col-span-2")}>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 font-medium break-words">{children}</dd>
-    </div>
-  );
-}
 
 /** One group of the action rail: a heading, a short line and its action. */
 function RailGroup({

@@ -15,6 +15,7 @@ import type {
   WebhookDelivery,
   WebhookType,
 } from "@/features/webhooks/webhook-model";
+import { cn } from "@/lib/utils";
 
 export function useWebhookTypeLabel(): (type: WebhookType) => string {
   const { t } = useLingui();
@@ -186,5 +187,23 @@ export function TechnicalDetails({
         <Facts>{children}</Facts>
       </div>
     </Disclosure>
+  );
+}
+
+/** A label above its value, for a grid of facts. */
+export function SummaryFact({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-0.5", className)}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 font-medium break-words">{children}</dd>
+    </div>
   );
 }

@@ -126,8 +126,21 @@ function StartupLoading() {
       <p role="status" className="sr-only">
         {t`Loading the startup settings…`}
       </p>
-      <Skeleton aria-hidden="true" className="h-72 w-full rounded-xl" />
-      <Skeleton aria-hidden="true" className="h-72 w-full rounded-xl" />
+      {["image", "variables"].map((panel) => (
+        <div
+          key={panel}
+          aria-hidden="true"
+          className="flex min-w-0 flex-col gap-5 rounded-xl border bg-card px-4 py-5 sm:px-[1.4375rem]"
+        >
+          <Skeleton className="h-5 w-32" />
+          {[0, 1, 2].map((field) => (
+            <div key={field} className="flex flex-col gap-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

@@ -280,77 +280,80 @@ export function ServerMountsSection({ server }: { server: Server }) {
           </Trans>
         }
       />
-      <QueryFrame
-        query={query}
-        loadingLabel={t`Loading the mounts…`}
-        errorTitle={t`The mounts could not be loaded`}
-      >
-        {(list) =>
-          list.data.length === 0 ? (
-            <EmptyState
-              data-empty="mounts"
-              icon={<HardDriveIcon />}
-              titleAs="h3"
-              title={<Trans>No mount is available for this server.</Trans>}
-            />
-          ) : (
-            <ul
-              aria-label={t`Mounts`}
-              className="flex min-w-0 flex-col divide-y rounded-xl border bg-card"
-            >
-              {list.data.map((mount) => {
-                const toggleable = mount.user_mountable && canToggle && !transferring;
-                const reasonId = `${statusId}-${mount.mount_id}`;
-                return (
-                  <li
-                    key={mount.mount_id}
-                    className="grid min-w-0 gap-3 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-6 sm:px-[1.4375rem]"
-                    data-mount={mount.mount_id}
-                  >
-                    <MountLine mount={mount} nameId={`${reasonId}-name`} />
-                    <div className="flex min-w-0 flex-col items-start gap-1 sm:max-w-64 sm:items-end">
-                      <label className="flex min-h-6 items-center gap-2 text-sm pointer-coarse:min-h-11">
-                        <input
-                          type="checkbox"
-                          className={checkboxClass}
-                          checked={mount.enabled}
-                          disabled={!toggleable || pendingId !== undefined}
-                          aria-labelledby={`${reasonId}-name ${reasonId}-label`}
-                          aria-describedby={!toggleable ? reasonId : undefined}
-                          onChange={(event) => void toggle(mount, event.currentTarget.checked)}
-                        />
-                        {/* Named "<mount> Enabled": the checked state says whether it is. */}
-                        <span id={`${reasonId}-label`}>
-                          <Trans>Enabled</Trans>
-                        </span>
-                      </label>
-                      {!toggleable && (
-                        <p
-                          id={reasonId}
-                          className="text-xs break-words text-muted-foreground sm:text-right"
-                        >
-                          {!mount.user_mountable ? (
-                            <Trans>Set by an admin</Trans>
-                          ) : transferring ? (
-                            <Trans>Not while the server is moving</Trans>
-                          ) : (
-                            <Trans>You may not change mounts</Trans>
-                          )}
-                        </p>
-                      )}
-                      {failure?.id === mount.mount_id && (
-                        <p role="alert" className="text-sm break-words text-destructive">
-                          {failure.text}
-                        </p>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )
-        }
-      </QueryFrame>
+      {/* The rows load inside the same panel they will stand in. */}
+      <div className={query.isPending ? "rounded-xl border bg-card px-4 py-3.5" : undefined}>
+        <QueryFrame
+          query={query}
+          loadingLabel={t`Loading the mounts…`}
+          errorTitle={t`The mounts could not be loaded`}
+        >
+          {(list) =>
+            list.data.length === 0 ? (
+              <EmptyState
+                data-empty="mounts"
+                icon={<HardDriveIcon />}
+                titleAs="h3"
+                title={<Trans>No mount is available for this server.</Trans>}
+              />
+            ) : (
+              <ul
+                aria-label={t`Mounts`}
+                className="flex min-w-0 flex-col divide-y rounded-xl border bg-card"
+              >
+                {list.data.map((mount) => {
+                  const toggleable = mount.user_mountable && canToggle && !transferring;
+                  const reasonId = `${statusId}-${mount.mount_id}`;
+                  return (
+                    <li
+                      key={mount.mount_id}
+                      className="grid min-w-0 gap-3 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-6 sm:px-[1.4375rem]"
+                      data-mount={mount.mount_id}
+                    >
+                      <MountLine mount={mount} nameId={`${reasonId}-name`} />
+                      <div className="flex min-w-0 flex-col items-start gap-1 sm:max-w-64 sm:items-end">
+                        <label className="flex min-h-6 items-center gap-2 text-sm pointer-coarse:min-h-11">
+                          <input
+                            type="checkbox"
+                            className={checkboxClass}
+                            checked={mount.enabled}
+                            disabled={!toggleable || pendingId !== undefined}
+                            aria-labelledby={`${reasonId}-name ${reasonId}-label`}
+                            aria-describedby={!toggleable ? reasonId : undefined}
+                            onChange={(event) => void toggle(mount, event.currentTarget.checked)}
+                          />
+                          {/* Named "<mount> Enabled": the checked state says whether it is. */}
+                          <span id={`${reasonId}-label`}>
+                            <Trans>Enabled</Trans>
+                          </span>
+                        </label>
+                        {!toggleable && (
+                          <p
+                            id={reasonId}
+                            className="text-xs break-words text-muted-foreground sm:text-right"
+                          >
+                            {!mount.user_mountable ? (
+                              <Trans>Set by an admin</Trans>
+                            ) : transferring ? (
+                              <Trans>Not while the server is moving</Trans>
+                            ) : (
+                              <Trans>You may not change mounts</Trans>
+                            )}
+                          </p>
+                        )}
+                        {failure?.id === mount.mount_id && (
+                          <p role="alert" className="text-sm break-words text-destructive">
+                            {failure.text}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )
+          }
+        </QueryFrame>
+      </div>
       <p role="status" className="text-sm break-words empty:sr-only">
         {status}
       </p>

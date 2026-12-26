@@ -12,7 +12,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronDownIcon, RotateCwIcon, SendIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Fact, Facts } from "@/components/facts";
+
 import { LoadError } from "@/components/load-error";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FilterChip, FilterChipGroup } from "@/components/ui/filter-chips";
@@ -41,7 +41,7 @@ import {
   type WebhookScope,
   webhookKeys,
 } from "@/features/webhooks/webhook-model";
-import { DeliveryStatePill } from "@/features/webhooks/webhook-ui";
+import { DeliveryStatePill, SummaryFact } from "@/features/webhooks/webhook-ui";
 import { regionFocusClass } from "@/lib/focus";
 import { failureText, idempotencyKey } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -433,7 +433,7 @@ function DeliveryRow({
       >
         <TableCell colSpan={COLUMNS} className={stack.detailsCell}>
           {open && (
-            <div className="grid min-w-0 gap-4 whitespace-normal lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+            <div className="flex min-w-0 flex-col gap-4 whitespace-normal">
               <div className="flex min-w-0 flex-col gap-2">
                 <div className="flex items-center gap-2">
                   <input
@@ -452,28 +452,28 @@ function DeliveryRow({
                   {raw ? delivery.payload : formatPayload(delivery.payload)}
                 </pre>
               </div>
-              <Facts>
-                <Fact label={t`Created`}>
+              <dl className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-3 text-sm @3xl/rows:grid-cols-[repeat(4,auto)] @3xl/rows:justify-start @3xl/rows:gap-x-10">
+                <SummaryFact label={t`Created`}>
                   <time dateTime={delivery.created_at}>
                     {formatDateTime(delivery.created_at, i18n.locale)}
                   </time>
-                </Fact>
-                <Fact label={t`Event key`}>
+                </SummaryFact>
+                <SummaryFact label={t`Event key`}>
                   <code translate="no" className="font-mono text-xs break-all">
                     {delivery.event}
                   </code>
-                </Fact>
-                <Fact label={t`Key version (kid)`}>
+                </SummaryFact>
+                <SummaryFact label={t`Key version (kid)`}>
                   <span className="tabular-nums">
                     {delivery.secret_version !== null ? n(delivery.secret_version) : "–"}
                   </span>
-                </Fact>
-                <Fact label={t`Delivery ID`}>
+                </SummaryFact>
+                <SummaryFact label={t`Delivery ID`} className="@max-3xl/rows:col-span-full">
                   <code translate="no" className="font-mono text-xs break-all">
                     {delivery.id}
                   </code>
-                </Fact>
-              </Facts>
+                </SummaryFact>
+              </dl>
             </div>
           )}
         </TableCell>

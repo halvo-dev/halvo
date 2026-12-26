@@ -115,7 +115,7 @@ function ServerNetwork({ server }: { server: Server }) {
         <p role="status" className="sr-only">
           {t`Loading the ports…`}
         </p>
-        <Skeleton className="h-5 w-28" />
+        <SectionHead id={headingId} title={t`Ports`} />
         <div className="flex flex-col divide-y rounded-xl border bg-card">
           {[0, 1].map((row) => (
             <div
@@ -133,12 +133,15 @@ function ServerNetwork({ server }: { server: Server }) {
   }
   if (query.isError) {
     return (
-      <LoadError
-        title={<Trans>The ports could not be loaded</Trans>}
-        error={query.error}
-        fallback={t`Try again in a moment.`}
-        onRetry={() => query.refetch()}
-      />
+      <section aria-labelledby={headingId} className="flex flex-col gap-4">
+        <SectionHead id={headingId} title={t`Ports`} />
+        <LoadError
+          title={<Trans>The ports could not be loaded</Trans>}
+          error={query.error}
+          fallback={t`Try again in a moment.`}
+          onRetry={() => query.refetch()}
+        />
+      </section>
     );
   }
 
