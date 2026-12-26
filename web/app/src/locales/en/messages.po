@@ -8369,10 +8369,6 @@ msgstr "Every recorded action of the instance: admin changes, server activity an
 msgid "Every release is signed and checked before it is installed."
 msgstr "Every release is signed and checked before it is installed."
 
-#: src/features/egg-features/feature-dialogs.tsx
-msgid "Every server may run at most {limit} processes and threads at once. The server tried to start more, usually because of a plugin or mod that creates many threads."
-msgstr "Every server may run at most {limit} processes and threads at once. The server tried to start more, usually because of a plugin or mod that creates many threads."
-
 #: src/features/icons/egg-picture.tsx
 msgid "Every server of this egg shows it, unless it has a picture of its own."
 msgstr "Every server of this egg shows it, unless it has a picture of its own."
@@ -20653,6 +20649,10 @@ msgstr "The notifications could not be loaded."
 msgid "The notifications could not be marked as read."
 msgstr "The notifications could not be marked as read."
 
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "The number of processes and threads a server may run at once is limited. The server tried to start more, usually because of a plugin or mod that creates many threads."
+msgstr "The number of processes and threads a server may run at once is limited. The server tried to start more, usually because of a plugin or mod that creates many threads."
+
 #: src/features/webhooks/secret-panel.tsx
 msgid "The old secret no longer works: every delivery from now on, including retries, is signed with this one. Copy it now; it is shown only this once."
 msgstr "The old secret no longer works: every delivery from now on, including retries, is signed with this one. Copy it now; it is shown only this once."
@@ -23062,6 +23062,10 @@ msgstr "This server is not a Velocity proxy of the default egg; it has no forwar
 #: src/features/servers/server-ui.tsx
 msgid "This server is suspended"
 msgstr "This server is suspended"
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "This server may run at most {limit} processes and threads at once. The server tried to start more, usually because of a plugin or mod that creates many threads."
+msgstr "This server may run at most {limit} processes and threads at once. The server tried to start more, usually because of a plugin or mod that creates many threads."
 
 #: src/features/transfers/transfer-section.tsx
 msgid "This server was never moved to another node."

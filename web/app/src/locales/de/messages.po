@@ -8369,10 +8369,6 @@ msgstr "Jede aufgezeichnete Aktion der Instanz: Admin-Änderungen, Serveraktivit
 msgid "Every release is signed and checked before it is installed."
 msgstr "Jedes Release ist signiert und wird vor der Installation geprüft."
 
-#: src/features/egg-features/feature-dialogs.tsx
-msgid "Every server may run at most {limit} processes and threads at once. The server tried to start more, usually because of a plugin or mod that creates many threads."
-msgstr "Jeder Server darf höchstens {limit} Prozesse und Threads gleichzeitig ausführen. Der Server hat versucht, mehr zu starten, meist wegen eines Plugins oder Mods, das viele Threads erzeugt."
-
 #: src/features/icons/egg-picture.tsx
 msgid "Every server of this egg shows it, unless it has a picture of its own."
 msgstr "Jeder Server dieses Eggs zeigt es, sofern er kein eigenes Bild hat."
@@ -20653,6 +20649,10 @@ msgstr "Die Benachrichtigungen konnten nicht geladen werden."
 msgid "The notifications could not be marked as read."
 msgstr "Die Benachrichtigungen konnten nicht als gelesen markiert werden."
 
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "The number of processes and threads a server may run at once is limited. The server tried to start more, usually because of a plugin or mod that creates many threads."
+msgstr "Die Anzahl der Prozesse und Threads, die ein Server gleichzeitig ausführen darf, ist begrenzt. Der Server wollte mehr starten, meist wegen eines Plugins oder Mods, das viele Threads erzeugt."
+
 #: src/features/webhooks/secret-panel.tsx
 msgid "The old secret no longer works: every delivery from now on, including retries, is signed with this one. Copy it now; it is shown only this once."
 msgstr "Das alte Geheimnis ist ungültig: Jede Zustellung ab jetzt, auch Wiederholungen, wird mit diesem signiert. Kopieren Sie es jetzt; es wird nur dieses eine Mal angezeigt."
@@ -23062,6 +23062,10 @@ msgstr "Dieser Server ist kein Velocity-Proxy aus dem Standard-Egg; er hat keine
 #: src/features/servers/server-ui.tsx
 msgid "This server is suspended"
 msgstr "Dieser Server ist gesperrt"
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "This server may run at most {limit} processes and threads at once. The server tried to start more, usually because of a plugin or mod that creates many threads."
+msgstr "Dieser Server darf höchstens {limit} Prozesse und Threads gleichzeitig ausführen. Er wollte mehr starten, meist wegen eines Plugins oder Mods, das viele Threads erzeugt."
 
 #: src/features/transfers/transfer-section.tsx
 msgid "This server was never moved to another node."
