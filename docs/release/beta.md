@@ -288,9 +288,9 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
 1. Normal user: the release commit's CI artifacts into `RESULTS`. The
    `ci.yml` run of the push to `main` and the dispatched `e2e-eggs.yml` run at
    `CANDIDATE_SHA` must be green, and so must the `release-gates.yml` run of
-   that push. Their `ac-results-*` artifacts are the CI evidence, `ci-verdict`
-   proves that the `ci.yml` run was a full one, and `commit.txt` names the SHA
-   they belong to. If a later merge replaced the waiting run of this commit,
+   that push (licenses, SBOM and the tests of the gates). Their `ac-results-*`
+   artifacts are the CI evidence, `ci-verdict` proves that the `ci.yml` run was
+   a full one, and `commit.txt` names the SHA they belong to. If a later merge replaced the waiting run of this commit,
    start all three by hand ([CI in two stages](../dev/ci.md#main)).
 
    ```sh

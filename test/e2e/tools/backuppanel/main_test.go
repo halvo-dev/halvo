@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/backups/gatewayproxy"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/restic"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 )
 
@@ -291,4 +293,20 @@ func TestProofRetriesOnlyBusyAndHonorsDeadline(t *testing.T) {
 			t.Fatal("proof ignored its deadline")
 		}
 	})
+}
+
+func TestProbeFailureNamesCodes(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		code apierrors.Code
+		exit int
+	}{
+		{errors.New("ordinary failure"), apierrors.Internal, 0},
+		{fmt.Errorf("wrapped: %w", problem.New(apierrors.BackupRepositoryBusy, "busy")), apierrors.BackupRepositoryBusy, 0},
+		{fmt.Errorf("wrapped: %w", &restic.Error{Code: apierrors.BackupRepositoryBusy, ExitCode: 11}), apierrors.BackupRepositoryBusy, 11},
+	} {
+		if code, exit := probeFailure(tc.err); code != tc.code || exit != tc.exit {
+			t.Errorf("%v: got %s and %d, want %s and %d", tc.err, code, exit, tc.code, tc.exit)
+		}
+	}
 }

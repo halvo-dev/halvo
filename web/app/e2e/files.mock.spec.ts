@@ -17,7 +17,7 @@ function row(page: Page, name: string) {
 
 async function action(page: Page, entry: string, item: string) {
   await page.getByRole("button", { name: `Actions for ${entry}` }).click();
-  await page.getByRole("menuitem", { name: item }).click();
+  await page.getByRole("menuitem", { name: item }).click({ scroll: "none" });
 }
 
 // AC: SPEC-0003 AC-41

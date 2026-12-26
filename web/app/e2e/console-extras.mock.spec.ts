@@ -102,7 +102,12 @@ test.describe("390x844 phone", () => {
     await expectNoAxeViolations(page);
     await more.click();
     await expect(page.getByRole("menuitem", { name: "Download" })).toBeVisible();
-    await page.getByRole("menuitem", { name: "Copy all" }).click();
+    // TASK-0630: while the menu's opening animation runs, Playwright retries
+    // the click and scrolls the page before a retried click. The menu hangs
+    // in the sticky header and follows its button a moment later; if that is
+    // between mouse down and up, the click is lost. So menu items are clicked
+    // without scrolling, here and wherever the page can scroll under a menu.
+    await page.getByRole("menuitem", { name: "Copy all" }).click({ scroll: "none" });
     await expect(page.getByText("Copied", { exact: true })).toBeVisible();
     await expect(more).toBeFocused();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -130,7 +135,7 @@ test.describe("390x844 phone", () => {
     await more.click();
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("menuitem", { name: "Download" }).click(),
+      page.getByRole("menuitem", { name: "Download" }).click({ scroll: "none" }),
     ]);
     expect(download.suggestedFilename()).toMatch(/-console-\d{4}-\d{2}-\d{2}-\d{6}\.log$/);
     expect(await readFile(await download.path(), "utf8")).toBe(copied);

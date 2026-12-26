@@ -28,6 +28,17 @@ Playwright has two projects. Both previews send a CSP without `'unsafe-inline'` 
 
 `mock-webkit` and `mock-firefox` run `editor.mock.spec.ts` (the CodeMirror editor in its shadow root, SPEC-0003 AC-42) in those engines against the same preview.
 
+CI runs the projects `production`, `mock`, `mock-webkit` and `mock-firefox` in the job `accessibility (part 1/2)` and `(part 2/2)` of `ci.yml` for every change of the app or of these tests, and a red test blocks the merge ([the browser suite of the web app](../../docs/dev/ci.md#the-browser-suite-of-the-web-app)). Run them locally:
+
+```sh
+pnpm exec playwright test --project=mock files.mock.spec.ts             # one file, in web/app
+pnpm exec playwright test --project=mock-webkit --project=mock-firefox  # the 14 tests in the other engines, in web/app
+task a11y                                                               # everything CI runs in Chromium, at the repository root
+HALVO_A11Y_ENGINES=all task a11y                                        # with WebKit and Firefox, as in CI
+```
+
+`task a11y` has higher time limits (60 s per test, 10 s per expectation), as in CI. Click an item of an open menu with `click({ scroll: "none" })`: while the menu opens, Playwright retries the click and scrolls the page, which moves the menu under the pointer.
+
 Screenshots in `docs/screenshots/` come from `node scripts/screenshots.mjs` against the mock preview (`pnpm exec vite build --mode mock --outDir dist-mock && pnpm exec vite preview --mode mock --outDir dist-mock --port 4174`); they contain only the visibly fake mock tokens.
 
 ## Login entry budget and measurements
