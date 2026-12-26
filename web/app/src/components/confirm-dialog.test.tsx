@@ -34,7 +34,10 @@ describe("ConfirmDialog while pending (audit WEB-17)", () => {
     );
     await user.click(screen.getByRole("button", { name: "Delete" }));
     await user.click(await screen.findByRole("button", { name: "Delete server" }));
-    expect(screen.getByRole("button", { name: "Deleting…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Deleting…" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
 
     await user.keyboard("{Escape}");
     expect(screen.getByRole("alertdialog", { name: "Delete the server?" })).toBeInTheDocument();
@@ -151,7 +154,10 @@ describe("ConfirmDialog with its own dismiss text", () => {
     await user.click(within(dialog).getByRole("button", { name: "Keep uploading" }));
     await user.keyboard("{Escape}");
     expect(dialog).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Canceling…" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Canceling…" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     request.resolve(undefined);
     await closed();
     expect(confirms).toBe(1);
