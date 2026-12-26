@@ -270,3 +270,40 @@ test.describe("German, long names, 320 px (TASK-0587 AC-02)", () => {
     });
   }
 });
+
+// A value near its limit has a warning sign. The sign must not move the value:
+// it stands on the baseline of its limit and the bars of a row are level.
+for (const view of ["table", "cards"] as const) {
+  test(`a value near its limit keeps its line and its bar in place (${view})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await open(page, "/servers?mock=servers-many");
+    if (view === "cards") await page.getByRole("button", { name: "Cards" }).click();
+    const server = page
+      .locator("[data-server-row], [data-server-card]")
+      .filter({ hasText: "Kreativwelt" });
+    await expect(server.locator("[data-usage=cpu]")).toContainText("near the limit");
+    const usages = await server.evaluate((element) =>
+      ["cpu", "memory", "disk"].map((metric) => {
+        const usage = element.querySelector(`[data-usage=${metric}]`) as Element;
+        // The bottom edge of an empty inline block is the baseline of its text.
+        const baselines = [...usage.querySelectorAll("span")]
+          .filter((span) => /^[ /]*[0-9]/u.test(span.lastChild?.nodeValue ?? ""))
+          .map((span) => {
+            const probe = document.createElement("span");
+            probe.className = "inline-block size-0";
+            span.append(probe);
+            const { bottom } = probe.getBoundingClientRect();
+            probe.remove();
+            return bottom;
+          });
+        return { baselines, bar: usage.querySelector("[data-meter]")?.getBoundingClientRect().top };
+      }),
+    );
+    for (const { baselines } of usages) {
+      expect(baselines.length).toBeGreaterThanOrEqual(2);
+      expect(Math.max(...baselines) - Math.min(...baselines)).toBeLessThan(0.5);
+    }
+    expect(usages[0]?.bar).toBeDefined();
+    expect(usages[0]?.bar).toBeCloseTo(usages[1]?.bar ?? 0, 1);
+  });
+}
