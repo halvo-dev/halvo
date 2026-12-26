@@ -24,20 +24,16 @@ function steam(id: string, name: string, appId: number, match: RegExp): GamePict
   };
 }
 
-/** The first match wins: a proxy or Paper before Minecraft, "Ascended" before "Evolved". */
+/**
+ * The first match wins: "Ascended" before "Evolved". Minecraft comes last, its
+ * words (Forge, Fabric, Paper) also stand in the names of other games' eggs.
+ */
 export const GAME_PICTURES: readonly GamePicture[] = [
   {
     id: "velocity",
     name: "Velocity",
     url: "https://avatars.githubusercontent.com/u/41710604",
     match: /\bvelocity\b/,
-  },
-  {
-    id: "minecraft",
-    name: "Minecraft",
-    url: "https://store-images.s-microsoft.com/image/apps.54465.14492077886571533.be42f4bd-887b-4430-8ed0-622341b4d2b0.5054cf02-8b0f-47e2-9d15-7ddc81f63638?w=512&h=512",
-    match:
-      /\b(minecraft|paper|purpur|folia|spigot|bukkit|vanilla|fabric|forge|neoforge|quilt|sponge|curseforge|modrinth|bedrock)\b/,
   },
   steam("7-days-to-die", "7 Days to Die", 251570, /\b7 ?days to die\b|\b7dtd\b/),
   steam("abiotic-factor", "Abiotic Factor", 427410, /\babiotic factor\b/),
@@ -74,6 +70,14 @@ export const GAME_PICTURES: readonly GamePicture[] = [
   steam("unturned", "Unturned", 304930, /\bunturned\b/),
   steam("v-rising", "V Rising", 1604030, /\bv ?rising\b/),
   steam("valheim", "Valheim", 892970, /\bvalheim\b/),
+  {
+    id: "minecraft",
+    name: "Minecraft",
+    url: "https://store-images.s-microsoft.com/image/apps.54465.14492077886571533.be42f4bd-887b-4430-8ed0-622341b4d2b0.5054cf02-8b0f-47e2-9d15-7ddc81f63638?w=512&h=512",
+    // "Vanilla" alone is Mojang's server; with another word it says nothing on the game.
+    match:
+      /\b(minecraft|paper|purpur|folia|spigot|bukkit|fabric|forge|neoforge|quilt|sponge|curseforge|modrinth|bedrock)\b|^vanilla$/,
+  },
 ];
 
 /** The picture that fits an egg by its name, else by its tags; undefined for an unknown game. */

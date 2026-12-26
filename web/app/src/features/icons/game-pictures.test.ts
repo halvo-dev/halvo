@@ -28,9 +28,19 @@ describe("game pictures", () => {
     expect(idFor("Terraria", ["rust"])).toBe("terraria");
   });
 
+  it('takes a loader or "vanilla" for Minecraft only without another game', () => {
+    for (const name of ["Vanilla", "Vanilla Minecraft", "Paper", "Forge", "Fabric", "Bedrock"]) {
+      expect(idFor(name)).toBe("minecraft");
+    }
+    expect(idFor("Terraria Vanilla")).toBe("terraria");
+    expect(idFor("Vanilla Rust")).toBe("rust");
+    expect(idFor("Mordhau Vanilla")).toBeUndefined();
+  });
+
   it("keeps similar names apart and leaves unknown games alone", () => {
     expect(idFor("Sons Of The Forest")).toBe("sons-of-the-forest");
     expect(idFor("The Forest")).toBe("the-forest");
+    expect(idFor("Velocity")).toBe("velocity");
     expect(idFor("Trusted Proxy")).toBeUndefined();
     expect(idFor("Node.js", ["generic"])).toBeUndefined();
   });
