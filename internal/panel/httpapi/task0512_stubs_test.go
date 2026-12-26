@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -88,13 +89,17 @@ func TestTASK0512StubsReachTheRouter(t *testing.T) {
 }
 
 // refusesField reports whether got is a 422 validation_failed that names the
-// field, with the same code, and nothing else.
-func refusesField(got paneltest.Response, pointer string) bool {
+// fields in this order, with the same code, and nothing else.
+func refusesField(got paneltest.Response, pointers ...string) bool {
 	var p struct {
 		Errors []problem.FieldError `json:"errors"`
 	}
+	var want []problem.FieldError
+	for _, pointer := range pointers {
+		want = append(want, problem.Field(pointer, apierrors.ValidationFailed))
+	}
 	return got.Status == http.StatusUnprocessableEntity && got.Code() == string(apierrors.ValidationFailed) &&
-		json.Unmarshal(got.Body, &p) == nil && slices.Equal(p.Errors, []problem.FieldError{problem.Field(pointer, apierrors.ValidationFailed)})
+		json.Unmarshal(got.Body, &p) == nil && slices.Equal(p.Errors, want)
 }
 
 // patchNodeSettings sends a settings update that is valid without field; an
@@ -145,55 +150,97 @@ func TestTASK0512AdvertisedIPsAreStillRefused(t *testing.T) {
 	}
 }
 
-// integrations.* are root-only and off by default, and PATCH refuses the
-// telemetry switch with any value, alone or with other keys, so nothing but
-// its own operations can turn telemetry on or off (SPEC-0010 D59).
+// Every change of an integrations.* setting is refused with 422, one field
+// error per key, and nothing of the update is saved: nothing checks the target
+// URLs before the integrations exist. The root-only rule still comes first.
 //
 // Task: TASK-0512 AC-02 AC-03
 func TestTASK0512IntegrationSettings(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("root", true)
 	cookie, sudo := p.Login(root), p.SudoLogin(root)
-	const telemetry = "integrations.telemetry.enabled"
 	patch := func(cookie string, values map[string]any) paneltest.Response {
 		return p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/settings", Cookie: cookie, Body: map[string]any{"values": values}})
 	}
-	if got := patch(cookie, map[string]any{"integrations.paste.url": "https://paste.example.com"}); got.Status != http.StatusForbidden || got.Code() != string(apierrors.SudoRequired) {
-		t.Errorf("without sudo: %d %s, want sudo_required", got.Status, got.Body)
+	list := func() paneltest.Response {
+		return p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/settings", Cookie: cookie})
 	}
-	if got := patch(cookie, map[string]any{telemetry: true}); got.Status != http.StatusForbidden || got.Code() != string(apierrors.SudoRequired) {
-		t.Errorf("the telemetry switch without sudo: %d %s, want sudo_required", got.Status, got.Body)
+	before := list()
+
+	// One valid value per key, in the order of the field errors.
+	set := []struct {
+		key   string
+		value any
+	}{
+		{"integrations.paste.allow_private_network", true},
+		{"integrations.paste.enabled", true},
+		{"integrations.paste.preset", "custom"},
+		{"integrations.paste.token", "secret-value"},
+		{"integrations.paste.url", "https://paste.example.com"},
+		{"integrations.telemetry.allow_private_network", true},
+		{"integrations.telemetry.enabled", true},
+		{"integrations.telemetry.preset", "custom"},
+		{"integrations.telemetry.url", "https://telemetry.example.com"},
 	}
-	for _, values := range []map[string]any{{telemetry: true}, {telemetry: false}, {telemetry: nil}, {telemetry: "yes"},
-		{telemetry: true, "integrations.telemetry.url": "https://telemetry.example.com"}} {
-		if got := patch(sudo, values); !refusesField(got, "/values/"+telemetry) {
-			t.Errorf("%v: %d %s, want 422 validation_failed for the telemetry switch", values, got.Status, got.Body)
+	all, cleared, pointers := map[string]any{}, map[string]any{}, []string(nil)
+	for _, s := range set {
+		all[s.key], cleared[s.key], pointers = s.value, nil, append(pointers, "/values/"+s.key)
+	}
+	for _, s := range set {
+		pointer := "/values/" + s.key
+		if got := patch(cookie, map[string]any{s.key: s.value}); got.Status != http.StatusForbidden || got.Code() != string(apierrors.SudoRequired) {
+			t.Errorf("%s without sudo: %d %s, want sudo_required", s.key, got.Status, got.Body)
+		}
+		for name, values := range map[string]map[string]any{
+			"set":   {s.key: s.value},
+			"clear": {s.key: nil},
+			"mixed": {s.key: s.value, "app.name": "Renamed"},
+		} {
+			if got := patch(sudo, values); !refusesField(got, pointer) {
+				t.Errorf("%s %s: %d %s, want 422 validation_failed for the key", name, s.key, got.Status, got.Body)
+			}
 		}
 	}
-	got := p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/settings", Cookie: cookie})
-	var list struct {
+	for name, values := range map[string]map[string]any{"set": all, "clear": cleared} {
+		if got := patch(sudo, values); !refusesField(got, pointers...) {
+			t.Errorf("%s all: %d %s, want one field error per key", name, got.Status, got.Body)
+		}
+	}
+	for _, url := range []string{"http://169.254.169.254/latest", "file:///etc/passwd", ""} {
+		for _, key := range []string{"integrations.paste.url", "integrations.telemetry.url"} {
+			if got := patch(sudo, map[string]any{key: url}); !refusesField(got, "/values/"+key) {
+				t.Errorf("%s = %q: %d %s, want 422 validation_failed", key, url, got.Status, got.Body)
+			}
+		}
+	}
+
+	after := list()
+	if after.Status != http.StatusOK || !bytes.Equal(before.Body, after.Body) {
+		t.Errorf("a refused update changed the settings:\nbefore %s\nafter  %s", before.Body, after.Body)
+	}
+	var body struct {
 		Data []struct {
 			Key      string `json:"key"`
-			Value    any    `json:"value"`
+			Source   string `json:"source"`
 			RootOnly bool   `json:"root_only"`
 		} `json:"data"`
 	}
-	got.JSON(t, &list)
+	after.JSON(t, &body)
 	var keys []string
-	for _, s := range list.Data {
-		if !strings.HasPrefix(s.Key, "integrations.") {
-			continue
-		}
-		keys = append(keys, s.Key)
-		if !s.RootOnly {
-			t.Errorf("%s is not root-only", s.Key)
-		}
-		// The refused updates saved nothing, the URL sent with one included.
-		if s.Value != nil && s.Value != false && s.Value != "" && s.Value != "custom" {
-			t.Errorf("%s = %v by default", s.Key, s.Value)
+	for _, s := range body.Data {
+		if strings.HasPrefix(s.Key, "integrations.") {
+			keys = append(keys, "/values/"+s.Key)
+			if !s.RootOnly || s.Source != "default" {
+				t.Errorf("%s: root_only %t, source %s; want a root-only key at its default", s.Key, s.RootOnly, s.Source)
+			}
 		}
 	}
-	if len(keys) != 9 || !slices.Contains(keys, telemetry) {
-		t.Errorf("integration settings = %v", keys)
+	slices.Sort(keys)
+	if !slices.Equal(keys, pointers) {
+		t.Errorf("integration settings = %v, the test covers %v", keys, pointers)
+	}
+	// The refusal is about these keys only.
+	if got := patch(sudo, map[string]any{"app.name": "Renamed"}); got.Status != http.StatusOK {
+		t.Errorf("another setting: %d %s", got.Status, got.Body)
 	}
 }

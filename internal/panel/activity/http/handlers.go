@@ -6,7 +6,10 @@ package http
 import (
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
@@ -211,14 +214,23 @@ func (h *Handlers) checkRootOnly(r *http.Request, changes map[string]settings.Ch
 	return auth.Admit(permissions.ClassAuthTrust, sess, now)
 }
 
-// checkTelemetrySwitch refuses integrations.telemetry.enabled, set or cleared
-// (SPEC-0010 D59): only enableTelemetry turns telemetry on, with the SHA-256
-// of the payload preview the admin saw, and only disableTelemetry turns it off.
-func checkTelemetrySwitch(changes map[string]settings.Change) error {
-	if _, ok := changes[string(gensettings.IntegrationsTelemetryEnabled)]; ok {
-		return problem.Validation(problem.Field("/values/"+string(gensettings.IntegrationsTelemetryEnabled), apierrors.ValidationFailed))
+// checkIntegrations refuses every change of an integrations.* key, set or
+// cleared, with one field error per key (SPEC-0010 D56 to D60). Nothing checks
+// the target URLs before TASK-0543 implements the integrations, so no value may
+// be stored earlier. integrations.telemetry.enabled stays refused after it:
+// only enableTelemetry turns telemetry on, with the SHA-256 of the payload
+// preview the admin saw, and only disableTelemetry turns it off.
+func checkIntegrations(changes map[string]settings.Change) error {
+	var refused []problem.FieldError
+	for _, key := range slices.Sorted(maps.Keys(changes)) {
+		if strings.HasPrefix(key, "integrations.") {
+			refused = append(refused, problem.Field("/values/"+key, apierrors.ValidationFailed))
+		}
 	}
-	return nil
+	if len(refused) == 0 {
+		return nil
+	}
+	return problem.Validation(refused...)
 }
 
 // UpdateSettings updates unlocked keys, validated against the catalog, and
@@ -238,7 +250,7 @@ func (h *Handlers) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	if h.fail(w, r, h.checkRootOnly(r, changes)) {
 		return
 	}
-	if h.fail(w, r, checkTelemetrySwitch(changes)) {
+	if h.fail(w, r, checkIntegrations(changes)) {
 		return
 	}
 	sub := authz.SubjectFrom(r.Context())
