@@ -23,8 +23,9 @@ import (
 // resticTrees reads snapshot ID to tree with the pinned restic itself.
 func resticTrees(t *testing.T, repository, password string) map[string]string {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), pinnedRestic(t), "--no-cache", "--no-lock", "-r", repository, "snapshots", "--json")
-	cmd.Env = append(os.Environ(), "RESTIC_PASSWORD="+password)
+	t.Setenv("PATH", filepath.Dir(pinnedRestic(t)))
+	cmd := exec.CommandContext(t.Context(), "restic", "--no-cache", "--no-lock", "snapshots", "--json")
+	cmd.Env = append(os.Environ(), "RESTIC_REPOSITORY="+repository, "RESTIC_PASSWORD="+password)
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatal(err)
