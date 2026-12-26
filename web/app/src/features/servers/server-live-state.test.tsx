@@ -10,7 +10,12 @@ import {
   serverKeys,
 } from "@/features/servers/server-queries";
 import type { Server } from "@/lib/api";
-import { makeConsoleToken, makeLastCommand, makeServer } from "@/mocks/fixtures";
+import {
+  makeConsoleToken,
+  makeLastCommand,
+  makeResourceServer,
+  makeServer,
+} from "@/mocks/fixtures";
 import { json, onGet, onPost } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { FakeWebSocket } from "@/test/fake-websocket";
@@ -401,5 +406,62 @@ describe("server page rereads the server after the console's state changes (TASK
     expect(panel.reads(SERVER_A)).toBe(readsA);
     // Server B's console reported no change, so B gets no burst either.
     expect(panel.reads(SERVER_B)).toBe(readsB);
+  });
+});
+
+describe("the header follows the connected console (review G3 finding 3)", () => {
+  const badge = () => document.querySelector("[data-process-state]");
+
+  it("never says Offline while the console already takes commands", async () => {
+    signIn();
+    servePanel(makeServer({ runtime_state: "offline", last_exit: null }));
+    const { ws } = await openPage("offline");
+    expect(badge()).toHaveTextContent("Offline");
+    act(() => ws.receive({ type: "status", state: "running" }));
+    expect(await screen.findByRole("textbox", { name: /command/i })).toBeEnabled();
+    // The panel still answers offline.
+    expect(badge()).toHaveTextContent("Running");
+    expect(document.querySelectorAll("[data-process-state]")).toHaveLength(1);
+  });
+
+  it("drops the uptime of a server the console reports as stopped", async () => {
+    signIn();
+    servePanel(makeResourceServer({ runtime_state: "running" }));
+    const { ws } = await openPage("running");
+    expect(document.querySelector('[data-fact="uptime"]')).not.toBeNull();
+    act(() => ws.receive({ type: "status", state: "offline" }));
+    expect(badge()).toHaveTextContent("Offline");
+    expect(document.querySelector('[data-fact="uptime"]')).toBeNull();
+  });
+
+  it("goes back to the panel's state when the connection is lost", async () => {
+    signIn();
+    servePanel(makeServer({ runtime_state: "offline", last_exit: null }));
+    const { ws } = await openPage("running");
+    expect(badge()).toHaveTextContent("Running");
+    act(() => ws.serverClose(1006));
+    await waitFor(() => expect(badge()).toHaveTextContent("Offline"));
+  });
+
+  it.each([
+    ["installing", { install_state: "running" }],
+    ["suspended", { suspended: true }],
+    ["transferring", { transferring: true }],
+  ] as const)("keeps the panel's word while %s", async (_name, overrides) => {
+    signIn();
+    servePanel(
+      makeServer({ runtime_state: "offline", last_exit: null, ...(overrides as Partial<Server>) }),
+    );
+    await openPage("running");
+    expect(badge()).toHaveTextContent("Offline");
+  });
+
+  it("leaves the cached server as the panel sent it", async () => {
+    signIn();
+    servePanel(makeServer({ runtime_state: "offline", last_exit: null }));
+    const { queryClient } = await openPage("running");
+    expect(queryClient.getQueryData<Server>(serverKeys.detail(SERVER_A))?.runtime_state).toBe(
+      "offline",
+    );
   });
 });

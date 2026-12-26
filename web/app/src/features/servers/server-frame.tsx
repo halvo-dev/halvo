@@ -4,11 +4,12 @@
 // restore banner (SPEC-0006 D32) and the
 // badges of the server header. TASK-0434: the incident callout of a node that
 // does not respond sits between the header and the tabs, on every tab.
+import type { ServerStatusState } from "@halvo/ws-types";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   INCIDENT_POLL_MS,
   IncidentCallout,
@@ -28,6 +29,11 @@ import { NodeTroubleshootingSteps } from "@/features/nodes/node-card";
 import { nodeQueryOptions } from "@/features/nodes/node-queries";
 import { RestartRequiredBadge } from "@/features/resources/resource-ui";
 import { InstallStateBadge } from "@/features/servers/install-state-badge";
+import {
+  LiveStateContext,
+  type ReportLiveState,
+  withLiveState,
+} from "@/features/servers/live-state";
 import { NodeMaintenanceBanner } from "@/features/servers/node-maintenance-banner";
 import { PowerControls } from "@/features/servers/power-controls";
 import { RuntimeNotices } from "@/features/servers/runtime-notices";
@@ -63,6 +69,13 @@ export function ServerFrame({
 }) {
   const { t } = useLingui();
   const query = useFrameServer(serverId);
+  // What the open console reports; another server starts without one.
+  const [live, setLive] = useState<{ serverId: string; state: ServerStatusState } | undefined>();
+  const reportLive = useCallback<ReportLiveState>(
+    (state) => setLive(state === undefined ? undefined : { serverId, state }),
+    [serverId],
+  );
+  const liveState = live?.serverId === serverId ? live.state : undefined;
   // 404 covers both "does not exist" and "not yours" (P-PERM-04, D21).
   const notFound = query.isError && isApiError(query.error, "not_found");
   const title = query.data?.name ?? (notFound ? t`Server not found` : t`Server`);
@@ -115,14 +128,20 @@ export function ServerFrame({
 
   return (
     <>
-      <ServerHeader title={title} server={query.data} pending={query.isPending} action={action} />
+      <ServerHeader
+        title={title}
+        server={query.data}
+        liveState={liveState}
+        pending={query.isPending}
+        action={action}
+      />
       {/* Review B1: keyed by server and node, so an earlier server's recovery
           never shows on the next one. */}
       {query.data !== undefined && (
         <ServerIncident key={`${query.data.id}:${query.data.node_id}`} server={query.data} />
       )}
       {!notFound && <ServerTabs serverId={serverId} server={query.data} />}
-      {body}
+      <LiveStateContext value={reportLive}>{body}</LiveStateContext>
     </>
   );
 }
@@ -276,6 +295,7 @@ export interface ServerCrumb {
 export function ServerHeader({
   title,
   server,
+  liveState,
   serverName: serverNameProp,
   trail: trailProp,
   pending,
@@ -283,6 +303,8 @@ export function ServerHeader({
 }: {
   title: string;
   server: Server | undefined;
+  /** The process state the open console reports, earlier than `server`. */
+  liveState?: ServerStatusState | undefined;
   /** The server is still loading: its picture's place is held. */
   pending?: boolean | undefined;
   /** The name in the breadcrumb; the title by default. */
@@ -294,7 +316,8 @@ export function ServerHeader({
   const serverName = serverNameProp ?? server?.name ?? title;
   const trail = trailProp ?? [];
   const { t } = useLingui();
-  const startedAt = server !== undefined ? runningSince(server) : undefined;
+  const shown = server !== undefined ? withLiveState(server, liveState) : undefined;
+  const startedAt = shown !== undefined ? runningSince(shown) : undefined;
   const heading = (label: string) => (
     <h1
       tabIndex={-1}
@@ -373,12 +396,12 @@ export function ServerHeader({
               )}
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                 {heading(trail.at(-1)?.label ?? title)}
-                {server !== undefined && (
+                {server !== undefined && shown !== undefined && (
                   <span
                     className="flex flex-wrap items-center gap-x-2 gap-y-1.5"
                     data-header-badges=""
                   >
-                    <ServerStateBadge server={server} />
+                    <ServerStateBadge server={shown} />
                     {startedAt !== undefined && <Uptime key={startedAt} since={startedAt} />}
                     {server.install_state !== undefined && server.install_state !== "succeeded" && (
                       <InstallStateBadge state={server.install_state} />
