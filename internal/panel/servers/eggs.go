@@ -18,6 +18,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/eggs/format"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/panel/platform/icon"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers/store"
 	"github.com/halvo/halvo/internal/shared/secret"
@@ -62,6 +63,10 @@ type EggSource interface {
 	Load(ctx context.Context, dbtx db.DBTX, eggID string) (eggs.Egg, error)
 	LockForShare(ctx context.Context, tx pgx.Tx, eggID string) (eggs.Egg, error)
 	EnsureTestServerEgg(ctx context.Context, tx pgx.Tx) (eggs.Egg, error)
+	// LoadIcon returns eggs.ErrNoIcon for an egg without an icon; IconTimes
+	// omits it.
+	LoadIcon(ctx context.Context, dbtx db.DBTX, eggID string) (icon.Icon, error)
+	IconTimes(ctx context.Context, dbtx db.DBTX, eggIDs []string) (map[string]time.Time, error)
 }
 
 func imageOf(def format.Definition, label string) format.Image {

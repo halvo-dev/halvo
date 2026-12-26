@@ -119,6 +119,14 @@ func (s *Service) decorate(ctx context.Context, dbtx db.DBTX, list []Server) err
 	if err != nil {
 		return err
 	}
+	eggIDs := make([]string, 0, len(list))
+	for _, srv := range list {
+		eggIDs = append(eggIDs, srv.EggID)
+	}
+	eggIcons, err := s.Eggs.IconTimes(ctx, dbtx, eggIDs)
+	if err != nil {
+		return err
+	}
 	nodes := map[string]infra.Resources{}
 	defs := map[string]format.Definition{}
 	outdatedNodes := map[string]bool{}
@@ -130,6 +138,7 @@ func (s *Service) decorate(ctx context.Context, dbtx db.DBTX, list []Server) err
 			return pgx.ErrNoRows // deleted after the page was read
 		}
 		srv.BackupLimit, srv.DatabaseLimit, srv.RestoreState, srv.RestoreID, srv.RestoreProgress = f.backupLimit, f.databaseLimit, f.restoreState, f.restoreID, f.restoreProgress
+		srv.IconUpdatedAt, srv.EffectiveIconUpdatedAt = f.iconUpdatedAt, effectiveIcon(f.iconUpdatedAt, eggIcons, srv.EggID)
 		srv.Transferring = transferring[srv.ID]
 		// SPEC-0014 D1, D23, D37, D56 (TASK-0136): crash policy, IO
 		// weight, the runtime report and whether the node is outdated.
@@ -185,13 +194,15 @@ type serverFacts struct {
 	backupLimit, databaseLimit int64
 	restoreState, restoreID    *string
 	restoreProgress            json.RawMessage
+	iconUpdatedAt              *time.Time
 	runtime                    runtimeFacts
 }
 
 // viewFacts reads serverFacts of every server of ids in one statement
 // (TASK-0228, PANEL-05: never one query per server).
 func viewFacts(ctx context.Context, dbtx db.DBTX, ids []string) (map[string]*serverFacts, error) {
-	rows, err := dbtx.Query(ctx, `SELECT id, backup_limit, database_limit, restore_state, restore_id, restore_progress, `+runtimeColumns+`
+	rows, err := dbtx.Query(ctx, `SELECT id, backup_limit, database_limit, restore_state, restore_id, restore_progress,
+	(SELECT i.updated_at FROM servers.server_icons i WHERE i.server_id = servers.id), `+runtimeColumns+`
 FROM servers.servers WHERE id = ANY($1::text[])`, ids)
 	if err != nil {
 		return nil, dbErr("server facts", err)
@@ -201,7 +212,7 @@ FROM servers.servers WHERE id = ANY($1::text[])`, ids)
 	for rows.Next() {
 		var id string
 		f := &serverFacts{}
-		if err := rows.Scan(append([]any{&id, &f.backupLimit, &f.databaseLimit, &f.restoreState, &f.restoreID, &f.restoreProgress}, f.runtime.targets()...)...); err != nil {
+		if err := rows.Scan(append([]any{&id, &f.backupLimit, &f.databaseLimit, &f.restoreState, &f.restoreID, &f.restoreProgress, &f.iconUpdatedAt}, f.runtime.targets()...)...); err != nil {
 			return nil, dbErr("server facts", err)
 		}
 		out[id] = f

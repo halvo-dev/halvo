@@ -10,6 +10,30 @@ import (
 	"time"
 )
 
+const allAllocationAddresses = `-- name: AllAllocationAddresses :many
+SELECT DISTINCT ip FROM infra.allocations ORDER BY ip
+`
+
+func (q *Queries) AllAllocationAddresses(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, allAllocationAddresses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var ip string
+		if err := rows.Scan(&ip); err != nil {
+			return nil, err
+		}
+		items = append(items, ip)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const allocationsAt = `-- name: AllocationsAt :many
 SELECT a.id, a.node_id, a.ip, a.port, a.alias, a.server_id, a.notes, a.hold_server_id, a.hold_state,
        a.hold_command_id, a.hold_container_id, a.hold_generation, a.kind
@@ -1258,6 +1282,31 @@ func (q *Queries) NodeHolds(ctx context.Context, nodeID string) ([]NodeHoldsRow,
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const nodePublicURLs = `-- name: NodePublicURLs :many
+SELECT DISTINCT public_url FROM infra.nodes WHERE decommissioned_at IS NULL ORDER BY public_url
+`
+
+// TASK-0571
+func (q *Queries) NodePublicURLs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, nodePublicURLs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var public_url string
+		if err := rows.Scan(&public_url); err != nil {
+			return nil, err
+		}
+		items = append(items, public_url)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

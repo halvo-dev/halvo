@@ -51,6 +51,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/platform/config"
 	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/panel/platform/icon"
 	"github.com/halvo/halvo/internal/panel/platform/keys"
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
 	platformstore "github.com/halvo/halvo/internal/panel/platform/store"
@@ -98,9 +99,10 @@ type Options struct {
 	Workers int
 	// Heartbeat overrides the NodeLink heartbeat interval (tests).
 	Heartbeat time.Duration
-	// EggFetch configures the URL import client (tests inject a resolver,
-	// a dialer and root CAs). It is always a safehttp.NewPublic client with
-	// at most EggFetchRedirects redirects (SPEC-0002 D27).
+	// EggFetch configures the URL import client and the icon fetch client
+	// (tests inject a resolver, a dialer and root CAs). Both are always
+	// safehttp.NewPublic clients with at most 3 redirects (SPEC-0002 D27,
+	// TASK-0571).
 	EggFetch safehttp.PublicConfig
 	// Resolver resolves allocation hostnames (SPEC-0005 D2; tests inject a
 	// fake); nil uses the system resolver.
@@ -518,16 +520,20 @@ func New(o Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	icons, err := icon.New(icon.Config{Pool: o.Pool, Clock: o.Clock, Logger: o.Logger, Public: o.EggFetch, OwnAddresses: a.ownAddresses(o.EggFetch.Resolver)})
+	if err != nil {
+		return nil, err
+	}
 	if a.Eggs, err = eggs.NewService(eggs.Deps{
 		Pool: o.Pool, Clock: o.Clock, Logger: o.Logger, Authz: a.Authz, Fetcher: fetcher.Unary(),
-		Recorder: a.Recorder,
+		Recorder: a.Recorder, Icons: icons,
 	}); err != nil {
 		return nil, err
 	}
 	if a.Servers, err = servers.NewService(servers.Deps{
 		Pool: o.Pool, Clock: o.Clock, Logger: o.Logger, Infra: a.Infra, Auth: a.Auth, Authz: a.Authz,
 		Inserter: inserter, Sender: o.Registry, Signer: signer, Eggs: a.Eggs, Resolver: o.Resolver, Wait: o.Wait,
-		Recorder: a.Recorder,
+		Recorder: a.Recorder, Icons: icons,
 	}); err != nil {
 		return nil, err
 	}

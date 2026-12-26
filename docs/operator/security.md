@@ -77,7 +77,7 @@ PostgreSQL (5432) must not be reachable from outside; the installer's PostgreSQL
 
 The Docker API must never listen on TCP (2375/2376). Macvlan servers have their own addresses on the parent network; filter them on that network ([Mounts and macvlan](mounts-and-macvlan.md#s-15-notes-for-macvlan)).
 
-**Outbound** the panel needs HTTPS to the download host, the ACME CA, your SMTP server and webhook targets; a node needs HTTPS to the panel, the download host, the image registries and the ACME CA. Game servers keep internet access by design (S-15).
+**Outbound** the panel needs HTTPS to the download host, the ACME CA, your SMTP server and webhook targets. It also fetches from URLs that people enter: an egg to import, and a picture for a server or an egg ([Server and egg pictures](eggs.md#server-and-egg-pictures)). These fetches use HTTPS only and never reach private, loopback, link-local or metadata addresses; without outbound access they fail and uploads still work. A node needs HTTPS to the panel, the download host, the image registries and the ACME CA. Game servers keep internet access by design (S-15).
 
 Containers never reach the host's ports or the metadata address, whatever your firewall says: the daemon enforces this in its own nftables table ([Mounts and macvlan](mounts-and-macvlan.md#the-default-the-halvo-bridge)).
 

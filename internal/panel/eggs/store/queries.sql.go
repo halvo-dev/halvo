@@ -10,6 +10,24 @@ import (
 	"time"
 )
 
+const copyEggIcon = `-- name: CopyEggIcon :exec
+INSERT INTO eggs.egg_icons (egg_id, png, sha256, width, height, updated_at)
+SELECT $1::text, o.png, o.sha256, o.width, o.height, $2::timestamptz
+FROM eggs.egg_icons o WHERE o.egg_id = $3::text
+`
+
+type CopyEggIconParams struct {
+	ID         string
+	Now        time.Time
+	OriginalID string
+}
+
+// The copy of an egg gets the picture of its original, if it has one.
+func (q *Queries) CopyEggIcon(ctx context.Context, arg CopyEggIconParams) error {
+	_, err := q.db.Exec(ctx, copyEggIcon, arg.ID, arg.Now, arg.OriginalID)
+	return err
+}
+
 const copyEggImportWarning = `-- name: CopyEggImportWarning :exec
 UPDATE eggs.eggs SET parser_reimport = (SELECT o.parser_reimport FROM eggs.eggs o WHERE o.id = $1)
 WHERE eggs.eggs.id = $2
@@ -49,6 +67,18 @@ DELETE FROM eggs.eggs WHERE id = $1
 func (q *Queries) DeleteEgg(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, deleteEgg, id)
 	return err
+}
+
+const deleteEggIcon = `-- name: DeleteEggIcon :execrows
+DELETE FROM eggs.egg_icons WHERE egg_id = $1
+`
+
+func (q *Queries) DeleteEggIcon(ctx context.Context, eggID string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteEggIcon, eggID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteEggVariablesExcept = `-- name: DeleteEggVariablesExcept :exec
@@ -137,6 +167,36 @@ func (q *Queries) EggForExport(ctx context.Context, id string) (EggForExportRow,
 	return i, err
 }
 
+const eggIconTimes = `-- name: EggIconTimes :many
+SELECT egg_id, updated_at FROM eggs.egg_icons WHERE egg_id = ANY ($1::text[])
+`
+
+type EggIconTimesRow struct {
+	EggID     string
+	UpdatedAt time.Time
+}
+
+// One statement for a page of eggs or servers.
+func (q *Queries) EggIconTimes(ctx context.Context, eggIds []string) ([]EggIconTimesRow, error) {
+	rows, err := q.db.Query(ctx, eggIconTimes, eggIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EggIconTimesRow{}
+	for rows.Next() {
+		var i EggIconTimesRow
+		if err := rows.Scan(&i.EggID, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ensureQuotaRow = `-- name: EnsureQuotaRow :exec
 INSERT INTO eggs.import_quota (user_id) VALUES ($1) ON CONFLICT DO NOTHING
 `
@@ -178,6 +238,32 @@ func (q *Queries) GetEgg(ctx context.Context, id string) (GetEggRow, error) {
 		&i.SourceSha256,
 		&i.SourceImportedAt,
 		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getEggIcon = `-- name: GetEggIcon :one
+SELECT png, sha256, width, height, updated_at FROM eggs.egg_icons WHERE egg_id = $1
+`
+
+type GetEggIconRow struct {
+	Png       []byte
+	Sha256    []byte
+	Width     int32
+	Height    int32
+	UpdatedAt time.Time
+}
+
+// TASK-0571
+func (q *Queries) GetEggIcon(ctx context.Context, eggID string) (GetEggIconRow, error) {
+	row := q.db.QueryRow(ctx, getEggIcon, eggID)
+	var i GetEggIconRow
+	err := row.Scan(
+		&i.Png,
+		&i.Sha256,
+		&i.Width,
+		&i.Height,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -621,6 +707,35 @@ func (q *Queries) UpdateEggSource(ctx context.Context, arg UpdateEggSourceParams
 		arg.SourceSha256,
 		arg.SourceImportedAt,
 		arg.ID,
+	)
+	return err
+}
+
+const upsertEggIcon = `-- name: UpsertEggIcon :exec
+INSERT INTO eggs.egg_icons (egg_id, png, sha256, width, height, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (egg_id) DO UPDATE
+SET png = EXCLUDED.png, sha256 = EXCLUDED.sha256, width = EXCLUDED.width, height = EXCLUDED.height,
+    updated_at = EXCLUDED.updated_at
+`
+
+type UpsertEggIconParams struct {
+	EggID     string
+	Png       []byte
+	Sha256    []byte
+	Width     int32
+	Height    int32
+	UpdatedAt time.Time
+}
+
+func (q *Queries) UpsertEggIcon(ctx context.Context, arg UpsertEggIconParams) error {
+	_, err := q.db.Exec(ctx, upsertEggIcon,
+		arg.EggID,
+		arg.Png,
+		arg.Sha256,
+		arg.Width,
+		arg.Height,
+		arg.UpdatedAt,
 	)
 	return err
 }

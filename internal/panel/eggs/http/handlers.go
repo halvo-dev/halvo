@@ -60,6 +60,8 @@ type RecordJSON struct {
 	UpdatedAt   time.Time          `json:"updated_at"`
 	// SPEC-0014 D35 (TASK-0136).
 	ImportWarnings []openapi.EggImportWarning `json:"import_warnings"`
+	// TASK-0571: always sent, also as null.
+	IconUpdatedAt *time.Time `json:"icon_updated_at"`
 }
 
 func canonical(d format.Definition) json.RawMessage {
@@ -73,7 +75,7 @@ func canonical(d format.Definition) json.RawMessage {
 // Record renders a stored egg.
 func Record(e eggs.Egg) RecordJSON {
 	out := RecordJSON{ID: e.ID, Version: e.Version, Definition: canonical(e.Definition), ServerCount: e.ServerCount,
-		CreatedAt: e.CreatedAt.UTC(), UpdatedAt: e.UpdatedAt.UTC(), ImportWarnings: []openapi.EggImportWarning{}}
+		CreatedAt: e.CreatedAt.UTC(), UpdatedAt: e.UpdatedAt.UTC(), ImportWarnings: []openapi.EggImportWarning{}, IconUpdatedAt: e.IconUpdatedAt}
 	for _, w := range e.ImportWarnings {
 		out.ImportWarnings = append(out.ImportWarnings, openapi.EggImportWarning(w))
 	}
@@ -143,7 +145,7 @@ func (h *Handlers) ListEggs(w http.ResponseWriter, r *http.Request, params opena
 	out := SummaryListJSON{Data: []openapi.EggSummary{}}
 	for _, s := range list {
 		e := openapi.EggSummary{Id: s.ID, Version: int(s.Version), Name: s.Name, Tags: s.Tags, ImageCount: int(s.ImageCount),
-			ServerCount: int(s.ServerCount), UpdatedAt: s.UpdatedAt.UTC()}
+			ServerCount: int(s.ServerCount), UpdatedAt: s.UpdatedAt.UTC(), IconUpdatedAt: s.IconUpdatedAt}
 		if s.SourceFormat != nil {
 			f := openapi.EggSourceFormat(*s.SourceFormat)
 			e.SourceFormat = &f

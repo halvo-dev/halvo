@@ -49,6 +49,7 @@ import (
 	infrahttp "github.com/halvo/halvo/internal/panel/infra/http"
 	mailhttp "github.com/halvo/halvo/internal/panel/mail/http"
 	platformhttp "github.com/halvo/halvo/internal/panel/platform/http"
+	"github.com/halvo/halvo/internal/panel/platform/icon"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/profile"
@@ -444,6 +445,8 @@ func BodyLimit(operationID string) int64 {
 		return IdentityProviderBodyLimit
 	case "uploadBrandingAsset":
 		return BrandingBodyLimit
+	case "uploadEggIcon", "uploadServerIcon":
+		return icon.MaxSourceBytes
 	case "uploadAccountConsoleFont":
 		return profile.ConsoleFontLimit
 	default:

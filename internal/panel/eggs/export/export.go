@@ -52,6 +52,10 @@ const (
 // hold, by its place in the EggRecord.
 const updateURLPointer = "/source/update_url"
 
+// iconPointer names the icon, which is not in the definition either, by its
+// place in the halvo export file.
+const iconPointer = "/icon"
+
 // Bounds of the contract's export schemas.
 const (
 	// MaxBytes bounds a file (S-07). It is the importer's source bound, so

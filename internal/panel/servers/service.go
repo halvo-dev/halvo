@@ -38,6 +38,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/hook"
+	"github.com/halvo/halvo/internal/panel/platform/icon"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers/store"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -178,6 +179,11 @@ type Server struct {
 	// NodeMaintenance is SPEC-0014 D70 (TASK-0183): the server's node is in
 	// maintenance mode; filled by decorate.
 	NodeMaintenance bool
+	// IconUpdatedAt is when the server's own icon was last set and
+	// EffectiveIconUpdatedAt when the icon Icon returns was: the own one's,
+	// else the egg's. nil without one; filled by decorate (TASK-0571).
+	IconUpdatedAt          *time.Time
+	EffectiveIconUpdatedAt *time.Time
 	// renderPrimaryIP and renderPrimaryPort are the primary allocation's
 	// address and port for the panel's render check only (withPrimary);
 	// "" and 0 without a primary, as the daemon renders them.
@@ -255,6 +261,9 @@ type Deps struct {
 	Sender   CommandSender
 	Signer   SigningKey
 	Eggs     EggSource
+	// Icons processes and fetches icon pictures (TASK-0571); it is shared
+	// with the eggs module.
+	Icons *icon.Service
 
 	// Node settings are read or sent outside server write transactions.
 	NodeSettingsSnapshot func(context.Context, string, int64) (*daemonv1.NodeSettings, error)

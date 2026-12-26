@@ -387,3 +387,10 @@ SELECT ip FROM infra.allocations WHERE node_id = $1 AND kind = 'macvlan' ORDER B
 -- name: PortAddresses :many
 -- SPEC-0013 D32(3): the distinct addresses of the node's port allocations.
 SELECT DISTINCT ip FROM infra.allocations WHERE node_id = $1 AND kind = 'port' AND NOT ipv6 ORDER BY ip;
+
+-- TASK-0571
+-- name: NodePublicURLs :many
+SELECT DISTINCT public_url FROM infra.nodes WHERE decommissioned_at IS NULL ORDER BY public_url;
+
+-- name: AllAllocationAddresses :many
+SELECT DISTINCT ip FROM infra.allocations ORDER BY ip;
