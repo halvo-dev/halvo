@@ -138,20 +138,11 @@ describe("/admin/backups (AC-29)", () => {
       "href",
       `/admin/servers/${SERVER_ID}`,
     );
-    const server = screen.getByRole("group", { name: "Server" });
-    await user.click(within(server).getByRole("button", { name: "Deleted" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Server" }), "Deleted");
     await waitFor(() => expect(router.state.location.search).toEqual({ orphaned: true }));
     await waitFor(() => expect(queries.at(-1)).toContain("orphaned=true"));
-    expect(
-      within(screen.getByRole("group", { name: "Server" })).getByRole("button", {
-        name: "Deleted",
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await user.click(
-      within(await screen.findByRole("group", { name: "State" })).getByRole("button", {
-        name: "Finished",
-      }),
-    );
+    expect(screen.getByRole("combobox", { name: "Server" })).toHaveDisplayValue("Deleted");
+    await user.selectOptions(screen.getByRole("combobox", { name: "State" }), "Finished");
     await waitFor(() => expect(queries.at(-1)).toContain("state=succeeded"));
   });
 
@@ -184,7 +175,7 @@ describe("/admin/backups (AC-29)", () => {
     const { user } = renderApp("/admin/backups");
     const summary = await screen.findByRole("region", { name: "Summary" });
     const value = (key: string) => summary.querySelector(`[data-summary=${key}] dd`)?.textContent;
-    expect(value("count")).toBe("4");
+    expect(screen.getByText("4 backups shown.")).toBeInTheDocument();
     expect(value("active")).toBe("1");
     expect(value("failed")).toBe("1");
     expect(value("locked")).toBe("1");

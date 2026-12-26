@@ -3,18 +3,17 @@
 // (orphaned). Admins rename, lock and unlock, delete, restore into a server on
 // the same node, force-fail a stuck backup with proof, and create a server
 // from a backup. The panel decides every request (S-01).
-// TASK-0290 (P-08): a summary strip, filters as chips and one table with a
-// row menu and row expansion (admin-backups-table.tsx) instead of cards.
+// TASK-0290 (P-08): one line of filters, the totals in its result line and one
+// table with a row menu and row expansion (admin-backups-table.tsx).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { FilterChip, FilterChipGroup } from "@/components/ui/filter-chips";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FilterBar, FilterField, FilterSelect } from "@/features/admin/admin-filters";
+import { FilterBar, FilterSelect } from "@/features/admin/admin-filters";
 import { LoadError, LoadingFrame, Mono, TableSkeleton } from "@/features/admin/admin-ui";
 import {
   ADMIN_BACKUPS_DEFAULT_SORT,
@@ -26,10 +25,7 @@ import {
   summarizeAdminBackups,
 } from "@/features/backups/admin-backups-model";
 import { AdminBackupsFrame, useBackupTargets } from "@/features/backups/admin-backups-nav";
-import {
-  AdminBackupsSummaryStrip,
-  AdminBackupsTable,
-} from "@/features/backups/admin-backups-table";
+import { AdminBackupsSummaryLine, AdminBackupsTable } from "@/features/backups/admin-backups-table";
 import {
   ADMIN_PAGE_SIZE,
   type AdminBackupFilters,
@@ -50,13 +46,6 @@ const STATES: readonly Backup["state"][] = [
   "failed",
   "uncertain",
 ];
-
-/**
- * A chip group is as wide as its chips and wraps inside the bar. From `sm` its
- * label stands beside it: two rows with labels above would push the table down.
- */
-const chipFieldClass =
-  "max-w-full basis-full sm:w-auto sm:flex-initial sm:flex-row sm:items-center sm:gap-2.5";
 
 type FilterPatch = { [K in keyof AdminBackupFilters]?: AdminBackupFilters[K] | undefined };
 
@@ -110,26 +99,42 @@ export function AdminBackupsPage({
       <AdminBackupResults
         filters={filters}
         onReset={() => onFilters({})}
-        filterBar={
-          <AdminBackupsFilterBar filters={filters} set={set} onReset={() => onFilters({})} />
-        }
+        filterBar={(result) => (
+          <AdminBackupsFilterBar
+            filters={filters}
+            set={set}
+            onReset={() => onFilters({})}
+            {...result}
+          />
+        )}
       />
     </AdminBackupsFrame>
   );
 }
 
+/** The server filter as the value of its select. */
+function serverFilterValue(orphaned: boolean | undefined): "" | "existing" | "deleted" {
+  if (orphaned === undefined) return "";
+  return orphaned ? "deleted" : "existing";
+}
+
 /**
- * The filters over the table (TASK-0312, density rule 8): state and server as
- * chips, node and target as selects, in the shared filter bar.
+ * The filters over the table (TASK-0312, density rule 8): four selects on one
+ * line of the shared filter bar. The result line under them says how many
+ * backups are shown and, at its end, what they add up to.
  */
 function AdminBackupsFilterBar({
   filters,
   set,
   onReset,
+  status,
+  aside,
 }: {
   filters: AdminBackupFilters;
   set: (patch: FilterPatch) => void;
   onReset: () => void;
+  status?: ReactNode;
+  aside?: ReactNode;
 }) {
   const { t } = useLingui();
   const stateLabel = useBackupStateLabel();
@@ -138,76 +143,66 @@ function AdminBackupsFilterBar({
   const canReset = hasAdminBackupFilters(filters);
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <FilterBar label={t`Filter backups`} onReset={canReset ? onReset : undefined}>
-        <FilterField label={t`State`} className={chipFieldClass}>
-          <FilterChipGroup label={t`State`}>
-            <FilterChip
-              pressed={filters.state === undefined}
-              onClick={() => set({ state: undefined })}
-            >
-              {t`All`}
-            </FilterChip>
-            {STATES.map((state) => (
-              <FilterChip
-                key={state}
-                pressed={filters.state === state}
-                onClick={() => set({ state })}
-              >
-                {stateLabel(state)}
-              </FilterChip>
+      <FilterBar
+        label={t`Filter backups`}
+        onReset={canReset ? onReset : undefined}
+        status={status}
+        aside={aside}
+      >
+        <FilterSelect
+          label={t`State`}
+          value={filters.state ?? ""}
+          onChange={(event) =>
+            set({ state: STATES.find((state) => state === event.currentTarget.value) })
+          }
+        >
+          <option value="">{t`All states`}</option>
+          {STATES.map((state) => (
+            <option key={state} value={state}>
+              {stateLabel(state)}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect
+          label={t`Server`}
+          value={serverFilterValue(filters.orphaned)}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            set({ orphaned: value === "" ? undefined : value === "deleted" });
+          }}
+        >
+          <option value="">{t`All servers`}</option>
+          <option value="existing">{t`Existing`}</option>
+          <option value="deleted">{t`Deleted`}</option>
+        </FilterSelect>
+        {nodes.allowed && !nodes.loading && !nodes.failed && (
+          <FilterSelect
+            label={t`Node`}
+            value={filters.node_id ?? ""}
+            onChange={(event) => set({ node_id: event.currentTarget.value || undefined })}
+          >
+            <option value="">{t`All nodes`}</option>
+            {nodes.nodes.map((node) => (
+              <option key={node.id} value={node.id}>
+                {node.name}
+              </option>
             ))}
-          </FilterChipGroup>
-        </FilterField>
-        <FilterField label={t`Server`} className={chipFieldClass}>
-          <FilterChipGroup label={t`Server`}>
-            <FilterChip
-              pressed={filters.orphaned === undefined}
-              onClick={() => set({ orphaned: undefined })}
-            >
-              {t`All servers`}
-            </FilterChip>
-            <FilterChip
-              pressed={filters.orphaned === false}
-              onClick={() => set({ orphaned: false })}
-            >
-              {t`Existing`}
-            </FilterChip>
-            <FilterChip pressed={filters.orphaned === true} onClick={() => set({ orphaned: true })}>
-              {t`Deleted`}
-            </FilterChip>
-          </FilterChipGroup>
-        </FilterField>
-        {/* One unit, so that neither select wraps onto a line of its own. */}
-        <div className="flex min-w-0 basis-full flex-wrap gap-3 sm:basis-auto">
-          {nodes.allowed && !nodes.loading && !nodes.failed && (
-            <FilterSelect
-              label={t`Node`}
-              value={filters.node_id ?? ""}
-              onChange={(event) => set({ node_id: event.currentTarget.value || undefined })}
-            >
-              <option value="">{t`All nodes`}</option>
-              {nodes.nodes.map((node) => (
-                <option key={node.id} value={node.id}>
-                  {node.name}
-                </option>
-              ))}
-            </FilterSelect>
-          )}
-          {targets.isSuccess && (
-            <FilterSelect
-              label={t`Target`}
-              value={filters.target_id ?? ""}
-              onChange={(event) => set({ target_id: event.currentTarget.value || undefined })}
-            >
-              <option value="">{t`All targets`}</option>
-              {targets.data.data.map((target) => (
-                <option key={target.id} value={target.id}>
-                  {target.name}
-                </option>
-              ))}
-            </FilterSelect>
-          )}
-        </div>
+          </FilterSelect>
+        )}
+        {targets.isSuccess && (
+          <FilterSelect
+            label={t`Target`}
+            value={filters.target_id ?? ""}
+            onChange={(event) => set({ target_id: event.currentTarget.value || undefined })}
+          >
+            <option value="">{t`All targets`}</option>
+            {targets.data.data.map((target) => (
+              <option key={target.id} value={target.id}>
+                {target.name}
+              </option>
+            ))}
+          </FilterSelect>
+        )}
       </FilterBar>
       {filters.server_id !== undefined && (
         <p className="flex flex-wrap items-center gap-2 text-sm">
@@ -232,7 +227,7 @@ function AdminBackupResults({
   onReset,
 }: {
   filters: AdminBackupFilters;
-  filterBar: ReactNode;
+  filterBar: (result?: { status: ReactNode; aside: ReactNode }) => ReactNode;
   onReset: () => void;
 }) {
   const { t, i18n } = useLingui();
@@ -265,10 +260,10 @@ function AdminBackupResults({
   if (query.isPending) {
     return (
       <div className="flex flex-col gap-4">
-        {filterBar}
+        {filterBar()}
         <LoadingFrame label={t`Loading backups…`}>
           <div className="flex flex-col gap-4">
-            <Skeleton className="h-[5.25rem] w-full rounded-xl" />
+            <Skeleton className="my-1 h-5 w-48 max-w-full" />
             <TableSkeleton columns={9} rows={5} />
           </div>
         </LoadingFrame>
@@ -278,7 +273,7 @@ function AdminBackupResults({
   if (query.isError) {
     return (
       <div className="flex flex-col gap-4">
-        {filterBar}
+        {filterBar()}
         <LoadError
           title={<Trans>Backups could not be loaded</Trans>}
           error={query.error}
@@ -307,10 +302,16 @@ function AdminBackupResults({
   }
   return (
     <div className="flex flex-col gap-4">
-      {backups.length > 0 && (
-        <AdminBackupsSummaryStrip summary={summarizeAdminBackups(backups)} partial={partial} />
+      {filterBar(
+        backups.length > 0
+          ? {
+              status: partial
+                ? t`${count} backups loaded; sorting and totals cover these.`
+                : t`${count} backups shown.`,
+              aside: <AdminBackupsSummaryLine summary={summarizeAdminBackups(backups)} />,
+            }
+          : undefined,
       )}
-      {filterBar}
       <p role="status" className="sr-only">
         {announcement}
       </p>
@@ -327,21 +328,14 @@ function AdminBackupResults({
           }
         />
       ) : (
-        <>
-          <p className="text-sm text-muted-foreground">
-            {partial
-              ? t`${count} backups loaded; sorting covers these.`
-              : t`${count} backups shown.`}
-          </p>
-          <AdminBackupsTable
-            backups={sortAdminBackups(backups, sort)}
-            sort={sort}
-            onSort={onSort}
-            partial={partial}
-            onChanged={refresh}
-            onAnnounce={setAnnouncement}
-          />
-        </>
+        <AdminBackupsTable
+          backups={sortAdminBackups(backups, sort)}
+          sort={sort}
+          onSort={onSort}
+          partial={partial}
+          onChanged={refresh}
+          onAnnounce={setAnnouncement}
+        />
       )}
       {query.hasNextPage && (
         <div>

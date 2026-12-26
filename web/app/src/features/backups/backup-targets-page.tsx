@@ -242,16 +242,18 @@ function TargetRow({ target }: { target: BackupTarget }) {
           )}
         >
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-semibold break-words" data-target-name="">
-              {name}
+            <span className="flex min-w-0 items-start gap-1.5">
+              <span className="min-w-0 font-semibold break-words" data-target-name="">
+                {name}
+              </span>
+              {warning && (
+                <span className="inline-flex h-5 shrink-0 items-center" data-row-flag="">
+                  <ShieldAlertIcon aria-hidden="true" className="size-4 text-warning" />
+                  <span className="sr-only">{t`The details hold a warning.`}</span>
+                </span>
+              )}
             </span>
             {target.is_default && <Pill data-badge="default">{t`Default`}</Pill>}
-            {warning && (
-              <span className="inline-flex items-center" data-row-flag="">
-                <ShieldAlertIcon aria-hidden="true" className="size-4 text-warning" />
-                <span className="sr-only">{t`The details hold a warning.`}</span>
-              </span>
-            )}
           </span>
           <TestResult test={test} />
         </TableHead>

@@ -310,7 +310,7 @@ export function AdminBackupsRestoreDialog({
             )}
           </div>
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 font-medium">
+            <legend className="mb-2 leading-none font-medium">
               <Trans>Mode</Trans>
             </legend>
             <Label htmlFor={`${id}-replace`} className="w-fit cursor-pointer leading-snug">
