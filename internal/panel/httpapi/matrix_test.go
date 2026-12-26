@@ -379,6 +379,9 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 		"getSession": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodGet, Path: "/api/client/auth/session", Cookie: c}
 		},
+		"listDeployableNodes": func(c string, _ paneltest.User) paneltest.Request {
+			return paneltest.Request{Method: "GET", Path: "/api/application/nodes/deployable", Cookie: c}
+		},
 		"listNodes": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodGet, Path: "/api/application/nodes", Cookie: c}
 		},

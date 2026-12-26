@@ -337,8 +337,8 @@ type SftpDetails struct {
 
 // SftpDetails returns the SFTP connection details of a server for the
 // caller (server.files.sftp; 404 before 403). enabled is false while the
-// node reports no SFTP; the host is the public_url host parsed with
-// net/url (an IPv6 literal without brackets).
+// node reports no SFTP; the host is the node's SFTP alias, else the
+// public_url host parsed with net/url (an IPv6 literal without brackets).
 func (s *Service) SftpDetails(ctx context.Context, subj authz.Subject, serverID string) (SftpDetails, error) {
 	srv, err := s.operable(ctx, subj, serverID)
 	if err != nil {
@@ -360,6 +360,9 @@ func (s *Service) SftpDetails(ctx context.Context, subj authz.Subject, serverID 
 		return d, nil
 	}
 	host, ok := SftpHost(node.PublicURL)
+	if alias := node.Profile.SftpAlias; alias != nil {
+		host, ok = *alias, true
+	}
 	if !ok {
 		s.Logger.WarnContext(ctx, "node public URL has no host; SFTP shown as disabled", "node_id", node.ID)
 		return d, nil

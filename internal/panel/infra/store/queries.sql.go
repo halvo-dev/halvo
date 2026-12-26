@@ -509,26 +509,31 @@ func (q *Queries) GetAllocation(ctx context.Context, id string) (GetAllocationRo
 }
 
 const getNode = `-- name: GetNode :one
-SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at
+SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent
 FROM infra.nodes WHERE id = $1
 `
 
 type GetNodeRow struct {
-	ID                     string
-	Name                   string
-	PublicUrl              string
-	EnrollmentEpoch        int64
-	EnrolledAt             *time.Time
-	LastSeenAt             *time.Time
-	HelloSession           int64
-	DaemonVersion          *string
-	UsernsRemap            *bool
-	SftpPort               *int32
-	SftpHostKeyFingerprint *string
-	ContractVersion        *string
-	DecommissionedAt       *time.Time
-	LastOutageStartedAt    *time.Time
-	LastOutageEndedAt      *time.Time
+	ID                       string
+	Name                     string
+	PublicUrl                string
+	EnrollmentEpoch          int64
+	EnrolledAt               *time.Time
+	LastSeenAt               *time.Time
+	HelloSession             int64
+	DaemonVersion            *string
+	UsernsRemap              *bool
+	SftpPort                 *int32
+	SftpHostKeyFingerprint   *string
+	ContractVersion          *string
+	DecommissionedAt         *time.Time
+	LastOutageStartedAt      *time.Time
+	LastOutageEndedAt        *time.Time
+	Description              *string
+	Public                   bool
+	SftpAlias                *string
+	CpuCapacityPercent       int32
+	CpuOverallocationPercent int32
 }
 
 func (q *Queries) GetNode(ctx context.Context, id string) (GetNodeRow, error) {
@@ -550,6 +555,11 @@ func (q *Queries) GetNode(ctx context.Context, id string) (GetNodeRow, error) {
 		&i.DecommissionedAt,
 		&i.LastOutageStartedAt,
 		&i.LastOutageEndedAt,
+		&i.Description,
+		&i.Public,
+		&i.SftpAlias,
+		&i.CpuCapacityPercent,
+		&i.CpuOverallocationPercent,
 	)
 	return i, err
 }
@@ -572,26 +582,31 @@ func (q *Queries) GetNodeKey(ctx context.Context, id string) (GetNodeKeyRow, err
 }
 
 const getNodes = `-- name: GetNodes :many
-SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at
+SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent
 FROM infra.nodes WHERE id = ANY ($1::text[])
 `
 
 type GetNodesRow struct {
-	ID                     string
-	Name                   string
-	PublicUrl              string
-	EnrollmentEpoch        int64
-	EnrolledAt             *time.Time
-	LastSeenAt             *time.Time
-	HelloSession           int64
-	DaemonVersion          *string
-	UsernsRemap            *bool
-	SftpPort               *int32
-	SftpHostKeyFingerprint *string
-	ContractVersion        *string
-	DecommissionedAt       *time.Time
-	LastOutageStartedAt    *time.Time
-	LastOutageEndedAt      *time.Time
+	ID                       string
+	Name                     string
+	PublicUrl                string
+	EnrollmentEpoch          int64
+	EnrolledAt               *time.Time
+	LastSeenAt               *time.Time
+	HelloSession             int64
+	DaemonVersion            *string
+	UsernsRemap              *bool
+	SftpPort                 *int32
+	SftpHostKeyFingerprint   *string
+	ContractVersion          *string
+	DecommissionedAt         *time.Time
+	LastOutageStartedAt      *time.Time
+	LastOutageEndedAt        *time.Time
+	Description              *string
+	Public                   bool
+	SftpAlias                *string
+	CpuCapacityPercent       int32
+	CpuOverallocationPercent int32
 }
 
 func (q *Queries) GetNodes(ctx context.Context, ids []string) ([]GetNodesRow, error) {
@@ -619,6 +634,11 @@ func (q *Queries) GetNodes(ctx context.Context, ids []string) ([]GetNodesRow, er
 			&i.DecommissionedAt,
 			&i.LastOutageStartedAt,
 			&i.LastOutageEndedAt,
+			&i.Description,
+			&i.Public,
+			&i.SftpAlias,
+			&i.CpuCapacityPercent,
+			&i.CpuOverallocationPercent,
 		); err != nil {
 			return nil, err
 		}
@@ -929,7 +949,7 @@ func (q *Queries) ListAllocations(ctx context.Context, arg ListAllocationsParams
 }
 
 const listNodes = `-- name: ListNodes :many
-SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at
+SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent
 FROM infra.nodes
 WHERE id > $1
 ORDER BY id
@@ -942,21 +962,26 @@ type ListNodesParams struct {
 }
 
 type ListNodesRow struct {
-	ID                     string
-	Name                   string
-	PublicUrl              string
-	EnrollmentEpoch        int64
-	EnrolledAt             *time.Time
-	LastSeenAt             *time.Time
-	HelloSession           int64
-	DaemonVersion          *string
-	UsernsRemap            *bool
-	SftpPort               *int32
-	SftpHostKeyFingerprint *string
-	ContractVersion        *string
-	DecommissionedAt       *time.Time
-	LastOutageStartedAt    *time.Time
-	LastOutageEndedAt      *time.Time
+	ID                       string
+	Name                     string
+	PublicUrl                string
+	EnrollmentEpoch          int64
+	EnrolledAt               *time.Time
+	LastSeenAt               *time.Time
+	HelloSession             int64
+	DaemonVersion            *string
+	UsernsRemap              *bool
+	SftpPort                 *int32
+	SftpHostKeyFingerprint   *string
+	ContractVersion          *string
+	DecommissionedAt         *time.Time
+	LastOutageStartedAt      *time.Time
+	LastOutageEndedAt        *time.Time
+	Description              *string
+	Public                   bool
+	SftpAlias                *string
+	CpuCapacityPercent       int32
+	CpuOverallocationPercent int32
 }
 
 func (q *Queries) ListNodes(ctx context.Context, arg ListNodesParams) ([]ListNodesRow, error) {
@@ -984,6 +1009,11 @@ func (q *Queries) ListNodes(ctx context.Context, arg ListNodesParams) ([]ListNod
 			&i.DecommissionedAt,
 			&i.LastOutageStartedAt,
 			&i.LastOutageEndedAt,
+			&i.Description,
+			&i.Public,
+			&i.SftpAlias,
+			&i.CpuCapacityPercent,
+			&i.CpuOverallocationPercent,
 		); err != nil {
 			return nil, err
 		}

@@ -90,6 +90,8 @@ type Node struct {
 	// DecommissionedAt is set by the decommission fence and cleared by the
 	// next enrollment (SPEC-0006 D114).
 	DecommissionedAt *time.Time
+	// Profile holds the operator's panel-only fields (TASK-0536).
+	Profile NodeProfile
 }
 
 // ContractVersion is the current NodeLink version (TASK-0508: v1.11
@@ -437,8 +439,16 @@ func hasControl(s string) bool {
 // CreateNode creates a node in pending_enrollment with its first
 // enrollment token (one transaction).
 func (s *Service) CreateNode(ctx context.Context, name, publicURL string) (Node, Enrollment, error) {
+	return s.CreateNodeWith(ctx, name, publicURL, NodeProfileUpdate{})
+}
+
+// CreateNodeWith is CreateNode with the operator's fields (TASK-0536).
+func (s *Service) CreateNodeWith(ctx context.Context, name, publicURL string, profile NodeProfileUpdate) (Node, Enrollment, error) {
 	normalized, err := s.ValidateNodeInput(name, publicURL)
 	if err != nil {
+		return Node{}, Enrollment{}, err
+	}
+	if profile, err = profile.validate(); err != nil {
 		return Node{}, Enrollment{}, err
 	}
 	panelURL, err := s.panelURL()
@@ -446,7 +456,7 @@ func (s *Service) CreateNode(ctx context.Context, name, publicURL string) (Node,
 		return Node{}, Enrollment{}, err
 	}
 	now := s.clock.Now()
-	node := Node{ID: ids.New(ids.Node), Name: name, PublicURL: normalized}
+	node := Node{ID: ids.New(ids.Node), Name: name, PublicURL: normalized, Profile: profile.apply(NodeProfile{Public: true})}
 	var enr Enrollment
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -456,6 +466,9 @@ func (s *Service) CreateNode(ctx context.Context, name, publicURL string) (Node,
 		}
 		if err != nil {
 			return fmt.Errorf("infra: create node: %w", err)
+		}
+		if _, err := s.SetNodeProfileTx(ctx, tx, node.ID, profile); err != nil {
+			return err
 		}
 		if enr, err = s.insertToken(ctx, q, node.ID, now, panelURL); err != nil {
 			return err
@@ -521,11 +534,13 @@ func (s *Service) insertToken(ctx context.Context, q *store.Queries, nodeID stri
 	return Enrollment{Token: tok, ExpiresAt: exp, Command: secret.New(cmd), PanelFingerprint: fp}, nil
 }
 
-func fromRow(id, name, publicURL string, epoch int64, enrolledAt, lastSeen *time.Time, hello int64, version *string, userns *bool, sftpPort *int32, sftpKey, contract *string, decommissioned, outageStart, outageEnd *time.Time) Node {
-	return Node{ID: id, Name: name, PublicURL: publicURL, Epoch: epoch, EnrolledAt: enrolledAt,
-		LastSeenAt: lastSeen, HelloSession: hello, DaemonVersion: version, UsernsRemap: userns,
-		SftpPort: sftpPort, SftpHostKeyFingerprint: sftpKey, ContractVersion: contract, DecommissionedAt: decommissioned,
-		LastOutageStartedAt: outageStart, LastOutageEndedAt: outageEnd}
+func fromRow(r store.GetNodeRow) Node {
+	return Node{ID: r.ID, Name: r.Name, PublicURL: r.PublicUrl, Epoch: r.EnrollmentEpoch, EnrolledAt: r.EnrolledAt,
+		LastSeenAt: r.LastSeenAt, HelloSession: r.HelloSession, DaemonVersion: r.DaemonVersion, UsernsRemap: r.UsernsRemap,
+		SftpPort: r.SftpPort, SftpHostKeyFingerprint: r.SftpHostKeyFingerprint, ContractVersion: r.ContractVersion, DecommissionedAt: r.DecommissionedAt,
+		LastOutageStartedAt: r.LastOutageStartedAt, LastOutageEndedAt: r.LastOutageEndedAt,
+		Profile: NodeProfile{Description: r.Description, Public: r.Public, SftpAlias: r.SftpAlias,
+			CPUCapacityPercent: r.CpuCapacityPercent, CPUOverallocationPercent: r.CpuOverallocationPercent}}
 }
 
 // GetNode returns one node.
@@ -543,7 +558,7 @@ func (s *Service) GetNode(ctx context.Context, dbtx db.DBTX, nodeID string) (Nod
 	if err != nil {
 		return Node{}, err
 	}
-	return fromRow(r.ID, r.Name, r.PublicUrl, r.EnrollmentEpoch, r.EnrolledAt, r.LastSeenAt, r.HelloSession, r.DaemonVersion, r.UsernsRemap, r.SftpPort, r.SftpHostKeyFingerprint, r.ContractVersion, r.DecommissionedAt, r.LastOutageStartedAt, r.LastOutageEndedAt), nil
+	return fromRow(r), nil
 }
 
 // ListNodesIn returns up to limit nodes of scope with an ID greater than
@@ -561,7 +576,7 @@ func (s *Service) ListNodesTagged(ctx context.Context, scope authz.NodeScope, ta
 	if tags == nil {
 		tags = []string{}
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at
+	rows, err := s.pool.Query(ctx, `SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent
 FROM infra.nodes WHERE id > $1 AND `+filter+`
 AND (SELECT count(*) FROM infra.node_tags t WHERE t.node_id = infra.nodes.id AND t.tag = ANY($3::text[])) = $4
 ORDER BY id LIMIT $2`, append([]any{after, limit, tags, len(tags)}, args...)...)
@@ -574,7 +589,7 @@ ORDER BY id LIMIT $2`, append([]any{after, limit, tags, len(tags)}, args...)...)
 	}
 	out := make([]Node, 0, len(list))
 	for _, r := range list {
-		out = append(out, fromRow(r.ID, r.Name, r.PublicUrl, r.EnrollmentEpoch, r.EnrolledAt, r.LastSeenAt, r.HelloSession, r.DaemonVersion, r.UsernsRemap, r.SftpPort, r.SftpHostKeyFingerprint, r.ContractVersion, r.DecommissionedAt, r.LastOutageStartedAt, r.LastOutageEndedAt))
+		out = append(out, fromRow(store.GetNodeRow(r)))
 	}
 	return out, nil
 }
@@ -587,7 +602,7 @@ func (s *Service) GetNodes(ctx context.Context, nodeIDs []string) (map[string]No
 	}
 	out := make(map[string]Node, len(rows))
 	for _, r := range rows {
-		out[r.ID] = fromRow(r.ID, r.Name, r.PublicUrl, r.EnrollmentEpoch, r.EnrolledAt, r.LastSeenAt, r.HelloSession, r.DaemonVersion, r.UsernsRemap, r.SftpPort, r.SftpHostKeyFingerprint, r.ContractVersion, r.DecommissionedAt, r.LastOutageStartedAt, r.LastOutageEndedAt)
+		out[r.ID] = fromRow(store.GetNodeRow(r))
 	}
 	return out, nil
 }

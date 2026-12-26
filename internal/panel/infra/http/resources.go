@@ -24,6 +24,7 @@ import (
 type NodeResources interface {
 	NodeView(ctx context.Context, nodeID string) (servers.NodeView, error)
 	UnappliedNodeSettings(ctx context.Context, node infra.Node, uploadSFTP nodesettings.UploadSFTP) ([]openapi.UnappliedNodeSetting, error)
+	DeployableNodes(ctx context.Context, scope authz.NodeScope, f servers.DeployableFilter) ([]infra.Node, error)
 	UpdateNodeSettings(ctx context.Context, subj authz.Subject, nodeID string, upd servers.SettingsUpdate) (servers.NodeView, error)
 	// SPEC-0005 node allocations (§ Behavior 1).
 	ListNodeAllocations(ctx context.Context, subj authz.Subject, nodeID string, f infra.AllocationFilter) ([]servers.NodeAllocationView, error)
@@ -277,10 +278,10 @@ func parseContainer(f *jsonbody.Fields, obj jsonbody.Object) nodesettings.Contai
 // unless the individual field permits clearing.
 func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	var f jsonbody.Fields
-	f.Only("", obj, "disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib", "auto_allocation", "backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "sftp_read_only", "macvlan", "maintenance_mode",
+	f.Only("", obj, append([]string{"disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib", "auto_allocation", "backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "sftp_read_only", "macvlan", "maintenance_mode",
 		"tags", nodesettings.UploadLimitField, nodesettings.SFTPUserSessionsField, nodesettings.SFTPPreAuthField, nodesettings.SFTPKeyOnlyField,
 		nodesettings.TmpfsSizeField, nodesettings.TmpfsExecField, nodesettings.PidsField, nodesettings.DNSServersField,
-		nodesettings.BridgeMTUField, nodesettings.ChownOnStartField, nodesettings.ConsoleLinesField, nodesettings.ConsoleBacklogField)
+		nodesettings.BridgeMTUField, nodesettings.ChownOnStartField, nodesettings.ConsoleLinesField, nodesettings.ConsoleBacklogField}, profileFields...)...)
 	u := servers.SettingsUpdate{
 		DiskOverallocationPercent:   optInt32(&f, obj, "disk_overallocation_percent", 0, infra.MaxOverallocationPercent),
 		MemoryOverallocationPercent: optInt32(&f, obj, "memory_overallocation_percent", 0, infra.MaxOverallocationPercent),
@@ -304,6 +305,7 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 		}
 	}
 	u.Container = parseContainer(&f, obj)
+	u.Profile = parseProfile(&f, obj)
 	for _, v := range []struct {
 		name string
 		dst  **int64
@@ -361,7 +363,7 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 		u.Macvlan == nil && obj["macvlan"] == nil && u.MaintenanceMode == nil && obj["maintenance_mode"] == nil && u.Tags == nil && obj["tags"] == nil &&
 		u.AutoAllocation == nil && u.SftpReadOnly == nil && obj["sftp_read_only"] == nil && u.BackupUploadLimitKiB == nil && u.BackupDownloadLimitKiB == nil && u.BackupLocalMaxBytes == nil && obj["disk_overallocation_percent"] == nil && obj["memory_overallocation_percent"] == nil &&
 		obj["reserved_shared_cores"] == nil && obj["memory_reserve_mib"] == nil && obj["auto_allocation"] == nil &&
-		u.UploadSFTP == (nodesettings.UploadSFTPUpdate{}) && u.Container == (nodesettings.ContainerUpdate{}) {
+		u.UploadSFTP == (nodesettings.UploadSFTPUpdate{}) && u.Container == (nodesettings.ContainerUpdate{}) && u.Profile == (infra.NodeProfileUpdate{}) {
 		f.Add("", apierrors.ValidationFailed)
 	}
 	return u, f.Err()

@@ -503,6 +503,20 @@ func TestSftpDetails(t *testing.T) {
 	if _, d = get(w.cookie, w.serverID); !d.Enabled || *d.Host != "127.0.0.1" || *d.Port != 2022 || *d.HostKeyFingerprint != fingerprint {
 		t.Fatalf("after Hello.sftp: %+v", d)
 	}
+	// TASK-0536 AC-03: the node's alias replaces the host, nothing else.
+	setAlias := func(alias *string) {
+		t.Helper()
+		if _, err := w.p.Pool.Exec(t.Context(), `UPDATE infra.nodes SET sftp_alias = $2 WHERE id = $1`, w.d.NodeID, alias); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, alias := range []string{"sftp.example.test", "2001:db8::7"} {
+		setAlias(&alias)
+		if _, d = get(w.cookie, w.serverID); !d.Enabled || *d.Host != alias || *d.Port != 2022 || *d.HostKeyFingerprint != fingerprint {
+			t.Fatalf("with alias %s: %+v", alias, d)
+		}
+	}
+	setAlias(nil)
 	// The root admin sees its own username.
 	if _, d = get(w.admin, w.serverID); d.Username != "admin."+w.serverID {
 		t.Fatalf("admin username %q", d.Username)
