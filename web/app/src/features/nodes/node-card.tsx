@@ -568,9 +568,11 @@ export function NodeCard({
               <Button
                 variant="outline"
                 size="wrap"
-                disabled={issuing}
+                aria-disabled={issuing}
                 aria-label={t`New enrollment token for ${nodeName}`}
-                onClick={(event) => onNewToken(node, event.currentTarget)}
+                onClick={(event) => {
+                  if (!issuing) onNewToken(node, event.currentTarget);
+                }}
               >
                 <KeyRoundIcon aria-hidden="true" />
                 <Trans>New enrollment token</Trans>

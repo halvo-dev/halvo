@@ -63,6 +63,7 @@ import { ALIAS_MAX, groupByAddress } from "@/features/allocations/ports";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import { Pill } from "@/features/resources/resource-ui";
 import { formatAddress, MacvlanBadge } from "@/features/servers/server-ui";
+import { type RemovalFocus, useRemovalFocus, useRowRemovalFocus } from "@/lib/action-focus";
 import { type Allocation, ApiError, api, type Node, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { failureText } from "@/lib/form-errors";
@@ -106,6 +107,7 @@ export function PortsTable({
   // (plus its offset), so a row reached with Tab scrolls clear of the bar
   // instead of sitting under it. Measured, because the bar wraps on phones.
   const [barSpace, setBarSpace] = useState(0);
+  const removal = useRemovalFocus(headingRef);
   const barObserver = useRef<ResizeObserver | null>(null);
   const barRef = useCallback((element: HTMLDivElement | null) => {
     barObserver.current?.disconnect();
@@ -150,7 +152,7 @@ export function PortsTable({
           }),
         );
         onAnnounce(t`Ports deleted: ${result.deleted}.`);
-        headingRef.current?.focus();
+        removal.removed();
         await refresh();
         return undefined;
       },
@@ -322,7 +324,7 @@ export function PortsTable({
                       onSelect={(on) => toggle(allocation.id, on)}
                       onChanged={refresh}
                       onAnnounce={onAnnounce}
-                      headingRef={headingRef}
+                      removal={removal}
                     />
                   ))}
                 </TableBody>
@@ -378,6 +380,7 @@ export function PortsTable({
                 confirmLabel={t`Delete`}
                 pendingLabel={t`Deleting…`}
                 destructive
+                finalFocus={removal.finalFocus}
                 onConfirm={bulkDelete}
               />
             </div>
@@ -463,7 +466,7 @@ function PortRow({
   onSelect,
   onChanged,
   onAnnounce,
-  headingRef,
+  removal,
 }: {
   node: Node;
   allocation: Allocation;
@@ -471,7 +474,7 @@ function PortRow({
   onSelect: (on: boolean) => void;
   onChanged: () => Promise<void>;
   onAnnounce: (message: string) => void;
-  headingRef: RefObject<HTMLHeadingElement | null>;
+  removal: RemovalFocus;
 }) {
   const { t, i18n } = useLingui();
   const address = formatAddress(allocation.ip, allocation.port);
@@ -489,7 +492,7 @@ function PortRow({
           }),
         );
         onAnnounce(t`${address} deleted.`);
-        headingRef.current?.focus();
+        removal.removed(allocation.id);
         await onChanged();
         return undefined;
       },
@@ -625,6 +628,7 @@ function PortRow({
           free={free}
           onChanged={onChanged}
           onRemove={remove}
+          removal={removal}
         />
       </TableCell>
     </TableRow>
@@ -637,34 +641,39 @@ function RowActions({
   free,
   onChanged,
   onRemove,
+  removal,
 }: {
   node: Node;
   allocation: Allocation;
   free: boolean;
   onChanged: () => Promise<void>;
   onRemove: () => Promise<string | undefined>;
+  removal: RemovalFocus;
 }) {
   const { t } = useLingui();
   const address = formatAddress(allocation.ip, allocation.port);
   const menuRef = useRef<HTMLButtonElement>(null);
+  const afterRemoval = useRowRemovalFocus(removal, menuRef);
   const [dialog, setDialog] = useState<"alias" | "delete" | undefined>(undefined);
   return (
     <span className="flex items-center justify-end">
-      <RowMenu label={t`Actions for ${address}`} triggerRef={menuRef}>
-        <DropdownMenuItem onClick={() => setDialog("alias")}>
-          <PencilIcon aria-hidden="true" />
-          <Trans>Edit port</Trans>
-        </DropdownMenuItem>
-        {free && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}>
-              <Trash2Icon aria-hidden="true" />
-              <Trans>Delete</Trans>
-            </DropdownMenuItem>
-          </>
-        )}
-      </RowMenu>
+      <span className="contents" {...removal.control(allocation.id)}>
+        <RowMenu label={t`Actions for ${address}`} triggerRef={menuRef}>
+          <DropdownMenuItem onClick={() => setDialog("alias")}>
+            <PencilIcon aria-hidden="true" />
+            <Trans>Edit port</Trans>
+          </DropdownMenuItem>
+          {free && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}>
+                <Trash2Icon aria-hidden="true" />
+                <Trans>Delete</Trans>
+              </DropdownMenuItem>
+            </>
+          )}
+        </RowMenu>
+      </span>
       <AliasDialog
         node={node}
         allocation={allocation}
@@ -677,7 +686,7 @@ function RowActions({
         <ConfirmDialog
           open={dialog === "delete"}
           onOpenChange={(open) => setDialog(open ? "delete" : undefined)}
-          finalFocus={menuRef}
+          finalFocus={afterRemoval}
           title={t`Delete ${address}?`}
           description={<Trans>The port is removed from the node.</Trans>}
           confirmLabel={t`Delete`}
@@ -847,7 +856,7 @@ function AliasDialog({
             <DialogClose render={<Button variant="outline" />}>
               <Trans>Cancel</Trans>
             </DialogClose>
-            <Button type="submit" aria-busy={pending} disabled={pending}>
+            <Button type="submit" aria-busy={pending} aria-disabled={pending}>
               {pending ? <Trans>Saving…</Trans> : <Trans>Save port</Trans>}
             </Button>
           </DialogFooter>

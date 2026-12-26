@@ -230,7 +230,7 @@ function UsageRows({ history }: { history: NodeHistory }) {
 }
 
 /** The value beside its curve; below 42 rem above it. */
-const rowColumns = "@2xl:grid-cols-[13.5rem_minmax(0,1fr)]";
+const rowColumns = "@2xl:grid-cols-[16.5rem_minmax(0,1fr)]";
 /** The width of "100 %" beside the plots. */
 const scaleColumn = "w-10 shrink-0 text-right";
 

@@ -133,6 +133,43 @@ describe("/admin/nodes/$nodeId/allocations (§ Behavior 1, AC-32, P-09)", () => 
     expect(screen.getByRole("heading", { level: 2, name: "Ports" })).toHaveFocus();
   });
 
+  // TASK-0640 Q2: the row that opened the dialog is gone, the focus stays in the list.
+  it("moves the focus to the next port after a deletion and back to the menu after a cancel", async () => {
+    signIn();
+    let ports = seed;
+    const deletes: string[] = [];
+    network.use(
+      onGet("/api/application/nodes/{node_id}", () => json(makeResourceNode())),
+      onGet("/api/application/nodes/{node_id}/allocations", () =>
+        json({ data: ports, next_cursor: null }),
+      ),
+      onDelete("/api/application/nodes/{node_id}/allocations/{allocation_id}", ({ params }) => {
+        deletes.push(String(params.allocation_id));
+        ports = ports.filter((port) => port.id !== params.allocation_id);
+        return new Response(null, { status: 204 });
+      }),
+    );
+    const { user } = renderApp(PAGE);
+    const open = async (address: string) => {
+      const menu = await screen.findByRole("button", { name: `Actions for ${address}` });
+      await user.click(menu);
+      await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+      return { menu, dialog: await screen.findByRole("alertdialog") };
+    };
+    const first = await open("203.0.113.5:25566");
+    await user.click(within(first.dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(first.menu).toHaveFocus());
+    expect(deletes).toEqual([]);
+
+    const second = await open("203.0.113.5:25566");
+    await user.click(within(second.dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(second.menu).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Actions for 203.0.113.5:25567" })).toHaveFocus(),
+    );
+    expect(deletes).toEqual(["alloc_01jd0000000000000000000002"]);
+  });
+
   // AC: SPEC-0005 AC-32
   it("shows the in-use answer when a stale page deletes a port assigned meanwhile", async () => {
     signIn();

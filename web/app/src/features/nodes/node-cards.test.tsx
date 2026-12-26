@@ -237,7 +237,7 @@ describe("/admin/nodes cards (TASK-0280)", () => {
     const button = await screen.findByRole("button", { name: "Actions for node-1" });
     await user.click(button);
     await user.click(await screen.findByRole("menuitem", { name: "New enrollment token" }));
-    const dialog = await screen.findByRole("dialog", { name: "Enroll node-1" });
+    await screen.findByRole("dialog", { name: "Enroll node-1" });
     await user.keyboard("{Escape}");
     await waitFor(() => expect(button).toHaveFocus());
   });

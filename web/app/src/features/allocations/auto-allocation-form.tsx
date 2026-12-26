@@ -49,6 +49,7 @@ export function AutoAllocationForm({ node }: { node: Node }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     setStatus("");
     setFormError(undefined);
     const problem = checkRange(Number(start), Number(end));
@@ -162,7 +163,7 @@ export function AutoAllocationForm({ node }: { node: Node }) {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="outline" aria-busy={pending} disabled={pending}>
+        <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
           {pending ? <Trans>Saving…</Trans> : <Trans>Save range</Trans>}
         </Button>
         <p role="status" className="text-sm">

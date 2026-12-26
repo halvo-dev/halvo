@@ -53,7 +53,7 @@ export function RepointNode({ node }: { node: Node }) {
           variant="outline"
           className="max-w-full text-left"
           aria-busy={pending}
-          disabled={pending}
+          aria-disabled={pending}
           onClick={() => void prepare()}
         >
           {pending ? t`Preparing command…` : t`Prepare re-point and re-pin command`}

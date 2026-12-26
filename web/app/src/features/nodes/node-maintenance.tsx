@@ -94,8 +94,9 @@ export function NodeMaintenanceSection({ node }: { node: Node }) {
             ref={toggleRef}
             variant={on ? "default" : "outline"}
             aria-busy={pending}
-            disabled={pending}
+            aria-disabled={pending}
             onClick={() => {
+              if (pending) return;
               if (on) void update(false);
               else setConfirmOpen(true);
             }}
