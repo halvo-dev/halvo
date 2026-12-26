@@ -1,11 +1,13 @@
 // SPEC-0012 D58: deliberately re-enroll against the current panel origin.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useRef, useState } from "react";
+import { SettingsSection } from "@/components/layout/settings-layout";
 import { Button } from "@/components/ui/button";
-import { PreviewSection } from "@/features/eggs/egg-preview";
 import { EnrollmentPanel } from "@/features/nodes/enrollment-panel";
+import { plainRowClass } from "@/features/nodes/node-settings-ui";
 import { api, type Enrollment, type Node, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
+import { cn } from "@/lib/utils";
 
 export function RepointNode({ node }: { node: Node }) {
   const { t, i18n } = useLingui();
@@ -36,8 +38,8 @@ export function RepointNode({ node }: { node: Node }) {
   }
 
   return (
-    <PreviewSection title={t`Change the panel address or certificate pin`}>
-      <div className="flex min-w-0 flex-col items-start gap-3">
+    <SettingsSection id="node-panel-address" title={t`Change the panel address or certificate pin`}>
+      <div className={cn(plainRowClass, "flex flex-col items-start gap-3")}>
         <p className="text-sm break-words text-muted-foreground">
           <Trans>
             Existing nodes keep their enrolled panel address. Keep the previous endpoint reachable
@@ -83,6 +85,6 @@ export function RepointNode({ node }: { node: Node }) {
           </div>
         )}
       </div>
-    </PreviewSection>
+    </SettingsSection>
   );
 }

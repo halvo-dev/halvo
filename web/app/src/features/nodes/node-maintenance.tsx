@@ -10,11 +10,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { WrenchIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { SettingsSection } from "@/components/layout/settings-layout";
 import { Button } from "@/components/ui/button";
-import { PreviewSection } from "@/features/eggs/egg-preview";
 import { nodeKeys } from "@/features/nodes/node-queries";
+import { plainRowClass } from "@/features/nodes/node-settings-ui";
 import { api, type Node, type Schemas, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
+import { cn } from "@/lib/utils";
 
 export function NodeMaintenanceSection({ node }: { node: Node }) {
   const { t, i18n } = useLingui();
@@ -64,8 +66,11 @@ export function NodeMaintenanceSection({ node }: { node: Node }) {
   }
 
   return (
-    <PreviewSection title={t`Maintenance mode`}>
-      <div className="flex flex-col gap-4" data-maintenance={on ? "on" : "off"}>
+    <SettingsSection id="node-maintenance" title={t`Maintenance mode`}>
+      <div
+        className={cn(plainRowClass, "flex flex-col gap-4")}
+        data-maintenance={on ? "on" : "off"}
+      >
         <p className="text-sm text-muted-foreground">
           {on ? (
             <Trans>
@@ -107,7 +112,7 @@ export function NodeMaintenanceSection({ node }: { node: Node }) {
             )}
           </Button>
         </div>
-        <p role="status" className="text-sm" data-maintenance-status="">
+        <p role="status" className="text-sm empty:sr-only" data-maintenance-status="">
           {done === "on" && <Trans>Maintenance mode is on.</Trans>}
           {done === "off" && <Trans>Maintenance mode is off. The servers can be used again.</Trans>}
         </p>
@@ -136,6 +141,6 @@ export function NodeMaintenanceSection({ node }: { node: Node }) {
         pendingLabel={t`Turning on…`}
         onConfirm={() => update(true)}
       />
-    </PreviewSection>
+    </SettingsSection>
   );
 }

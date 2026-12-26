@@ -53,8 +53,12 @@ describe("/admin/nodes/$nodeId (SPEC-0004 AC-34)", () => {
     const cores = within(section("CPU cores")).getByRole("list", { name: "Core map" });
     const items = within(cores).getAllByRole("listitem");
     expect(items).toHaveLength(4);
-    const held = items[1];
+    // TASK-0640 Q2: the cores in use lead, the free ones follow in the node's order.
+    const held = items[0];
     if (held === undefined) throw new Error("core 1 missing");
+    expect(held).toHaveTextContent("Core 1");
+    expect(items[1]).toHaveTextContent("Core 0");
+    expect(items[1]).toHaveTextContent("Free");
     expect(
       within(held).getByRole("link", { name: "srv_01jd0000000000000000000002" }),
     ).toHaveAttribute("href", "/admin/servers/srv_01jd0000000000000000000002");
@@ -160,9 +164,14 @@ describe("/admin/nodes/$nodeId (SPEC-0004 AC-34)", () => {
       }),
     );
     renderApp(`/admin/nodes/${NODE_ID}`);
-    const host = await screen.findByRole("region", { name: "Host" });
-    expect(host).toHaveTextContent("2 servers still use an old loop volume");
-    expect(host).toHaveTextContent(/Run halvod doctor on the node if a migration does not finish/);
+    // TASK-0640 Q2: a warning above the tab's content, no longer a line of the host facts.
+    const notice = (await screen.findByText("2 servers still use an old loop volume")).closest(
+      "[data-warning=legacy-volumes]",
+    );
+    expect(notice).toBeVisible();
+    expect(notice).toHaveTextContent(
+      /Run halvod doctor on the node if a migration does not finish/,
+    );
 
     const migrations = section("Storage migrations");
     expect(
@@ -236,7 +245,7 @@ describe("/admin/nodes/$nodeId (SPEC-0004 AC-34)", () => {
       /ohne Remapping der User-Namespaces/,
     );
     await user.click(screen.getByRole("tab", { name: "Einstellungen" }));
-    expect(screen.getByRole("region", { name: "Einstellungen" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Kapazität" })).toBeInTheDocument();
   });
 
   // TASK-0240 AC-01

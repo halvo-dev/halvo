@@ -5,16 +5,19 @@
 // every bound again.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { CircleAlertIcon, LockIcon, TriangleAlertIcon } from "lucide-react";
+import { LockIcon, TriangleAlertIcon } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { PreviewSection } from "@/features/eggs/egg-preview";
 import { LockedNote, lockedFieldsOf } from "@/features/nodes/locked-fields";
 import { nodeKeys } from "@/features/nodes/node-queries";
+import {
+  FieldRow,
+  numberFieldClass,
+  plainRowClass,
+  SaveFooter,
+  settingsFormClass,
+} from "@/features/nodes/node-settings-ui";
 import { ApiError, api, type Node, type NodeSettings, type Schemas, unwrap } from "@/lib/api";
 import { formatMiB, inputUnits } from "@/lib/format";
 import { problemMessage } from "@/lib/problem-messages";
@@ -244,22 +247,17 @@ export function NodeSettingsForm({ node }: { node: Node }) {
   }
 
   return (
-    <PreviewSection title={t`Settings`}>
-      <form
-        ref={formRef}
-        noValidate
-        onSubmit={(event) => void handleSubmit(event)}
-        className="flex max-w-3xl flex-col gap-4"
-      >
-        {formError !== undefined && (
-          <Alert variant="destructive">
-            <CircleAlertIcon aria-hidden="true" />
-            <AlertDescription>{formError}</AlertDescription>
-          </Alert>
-        )}
-        {node.remote_settings_disabled === true && (
-          // TASK-0309 (density rule 10): static notice, no live region; why the
-          // fields are locked sits behind "Details".
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={(event) => void handleSubmit(event)}
+      className={settingsFormClass}
+      data-node-capacity=""
+    >
+      {node.remote_settings_disabled === true && (
+        // TASK-0309 (density rule 10): static notice, no live region; why the
+        // fields are locked sits behind "Details".
+        <div className={plainRowClass}>
           <Callout
             data-remote-settings-disabled=""
             icon={<LockIcon aria-hidden="true" />}
@@ -276,71 +274,63 @@ export function NodeSettingsForm({ node }: { node: Node }) {
               </p>
             }
           />
-        )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {FIELDS.map((field) => {
-            const fieldId = `${id}-${field}`;
-            const error = errors[field];
-            const isLocked = locked.has(field);
-            return (
-              <div key={field} className="flex min-w-0 flex-col gap-2">
-                <Label htmlFor={fieldId} className="leading-snug">
-                  {label(field)}
-                </Label>
-                <Input
-                  id={fieldId}
-                  name={field}
-                  type="number"
-                  inputMode="numeric"
-                  min={bounds[field].min}
-                  max={bounds[field].max}
-                  step={1}
-                  defaultValue={currentValue(node, settings, field)}
-                  readOnly={isLocked}
-                  autoComplete="off"
-                  className="h-10 tabular-nums read-only:bg-muted"
-                  aria-invalid={error !== undefined}
-                  aria-describedby={`${fieldId}-hint${isLocked ? ` ${fieldId}-locked` : ""}${error !== undefined ? ` ${fieldId}-error` : ""}`}
-                />
-                <p id={`${fieldId}-hint`} className="text-sm break-words text-muted-foreground">
-                  {hint(field)}
-                </p>
-                {isLocked && <LockedNote id={`${fieldId}-locked`} field={field} />}
-                {error !== undefined && (
-                  <p id={`${fieldId}-error`} className="text-sm break-words text-destructive">
-                    {error}
-                  </p>
-                )}
-              </div>
-            );
-          })}
         </div>
-        <p className="text-sm text-muted-foreground">
+      )}
+      {FIELDS.map((field) => {
+        const fieldId = `${id}-${field}`;
+        const error = errors[field];
+        const isLocked = locked.has(field);
+        return (
+          <FieldRow
+            key={field}
+            fieldId={fieldId}
+            label={label(field)}
+            hint={hint(field)}
+            error={error}
+          >
+            <Input
+              id={fieldId}
+              name={field}
+              type="number"
+              inputMode="numeric"
+              min={bounds[field].min}
+              max={bounds[field].max}
+              step={1}
+              defaultValue={currentValue(node, settings, field)}
+              readOnly={isLocked}
+              autoComplete="off"
+              className={numberFieldClass}
+              aria-invalid={error !== undefined}
+              aria-describedby={`${fieldId}-hint${isLocked ? ` ${fieldId}-locked` : ""}${error !== undefined ? ` ${fieldId}-error` : ""}`}
+            />
+            {isLocked && <LockedNote id={`${fieldId}-locked`} field={field} />}
+          </FieldRow>
+        );
+      })}
+      <SaveFooter
+        label={<Trans>Save settings</Trans>}
+        pending={pending}
+        error={formError}
+        note={
           <Trans>
             A change affects only new servers and resource increases; running and existing servers
             keep their limits.
           </Trans>
-        </p>
-        <div>
-          {/* aria-disabled, not disabled: a disabled button drops keyboard focus
-              while the request runs; handleSubmit ignores a second submit. */}
-          <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
-            {pending ? <Trans>Saving…</Trans> : <Trans>Save settings</Trans>}
-          </Button>
+        }
+      >
+        <div role="status" className="text-sm">
+          {saved === "saved" && <Trans>The settings were saved.</Trans>}
+          {saved === "over" && (
+            <span className="flex items-start gap-2 font-medium text-destructive">
+              <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              <Trans>
+                The settings were saved. Current allocations exceed the new limit; new servers and
+                memory increases are refused until it fits.
+              </Trans>
+            </span>
+          )}
         </div>
-      </form>
-      <div role="status" className="text-sm">
-        {saved === "saved" && <Trans>The settings were saved.</Trans>}
-        {saved === "over" && (
-          <span className="flex items-start gap-2 font-medium text-destructive">
-            <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            <Trans>
-              The settings were saved. Current allocations exceed the new limit; new servers and
-              memory increases are refused until it fits.
-            </Trans>
-          </span>
-        )}
-      </div>
-    </PreviewSection>
+      </SaveFooter>
+    </form>
   );
 }

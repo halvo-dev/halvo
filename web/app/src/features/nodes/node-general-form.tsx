@@ -4,14 +4,9 @@
 // contract defines as "clear" for both. The panel checks every value again.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { CircleAlertIcon } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { SettingsToggle } from "@/components/layout/settings-layout";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { PreviewSection } from "@/features/eggs/egg-preview";
-import { checkboxClass } from "@/features/eggs/form-fields";
 import {
   checkDescription,
   checkSftpAlias,
@@ -20,6 +15,7 @@ import {
   sftpHost,
 } from "@/features/nodes/node-field-model";
 import { nodeKeys } from "@/features/nodes/node-queries";
+import { FieldRow, SaveFooter, settingsFormClass } from "@/features/nodes/node-settings-ui";
 import { ApiError, api, type Node, type Schemas, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { failureText } from "@/lib/form-errors";
@@ -148,114 +144,96 @@ export function NodeGeneralForm({ node }: { node: Node }) {
   const describedBy = (field: Field) => describedByIds(id, field, errors[field] !== undefined);
 
   return (
-    <PreviewSection title={t`General`}>
-      <form
-        ref={formRef}
-        noValidate
-        onSubmit={(event) => void submit(event)}
-        className="flex max-w-3xl flex-col gap-4"
-        data-node-general=""
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      className={settingsFormClass}
+      data-node-general=""
+    >
+      <FieldRow
+        fieldId={`${id}-description`}
+        label={t`Description`}
+        hint={<Trans>Only admins see it, for example the location or the hardware.</Trans>}
+        error={errors.description}
       >
-        {formError !== undefined && (
-          <Alert variant="destructive">
-            <CircleAlertIcon aria-hidden="true" />
-            <AlertDescription>{formError}</AlertDescription>
-          </Alert>
-        )}
-        <div className="flex min-w-0 flex-col gap-2">
-          <Label htmlFor={`${id}-description`}>{t`Description`}</Label>
-          <Input
-            id={`${id}-description`}
-            name="description"
-            value={description}
-            onChange={(event) => setDescription(event.currentTarget.value)}
-            maxLength={DESCRIPTION_MAX}
-            readOnly={!editable}
-            autoComplete="off"
-            className="h-10 read-only:bg-muted"
-            aria-invalid={errors.description !== undefined}
-            aria-describedby={describedBy("description")}
+        <Input
+          id={`${id}-description`}
+          name="description"
+          value={description}
+          onChange={(event) => setDescription(event.currentTarget.value)}
+          maxLength={DESCRIPTION_MAX}
+          readOnly={!editable}
+          autoComplete="off"
+          className="h-10 read-only:bg-muted"
+          aria-invalid={errors.description !== undefined}
+          aria-describedby={describedBy("description")}
+        />
+      </FieldRow>
+      <FieldRow
+        fieldId={`${id}-public`}
+        label={<Trans>Public: automatic placement may use this node</Trans>}
+        hint={
+          <Trans>
+            A node that is not public only gets servers that an admin places on it by hand. Existing
+            servers stay where they are.
+          </Trans>
+        }
+        toggle={
+          <SettingsToggle
+            id={`${id}-public`}
+            name="public"
+            checked={isPublic}
+            disabled={!editable}
+            onChange={(event) => setPublic(event.currentTarget.checked)}
+            aria-describedby={`${id}-public-hint`}
           />
-          <p id={`${id}-description-hint`} className="text-sm break-words text-muted-foreground">
-            <Trans>Only admins see it, for example the location or the hardware.</Trans>
-          </p>
-          {errors.description !== undefined && (
-            <p id={`${id}-description-error`} className="text-sm break-words text-destructive">
-              {errors.description}
-            </p>
-          )}
-        </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <Label htmlFor={`${id}-public`} className="w-fit cursor-pointer leading-snug">
-            <input
-              id={`${id}-public`}
-              name="public"
-              type="checkbox"
-              className={checkboxClass}
-              checked={isPublic}
-              disabled={!editable}
-              onChange={(event) => setPublic(event.currentTarget.checked)}
-              aria-describedby={`${id}-public-hint`}
-            />
-            <Trans>Public: automatic placement may use this node</Trans>
-          </Label>
-          <p id={`${id}-public-hint`} className="text-sm break-words text-muted-foreground">
+        }
+      />
+      <FieldRow
+        fieldId={`${id}-sftp_alias`}
+        label={t`SFTP alias`}
+        hint={
+          port !== null && port !== undefined ? (
             <Trans>
-              A node that is not public only gets servers that an admin places on it by hand.
-              Existing servers stay where they are.
+              Users see this host for SFTP instead of the node's address. Port and host key stay the
+              same. SFTP address:{" "}
+              <code translate="no" className="font-mono text-xs break-all">
+                {previewHost}:{port}
+              </code>
             </Trans>
+          ) : (
+            <Trans>
+              Users see this host for SFTP instead of the node's address. Port and host key stay the
+              same. Leave it empty to use the node's address.
+            </Trans>
+          )
+        }
+        error={errors.sftp_alias}
+      >
+        <Input
+          id={`${id}-sftp_alias`}
+          name="sftp_alias"
+          value={alias}
+          onChange={(event) => setAlias(event.currentTarget.value)}
+          maxLength={SFTP_ALIAS_MAX}
+          readOnly={!editable}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          translate="no"
+          className="h-10 font-mono read-only:bg-muted"
+          aria-invalid={errors.sftp_alias !== undefined}
+          aria-describedby={describedBy("sftp_alias")}
+        />
+      </FieldRow>
+      {editable && (
+        <SaveFooter label={<Trans>Save details</Trans>} pending={pending} error={formError}>
+          <p role="status" className="text-sm empty:sr-only">
+            {status}
           </p>
-        </div>
-        <div className="flex min-w-0 flex-col gap-2">
-          <Label htmlFor={`${id}-sftp_alias`}>{t`SFTP alias`}</Label>
-          <Input
-            id={`${id}-sftp_alias`}
-            name="sftp_alias"
-            value={alias}
-            onChange={(event) => setAlias(event.currentTarget.value)}
-            maxLength={SFTP_ALIAS_MAX}
-            readOnly={!editable}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            translate="no"
-            className="h-10 font-mono read-only:bg-muted"
-            aria-invalid={errors.sftp_alias !== undefined}
-            aria-describedby={describedBy("sftp_alias")}
-          />
-          <p id={`${id}-sftp_alias-hint`} className="text-sm break-words text-muted-foreground">
-            {port !== null && port !== undefined ? (
-              <Trans>
-                Users see this host for SFTP instead of the node's address. Port and host key stay
-                the same. SFTP address:{" "}
-                <code translate="no" className="font-mono text-xs break-all">
-                  {previewHost}:{port}
-                </code>
-              </Trans>
-            ) : (
-              <Trans>
-                Users see this host for SFTP instead of the node's address. Port and host key stay
-                the same. Leave it empty to use the node's address.
-              </Trans>
-            )}
-          </p>
-          {errors.sftp_alias !== undefined && (
-            <p id={`${id}-sftp_alias-error`} className="text-sm break-words text-destructive">
-              {errors.sftp_alias}
-            </p>
-          )}
-        </div>
-        {editable && (
-          <div>
-            <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
-              {pending ? <Trans>Saving…</Trans> : <Trans>Save details</Trans>}
-            </Button>
-          </div>
-        )}
-        <p role="status" className="text-sm empty:sr-only">
-          {status}
-        </p>
-      </form>
-    </PreviewSection>
+        </SaveFooter>
+      )}
+    </form>
   );
 }

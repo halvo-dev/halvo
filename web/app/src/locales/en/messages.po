@@ -65,10 +65,9 @@ msgstr "(any address)"
 msgid "(confirmed)"
 msgstr "(confirmed)"
 
-#. placeholder {0}: core.logical_cpus.join(", ")
-#: src/features/nodes/node-page.tsx
-msgid "(CPUs {0})"
-msgstr "(CPUs {0})"
+#: src/features/nodes/node-overview.tsx
+msgid "(CPUs {cpus})"
+msgstr "(CPUs {cpus})"
 
 #: src/features/eggs/egg-preview.tsx
 msgid "(default)"
@@ -200,6 +199,11 @@ msgstr "{0, plural, one {# assigned} other {# assigned}}"
 msgid "{0, plural, one {# comes back} other {# come back}}"
 msgstr "{0, plural, one {# comes back} other {# come back}}"
 
+#. placeholder {0}: orphans.length
+#: src/features/nodes/node-overview.tsx
+msgid "{0, plural, one {# container, listed in the notice above} other {# containers, listed in the notice above}}"
+msgstr "{0, plural, one {# container, listed in the notice above} other {# containers, listed in the notice above}}"
+
 #. placeholder {0}: state.egg_count
 #: src/features/egg-index/egg-index.tsx
 msgid "{0, plural, one {# egg} other {# eggs}}"
@@ -301,9 +305,14 @@ msgid "{0, plural, one {# server was transferred.} other {# servers were transfe
 msgstr "{0, plural, one {# server was transferred.} other {# servers were transferred.}}"
 
 #. placeholder {0}: allocation.unlimited_disk_servers
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "{0, plural, one {# server with unlimited disk — only the node reserve protects the host} other {# servers with unlimited disk — only the node reserve protects the host}}"
 msgstr "{0, plural, one {# server with unlimited disk — only the node reserve protects the host} other {# servers with unlimited disk — only the node reserve protects the host}}"
+
+#. placeholder {0}: orphans.length
+#: src/features/nodes/node-overview.tsx
+msgid "{0, plural, one {# unknown Halvo container on this node} other {# unknown Halvo containers on this node}}"
+msgstr "{0, plural, one {# unknown Halvo container on this node} other {# unknown Halvo containers on this node}}"
 
 #. placeholder {0}: ready.length
 #: src/features/setup/setup-bundled-eggs.tsx
@@ -332,7 +341,7 @@ msgstr "{0} (1 error)"
 
 #. placeholder {0}: formatPercent(usage.cpu_pressure_avg10, i18n.locale)
 #. placeholder {1}: formatPercent(usage.cpu_pressure_avg60, i18n.locale)
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "{0} (10 s) · {1} (60 s)"
 msgstr "{0} (10 s) · {1} (60 s)"
 
@@ -404,12 +413,12 @@ msgid "{0} checks failed"
 msgstr "{0} checks failed"
 
 #. placeholder {0}: bytes(usage.data_committed_bytes)
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "{0} committed to servers"
 msgstr "{0} committed to servers"
 
 #. placeholder {0}: formatBytes(migration.bytes_done, i18n.locale)
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "{0} copied"
 msgstr "{0} copied"
 
@@ -435,9 +444,14 @@ msgstr "{0} free"
 
 #. placeholder {0}: bytes(usage.data_free_bytes)
 #. placeholder {1}: bytes(usage.data_capacity_bytes)
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "{0} free of {1}"
 msgstr "{0} free of {1}"
+
+#. placeholder {0}: format(Math.max(0, allowed - allocated))
+#: src/features/resources/resource-ui.tsx
+msgid "{0} free to allocate"
+msgstr "{0} free to allocate"
 
 #. placeholder {0}: server.name
 #: src/features/backups/server-backups-page.tsx
@@ -512,7 +526,7 @@ msgstr "{0} nodes"
 #: src/features/console/console-panel.tsx
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/nodes/node-card.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 #: src/features/resources/server-resources.tsx
 #: src/features/transfers/transfer-ui.tsx
 msgid "{0} of {1}"
@@ -572,7 +586,7 @@ msgstr "{0} of {1} nodes online"
 #. placeholder {1}: formatNumber(cores.length, i18n.locale)
 #. placeholder {2}: formatNumber(dedicatable, i18n.locale)
 #. placeholder {3}: formatNumber(reserved, i18n.locale)
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "{0} of {1} physical cores are not held by a dedicated server; up to {2} of them can become dedicated, {3} stay for shared servers."
 msgstr "{0} of {1} physical cores are not held by a dedicated server; up to {2} of them can become dedicated, {3} stay for shared servers."
 
@@ -1427,6 +1441,10 @@ msgstr "{count, plural, one {# server shown, more available.} other {# servers s
 msgid "{count, plural, one {# server shown.} other {# servers shown.}}"
 msgstr "{count, plural, one {# server shown.} other {# servers shown.}}"
 
+#: src/features/nodes/node-notices.tsx
+msgid "{count, plural, one {# server still uses an old loop volume} other {# servers still use an old loop volume}}"
+msgstr "{count, plural, one {# server still uses an old loop volume} other {# servers still use an old loop volume}}"
+
 #: src/features/activity/activity-sentences.ts
 msgid "{count, plural, one {# session} other {# sessions}}"
 msgstr "{count, plural, one {# session} other {# sessions}}"
@@ -1448,7 +1466,7 @@ msgid "{count} backups shown."
 msgstr "{count} backups shown."
 
 #: src/features/admin-health/health-page.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "{count} checks passed"
 msgstr "{count} checks passed"
 
@@ -1607,9 +1625,9 @@ msgstr "{label} (read only)"
 msgid "{label}: {held} of {total}"
 msgstr "{label}: {held} of {total}"
 
-#: src/features/nodes/node-page.tsx
-msgid "{legacy, plural, one {# server still uses an old loop volume} other {# servers still use an old loop volume}}"
-msgstr "{legacy, plural, one {# server still uses an old loop volume} other {# servers still use an old loop volume}}"
+#: src/features/nodes/node-usage-panel.tsx
+msgid "{least} to {most} in the last hour"
+msgstr "{least} to {most} in the last hour"
 
 #: src/features/notifications/admin-banners-page.tsx
 msgid "{length} of {MAX_BANNER_TEXT} characters"
@@ -1627,7 +1645,7 @@ msgstr "{loaded} of {size}"
 msgid "{lost, plural, one {# backup repository on the node itself is lost.} other {# backup repositories on the node itself are lost.}}"
 msgstr "{lost, plural, one {# backup repository on the node itself is lost.} other {# backup repositories on the node itself are lost.}}"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "{manager} does not allow {ports}, or its rules could not be read: the console, the file manager and SFTP do not work from outside. Run these commands on the node:"
 msgstr "{manager} does not allow {ports}, or its rules could not be read: the console, the file manager and SFTP do not work from outside. Run these commands on the node:"
 
@@ -1824,11 +1842,17 @@ msgstr "{trimmed} was added as a subuser."
 msgid "{unread, plural, one {# unread notification} other {# unread notifications}}"
 msgstr "{unread, plural, one {# unread notification} other {# unread notifications}}"
 
+#: src/features/nodes/node-usage-panel.tsx
+msgid "{used} cores"
+msgstr "{used} cores"
+
 #: src/features/admin-dashboard/dashboard-network.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "{used} of {total} cores"
 msgstr "{used} of {total} cores"
 
 #: src/features/admin-dashboard/dashboard-network.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "{used} of 1 core"
 msgstr "{used} of 1 core"
 
@@ -1999,7 +2023,7 @@ msgid "1 check failed"
 msgstr "1 check failed"
 
 #: src/features/admin-health/health-page.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "1 check passed"
 msgstr "1 check passed"
 
@@ -2262,7 +2286,7 @@ msgstr "A failed database can only be deleted."
 msgid "A file or folder with this name already exists."
 msgstr "A file or folder with this name already exists."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "A firewall blocks the daemon's ports, or its rules could not be read. Run halvod doctor on the node for the exact commands."
 msgstr "A firewall blocks the daemon's ports, or its rules could not be read. Run halvod doctor on the node for the exact commands."
 
@@ -2298,7 +2322,7 @@ msgstr "A key acts as you in the client API, with your server permissions or few
 msgid "A key holds the admin permissions chosen at creation, as long as its creator still has them."
 msgstr "A key holds the admin permissions chosen at creation, as long as its creator still has them."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "A known vulnerability matches, or the node cannot check its runtime versions. See the warning at the top of the page."
 msgstr "A known vulnerability matches, or the node cannot check its runtime versions. See the warning at the top of the page."
 
@@ -2602,7 +2626,7 @@ msgstr "About the activity"
 msgid "About the checks"
 msgstr "About the checks"
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "About the live usage"
 msgstr "About the live usage"
 
@@ -2646,7 +2670,7 @@ msgstr "Accept the certificate there. If your administrator gave you the certifi
 msgid "accepted by the node"
 msgstr "accepted by the node"
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Accepted from the panel"
 msgstr "Accepted from the panel"
 
@@ -2809,6 +2833,10 @@ msgstr "Actions for {email}"
 #: src/features/servers/server-quick-actions.tsx
 msgid "Actions for {name}"
 msgstr "Actions for {name}"
+
+#: src/features/nodes/node-card.tsx
+msgid "Actions for {nodeName}"
+msgstr "Actions for {nodeName}"
 
 #: src/features/files/file-browser.tsx
 msgid "Actions for the selected entries"
@@ -3059,6 +3087,7 @@ msgstr "Additional ports reach the same port number inside the container. Change
 #: src/features/allocations/ports-table.tsx
 #: src/features/databases/database-list.tsx
 #: src/features/databases/database-ui.tsx
+#: src/features/nodes/node-servers.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Address"
 msgstr "Address"
@@ -3083,7 +3112,7 @@ msgstr "Address, CIDR or hostname"
 msgid "Addresses"
 msgstr "Addresses"
 
-#: src/features/allocations/node-allocations-page.tsx
+#: src/features/allocations/node-ports.tsx
 msgid "Addresses and ports that servers on this node can publish."
 msgstr "Addresses and ports that servers on this node can publish."
 
@@ -3373,7 +3402,7 @@ msgstr "All your other sessions were signed out, and open SFTP connections, file
 msgid "All your permissions in detail"
 msgstr "All your permissions in detail"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Allocation"
 msgstr "Allocation"
 
@@ -3484,7 +3513,7 @@ msgstr "Already exists"
 msgid "Already imported"
 msgstr "Already imported"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "always"
 msgstr "always"
 
@@ -3937,7 +3966,7 @@ msgstr "Automatic assignment reserves the next free port when the server is crea
 msgid "Automatic placement"
 msgstr "Automatic placement"
 
-#: src/features/allocations/node-allocations-page.tsx
+#: src/features/allocations/node-ports.tsx
 msgid "Automatic range for owners"
 msgstr "Automatic range for owners"
 
@@ -3985,10 +4014,6 @@ msgstr "Back to the folder"
 #: src/features/identity-providers/idp-form.tsx
 msgid "Back to the list"
 msgstr "Back to the list"
-
-#: src/features/allocations/node-allocations-page.tsx
-msgid "Back to the node"
-msgstr "Back to the node"
 
 #: src/features/eggs/import-page.tsx
 msgid "Back to the preview"
@@ -4107,6 +4132,7 @@ msgstr "Backup throttle window (seconds)"
 #: src/features/backups/admin-server-backups.tsx
 #: src/features/backups/node-backups.tsx
 #: src/features/backups/server-backups-page.tsx
+#: src/features/nodes/node-settings.tsx
 #: src/features/servers/server-tabs.tsx
 #: src/features/subusers/permission-matrix.tsx
 #: src/features/transfers/transfer-ui.tsx
@@ -4241,7 +4267,7 @@ msgid "Being created"
 msgstr "Being created"
 
 #: src/features/databases/database-ui.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-servers.tsx
 #: src/features/servers/server-ui.tsx
 msgid "Being deleted"
 msgstr "Being deleted"
@@ -4457,6 +4483,10 @@ msgstr "Canceling…"
 msgid "Cancelling failed. Check your connection and try again."
 msgstr "Cancelling failed. Check your connection and try again."
 
+#: src/features/nodes/node-settings.tsx
+msgid "Capacity"
+msgstr "Capacity"
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Captcha"
 msgstr "Captcha"
@@ -4465,11 +4495,11 @@ msgstr "Captcha"
 msgid "Cards"
 msgstr "Cards"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "cgroup v2"
 msgstr "cgroup v2"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "cgroup v2 with the cpu and memory controllers is required."
 msgstr "cgroup v2 with the cpu and memory controllers is required."
 
@@ -4759,7 +4789,7 @@ msgstr "Checking your permissions…"
 msgid "Checking…"
 msgstr "Checking…"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Checks"
 msgstr "Checks"
 
@@ -5379,7 +5409,7 @@ msgid "Console view"
 msgstr "Console view"
 
 #: src/features/allocations/ports-table.tsx
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Container"
 msgstr "Container"
 
@@ -5404,7 +5434,7 @@ msgstr "Container port"
 msgid "Content of {name}"
 msgstr "Content of {name}"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Contention with unlimited CPU acknowledged"
 msgstr "Contention with unlimited CPU acknowledged"
 
@@ -5593,11 +5623,11 @@ msgid "Copying files"
 msgstr "Copying files"
 
 #. placeholder {0}: core.index
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Core {0}"
 msgstr "Core {0}"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Core map"
 msgstr "Core map"
 
@@ -5623,7 +5653,7 @@ msgstr "Counts only the loaded entries. Choose an entry to see who did what, fro
 #: src/features/console/server-charts.tsx
 #: src/features/console/server-history.tsx
 #: src/features/nodes/node-card.tsx
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-usage-panel.tsx
 #: src/features/resources/resource-ui.tsx
 #: src/features/servers/server-list.tsx
 #: src/features/settings/settings-page.tsx
@@ -5635,11 +5665,7 @@ msgstr "CPU"
 msgid "CPU (%)"
 msgstr "CPU (%)"
 
-#: src/features/nodes/node-remainder.tsx
-msgid "CPU (100 % = one core)"
-msgstr "CPU (100 % = one core)"
-
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "CPU and memory limits can be enforced."
 msgstr "CPU and memory limits can be enforced."
 
@@ -5647,7 +5673,7 @@ msgstr "CPU and memory limits can be enforced."
 msgid "CPU and memory usage, last hour"
 msgstr "CPU and memory usage, last hour"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 #: src/features/resources/server-resources.tsx
 msgid "CPU burst"
 msgstr "CPU burst"
@@ -5656,7 +5682,7 @@ msgstr "CPU burst"
 msgid "CPU capacity (%)"
 msgstr "CPU capacity (%)"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 #: src/features/resources/resource-ui.tsx
 msgid "CPU cores"
 msgstr "CPU cores"
@@ -5677,7 +5703,7 @@ msgstr "CPU mode"
 msgid "CPU overallocation (%)"
 msgstr "CPU overallocation (%)"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "CPU pressure"
 msgstr "CPU pressure"
 
@@ -5688,6 +5714,10 @@ msgstr "CPU throttled"
 #: src/features/resources/server-resources.tsx
 msgid "CPU usage"
 msgstr "CPU usage"
+
+#: src/features/nodes/node-usage-panel.tsx
+msgid "CPU usage, last hour"
+msgstr "CPU usage, last hour"
 
 #: src/features/nodes/node-card.tsx
 msgid "CPU, last hour"
@@ -5999,7 +6029,7 @@ msgstr "Ctrl K"
 msgid "Current"
 msgstr "Current"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Current allocations exceed the allowed limit; new servers and memory increases are refused until it fits."
 msgstr "Current allocations exceed the allowed limit; new servers and memory increases are refused until it fits."
 
@@ -6063,7 +6093,7 @@ msgid "Daemon"
 msgstr "Daemon"
 
 #. placeholder {0}: node.daemon_version
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "Daemon {0}"
 msgstr "Daemon {0}"
 
@@ -6079,15 +6109,19 @@ msgstr "Daemon connect timeout (seconds)"
 msgid "Daemon connection"
 msgstr "Daemon connection"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Daemon report"
 msgstr "Daemon report"
+
+#: src/features/nodes/node-overview.tsx
+msgid "Daemon report, host, reachability from this browser, runtime report"
+msgstr "Daemon report, host, reachability from this browser, runtime report"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Daemon request timeout (seconds)"
 msgstr "Daemon request timeout (seconds)"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "Daemon version unknown"
 msgstr "Daemon version unknown"
 
@@ -6125,9 +6159,13 @@ msgid "Data directory: {free} free."
 msgstr "Data directory: {free} free."
 
 #: src/features/nodes/node-card.tsx
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "Data disk"
 msgstr "Data disk"
+
+#: src/features/nodes/node-usage-panel.tsx
+msgid "Data disk usage, last hour"
+msgstr "Data disk usage, last hour"
 
 #: src/features/transfers/transfer-model.ts
 msgid "Data verified"
@@ -6263,6 +6301,7 @@ msgid "Decommission again…"
 msgstr "Decommission again…"
 
 #: src/features/nodes/node-decommission.tsx
+#: src/features/nodes/node-settings.tsx
 msgid "Decommission node"
 msgstr "Decommission node"
 
@@ -6658,7 +6697,7 @@ msgstr "description"
 #: src/features/eggs/egg-editor.tsx
 #: src/features/eggs/egg-preview.tsx
 #: src/features/nodes/node-general-form.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Description"
 msgstr "Description"
@@ -6669,7 +6708,7 @@ msgstr "Description"
 msgid "Description (optional)"
 msgstr "Description (optional)"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "desired and running"
 msgstr "desired and running"
 
@@ -6794,7 +6833,7 @@ msgstr "Discovery URL (optional)"
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/console/server-charts.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 #: src/features/resources/server-resources.tsx
 #: src/features/servers/server-list.tsx
 #: src/features/settings/settings-page.tsx
@@ -6826,11 +6865,11 @@ msgstr "Disk limits are only measured, not enforced"
 msgid "Disk overallocation (%)"
 msgstr "Disk overallocation (%)"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Disk quotas"
 msgstr "Disk quotas"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Disk quotas are set, but not hard: without user namespace remapping a server can move its files out of its quota. Usage is also measured."
 msgstr "Disk quotas are set, but not hard: without user namespace remapping a server can move its files out of its quota. Usage is also measured."
 
@@ -6838,13 +6877,9 @@ msgstr "Disk quotas are set, but not hard: without user namespace remapping a se
 msgid "Disk usage"
 msgstr "Disk usage"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Disk usage is measured; the kernel does not enforce the limits. A server over its limit is stopped at the next measurement."
 msgstr "Disk usage is measured; the kernel does not enforce the limits. A server over its limit is stopped at the next measurement."
-
-#: src/features/nodes/node-remainder.tsx
-msgid "Disk used"
-msgstr "Disk used"
 
 #: src/components/incident-callout.tsx
 #: src/components/layout/user-menu.tsx
@@ -6874,7 +6909,7 @@ msgstr "display name"
 msgid "Display name"
 msgstr "Display name"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Docker data root"
 msgstr "Docker data root"
 
@@ -6882,15 +6917,15 @@ msgstr "Docker data root"
 msgid "Docker image"
 msgstr "Docker image"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Docker userland proxy"
 msgstr "Docker userland proxy"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Docker, containerd, runc and the kernel match no known vulnerability."
 msgstr "Docker, containerd, runc and the kernel match no known vulnerability."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Docker's data root shares a filesystem with the server data; images can take space from servers."
 msgstr "Docker's data root shares a filesystem with the server data; images can take space from servers."
 
@@ -8178,7 +8213,7 @@ msgstr "failed"
 #: src/features/databases/database-ui.tsx
 #: src/features/files/operations-panel.tsx
 #: src/features/nodes/node-bulk-power.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 #: src/features/resources/resource-ui.tsx
 #: src/features/schedules/schedule-ui.tsx
 #: src/features/servers/server-summary-strip.tsx
@@ -8406,7 +8441,7 @@ msgstr "Find the cause in the console, then start the server by hand."
 msgid "Find…"
 msgstr "Find…"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Findings"
 msgstr "Findings"
 
@@ -8450,7 +8485,7 @@ msgstr "Finishing"
 msgid "Finishing…"
 msgstr "Finishing…"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Firewall"
 msgstr "Firewall"
 
@@ -8567,6 +8602,10 @@ msgstr "For example 1 or true."
 msgid "For example 203.0.113.5, 203.0.113.0/28, 2001:db8::5, 0.0.0.0 or play.example.com."
 msgstr "For example 203.0.113.5, 203.0.113.0/28, 2001:db8::5, 0.0.0.0 or play.example.com."
 
+#: src/features/nodes/nodes-page.tsx
+msgid "For example eu-central, nvme"
+msgstr "For example eu-central, nvme"
+
 #: src/features/identity-providers/idp-form.tsx
 msgid "For example https://accounts.google.com. It must match the tokens exactly."
 msgstr "For example https://accounts.google.com. It must match the tokens exactly."
@@ -8612,6 +8651,7 @@ msgid "Force the outgoing IP"
 msgstr "Force the outgoing IP"
 
 #: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/nodes/node-servers.tsx
 msgid "Force-deleted"
 msgstr "Force-deleted"
 
@@ -8661,7 +8701,7 @@ msgid "formerly {formerName}"
 msgstr "formerly {formerName}"
 
 #: src/features/allocations/ports-table.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Free"
 msgstr "Free"
 
@@ -8788,7 +8828,7 @@ msgstr "Gateway URL"
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/eggs/egg-editor.tsx
 #: src/features/eggs/egg-preview.tsx
-#: src/features/nodes/node-general-form.tsx
+#: src/features/nodes/node-settings.tsx
 msgid "General"
 msgstr "General"
 
@@ -8954,11 +8994,11 @@ msgstr "Halvo waits until {paused} before it tries again."
 msgid "Handing the installed files to the server took too long."
 msgstr "Handing the installed files to the server took too long."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Hard disk quotas active"
 msgstr "Hard disk quotas active"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Hard project quotas work on the server data filesystem."
 msgstr "Hard project quotas work on the server data filesystem."
 
@@ -9061,7 +9101,7 @@ msgstr "Holders can only change users who hold no right that the holder lacks. S
 
 #: src/features/console/server-overview-connect.tsx
 #: src/features/databases/database-hosts-page.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Host"
 msgstr "Host"
 
@@ -9077,7 +9117,7 @@ msgstr "Host directories that servers see below /mnt/, for example shared maps o
 msgid "Host directory"
 msgstr "Host directory"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-notices.tsx
 msgid "Host facts, checks and cores appear after the daemon has connected with version 1.3 or later."
 msgstr "Host facts, checks and cores appear after the daemon has connected with version 1.3 or later."
 
@@ -9145,8 +9185,14 @@ msgstr "How the console of your servers shows its output."
 msgid "How the server is stopped"
 msgstr "How the server is stopped"
 
+#: src/features/nodes/node-card.tsx
+msgid "How to connect it"
+msgstr "How to connect it"
+
 #: src/components/incident-callout.tsx
 #: src/components/node-trust-hint.tsx
+#: src/features/nodes/node-card.tsx
+#: src/features/nodes/node-notices.tsx
 #: src/features/nodes/node-reachability.tsx
 #: src/features/nodes/same-host-warning.tsx
 msgid "How to fix this"
@@ -9291,7 +9337,7 @@ msgstr "Image reference"
 msgid "Images"
 msgstr "Images"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Images and containers do not share space with the server data."
 msgstr "Images and containers do not share space with the server data."
 
@@ -9631,7 +9677,7 @@ msgstr "IO weight saved. It applies at the next start of the server."
 msgid "IO weight state"
 msgstr "IO weight state"
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "IO weight supported"
 msgstr "IO weight supported"
 
@@ -10013,6 +10059,7 @@ msgstr "last hour"
 
 #: src/features/admin-dashboard/dashboard-loading.tsx
 #: src/features/admin-dashboard/dashboard-network.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "Last hour"
 msgstr "Last hour"
 
@@ -10025,7 +10072,7 @@ msgid "Last report"
 msgstr "Last report"
 
 #. placeholder {0}: formatDateTime(node.last_seen_at, i18n.locale)
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "Last report {0}"
 msgstr "Last report {0}"
 
@@ -10274,7 +10321,6 @@ msgid "Literal (partial_revokes on)"
 msgstr "Literal (partial_revokes on)"
 
 #: src/features/console/server-charts.tsx
-#: src/features/nodes/node-remainder.tsx
 msgid "Live usage"
 msgstr "Live usage"
 
@@ -10437,6 +10483,7 @@ msgstr "Loading servers …"
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/backups/admin-backups-dialogs.tsx
+#: src/features/nodes/node-servers.tsx
 #: src/features/servers/server-list.tsx
 #: src/features/transfers/transfer-pages.tsx
 msgid "Loading servers…"
@@ -10551,7 +10598,6 @@ msgstr "Loading the mount…"
 msgid "Loading the mounts…"
 msgstr "Loading the mounts…"
 
-#: src/features/allocations/node-allocations-page.tsx
 #: src/features/nodes/node-page.tsx
 msgid "Loading the node…"
 msgstr "Loading the node…"
@@ -10564,7 +10610,7 @@ msgstr "Loading the node's capacity…"
 msgid "Loading the node's cores…"
 msgstr "Loading the node's cores…"
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "Loading the node's usage…"
 msgstr "Loading the node's usage…"
 
@@ -10851,7 +10897,7 @@ msgstr "Macvlan pool"
 msgid "Macvlan: an own IPv4 address on the node's LAN"
 msgstr "Macvlan: an own IPv4 address on the node's LAN"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "madvise (Java servers use them)"
 msgstr "madvise (Java servers use them)"
 
@@ -10904,6 +10950,7 @@ msgid "Maintenance"
 msgstr "Maintenance"
 
 #: src/features/nodes/node-maintenance.tsx
+#: src/features/nodes/node-settings.tsx
 msgid "Maintenance mode"
 msgstr "Maintenance mode"
 
@@ -10959,10 +11006,6 @@ msgstr "Make primary: {address}"
 #: src/features/admin-users/user-page.tsx
 msgid "Make root admin"
 msgstr "Make root admin"
-
-#: src/features/nodes/node-page.tsx
-msgid "Manage allocations"
-msgstr "Manage allocations"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Manage backups"
@@ -11113,19 +11156,18 @@ msgstr "Member since <0>{since}</0>"
 #: src/features/console/server-charts.tsx
 #: src/features/console/server-history.tsx
 #: src/features/nodes/node-card.tsx
-#: src/features/nodes/node-page.tsx
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
+#: src/features/nodes/node-usage-panel.tsx
 #: src/features/resources/server-resources.tsx
 #: src/features/servers/server-list.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Memory"
 msgstr "Memory"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Memory available"
 msgstr "Memory available"
 
-#: src/features/nodes/node-remainder.tsx
 #: src/features/servers/server-summary-strip.tsx
 msgid "Memory in use"
 msgstr "Memory in use"
@@ -11139,9 +11181,13 @@ msgid "Memory reserve for the host ({mib})"
 msgstr "Memory reserve for the host ({mib})"
 
 #. placeholder {0}: mib(allocation.memory_reserve_mib)
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Memory reserve for the host: {0}"
 msgstr "Memory reserve for the host: {0}"
+
+#: src/features/nodes/node-usage-panel.tsx
+msgid "Memory usage, last hour"
+msgstr "Memory usage, last hour"
 
 #: src/features/backups/server-backups-page.tsx
 msgid "Merge"
@@ -11169,7 +11215,7 @@ msgid "Metric"
 msgstr "Metric"
 
 #. placeholder {0}: migration.server_id
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Migration progress of {0}"
 msgstr "Migration progress of {0}"
 
@@ -11423,7 +11469,7 @@ msgstr "MySQL or MariaDB databases for plugins and mods of this server. Each dat
 #: src/features/files/file-browser.tsx
 #: src/features/mounts/mount-editor.tsx
 #: src/features/nodes/create-node-form.tsx
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 #: src/features/schedules/schedule-dialog.tsx
 #: src/features/schedules/schedules-page.tsx
 #: src/features/servers/create-server-page.tsx
@@ -11534,7 +11580,7 @@ msgstr "Network mode"
 msgid "Network overview"
 msgstr "Network overview"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "never"
 msgstr "never"
 
@@ -11543,8 +11589,7 @@ msgstr "never"
 msgid "Never"
 msgstr "Never"
 
-#: src/features/nodes/node-card.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "Never connected"
 msgstr "Never connected"
 
@@ -11745,7 +11790,7 @@ msgstr "Next run"
 
 #: src/features/activity/activity-model.ts
 #: src/features/admin-servers/runtime-policy.tsx
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "No"
 msgstr "No"
 
@@ -11753,7 +11798,7 @@ msgstr "No"
 msgid "No account here is linked to it, or the sign-in was cancelled or expired. Sign in another way, or ask an admin to set up your account."
 msgstr "No account here is linked to it, or the sign-in was cancelled or expired. Sign in another way, or ask an admin to set up your account."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "No active ufw or firewalld blocks the daemon's ports. Game ports published by Docker bypass ufw."
 msgstr "No active ufw or firewalld blocks the daemon's ports. Game ports published by Docker bypass ufw."
 
@@ -11860,6 +11905,7 @@ msgstr "No custom headers."
 #: src/components/ui/usage-meter.tsx
 #: src/features/admin-dashboard/dashboard-network.tsx
 #: src/features/nodes/node-card.tsx
+#: src/features/nodes/node-usage-panel.tsx
 #: src/features/servers/server-row-cells.tsx
 msgid "No data"
 msgstr "No data"
@@ -12235,7 +12281,7 @@ msgstr "No release signing keys are installed, so updates cannot be verified."
 msgid "No remote backup target is set up."
 msgstr "No remote backup target is set up."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "No report yet. The daemon reports every 30 seconds while it is connected."
 msgstr "No report yet. The daemon reports every 30 seconds while it is connected."
 
@@ -12293,6 +12339,7 @@ msgid "No samples in this range yet."
 msgstr "No samples in this range yet."
 
 #: src/features/nodes/node-card.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "No samples yet. They start when the node reports and after a panel restart."
 msgstr "No samples yet. They start when the node reports and after a panel restart."
 
@@ -12343,7 +12390,7 @@ msgstr "No server runs on it."
 msgid "No server runs on these nodes."
 msgstr "No server runs on these nodes."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "No server uses an old loop volume."
 msgstr "No server uses an old loop volume."
 
@@ -12435,7 +12482,7 @@ msgstr "No warnings or errors in the loaded output."
 msgid "No webhooks yet"
 msgstr "No webhooks yet"
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "No: IO weight not supported on this node"
 msgstr "No: IO weight not supported on this node"
 
@@ -12488,10 +12535,6 @@ msgstr "Node {nodeId} (not found)"
 #: src/features/admin-servers/admin-server-create-summary.tsx
 msgid "Node after creation"
 msgstr "Node after creation"
-
-#: src/features/nodes/node-page.tsx
-msgid "Node at a glance"
-msgstr "Node at a glance"
 
 #: src/features/backups/admin-backups-table.tsx
 msgid "Node ID"
@@ -12616,7 +12659,7 @@ msgstr "None while paused"
 msgid "None yet"
 msgstr "None yet"
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "None. Every container with Halvo labels belongs to a known server."
 msgstr "None. Every container with Halvo labels belongs to a known server."
 
@@ -12734,7 +12777,7 @@ msgid "Not reachable"
 msgstr "Not reachable"
 
 #: src/features/nodes/node-card.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Not remapped"
 msgstr "Not remapped"
 
@@ -12743,7 +12786,7 @@ msgid "Not reported"
 msgstr "Not reported"
 
 #: src/features/admin-servers/runtime-policy.tsx
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Not reported yet"
 msgstr "Not reported yet"
 
@@ -12784,7 +12827,7 @@ msgstr "Not signed in: the security check did not work. Try it again below."
 msgid "Not started"
 msgstr "Not started"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Not supported by the kernel"
 msgstr "Not supported by the kernel"
 
@@ -12904,6 +12947,7 @@ msgstr "Notifications"
 
 #: src/components/charts/usage-history-chart.tsx
 #: src/components/incident-callout.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "now"
 msgstr "now"
 
@@ -12945,7 +12989,7 @@ msgstr "Off"
 msgid "Off (extra flags only)"
 msgstr "Off (extra flags only)"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Off (game traffic goes directly to the server)"
 msgstr "Off (game traffic goes directly to the server)"
 
@@ -12986,7 +13030,7 @@ msgid "Offline"
 msgstr "Offline"
 
 #: src/features/admin-health/health-model.ts
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 #: src/features/resources/server-resources.tsx
 msgid "OK"
 msgstr "OK"
@@ -13007,7 +13051,7 @@ msgstr "Old key file removed"
 msgid "Old key removed"
 msgstr "Old key removed"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Old loop volumes"
 msgstr "Old loop volumes"
 
@@ -13043,7 +13087,7 @@ msgstr "on"
 msgid "On"
 msgstr "On"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "On (every connection goes through docker-proxy, slower)"
 msgstr "On (every connection goes through docker-proxy, slower)"
 
@@ -13071,7 +13115,7 @@ msgstr "On iPhone and iPad, accepting the certificate in a new tab is not enough
 msgid "On iPhone and iPad, install and trust its certificate once."
 msgstr "On iPhone and iPad, install and trust its certificate once."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "On its own filesystem"
 msgstr "On its own filesystem"
 
@@ -13656,14 +13700,6 @@ msgstr "Owners and subusers with the mount permission can enable it on servers i
 msgid "Owners can add ports"
 msgstr "Owners can add ports"
 
-#: src/features/nodes/node-page.tsx
-msgid "Owners can add ports from {from} to {to}."
-msgstr "Owners can add ports from {from} to {to}."
-
-#: src/features/nodes/node-page.tsx
-msgid "Owners cannot add ports themselves on this node."
-msgstr "Owners cannot add ports themselves on this node."
-
 #: src/features/allocations/ports-table.tsx
 msgid "Owners see the alias next to the address. Leave it empty to remove it."
 msgstr "Owners see the alias next to the address. Leave it empty to remove it."
@@ -13681,6 +13717,10 @@ msgstr "Pages"
 #: src/features/updates/updates-page.tsx
 msgid "Panel"
 msgstr "Panel"
+
+#: src/features/nodes/node-settings.tsx
+msgid "Panel address"
+msgstr "Panel address"
 
 #: src/features/nodes/same-host-warning.tsx
 msgid "Panel and node share the host name {code}"
@@ -13748,7 +13788,7 @@ msgid "Passed"
 msgstr "Passed"
 
 #: src/features/admin-health/health-page.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Passed checks"
 msgstr "Passed checks"
 
@@ -14013,15 +14053,12 @@ msgid "Port range (optional)"
 msgstr "Port range (optional)"
 
 #: src/features/allocations/create-ports-dialog.tsx
-#: src/features/allocations/node-allocations-page.tsx
+#: src/features/allocations/node-ports.tsx
 #: src/features/network/network-page.tsx
+#: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
 msgid "Ports"
 msgstr "Ports"
-
-#: src/features/nodes/node-page.tsx
-msgid "Ports and allocations"
-msgstr "Ports and allocations"
 
 #: src/features/nodes/node-card.tsx
 msgid "Ports assigned"
@@ -14049,10 +14086,6 @@ msgstr "Ports moved from {ip} to {to}: {0}."
 #: src/features/network/network-page.tsx
 msgid "Ports of {0}"
 msgstr "Ports of {0}"
-
-#: src/features/allocations/node-allocations-page.tsx
-msgid "Ports of {name}"
-msgstr "Ports of {name}"
 
 #: src/features/admin-logs/log-table.tsx
 msgid "Position"
@@ -14285,9 +14318,13 @@ msgstr "Queuing…"
 msgid "Quit and reopen Safari, then select \"Try again\"."
 msgstr "Quit and reopen Safari, then select \"Try again\"."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Quotas are not hard. Enable user namespace remapping, or put the server data on XFS with prjquota or ext4 with project quotas."
 msgstr "Quotas are not hard. Enable user namespace remapping, or put the server data on XFS with prjquota or ext4 with project quotas."
+
+#: src/features/nodes/node-overview.tsx
+msgid "Quotas are not hard. See the warning at the top of the page."
+msgstr "Quotas are not hard. See the warning at the top of the page."
 
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/resources/resource-ui.tsx
@@ -14571,11 +14608,11 @@ msgstr "Reload"
 msgid "Reload egg"
 msgstr "Reload egg"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Remapped"
 msgstr "Remapped"
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Remote settings"
 msgstr "Remote settings"
 
@@ -14909,7 +14946,7 @@ msgstr "required"
 msgid "Resend the setup mail"
 msgstr "Resend the setup mail"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "reserved for the next start"
 msgstr "reserved for the next start"
 
@@ -15286,7 +15323,7 @@ msgstr "rules"
 msgid "Rules"
 msgstr "Rules"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Run <0>{DOCTOR_HINT}</0> on the node for the exact fix."
 msgstr "Run <0>{DOCTOR_HINT}</0> on the node for the exact fix."
 
@@ -15325,6 +15362,10 @@ msgstr "Run sudo halvod doctor on the node: it prints the steps to restore the p
 #: src/features/nodes/repoint-node.tsx
 msgid "Run the command as root on the node, then restart halvod with <0>sudo systemctl restart halvod</0>."
 msgstr "Run the command as root on the node, then restart halvod with <0>sudo systemctl restart halvod</0>."
+
+#: src/features/nodes/node-card.tsx
+msgid "Run the enrollment command on the node; a new token gives you a fresh command."
+msgstr "Run the enrollment command on the node; a new token gives you a fresh command."
 
 #: src/features/nodes/enrollment-panel.tsx
 msgid "Run this command on the node. It is shown only once: copy it now. It expires at {expires}."
@@ -15379,7 +15420,7 @@ msgstr "Running since just now"
 msgid "Running with {value}"
 msgstr "Running with {value}"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "running, being released"
 msgstr "running, being released"
 
@@ -15407,11 +15448,11 @@ msgstr "Runs the install script of the egg again; a running server is stopped fi
 msgid "runtime error"
 msgstr "runtime error"
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Runtime report"
 msgstr "Runtime report"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Runtime vulnerabilities"
 msgstr "Runtime vulnerabilities"
 
@@ -15623,7 +15664,6 @@ msgstr "Saving tests the connection and checks that the admin user may create us
 #: src/features/backups/admin-server-backups.tsx
 #: src/features/backups/backup-notifications.tsx
 #: src/features/backups/backup-targets-page.tsx
-#: src/features/backups/node-backups.tsx
 #: src/features/backups/server-backups-page.tsx
 #: src/features/databases/admin-server-databases.tsx
 #: src/features/eggs/egg-page.tsx
@@ -15634,10 +15674,7 @@ msgstr "Saving tests the connection and checks that the admin user may create us
 #: src/features/mounts/server-mounts.tsx
 #: src/features/network/network-page.tsx
 #: src/features/nodes/macvlan-pool-form.tsx
-#: src/features/nodes/node-general-form.tsx
-#: src/features/nodes/node-remainder.tsx
-#: src/features/nodes/node-settings-form.tsx
-#: src/features/nodes/node-sftp-form.tsx
+#: src/features/nodes/node-settings-ui.tsx
 #: src/features/schedules/schedule-dialog.tsx
 #: src/features/settings/settings-page.tsx
 #: src/features/setup/setup-steps.tsx
@@ -16123,11 +16160,11 @@ msgstr "Server activity"
 msgid "Server console"
 msgstr "Server console"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Server data"
 msgstr "Server data"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Server data filesystem"
 msgstr "Server data filesystem"
 
@@ -16149,7 +16186,7 @@ msgstr "Server files"
 msgid "Server ID"
 msgstr "Server ID"
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Server label"
 msgstr "Server label"
 
@@ -16249,7 +16286,7 @@ msgid "Servers could not be loaded"
 msgstr "Servers could not be loaded"
 
 #: src/components/command-palette/command-palette.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-servers.tsx
 msgid "Servers could not be loaded."
 msgstr "Servers could not be loaded."
 
@@ -16273,7 +16310,7 @@ msgstr "Servers of this egg do not get their ini, xml and toml config files patc
 msgid "Servers on the chosen nodes may use this host. None chosen: every node."
 msgstr "Servers on the chosen nodes may use this host. None chosen: every node."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-servers.tsx
 msgid "Servers on this node"
 msgstr "Servers on this node"
 
@@ -16312,6 +16349,10 @@ msgstr "Servers use addresses that the new pool would not contain, or a macvlan 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Servers using them"
 msgstr "Servers using them"
+
+#: src/features/nodes/node-notices.tsx
+msgid "Servers with unlimited disk were stopped and cannot start until space is freed."
+msgstr "Servers with unlimited disk were stopped and cannot start until space is freed."
 
 #: src/features/account/delete-account-section.tsx
 msgid "Servers you own must be deleted first."
@@ -16367,7 +16408,7 @@ msgstr "Set by the environment variable <0>{0}</0>. Change or remove it there an
 msgid "Set one up"
 msgstr "Set one up"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Set transparent huge pages to madvise so Java servers can use them."
 msgstr "Set transparent huge pages to madvise so Java servers can use them."
 
@@ -16452,8 +16493,8 @@ msgstr "Setting up…"
 #: src/components/layout/main-nav.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/admin-settings/settings-pages.tsx
+#: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
-#: src/features/nodes/node-settings-form.tsx
 #: src/features/notifications/admin-banners-page.tsx
 #: src/features/servers/server-tabs.tsx
 #: src/features/subusers/permission-matrix.tsx
@@ -16463,6 +16504,10 @@ msgstr "Settings"
 #: src/features/activity/activity-event-list.tsx
 msgid "Settings and configuration"
 msgstr "Settings and configuration"
+
+#: src/features/nodes/node-settings.tsx
+msgid "Settings of this node"
+msgstr "Settings of this node"
 
 #: src/features/admin-settings/settings-form.tsx
 #: src/features/settings/settings-page.tsx
@@ -16522,7 +16567,7 @@ msgstr "SFTP address"
 msgid "SFTP alias"
 msgstr "SFTP alias"
 
-#: src/features/nodes/node-sftp-form.tsx
+#: src/features/nodes/node-settings.tsx
 msgid "SFTP and uploads"
 msgstr "SFTP and uploads"
 
@@ -16558,11 +16603,15 @@ msgstr "SFTP works only with SSH keys for your account"
 msgid "SHA-256"
 msgstr "SHA-256"
 
+#: src/features/nodes/node-usage-panel.tsx
+msgid "Shaded: no samples for {missing} min."
+msgstr "Shaded: no samples for {missing} min."
+
 #: src/components/charts/usage-history-chart.tsx
 msgid "Shaded: no samples for {missingMinutes} min."
 msgstr "Shaded: no samples for {missingMinutes} min."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Share of time in which processes waited for a CPU; high means the node is busy."
 msgstr "Share of time in which processes waited for a CPU; high means the node is busy."
 
@@ -16574,11 +16623,11 @@ msgstr "Shared"
 msgid "Shared with me"
 msgstr "Shared with me"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Shares the filesystem with the server data"
 msgstr "Shares the filesystem with the server data"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Shares the filesystem with the system"
 msgstr "Shares the filesystem with the system"
 
@@ -16667,6 +16716,10 @@ msgstr "Show the command"
 #: src/features/setup/setup-steps.tsx
 msgid "Show the command for {name}"
 msgstr "Show the command for {name}"
+
+#: src/features/nodes/node-overview.tsx
+msgid "Show the containers"
+msgstr "Show the containers"
 
 #: src/features/admin-dashboard/dashboard-network.tsx
 msgid "Show the nodes as a table"
@@ -17085,9 +17138,13 @@ msgstr "Some of the selected ports are assigned to a server or still bound by a 
 msgid "Some servers did not complete the action. Open a server to see its console and try again there."
 msgstr "Some servers did not complete the action. Open a server to see its console and try again there."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Some servers still use an old loop volume; they are migrated automatically."
 msgstr "Some servers still use an old loop volume; they are migrated automatically."
+
+#: src/features/nodes/node-overview.tsx
+msgid "Some servers still use an old loop volume. See the warning at the top of the page."
+msgstr "Some servers still use an old loop volume. See the warning at the top of the page."
 
 #: src/features/setup/setup-steps.tsx
 msgid "Some steps happen on the server"
@@ -17609,7 +17666,7 @@ msgstr "Stops all deliveries; the delivery log is kept until its retention ends.
 msgid "Storage migration progress"
 msgstr "Storage migration progress"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Storage migrations"
 msgstr "Storage migrations"
 
@@ -17695,7 +17752,7 @@ msgstr "Suggestions from the egg index are not available: the index cannot be re
 msgid "Summary"
 msgstr "Summary"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Supported"
 msgstr "Supported"
 
@@ -17723,6 +17780,7 @@ msgstr "Suspend user"
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/admin-users/user-list-pages.tsx
+#: src/features/nodes/node-servers.tsx
 #: src/features/servers/server-ui.tsx
 msgid "Suspended"
 msgstr "Suspended"
@@ -17847,6 +17905,7 @@ msgstr "tag {n}"
 #: src/features/eggs/egg-list-page.tsx
 #: src/features/eggs/egg-preview.tsx
 #: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-settings.tsx
 msgid "Tags"
 msgstr "Tags"
 
@@ -17902,6 +17961,7 @@ msgstr "Tasks"
 #: src/features/backups/admin-backups-table.tsx
 #: src/features/backups/server-backups-page.tsx
 #: src/features/eggs/admin-server-page.tsx
+#: src/features/nodes/node-overview.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Technical details"
 msgstr "Technical details"
@@ -18554,10 +18614,10 @@ msgid "The daemon has no release keys, so it cannot verify the vulnerability lis
 msgstr "The daemon has no release keys, so it cannot verify the vulnerability list. Install an official Halvo release on the node."
 
 #: src/features/nodes/node-card.tsx
-msgid "The daemon has not connected yet. Run the enrollment command on the node; a new token gives you a fresh command."
-msgstr "The daemon has not connected yet. Run the enrollment command on the node; a new token gives you a fresh command."
+msgid "The daemon has not connected yet."
+msgstr "The daemon has not connected yet."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-notices.tsx
 msgid "The daemon moves them to the new storage layout automatically. Run <0>{DOCTOR_HINT}</0> on the node if a migration does not finish."
 msgstr "The daemon moves them to the new storage layout automatically. Run <0>{DOCTOR_HINT}</0> on the node if a migration does not finish."
 
@@ -19123,9 +19183,9 @@ msgstr "The free allocations could not be loaded."
 msgid "The free capacity of nodes is shown with permission to manage nodes."
 msgstr "The free capacity of nodes is shown with permission to manage nodes."
 
-#: src/features/nodes/node-page.tsx
-msgid "The free disk space reached the node reserve. Servers with unlimited disk were stopped and cannot start until space is freed."
-msgstr "The free disk space reached the node reserve. Servers with unlimited disk were stopped and cannot start until space is freed."
+#: src/features/nodes/node-notices.tsx
+msgid "The free disk space reached the node reserve"
+msgstr "The free disk space reached the node reserve"
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The gateway backups of these servers are deleted too, so nothing can be recovered."
@@ -19541,7 +19601,7 @@ msgstr "The meters show the samples of this page (every 10 seconds). The chart s
 msgid "The Minecraft EULA needs to be accepted"
 msgstr "The Minecraft EULA needs to be accepted"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "The mode suits Java servers."
 msgstr "The mode suits Java servers."
 
@@ -19671,7 +19731,6 @@ msgstr "The node could not be decommissioned. Try again."
 msgid "The node could not be deleted. Try again."
 msgstr "The node could not be deleted. Try again."
 
-#: src/features/allocations/node-allocations-page.tsx
 #: src/features/nodes/node-page.tsx
 msgid "The node could not be loaded"
 msgstr "The node could not be loaded"
@@ -19745,15 +19804,15 @@ msgstr "The node has {0} servers. Players on them are disconnected if a server s
 msgid "The node has 1 server. Players on it are disconnected if the server stops."
 msgstr "The node has 1 server. Players on it are disconnected if the server stops."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "The node has enough RAM."
 msgstr "The node has enough RAM."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "The node has less than {minimum} of RAM; no server memory can be allocated."
 msgstr "The node has less than {minimum} of RAM; no server memory can be allocated."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-notices.tsx
 msgid "The node has never connected."
 msgstr "The node has never connected."
 
@@ -19781,7 +19840,7 @@ msgstr "The node has not confirmed the resource change yet. It is settled when t
 msgid "The node has not reported its backups directory yet."
 msgstr "The node has not reported its backups directory yet."
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "The node has not reported its containers yet."
 msgstr "The node has not reported its containers yet."
 
@@ -19806,7 +19865,7 @@ msgstr "The node is comparing the backup with the current files…"
 msgid "The node is deleting the server. Its allocations stay assigned until the node confirms."
 msgstr "The node is deleting the server. Its allocations stay assigned until the node confirms."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-notices.tsx
 msgid "The node is offline"
 msgstr "The node is offline"
 
@@ -19904,7 +19963,7 @@ msgstr "The node of this server runs an older version: the crash policy and the 
 msgid "The node or halvod is not running."
 msgstr "The node or halvod is not running."
 
-#: src/features/allocations/node-allocations-page.tsx
+#: src/features/allocations/node-ports.tsx
 msgid "The node publishes the ports through Docker. If the host has its own firewall, allow the assigned ports there (TCP and UDP)."
 msgstr "The node publishes the ports through Docker. If the host has its own firewall, allow the assigned ports there (TCP and UDP)."
 
@@ -19972,7 +20031,7 @@ msgstr "The node's data disk supports neither the BFQ scheduler nor iocost, so t
 msgid "The node's list is from {issued}. Check that the node can reach its release source; it fetches the list every 6 hours."
 msgstr "The node's list is from {issued}. Check that the node can reach its release source; it fetches the list every 6 hours."
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "The node's usage could not be loaded."
 msgstr "The node's usage could not be loaded."
 
@@ -20172,7 +20231,7 @@ msgstr "The panel has just started; the first run is still due."
 msgid "The panel is waiting for its next report; after a panel restart this takes up to a minute."
 msgstr "The panel is waiting for its next report; after a panel restart this takes up to a minute."
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "The panel keeps the node's samples of the last hour in memory; they start again after a panel restart."
 msgstr "The panel keeps the node's samples of the last hour in memory; they start again after a panel restart."
 
@@ -20441,7 +20500,7 @@ msgstr "The provider was saved."
 msgid "The proxy could not be loaded. Try again."
 msgstr "The proxy could not be loaded. Try again."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "The quota probe could not run, or its project ID is in use. Choose another --project-id-range."
 msgstr "The quota probe could not run, or its project ID is in use. Choose another --project-id-range."
 
@@ -21637,7 +21696,7 @@ msgstr "The URL must start with https://."
 msgid "The URL must start with https://. http:// works only when private networks are allowed in the settings."
 msgstr "The URL must start with https://. http:// works only when private networks are allowed in the settings."
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "The usage could not be refreshed; the charts show the last samples."
 msgstr "The usage could not be refreshed; the charts show the last samples."
 
@@ -21706,11 +21765,11 @@ msgstr "The user the schedule runs as lost a permission it needs; the schedule w
 msgid "The user who last saved it no longer holds a permission one of its tasks needs, so the schedule stopped and was paused. Saving it makes it run with your permissions."
 msgstr "The user who last saved it no longer holds a permission one of its tasks needs, so the schedule stopped and was paused. Saving it makes it run with your permissions."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "The userland proxy is off."
 msgstr "The userland proxy is off."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "The userland proxy is on, which slows down game traffic. Set \"userland-proxy\": false in /etc/docker/daemon.json."
 msgstr "The userland proxy is on, which slows down game traffic. Set \"userland-proxy\": false in /etc/docker/daemon.json."
 
@@ -21750,7 +21809,7 @@ msgstr "The value may have at most 1,024 bytes and no line breaks."
 msgid "The value must be {on} or {off}."
 msgstr "The value must be {on} or {off}."
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-notices.tsx
 msgid "The values below are from its last connection at {lastSeen}."
 msgstr "The values below are from its last connection at {lastSeen}."
 
@@ -21836,7 +21895,7 @@ msgid "There are no schedules on this server."
 msgstr "There are no schedules on this server."
 
 #: src/features/nodes/node-bulk-power.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-servers.tsx
 msgid "There are no servers on this node."
 msgstr "There are no servers on this node."
 
@@ -21890,7 +21949,7 @@ msgstr "These backups of the deleted servers are safe on the backup gateway. Mov
 msgid "These chosen permissions exist only on all nodes: {independentText}"
 msgstr "These chosen permissions exist only on all nodes: {independentText}"
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "These containers carry Halvo labels, but the node knows no server for them. Halvo never stops or deletes them; check them on the node, for example with docker ps."
 msgstr "These containers carry Halvo labels, but the node knows no server for them. Halvo never stops or deletes them; check them on the node, for example with docker ps."
 
@@ -22133,7 +22192,6 @@ msgstr "This node cannot compare backups yet. The restore works all the same; af
 msgid "This node does not accept setting changes from the panel. Change the setting in the node's configuration."
 msgstr "This node does not accept setting changes from the panel. Change the setting in the node's configuration."
 
-#: src/features/allocations/node-allocations-page.tsx
 #: src/features/nodes/node-page.tsx
 msgid "This node does not exist."
 msgstr "This node does not exist."
@@ -22163,6 +22221,7 @@ msgid "This node was decommissioned on {when}. Its daemon can only connect again
 msgstr "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
 
 #: src/features/nodes/node-card.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "This panel keeps no usage history."
 msgstr "This panel keeps no usage history."
 
@@ -22645,7 +22704,7 @@ msgstr "Transfers"
 msgid "Transfers of the batch"
 msgstr "Transfers of the batch"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 #: src/features/resources/server-resources.tsx
 msgid "Transparent huge pages"
 msgstr "Transparent huge pages"
@@ -22765,7 +22824,7 @@ msgstr "Turned off because its creator lost the permission to manage webhooks."
 msgid "Turned off because the server has a new owner. Someone who manages the server's webhooks can turn it on again."
 msgstr "Turned off because the server has a new owner. Someone who manages the server's webhooks can turn it on again."
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Turned off on the node (--no-remote-settings)"
 msgstr "Turned off on the node (--no-remote-settings)"
 
@@ -22843,7 +22902,7 @@ msgstr "Units for memory and disk sizes"
 msgid "unknown"
 msgstr "unknown"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 #: src/features/resources/server-resources.tsx
 #: src/features/updates/update-model.ts
 msgid "Unknown"
@@ -22857,7 +22916,7 @@ msgstr "Unknown actor"
 msgid "Unknown error."
 msgstr "Unknown error."
 
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Unknown Halvo containers"
 msgstr "Unknown Halvo containers"
 
@@ -22890,11 +22949,11 @@ msgstr "Unknown snapshots"
 msgid "Unknown subuser"
 msgstr "Unknown subuser"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Unknown until the daemon connects"
 msgstr "Unknown until the daemon connects"
 
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Unknown until the daemon connects."
 msgstr "Unknown until the daemon connects."
 
@@ -23286,6 +23345,7 @@ msgstr "Uppercase letters, digits and underscores."
 msgid "Uptime"
 msgstr "Uptime"
 
+#: src/features/nodes/node-usage-panel.tsx
 #: src/features/servers/server-list.tsx
 msgid "Usage"
 msgstr "Usage"
@@ -23427,7 +23487,7 @@ msgid "User menu"
 msgstr "User menu"
 
 #: src/features/nodes/node-card.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "User namespaces"
 msgstr "User namespaces"
 
@@ -23667,7 +23727,7 @@ msgstr "Waiting to start"
 
 #: src/features/admin-health/health-model.ts
 #: src/features/admin-logs/log-table.tsx
-#: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-overview.tsx
 #: src/features/notifications/admin-banners-page.tsx
 msgid "Warning"
 msgstr "Warning"
@@ -23995,7 +24055,7 @@ msgstr "wrong credentials"
 
 #: src/features/activity/activity-model.ts
 #: src/features/admin-servers/runtime-policy.tsx
-#: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Yes"
 msgstr "Yes"
 
@@ -24228,7 +24288,6 @@ msgstr "You do not have permission to manage global webhooks."
 msgid "You do not have permission to manage mounts."
 msgstr "You do not have permission to manage mounts."
 
-#: src/features/allocations/node-allocations-page.tsx
 #: src/features/nodes/node-page.tsx
 #: src/features/nodes/nodes-page.tsx
 msgid "You do not have permission to manage nodes."

@@ -9,7 +9,7 @@ import { CircleCheckIcon, ExternalLinkIcon, RotateCwIcon, ShieldAlertIcon } from
 import { useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
-import { PreviewSection } from "@/features/eggs/egg-preview";
+import { DetailGroup } from "@/features/nodes/node-detail-group";
 import type { Node } from "@/lib/api";
 import { nodeTrustOrigin, probeNodeTrust } from "@/lib/node-trust";
 
@@ -34,7 +34,7 @@ export function NodeReachability({ node }: { node: Node }) {
   };
 
   return (
-    <PreviewSection title={t`Reachability from this browser`}>
+    <DetailGroup title={t`Reachability from this browser`}>
       <div className="flex flex-col items-start gap-3" data-node-reachability={state}>
         <p className="text-sm text-muted-foreground">
           <Trans>
@@ -130,6 +130,6 @@ export function NodeReachability({ node }: { node: Node }) {
           />
         )}
       </div>
-    </PreviewSection>
+    </DetailGroup>
   );
 }

@@ -8,21 +8,29 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ShieldAlertIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { SettingsPanel, SettingsSection } from "@/components/layout/settings-layout";
+import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FactCell, FactGrid } from "@/features/admin/admin-ui";
 import { useBackupTargets } from "@/features/backups/admin-backups-nav";
 import { backupKeys, bytesToGibField, GIB } from "@/features/backups/backup-model";
 import { NodeLocalWarning } from "@/features/backups/backup-ui";
-import { Fact, Facts, PreviewSection } from "@/features/eggs/egg-preview";
 import { selectClass } from "@/features/eggs/form-fields";
 import { LockedNote, lockedFieldsOf } from "@/features/nodes/locked-fields";
 import { nodeKeys } from "@/features/nodes/node-queries";
+import {
+  FieldRow,
+  numberFieldClass,
+  plainRowClass,
+  SaveFooter,
+  settingsFormClass,
+} from "@/features/nodes/node-settings-ui";
 import { ApiError, api, type Node, type Schemas, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatBytes, formatDateTime, inputUnits } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 /** D23, D81: 0–10 000 000 KiB/s (0 = no limit); local budget 0 (= 50 %) or ≥ 1 GiB. */
 const KIB_MAX = 10_000_000;
@@ -31,29 +39,34 @@ export function NodeBackups({ node }: { node: Node }) {
   const { t } = useLingui();
   const user = useCurrentUser();
   return (
-    <PreviewSection title={t`Backups`}>
-      <BackupsDirFacts node={node} />
+    // Two requests, so two forms, each with its own save and its own result.
+    <SettingsSection id="node-backups" title={t`Backups`} framed={false}>
+      <SettingsPanel>
+        <div className={cn(plainRowClass, "flex flex-col gap-4")}>
+          <BackupsDirFacts node={node} />
+          {canPerform(user, "admin.backups.read") && (
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to="/admin/backups"
+                search={{ node_id: node.id }}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <Trans>Backups on this node</Trans>
+              </Link>
+              <Link
+                to="/admin/backups/suspicious"
+                search={{ node_id: node.id }}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <Trans>Suspicious data of this node</Trans>
+              </Link>
+            </div>
+          )}
+        </div>
+      </SettingsPanel>
       {canPerform(user, "admin.backup_targets.manage") && <TargetBinding node={node} />}
       <NodeBackupSettings node={node} />
-      {canPerform(user, "admin.backups.read") && (
-        <div className="flex flex-wrap gap-2">
-          <Link
-            to="/admin/backups"
-            search={{ node_id: node.id }}
-            className={buttonVariants({ variant: "outline" })}
-          >
-            <Trans>Backups on this node</Trans>
-          </Link>
-          <Link
-            to="/admin/backups/suspicious"
-            search={{ node_id: node.id }}
-            className={buttonVariants({ variant: "outline" })}
-          >
-            <Trans>Suspicious data of this node</Trans>
-          </Link>
-        </div>
-      )}
-    </PreviewSection>
+    </SettingsSection>
   );
 }
 
@@ -69,22 +82,22 @@ function BackupsDirFacts({ node }: { node: Node }) {
   }
   const bytes = (value: number) => formatBytes(value, i18n.locale);
   return (
-    <Facts>
-      <Fact label={t`Backups directory`}>
+    <FactGrid>
+      <FactCell label={t`Backups directory`}>
         <span className="tabular-nums" data-fact="backups-dir">
           {t`${bytes(usage.used_bytes)} of ${bytes(usage.max_bytes)} used, ${bytes(usage.free_bytes)} free`}
         </span>
-      </Fact>
-      <Fact label={t`Repositories on the node`}>
+      </FactCell>
+      <FactCell label={t`Repositories on the node`}>
         {new Intl.NumberFormat(i18n.locale).format(usage.repository_count)}
-      </Fact>
-      <Fact label={t`Limit`}>
+      </FactCell>
+      <FactCell label={t`Limit`}>
         {usage.quota_enforced
           ? t`Enforced by a hard disk quota`
           : t`Measured every minute; backups are stopped when it is reached`}
-      </Fact>
-      <Fact label={t`Measured`}>{formatDateTime(usage.measured_at, i18n.locale)}</Fact>
-    </Facts>
+      </FactCell>
+      <FactCell label={t`Measured`}>{formatDateTime(usage.measured_at, i18n.locale)}</FactCell>
+    </FactGrid>
   );
 }
 
@@ -135,48 +148,64 @@ function TargetBinding({ node }: { node: Node }) {
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2">
-      <Label htmlFor={`${id}-target`}>{t`Backup target of this node`}</Label>
-      <div className="flex flex-wrap items-start gap-2">
-        <select
-          id={`${id}-target`}
-          className={`${selectClass} max-w-md flex-1 basis-56`}
-          value={selected}
-          onChange={(event) => setChoice(event.currentTarget.value)}
-          aria-describedby={`${id}-target-hint`}
+    <SettingsPanel>
+      <form onSubmit={(event) => void submit(event)} className={settingsFormClass}>
+        <FieldRow
+          fieldId={`${id}-target`}
+          label={t`Backup target of this node`}
+          hint={
+            <Trans>
+              A change affects only new repositories; existing backups stay where they are and stay
+              restorable.
+            </Trans>
+          }
         >
-          <option value="">
-            {fallback !== undefined
-              ? t`Instance default (${fallback.name})`
-              : t`Instance default (none set)`}
-          </option>
-          {list.map((target) => (
-            <option key={target.id} value={target.id}>
-              {target.name}
+          <select
+            id={`${id}-target`}
+            className={selectClass}
+            value={selected}
+            onChange={(event) => setChoice(event.currentTarget.value)}
+            aria-describedby={`${id}-target-hint`}
+          >
+            <option value="">
+              {fallback !== undefined
+                ? t`Instance default (${fallback.name})`
+                : t`Instance default (none set)`}
             </option>
-          ))}
-        </select>
-        <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
-          {pending ? <Trans>Saving…</Trans> : <Trans>Save the target</Trans>}
-        </Button>
-      </div>
-      <p id={`${id}-target-hint`} className="text-sm text-muted-foreground">
-        <Trans>
-          A change affects only new repositories; existing backups stay where they are and stay
-          restorable.
-        </Trans>
-      </p>
-      {effective === undefined && (
-        <p className="flex items-start gap-2 text-sm text-destructive" data-notice="node-no-target">
-          <ShieldAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <Trans>Servers on this node cannot create backups: no target applies.</Trans>
-        </p>
-      )}
-      {effective?.kind === "node_local" && <NodeLocalWarning />}
-      <p role="status" className={message?.error === true ? "text-sm text-destructive" : "text-sm"}>
-        {message?.text}
-      </p>
-    </form>
+            {list.map((target) => (
+              <option key={target.id} value={target.id}>
+                {target.name}
+              </option>
+            ))}
+          </select>
+          {effective === undefined && (
+            <p
+              className="flex items-start gap-2 text-sm text-destructive"
+              data-notice="node-no-target"
+            >
+              <ShieldAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              <Trans>Servers on this node cannot create backups: no target applies.</Trans>
+            </p>
+          )}
+          {effective?.kind === "node_local" && <NodeLocalWarning />}
+        </FieldRow>
+        <SaveFooter label={<Trans>Save the target</Trans>} pending={pending}>
+          <ResultLine message={message} />
+        </SaveFooter>
+      </form>
+    </SettingsPanel>
+  );
+}
+
+/** What the last save did; stays mounted, so the result is announced. */
+function ResultLine({ message }: { message: { error: boolean; text: string } | undefined }) {
+  return (
+    <p
+      role="status"
+      className={cn("text-sm empty:sr-only", message?.error === true && "text-destructive")}
+    >
+      {message?.text}
+    </p>
   );
 }
 
@@ -302,10 +331,7 @@ function NodeBackupSettings({ node }: { node: Node }) {
     const error = errors[field];
     const isLocked = locked.has(field);
     return (
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <Label htmlFor={fieldId} className="leading-snug">
-          {label}
-        </Label>
+      <FieldRow fieldId={fieldId} label={label} hint={hint} error={error}>
         <Input
           id={fieldId}
           name={field}
@@ -316,54 +342,42 @@ function NodeBackupSettings({ node }: { node: Node }) {
           defaultValue={value}
           readOnly={isLocked}
           autoComplete="off"
-          className="h-10 tabular-nums read-only:bg-muted"
+          className={numberFieldClass}
           aria-invalid={error !== undefined}
           aria-describedby={`${fieldId}-hint${isLocked ? ` ${fieldId}-locked` : ""}${error !== undefined ? ` ${fieldId}-error` : ""}`}
         />
-        <p id={`${fieldId}-hint`} className="text-sm break-words text-muted-foreground">
-          {hint}
-        </p>
         {isLocked && <LockedNote id={`${fieldId}-locked`} field={field} />}
-        {error !== undefined && (
-          <p id={`${fieldId}-error`} className="text-sm break-words text-destructive">
-            {error}
-          </p>
-        )}
-      </div>
+      </FieldRow>
     );
   };
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
-      <h3 className="font-medium">{t`Backup settings of the node`}</h3>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {input(
-          "backup_upload_limit_kib",
-          t`Upload limit (${rate})`,
-          t`Bandwidth for backups; 0 means no limit.`,
-          String(settings.backup_upload_limit_kib ?? 0),
-        )}
-        {input(
-          "backup_download_limit_kib",
-          t`Download limit (${rate})`,
-          t`Bandwidth for restores and downloads; 0 means no limit.`,
-          String(settings.backup_download_limit_kib ?? 0),
-        )}
-        {input(
-          "backup_local_max_bytes",
-          t`Space for backups on the node (${gib})`,
-          t`For a target on the node; 0 means half of the backups file system.`,
-          bytesToGibField(settings.backup_local_max_bytes ?? 0),
-        )}
-      </div>
-      <div>
-        <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
-          {pending ? <Trans>Saving…</Trans> : <Trans>Save the backup settings</Trans>}
-        </Button>
-      </div>
-      <p role="status" className={message?.error === true ? "text-sm text-destructive" : "text-sm"}>
-        {message?.text}
-      </p>
-    </form>
+    <section aria-label={t`Backup settings of the node`} className="min-w-0">
+      <SettingsPanel>
+        <form noValidate onSubmit={(event) => void submit(event)} className={settingsFormClass}>
+          {input(
+            "backup_upload_limit_kib",
+            t`Upload limit (${rate})`,
+            t`Bandwidth for backups; 0 means no limit.`,
+            String(settings.backup_upload_limit_kib ?? 0),
+          )}
+          {input(
+            "backup_download_limit_kib",
+            t`Download limit (${rate})`,
+            t`Bandwidth for restores and downloads; 0 means no limit.`,
+            String(settings.backup_download_limit_kib ?? 0),
+          )}
+          {input(
+            "backup_local_max_bytes",
+            t`Space for backups on the node (${gib})`,
+            t`For a target on the node; 0 means half of the backups file system.`,
+            bytesToGibField(settings.backup_local_max_bytes ?? 0),
+          )}
+          <SaveFooter label={<Trans>Save the backup settings</Trans>} pending={pending}>
+            <ResultLine message={message} />
+          </SaveFooter>
+        </form>
+      </SettingsPanel>
+    </section>
   );
 }

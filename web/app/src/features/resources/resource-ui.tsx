@@ -207,6 +207,7 @@ export function Progress({ label, permille }: { label: string; permille: number 
  */
 export function AllocationBar({
   label,
+  metric,
   used,
   allocated,
   allowed,
@@ -215,6 +216,8 @@ export function AllocationBar({
   over,
 }: {
   label: string;
+  /** The colour of what is measured, the same as in the meters and the charts. */
+  metric: "memory" | "disk";
   used: number | null;
   allocated: number;
   allowed: number | null;
@@ -232,23 +235,39 @@ export function AllocationBar({
     <div className="flex min-w-0 flex-col gap-1.5" data-allocation={label}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <span className="font-medium">{label}</span>
-        {exceeded && (
+        {exceeded ? (
           <Pill tone="bad" data-badge="over-allowed">
             {t`Over the allowed allocation`}
           </Pill>
+        ) : (
+          allowed !== null && (
+            <span className="text-sm font-medium tabular-nums" data-allocation-free="">
+              {t`${format(Math.max(0, allowed - allocated))} free to allocate`}
+            </span>
+          )
         )}
       </div>
-      <div aria-hidden="true" className="relative h-3 w-full overflow-hidden rounded-full bg-muted">
+      <div
+        aria-hidden="true"
+        className="relative h-2.5 w-full overflow-hidden rounded-full bg-track"
+      >
         <div
           className={cn(
             "absolute inset-y-0 left-0 rounded-full",
-            exceeded ? "bg-destructive/50" : "bg-primary/35",
+            exceeded
+              ? "bg-destructive/50"
+              : metric === "memory"
+                ? "bg-chart-2/40"
+                : "bg-chart-3/40",
           )}
           style={{ width: pct(allocated) }}
         />
         {used !== null && (
           <div
-            className="absolute inset-y-0 left-0 rounded-full bg-primary"
+            className={cn(
+              "absolute inset-y-0 left-0 rounded-full",
+              metric === "memory" ? "bg-chart-2" : "bg-chart-3",
+            )}
             style={{ width: pct(used) }}
           />
         )}

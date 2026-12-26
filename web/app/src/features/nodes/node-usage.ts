@@ -95,3 +95,99 @@ export function cpuShareSeries(
     }))
     .filter((point) => !Number.isNaN(point.at));
 }
+
+/** The usage chart's interval and window: the panel keeps one hour of samples. */
+export const HISTORY_INTERVAL_MS = 60_000;
+const HISTORY_WINDOW_MS = 60 * HISTORY_INTERVAL_MS;
+/** A newest sample older than this is not "now" (the daemon reports every 10 s). */
+const HISTORY_FRESH_MS = 90_000;
+
+/** What was in use at one time, in the metric's own unit; undefined when the sample does not say. */
+interface NodeReading {
+  at: number;
+  /** Cores (1 = one logical CPU at full load). */
+  cpu: number;
+  memory: Usage | undefined;
+  disk: Usage | undefined;
+}
+
+/** The least and the most of a value over the window. */
+export interface Range {
+  min: number;
+  max: number;
+}
+
+export interface NodeHistory {
+  /** The chart's window [from, to). */
+  from: number;
+  to: number;
+  /** Logical CPUs of the node; 0 when unknown (then there is no CPU share). */
+  cpus: number;
+  /** The newest reading of every minute that has one, oldest first. */
+  minutes: NodeReading[];
+  latest: NodeReading | undefined;
+  /** The newest reading is recent enough to be called "now". */
+  current: boolean;
+  /** Over every sample of the window, not only the drawn ones. */
+  cpu: Range | undefined;
+  memory: Range | undefined;
+  disk: Range | undefined;
+}
+
+function readingOf(sample: NodeSample): NodeReading {
+  const memory = sample.memory_total_bytes;
+  const disk = sample.data_capacity_bytes;
+  return {
+    at: Date.parse(sample.sampled_at),
+    cpu: Math.max(0, sample.cpu_usage_permille / 1000),
+    memory:
+      memory > 0
+        ? { used: Math.max(0, memory - sample.memory_available_bytes), total: memory }
+        : undefined,
+    disk: disk > 0 ? { used: Math.max(0, disk - sample.data_free_bytes), total: disk } : undefined,
+  };
+}
+
+function rangeOf(values: readonly (number | undefined)[]): Range | undefined {
+  const known = values.filter((value) => value !== undefined);
+  if (known.length === 0) return undefined;
+  return known.reduce(
+    (range, value) => ({ min: Math.min(range.min, value), max: Math.max(range.max, value) }),
+    { min: Number.POSITIVE_INFINITY, max: Number.NEGATIVE_INFINITY },
+  );
+}
+
+/**
+ * The last hour of a node, one reading per minute (the newest one, as on the
+ * dashboard). The window ends with the newest sample while the node reports,
+ * and at `now` once it is stale, so an outage shows as a gap up to today.
+ */
+export function nodeHistory(
+  node: Pick<Node, "cpu_cores">,
+  samples: readonly NodeSample[],
+  now: number,
+): NodeHistory {
+  const readings = samples
+    .map(readingOf)
+    .filter((reading) => Number.isFinite(reading.at))
+    .toSorted((a, b) => a.at - b.at);
+  const newest = readings[readings.length - 1]?.at;
+  const current = newest !== undefined && now - newest <= HISTORY_FRESH_MS;
+  const minuteOf = (at: number) => Math.floor(at / HISTORY_INTERVAL_MS) * HISTORY_INTERVAL_MS;
+  const to = minuteOf(current ? newest : Math.max(now, newest ?? now)) + HISTORY_INTERVAL_MS;
+  const from = to - HISTORY_WINDOW_MS;
+  const shown = readings.filter((reading) => reading.at >= from);
+  const minutes = new Map<number, NodeReading>();
+  for (const reading of shown) minutes.set(minuteOf(reading.at), reading);
+  return {
+    from,
+    to,
+    cpus: logicalCpus(node),
+    minutes: [...minutes].map(([at, reading]) => ({ ...reading, at })),
+    latest: shown[shown.length - 1],
+    current,
+    cpu: rangeOf(shown.map((reading) => reading.cpu)),
+    memory: rangeOf(shown.map((reading) => reading.memory?.used)),
+    disk: rangeOf(shown.map((reading) => reading.disk?.used)),
+  };
+}

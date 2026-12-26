@@ -80,7 +80,9 @@ describe("/admin/nodes/$nodeId/allocations (§ Behavior 1, AC-32, P-09)", () => 
     signIn();
     serveNode();
     const { user } = renderApp(PAGE);
-    expect(await screen.findByRole("heading", { level: 1, name: "Ports of node-1" })).toBeVisible();
+    // TASK-0640 Q2: the ports are a tab of the node's page, under the node's own heading.
+    expect(await screen.findByRole("heading", { level: 1, name: "node-1" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Ports" })).toHaveAttribute("aria-selected", "true");
     const table = await screen.findByRole("table", { name: "Ports of node-1" });
     const groups = within(table).getAllByRole("rowgroup").slice(1);
     expect(groups).toHaveLength(2);
