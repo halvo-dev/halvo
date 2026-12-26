@@ -52,9 +52,9 @@ export function useDirtySections(): { dirty: ReadonlySet<string>; report: Report
 }
 
 /**
- * One nav target of the page. `danger` draws the separated danger zone
- * (lifecycle: suspend, transfer, delete): its panels carry the red border
- * themselves, so no frame stands around frames.
+ * One nav target of the page. `danger` marks the danger zone (lifecycle:
+ * suspend, transfer, delete). Only the panel that can lose data carries the
+ * red border; moving a server keeps everything, so its panel stays plain.
  */
 export function AdminServerSection({
   id,
@@ -82,11 +82,11 @@ export function AdminServerSection({
           <section
             aria-labelledby={headingId}
             data-danger-zone=""
-            className="flex min-w-0 flex-col gap-5 **:data-[slot=card]:border-destructive/40"
+            className="flex min-w-0 flex-col gap-5"
           >
             {title !== undefined && (
               <div className="flex max-w-prose flex-col gap-1">
-                <h2 id={headingId} className="text-section break-words text-destructive">
+                <h2 id={headingId} className="text-section break-words">
                   {title}
                 </h2>
                 {description !== undefined && (
