@@ -45,12 +45,25 @@ export function TransferringBadge({ transferring }: { transferring: boolean | un
 
 /**
  * The names of the nodes the caller may list (admin.nodes.read, every page);
- * an unknown or unlisted node shows its ID.
+ * an unlisted node shows its ID, and without the permission the end of the ID
+ * tells the nodes apart (`NodeNamesHint` says why).
  */
 export function useNodeName(): (nodeId: string) => string {
-  const { nodes } = useAllNodes();
+  const { t } = useLingui();
+  const { nodes, allowed } = useAllNodes();
   const names = new Map(nodes.map((node) => [node.id, node.name]));
-  return (nodeId) => names.get(nodeId) ?? nodeId;
+  return (nodeId) => names.get(nodeId) ?? (allowed ? nodeId : t`Node …${nodeId.slice(-6)}`);
+}
+
+/** Says why the nodes have no names, on a page that shows them. */
+export function NodeNamesHint() {
+  const { allowed } = useAllNodes();
+  if (allowed) return null;
+  return (
+    <p className="text-sm text-muted-foreground" data-hint="node-names">
+      <Trans>You do not have permission to see the names of the nodes.</Trans>
+    </p>
+  );
 }
 
 /** Progress of the bytes of the current attempt: text plus a decorative bar. */

@@ -283,8 +283,7 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
       </DialogTitle>
       <DialogDescription>
         <Trans>
-          Changes to the security of your account need a fresh confirmation. It stays valid for 15
-          minutes.
+          This step needs a fresh confirmation of your identity. It stays valid for 15 minutes.
         </Trans>
       </DialogDescription>
       {loading ? (

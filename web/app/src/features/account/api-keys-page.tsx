@@ -67,6 +67,7 @@ import {
 import { formatDateMinute, formatDateTime, getDisplayTimeZone } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { useEditedFormGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
 type Kind = "account" | "application";
@@ -249,11 +250,15 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
     </Button>
   );
 
+  // Its place is kept while the keys load, so that the list does not move down
+  // afterwards; without any key the empty state holds the button.
+  const headerAction =
+    canCreate &&
+    (keys.isPending ? <Skeleton className="h-10 w-36" /> : all.length > 0 && newKeyButton);
+
   return (
     <>
-      {kind === "application" && (
-        <ApplicationKeysHeader action={canCreate && all.length > 0 && newKeyButton} />
-      )}
+      {kind === "application" && <ApplicationKeysHeader action={headerAction} />}
       <div className="grid min-w-0 gap-6 min-[100rem]:grid-cols-[minmax(0,1fr)_18rem] min-[100rem]:items-start">
         <div className="flex min-w-0 flex-col gap-6">
           {created !== undefined && (
@@ -296,7 +301,7 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
                     </Trans>
                   </p>
                 </div>
-                {canCreate && all.length > 0 && <div className="shrink-0">{newKeyButton}</div>}
+                {headerAction && <div className="shrink-0">{headerAction}</div>}
               </div>
             )}
             {failure !== undefined && (
@@ -839,6 +844,8 @@ interface FormErrors {
   scopes?: string;
 }
 
+const FORM_FIELDS = ["description", "allowed_ips", "scopes"] as const;
+
 function CreateKeyForm({
   kind,
   onCancel,
@@ -858,6 +865,7 @@ function CreateKeyForm({
   const [errors, setErrors] = useState<FormErrors>({});
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const guard = useEditedFormGuard(pending);
   const groups = scopeGroups(kind);
 
   useEffect(() => {
@@ -892,9 +900,7 @@ function CreateKeyForm({
     if (limited && scopes.size === 0) found.scopes = t`Choose at least one permission.`;
     setErrors(found);
     setFailure(undefined);
-    const first = (["description", "allowed_ips", "scopes"] as const).find(
-      (name) => found[name] !== undefined,
-    );
+    const first = FORM_FIELDS.find((name) => found[name] !== undefined);
     if (first !== undefined) return focusField(first);
 
     const body: ApiKeyCreate = {
@@ -923,7 +929,9 @@ function CreateKeyForm({
           }
         }
         setErrors(pointerErrors);
-        if (Object.keys(pointerErrors).length === 0) setFailure(changeFailureText(i18n, error));
+        const field = FORM_FIELDS.find((name) => pointerErrors[name] !== undefined);
+        if (field !== undefined) focusField(field);
+        else setFailure(changeFailureText(i18n, error));
       } else {
         setFailure(changeFailureText(i18n, error));
       }
@@ -956,14 +964,9 @@ function CreateKeyForm({
       >
         {kind === "account" ? t`New API key` : t`New application API key`}
       </h2>
-      {failure !== undefined && (
-        <Alert variant="destructive">
-          <CircleAlertIcon aria-hidden="true" />
-          <AlertDescription className="break-words">{failure}</AlertDescription>
-        </Alert>
-      )}
       <form
         noValidate
+        {...guard}
         onSubmit={(event) => void handleSubmit(event)}
         className="flex min-w-0 flex-col gap-5"
       >
@@ -1088,6 +1091,11 @@ function CreateKeyForm({
           )}
           {errorText("scopes")}
         </fieldset>
+        {failure !== undefined && (
+          <p role="alert" className="text-sm break-words text-destructive">
+            {failure}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" aria-busy={pending} aria-disabled={pending}>
             {pending ? t`Creating…` : t`Create key`}

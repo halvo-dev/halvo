@@ -781,7 +781,7 @@ function useAdminColumns(
       className:
         "w-40 @max-[70rem]/servers:w-30 @max-[60rem]/servers:w-32 @max-[40rem]/servers:hidden",
       skeleton: "w-20",
-      cell: (server) => <NodeName name={nodeNames.get(server.node_id)} />,
+      cell: (server) => <ListedNode name={nodeNames.get(server.node_id)} />,
     },
     {
       key: "owner",
@@ -794,18 +794,26 @@ function useAdminColumns(
   ];
 }
 
+/** A name the caller may not read is not an unknown one: the dash says which. */
+function ListedNode({ name }: { name: string | undefined }) {
+  const { t } = useLingui();
+  const allowed = canPerform(useCurrentUser(), "admin.nodes.read");
+  return allowed ? <NodeName name={name} /> : <UsageDash label={t`No permission to see nodes`} />;
+}
+
 function OwnerName({ ownerId }: { ownerId: string }) {
   const { t } = useLingui();
   const current = useCurrentUser();
+  const allowed = canPerform(current, "admin.users.read");
   const owner = useQuery({
     ...adminUserQueryOptions(ownerId),
-    enabled: canPerform(current, "admin.users.read"),
+    enabled: allowed,
     staleTime: 5 * 60_000,
   });
   return owner.data !== undefined ? (
     <span className="break-words">{owner.data.username}</span>
   ) : (
-    <UsageDash label={t`Unknown owner`} />
+    <UsageDash label={allowed ? t`Unknown owner` : t`No permission to see users`} />
   );
 }
 

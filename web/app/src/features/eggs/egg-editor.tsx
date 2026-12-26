@@ -36,6 +36,7 @@ import {
   TextField,
 } from "@/features/eggs/form-fields";
 import { ListField } from "@/features/eggs/list-field";
+import { useSaveRowInView } from "@/lib/action-focus";
 import { ApiError, type EggDefinition } from "@/lib/api";
 import { problemMessage } from "@/lib/problem-messages";
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
@@ -45,6 +46,8 @@ export type SubmitOutcome =
   | { ok: true }
   | { ok: false; fieldErrors?: ReadonlyMap<string, string>; formError?: ReactNode };
 
+/** EggVariable.env_name of the contract. */
+const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
 const ARGV0 = /^\/startup\/\d+\/argv\/0$/;
 // Examples for the startup hint; kept out of the message text (ICU braces).
 const memoryPlaceholder = "{{server.memory_mib}}";
@@ -233,8 +236,21 @@ export function EggEditor({
     if (pending) return;
     setFormError(undefined);
     const result = fromDraft(draft);
+    // What the panel would refuse anyway, said in words before it is sent.
+    const next = new Map<string, string>();
+    if (draft.name.trim() === "") next.set("/name", t`Enter a name.`);
+    for (const [index, { value: variable }] of draft.variables.entries()) {
+      if (!ENV_NAME.test(variable.env_name)) {
+        next.set(
+          `/variables/${index}/env_name`,
+          t`Enter a name of uppercase letters, digits and underscores that does not start with a digit.`,
+        );
+      }
+      if (variable.name.trim() === "") {
+        next.set(`/variables/${index}/name`, t`Enter a display name.`);
+      }
+    }
     if (result.problems !== undefined) {
-      const next = new Map<string, string>();
       for (const [pointer, problem] of result.problems) {
         next.set(
           pointer,
@@ -243,6 +259,8 @@ export function EggEditor({
             : t`Enter a whole number without decimals.`,
         );
       }
+    }
+    if (result.problems !== undefined || next.size > 0) {
       showErrors(next);
       setFocusSummary((count) => count + 1);
       return;
@@ -286,6 +304,7 @@ export function EggEditor({
   });
   const dirty = changed.size > 0;
   // Leaving with unsaved changes asks first, like every other form (rule 11).
+  useSaveRowInView(dirty);
   useUnsavedChangesGuard(dirty && !pending, { keepOnSamePage: true });
 
   return (
@@ -405,6 +424,19 @@ function ErrorSummary({
 }) {
   const { t } = useLingui();
   const count = errors.size;
+  // The common fields by their label; a deeper one keeps the panel's pointer.
+  function fieldName(pointer: string): string | undefined {
+    if (pointer === "/name") return t`Name`;
+    if (pointer === "/author") return t`Author`;
+    if (pointer === "/description") return t`Description`;
+    const variable = /^\/variables\/(\d+)\/(env_name|name|default)$/.exec(pointer);
+    if (variable === null) return undefined;
+    const n = Number(variable[1]) + 1;
+    if (variable[2] === "env_name") return t`Variable ${n}: environment name`;
+    return variable[2] === "name"
+      ? t`Variable ${n}: display name`
+      : t`Variable ${n}: default value`;
+  }
   return (
     <Alert variant="destructive">
       <CircleAlertIcon aria-hidden="true" />
@@ -423,7 +455,9 @@ function ErrorSummary({
                 }}
                 className="underline underline-offset-3"
               >
-                <code className="text-xs break-all">{pointer === "" ? "/" : pointer}</code>
+                {fieldName(pointer) ?? (
+                  <code className="text-xs break-all">{pointer === "" ? "/" : pointer}</code>
+                )}
               </a>{" "}
               {message}
             </li>

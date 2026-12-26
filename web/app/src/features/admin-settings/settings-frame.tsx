@@ -122,7 +122,7 @@ function SettingsBody({ children }: { children: (settings: SettingsList) => Reac
       <Alert>
         <CircleAlertIcon aria-hidden="true" />
         <AlertDescription>
-          <Trans>You do not have permission to manage the instance settings.</Trans>
+          <Trans>You do not have permission to see the instance settings.</Trans>
         </AlertDescription>
       </Alert>
     );

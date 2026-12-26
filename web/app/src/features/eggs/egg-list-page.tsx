@@ -107,8 +107,15 @@ function EggOverview({ canManage }: { canManage: boolean }) {
     } else if (isApiError(query.error, "feature_unavailable")) {
       title = problemMessage(i18n, "feature_unavailable");
     }
-    const retry = !isApiError(query.error, "forbidden");
-    return <LoadError title={title} {...(retry ? { onRetry: () => query.refetch() } : {})} />;
+    const forbidden = isApiError(query.error, "forbidden");
+    const unavailable = isApiError(query.error, "feature_unavailable");
+    return (
+      <LoadError
+        title={title}
+        {...(forbidden || unavailable ? {} : { error: query.error })}
+        {...(!forbidden ? { onRetry: () => query.refetch() } : {})}
+      />
+    );
   }
 
   const eggs = query.data.pages.flatMap((page) => page.data);

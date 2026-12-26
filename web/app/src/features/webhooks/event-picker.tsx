@@ -22,6 +22,7 @@ import {
   WEBHOOK_LIMITS,
   type WebhookScope,
 } from "@/features/webhooks/webhook-model";
+import { keepEnterFromSubmitting } from "@/lib/keyboard";
 
 type Group = "server" | "account" | "admin";
 
@@ -101,6 +102,7 @@ export function EventPicker({
           className="h-10"
           autoComplete="off"
           value={filter}
+          onKeyDown={keepEnterFromSubmitting}
           onChange={(event) => {
             const value = event.currentTarget.value;
             setFilter(value);

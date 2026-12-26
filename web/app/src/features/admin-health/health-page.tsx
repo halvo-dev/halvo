@@ -163,7 +163,11 @@ export function HealthPage() {
           </AdminQueryFrame>
         </div>
         {!forbidden && (
-          <aside aria-label={t`About the checks`} className="flex min-w-0 flex-col gap-5">
+          // On a phone it follows the report: shown with it, or it would be pushed away.
+          <aside
+            aria-label={t`About the checks`}
+            className={cn("flex min-w-0 flex-col gap-5", report.isPending && "max-xl:hidden")}
+          >
             {user?.root_admin === true && <MonitoringToken />}
             <AboutChecks />
           </aside>

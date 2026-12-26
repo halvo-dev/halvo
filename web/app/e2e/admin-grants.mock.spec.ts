@@ -47,8 +47,8 @@ test("a node-restricted admin suspends a server of its node with the keyboard", 
   await pressButton(page, "Suspend");
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Suspend", exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "Suspend", exact: true }).focus();
+  await expect(dialog.getByRole("button", { name: "Suspend server", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Suspend server", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/The server is suspended/).first()).toBeVisible();

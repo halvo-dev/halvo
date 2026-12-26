@@ -28,6 +28,7 @@ import {
   MOUNT_LIMITS,
   type Mount,
   type MountDraft,
+  mountUpdate,
   narrowsAssignments,
   type PathProblem,
   pathBytes,
@@ -38,6 +39,7 @@ import { ApiError } from "@/lib/api";
 import { failureText, pointerErrors } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { useUnsavedChangesGuard } from "@/lib/unsaved";
 
 const POINTERS: Record<DraftField, string> = {
   name: "/name",
@@ -237,6 +239,11 @@ export function MountEditor({
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const dirty =
+    saved !== undefined
+      ? mountUpdate(saved, draft) !== undefined
+      : JSON.stringify(draft) !== JSON.stringify(initial);
+  useUnsavedChangesGuard(dirty && !pending);
   const user = useCurrentUser();
   const nodes = useAllNodes();
   const eggsAllowed = canPerform(user, "admin.eggs.read");

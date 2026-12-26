@@ -612,7 +612,7 @@ describe("/admin/settings (D20, P-BASE-04)", () => {
     );
     renderApp("/admin/settings");
     expect(
-      await screen.findByText("You do not have permission to manage the instance settings."),
+      await screen.findByText("You do not have permission to see the instance settings."),
     ).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
@@ -1035,5 +1035,26 @@ describe("backup mails of a server (D14)", () => {
     await user.click(await within(region).findByRole("checkbox", { name: "Manual backups" }));
     await user.click(within(region).getByRole("button", { name: "Save" }));
     expect(await within(region).findByRole("alert")).toHaveTextContent("The server is suspended.");
+  });
+});
+
+// S-01: sending is a change for the panel, so a role that may only read the
+// settings is not offered it.
+describe("mail page of a role that may only read", () => {
+  it.each([
+    ["admin.settings.read", 0],
+    ["admin.settings.manage", 1],
+  ])("%s", async (permission, buttons) => {
+    signIn(
+      makeUser({ root_admin: false }),
+      ["admin.settings.read", permission].map((key) => ({
+        permission: key,
+        scope: { all: true, node_ids: [] },
+      })),
+    );
+    serveSettings();
+    renderApp("/admin/settings/mail");
+    await screen.findByRole("heading", { level: 2, name: "Mail server" });
+    expect(screen.queryAllByRole("button", { name: "Send test mail" })).toHaveLength(buttons);
   });
 });

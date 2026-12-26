@@ -38,6 +38,7 @@ import {
 import { failureText, pointerErrors } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
 import { problemMessage } from "@/lib/problem-messages";
+import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
 export const INDEX_EGG_PAGE_SIZE = 50;
@@ -199,6 +200,7 @@ function AddSourceForm({ onAdded }: { onAdded: (name: string) => void }) {
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const [failure, setFailure] = useState<string | undefined>(undefined);
+  useUnsavedChangesGuard((name !== "" || url !== "") && !pending);
 
   async function submit(event: FormEvent) {
     event.preventDefault();

@@ -72,7 +72,7 @@ import {
   transferListQueryOptions,
 } from "@/features/transfers/transfer-queries";
 import { parseTransferFilter, TRANSFER_FILTERS } from "@/features/transfers/transfer-search";
-import { TransferStateBadge, useNodeName } from "@/features/transfers/transfer-ui";
+import { NodeNamesHint, TransferStateBadge, useNodeName } from "@/features/transfers/transfer-ui";
 import { api, unwrap } from "@/lib/api";
 import { idempotencyKey, pointerErrors } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -80,6 +80,7 @@ import { isImeComposing } from "@/lib/keyboard";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
+import { useEditedFormGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
 const stack = stackedTable;
@@ -175,6 +176,7 @@ export function TransfersPage({
             </FilterSelect>
           </FilterBar>
           <div className="flex min-w-0 flex-col gap-3">
+            <NodeNamesHint />
             <AdminQueryFrame
               query={{ ...transfers, data: list }}
               skeleton={<ListSkeleton />}
@@ -190,6 +192,8 @@ export function TransfersPage({
                     title={
                       filter === "active" ? (
                         <Trans>No server is moving right now.</Trans>
+                      ) : filter === "all" ? (
+                        <Trans>No transfers yet</Trans>
                       ) : (
                         <Trans>No transfer matches this filter.</Trans>
                       )
@@ -335,6 +339,7 @@ export function NewTransferBatchPage() {
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const guard = useEditedFormGuard(pending);
   const lastKey = useRef<{ key: string; body: string } | undefined>(undefined);
   const listed = (servers.data?.pages.flatMap((page) => page.data) ?? []).filter(
     (server) => server.deletion_state === null,
@@ -404,7 +409,11 @@ export function NewTransferBatchPage() {
       );
       queryClient.setQueryData(transferKeys.batch(batch.id), batch);
       await queryClient.invalidateQueries({ queryKey: transferKeys.all });
-      await navigate({ to: "/admin/transfers/batches/$batchId", params: { batchId: batch.id } });
+      await navigate({
+        to: "/admin/transfers/batches/$batchId",
+        params: { batchId: batch.id },
+        ignoreBlocker: true,
+      });
     } catch (error) {
       const fieldErrors = pointerErrors(error, pointerText);
       // Entry errors (`/server_ids/3`) are shown together on the server group.
@@ -442,6 +451,7 @@ export function NewTransferBatchPage() {
           <form
             // TASK-0304 (density rule 3): servers and target side by side from 1280 px.
             className="card-row grid min-w-0 gap-5 xl:grid-cols-2"
+            {...guard}
             onSubmit={(event) => void submit(event)}
             noValidate
           >
@@ -495,7 +505,11 @@ export function NewTransferBatchPage() {
                   {(rows) =>
                     rows.length === 0 ? (
                       <p className="text-sm text-muted-foreground">
-                        <Trans>No server matches.</Trans>
+                        {query === "" ? (
+                          <Trans>There is no server to move.</Trans>
+                        ) : (
+                          <Trans>No server matches.</Trans>
+                        )}
                       </p>
                     ) : (
                       <ul className="flex max-h-80 min-w-0 flex-col gap-2 overflow-y-auto">
@@ -678,6 +692,7 @@ export function TransferBatchPage({ batchId }: { batchId: string }) {
         {status}
       </p>
       <div className="flex min-w-0 flex-col gap-4">
+        <NodeNamesHint />
         <AdminQueryFrame
           query={batch}
           loadingLabel={t`Loading the batch…`}

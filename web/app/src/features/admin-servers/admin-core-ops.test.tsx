@@ -463,7 +463,7 @@ describe("/admin/servers/$serverId lifecycle (D28, D30, D32)", () => {
       within(await screen.findByRole("alertdialog", { name: "Suspend Lobby?" })).getByRole(
         "button",
         {
-          name: "Suspend",
+          name: "Suspend server",
         },
       ),
     );

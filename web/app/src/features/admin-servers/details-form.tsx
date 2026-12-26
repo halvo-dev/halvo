@@ -19,7 +19,7 @@ import {
   AdminServerSaveRow,
   useSectionDirty,
 } from "@/features/admin-servers/admin-server-sections";
-import { OwnerPicker } from "@/features/admin-servers/owner-picker";
+import { OwnerPicker, ownerTypedButNotPicked } from "@/features/admin-servers/owner-picker";
 import { PreviewSection } from "@/features/eggs/egg-preview";
 import { textareaClass } from "@/features/eggs/form-fields";
 import { checkDetails, useDetailsErrorText } from "@/features/settings/details-rules";
@@ -108,7 +108,7 @@ export function DetailsForm({
   useSheetDirty(dirty && !pending);
   const sheet = (surface ?? "section") === "sheet";
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     setStatus("");
@@ -120,6 +120,9 @@ export function DetailsForm({
     }
     if (externalId !== "" && !EXTERNAL_ID_PATTERN.test(externalId)) {
       local.set("/external_id", errorText("/external_id") ?? "");
+    }
+    if (ownerTypedButNotPicked(new FormData(event.currentTarget), owner)) {
+      local.set("/owner_id", t`Pick a user from the list, or clear the search.`);
     }
     setErrors(local);
     if (local.size > 0) {
@@ -224,6 +227,8 @@ export function DetailsForm({
         </div>
       )}
       <OwnerPicker
+        // The saved owner ends the search that led to them.
+        key={server.owner_id}
         inputRef={refs["/owner_id"]}
         inputId={`${formId}-owner_id`}
         legend={t`Owner`}

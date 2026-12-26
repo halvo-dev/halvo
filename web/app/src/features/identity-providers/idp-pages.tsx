@@ -1,3 +1,4 @@
+import { NoAccess } from "@/features/admin/admin-ui";
 // Admin identity providers (SPEC-0009 D13, D14, D43, D49, D89; AC-15):
 // `/admin/identity-providers` (list, delete), `/new` and `/$idpId` (edit,
 // redirect address). Reading needs `admin.settings.read`, changes
@@ -6,10 +7,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { CircleAlertIcon, LogInIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { LogInIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -35,17 +35,6 @@ import { cn } from "@/lib/utils";
 
 const providersQueryKey = ["identity-providers"] as const;
 
-function NoAccess() {
-  return (
-    <Alert>
-      <CircleAlertIcon aria-hidden="true" />
-      <AlertDescription>
-        <Trans>You do not have permission to see the sign-in providers.</Trans>
-      </AlertDescription>
-    </Alert>
-  );
-}
-
 export function IdentityProvidersPage() {
   const { t } = useLingui();
   const user = useCurrentUser();
@@ -53,6 +42,9 @@ export function IdentityProvidersPage() {
   const kindLabel = useKindLabel();
   const canRead = canPerform(user, "admin.settings.read");
   const canManage = canPerform(user, "admin.settings.manage");
+  // D89: every new provider is a new login authority, so the panel takes it
+  // from a root admin only.
+  const canCreate = canManage && user?.root_admin === true;
   const providers = useQuery({
     queryKey: providersQueryKey,
     queryFn: () => unwrap(api.GET("/api/application/identity-providers")),
@@ -71,7 +63,7 @@ export function IdentityProvidersPage() {
         }
         action={
           canRead &&
-          canManage && (
+          canCreate && (
             <Link to="/admin/identity-providers/new" className={buttonVariants({})}>
               <PlusIcon aria-hidden="true" />
               <Trans>New provider</Trans>
@@ -80,7 +72,9 @@ export function IdentityProvidersPage() {
         }
       />
       {!canRead ? (
-        <NoAccess />
+        <NoAccess>
+          <Trans>You do not have permission to see the sign-in providers.</Trans>
+        </NoAccess>
       ) : (
         <div className="flex min-w-0 flex-col gap-4">
           <p role="status" className="text-sm break-words empty:sr-only">
@@ -171,8 +165,8 @@ export function IdentityProvidersPage() {
         title={t`Delete the provider “${removing?.name ?? ""}”?`}
         description={
           <Trans>
-            Its linked accounts are removed; those users sign in another way. A provider that is the
-            only way to sign in for some user cannot be deleted.
+            The links to this provider are removed; the user accounts stay and sign in another way.
+            A provider that is the only way to sign in for some user cannot be deleted.
           </Trans>
         }
         confirmLabel={t`Delete provider`}
@@ -207,7 +201,15 @@ export function NewIdentityProviderPage() {
       </BackLink>
       <PageHeader title={t`New sign-in provider`} />
       {!canPerform(user, "admin.settings.manage") ? (
-        <NoAccess />
+        <NoAccess>
+          <Trans>You do not have permission to see the sign-in providers.</Trans>
+        </NoAccess>
+      ) : user?.root_admin !== true ? (
+        <NoAccess>
+          <Trans>
+            Only root admins can add a sign-in provider, after confirming their identity.
+          </Trans>
+        </NoAccess>
       ) : (
         <div className="min-w-0">
           <IdentityProviderForm
@@ -221,6 +223,7 @@ export function NewIdentityProviderPage() {
               await navigate({
                 to: "/admin/identity-providers/$idpId",
                 params: { idpId: created.id },
+                ignoreBlocker: true,
               });
             }}
           />
@@ -254,7 +257,9 @@ export function EditIdentityProviderPage({ idpId }: { idpId: string }) {
       </BackLink>
       <PageHeader title={provider.data?.name ?? t`Sign-in provider`} />
       {!canRead ? (
-        <NoAccess />
+        <NoAccess>
+          <Trans>You do not have permission to see the sign-in providers.</Trans>
+        </NoAccess>
       ) : (
         <div className="flex min-w-0 flex-col gap-5">
           <QueryFrame
@@ -266,7 +271,7 @@ export function EditIdentityProviderPage({ idpId }: { idpId: string }) {
               <>
                 <RedirectAddress uri={data.redirect_uri} />
                 <IdentityProviderForm
-                  key={data.updated_at}
+                  key={data.id}
                   provider={data}
                   readOnly={!canPerform(user, "admin.settings.manage")}
                   onCancel={() => void navigate({ to: "/admin/identity-providers" })}
@@ -284,6 +289,7 @@ export function EditIdentityProviderPage({ idpId }: { idpId: string }) {
                       queryKey: providersQueryKey,
                       exact: true,
                     });
+                    return updated;
                   }}
                 />
               </>

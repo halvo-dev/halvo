@@ -256,7 +256,7 @@ test.describe("the focus after an action that keeps the page", () => {
   });
 
   test("removing the logo goes to its upload button", async ({ page }) => {
-    await page.goto("/admin/settings?section=appearance&mock=servers");
+    await page.goto("/admin/settings?mock=servers#appearance");
     const upload = page.getByRole("button", { name: "Upload a logo" });
     await expect(upload).toBeVisible();
     await page
