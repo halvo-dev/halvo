@@ -418,11 +418,11 @@ function DeliveryHealthCell({
   const sample = deliveries.slice(0, HEALTH_SAMPLE);
   return (
     <span className="flex min-w-0 flex-col gap-1" data-health={health.last.state}>
-      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm @3xl/rows:@max-5xl/rows:flex-col @3xl/rows:@max-5xl/rows:items-start">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm @3xl/rows:flex-col @3xl/rows:items-start">
         <ToneState tone={deliveryTone[health.last.state] ?? "neutral"}>
           {labels[health.last.state] ?? health.last.state}
         </ToneState>
-        <span aria-hidden="true" className="@3xl/rows:@max-5xl/rows:hidden">
+        <span aria-hidden="true" className="@3xl/rows:hidden">
           <Dot />
         </span>
         <time

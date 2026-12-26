@@ -419,7 +419,7 @@ export function ServerHeader({
                       pushes the lines around it apart. */}
                   <ServerAddress
                     allocation={server.primary_allocation}
-                    className="text-sm max-sm:text-[13px] pointer-coarse:[&>button]:-my-2.5"
+                    className="text-sm max-sm:text-[13px] pointer-coarse:[&>button]:-my-2.5 pointer-coarse:[&>button]:pb-0"
                   />
                 </div>
               )}
