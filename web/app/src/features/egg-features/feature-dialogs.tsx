@@ -44,8 +44,6 @@ export const MINECRAFT_EULA_URL = "https://aka.ms/MinecraftEULA";
 export const STEAM_GSLT_URL = "https://steamcommunity.com/dev/managegameservers";
 /** The variables a GSLT dialog may set (D12). */
 const GSLT_VARIABLES = ["STEAM_ACC", "GSLT"];
-/** The fixed PID limit of every server container (SPEC-0001, SPEC-0004). */
-export const SERVER_PID_LIMIT = 512;
 
 const radioClass = "size-4 shrink-0 accent-primary";
 
@@ -946,16 +944,28 @@ function AdminResourcesLink({ server }: { server: Server }) {
   );
 }
 
+/**
+ * TASK-0592: a server without its own limit follows its node, whose limit a
+ * normal user cannot read, so the text names a number only for its own one.
+ */
 function PidLimitBody({ server }: { server: Server }) {
   const { i18n } = useLingui();
-  const limit = new Intl.NumberFormat(i18n.locale).format(SERVER_PID_LIMIT);
+  const { pids } = server.limits;
+  const limit = pids === undefined ? "" : new Intl.NumberFormat(i18n.locale).format(pids);
   return (
     <>
       <DialogDescription>
-        <Trans>
-          Every server may run at most {limit} processes and threads at once. The server tried to
-          start more, usually because of a plugin or mod that creates many threads.
-        </Trans>
+        {pids === undefined ? (
+          <Trans>
+            The number of processes and threads a server may run at once is limited. The server
+            tried to start more, usually because of a plugin or mod that creates many threads.
+          </Trans>
+        ) : (
+          <Trans>
+            This server may run at most {limit} processes and threads at once. The server tried to
+            start more, usually because of a plugin or mod that creates many threads.
+          </Trans>
+        )}
       </DialogDescription>
       <AdminResourcesLink server={server} />
       <DialogFooter>

@@ -1,9 +1,11 @@
 // TASK-0435: the admin's "Resources and limits" of a server, on the merged
 // page's startup tab (it was on the admin server page's "Startup and
-// resources" tab): the limits, the open resource update, the JVM mode and the
-// edit dialog (`admin.servers.resources`).
+// resources" tab): the limits, the open resource update, the JVM mode, the
+// container limits (TASK-0592) and their edit sheets
+// (`admin.servers.resources`).
 import { useLingui } from "@lingui/react/macro";
 import { AdminServerSection } from "@/features/admin-servers/admin-server-sections";
+import { ContainerSettings } from "@/features/admin-servers/container-settings";
 import { Fact, Facts, PreviewSection } from "@/features/eggs/egg-preview";
 import { ResourceEditDialog } from "@/features/resources/resource-edit-dialog";
 import { RestartRequiredBadge, UnlimitedBadges } from "@/features/resources/resource-ui";
@@ -26,6 +28,7 @@ export function AdminResourcesSection({
   const { t } = useLingui();
   const user = useCurrentUser();
   const server = admin.server;
+  const editable = !deleting && canPerform(user, "admin.servers.resources", server);
   return (
     <AdminServerSection id="server-resources" report={report}>
       <PreviewSection title={t`Resources and limits`}>
@@ -55,9 +58,8 @@ export function AdminResourcesSection({
             </Fact>
           </Facts>
         )}
-        {!deleting && canPerform(user, "admin.servers.resources", server) && (
-          <ResourceEditDialog admin={admin} onChanged={onChanged} />
-        )}
+        {editable && <ResourceEditDialog admin={admin} onChanged={onChanged} />}
+        <ContainerSettings admin={admin} editable={editable} onChanged={onChanged} />
       </PreviewSection>
     </AdminServerSection>
   );

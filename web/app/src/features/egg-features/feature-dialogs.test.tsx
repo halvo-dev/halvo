@@ -236,7 +236,7 @@ describe("egg feature dialogs (D12)", () => {
       within(await waitFor(() => notice("pid_limit"))).getByRole("button", { name: "Review" }),
     );
     const pid = await screen.findByRole("dialog");
-    expect(within(pid).getByText(/at most 512 processes and threads/)).toBeInTheDocument();
+    expect(within(pid).getByText(/a server may run at once is limited/)).toBeInTheDocument();
     expect(within(pid).getByRole("link", { name: "Open the server's resources" })).toHaveAttribute(
       "href",
       `/admin/servers/${SERVER_ID}`,
@@ -247,6 +247,39 @@ describe("egg feature dialogs (D12)", () => {
     const disk = await screen.findByRole("dialog");
     expect(within(disk).getByText("The current disk usage is not known yet.")).toBeInTheDocument();
   });
+
+  // Task: TASK-0592 AC-01
+  it.each([
+    [2048, "This server may run at most 2,048 processes and threads at once."],
+    [undefined, "The number of processes and threads a server may run at once is limited."],
+  ])(
+    "PID limit: names the server's own limit (%s) and no number without one",
+    async (pids, text) => {
+      // A normal user: the limit of the node is not known to them.
+      const { detect, user } = await openServer(
+        {
+          access: "subuser",
+          effective_permissions: ["server.console.read"],
+          limits: {
+            memory_mib: 1024,
+            cpu_percent: 100,
+            disk_mib: 2048,
+            ...(pids !== undefined ? { pids } : {}),
+          },
+        },
+        { root: false },
+      );
+      detect("pid_limit");
+      await user.click(
+        within(await waitFor(() => notice("pid_limit"))).getByRole("button", { name: "Review" }),
+      );
+      const dialog = await screen.findByRole("dialog", {
+        name: "The server reached its process limit",
+      });
+      expect(dialog).toHaveTextContent(text);
+      if (pids === undefined) expect(dialog).not.toHaveTextContent(/\d/);
+    },
+  );
 
   // AC: SPEC-0013 AC-06
   it("without the permissions every dialog explains whom to ask and sends nothing", async () => {

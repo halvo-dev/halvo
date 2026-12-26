@@ -13,6 +13,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { NodeBackups } from "@/features/backups/node-backups";
 import { useMayEnrollNodes, useMayManageNode } from "@/features/nodes/node-access";
+import { NodeContainerForm } from "@/features/nodes/node-container-form";
 import { NodeDecommissionSection } from "@/features/nodes/node-decommission";
 import { NodeGeneralForm } from "@/features/nodes/node-general-form";
 import { NodeMaintenanceSection } from "@/features/nodes/node-maintenance";
@@ -31,6 +32,7 @@ export function NodeSettings({ node }: { node: Node }) {
   const sections: SettingsNavSection[] = [
     { id: "node-general", title: t`General` },
     { id: "node-capacity", title: t`Capacity` },
+    { id: "node-containers", title: t`Container defaults` },
     { id: "node-sftp", title: t`SFTP and uploads` },
     { id: "node-backups", title: t`Backups` },
     ...(mayEnroll ? [{ id: "node-panel-address", title: t`Panel address` }] : []),
@@ -63,6 +65,21 @@ export function NodeSettings({ node }: { node: Node }) {
         </SettingsSection>
         <SettingsSection id="node-capacity" title={t`Capacity`}>
           <NodeSettingsForm node={node} />
+        </SettingsSection>
+        <SettingsSection
+          id="node-containers"
+          title={t`Container defaults`}
+          description={<Trans>For the servers of this node.</Trans>}
+          framed={false}
+        >
+          <SettingsPanel>
+            <NodeContainerForm node={node} group="containers" />
+          </SettingsPanel>
+          <section aria-label={t`Console limits`} className="min-w-0">
+            <SettingsPanel>
+              <NodeContainerForm node={node} group="console" />
+            </SettingsPanel>
+          </section>
         </SettingsSection>
         <SettingsSection id="node-sftp" title={t`SFTP and uploads`}>
           <NodeSftpForm node={node} />
