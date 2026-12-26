@@ -259,3 +259,17 @@ func TestDoctorReportsEverySelfSignedCertificate(t *testing.T) {
 		t.Fatalf("reported without certificates: %+v", c)
 	}
 }
+
+// 01 §4: PostgreSQL 17 is the oldest supported version.
+func TestDoctorPostgresVersion(t *testing.T) {
+	for v, want := range map[string]doctor.Check{
+		"16.10": {ID: "database", Status: doctor.Warning, Detail: "PostgreSQL 16.10 is older than the supported 17"},
+		"17.0":  {ID: "database", Status: doctor.OK, Detail: "PostgreSQL 17.0"},
+		"18.7 (Ubuntu 18.7-1.pgdg24.04+5)": {ID: "database", Status: doctor.OK,
+			Detail: "PostgreSQL 18.7 (Ubuntu 18.7-1.pgdg24.04+5)"},
+	} {
+		if got := doctor.PostgresVersion(v); got != want {
+			t.Errorf("%s: %+v, want %+v", v, got, want)
+		}
+	}
+}
