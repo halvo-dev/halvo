@@ -224,6 +224,10 @@ test.describe("coarse-pointer targets", () => {
     await trigger.tap();
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
     await expect(drawer).toBeVisible();
+    // While the drawer slides in, its boxes are rounded to just below 44.
+    await drawer.evaluate((element) =>
+      Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    );
     await assertTargets(drawer.getByRole("button", { name: "Navigation schließen" }));
     await expectNoAxeViolationsWithOpenMenu(page);
     await page.keyboard.press("Escape");
