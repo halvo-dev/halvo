@@ -180,9 +180,7 @@ test("a focused tab scrolls into its row", async ({ page }) => {
 test.describe("the sidebar in a low window", () => {
   test.use({ viewport: { width: 1280, height: 720 } });
 
-  test("fades while the list goes on and names failed checks outside its view", async ({
-    page,
-  }) => {
+  test("fades while the list goes on and names failed checks below it", async ({ page }) => {
     await page.goto("/admin/activity?mock=servers");
     const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     const list = sidebar.locator("[data-nav-scroll]");
@@ -191,15 +189,19 @@ test.describe("the sidebar in a low window", () => {
     await expect(below).toHaveAttribute("data-shown", "");
     await expect(failed).toBeInViewport({ ratio: 1 });
     await expect(failed).toHaveAccessibleName("1 check failed");
-    // At the end of the list the mark itself is in view and the fade is gone.
+    // The shortcut stays while the list scrolls, or the list would change its height.
     await list.evaluate((box) => box.scrollTo(0, box.scrollHeight));
     await expect(sidebar.locator("[data-nav-scroll] [data-badge=health]")).toBeInViewport();
-    await expect(failed).toHaveCount(0);
+    await expect(failed).toBeInViewport({ ratio: 1 });
     await expect(below).not.toHaveAttribute("data-shown", "");
     await expect(sidebar.locator("[data-nav-fade=top]")).toHaveAttribute("data-shown", "");
     await page.emulateMedia({ forcedColors: "active" });
     // Forced colours: a line at the edge, nothing over the text.
     await expect(sidebar.locator("[data-nav-fade=top]")).toHaveCSS("height", "1px");
+    // A window with room for the whole list needs neither.
+    await page.setViewportSize({ width: 1280, height: 1200 });
+    await expect(below).not.toHaveAttribute("data-shown", "");
+    await expect(failed).toHaveCount(0);
   });
 });
 

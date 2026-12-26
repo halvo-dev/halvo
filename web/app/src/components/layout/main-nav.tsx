@@ -533,43 +533,11 @@ function ScrollFade({ edge, shown }: { edge: "top" | "bottom"; shown: boolean })
   );
 }
 
-/** Whether the element `selector` finds in `box` exists and is scrolled out of its view. */
-function useOutOfView(box: RefObject<HTMLElement | null>, selector: string): boolean {
-  const [hidden, setHidden] = useState(false);
-  useEffect(() => {
-    const root = box.current;
-    if (root === null || typeof IntersectionObserver !== "function") return;
-    let watched: Element | null = null;
-    const visibility = new IntersectionObserver(
-      (entries) => {
-        const last = entries[entries.length - 1];
-        if (last !== undefined) setHidden(last.intersectionRatio < 0.9);
-      },
-      { root, threshold: [0, 0.9] },
-    );
-    // The mark comes with the answer and moves to the heading of a closed group.
-    const follow = () => {
-      const found = root.querySelector(selector);
-      if (found === watched) return;
-      if (watched !== null) visibility.unobserve(watched);
-      watched = found;
-      if (found === null) setHidden(false);
-      else visibility.observe(found);
-    };
-    follow();
-    const changes = new MutationObserver(follow);
-    changes.observe(root, { childList: true, subtree: true });
-    return () => {
-      changes.disconnect();
-      visibility.disconnect();
-    };
-  }, [box, selector]);
-  return hidden;
-}
-
 /**
- * The failed checks at the foot of the navigation, only while the mark on
- * "Health" is scrolled out of view: a failure is noticed without scrolling.
+ * The failed checks at the foot of the navigation while the list above does not
+ * fit, so its mark on "Health" may be out of view: a failure is noticed without
+ * scrolling. It does not follow the scroll position: coming and going, it would
+ * change the list's height and cover the entry that has the focus.
  */
 function FailedChecksLink({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
   const { t, i18n } = useLingui();
@@ -617,7 +585,9 @@ function NavPanel({
   const { t } = useLingui();
   const list = useRef<HTMLDivElement>(null);
   const more = useScrollableEdges(list);
-  const badgeHidden = useOutOfView(list, "[data-badge=health]");
+  const failedChecks =
+    (more.above || more.below) &&
+    sections.some(({ entries }) => entries.some((entry) => entry.to === "/admin/health"));
   const foot = sections.find((section) => section.id === "foot");
   return (
     <div
@@ -643,9 +613,9 @@ function NavPanel({
           <ScrollFade edge="top" shown={more.above} />
           <ScrollFade edge="bottom" shown={more.below} />
         </div>
-        {(foot !== undefined || badgeHidden) && (
+        {(foot !== undefined || failedChecks) && (
           <div className="flex shrink-0 flex-col gap-0.5 overflow-hidden px-3.5 pt-2.5 pb-3.5 [scrollbar-gutter:stable] [scrollbar-width:thin]">
-            {badgeHidden && <FailedChecksLink onNavigate={onNavigate} />}
+            {failedChecks && <FailedChecksLink onNavigate={onNavigate} />}
             {foot !== undefined && <NavList entries={foot.entries} onNavigate={onNavigate} />}
           </div>
         )}
