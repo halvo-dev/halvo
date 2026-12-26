@@ -532,6 +532,8 @@ type AdminListItem struct {
 	RuntimeState              string
 	Suspended                 bool
 	DeletionState             *string
+	// EffectiveIconUpdatedAt is Server.EffectiveIconUpdatedAt.
+	EffectiveIconUpdatedAt *time.Time
 }
 
 // AdminListFilter is the query of listAdminServers (D22).
@@ -577,18 +579,23 @@ func (s *Service) ListAdmin(ctx context.Context, subj authz.Subject, f AdminList
 		rows = rows[:f.Limit]
 		next = rows[len(rows)-1].ID
 	}
-	idList := make([]string, 0, len(rows))
+	idList, eggIDs := make([]string, 0, len(rows)), make([]string, 0, len(rows))
 	for _, r := range rows {
-		idList = append(idList, r.ID)
+		idList, eggIDs = append(idList, r.ID), append(eggIDs, r.EggID)
 	}
 	allocs, err := s.Infra.ServersAllocations(ctx, s.Pool, idList)
+	if err != nil {
+		return nil, "", err
+	}
+	eggIcons, err := s.Eggs.IconTimes(ctx, s.Pool, eggIDs)
 	if err != nil {
 		return nil, "", err
 	}
 	list = make([]AdminListItem, 0, len(rows))
 	for _, r := range rows {
 		it := AdminListItem{ID: r.ID, Name: r.Name, NodeID: r.NodeID, OwnerID: r.OwnerID, ExternalID: r.ExternalID,
-			RuntimeState: r.RuntimeState, Suspended: r.SuspendedAt != nil, DeletionState: r.DeletionState}
+			RuntimeState: r.RuntimeState, Suspended: r.SuspendedAt != nil, DeletionState: r.DeletionState,
+			EffectiveIconUpdatedAt: effectiveIcon(r.IconUpdatedAt, eggIcons, r.EggID)}
 		srv := Server{ID: r.ID, PrimaryAllocationID: r.PrimaryAllocationID}
 		for _, a := range allocs[r.ID] {
 			if r.PrimaryAllocationID != nil && a.ID == *r.PrimaryAllocationID {

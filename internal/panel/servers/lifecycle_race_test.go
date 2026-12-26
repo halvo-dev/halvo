@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/platform/icon/icontest"
 	"github.com/halvo/halvo/internal/panel/servers"
 )
 
@@ -55,6 +56,11 @@ func TestClientWritesRecheckUnderLock(t *testing.T) {
 		{"restart", []string{"server.power.restart"}, func(w *lw, srv, _, c string) paneltest.Response {
 			return w.power(c, srv, "restart")
 		}, func(w *lw, srv, _ string) bool { return w.openCount(srv, "restart") > 0 }, http.StatusAccepted},
+		{"icon", []string{"server.settings.change_icon"}, func(w *lw, srv, _, c string) paneltest.Response { // TASK-0571
+			return w.do(c, http.MethodPut, w.clientPath(srv, "/icon"), icontest.WebP(32, 32))
+		}, func(w *lw, srv, _ string) bool {
+			return w.count("SELECT count(*) FROM servers.server_icons WHERE server_id = $1", srv) > 0
+		}, http.StatusOK},
 	}
 	changes := []struct {
 		name   string

@@ -58,6 +58,9 @@ type ServerJSON struct {
 	// SPEC-0014 D37 (TASK-0136): always sent, also as null.
 	LastCrash     *openapi.ServerCrash   `json:"last_crash"`
 	IoWeightState *openapi.IoWeightState `json:"io_weight_state"`
+	// TASK-0571: always sent, also as null.
+	IconUpdatedAt          *time.Time `json:"icon_updated_at"`
+	EffectiveIconUpdatedAt *time.Time `json:"effective_icon_updated_at"`
 }
 
 // ServerListJSON is a ServerList of ServerJSON.
@@ -125,7 +128,16 @@ func JSON(s servers.Server) ServerJSON {
 		PendingResourceUpdate: out.PendingResourceUpdate, StorageMigration: out.StorageMigration,
 		LastExit: out.LastExit, EffectiveStartup: out.EffectiveStartup, Resources: out.Resources,
 		PrimaryAllocation: out.PrimaryAllocation, SubuserID: s.SubuserID,
-		LastCrash: out.LastCrash, IoWeightState: out.IoWeightState}
+		LastCrash: out.LastCrash, IoWeightState: out.IoWeightState,
+		IconUpdatedAt: utc(s.IconUpdatedAt), EffectiveIconUpdatedAt: utc(s.EffectiveIconUpdatedAt)}
+}
+
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
 }
 
 // addRuntime fills the SPEC-0014 runtime properties (D1, D2, D23, D37, D56;

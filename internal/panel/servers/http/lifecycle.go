@@ -282,7 +282,8 @@ func (h *Handlers) ListAdminServers(w http.ResponseWriter, r *http.Request, para
 	out := openapi.AdminServerList{Data: make([]openapi.AdminServerListItem, 0, len(list))}
 	for _, it := range list {
 		item := openapi.AdminServerListItem{Id: it.ID, Name: it.Name, NodeId: it.NodeID, OwnerId: it.OwnerID, ExternalId: it.ExternalID,
-			RuntimeState: openapi.AdminServerListItemRuntimeState(it.RuntimeState), Suspended: it.Suspended}
+			RuntimeState: openapi.AdminServerListItemRuntimeState(it.RuntimeState), Suspended: it.Suspended,
+			EffectiveIconUpdatedAt: utc(it.EffectiveIconUpdatedAt)}
 		if it.DeletionState != nil {
 			st := openapi.DeletionState(*it.DeletionState)
 			item.DeletionState = &st

@@ -128,3 +128,27 @@ SELECT EXISTS (SELECT 1 FROM eggs.eggs WHERE export_uuid = sqlc.arg(uuid)::text 
 -- A copy lacks the same config files as its original (SPEC-0014 D35).
 UPDATE eggs.eggs SET parser_reimport = (SELECT o.parser_reimport FROM eggs.eggs o WHERE o.id = sqlc.arg(original_id))
 WHERE eggs.eggs.id = sqlc.arg(id);
+
+-- TASK-0571
+-- name: GetEggIcon :one
+SELECT png, sha256, width, height, updated_at FROM eggs.egg_icons WHERE egg_id = $1;
+
+-- name: EggIconTimes :many
+-- One statement for a page of eggs or servers.
+SELECT egg_id, updated_at FROM eggs.egg_icons WHERE egg_id = ANY (sqlc.arg(egg_ids)::text[]);
+
+-- name: UpsertEggIcon :exec
+INSERT INTO eggs.egg_icons (egg_id, png, sha256, width, height, updated_at)
+VALUES (sqlc.arg(egg_id), sqlc.arg(png), sqlc.arg(sha256), sqlc.arg(width), sqlc.arg(height), sqlc.arg(updated_at))
+ON CONFLICT (egg_id) DO UPDATE
+SET png = EXCLUDED.png, sha256 = EXCLUDED.sha256, width = EXCLUDED.width, height = EXCLUDED.height,
+    updated_at = EXCLUDED.updated_at;
+
+-- name: DeleteEggIcon :execrows
+DELETE FROM eggs.egg_icons WHERE egg_id = $1;
+
+-- name: CopyEggIcon :exec
+-- The copy of an egg gets the picture of its original, if it has one.
+INSERT INTO eggs.egg_icons (egg_id, png, sha256, width, height, updated_at)
+SELECT sqlc.arg(id)::text, o.png, o.sha256, o.width, o.height, sqlc.arg(now)::timestamptz
+FROM eggs.egg_icons o WHERE o.egg_id = sqlc.arg(original_id)::text;
