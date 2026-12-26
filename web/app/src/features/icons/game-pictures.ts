@@ -3,8 +3,10 @@
 // downloads one when somebody with the permission picks it
 // (POST …/icon/fetch), stores its own copy and never asks again.
 //
-// Steam: the library picture of the game (not of its dedicated server, which
-// has none). Minecraft: the box art of the Microsoft Store.
+// Steam: the library cover of the game (not of its dedicated server, which
+// has none). Lists show the top square of a cover, where most titles are; a
+// game with its title further down has the store's wide picture instead, whose
+// middle holds the title. Minecraft: the box art of the Microsoft Store.
 
 export interface GamePicture {
   id: string;
@@ -15,12 +17,18 @@ export interface GamePicture {
   match: RegExp;
 }
 
-function steam(id: string, name: string, appId: number, match: RegExp): GamePicture {
+function steam(
+  id: string,
+  name: string,
+  appId: number,
+  match: RegExp,
+  file: "library_600x900" | "capsule_616x353" = "library_600x900",
+): GamePicture {
   return {
     id,
     name,
     match,
-    url: `https://shared.steamstatic.com/store_item_assets/steam/apps/${appId}/library_600x900.jpg`,
+    url: `https://shared.steamstatic.com/store_item_assets/steam/apps/${appId}/${file}.jpg`,
   };
 }
 
@@ -37,7 +45,13 @@ export const GAME_PICTURES: readonly GamePicture[] = [
   },
   steam("7-days-to-die", "7 Days to Die", 251570, /\b7 ?days to die\b|\b7dtd\b/),
   steam("abiotic-factor", "Abiotic Factor", 427410, /\babiotic factor\b/),
-  steam("ark-ascended", "ARK: Survival Ascended", 2399830, /\bark\b.*\bascended\b/),
+  steam(
+    "ark-ascended",
+    "ARK: Survival Ascended",
+    2399830,
+    /\bark\b.*\bascended\b/,
+    "capsule_616x353",
+  ),
   steam("ark-evolved", "ARK: Survival Evolved", 346110, /\bark\b/),
   steam("arma-3", "Arma 3", 107410, /\barma ?3\b/),
   steam("astroneer", "Astroneer", 361420, /\bastroneer\b/),
@@ -49,7 +63,7 @@ export const GAME_PICTURES: readonly GamePicture[] = [
   steam("dont-starve-together", "Don't Starve Together", 322330, /\bdon.?t starve\b/),
   steam("eco", "Eco", 382310, /\beco\b/),
   steam("enshrouded", "Enshrouded", 1203620, /\benshrouded\b/),
-  steam("factorio", "Factorio", 427520, /\bfactorio\b/),
+  steam("factorio", "Factorio", 427520, /\bfactorio\b/, "capsule_616x353"),
   steam("garrys-mod", "Garry's Mod", 4000, /\bgarry.?s ?mod\b|\bgmod\b/),
   steam("icarus", "Icarus", 1149460, /\bicarus\b/),
   steam("insurgency-sandstorm", "Insurgency: Sandstorm", 581320, /\bsandstorm\b/),
@@ -57,10 +71,10 @@ export const GAME_PICTURES: readonly GamePicture[] = [
   steam("left-4-dead-2", "Left 4 Dead 2", 550, /\bleft 4 dead ?2\b|\bl4d2\b/),
   steam("palworld", "Palworld", 1623730, /\bpalworld\b/),
   steam("project-zomboid", "Project Zomboid", 108600, /\bzomboid\b/),
-  steam("rust", "Rust", 252490, /\brust\b/),
+  steam("rust", "Rust", 252490, /\brust\b/, "capsule_616x353"),
   steam("satisfactory", "Satisfactory", 526870, /\bsatisfactory\b/),
   steam("sons-of-the-forest", "Sons Of The Forest", 1326470, /\bsons of the forest\b/),
-  steam("soulmask", "Soulmask", 2646460, /\bsoulmask\b/),
+  steam("soulmask", "Soulmask", 2646460, /\bsoulmask\b/, "capsule_616x353"),
   steam("space-engineers", "Space Engineers", 244850, /\bspace engineers\b/),
   steam("squad", "Squad", 393380, /\bsquad\b/),
   steam("starbound", "Starbound", 211820, /\bstarbound\b/),
@@ -68,7 +82,7 @@ export const GAME_PICTURES: readonly GamePicture[] = [
   steam("terraria", "Terraria", 105600, /\bterraria\b|\btshock\b/),
   steam("the-forest", "The Forest", 242760, /\bthe forest\b/),
   steam("unturned", "Unturned", 304930, /\bunturned\b/),
-  steam("v-rising", "V Rising", 1604030, /\bv ?rising\b/),
+  steam("v-rising", "V Rising", 1604030, /\bv ?rising\b/, "capsule_616x353"),
   steam("valheim", "Valheim", 892970, /\bvalheim\b/),
   {
     id: "minecraft",

@@ -212,7 +212,8 @@ Paths are relative to `web/app/src/`.
   by the server ID. It is decorative (`alt=""`): the name beside it says
   everything. The address comes from `serverIconSrc`
   (`features/icons/icon-api.ts`) and always points at the panel's own copy; a
-  picture that does not load falls back to the tile.
+  picture that does not load falls back to the tile. A tall picture keeps its
+  top (`object-top`): game covers have their title there.
   `PictureField` sets it, on the egg page (side sheet) and in the server
   settings: the picture of a known game, a file or an https address. The game
   pictures belong to their publishers, so the repository holds only their
