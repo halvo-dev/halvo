@@ -722,7 +722,10 @@ export function TransferBatchPage({ batchId }: { batchId: string }) {
                         [t`Reverted`, summary.reverted],
                       ] as const
                     ).map(([label, value]) => (
-                      <div key={label} className="flex min-w-0 flex-col gap-0.5">
+                      <div
+                        key={label}
+                        className="flex min-w-0 flex-col gap-0.5 max-sm:first:col-span-2"
+                      >
                         <dt className="text-xs break-words text-muted-foreground">{label}</dt>
                         <dd
                           className={cn(
