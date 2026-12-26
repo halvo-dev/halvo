@@ -58,7 +58,7 @@ export function AuthCardPage({
         <h1
           tabIndex={-1}
           className={cn(
-            "text-[1.6875rem] leading-tight font-[650] tracking-[-0.04em] text-balance break-words",
+            "text-[1.6875rem] leading-tight font-bold tracking-[-0.04em] text-balance break-words",
             headingFocusClass,
           )}
         >

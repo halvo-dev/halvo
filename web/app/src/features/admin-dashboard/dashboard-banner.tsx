@@ -92,14 +92,15 @@ export function DashboardBanner({
         <h1
           tabIndex={-1}
           className={cn(
-            "text-title text-balance break-words max-[580px]:text-[22px]",
+            // White and larger than the other titles: it stands on the picture, not on the page.
+            "text-[clamp(1.75rem,2.4vw,2.5rem)] leading-tight font-bold tracking-[-0.04em] text-balance break-words text-white max-[580px]:text-[1.375rem]",
             headingFocusClass,
           )}
         >
           {t`Network overview`}
         </h1>
         {(loading || serverLabel !== undefined || nodeLabel !== undefined) && (
-          <div className="mt-2 flex items-baseline gap-2 text-sm leading-5 font-medium text-foreground sm:text-base">
+          <div className="mt-2.5 flex items-baseline gap-2 text-sm leading-5 font-medium text-foreground sm:text-base">
             {showAllClear && (
               <span
                 aria-hidden="true"

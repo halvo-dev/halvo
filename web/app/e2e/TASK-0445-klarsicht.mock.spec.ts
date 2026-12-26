@@ -321,7 +321,7 @@ for (const colorScheme of ["dark", "light"] as const) {
         // gets a currentColor stroke of 0.01em of its own size.
         for (const [target, weight] of [
           [page.locator("body"), "400"],
-          [page.getByRole("heading", { level: 1 }), "650"],
+          [page.getByRole("heading", { level: 1 }), "700"],
           [page.getByRole("link", { name: "Server anlegen", exact: true }), "620"],
         ] as const) {
           await expect(target).toHaveCSS("font-weight", weight);

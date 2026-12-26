@@ -149,13 +149,13 @@
     "Overpass Mono", "Overpass Mono Fallback", "Overpass Mono Fallback Liberation", ui-monospace,
     "SF Mono", Menlo, Consolas, monospace;
 
-  /* Type scale: fixed rem steps for an operate-mode UI; titles in Inter 650. */
+  /* Type scale: fixed rem steps for an operate-mode UI; titles in Inter 700. */
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
   --text-title: 1.875rem;
   --text-title--line-height: 2.25rem;
   --text-title--letter-spacing: -0.04em;
-  --text-title--font-weight: 650;
+  --text-title--font-weight: 700;
   --text-section: 1.125rem;
   --text-section--line-height: 1.5rem;
   --text-section--letter-spacing: -0.03em;

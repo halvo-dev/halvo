@@ -346,7 +346,7 @@ export function ServerHeader({
       tabIndex={-1}
       title={label}
       className={cn(
-        "min-w-0 font-[650] tracking-tight [overflow-wrap:anywhere] md:text-[1.875rem]/tight",
+        "min-w-0 font-bold tracking-tight [overflow-wrap:anywhere] md:text-[1.875rem]/tight",
         // A long name on a phone takes two lines instead of four.
         label.length > LONG_NAME ? "text-[1.25rem]/6.5" : "text-[1.5rem]/tight",
         headingFocusClass,

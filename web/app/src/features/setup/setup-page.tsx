@@ -100,7 +100,7 @@ function SetupFrame({ title, children }: { title: string; children: ReactNode })
           <h1
             tabIndex={-1}
             className={cn(
-              "text-[1.6875rem] leading-tight font-[650] tracking-[-0.04em] break-words",
+              "text-[1.6875rem] leading-tight font-bold tracking-[-0.04em] break-words",
               headingFocusClass,
             )}
           >
