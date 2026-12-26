@@ -5857,6 +5857,11 @@ export interface components {
              * @description TASK-0510 (F2-UI-01): the time the server icon was last set; null without a server icon (getServerIcon then serves the egg icon, if any).
              */
             icon_updated_at?: string | null;
+            /**
+             * Format: date-time
+             * @description TASK-0571 (F2-UI-01): the time the icon that getServerIcon serves was last set: the server's own, else its egg's; null when neither exists (getServerIcon answers 404). A change of the value means a new picture.
+             */
+            effective_icon_updated_at?: string | null;
             /** @description SPEC-0014 D70, D73 (TASK-0183): the server's node is in maintenance mode (Node.maintenance_mode), so the client operations that are x-halvo-node-maintenance: refused answer 409 node_maintenance for every caller, root included. It never names the node or carries other node state. */
             node_maintenance?: boolean;
         };
@@ -6203,7 +6208,7 @@ export interface components {
          */
         EggExportReportCode: "startup_extra_dropped" | "rule_unrepresentable" | "parser_unsupported" | "stop_unrepresentable" | "started_regex_dropped" | "field_unsupported" | "hidden_default_blanked" | "update_url_has_query";
         EggExportLossyEntry: {
-            /** @description RFC 6901 JSON Pointer into the stored definition. The update URL is not part of it and is always /source/update_url (EggRecord). An entry never holds a value of the field. */
+            /** @description RFC 6901 JSON Pointer into the stored definition. The update URL is not part of it and is always /source/update_url (EggRecord). The icon is not part of it either and is always /icon (EggExportFile). An entry never holds a value of the field. */
             pointer: string;
             code: components["schemas"]["EggExportReportCode"];
             /** @description A catalog key the SPA renders in the user's language; never stored text. */
@@ -6997,6 +7002,11 @@ export interface components {
             suspended: boolean;
             /** @description Null for a normal server; forced tombstones are not listed. */
             deletion_state: components["schemas"]["DeletionState"] | null;
+            /**
+             * Format: date-time
+             * @description TASK-0571 (F2-UI-01): as Server.effective_icon_updated_at.
+             */
+            effective_icon_updated_at?: string | null;
         };
         AdminServerList: {
             data: components["schemas"]["AdminServerListItem"][];

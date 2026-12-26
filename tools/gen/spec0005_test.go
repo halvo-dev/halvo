@@ -360,7 +360,8 @@ func TestSPEC0005Schemas(t *testing.T) {
 		{"ServerAllocationUpdate", "notes", "notes"},
 		{"ServerAllocationsUpdate", "expected_generation add_ids remove_ids primary_id allocation_limit force_outgoing_ip", "expected_generation add_ids remove_ids"},
 		{"ServerDeletion", "state error_type", "state error_type"},
-		{"AdminServerListItem", "id name node_id owner_id external_id primary_allocation runtime_state suspended deletion_state", "id name node_id owner_id external_id primary_allocation runtime_state suspended deletion_state"},
+		// TASK-0571 adds the optional effective_icon_updated_at.
+		{"AdminServerListItem", "id name node_id owner_id external_id primary_allocation runtime_state suspended deletion_state effective_icon_updated_at", "id name node_id owner_id external_id primary_allocation runtime_state suspended deletion_state"},
 		{"AdminServerList", "data next_cursor", "data next_cursor"},
 		{"ServerDetailsUpdate", "name description external_id owner_id", ""},
 		{"ServerDetailsResult", "id name description external_id owner_id", "id name description external_id owner_id"},
