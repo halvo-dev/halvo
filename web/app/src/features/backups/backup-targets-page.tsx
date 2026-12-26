@@ -5,6 +5,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  ArchiveIcon,
   ChevronDownIcon,
   CircleAlertIcon,
   CircleCheckIcon,
@@ -17,9 +18,10 @@ import {
 import { type FormEvent, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RowMenu } from "@/components/ui/row-menu";
@@ -117,18 +119,17 @@ function TargetList() {
   const targets = query.data.data;
   if (targets.length === 0) {
     return (
-      <Alert data-empty="targets">
-        <CircleAlertIcon aria-hidden="true" />
-        <AlertTitle>
-          <Trans>No backup target yet</Trans>
-        </AlertTitle>
-        <AlertDescription>
+      <EmptyState
+        data-empty="targets"
+        icon={<ArchiveIcon />}
+        title={<Trans>No backup target yet</Trans>}
+        description={
           <Trans>
             Backups are unavailable until a target exists. Add one and make it the default, or bind
             it to nodes on their node pages.
           </Trans>
-        </AlertDescription>
-      </Alert>
+        }
+      />
     );
   }
   return <TargetTable targets={targets} />;
@@ -266,7 +267,7 @@ function TargetRow({ target }: { target: BackupTarget }) {
         <TableCell data-label={t`Used`} className={cn(stack.cell, "whitespace-nowrap")}>
           {target.used_bytes !== null ? (
             <span className="flex flex-col gap-1">
-              <span className="tabular-nums">
+              <span className="text-balance tabular-nums">
                 {target.max_bytes !== null
                   ? t`${bytes(target.used_bytes)} of ${bytes(target.max_bytes)}`
                   : bytes(target.used_bytes)}
@@ -287,7 +288,7 @@ function TargetRow({ target }: { target: BackupTarget }) {
           {n(target.node_ids.length)}
         </TableCell>
         <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/backups:w-auto")}>
-          <span className="flex items-center justify-end gap-1 @max-3xl/backups:justify-start">
+          <span className="flex items-center justify-end gap-1">
             <TargetDialog target={target} />
             <button
               type="button"

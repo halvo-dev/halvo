@@ -8,7 +8,6 @@
 // creation time sort the loaded rows (MWG sortable-table); the row menu is
 // Base UI's menu (MWG menu).
 
-import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import {
@@ -25,7 +24,11 @@ import {
 } from "lucide-react";
 import { type ReactNode, useId, useRef, useState, useSyncExternalStore } from "react";
 import { buttonVariants } from "@/components/ui/button";
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenuItem,
+  DropdownMenuLinkItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import { RowMenu } from "@/components/ui/row-menu";
 import { StateMark } from "@/components/ui/state-mark";
 import {
@@ -380,7 +383,7 @@ function AdminBackupsRow({
           {duration !== null ? formatAdminBackupDuration(duration, i18n.locale) : dash}
         </TableCell>
         <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/backups:w-auto")}>
-          <span className="flex items-center justify-end gap-1 @max-3xl/backups:justify-start">
+          <span className="flex items-center justify-end gap-1">
             <button
               type="button"
               aria-expanded={expanded}
@@ -389,7 +392,7 @@ function AdminBackupsRow({
               onClick={() => setExpanded((open) => !open)}
               className={cn(
                 buttonVariants({ variant: "ghost", size: "icon" }),
-                "size-10 @max-3xl/backups:-ms-2.5 @max-3xl/backups:w-auto @max-3xl/backups:gap-1.5 @max-3xl/backups:px-2.5",
+                "size-10 @max-3xl/backups:w-auto @max-3xl/backups:gap-1.5 @max-3xl/backups:px-2.5",
               )}
             >
               <ChevronDownIcon
@@ -651,13 +654,12 @@ function AdminBackupsRowMenu({
           </DropdownMenuItem>
         )}
         {canCreateServer && succeeded && (
-          <MenuPrimitive.LinkItem
+          <DropdownMenuLinkItem
             render={<Link to="/admin/servers/new" search={{ from_backup: backup.id }} />}
-            className="relative flex cursor-default items-center gap-1.5 rounded-md px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
           >
             <ServerIcon aria-hidden="true" />
             <Trans>Create a server from it</Trans>
-          </MenuPrimitive.LinkItem>
+          </DropdownMenuLinkItem>
         )}
         {(backup.state === "succeeded" || backup.state === "failed") && (
           <DropdownMenuItem onClick={() => setDialog("edit")}>
