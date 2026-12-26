@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -49,7 +50,7 @@ func near(a, b color.NRGBA) bool {
 // is worked on: on a busy machine no valid picture passes the deadline.
 func process(t *testing.T, b []byte) (i Icon, err error) {
 	t.Helper()
-	synctest.Test(t, func(t *testing.T) { i, err = NewProcessor().Process(t.Context(), b) })
+	synctest.Test(t, func(t *testing.T) { i, err = NewProcessor(slog.New(slog.DiscardHandler)).Process(t.Context(), b) })
 	return i, err
 }
 
@@ -186,7 +187,7 @@ func TestAttackIconBounds(t *testing.T) {
 func TestAttackIconConcurrencyAndDeadline(t *testing.T) {
 	in := icontest.PNG(t, icontest.Solid(32, 32, red))
 	synctest.Test(t, func(t *testing.T) {
-		p := NewProcessor()
+		p := NewProcessor(slog.New(slog.DiscardHandler))
 		release, started := make(chan struct{}), 0
 		p.decode = func(c codec, b []byte) (image.Image, error) {
 			started++ // the slots and synctest.Wait order the accesses
@@ -223,6 +224,36 @@ func TestAttackIconConcurrencyAndDeadline(t *testing.T) {
 		synctest.Wait()
 		if _, err := p.Process(t.Context(), in); err != nil {
 			t.Errorf("after the slots are free again: %v", err)
+		}
+	})
+}
+
+// S-07: a decoder that panics refuses its picture and nothing else. More
+// panics than slots leave every slot free, and the log holds no picture data.
+//
+// Task: TASK-0571
+func TestAttackIconDecoderPanic(t *testing.T) {
+	in := icontest.PNG(t, icontest.Solid(32, 32, red))
+	synctest.Test(t, func(t *testing.T) {
+		var logs bytes.Buffer
+		p := NewProcessor(slog.New(slog.NewTextHandler(&logs, nil)))
+		decode := p.decode
+		p.decode = func(codec, []byte) (image.Image, error) { panic("PICTURE-CANARY") }
+		for range MaxConcurrentDecodes + 1 {
+			if _, err := p.Process(t.Context(), in); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("%v, want icon_invalid", err)
+			}
+		}
+		synctest.Wait()
+		if len(p.sem) != 0 {
+			t.Errorf("%d slots are still taken", len(p.sem))
+		}
+		if got := logs.String(); strings.Count(got, "icon decoder panicked") != MaxConcurrentDecodes+1 || strings.Contains(got, "CANARY") {
+			t.Errorf("log: %s", got)
+		}
+		p.decode = decode
+		if i, err := p.Process(t.Context(), in); err != nil || i.Width != 32 {
+			t.Errorf("the next picture: %d wide, %v", i.Width, err)
 		}
 	})
 }

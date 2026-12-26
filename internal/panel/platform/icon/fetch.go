@@ -70,7 +70,7 @@ func New(cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{cfg: cfg, processor: NewProcessor(), limiter: lim, timeout: FetchTimeout}, nil
+	return &Service{cfg: cfg, processor: NewProcessor(cfg.Logger), limiter: lim, timeout: FetchTimeout}, nil
 }
 
 // Process is Processor.Process with the current time as UpdatedAt, in the

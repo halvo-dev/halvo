@@ -20,6 +20,8 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"log/slog"
+	"runtime/debug"
 	"time"
 
 	"golang.org/x/image/draw"
@@ -116,12 +118,13 @@ type Processor struct {
 	deadline time.Duration
 	// decode decodes the checked bytes (tests replace it to hold a slot).
 	decode func(c codec, b []byte) (image.Image, error)
+	logger *slog.Logger
 }
 
 // NewProcessor returns a processor with MaxConcurrentDecodes slots and the
 // DecodeDeadline.
-func NewProcessor() *Processor {
-	return &Processor{sem: make(chan struct{}, MaxConcurrentDecodes), deadline: DecodeDeadline,
+func NewProcessor(logger *slog.Logger) *Processor {
+	return &Processor{logger: logger, sem: make(chan struct{}, MaxConcurrentDecodes), deadline: DecodeDeadline,
 		decode: func(c codec, b []byte) (image.Image, error) { return c.decode(b) }}
 }
 
@@ -152,6 +155,15 @@ func (p *Processor) Process(ctx context.Context, b []byte) (Icon, error) {
 		// The slot is free when the work ends, not when the caller gives up:
 		// slow pictures never run more than MaxConcurrentDecodes at a time.
 		defer func() { <-p.sem }()
+		// The HTTP server's recover does not cover this goroutine: without
+		// this one, a bug in a decoder would end the panel.
+		defer func() {
+			if r := recover(); r != nil {
+				// Not r itself: it could quote the picture.
+				p.logger.ErrorContext(ctx, "icon decoder panicked", "bytes", len(b), "stack", string(debug.Stack()))
+				done <- result{err: ErrInvalid}
+			}
+		}()
 		img, err := p.decode(c, b)
 		if err != nil || img.Bounds().Dx() != cfg.Width || img.Bounds().Dy() != cfg.Height {
 			done <- result{err: ErrInvalid}
