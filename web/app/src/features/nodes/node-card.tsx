@@ -35,6 +35,7 @@ import { UsageMeter, type UsageValue } from "@/components/ui/usage-meter";
 import { useNumber } from "@/features/admin/admin-ui";
 import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
 import { DiskQuotaLine } from "@/features/nodes/disk-quota-warning";
+import { NodeAddress } from "@/features/nodes/node-address";
 import { NodeAttentionLine } from "@/features/nodes/node-attention";
 import { nodeKeys } from "@/features/nodes/node-queries";
 import { NODE_STATS_POLL_MS, TagList } from "@/features/nodes/node-remainder";
@@ -212,24 +213,24 @@ export function NodeMeters({
               }
         }
         empty={waiting ?? <span className="text-muted-foreground">{t`No CPU data`}</span>}
-      />
         loading={loading}
+      />
       <UsageMeter
         id="memory"
         term={t`Memory`}
         metric="memory"
         usage={bytes(nodeMemoryUsage(node, samples))}
         empty={waiting}
-      />
         loading={loading}
+      />
       <UsageMeter
         id="disk"
         term={t`Data disk`}
         metric="disk"
         usage={bytes(nodeDiskUsage(node, samples))}
         empty={waiting}
-      />
         loading={loading}
+      />
     </dl>
   );
 }
@@ -522,8 +523,8 @@ export function NodeCard({
             <NodeStatusBadge status={node.status} />
             {node.maintenance_mode === true && <MaintenanceBadge />}
           </div>
-          <p translate="no" className="text-[13px] leading-5 break-all text-muted-foreground">
-            {node.public_url}
+          <p className="text-[13px] leading-5 text-muted-foreground">
+            <NodeAddress address={node.public_url} />
           </p>
           {(node.tags?.length ?? 0) > 0 && (
             <div className="mt-1">

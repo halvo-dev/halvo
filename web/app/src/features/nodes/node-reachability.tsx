@@ -9,6 +9,7 @@ import { CircleCheckIcon, ExternalLinkIcon, RotateCwIcon, ShieldAlertIcon } from
 import { useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
+import { NodeAddress } from "@/features/nodes/node-address";
 import { DetailGroup } from "@/features/nodes/node-detail-group";
 import type { Node } from "@/lib/api";
 import { nodeTrustOrigin, probeNodeTrust } from "@/lib/node-trust";
@@ -23,7 +24,7 @@ export function NodeReachability({ node }: { node: Node }) {
   const origin = nodeTrustOrigin(node.public_url);
   if (origin === undefined) return null;
   const url = new URL(origin);
-  const host = url.host;
+  const host = <NodeAddress address={url.host} />;
   const port = url.port === "" ? "443" : url.port;
   const checking = state === "checking";
 
@@ -39,7 +40,7 @@ export function NodeReachability({ node }: { node: Node }) {
         <p className="text-sm text-muted-foreground">
           <Trans>
             The console and the file manager connect from the browser straight to the node at{" "}
-            <code className="break-all">{host}</code>. Check whether this browser reaches it.
+            <code>{host}</code>. Check whether this browser reaches it.
           </Trans>
         </p>
         {/* Stays mounted and focusable while it checks, so focus is never lost. */}

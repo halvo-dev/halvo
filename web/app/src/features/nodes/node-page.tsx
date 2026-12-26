@@ -21,6 +21,7 @@ import type { NodeAllocationFilter } from "@/features/admin-servers/admin-querie
 import { NodePorts } from "@/features/allocations/node-ports";
 import { MacvlanPoolForm } from "@/features/nodes/macvlan-pool-form";
 import { type NodeAccess, useNodeAccess } from "@/features/nodes/node-access";
+import { NodeAddress } from "@/features/nodes/node-address";
 import { NodeBulkPower } from "@/features/nodes/node-bulk-power";
 import { MaintenanceBadge } from "@/features/nodes/node-card";
 import { NodeDrafts } from "@/features/nodes/node-drafts";
@@ -126,7 +127,7 @@ export function NodePage({
               <NodeStatusBadge status={node.status} />
               {node.maintenance_mode === true && <MaintenanceBadge />}
               {node.public === false && <Pill data-badge="not-public">{t`Not public`}</Pill>}
-              <span className="break-all">{node.public_url}</span>
+              <NodeAddress address={node.public_url} />
             </span>
           ) : undefined
         }
