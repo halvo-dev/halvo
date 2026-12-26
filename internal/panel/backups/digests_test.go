@@ -1,9 +1,11 @@
 package backups_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -89,9 +92,10 @@ func TestContentDigestOfABackupResult(t *testing.T) {
 	}
 }
 
-// A result with a malformed digest is refused like every malformed receipt:
-// neither the snapshot nor the digest is recorded. The same result from
-// another node, or for an older enrollment, changes nothing at all.
+// Only the malformed digest of a result is refused: the backup succeeds with
+// its snapshot and without a digest, and the log names it without the value.
+// The same result from another node, or for an older enrollment, changes
+// nothing at all.
 //
 // Task: TASK-0550 AC-02 (SPEC-0006 AC-72, S-04)
 func TestContentDigestRefusals(t *testing.T) {
@@ -100,15 +104,17 @@ func TestContentDigestRefusals(t *testing.T) {
 			w := opsWorld(t, 2)
 			b := w.createBackup(t, false)
 			cmd := w.deliverBackup(t, b)
+			logged := w.captureLog(t)
 			if _, err := w.p.App.NodeLink.Process(t.Context(), w.node, 1, backupResult(w, cmd, tree)); err != nil {
 				t.Fatal(err)
 			}
 			if got := w.digests(t, b.Id); got != noDigests {
 				t.Errorf("stored %s", got)
 			}
-			if got := w.str(t, `SELECT state||' '||coalesce(snapshot_id,'none') FROM backups.backups WHERE id=$1`, b.Id); got != "failed none" {
-				t.Errorf("the refused result left the backup %s", got)
+			if got := w.str(t, `SELECT state||' '||coalesce(snapshot_id,'none') FROM backups.backups WHERE id=$1`, b.Id); got != "succeeded "+digestSnapshot {
+				t.Errorf("the malformed digest left the backup %s", got)
 			}
+			refusedDigestLogged(t, logged.String())
 		})
 	}
 	t.Run("another node", func(t *testing.T) {
@@ -144,6 +150,27 @@ func TestContentDigestRefusals(t *testing.T) {
 			t.Errorf("stored %s", got)
 		}
 	})
+}
+
+// captureLog collects what the backups service logs from here on.
+func (w *world) captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var out bytes.Buffer
+	before := w.s.Logger
+	w.s.Logger = slog.New(slog.NewJSONHandler(&out, nil))
+	t.Cleanup(func() { w.s.Logger = before })
+	return &out
+}
+
+func refusedDigestLogged(t *testing.T, log string) {
+	t.Helper()
+	if strings.Count(log, "Ignored malformed backup content digests") != 1 {
+		t.Errorf("logged %q", log)
+	}
+	// Every invalid value contains this part of the tree in either case.
+	if strings.Contains(strings.ToLower(log), digestTree[1:40]) {
+		t.Errorf("the log shows the raw value: %s", log)
+	}
 }
 
 // oldBackups inserts one succeeded backup without a digest per snapshot, as an
@@ -228,17 +255,69 @@ func TestContentDigestFromTheNodeListing(t *testing.T) {
 	}
 }
 
-// A listing with one malformed digest is refused as a whole, and a listing
-// from another node or enrollment is not applied.
+// Only the malformed digest of a listing is refused: its backup stays without
+// one, the other entries are applied and the scan finishes.
+//
+// Task: TASK-0550 AC-02 (SPEC-0006 AC-72)
+func TestContentDigestListingRefusals(t *testing.T) {
+	w := opsWorld(t, 5)
+	r := nodeRepository(t, w)
+	b, unknown := strings.Repeat("b", 64), strings.Repeat("d", 64)
+	old := w.oldBackups(t, r.ID, digestSnapshot, b)
+	for name, tree := range invalidDigests {
+		t.Run(name, func(t *testing.T) {
+			if _, err := w.p.Pool.Exec(t.Context(), `UPDATE backups.backups SET content_digest=NULL`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.p.Pool.Exec(t.Context(), `DELETE FROM backups.suspicious_snapshots`); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.scan(t, r.ID, name); err == nil {
+				t.Fatal("the scan finished without the node")
+			}
+			logged := w.captureLog(t)
+			res := w.nodeListing(t, r.ID, map[string]string{digestSnapshot: digestTree, b: tree, unknown: tree})
+			if found, err := w.applyListing(t, w.node, 1, res); !found || err != nil {
+				t.Fatal(found, err)
+			}
+			refusedDigestLogged(t, logged.String())
+			var stored daemonv1.CommandResult
+			var raw []byte
+			if err := w.p.Pool.QueryRow(t.Context(), `SELECT result FROM backups.management_commands WHERE command_id=$1`, res.CommandId).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			if err := proto.Unmarshal(raw, &stored); err != nil {
+				t.Fatal(err)
+			}
+			for _, info := range stored.GetSnapshots().GetSnapshots() {
+				if want := map[string]string{digestSnapshot: digestTree}[info.Id]; info.TreeId != want {
+					t.Errorf("the stored listing has tree %q for %s", info.TreeId, info.Id)
+				}
+			}
+			if err := w.scan(t, r.ID, name); err != nil {
+				t.Fatal(err)
+			}
+			for i, want := range []string{"restic-tree:" + digestTree + noDigests, noDigests} {
+				if got := w.digests(t, old[i]); got != want {
+					t.Errorf("backup %d: %s, want %s", i, got, want)
+				}
+			}
+			if got := w.str(t, `SELECT string_agg(snapshot_id,',') FROM backups.suspicious_snapshots WHERE repository_id=$1`, r.ID); got != unknown {
+				t.Errorf("suspicious snapshots %s", got)
+			}
+		})
+	}
+}
+
+// A listing from another node or enrollment is not applied at all.
 //
 // Task: TASK-0550 AC-02 (SPEC-0006 AC-72, S-04)
-func TestContentDigestListingRefusals(t *testing.T) {
+func TestContentDigestForeignListing(t *testing.T) {
 	w := opsWorld(t, 5)
 	other := w.p.EnrollNode("other")
 	other.MustHello(t)
 	r := nodeRepository(t, w)
-	b := strings.Repeat("b", 64)
-	old := w.oldBackups(t, r.ID, digestSnapshot, b)
+	w.oldBackups(t, r.ID, digestSnapshot)
 	if err := w.scan(t, r.ID, "run"); err == nil {
 		t.Fatal("the scan finished without the node")
 	}
@@ -246,30 +325,60 @@ func TestContentDigestListingRefusals(t *testing.T) {
 		return w.str(t, `SELECT (SELECT jsonb_agg(to_jsonb(b) ORDER BY id) FROM backups.backups b)::text||(SELECT jsonb_agg(to_jsonb(c) ORDER BY command_id) FROM backups.management_commands c)::text`)
 	}
 	before := state()
-	for name, tree := range invalidDigests {
-		_, err := w.applyListing(t, w.node, 1, w.nodeListing(t, r.ID, map[string]string{digestSnapshot: digestTree, b: tree}))
-		if problem.CodeOf(err) != apierrors.ValidationFailed {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	good := w.nodeListing(t, r.ID, map[string]string{digestSnapshot: digestTree, b: digestTree})
+	good := w.nodeListing(t, r.ID, map[string]string{digestSnapshot: digestTree})
 	if found, err := w.applyListing(t, other.NodeID, 1, good); found || err != nil {
 		t.Errorf("another node: %v %v", found, err)
 	}
 	if found, err := w.applyListing(t, w.node, 2, good); found || err != nil {
 		t.Errorf("another enrollment: %v %v", found, err)
 	}
-	if after := state(); after != before {
-		t.Errorf("a refused listing changed something:\n%s\n%s", before, after)
-	}
 	if err := w.scan(t, r.ID, "run"); err == nil {
 		t.Fatal("a refused listing finished the scan")
 	}
-	for _, id := range old {
-		if got := w.digests(t, id); got != noDigests {
-			t.Errorf("%s: stored %s", id, got)
+	if after := state(); after != before {
+		t.Errorf("a refused listing changed something:\n%s\n%s", before, after)
+	}
+}
+
+// A v1.13 node that reports a listing with a malformed digest in its Hello
+// stays online and the rest of the listing is applied.
+//
+// Task: TASK-0550 AC-02 (SPEC-0006 AC-72)
+func TestContentDigestMalformedInHello(t *testing.T) {
+	allowContractV113(t)
+	w := opsWorld(t, 5)
+	d := w.p.EnrollNode("wire")
+	d.Contract = infra.DeleteFilesContractVersion
+	d.MustHello(t)
+	w.node = d.NodeID
+	w.server, _ = w.p.CreateServer(w.cookie, w.node, w.subj.UserID)
+	r := nodeRepository(t, w)
+	b := strings.Repeat("b", 64)
+	old := w.oldBackups(t, r.ID, digestSnapshot, b)
+	if err := w.scan(t, r.ID, "run"); err == nil {
+		t.Fatal("the scan finished without the node")
+	}
+	res := w.nodeListing(t, r.ID, map[string]string{digestSnapshot: digestTree, b: strings.ToUpper(digestTree)})
+	if _, err := d.Hello(nil, []*daemonv1.CommandStatus{{CommandId: res.CommandId, Result: res}}); err != nil {
+		t.Fatalf("the Hello was refused: %v", err)
+	}
+	if err := w.scan(t, r.ID, "run"); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"restic-tree:" + digestTree + noDigests, noDigests} {
+		if got := w.digests(t, old[i]); got != want {
+			t.Errorf("backup %d: %s, want %s", i, got, want)
 		}
 	}
+}
+
+// allowContractV113 negotiates v1.13, which no release does yet.
+func allowContractV113(t *testing.T) {
+	t.Helper()
+	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
+	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
+	nodelink.SupportedContractVersions = infra.SupportedContractVersions
+	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
 }
 
 // The panel lists a gateway repository itself: it reads the trees of the
@@ -404,17 +513,14 @@ func TestArchiveDigestFromAnExport(t *testing.T) {
 }
 
 // Over the wire a digest needs a v1.13 node. From an older one the panel drops
-// it and keeps the result; a result with a malformed digest is refused.
+// it and keeps the result, as it does with a malformed one.
 //
 // Task: TASK-0550 AC-01 AC-02 (SPEC-0006 AC-72)
 func TestContentDigestNeedsContractV113(t *testing.T) {
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
+	allowContractV113(t)
 	for _, c := range []struct{ contract, tree, state, want string }{
 		{infra.DeleteFilesContractVersion, digestTree, "succeeded", "restic-tree:" + digestTree},
-		{infra.DeleteFilesContractVersion, strings.ToUpper(digestTree), "failed", ""},
+		{infra.DeleteFilesContractVersion, strings.ToUpper(digestTree), "succeeded", ""},
 		{infra.UploadSFTPContractVersion, digestTree, "succeeded", ""},
 		{infra.UploadSFTPContractVersion, strings.ToUpper(digestTree), "succeeded", ""},
 	} {

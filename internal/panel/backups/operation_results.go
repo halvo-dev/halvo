@@ -208,7 +208,7 @@ func (s *Service) ApplyOperationResultTx(ctx context.Context, tx pgx.Tx, node st
 			}
 			digest, ok := contentDigest(b.GetTreeId())
 			if !ok {
-				return true, s.rejectOperationTx(ctx, tx, c, "receipt_tree", false)
+				s.malformedDigests(ctx, c.id, 1)
 			}
 			var duplicate bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2 AND id<>$3)`, c.repo, b.SnapshotId, c.op).Scan(&duplicate); err != nil {

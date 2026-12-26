@@ -26,6 +26,15 @@ func contentDigest(tree string) (digest *string, ok bool) {
 	return &value, true
 }
 
+// malformedDigests logs that a node reported count digests that are none. Only
+// they are ignored: the backup or listing they came with is still applied. The
+// value is the node's own text and stays out of the log.
+func (s *Service) malformedDigests(ctx context.Context, command string, count int) {
+	if count > 0 {
+		s.Logger.WarnContext(ctx, "Ignored malformed backup content digests", "command_id", command, "count", count)
+	}
+}
+
 // storeListedDigestsTx gives the repository's backups that have no digest yet
 // the one from a validated snapshot listing of its node. A snapshot ID covers
 // its tree, so a stored digest never changes.
