@@ -27,6 +27,7 @@ import { isDaemonError } from "@/features/files/daemon";
 import { fileErrorMessage } from "@/features/files/file-messages";
 import { FilesApi } from "@/features/files/files-api";
 import { type FilesAccess, FilesTokenSource } from "@/features/files/files-token";
+import { sendPower } from "@/features/servers/power-request";
 import { serverKeys } from "@/features/servers/server-queries";
 import { startupKeys } from "@/features/startup/startup-page";
 import { api, type Server, type ServerStartup, unwrap } from "@/lib/api";
@@ -242,12 +243,7 @@ function usePowerAfterChange(server: Server, state: ServerStatusState | undefine
   );
   async function run(): Promise<void> {
     try {
-      await unwrap(
-        api.POST("/api/client/servers/{server_id}/power", {
-          params: { path: { server_id: server.id } },
-          body: { action },
-        }),
-      );
+      await sendPower(queryClient, server.id, action);
     } finally {
       await queryClient.invalidateQueries({ queryKey: serverKeys.detail(server.id) });
     }

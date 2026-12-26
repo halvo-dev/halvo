@@ -30,23 +30,20 @@ import {
   noteDeliberateStop,
   noteStart,
 } from "@/features/console/power-intent";
-import { type PowerBlock, powerBlocks, serverKeys } from "@/features/servers/server-queries";
 import {
-  ApiError,
-  api,
-  type LastCommand,
-  problemCodeFromType,
-  type Server,
-  unwrap,
-} from "@/lib/api";
+  isPowerPending,
+  type PowerAction,
+  sendPower,
+  usePowerRequest,
+} from "@/features/servers/power-request";
+import { type PowerBlock, powerBlocks, serverKeys } from "@/features/servers/server-queries";
+import { ApiError, type LastCommand, problemCodeFromType, type Server } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
-
-type PowerAction = "start" | "stop" | "restart" | "kill";
 
 /** A command this page sent: its action, the ID the panel returned, and the last command before it. */
 interface SentCommand {
@@ -59,18 +56,36 @@ interface SentCommand {
  * Sends one power action and keeps its pending state and error text. Every
  * answer (202 and each 409) changes the server resource, so it is reloaded.
  */
-function usePowerCommand(server: Server) {
+function usePowerCommand(server: Server, options: { adopt?: boolean } = {}) {
   const { t, i18n } = useLingui();
   const queryClient = useQueryClient();
-  const [pending, setPending] = useState<PowerAction | undefined>(undefined);
+  // This component's own request. `locked`: any request for this server that is
+  // still unanswered, also one sent on the tab before this one.
+  const [own, setOwn] = useState<PowerAction | undefined>(undefined);
+  const request = usePowerRequest(server.id);
+  const locked = request?.status === "pending";
+  // The header that mounts while a request is unanswered takes it over: it
+  // names the action and says when it was refused. Its sender is gone.
+  const [adopted] = useState(() =>
+    options.adopt === true && locked ? request.submittedAt : undefined,
+  );
+  const taken = request !== undefined && request.submittedAt === adopted ? request : undefined;
+  const pending = own ?? (taken?.status === "pending" ? taken.action : undefined);
   const [error, setError] = useState<string | undefined>(undefined);
   // TASK-0433 (AC-04): the command this page sent last, for the status line.
   const [sent, setSent] = useState<SentCommand | undefined>(undefined);
 
+  function refusal(failure: unknown): string {
+    const code = failure instanceof ApiError ? failure.code : undefined;
+    return code !== undefined
+      ? problemMessage(i18n, code)
+      : t`The command could not be sent. Try again.`;
+  }
+
   async function send(action: PowerAction): Promise<string | undefined> {
     // aria-disabled buttons stay clickable: one command at a time.
-    if (pending !== undefined) return undefined;
-    setPending(action);
+    if (isPowerPending(queryClient, server.id)) return undefined;
+    setOwn(action);
     setError(undefined);
     setSent(undefined);
     const previousId = server.last_command?.id ?? null;
@@ -81,12 +96,7 @@ function usePowerCommand(server: Server) {
     if (action === "start" || action === "restart") noteStart(server.id);
     return attempt(
       async (): Promise<string | undefined> => {
-        const accepted = await unwrap(
-          api.POST("/api/client/servers/{server_id}/power", {
-            params: { path: { server_id: server.id } },
-            body: { action },
-          }),
-        );
+        const accepted = await sendPower(queryClient, server.id, action);
         setSent({ action, id: accepted.command_id, previousId });
         return undefined;
       },
@@ -94,16 +104,12 @@ function usePowerCommand(server: Server) {
         onError: (failure) => {
           if (action !== "start") dropDeliberateStop(server.id);
           if (action === "start" || action === "restart") dropStart(server.id);
-          const code = failure instanceof ApiError ? failure.code : undefined;
-          const failureMessage =
-            code !== undefined
-              ? problemMessage(i18n, code)
-              : t`The command could not be sent. Try again.`;
+          const failureMessage = refusal(failure);
           setError(failureMessage);
           return failureMessage;
         },
         onSettled: async () => {
-          setPending(undefined);
+          setOwn(undefined);
           await queryClient.invalidateQueries({ queryKey: serverKeys.detail(server.id) });
         },
       },
@@ -123,7 +129,13 @@ function usePowerCommand(server: Server) {
     if (startGaveUp) dropStart(server.id);
   }, [startGaveUp, server.id]);
 
-  return { pending, error, sent, send };
+  return {
+    pending,
+    locked,
+    error: error ?? (taken?.status === "error" ? refusal(taken.error) : undefined),
+    sent,
+    send,
+  };
 }
 
 /**
@@ -190,7 +202,7 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
   const reasonId = useId();
-  const { pending, error, sent, send } = usePowerCommand(server);
+  const { pending, locked, error, sent, send } = usePowerCommand(server, { adopt: true });
 
   const canStart = canPerform(user, "server.power.start", server);
   const canStop = canPerform(user, "server.power.stop", server);
@@ -307,7 +319,7 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
             variant={blocks.start !== undefined ? "outline" : "default"}
             onClick={() => void send("start")}
             disabled={blocks.start !== undefined}
-            {...pendingProps(pending, "start")}
+            {...pendingProps(pending, locked, "start")}
             aria-describedby={blocks.start !== undefined ? reasonId : undefined}
           >
             <PlayIcon aria-hidden="true" />
@@ -319,7 +331,7 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
             variant="outline"
             onClick={() => void send("restart")}
             disabled={blocks.restart !== undefined}
-            {...pendingProps(pending, "restart")}
+            {...pendingProps(pending, locked, "restart")}
             aria-describedby={restartDescribedBy}
           >
             <RotateCwIcon aria-hidden="true" />
@@ -332,7 +344,7 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
             className={header === true ? "text-destructive" : undefined}
             onClick={() => void send("stop")}
             disabled={blocks.stop !== undefined}
-            {...pendingProps(pending, "stop")}
+            {...pendingProps(pending, locked, "stop")}
             aria-describedby={blocks.stop !== undefined ? reasonId : undefined}
           >
             <SquareIcon aria-hidden="true" />
@@ -345,7 +357,7 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
             header={header === true}
             aside={menuAside}
             canKill={canKill}
-            killDisabled={blocks.kill !== undefined || pending !== undefined}
+            killDisabled={blocks.kill !== undefined || locked}
             killDescribedBy={
               blocks.kill === undefined
                 ? undefined
@@ -355,7 +367,7 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
             }
             onKill={() => send("kill")}
             onRestart={canRestart && restartInMenu ? () => void send("restart") : undefined}
-            restartDisabled={blocks.restart !== undefined || pending !== undefined}
+            restartDisabled={blocks.restart !== undefined || locked}
             restartDescribedBy={restartDescribedBy}
             canCopyId={canCopyId}
             hasAdmin={hasAdmin}
@@ -399,7 +411,8 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        <PowerStatus server={server} sent={sent} />
+        {/* What became of a power command is for whoever may give one. */}
+        {hasPower && <PowerStatus server={server} sent={sent} />}
       </div>
     </div>
   );
@@ -412,9 +425,10 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
  */
 function pendingProps(
   pending: PowerAction | undefined,
+  locked: boolean,
   action: PowerAction,
 ): { "aria-disabled"?: true; "aria-busy"?: true } {
-  if (pending === undefined) return {};
+  if (!locked && pending === undefined) return {};
   return pending === action
     ? { "aria-disabled": true, "aria-busy": true }
     : { "aria-disabled": true };
@@ -560,7 +574,7 @@ function ServerActionMenu({
  */
 export function StartServerAction({ server }: { server: Server }) {
   const user = useCurrentUser();
-  const { pending, error, send } = usePowerCommand(server);
+  const { pending, locked, error, send } = usePowerCommand(server);
   const blocks = powerBlocks(server);
   if (
     !canPerform(user, "server.power.start", server) ||
@@ -578,7 +592,7 @@ export function StartServerAction({ server }: { server: Server }) {
         size="sm"
         className="h-8"
         onClick={() => void send("start")}
-        {...pendingProps(pending, "start")}
+        {...pendingProps(pending, locked, "start")}
       >
         <PlayIcon aria-hidden="true" />
         {pending === "start" ? <Trans>Starting…</Trans> : <Trans>Start the server</Trans>}
@@ -599,7 +613,7 @@ export function StartServerAction({ server }: { server: Server }) {
  */
 export function RestartAfterCrashAction({ server }: { server: Server }) {
   const user = useCurrentUser();
-  const { pending, error, send } = usePowerCommand(server);
+  const { pending, locked, error, send } = usePowerCommand(server);
   const blocks = powerBlocks(server);
   if (!canPerform(user, "server.power.start", server) || blocks.start !== undefined) return null;
   return (
@@ -607,7 +621,7 @@ export function RestartAfterCrashAction({ server }: { server: Server }) {
       <Button
         variant="outline"
         onClick={() => void send("start")}
-        {...pendingProps(pending, "start")}
+        {...pendingProps(pending, locked, "start")}
       >
         <RotateCwIcon aria-hidden="true" />
         {pending === "start" ? <Trans>Starting…</Trans> : <Trans>Restart</Trans>}

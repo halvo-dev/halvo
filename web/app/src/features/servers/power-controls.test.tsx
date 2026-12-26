@@ -1,4 +1,5 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   isServerSettling,
@@ -413,5 +414,161 @@ describe("power status line matches the command ID (Task: TASK-0433 AC-04)", () 
     expect(
       screen.queryByText("Start command sent. Waiting for the server…"),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("what a viewer without power permissions sees", () => {
+  // Review G3 finding 1: the ID or SFTP menu keeps the controls mounted, but the
+  // last power command belongs to whoever may use power actions.
+  it.each([["server.details.read"], ["server.files.sftp"]] as const)(
+    "keeps the last power command hidden with only %s",
+    async (permission) => {
+      signIn(makeUser({ id: "usr_01jd0000000000000000000003", root_admin: false }));
+      serveServer([
+        makeServer({
+          access: "subuser",
+          effective_permissions: [permission],
+          last_command: makeLastCommand({
+            action: "restart",
+            status: "failed",
+            error_type: "urn:halvo:problem:start_timeout",
+          }),
+        }),
+      ]);
+      const { container } = renderApp(`/servers/${SERVER_ID}`);
+      await screen.findByText("You do not have permission to start or stop this server.");
+      expect(container.querySelector("[data-command-status]")).toBeNull();
+      expect(container).not.toHaveTextContent("Last command");
+    },
+  );
+});
+
+describe("one power request per server, across the tabs (review G3 finding 2)", () => {
+  /** Holds every power POST until `answer` is called; counts them. */
+  function holdPower() {
+    const sent: string[] = [];
+    const waiting: ((refused: boolean) => void)[] = [];
+    server.use(
+      onPost("/api/client/servers/{server_id}/power", async ({ request }) => {
+        sent.push(((await request.json()) as { action: string }).action);
+        const refused = await new Promise<boolean>((resolve) => waiting.push(resolve));
+        return refused
+          ? problem("node_offline")
+          : json({ command_id: "cmd_01jd00000000000000000000b2" }, 202);
+      }),
+    );
+    const answer = (refused = false) => {
+      for (const run of waiting.splice(0)) run(refused);
+    };
+    return { sent, answer };
+  }
+
+  const toSettings = (router: ReturnType<typeof renderApp>["router"]) =>
+    act(() =>
+      router.navigate({ to: "/servers/$serverId/settings", params: { serverId: SERVER_ID } }),
+    );
+
+  async function kill(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: "More power actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Kill" }));
+    await user.click(await screen.findByRole("button", { name: "Kill now" }));
+  }
+
+  it.each([
+    ["stop", "running", "Stop"],
+    ["restart", "running", "Restart"],
+    ["start", "offline", "Start"],
+  ] as const)("%s", async (action, state, name) => {
+    signIn();
+    serveServer([makeServer({ runtime_state: state })]);
+    const power = holdPower();
+    const user = userEvent.setup();
+    const { router } = renderApp(`/servers/${SERVER_ID}`);
+    await user.click(await screen.findByRole("button", { name }));
+    await waitFor(() => expect(power.sent).toEqual([action]));
+
+    await toSettings(router);
+    const header = await screen.findByRole("region", { name: "State and controls" });
+    const toggle = within(header)
+      .getAllByRole("button")
+      .filter((button) => /^(Start|Stop|Restart)/.test(button.textContent ?? ""));
+    expect(toggle.length).toBeGreaterThan(0);
+    for (const button of toggle) {
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      await user.click(button);
+    }
+    expect(power.sent).toEqual([action]);
+
+    // A refusal is said on the tab that is open now, and the button works again.
+    act(() => power.answer(true));
+    await waitFor(() =>
+      expect(within(header).getByRole("button", { name })).not.toHaveAttribute("aria-disabled"),
+    );
+    expect(within(header).getByRole("alert")).toBeInTheDocument();
+    await user.click(within(header).getByRole("button", { name }));
+    await waitFor(() => expect(power.sent).toEqual([action, action]));
+    act(() => power.answer());
+  });
+
+  it("kill", async () => {
+    signIn();
+    serveServer([makeServer({ runtime_state: "running" })]);
+    const power = holdPower();
+    const user = userEvent.setup();
+    const { router } = renderApp(`/servers/${SERVER_ID}`);
+    await kill(user);
+    await waitFor(() => expect(power.sent).toEqual(["kill"]));
+    await toSettings(router);
+    await user.click(await screen.findByRole("button", { name: "More power actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Kill" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
+    await user.click(await screen.findByRole("button", { name: "Stop" }));
+    expect(power.sent).toEqual(["kill"]);
+    act(() => power.answer());
+  });
+
+  it("the server list and the server page share it", async () => {
+    signIn();
+    const row = makeServer({ runtime_state: "running" });
+    serveServer([row]);
+    server.use(onGet("/api/client/servers", () => json({ data: [row], next_cursor: null })));
+    const power = holdPower();
+    const user = userEvent.setup();
+    const { router } = renderApp("/servers");
+    const group = await screen.findByRole("group", { name: `Actions for ${row.name}` });
+    await user.click(within(group).getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(power.sent).toEqual(["stop"]));
+    await toSettings(router);
+    const header = await screen.findByRole("region", { name: "State and controls" });
+    await user.click(within(header).getByRole("button", { name: /^Stop/ }));
+    expect(power.sent).toEqual(["stop"]);
+    act(() => power.answer());
+  });
+
+  it("another server keeps its own buttons", async () => {
+    signIn();
+    const other = "srv_01jd0000000000000000000002";
+    server.use(
+      onGet("/api/client/servers/{server_id}", ({ params }) =>
+        json(makeServer({ id: String(params.server_id), runtime_state: "running" })),
+      ),
+      onPost("/api/client/servers/{server_id}/console-token", () => problem("node_offline")),
+    );
+    const power = holdPower();
+    const user = userEvent.setup();
+    const { router } = renderApp(`/servers/${SERVER_ID}`);
+    await user.click(await screen.findByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(power.sent).toEqual(["stop"]));
+    await act(() =>
+      router.navigate({ to: "/servers/$serverId/settings", params: { serverId: other } }),
+    );
+    const stop = await screen.findByRole("button", { name: "Stop" });
+    expect(stop).not.toHaveAttribute("aria-disabled");
+    await user.click(stop);
+    await waitFor(() => expect(power.sent).toEqual(["stop", "stop"]));
+    act(() => power.answer());
   });
 });
