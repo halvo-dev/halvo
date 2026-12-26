@@ -28,7 +28,16 @@ import { problemMessage } from "@/lib/problem-messages";
 import { cn } from "@/lib/utils";
 
 /** SPEC-0014 D20: filter the node list by tags (a node must carry every one). */
-function TagFilter({ value, onChange }: { value: string[]; onChange: (tags: string[]) => void }) {
+function TagFilter({
+  value,
+  onChange,
+  empty,
+}: {
+  value: string[];
+  onChange: (tags: string[]) => void;
+  /** No node matches: the empty state holds "Reset filters" then. */
+  empty: boolean;
+}) {
   const { t } = useLingui();
   const [error, setError] = useState<string | undefined>(undefined);
 
@@ -52,7 +61,7 @@ function TagFilter({ value, onChange }: { value: string[]; onChange: (tags: stri
     <FilterBar
       label={t`Filter nodes by tags`}
       onReset={
-        value.length > 0
+        value.length > 0 && !empty
           ? () => {
               setError(undefined);
               onChange([]);
@@ -305,6 +314,11 @@ function NodeList({
           titleAs="h3"
           title={<Trans>No node carries all of these tags.</Trans>}
           description={<Trans>Check the tags or reset the filters.</Trans>}
+          action={
+            <Button variant="outline" onClick={() => setTagFilter([])}>
+              <Trans>Reset filters</Trans>
+            </Button>
+          }
         />
       ) : nodes.length === 0 ? (
         <EmptyState
@@ -354,7 +368,13 @@ function NodeList({
           <AlertDescription>{issueError}</AlertDescription>
         </Alert>
       )}
-      {(anyTags || tagFilter.length > 0) && <TagFilter value={tagFilter} onChange={setTagFilter} />}
+      {(anyTags || tagFilter.length > 0) && (
+        <TagFilter
+          value={tagFilter}
+          onChange={setTagFilter}
+          empty={query.data?.pages.every((page) => page.data.length === 0) ?? false}
+        />
+      )}
       {body}
       {query.hasNextPage && (
         <div>

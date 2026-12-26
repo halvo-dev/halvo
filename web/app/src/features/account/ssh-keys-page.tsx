@@ -350,7 +350,7 @@ const stack = {
   head: "@max-2xl/ssh:hidden",
   body: "@max-2xl/ssh:block",
   row: "@max-2xl/ssh:grid @max-2xl/ssh:grid-cols-2 @max-2xl/ssh:gap-x-4 @max-2xl/ssh:gap-y-3 @max-2xl/ssh:px-4 @max-2xl/ssh:py-3.5",
-  cell: "@max-2xl/ssh:block @max-2xl/ssh:min-w-0 @max-2xl/ssh:p-0 @max-2xl/ssh:text-left @max-2xl/ssh:whitespace-normal @max-2xl/ssh:before:block @max-2xl/ssh:before:text-xs @max-2xl/ssh:before:font-normal @max-2xl/ssh:before:text-muted-foreground @max-2xl/ssh:before:content-[attr(data-label)]",
+  cell: "@max-2xl/ssh:block @max-2xl/ssh:min-w-0 @max-2xl/ssh:p-0 @max-2xl/ssh:pointer-coarse:py-0 @max-2xl/ssh:text-left @max-2xl/ssh:whitespace-normal @max-2xl/ssh:before:block @max-2xl/ssh:before:text-xs @max-2xl/ssh:before:font-normal @max-2xl/ssh:before:text-muted-foreground @max-2xl/ssh:before:content-[attr(data-label)]",
   wide: "@max-2xl/ssh:col-span-2",
 } as const;
 

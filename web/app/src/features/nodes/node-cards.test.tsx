@@ -8,8 +8,9 @@ import {
   makeNode,
   makeResourceNode,
 } from "@/mocks/fixtures";
-import { json, onGet, problem } from "@/mocks/http";
+import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
+import { deferred } from "@/test/deferred";
 import { server } from "@/test/msw";
 
 const TAG_FIELD = "Show only nodes with all of these tags";
@@ -210,6 +211,50 @@ describe("/admin/nodes cards (TASK-0280)", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(add).toHaveFocus());
+  });
+
+  it("keeps the add dialog open against Cancel while the node is created", async () => {
+    signIn();
+    serveNodes([makeNode()]);
+    const finished = deferred();
+    server.use(
+      onPost("/api/application/nodes", async () => {
+        await finished.promise;
+        return problem("internal");
+      }),
+    );
+    try {
+      const { user } = renderApp("/admin/nodes");
+      await user.click(await screen.findByRole("button", { name: "Add a node" }));
+      const dialog = await screen.findByRole("dialog", { name: "Add a node" });
+      await user.type(within(dialog).getByLabelText("Name"), "node-9");
+      await user.type(within(dialog).getByLabelText("Public URL"), "https://node-9.example.com");
+      await user.click(within(dialog).getByRole("button", { name: "Create node" }));
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await user.keyboard("{Escape}");
+      finished.resolve();
+      expect(await within(dialog).findByRole("alert")).toBeVisible();
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    } finally {
+      finished.resolve();
+    }
+  });
+
+  it("offers to reset the tag filter when no node matches", async () => {
+    signIn();
+    server.use(
+      onGet("/api/application/nodes", ({ request }) =>
+        json({
+          data: new URL(request.url).search.includes("tag") ? [] : [makeNode({ tags: ["eu"] })],
+          next_cursor: null,
+        }),
+      ),
+    );
+    const { user } = renderApp("/admin/nodes?tags=us");
+    await screen.findByText("No node carries all of these tags.");
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(await screen.findByRole("article", { name: "node-1" })).toBeInTheDocument();
   });
 
   it("sums up the node states above one list", async () => {

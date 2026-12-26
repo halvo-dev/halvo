@@ -224,6 +224,10 @@ export function UsersPage({
     (filters.status !== "all" ? 1 : 0) +
     (filters.kind !== "all" ? 1 : 0) +
     (filters.roleId !== "" ? 1 : 0);
+  function reset() {
+    setQueryError(undefined);
+    onSearch({});
+  }
 
   return (
     <>
@@ -257,14 +261,7 @@ export function UsersPage({
                     : t`${n(list.length)} users shown.`
                 : ""
             }
-            onReset={
-              filters.query !== "" || activeMore > 0
-                ? () => {
-                    setQueryError(undefined);
-                    onSearch({});
-                  }
-                : undefined
-            }
+            onReset={filtered && !(users.isSuccess && list.length === 0) ? reset : undefined}
           >
             <SearchField
               className={filterSearchClass}
@@ -313,6 +310,13 @@ export function UsersPage({
                     ) : (
                       <Trans>There are no users yet.</Trans>
                     )
+                  }
+                  action={
+                    filtered ? (
+                      <Button variant="outline" onClick={reset}>
+                        <Trans>Reset filters</Trans>
+                      </Button>
+                    ) : undefined
                   }
                 />
               ) : (

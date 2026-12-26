@@ -416,7 +416,7 @@ const stack = {
   head: "@max-3xl/keys:hidden",
   body: "@max-3xl/keys:block",
   row: "@max-3xl/keys:grid @max-3xl/keys:grid-cols-2 @max-3xl/keys:gap-x-4 @max-3xl/keys:gap-y-3 @max-3xl/keys:px-4 @max-3xl/keys:py-3.5",
-  cell: "@max-3xl/keys:block @max-3xl/keys:min-w-0 @max-3xl/keys:p-0 @max-3xl/keys:text-left @max-3xl/keys:whitespace-normal @max-3xl/keys:before:block @max-3xl/keys:before:text-xs @max-3xl/keys:before:font-normal @max-3xl/keys:before:text-muted-foreground @max-3xl/keys:before:content-[attr(data-label)]",
+  cell: "@max-3xl/keys:block @max-3xl/keys:min-w-0 @max-3xl/keys:p-0 @max-3xl/keys:pointer-coarse:py-0 @max-3xl/keys:text-left @max-3xl/keys:whitespace-normal @max-3xl/keys:before:block @max-3xl/keys:before:text-xs @max-3xl/keys:before:font-normal @max-3xl/keys:before:text-muted-foreground @max-3xl/keys:before:content-[attr(data-label)]",
   wide: "@max-3xl/keys:col-span-2",
 } as const;
 
@@ -580,7 +580,7 @@ function KeyRow({
 const popupClass =
   "flex max-h-(--available-height) w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl border border-border-strong bg-popover p-4 text-sm text-popover-foreground shadow-md outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none";
 const summaryTriggerClass =
-  "inline-flex max-w-full items-center gap-1 rounded-sm text-left font-medium whitespace-nowrap text-foreground underline decoration-dotted decoration-1 underline-offset-4 outline-none hover:decoration-solid focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "inline-flex min-h-6 max-w-full items-center gap-1 rounded-sm text-left pointer-coarse:min-h-11 font-medium whitespace-nowrap text-foreground underline decoration-dotted decoration-1 underline-offset-4 outline-none hover:decoration-solid focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /** A short summary that opens the full list in a popover (keyboard: Enter/Space, Escape). */
 function ListPopover({
@@ -779,7 +779,7 @@ function UsageRail({ kind }: { kind: Kind }) {
               href={docsHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex max-w-full items-center gap-1.5 self-start rounded-sm text-sm font-medium break-words text-primary hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex min-h-6 max-w-full items-center gap-1.5 self-start rounded-sm text-sm pointer-coarse:min-h-11 font-medium break-words text-primary hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <Trans>Documentation</Trans>
               <ExternalLinkIcon aria-hidden="true" className="size-3.5 shrink-0" />
@@ -990,7 +990,7 @@ function CreateKeyForm({
             <div className="flex flex-col gap-1">
               <Label
                 htmlFor={`${id}-all`}
-                className="w-fit cursor-pointer leading-snug font-normal"
+                className="min-h-6 w-fit cursor-pointer leading-snug font-normal"
               >
                 <input
                   id={`${id}-all`}
@@ -1004,7 +1004,7 @@ function CreateKeyForm({
               </Label>
               <Label
                 htmlFor={`${id}-limited`}
-                className="w-fit cursor-pointer leading-snug font-normal"
+                className="min-h-6 w-fit cursor-pointer leading-snug font-normal"
               >
                 <input
                   id={`${id}-limited`}
@@ -1034,7 +1034,7 @@ function CreateKeyForm({
                     <Label
                       key={key}
                       htmlFor={`${id}-scope-${key}`}
-                      className="w-fit cursor-pointer leading-snug font-normal break-words"
+                      className="min-h-6 w-fit cursor-pointer leading-snug font-normal break-words"
                     >
                       <input
                         id={`${id}-scope-${key}`}

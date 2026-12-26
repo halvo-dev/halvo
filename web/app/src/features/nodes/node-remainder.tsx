@@ -10,6 +10,7 @@ import { type FormEvent, useId, useRef, useState, useSyncExternalStore } from "r
 import { type ChartPoint, periodMs } from "@/components/charts/chart-model";
 import { LiveChart } from "@/components/charts/live-chart";
 import { Button } from "@/components/ui/button";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TableFrame } from "@/components/ui/table";
@@ -301,16 +302,16 @@ export function NodeCharts({ node }: { node: Node }) {
   // plain heading instead of inside one more card (no nested cards).
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3">
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 items-center gap-1">
         <h2 id={headingId} className="text-section">
           {t`Live usage`}
         </h2>
-        <p className="max-w-[70ch] text-sm text-muted-foreground">
+        <InfoPopover label={t`About the live usage`}>
           <Trans>
             The panel keeps the node's samples of the last hour in memory; they start again after a
             panel restart.
           </Trans>
-        </p>
+        </InfoPopover>
       </div>
       {/* A failed refresh keeps the charts (marked stale); only no data at all is an error. */}
       {query.isError && query.data !== undefined && (

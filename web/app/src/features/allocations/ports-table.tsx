@@ -75,7 +75,7 @@ const stack = {
   group:
     "@max-xl/ports:flex @max-xl/ports:flex-wrap @max-xl/ports:items-baseline @max-xl/ports:gap-x-3",
   row: "@max-xl/ports:grid @max-xl/ports:grid-cols-[auto_minmax(0,1fr)_auto] @max-xl/ports:gap-x-3 @max-xl/ports:gap-y-2.5 @max-xl/ports:px-4 @max-xl/ports:py-3.5",
-  cell: "@max-xl/ports:block @max-xl/ports:min-w-0 @max-xl/ports:p-0 @max-xl/ports:text-left @max-xl/ports:whitespace-normal",
+  cell: "@max-xl/ports:block @max-xl/ports:min-w-0 @max-xl/ports:p-0 @max-xl/ports:pointer-coarse:py-0 @max-xl/ports:text-left @max-xl/ports:whitespace-normal",
   labelled:
     "@max-xl/ports:col-span-3 @max-xl/ports:before:block @max-xl/ports:before:text-xs @max-xl/ports:before:font-normal @max-xl/ports:before:text-muted-foreground @max-xl/ports:before:content-[attr(data-label)]",
 } as const;
@@ -573,7 +573,7 @@ function PortRow({
             <Link
               to="/admin/servers/$serverId"
               params={{ serverId: allocation.server_id ?? "" }}
-              className="min-w-0 font-medium break-all text-foreground hover:text-primary"
+              className="inline-flex min-h-6 min-w-0 items-center rounded-sm font-medium break-all text-foreground hover:text-primary pointer-coarse:min-h-11"
             >
               {allocation.server_name ?? allocation.server_id}
             </Link>
