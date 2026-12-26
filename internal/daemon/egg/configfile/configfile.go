@@ -46,7 +46,9 @@ type Edit struct {
 	Key   string
 	Value string
 	Type  ValueType
-	// When is when_current_equals; nil is an unconditional edit.
+	// When is when_current_equals; nil is an unconditional edit. For json and
+	// yaml "regex:<pattern>" makes Value a replacement (regex.go), in which
+	// the caller writes a literal dollar sign as $$.
 	When *string
 }
 
@@ -226,7 +228,7 @@ func ValidKey(parser Parser, key string) bool {
 	case Properties, File:
 		return true
 	case JSON:
-		_, err := splitPath(key)
+		_, err := splitTreePath(key)
 		return err == nil
 	case YAML:
 		return validYAMLKey(key) == nil
@@ -244,7 +246,7 @@ func ValidKey(parser Parser, key string) bool {
 // validYAMLKey rejects a key that cannot be written to YAML and read again:
 // a segment "<<" would become a merge key, which decodeYAML refuses.
 func validYAMLKey(key string) error {
-	segments, err := splitPath(key)
+	segments, err := splitTreePath(key)
 	if err != nil {
 		return err
 	}

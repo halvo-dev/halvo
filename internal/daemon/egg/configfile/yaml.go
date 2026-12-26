@@ -66,6 +66,9 @@ func (yamlTree) setElement(n *yaml.Node, i int, v *yaml.Node) {
 	n.Content[i] = v
 }
 func (yamlTree) newObject() *yaml.Node { return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"} }
+func (yamlTree) newArray(element *yaml.Node) *yaml.Node {
+	return &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{element}}
+}
 func (yamlTree) newScalar(kind, value string) *yaml.Node {
 	tag := map[string]string{"string": "!!str", "integer": "!!int", "boolean": "!!bool"}[kind]
 	n := &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: value}

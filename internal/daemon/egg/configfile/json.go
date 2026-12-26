@@ -39,6 +39,9 @@ func (jsonTree) setMember(n *jnode, k string, v *jnode) {
 }
 func (jsonTree) setElement(n *jnode, i int, v *jnode) { n.elems[i] = v }
 func (jsonTree) newObject() *jnode                    { return &jnode{kind: kindObject, vals: map[string]*jnode{}} }
+func (jsonTree) newArray(element *jnode) *jnode {
+	return &jnode{kind: kindArray, elems: []*jnode{element}}
+}
 func (jsonTree) newScalar(kind, value string) *jnode {
 	if kind == "string" {
 		return &jnode{kind: kindScalar, str: value, isStr: true}
