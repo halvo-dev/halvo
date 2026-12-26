@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -26,6 +28,7 @@ import (
 	"github.com/halvo/halvo/internal/shared/binaries"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/recovery"
+	"github.com/halvo/halvo/internal/shared/restic"
 	"github.com/halvo/halvo/internal/shared/secret"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -98,6 +101,18 @@ type probeServer struct {
 	masterPath, dir string
 	server          *http.Server
 	servers         *serversClock
+	logger          *slog.Logger
+}
+
+// probeFailure names a failure by its stable codes only: the text of an error
+// can hold credentials or repository locations.
+func probeFailure(operation string, err error) []slog.Attr {
+	attrs := []slog.Attr{slog.String("operation", operation), slog.String("type", fmt.Sprintf("%T", err)), slog.String("code", string(problem.CodeOf(err)))}
+	var child *restic.Error
+	if errors.As(err, &child) {
+		attrs = append(attrs, slog.String("restic_code", string(child.Code)), slog.Int("restic_exit", child.ExitCode))
+	}
+	return attrs
 }
 
 func (s *probeServer) start(ctx context.Context) error {
@@ -140,6 +155,9 @@ func (s *probeServer) start(ctx context.Context) error {
 		defer cancel()
 		proof, err := s.probe(ctx, operation, string(data))
 		if err != nil {
+			if s.logger != nil {
+				s.logger.LogAttrs(ctx, slog.LevelWarn, "backup probe failed", probeFailure(operation, err)...)
+			}
 			http.Error(w, "probe failed", 500)
 			return
 		}
@@ -206,6 +224,11 @@ func (s *probeServer) probe(ctx context.Context, operation, id string) (map[stri
 	}
 	if target.View.Kind == "node_local" {
 		return map[string]any{"repository_id": repository}, nil
+	}
+	// A finished backup starts a scan and a measurement of the same repository.
+	// The listing below reads it with restic, so it waits until they are done.
+	if err := s.idle(ctx, repository); err != nil {
+		return nil, err
 	}
 	full, err := s.panel.Backups.FullAccess(ctx, repo)
 	if err != nil {

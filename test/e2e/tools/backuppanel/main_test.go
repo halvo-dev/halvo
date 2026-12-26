@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -22,6 +24,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/backups/gatewayproxy"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/restic"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 )
 
@@ -291,4 +294,28 @@ func TestProofRetriesOnlyBusyAndHonorsDeadline(t *testing.T) {
 			t.Fatal("proof ignored its deadline")
 		}
 	})
+}
+
+func TestProbeFailureNamesCodesOnly(t *testing.T) {
+	const text = "private location"
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{errors.New(text), `{"operation":"inspect","type":"*errors.errorString","code":"internal"}`},
+		{fmt.Errorf(text+": %w", problem.New(apierrors.BackupRepositoryBusy, text)), `{"operation":"inspect","type":"*fmt.wrapError","code":"backup_repository_busy"}`},
+		{&restic.Error{Code: apierrors.BackupRepositoryBusy, ExitCode: 11}, `{"operation":"inspect","type":"*restic.Error","code":"internal","restic_code":"backup_repository_busy","restic_exit":11}`},
+	} {
+		var out strings.Builder
+		logger := slog.New(slog.NewJSONHandler(&out, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey || a.Key == slog.LevelKey || a.Key == slog.MessageKey {
+				return slog.Attr{}
+			}
+			return a
+		}}))
+		logger.LogAttrs(t.Context(), slog.LevelWarn, "", probeFailure("inspect", tc.err)...)
+		if got := strings.TrimSpace(out.String()); got != tc.want {
+			t.Errorf("got %s, want %s", got, tc.want)
+		}
+	}
 }
