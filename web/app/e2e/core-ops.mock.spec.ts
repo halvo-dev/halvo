@@ -169,7 +169,8 @@ test.describe("keyboard only (AC-35 W)", () => {
 
   // AC: SPEC-0005 AC-35
   test("delete a server with force", async ({ page }) => {
-    await page.goto(`/admin/servers/srv_01jd0000000000000000000003?tab=lifecycle&mock=servers`);
+    const id = "srv_01jd0000000000000000000003";
+    await page.goto(`/admin/servers/${id}?tab=lifecycle&mock=servers`);
     const trigger = page.getByRole("button", { name: "Delete server" });
     await trigger.focus();
     await page.keyboard.press("Enter");
@@ -178,9 +179,17 @@ test.describe("keyboard only (AC-35 W)", () => {
     await dialog.getByLabel("Force the deletion").focus();
     await page.keyboard.press("Space");
     await dialog.getByRole("button", { name: "Force delete" }).focus();
+    // The client API hides the server at once (D32); the page must still show
+    // the state of the deletion after that answer.
+    const hidden = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/client/servers/${id}`) && response.status() === 404,
+    );
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
+    await hidden;
     await expect(page.getByText("Force-deleted, node cleanup pending").first()).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Creative" })).toBeVisible();
   });
 
   // AC: SPEC-0005 AC-35

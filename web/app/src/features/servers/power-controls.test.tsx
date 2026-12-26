@@ -348,7 +348,10 @@ describe("PowerControls (AC-46)", () => {
   // AC: SPEC-0001 AC-46
   it("shows the 404 page for a server the caller cannot see", async () => {
     signIn();
-    server.use(onGet("/api/client/servers/{server_id}", () => problem("not_found")));
+    server.use(
+      onGet("/api/client/servers/{server_id}", () => problem("not_found")),
+      onGet("/api/application/servers/{server_id}", () => problem("not_found")),
+    );
     renderApp(`/servers/${SERVER_ID}`);
     expect(
       await screen.findByRole("heading", { level: 1, name: "Server not found" }),

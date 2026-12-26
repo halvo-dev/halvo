@@ -218,21 +218,23 @@ describe("one server page: the admin sections (AC-38, TASK-0435)", () => {
       server.use(
         onGet("/api/application/servers/{server_id}", () => {
           calls += 1;
-          return calls < 3 ? json(admin) : problem("not_found");
+          return calls < 4 ? json(admin) : problem("not_found");
         }),
         clientServerFor(admin),
       );
       renderApp(SETTINGS);
-      await waitFor(() => expect(calls).toBe(1));
-      await screen.findByRole("heading", { level: 1 });
-      await act(() => vi.advanceTimersByTimeAsync(DELETION_POLL_MS));
+      // The client API hides the server (D32): the page reads it once itself,
+      // then the admin sections do and follow the deletion.
       await waitFor(() => expect(calls).toBe(2));
+      await screen.findByRole("heading", { level: 1, name: admin.server.name });
+      await act(() => vi.advanceTimersByTimeAsync(DELETION_POLL_MS));
+      await waitFor(() => expect(calls).toBe(3));
       await act(() => vi.advanceTimersByTimeAsync(DELETION_POLL_MS));
       expect(await screen.findByText("The server was deleted.")).toBeInTheDocument();
-      expect(calls).toBe(3);
+      expect(calls).toBe(4);
       // Gone: no more polling.
       await act(() => vi.advanceTimersByTimeAsync(3 * DELETION_POLL_MS));
-      expect(calls).toBe(3);
+      expect(calls).toBe(4);
     },
   );
 
@@ -244,7 +246,7 @@ describe("one server page: the admin sections (AC-38, TASK-0435)", () => {
     const current = () =>
       makeAdminServer({
         deletion:
-          calls < 2
+          calls < 3
             ? { state: "pending", error_type: null }
             : { state: "failed", error_type: "urn:halvo:problem:server_delete_timeout" },
       });
@@ -256,11 +258,15 @@ describe("one server page: the admin sections (AC-38, TASK-0435)", () => {
       clientServerFor(current),
     );
     renderApp(SETTINGS);
-    await waitFor(() => expect(calls).toBe(1));
-    await act(() => vi.advanceTimersByTimeAsync(DELETION_POLL_MS));
+    // The page's own read and the first one of the admin sections (D32).
     await waitFor(() => expect(calls).toBe(2));
+    expect(await screen.findAllByText("Being deleted")).not.toHaveLength(0);
+    await act(() => vi.advanceTimersByTimeAsync(DELETION_POLL_MS));
+    await waitFor(() => expect(calls).toBe(3));
     await act(() => vi.advanceTimersByTimeAsync(3 * DELETION_POLL_MS));
-    expect(calls).toBe(2);
+    expect(calls).toBe(3);
+    // A root admin can retry from here.
+    expect(screen.getByRole("button", { name: "Retry the deletion" })).toBeInTheDocument();
   });
 
   it.each([
