@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -74,7 +75,7 @@ type ServerListJSON struct {
 func JSON(s servers.Server) ServerJSON {
 	out := openapi.Server{
 		Id: s.ID, Name: s.Name, NodeId: s.NodeID, OwnerId: s.OwnerID, Egg: openapi.Egg(s.Egg),
-		Limits:                openapi.ServerLimits{MemoryMib: int(s.Limits.MemoryMiB), CpuPercent: int(s.Limits.CPUPercent), DiskMib: int(s.Limits.DiskMiB)},
+		Limits:                openapi.ServerLimits{MemoryMib: int(s.Limits.MemoryMiB), CpuPercent: int(s.Limits.CPUPercent), DiskMib: int(s.Limits.DiskMiB), SwapMib: new(int(s.Limits.SwapMiB))},
 		Provisioning:          openapi.ServerProvisioning(s.Provisioning),
 		ProvisioningErrorType: servers.ErrorType(s.ProvisioningErrorCode),
 		RuntimeState:          openapi.ServerRuntimeState(s.RuntimeState),
@@ -220,7 +221,7 @@ func ParseServerCreate(obj jsonbody.Object) (servers.CreateInput, error) {
 	f.Only("", obj, "name", "node_id", "egg", "owner_id", "limits", "egg_id", "container_port", "image_label",
 		"startup_label", "variables", "skip_install", "cpu", "jvm", "confirm_unlimited_cpu_contention",
 		"allocations", "allocation_limit", "force_outgoing_ip", "description", "external_id", "backup_limit", "from_backup_id", "database_limit",
-		"deploy", "start_on_completion")
+		"deploy", "start_on_completion", "container_settings")
 	if _, present := obj["start_on_completion"]; present {
 		in.StartOnCompletion = boolMember(&f, "", obj, "start_on_completion")
 	}
@@ -292,9 +293,18 @@ func ParseServerCreate(obj jsonbody.Object) (servers.CreateInput, error) {
 		}
 	}
 	if limits, ok := f.Object("", obj, "limits"); ok {
-		l := parseLimits(&f, limits)
+		l, swap, pids := parseLimits(&f, limits)
 		in.Limits.MemoryMiB, in.Limits.CPUPercent, in.Limits.DiskMiB = l.MemoryMiB, l.CPUPercent, l.DiskMiB
 		in.Limits.UnlimitedDisk, in.Limits.UnlimitedCPU = l.UnlimitedDisk, l.UnlimitedCPU
+		if swap != nil {
+			in.Limits.SwapMiB = *swap
+		}
+		if pids != nil {
+			in.Limits.Pids = *pids
+		}
+	}
+	if _, present := obj["container_settings"]; present {
+		in.Container = parseContainerSettings(&f, obj)
 	}
 	// SPEC-0004: read only after admin.servers.create (S-01, the handler
 	// checks it before the body is read).
@@ -426,6 +436,9 @@ func (h *Handlers) CreateServer(w http.ResponseWriter, r *http.Request, params o
 	_, _ = w.Write(append(res.Body, '\n'))
 }
 
+// maxServerSearch bounds the search parameter of ListServers (characters).
+const maxServerSearch = 128
+
 // ListServers implements GET /api/client/servers.
 func (h *Handlers) ListServers(w http.ResponseWriter, r *http.Request, params openapi.ListServersParams) {
 	after, limit, err := page.Params(params.Limit, params.Cursor, ids.Server)
@@ -433,7 +446,25 @@ func (h *Handlers) ListServers(w http.ResponseWriter, r *http.Request, params op
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	list, next, err := h.svc.List(r.Context(), authz.SubjectFrom(r.Context()), after, limit)
+	filter := servers.ListFilter{After: after, Limit: limit}
+	var f jsonbody.Fields
+	if o := params.Ownership; o != nil {
+		if !o.Valid() {
+			f.Add("/ownership", apierrors.ValidationFailed)
+		}
+		filter.Ownership = string(*o)
+	}
+	if q := params.Search; q != nil {
+		if n := utf8.RuneCountInString(*q); n < 1 || n > maxServerSearch || !utf8.ValidString(*q) || strings.ContainsRune(*q, 0) {
+			f.Add("/search", apierrors.ValidationFailed)
+		}
+		filter.Search = *q
+	}
+	if err := f.Err(); err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	list, next, err := h.svc.List(r.Context(), authz.SubjectFrom(r.Context()), filter)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
@@ -535,6 +566,8 @@ type AdminServerJSON struct {
 	// SPEC-0014 D1, D23 (TASK-0136).
 	CrashPolicy *openapi.CrashPolicy `json:"crash_policy,omitempty"`
 	IOWeight    *int                 `json:"io_weight,omitempty"`
+	// TASK-0534: always sent; a missing member inherits the node default.
+	ContainerSettings openapi.ServerContainerSettings `json:"container_settings"`
 }
 
 // InstallStatusJSON is InstallStatus with its nullable members always
@@ -558,6 +591,7 @@ func AdminJSON(v servers.AdminView) AdminServerJSON {
 		Allocations: []openapi.ServerAllocation{}, ForceOutgoingIP: v.Server.ForceOutgoingIP, Generation: int(v.Server.Generation),
 		ExternalID: v.Server.ExternalID, CustomImage: v.Server.CustomImage, NetworkMode: networkModeJSON(v.Server.NetworkMode)}
 	cp, w := v.Server.CrashPolicy, int(v.Server.IOWeight)
+	out.ContainerSettings = containerJSON(v.Server.Container)
 	out.CrashPolicy, out.IOWeight = &openapi.CrashPolicy{Enabled: cp.Enabled, CleanExitIsCrash: cp.CleanExitIsCrash}, &w
 	if st := v.Server.DeletionState; st != nil {
 		out.Deletion = &openapi.ServerDeletion{State: openapi.DeletionState(*st), ErrorType: servers.ErrorType(v.Server.DeletionErrorCode)}

@@ -11,13 +11,14 @@ INSERT INTO servers.servers (id, name, node_id, owner_id, egg, memory_mib, cpu_p
                              generation, provisioning, runtime_state, observed_generation, last_command_id, created_at,
                              egg_id, image_label, startup_label, container_port, install_state,
                              unlimited_disk, unlimited_cpu, cpu_mode, dedicated_cores, jvm_mode, jvm_profile, jvm_extra_flags,
-                             description, external_id)
+                             description, external_id, swap_mib, pids, container_settings)
 VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(node_id), sqlc.arg(owner_id), sqlc.arg(egg), sqlc.arg(memory_mib),
         sqlc.arg(cpu_percent), sqlc.arg(disk_mib), 1, 'pending', 'unknown', 0, sqlc.arg(last_command_id),
         sqlc.arg(created_at), sqlc.arg(egg_id), sqlc.arg(image_label), sqlc.arg(startup_label),
         sqlc.arg(container_port), sqlc.arg(install_state), sqlc.arg(unlimited_disk), sqlc.arg(unlimited_cpu),
         sqlc.arg(cpu_mode), sqlc.narg(dedicated_cores), sqlc.arg(jvm_mode), sqlc.narg(jvm_profile),
-        sqlc.arg(jvm_extra_flags), sqlc.arg(description), sqlc.narg(external_id));
+        sqlc.arg(jvm_extra_flags), sqlc.arg(description), sqlc.narg(external_id), sqlc.arg(swap_mib), sqlc.narg(pids),
+        sqlc.arg(container_settings));
 
 -- name: InsertCommand :exec
 INSERT INTO servers.commands (id, server_id, node_id, action, generation, status, expires_at, created_at)
@@ -40,7 +41,7 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode
+       s.network_mode, s.swap_mib, s.pids, s.container_settings
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.id = $1;
@@ -61,7 +62,7 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode
+       s.network_mode, s.swap_mib, s.pids, s.container_settings
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.id = ANY (sqlc.arg(ids)::text[])
@@ -81,7 +82,7 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode
+       s.network_mode, s.swap_mib, s.pids, s.container_settings
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.owner_id = sqlc.arg(owner_id) AND s.id > sqlc.arg(after)
@@ -336,16 +337,17 @@ WHERE server_id = $1;
 -- name: InsertResourceUpdate :exec
 INSERT INTO servers.resource_updates (command_id, server_id, node_id, state, base_generation, new_generation,
     memory_mib, cpu_percent, disk_mib, unlimited_disk, unlimited_cpu, cpu_mode, dedicated_cores, jvm_mode,
-    jvm_profile, jvm_extra_flags, requested_at)
+    jvm_profile, jvm_extra_flags, requested_at, swap_mib, pids, container_settings)
 VALUES (sqlc.arg(command_id), sqlc.arg(server_id), sqlc.arg(node_id), 'pending', sqlc.arg(base_generation)::bigint,
     sqlc.arg(base_generation)::bigint + 1, sqlc.arg(memory_mib), sqlc.arg(cpu_percent), sqlc.arg(disk_mib),
     sqlc.arg(unlimited_disk), sqlc.arg(unlimited_cpu), sqlc.arg(cpu_mode), sqlc.narg(dedicated_cores),
-    sqlc.arg(jvm_mode), sqlc.narg(jvm_profile), sqlc.arg(jvm_extra_flags), sqlc.arg(requested_at));
+    sqlc.arg(jvm_mode), sqlc.narg(jvm_profile), sqlc.arg(jvm_extra_flags), sqlc.arg(requested_at),
+    sqlc.narg(swap_mib), sqlc.narg(pids), sqlc.narg(container_settings));
 
 -- name: GetResourceUpdate :one
 SELECT command_id, server_id, node_id, state, outdated, base_generation, new_generation, memory_mib, cpu_percent,
        disk_mib, unlimited_disk, unlimited_cpu, cpu_mode, dedicated_cores, jvm_mode, jvm_profile, jvm_extra_flags,
-       error_code, requested_at, finished_at
+       error_code, requested_at, finished_at, swap_mib, pids, container_settings
 FROM servers.resource_updates WHERE command_id = $1;
 
 -- name: LatestResourceUpdates :many
@@ -372,7 +374,8 @@ SET memory_mib = sqlc.arg(memory_mib), cpu_percent = sqlc.arg(cpu_percent), disk
     dedicated_cores = sqlc.narg(dedicated_cores), jvm_mode = sqlc.arg(jvm_mode), jvm_profile = sqlc.narg(jvm_profile),
     jvm_extra_flags = sqlc.arg(jvm_extra_flags), generation = sqlc.arg(generation),
     restart_required = sqlc.arg(restart_required), restart_required_fields = sqlc.arg(restart_required_fields),
-    restart_required_generation = sqlc.narg(restart_required_generation)
+    restart_required_generation = sqlc.narg(restart_required_generation),
+    swap_mib = sqlc.arg(swap_mib), pids = sqlc.narg(pids), container_settings = sqlc.arg(container_settings)
 WHERE id = sqlc.arg(id);
 
 -- name: ClearRestartRequired :exec
@@ -667,3 +670,32 @@ SET png = EXCLUDED.png, sha256 = EXCLUDED.sha256, width = EXCLUDED.width, height
 
 -- name: DeleteServerIcon :execrows
 DELETE FROM servers.server_icons WHERE server_id = $1;
+
+-- TASK-0534
+-- name: FilterVisibleServerIDs :many
+-- One keyset page of the servers the user owns or is a subuser of (D22),
+-- narrowed by ownership (owner, others, all) and a search, a
+-- case-insensitive substring: the name of every such server, and only for
+-- the user's own ones also the ID and the address of an assigned allocation
+-- (ip:port, IPv6 also in brackets, or the alias), so that a search tells a
+-- subuser nothing about a shared server's addresses.
+SELECT s.id FROM servers.servers s
+WHERE s.id > sqlc.arg(after)
+  AND s.id IN (
+    SELECT o.id FROM servers.servers o
+    WHERE o.owner_id = sqlc.arg(user_id) AND sqlc.arg(ownership)::text <> 'others'
+    UNION ALL
+    SELECT m.server_id FROM authz.subusers m
+    WHERE m.user_id = sqlc.arg(user_id) AND sqlc.arg(ownership)::text <> 'owner')
+  AND (sqlc.arg(ownership)::text = 'all' OR (s.owner_id = sqlc.arg(user_id)) = (sqlc.arg(ownership)::text = 'owner'))
+  AND (sqlc.narg(pattern)::text IS NULL
+       OR s.name ILIKE '%' || sqlc.narg(pattern)::text || '%' ESCAPE '\'
+       OR (s.owner_id = sqlc.arg(user_id)
+           AND (s.id ILIKE '%' || sqlc.narg(pattern)::text || '%' ESCAPE '\'
+                OR EXISTS (SELECT 1 FROM infra.allocations a
+                           WHERE a.server_id = s.id
+                             AND (a.ip || ':' || a.port ILIKE '%' || sqlc.narg(pattern)::text || '%' ESCAPE '\'
+                                  OR '[' || a.ip || ']:' || a.port ILIKE '%' || sqlc.narg(pattern)::text || '%' ESCAPE '\'
+                                  OR a.alias ILIKE '%' || sqlc.narg(pattern)::text || '%' ESCAPE '\')))))
+ORDER BY s.id
+LIMIT sqlc.arg(max);

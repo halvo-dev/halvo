@@ -144,8 +144,9 @@ SET memory_mib = $1, cpu_percent = $2, disk_mib = $3,
     dedicated_cores = $7, jvm_mode = $8, jvm_profile = $9,
     jvm_extra_flags = $10, generation = $11,
     restart_required = $12, restart_required_fields = $13,
-    restart_required_generation = $14
-WHERE id = $15
+    restart_required_generation = $14,
+    swap_mib = $15, pids = $16, container_settings = $17
+WHERE id = $18
 `
 
 type ApplyResourcesParams struct {
@@ -163,6 +164,9 @@ type ApplyResourcesParams struct {
 	RestartRequired           bool
 	RestartRequiredFields     []string
 	RestartRequiredGeneration *int64
+	SwapMib                   int32
+	Pids                      *int32
+	ContainerSettings         []byte
 	ID                        string
 }
 
@@ -184,6 +188,9 @@ func (q *Queries) ApplyResources(ctx context.Context, arg ApplyResourcesParams) 
 		arg.RestartRequired,
 		arg.RestartRequiredFields,
 		arg.RestartRequiredGeneration,
+		arg.SwapMib,
+		arg.Pids,
+		arg.ContainerSettings,
 		arg.ID,
 	)
 	return err
@@ -686,6 +693,70 @@ func (q *Queries) ExternalIDHolder(ctx context.Context, externalID *string) (str
 	return id, err
 }
 
+const filterVisibleServerIDs = `-- name: FilterVisibleServerIDs :many
+SELECT s.id FROM servers.servers s
+WHERE s.id > $1
+  AND s.id IN (
+    SELECT o.id FROM servers.servers o
+    WHERE o.owner_id = $2 AND $3::text <> 'others'
+    UNION ALL
+    SELECT m.server_id FROM authz.subusers m
+    WHERE m.user_id = $2 AND $3::text <> 'owner')
+  AND ($3::text = 'all' OR (s.owner_id = $2) = ($3::text = 'owner'))
+  AND ($4::text IS NULL
+       OR s.name ILIKE '%' || $4::text || '%' ESCAPE '\'
+       OR (s.owner_id = $2
+           AND (s.id ILIKE '%' || $4::text || '%' ESCAPE '\'
+                OR EXISTS (SELECT 1 FROM infra.allocations a
+                           WHERE a.server_id = s.id
+                             AND (a.ip || ':' || a.port ILIKE '%' || $4::text || '%' ESCAPE '\'
+                                  OR '[' || a.ip || ']:' || a.port ILIKE '%' || $4::text || '%' ESCAPE '\'
+                                  OR a.alias ILIKE '%' || $4::text || '%' ESCAPE '\')))))
+ORDER BY s.id
+LIMIT $5
+`
+
+type FilterVisibleServerIDsParams struct {
+	After     string
+	UserID    string
+	Ownership string
+	Pattern   *string
+	Max       int32
+}
+
+// TASK-0534
+// One keyset page of the servers the user owns or is a subuser of (D22),
+// narrowed by ownership (owner, others, all) and a search, a
+// case-insensitive substring: the name of every such server, and only for
+// the user's own ones also the ID and the address of an assigned allocation
+// (ip:port, IPv6 also in brackets, or the alias), so that a search tells a
+// subuser nothing about a shared server's addresses.
+func (q *Queries) FilterVisibleServerIDs(ctx context.Context, arg FilterVisibleServerIDsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, filterVisibleServerIDs,
+		arg.After,
+		arg.UserID,
+		arg.Ownership,
+		arg.Pattern,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getApplied = `-- name: GetApplied :one
 SELECT applied_resources FROM servers.servers WHERE id = $1 AND node_id = $2
 `
@@ -770,31 +841,34 @@ func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyPa
 const getResourceUpdate = `-- name: GetResourceUpdate :one
 SELECT command_id, server_id, node_id, state, outdated, base_generation, new_generation, memory_mib, cpu_percent,
        disk_mib, unlimited_disk, unlimited_cpu, cpu_mode, dedicated_cores, jvm_mode, jvm_profile, jvm_extra_flags,
-       error_code, requested_at, finished_at
+       error_code, requested_at, finished_at, swap_mib, pids, container_settings
 FROM servers.resource_updates WHERE command_id = $1
 `
 
 type GetResourceUpdateRow struct {
-	CommandID      string
-	ServerID       string
-	NodeID         string
-	State          string
-	Outdated       bool
-	BaseGeneration int64
-	NewGeneration  int64
-	MemoryMib      int32
-	CpuPercent     int32
-	DiskMib        int32
-	UnlimitedDisk  bool
-	UnlimitedCpu   bool
-	CpuMode        string
-	DedicatedCores *int32
-	JvmMode        string
-	JvmProfile     *string
-	JvmExtraFlags  []byte
-	ErrorCode      *string
-	RequestedAt    time.Time
-	FinishedAt     *time.Time
+	CommandID         string
+	ServerID          string
+	NodeID            string
+	State             string
+	Outdated          bool
+	BaseGeneration    int64
+	NewGeneration     int64
+	MemoryMib         int32
+	CpuPercent        int32
+	DiskMib           int32
+	UnlimitedDisk     bool
+	UnlimitedCpu      bool
+	CpuMode           string
+	DedicatedCores    *int32
+	JvmMode           string
+	JvmProfile        *string
+	JvmExtraFlags     []byte
+	ErrorCode         *string
+	RequestedAt       time.Time
+	FinishedAt        *time.Time
+	SwapMib           *int32
+	Pids              *int32
+	ContainerSettings []byte
 }
 
 func (q *Queries) GetResourceUpdate(ctx context.Context, commandID string) (GetResourceUpdateRow, error) {
@@ -821,6 +895,9 @@ func (q *Queries) GetResourceUpdate(ctx context.Context, commandID string) (GetR
 		&i.ErrorCode,
 		&i.RequestedAt,
 		&i.FinishedAt,
+		&i.SwapMib,
+		&i.Pids,
+		&i.ContainerSettings,
 	)
 	return i, err
 }
@@ -839,7 +916,7 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode
+       s.network_mode, s.swap_mib, s.pids, s.container_settings
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.id = $1
@@ -907,6 +984,9 @@ type GetServerRow struct {
 	DeletionAttempts          int32
 	DeletionRetryAt           *time.Time
 	NetworkMode               string
+	SwapMib                   int32
+	Pids                      *int32
+	ContainerSettings         []byte
 }
 
 func (q *Queries) GetServer(ctx context.Context, id string) (GetServerRow, error) {
@@ -974,6 +1054,9 @@ func (q *Queries) GetServer(ctx context.Context, id string) (GetServerRow, error
 		&i.DeletionAttempts,
 		&i.DeletionRetryAt,
 		&i.NetworkMode,
+		&i.SwapMib,
+		&i.Pids,
+		&i.ContainerSettings,
 	)
 	return i, err
 }
@@ -1018,7 +1101,7 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode
+       s.network_mode, s.swap_mib, s.pids, s.container_settings
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.id = ANY ($1::text[])
@@ -1087,6 +1170,9 @@ type GetServersByIDsRow struct {
 	DeletionAttempts          int32
 	DeletionRetryAt           *time.Time
 	NetworkMode               string
+	SwapMib                   int32
+	Pids                      *int32
+	ContainerSettings         []byte
 }
 
 // TASK-0228 (PANEL-05): GetServer for one page of IDs (the member servers
@@ -1162,6 +1248,9 @@ func (q *Queries) GetServersByIDs(ctx context.Context, ids []string) ([]GetServe
 			&i.DeletionAttempts,
 			&i.DeletionRetryAt,
 			&i.NetworkMode,
+			&i.SwapMib,
+			&i.Pids,
+			&i.ContainerSettings,
 		); err != nil {
 			return nil, err
 		}
@@ -1252,29 +1341,33 @@ func (q *Queries) InsertIdempotencyKey(ctx context.Context, arg InsertIdempotenc
 const insertResourceUpdate = `-- name: InsertResourceUpdate :exec
 INSERT INTO servers.resource_updates (command_id, server_id, node_id, state, base_generation, new_generation,
     memory_mib, cpu_percent, disk_mib, unlimited_disk, unlimited_cpu, cpu_mode, dedicated_cores, jvm_mode,
-    jvm_profile, jvm_extra_flags, requested_at)
+    jvm_profile, jvm_extra_flags, requested_at, swap_mib, pids, container_settings)
 VALUES ($1, $2, $3, 'pending', $4::bigint,
     $4::bigint + 1, $5, $6, $7,
     $8, $9, $10, $11,
-    $12, $13, $14, $15)
+    $12, $13, $14, $15,
+    $16, $17, $18)
 `
 
 type InsertResourceUpdateParams struct {
-	CommandID      string
-	ServerID       string
-	NodeID         string
-	BaseGeneration int64
-	MemoryMib      int32
-	CpuPercent     int32
-	DiskMib        int32
-	UnlimitedDisk  bool
-	UnlimitedCpu   bool
-	CpuMode        string
-	DedicatedCores *int32
-	JvmMode        string
-	JvmProfile     *string
-	JvmExtraFlags  []byte
-	RequestedAt    time.Time
+	CommandID         string
+	ServerID          string
+	NodeID            string
+	BaseGeneration    int64
+	MemoryMib         int32
+	CpuPercent        int32
+	DiskMib           int32
+	UnlimitedDisk     bool
+	UnlimitedCpu      bool
+	CpuMode           string
+	DedicatedCores    *int32
+	JvmMode           string
+	JvmProfile        *string
+	JvmExtraFlags     []byte
+	RequestedAt       time.Time
+	SwapMib           *int32
+	Pids              *int32
+	ContainerSettings []byte
 }
 
 func (q *Queries) InsertResourceUpdate(ctx context.Context, arg InsertResourceUpdateParams) error {
@@ -1294,6 +1387,9 @@ func (q *Queries) InsertResourceUpdate(ctx context.Context, arg InsertResourceUp
 		arg.JvmProfile,
 		arg.JvmExtraFlags,
 		arg.RequestedAt,
+		arg.SwapMib,
+		arg.Pids,
+		arg.ContainerSettings,
 	)
 	return err
 }
@@ -1303,40 +1399,44 @@ INSERT INTO servers.servers (id, name, node_id, owner_id, egg, memory_mib, cpu_p
                              generation, provisioning, runtime_state, observed_generation, last_command_id, created_at,
                              egg_id, image_label, startup_label, container_port, install_state,
                              unlimited_disk, unlimited_cpu, cpu_mode, dedicated_cores, jvm_mode, jvm_profile, jvm_extra_flags,
-                             description, external_id)
+                             description, external_id, swap_mib, pids, container_settings)
 VALUES ($1, $2, $3, $4, $5, $6,
         $7, $8, 1, 'pending', 'unknown', 0, $9,
         $10, $11, $12, $13,
         $14, $15, $16, $17,
         $18, $19, $20, $21,
-        $22, $23, $24)
+        $22, $23, $24, $25, $26,
+        $27)
 `
 
 type InsertServerParams struct {
-	ID             string
-	Name           string
-	NodeID         string
-	OwnerID        string
-	Egg            string
-	MemoryMib      int32
-	CpuPercent     int32
-	DiskMib        int32
-	LastCommandID  *string
-	CreatedAt      time.Time
-	EggID          *string
-	ImageLabel     *string
-	StartupLabel   *string
-	ContainerPort  *int32
-	InstallState   *string
-	UnlimitedDisk  bool
-	UnlimitedCpu   bool
-	CpuMode        string
-	DedicatedCores *int32
-	JvmMode        string
-	JvmProfile     *string
-	JvmExtraFlags  []byte
-	Description    string
-	ExternalID     *string
+	ID                string
+	Name              string
+	NodeID            string
+	OwnerID           string
+	Egg               string
+	MemoryMib         int32
+	CpuPercent        int32
+	DiskMib           int32
+	LastCommandID     *string
+	CreatedAt         time.Time
+	EggID             *string
+	ImageLabel        *string
+	StartupLabel      *string
+	ContainerPort     *int32
+	InstallState      *string
+	UnlimitedDisk     bool
+	UnlimitedCpu      bool
+	CpuMode           string
+	DedicatedCores    *int32
+	JvmMode           string
+	JvmProfile        *string
+	JvmExtraFlags     []byte
+	Description       string
+	ExternalID        *string
+	SwapMib           int32
+	Pids              *int32
+	ContainerSettings []byte
 }
 
 func (q *Queries) InsertServer(ctx context.Context, arg InsertServerParams) error {
@@ -1365,6 +1465,9 @@ func (q *Queries) InsertServer(ctx context.Context, arg InsertServerParams) erro
 		arg.JvmExtraFlags,
 		arg.Description,
 		arg.ExternalID,
+		arg.SwapMib,
+		arg.Pids,
+		arg.ContainerSettings,
 	)
 	return err
 }
@@ -1449,7 +1552,7 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode
+       s.network_mode, s.swap_mib, s.pids, s.container_settings
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.owner_id = $1 AND s.id > $2
@@ -1525,6 +1628,9 @@ type ListServersByOwnerRow struct {
 	DeletionAttempts          int32
 	DeletionRetryAt           *time.Time
 	NetworkMode               string
+	SwapMib                   int32
+	Pids                      *int32
+	ContainerSettings         []byte
 }
 
 func (q *Queries) ListServersByOwner(ctx context.Context, arg ListServersByOwnerParams) ([]ListServersByOwnerRow, error) {
@@ -1598,6 +1704,9 @@ func (q *Queries) ListServersByOwner(ctx context.Context, arg ListServersByOwner
 			&i.DeletionAttempts,
 			&i.DeletionRetryAt,
 			&i.NetworkMode,
+			&i.SwapMib,
+			&i.Pids,
+			&i.ContainerSettings,
 		); err != nil {
 			return nil, err
 		}

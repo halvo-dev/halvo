@@ -62,7 +62,7 @@ func checkBodies(t *testing.T, data []byte) {
 		t.Fatalf("create decode: %v", err)
 	}
 	if up, err := servershttp.ParseResourcesUpdate(obj); err == nil {
-		if up.ExpectedGeneration < 1 || (up.Limits == nil && up.CPU == nil && up.JVM == nil) ||
+		if up.ExpectedGeneration < 1 || (up.Limits == nil && up.CPU == nil && up.JVM == nil && up.IOWeight == nil && up.Container == nil) ||
 			(up.Limits != nil && (up.Limits.CPUPercent < 10 || up.Limits.CPUPercent > 6400)) ||
 			(up.CPU != nil && up.CPU.Mode != "shared" && up.CPU.Mode != "dedicated") ||
 			(up.JVM != nil && len(up.JVM.ExtraFlags) > 32) {

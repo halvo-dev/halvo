@@ -377,7 +377,13 @@ func TestCrashPolicyIOWeightAndSpec(t *testing.T) {
 	w.d.Contract = "v1.10"
 	w.d.MustHello(t)
 	legacy := get()
-	if !proto.Equal(legacy, spec) || legacy.GetLimits().GetPids() != 512 {
+	// Without an override a current node inherits its own PID default
+	// (TASK-0534); a v1.10 node does not know that and gets the number.
+	if spec.GetLimits().GetPids() != 0 {
+		t.Fatalf("PIDs %d in the current spec, want the node default", spec.GetLimits().GetPids())
+	}
+	spec.Limits.Pids = 512
+	if !proto.Equal(legacy, spec) {
 		t.Fatalf("v1.10 wire spec lost known fields or legacy PIDs: %v", legacy)
 	}
 	if w.server(id)["node_outdated"] != false {

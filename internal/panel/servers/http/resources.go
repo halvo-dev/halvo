@@ -105,6 +105,9 @@ func addResources(out *openapi.Server, s servers.Server) {
 	out.Generation = &gen
 	unl := openapi.ServerUnlimited{Disk: s.Limits.UnlimitedDisk, Cpu: s.Limits.UnlimitedCPU}
 	out.Limits.Unlimited = &unl
+	if p := int(s.Limits.Pids); p != 0 {
+		out.Limits.Pids = &p
+	}
 	rr := s.RestartRequired
 	out.RestartRequired = &rr
 	fields := make([]openapi.ServerRestartRequiredFields, 0, len(s.RestartRequiredFields))
@@ -199,14 +202,93 @@ func boolMember(f *jsonbody.Fields, prefix string, obj jsonbody.Object, name str
 }
 
 // parseLimits reads a ServerLimits object (cpu_percent up to 6400, D53).
-func parseLimits(f *jsonbody.Fields, limits jsonbody.Object) servers.Limits {
-	f.Only("/limits", limits, "memory_mib", "cpu_percent", "disk_mib", "unlimited")
+// swap and pids are nil when absent, as that means the default on create and
+// the current value on update (TASK-0534).
+func parseLimits(f *jsonbody.Fields, limits jsonbody.Object) (l servers.Limits, swap, pids *int32) {
+	f.Only("/limits", limits, "memory_mib", "cpu_percent", "disk_mib", "unlimited", "swap_mib", "pids")
 	m, _ := f.Int("/limits", limits, "memory_mib", 128, 65536)
 	c, _ := f.Int("/limits", limits, "cpu_percent", servers.MinCPU, servers.MaxCPU)
 	d, _ := f.Int("/limits", limits, "disk_mib", 256, 1048576)
-	l := servers.Limits{MemoryMiB: int32(m), CPUPercent: int32(c), DiskMiB: int32(d)} //nolint:gosec // range-checked
+	l = servers.Limits{MemoryMiB: int32(m), CPUPercent: int32(c), DiskMiB: int32(d)} //nolint:gosec // range-checked
 	l.UnlimitedDisk, l.UnlimitedCPU = parseUnlimited(f, limits)
-	return l
+	return l, optInt(f, "/limits", limits, "swap_mib", servers.UnlimitedSwap, servers.MaxSwapMiB),
+		optInt(f, "/limits", limits, "pids", 1, servers.MaxPids)
+}
+
+// optInt reads an integer member that may be absent (nil), but not null.
+func optInt(f *jsonbody.Fields, prefix string, obj jsonbody.Object, name string, lo, hi int64) *int32 {
+	if _, present := obj[name]; !present {
+		return nil
+	}
+	n, ok := f.Int(prefix, obj, name, lo, hi)
+	if !ok {
+		return nil
+	}
+	return new(int32(n)) //nolint:gosec // range-checked
+}
+
+// parseContainerSettings reads a ServerContainerSettings object.
+func parseContainerSettings(f *jsonbody.Fields, obj jsonbody.Object) *servers.ContainerSettings {
+	const prefix = "/container_settings"
+	o, ok := f.Object("", obj, "container_settings")
+	if !ok {
+		return nil
+	}
+	f.Only(prefix, o, "docker_labels", "tmpfs_size_mib", "tmpfs_exec")
+	out := &servers.ContainerSettings{TmpfsSizeMiB: optInt(f, prefix, o, "tmpfs_size_mib", 1, servers.MaxTmpfsMiB)}
+	if _, present := o["tmpfs_exec"]; present {
+		out.TmpfsExec = new(boolMember(f, prefix, o, "tmpfs_exec"))
+	}
+	v, present := o["docker_labels"]
+	if !present {
+		return out
+	}
+	list, ok := v.([]any)
+	if !ok || len(list) > servers.MaxDockerLabels {
+		f.Add(prefix+"/docker_labels", apierrors.ValidationFailed)
+		return out
+	}
+	out.DockerLabels = make([]servers.DockerLabel, 0, len(list))
+	seen := make(map[string]bool, len(list))
+	for i, e := range list {
+		p := prefix + "/docker_labels/" + strconv.Itoa(i)
+		l, ok := e.(jsonbody.Object)
+		if !ok {
+			f.Add(p, apierrors.ValidationFailed)
+			continue
+		}
+		f.Only(p, l, "key", "value")
+		key, keyOK := f.String(p, l, "key", true)
+		if keyOK && (!servers.ValidDockerLabelKey(key) || seen[key]) {
+			f.Add(p+"/key", apierrors.ValidationFailed)
+		}
+		seen[key] = true
+		value, valueOK := f.String(p, l, "value", true)
+		if valueOK && !servers.ValidDockerLabelValue(value) {
+			f.Add(p+"/value", apierrors.ValidationFailed)
+		}
+		out.DockerLabels = append(out.DockerLabels, servers.DockerLabel{Key: key, Value: value})
+	}
+	return out
+}
+
+// containerJSON renders ServerContainerSettings.
+func containerJSON(c servers.ContainerSettings) openapi.ServerContainerSettings {
+	out := openapi.ServerContainerSettings{TmpfsExec: c.TmpfsExec}
+	if c.TmpfsSizeMiB != nil {
+		out.TmpfsSizeMib = new(int(*c.TmpfsSizeMiB))
+	}
+	if c.DockerLabels != nil {
+		labels := make([]struct {
+			Key   string `json:"key"`
+			Value string `json:"value"`
+		}, 0, len(c.DockerLabels))
+		for _, l := range c.DockerLabels {
+			labels = append(labels, l)
+		}
+		out.DockerLabels = &labels
+	}
+	return out
 }
 
 // parseCPU reads a ServerCpuRequest.
@@ -278,11 +360,12 @@ func parseJVM(f *jsonbody.Fields, obj jsonbody.Object) servers.JVMSettings {
 }
 
 // ParseResourcesUpdate reads a ServerResourcesUpdate strictly: every member
-// is required, at least one of limits, cpu and jvm is non-null.
+// is required but io_weight and container_settings, at least one part is
+// non-null.
 func ParseResourcesUpdate(obj jsonbody.Object) (servers.UpdateInput, error) {
 	var in servers.UpdateInput
 	var f jsonbody.Fields
-	f.Only("", obj, "expected_generation", "limits", "cpu", "jvm", "confirm_unlimited_cpu_contention", "io_weight")
+	f.Only("", obj, "expected_generation", "limits", "cpu", "jvm", "confirm_unlimited_cpu_contention", "io_weight", "container_settings")
 	g, _ := f.Int("", obj, "expected_generation", 1, 1<<53-1)
 	in.ExpectedGeneration = g
 	for _, k := range []string{"limits", "cpu", "jvm", "confirm_unlimited_cpu_contention"} {
@@ -292,8 +375,8 @@ func ParseResourcesUpdate(obj jsonbody.Object) (servers.UpdateInput, error) {
 	}
 	if obj["limits"] != nil {
 		if limits, ok := f.Object("", obj, "limits"); ok {
-			l := parseLimits(&f, limits)
-			in.Limits = &l
+			l, swap, pids := parseLimits(&f, limits)
+			in.Limits, in.SwapMiB, in.Pids = &l, swap, pids
 		}
 	}
 	if obj["cpu"] != nil {
@@ -314,7 +397,11 @@ func ParseResourcesUpdate(obj jsonbody.Object) (servers.UpdateInput, error) {
 			in.IOWeight = &w
 		}
 	}
-	if in.Limits == nil && in.CPU == nil && in.JVM == nil && in.IOWeight == nil && obj["limits"] == nil && obj["cpu"] == nil && obj["jvm"] == nil && obj["io_weight"] == nil {
+	// TASK-0534: absent keeps the overrides, an object replaces all of them.
+	if _, present := obj["container_settings"]; present {
+		in.Container = parseContainerSettings(&f, obj)
+	}
+	if obj["limits"] == nil && obj["cpu"] == nil && obj["jvm"] == nil && obj["io_weight"] == nil && obj["container_settings"] == nil {
 		f.Add("", apierrors.ValidationFailed)
 	}
 	return in, f.Err()

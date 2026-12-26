@@ -1170,7 +1170,8 @@ func TestManipulatedCreateBodies(t *testing.T) {
 		pointer string
 	}{
 		{"unknown top-level field", with(func(m map[string]any) { m["privileged"] = true }), 422, "/privileged"},
-		{"unknown limits field", lim("swap_mib", 1), 422, "/limits/swap_mib"},
+		{"unknown limits field", lim("swap", 1), 422, "/limits/swap"},
+		{"swap too low", lim("swap_mib", -2), 422, "/limits/swap_mib"},
 		{"owner does not exist", with(func(m map[string]any) { m["owner_id"] = "usr_01m834d12we2e8b2v8d8353hcz" }), 404, ""},
 		{"node does not exist", with(func(m map[string]any) { m["node_id"] = "node_01m834d12we2e8b2v8d8353hcz" }), 404, ""},
 		{"malformed owner", with(func(m map[string]any) { m["owner_id"] = "root" }), 422, "/owner_id"},
@@ -1286,6 +1287,14 @@ func TestNoContractStubsLeft(t *testing.T) {
 		if filepath.ToSlash(path) == "../nodesettings/upload_sftp.go" {
 			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 2 {
 				t.Errorf("%s has %d capability refusals, want exactly two", path, count)
+			}
+			return nil
+		}
+		// TASK-0534: the panel side of that refusal at createServer and
+		// updateServerResources, before a command is queued.
+		if filepath.ToSlash(path) == "../servers/container.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
+				t.Errorf("%s has %d capability refusals, want exactly one", path, count)
 			}
 			return nil
 		}

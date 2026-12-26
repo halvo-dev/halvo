@@ -49,6 +49,11 @@ type UpdateInput struct {
 	// IOWeight is SPEC-0014 D23, D49 (TASK-0136): nil keeps it; a change
 	// takes effect with the update's success and applies at the next start.
 	IOWeight *int32
+	// TASK-0534: nil keeps the current value. Limits carries neither SwapMiB
+	// nor Pids of a request; a non-nil Container replaces every override.
+	SwapMiB   *int32
+	Pids      *int32
+	Container *ContainerSettings
 }
 
 // ResultNeedsExclusiveNode reports, from a lock-free read, whether the
@@ -148,12 +153,25 @@ func (s *Service) UpdateResources(ctx context.Context, subj authz.Subject, serve
 		next := srv
 		if in.Limits != nil {
 			next.Limits = *in.Limits
+			next.Limits.SwapMiB, next.Limits.Pids = srv.Limits.SwapMiB, srv.Limits.Pids
+		}
+		if in.SwapMiB != nil {
+			next.Limits.SwapMiB = *in.SwapMiB
+		}
+		if in.Pids != nil {
+			next.Limits.Pids = *in.Pids
+		}
+		if in.Container != nil {
+			next.Container = *in.Container
 		}
 		if in.CPU != nil {
 			next.CPU = *in.CPU
 		}
 		if in.JVM != nil {
 			next.JVM = *in.JVM
+		}
+		if err := requireContainerSupport(node, next); err != nil {
+			return err
 		}
 		res := resourceInput{Limits: next.Limits, CPU: next.CPU, JVM: next.JVM, Confirm: in.Confirm}
 		if err := validateCPU(res); err != nil {
@@ -189,6 +207,7 @@ func (s *Service) UpdateResources(ctx context.Context, subj authz.Subject, serve
 			UnlimitedDisk: next.Limits.UnlimitedDisk, UnlimitedCpu: next.Limits.UnlimitedCPU, CpuMode: next.CPU.Mode,
 			DedicatedCores: next.CPU.DedicatedCores, JvmMode: next.JVM.Mode, JvmProfile: next.JVM.Profile,
 			JvmExtraFlags: flagsJSON(next.JVM.ExtraFlags), RequestedAt: now,
+			SwapMib: &next.Limits.SwapMiB, Pids: optPids(next.Limits.Pids), ContainerSettings: next.Container.stored(),
 		}); err != nil {
 			return dbErr("insert resource update", err)
 		}
@@ -422,35 +441,50 @@ func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID strin
 	if weight != nil && srv.Applied.running() && !slices.Contains(fields, "io_weight") {
 		fields = append(fields, "io_weight")
 	}
+	// TASK-0534: swap, the PID limit, labels and /tmp apply at the next
+	// container create. The daemon does not name them, so the panel marks
+	// the restart: swap and PIDs as memory (limits of the container), labels
+	// and /tmp without a field, as the contract has none for them. A
+	// restart that is already required stays required.
+	if srv.Applied.running() && (next.Limits.SwapMiB != srv.Limits.SwapMiB || next.Limits.Pids != srv.Limits.Pids) && !slices.Contains(fields, "memory") {
+		fields = append(fields, "memory")
+	}
+	containerChanged := !next.Container.equal(srv.Container)
+	restart := len(fields) > 0 || srv.RestartRequired || containerChanged && srv.Applied.running()
 	slices.Sort(fields)
 	var restartGen *int64
-	if len(fields) > 0 {
+	if restart {
 		restartGen = &u.NewGeneration
 	}
 	if err := q.ApplyResources(ctx, store.ApplyResourcesParams{
 		ID: srv.ID, MemoryMib: u.MemoryMib, CpuPercent: u.CpuPercent, DiskMib: u.DiskMib, UnlimitedDisk: u.UnlimitedDisk,
 		UnlimitedCpu: u.UnlimitedCpu, CpuMode: u.CpuMode, DedicatedCores: u.DedicatedCores, JvmMode: u.JvmMode,
 		JvmProfile: u.JvmProfile, JvmExtraFlags: u.JvmExtraFlags, Generation: u.NewGeneration,
-		RestartRequired: len(fields) > 0, RestartRequiredFields: fields, RestartRequiredGeneration: restartGen,
+		RestartRequired: restart, RestartRequiredFields: fields, RestartRequiredGeneration: restartGen,
+		SwapMib: next.Limits.SwapMiB, Pids: optPids(next.Limits.Pids), ContainerSettings: next.Container.stored(),
 	}); err != nil {
 		return dbErr("apply resources", err)
 	}
 	// SPEC-0014 D49 (TASK-0136 review F1): UpdateResources carries no IO
-	// weight, and the daemon stamps its merged spec with new_generation; a
-	// second generation bump makes the next start pull the spec with the
-	// new weight (the daemon fetches a spec older than the command's
-	// generation). The state is pending until the node reports the
-	// container created with it; a node that cannot apply it keeps
-	// reporting unsupported.
-	if weight != nil {
+	// weight, labels or /tmp settings, and the daemon stamps its merged spec
+	// with new_generation; a second generation bump makes the next start
+	// pull the spec with the new values (the daemon fetches a spec older
+	// than the command's generation).
+	if weight != nil || containerChanged {
 		gen, err := q.BumpGeneration(ctx, srv.ID)
 		if err != nil {
 			return dbErr("bump generation", err)
 		}
+		if _, err := tx.Exec(ctx, `UPDATE servers.servers SET restart_required_generation = $2 WHERE id = $1 AND restart_required`, srv.ID, gen); err != nil {
+			return dbErr("restart generation", err)
+		}
+	}
+	// The state is pending until the node reports the container created
+	// with the weight; a node that cannot apply it keeps reporting
+	// unsupported.
+	if weight != nil {
 		if _, err := tx.Exec(ctx, `UPDATE servers.servers SET io_weight = $2,
-io_weight_state = CASE WHEN io_weight_state = 'unsupported' THEN io_weight_state ELSE 'pending' END,
-restart_required_generation = CASE WHEN restart_required THEN $3 ELSE restart_required_generation END WHERE id = $1`,
-			srv.ID, *weight, gen); err != nil {
+io_weight_state = CASE WHEN io_weight_state = 'unsupported' THEN io_weight_state ELSE 'pending' END WHERE id = $1`, srv.ID, *weight); err != nil {
 			return dbErr("apply io weight", err)
 		}
 	}
@@ -603,6 +637,9 @@ func resourcesChanged(cur, next Server) []string {
 		activity.Field("disk_mib", cur.Limits.DiskMiB != next.Limits.DiskMiB),
 		activity.Field("unlimited_disk", cur.Limits.UnlimitedDisk != next.Limits.UnlimitedDisk),
 		activity.Field("unlimited_cpu", cur.Limits.UnlimitedCPU != next.Limits.UnlimitedCPU),
+		activity.Field("swap_mib", cur.Limits.SwapMiB != next.Limits.SwapMiB),
+		activity.Field("pids", cur.Limits.Pids != next.Limits.Pids),
+		activity.Field("container_settings", !cur.Container.equal(next.Container)),
 		activity.Field("cpu", cur.CPU.Mode != next.CPU.Mode || !eqPtr32(cur.CPU.DedicatedCores, next.CPU.DedicatedCores)),
 		activity.Field("jvm", cur.JVM.Mode != next.JVM.Mode || !eqPtr(cur.JVM.Profile, next.JVM.Profile) || !slices.Equal(cur.JVM.ExtraFlags, next.JVM.ExtraFlags)),
 	)

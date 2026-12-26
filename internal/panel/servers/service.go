@@ -8,12 +8,14 @@
 package servers
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -95,6 +97,11 @@ type Limits struct {
 	// Explicit unlimited flags (SPEC-0004 D40); the numbers stay stored.
 	UnlimitedDisk bool
 	UnlimitedCPU  bool
+	// SwapMiB is extra swap above RAM: 0 disables swap, -1 is unlimited.
+	// Pids is the server's PID limit, 0 inherits the node default
+	// (TASK-0508, TASK-0534).
+	SwapMiB int32
+	Pids    int32
 }
 
 // Command is the last command of a server.
@@ -128,6 +135,7 @@ type Server struct {
 	StartupLabel          string
 	ContainerPort         int32
 	Limits                Limits
+	Container             ContainerSettings
 	Generation            int64
 	Provisioning          string
 	ProvisioningErrorCode *string
@@ -367,7 +375,13 @@ type CreateInput struct {
 		DiskMiB       int32 `json:"disk_mib"`
 		UnlimitedDisk bool  `json:"unlimited_disk"`
 		UnlimitedCPU  bool  `json:"unlimited_cpu"`
+		// omitempty keeps the request hash of an Idempotency-Key stored
+		// before TASK-0534.
+		SwapMiB int32 `json:"swap_mib,omitempty"`
+		Pids    int32 `json:"pids,omitempty"`
 	} `json:"limits"`
+	// Container is TASK-0534: nil inherits every node default.
+	Container *ContainerSettings `json:"container_settings,omitempty"`
 	// SPEC-0004: CPU mode (default shared), JVM settings (default auto) and
 	// the contention acknowledgement of D46/D51.
 	CPU           CPU         `json:"cpu"`
@@ -481,10 +495,14 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 	srv := Server{
 		ID: ids.New(ids.Server), Name: in.Name, NodeID: in.NodeID, OwnerID: owner, Egg: in.Egg,
 		Limits: Limits{MemoryMiB: in.Limits.MemoryMiB, CPUPercent: in.Limits.CPUPercent, DiskMiB: in.Limits.DiskMiB,
-			UnlimitedDisk: in.Limits.UnlimitedDisk, UnlimitedCPU: in.Limits.UnlimitedCPU},
+			UnlimitedDisk: in.Limits.UnlimitedDisk, UnlimitedCPU: in.Limits.UnlimitedCPU,
+			SwapMiB: in.Limits.SwapMiB, Pids: in.Limits.Pids},
 		CPU: in.CPU, JVM: in.JVM, RestartRequiredFields: []string{},
 		Generation: 1, Provisioning: ProvisioningPending, RuntimeState: StateUnknown, CreatedAt: now,
 		Install: InstallInfo{LogTail: []string{}},
+	}
+	if in.Container != nil {
+		srv.Container = *in.Container
 	}
 	cmdID := ids.New(ids.Command)
 	srv.LastCommand = &Command{ID: cmdID, Action: ActionCreate, Status: StatusPending, CreatedAt: now}
@@ -578,6 +596,7 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 			UnlimitedDisk: srv.Limits.UnlimitedDisk, UnlimitedCpu: srv.Limits.UnlimitedCPU, CpuMode: srv.CPU.Mode,
 			DedicatedCores: srv.CPU.DedicatedCores, JvmMode: srv.JVM.Mode, JvmProfile: srv.JVM.Profile,
 			JvmExtraFlags: flagsJSON(srv.JVM.ExtraFlags), Description: in.Description, ExternalID: in.ExternalID,
+			SwapMib: srv.Limits.SwapMiB, Pids: optPids(srv.Limits.Pids), ContainerSettings: srv.Container.stored(),
 		}); err != nil {
 			if externalIDViolation(err) {
 				return errExternalIDTaken
@@ -634,6 +653,9 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		}
 		node, err := s.Infra.GetNode(ctx, tx, srv.NodeID)
 		if err != nil {
+			return err
+		}
+		if err := requireContainerSupport(node, srv); err != nil {
 			return err
 		}
 		srv.NodeOnline, srv.NodeLastSeenAt = node.Online(now), node.LastSeenAt
@@ -739,6 +761,11 @@ func fromRow(r store.ListServersByOwnerRow) Server {
 		},
 	}
 	srv.Limits.UnlimitedDisk, srv.Limits.UnlimitedCPU = r.UnlimitedDisk, r.UnlimitedCpu
+	srv.Limits.SwapMiB = r.SwapMib
+	if r.Pids != nil {
+		srv.Limits.Pids = *r.Pids
+	}
+	srv.Container = parseContainerSettings(r.ContainerSettings)
 	srv.CPU = CPU{Mode: r.CpuMode, DedicatedCores: r.DedicatedCores}
 	srv.JVM = JVMSettings{Mode: r.JvmMode, Profile: r.JvmProfile, ExtraFlags: parseFlags(r.JvmExtraFlags)}
 	srv.RestartRequired, srv.RestartRequiredFields, srv.RestartRequiredGeneration = r.RestartRequired, r.RestartRequiredFields, r.RestartRequiredGeneration
@@ -838,9 +865,10 @@ func (s *Service) Get(ctx context.Context, subj authz.Subject, serverID string) 
 // out, D15), with access, subuser_id and effective_permissions (D43).
 // next is the ID to continue after ("" on the last page); it is the last
 // ID of the page even when that server was filtered out. The page costs a
-// fixed number of queries, independent of its size (TASK-0228).
-func (s *Service) List(ctx context.Context, subj authz.Subject, after string, limit int) (list []Server, next string, err error) {
-	out, next, err := s.visiblePage(ctx, subj, after, limit)
+// fixed number of queries, independent of its size (TASK-0228). f narrows
+// the list and never adds a server to it (TASK-0534).
+func (s *Service) List(ctx context.Context, subj authz.Subject, f ListFilter) (list []Server, next string, err error) {
+	out, next, err := s.visiblePage(ctx, subj, f)
 	if err != nil {
 		return nil, "", err
 	}
@@ -859,50 +887,42 @@ func (s *Service) List(ctx context.Context, subj authz.Subject, after string, li
 // unknown on an offline node). The client dashboard counts with it
 // (TASK-0228, PANEL-05).
 func (s *Service) ListStates(ctx context.Context, subj authz.Subject, after string, limit int) (list []Server, next string, err error) {
-	return s.visiblePage(ctx, subj, after, limit)
+	return s.visiblePage(ctx, subj, ListFilter{After: after, Limit: limit})
+}
+
+// Ownership values of ListFilter (listServers ownership).
+const (
+	OwnershipAll    = "all"
+	OwnershipOwner  = "owner"
+	OwnershipOthers = "others"
+)
+
+// ListFilter is one page of List: at most Limit servers after the ID After.
+// Ownership keeps the caller's own servers or those shared with them ("" is
+// all). Search is a substring of the name or, only for the caller's own
+// servers, of the ID or an allocation's address or alias (TASK-0534).
+type ListFilter struct {
+	Ownership string
+	Search    string
+	After     string
+	Limit     int
 }
 
 // visiblePage is one page of List before its view: the owned and member
 // rows (the member rows in one statement), their nodes and the
 // server.details.read filter.
-func (s *Service) visiblePage(ctx context.Context, subj authz.Subject, after string, limit int) (list []Server, next string, err error) {
-	q := store.New(s.Pool)
-	rows, err := q.ListServersByOwner(ctx, store.ListServersByOwnerParams{
-		OwnerID: subj.UserID, After: after, Max: int32(limit + 1), //nolint:gosec // limit ≤ 100
-	})
+func (s *Service) visiblePage(ctx context.Context, subj authz.Subject, f ListFilter) (list []Server, next string, err error) {
+	search, limit := strings.TrimSpace(f.Search), f.Limit
+	var byID map[string]Server
+	if search == "" && (f.Ownership == "" || f.Ownership == OwnershipAll) {
+		byID, err = s.visibleRows(ctx, subj, f.After, limit+1)
+	} else {
+		byID, err = s.filteredRows(ctx, subj, f, search)
+	}
 	if err != nil {
 		return nil, "", err
 	}
-	byID := make(map[string]Server, len(rows))
-	order := make([]string, 0, len(rows))
-	for _, r := range rows {
-		byID[r.ID] = fromRow(r)
-		order = append(order, r.ID)
-	}
-	if s.Subusers != nil {
-		member, err := s.Subusers.ServerIDsFor(ctx, s.Pool, subj.UserID, after, limit+1)
-		if err != nil {
-			return nil, "", err
-		}
-		missing := make([]string, 0, len(member))
-		for _, id := range member {
-			if _, dup := byID[id]; !dup && ids.Valid(ids.Server, id) {
-				missing = append(missing, id)
-			}
-		}
-		if len(missing) > 0 {
-			loaded, err := q.GetServersByIDs(ctx, missing)
-			if err != nil {
-				return nil, "", err
-			}
-			// A server deleted meanwhile is absent.
-			for _, r := range loaded {
-				byID[r.ID] = fromRow(store.ListServersByOwnerRow(r))
-				order = append(order, r.ID)
-			}
-		}
-	}
-	slices.Sort(order)
+	order := slices.Sorted(maps.Keys(byID))
 	if len(order) > limit {
 		order = order[:limit]
 		next = order[limit-1]
@@ -925,6 +945,69 @@ func (s *Service) visiblePage(ctx context.Context, subj authz.Subject, after str
 		out = append(out, withNode(srv, nodes[srv.NodeID], now))
 	}
 	return out, next, nil
+}
+
+// visibleRows loads at least the first limit servers after the ID after that
+// the subject owns or is a subuser of.
+func (s *Service) visibleRows(ctx context.Context, subj authz.Subject, after string, limit int) (map[string]Server, error) {
+	q := store.New(s.Pool)
+	rows, err := q.ListServersByOwner(ctx, store.ListServersByOwnerParams{
+		OwnerID: subj.UserID, After: after, Max: int32(limit), //nolint:gosec // limit ≤ 101
+	})
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]Server, len(rows))
+	for _, r := range rows {
+		byID[r.ID] = fromRow(r)
+	}
+	if s.Subusers == nil {
+		return byID, nil
+	}
+	member, err := s.Subusers.ServerIDsFor(ctx, s.Pool, subj.UserID, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	missing := make([]string, 0, len(member))
+	for _, id := range member {
+		if _, dup := byID[id]; !dup && ids.Valid(ids.Server, id) {
+			missing = append(missing, id)
+		}
+	}
+	return byID, s.addRows(ctx, byID, missing)
+}
+
+// filteredRows is visibleRows for a page narrowed by ownership or search
+// (one more server than the page holds). The filter runs in the database,
+// so the cursor and the number of queries stay those of an unfiltered page.
+func (s *Service) filteredRows(ctx context.Context, subj authz.Subject, f ListFilter, search string) (map[string]Server, error) {
+	p := store.FilterVisibleServerIDsParams{UserID: subj.UserID, After: f.After, Ownership: cmp.Or(f.Ownership, OwnershipAll),
+		Max: int32(f.Limit + 1)} //nolint:gosec // limit ≤ 100
+	if search != "" {
+		p.Pattern = ptr(likeEscaper.Replace(search))
+	}
+	found, err := store.New(s.Pool).FilterVisibleServerIDs(ctx, p)
+	if err != nil {
+		return nil, dbErr("filter servers", err)
+	}
+	byID := make(map[string]Server, len(found))
+	return byID, s.addRows(ctx, byID, found)
+}
+
+// addRows loads the servers idList into byID in one statement; a server
+// deleted meanwhile is absent.
+func (s *Service) addRows(ctx context.Context, byID map[string]Server, idList []string) error {
+	if len(idList) == 0 {
+		return nil
+	}
+	loaded, err := store.New(s.Pool).GetServersByIDs(ctx, idList)
+	if err != nil {
+		return err
+	}
+	for _, r := range loaded {
+		byID[r.ID] = fromRow(store.ListServersByOwnerRow(r))
+	}
+	return nil
 }
 
 // PowerPermission maps a power action to its permission

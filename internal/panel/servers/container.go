@@ -1,0 +1,136 @@
+package servers
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+
+	apierrors "github.com/halvo/halvo/gen/errors"
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/infra"
+	"github.com/halvo/halvo/internal/panel/platform/problem"
+)
+
+// Per-server container settings (TASK-0508, TASK-0534): swap, the PID
+// limit, Docker labels and /tmp. An unset one inherits the node default.
+
+// Bounds of the container settings (ServerLimits, ServerContainerSettings).
+const (
+	UnlimitedSwap       = -1
+	MaxSwapMiB          = 65536
+	MaxPids             = 32768
+	MaxTmpfsMiB         = 4096
+	MaxDockerLabels     = 32
+	MaxDockerLabelKey   = 128
+	MaxDockerLabelValue = 256
+)
+
+// What a v1.10 daemon applies on its own (nodelink.ForContract).
+const (
+	legacyPids     = 512
+	legacyTmpfsMiB = 100
+)
+
+// reservedLabelPrefixes belong to Halvo, Docker and the image format.
+var reservedLabelPrefixes = []string{"halvo.", "com.docker.", "io.containerd.", "org.opencontainers."}
+
+// DockerLabel is one custom label of a game container.
+type DockerLabel struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// ContainerSettings are a server's container overrides as stored; a nil
+// member inherits the node default. An empty label list is kept apart from
+// a missing one.
+type ContainerSettings struct {
+	DockerLabels []DockerLabel `json:"docker_labels,omitzero"`
+	TmpfsSizeMiB *int32        `json:"tmpfs_size_mib,omitempty"`
+	TmpfsExec    *bool         `json:"tmpfs_exec,omitempty"`
+}
+
+// ValidDockerLabelKey reports whether a label may be set by an admin.
+func ValidDockerLabelKey(key string) bool {
+	if len(key) < 1 || len(key) > MaxDockerLabelKey {
+		return false
+	}
+	for i := range len(key) {
+		c := key[i]
+		alnum := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+		if !alnum && (i == 0 || c != '_' && c != '.' && c != '-') {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(reservedLabelPrefixes, func(p string) bool { return strings.HasPrefix(key, p) })
+}
+
+// ValidDockerLabelValue bounds a value in bytes, as the daemon does. NUL
+// cannot be stored.
+func ValidDockerLabelValue(value string) bool {
+	return len(value) <= MaxDockerLabelValue && !strings.ContainsRune(value, 0)
+}
+
+func (c ContainerSettings) equal(o ContainerSettings) bool {
+	return (c.DockerLabels == nil) == (o.DockerLabels == nil) && slices.Equal(c.DockerLabels, o.DockerLabels) &&
+		eqPtr32(c.TmpfsSizeMiB, o.TmpfsSizeMiB) &&
+		(c.TmpfsExec == nil) == (o.TmpfsExec == nil) && (c.TmpfsExec == nil || *c.TmpfsExec == *o.TmpfsExec)
+}
+
+func (c ContainerSettings) stored() []byte {
+	b, _ := json.Marshal(c) //nolint:errchkjson // plain struct
+	return b
+}
+
+func parseContainerSettings(b []byte) ContainerSettings {
+	var c ContainerSettings
+	if json.Unmarshal(b, &c) != nil {
+		return ContainerSettings{}
+	}
+	return c
+}
+
+// optPids is the stored PID limit: NULL inherits the node default.
+func optPids(pids int32) *int32 {
+	if pids == 0 {
+		return nil
+	}
+	return &pids
+}
+
+// addTo sets the overrides in spec (docker_labels = 30, tmpfs_size_mib = 31,
+// tmpfs_exec = 32).
+func (c ContainerSettings) addTo(spec *daemonv1.ServerSpec) {
+	spec.DockerLabels, spec.TmpfsSizeMib, spec.TmpfsExec = nil, nil, nil
+	if len(c.DockerLabels) > 0 {
+		spec.DockerLabels = make(map[string]string, len(c.DockerLabels))
+		for _, l := range c.DockerLabels {
+			spec.DockerLabels[l.Key] = l.Value
+		}
+	}
+	if c.TmpfsSizeMiB != nil {
+		spec.TmpfsSizeMib = ptr(uint32(*c.TmpfsSizeMiB)) //nolint:gosec // 1..4096 (validated)
+	}
+	if c.TmpfsExec != nil {
+		spec.TmpfsExec = ptr(*c.TmpfsExec)
+	}
+}
+
+// containerSupported reports whether node can run srv with its container
+// settings: a v1.10 node only knows the fixed values it always used, and
+// the panel never sends it a spec or an update with others.
+func containerSupported(node infra.Node, srv Server) bool {
+	c := srv.Container
+	return node.Current() ||
+		srv.Limits.SwapMiB == 0 && (srv.Limits.Pids == 0 || srv.Limits.Pids == legacyPids) &&
+			len(c.DockerLabels) == 0 && (c.TmpfsSizeMiB == nil || *c.TmpfsSizeMiB == legacyTmpfsMiB) &&
+			(c.TmpfsExec == nil || !*c.TmpfsExec)
+}
+
+func requireContainerSupport(node infra.Node, srv Server) error {
+	if containerSupported(node, srv) {
+		return nil
+	}
+	p := problem.New(apierrors.FeatureUnavailable, "Swap, a PID limit, Docker labels and /tmp settings require a NodeLink v1.11 or newer Hello.")
+	p.Reason = "node_outdated"
+	return p
+}

@@ -505,6 +505,9 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	if pre.NodeID == in.TargetNodeID {
 		return Transfer{}, problem.Validation(problem.Field("/target_node_id", apierrors.ValidationFailed))
 	}
+	if !containerSupported(node, pre) {
+		return Transfer{}, errTargetUnavailable
+	}
 	// An unlocked pre-check, so a second transfer is refused as such and not
 	// by the target allocations its first one holds; repeated under the
 	// server row lock below.

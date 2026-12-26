@@ -19,7 +19,8 @@ func protoLimits(l Limits) *daemonv1.ServerLimits {
 		MemoryBytes:   uint64(l.MemoryMiB) * mib, //nolint:gosec // 128..65536 (check constraint)
 		CpuPercent:    uint32(l.CPUPercent),      //nolint:gosec // 10..6400
 		DiskBytes:     uint64(l.DiskMiB) * mib,   //nolint:gosec // 256..1048576
-		Pids:          serverPids,
+		SwapMib:       l.SwapMiB,
+		Pids:          uint32(l.Pids), //nolint:gosec // 0 (the node default) or 1..32768
 		UnlimitedDisk: l.UnlimitedDisk,
 		UnlimitedCpu:  l.UnlimitedCPU,
 	}
@@ -126,6 +127,7 @@ func addResources(spec *daemonv1.ServerSpec, srv Server, def format.Definition, 
 	}
 	spec.Cpu = placement(srv.CPU, cores, r)
 	spec.Jvm = protoJVM(srv.JVM, def, srv.ImageLabel)
+	srv.Container.addTo(spec)
 }
 
 // updateMessage builds the UpdateResources command of a resource update.
@@ -176,7 +178,18 @@ func (s *Service) updateMessage(ctx context.Context, u store.GetResourceUpdateRo
 
 // updateServer is srv with the values of the update u.
 func updateServer(srv Server, u store.GetResourceUpdateRow) Server {
-	srv.Limits = Limits{MemoryMiB: u.MemoryMib, CPUPercent: u.CpuPercent, DiskMiB: u.DiskMib, UnlimitedDisk: u.UnlimitedDisk, UnlimitedCPU: u.UnlimitedCpu}
+	srv.Limits = Limits{MemoryMiB: u.MemoryMib, CPUPercent: u.CpuPercent, DiskMiB: u.DiskMib, UnlimitedDisk: u.UnlimitedDisk, UnlimitedCPU: u.UnlimitedCpu,
+		SwapMiB: srv.Limits.SwapMiB, Pids: srv.Limits.Pids}
+	// NULL (also of an update from before TASK-0534) keeps the value.
+	if u.SwapMib != nil {
+		srv.Limits.SwapMiB = *u.SwapMib
+	}
+	if u.Pids != nil {
+		srv.Limits.Pids = *u.Pids
+	}
+	if len(u.ContainerSettings) > 0 {
+		srv.Container = parseContainerSettings(u.ContainerSettings)
+	}
 	srv.CPU = CPU{Mode: u.CpuMode, DedicatedCores: u.DedicatedCores}
 	srv.JVM = JVMSettings{Mode: u.JvmMode, Profile: u.JvmProfile, ExtraFlags: parseFlags(u.JvmExtraFlags)}
 	return srv

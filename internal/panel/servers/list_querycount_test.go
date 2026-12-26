@@ -42,7 +42,7 @@ func TestListQueryCountIndependentOfPageSize(t *testing.T) {
 	list := func(u string) []servers.Server {
 		t.Helper()
 		queries.Store(0)
-		out, next, err := svc.List(authz.WithGrantCache(context.Background()), authz.Subject{UserID: u}, "", 100)
+		out, next, err := svc.List(authz.WithGrantCache(context.Background()), authz.Subject{UserID: u}, servers.ListFilter{Limit: 100})
 		if err != nil || next != "" {
 			t.Fatalf("list: %v (next %q)", err, next)
 		}
