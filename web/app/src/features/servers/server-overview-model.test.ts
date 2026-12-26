@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   eggCategory,
   formatUptime,
+  restartOutcome,
   runningSince,
   serverTone,
   setsLimits,
   summarize,
 } from "@/features/servers/server-overview-model";
-import { FIXED_NOW, makeResourceServer, makeServer } from "@/mocks/fixtures";
+import { FIXED_NOW, makeLastCommand, makeResourceServer, makeServer } from "@/mocks/fixtures";
 
 const NOW = Date.parse(FIXED_NOW);
 const GIB = 1024 ** 3;
@@ -85,5 +86,43 @@ describe("server overview model (TASK-0278)", () => {
     expect(setsLimits([{ access: "owner" }, { access: "admin" }])).toBe(true);
     expect(setsLimits([{ access: "owner" }, { access: "subuser" }])).toBe(false);
     expect(setsLimits([])).toBe(false);
+  });
+});
+
+describe("restartOutcome", () => {
+  const crashAt = "2026-12-01T10:00:00Z";
+  const startedAt = "2026-12-01T10:01:00Z";
+  function restartedWith(command: Parameters<typeof makeLastCommand>[0]) {
+    const { applied_resources } = makeResourceServer();
+    if (applied_resources === undefined) throw new Error("Missing applied resources");
+    return makeResourceServer({
+      applied_resources: {
+        ...applied_resources,
+        container: { id: "container", started_at: startedAt },
+      },
+      last_command: makeLastCommand(command),
+    });
+  }
+
+  // Review G3 finding 5.
+  it.each(["pending", "sent", "accepted", "failed", "succeeded"] as const)(
+    "does not credit an automatic restart to a later command (%s)",
+    (status) => {
+      const server = restartedWith({
+        action: "restart",
+        status,
+        created_at: "2026-12-01T10:02:00Z",
+      });
+      expect(restartOutcome(server, crashAt)).toEqual({ kind: "restarted", startedAt });
+    },
+  );
+
+  it("credits nobody when a start by hand lies between the crash and the start", () => {
+    const server = restartedWith({
+      action: "start",
+      status: "succeeded",
+      created_at: "2026-12-01T10:00:30Z",
+    });
+    expect(restartOutcome(server, crashAt)).toEqual({ kind: "running-again", startedAt });
   });
 });
