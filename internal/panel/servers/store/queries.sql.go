@@ -30,8 +30,9 @@ func (q *Queries) AcknowledgeCores(ctx context.Context, arg AcknowledgeCoresPara
 
 const adminListServers = `-- name: AdminListServers :many
 SELECT s.id, s.name, s.node_id, s.owner_id, s.external_id, s.runtime_state, s.suspended_at, s.deletion_state,
-       s.primary_allocation_id
+       s.primary_allocation_id, COALESCE(s.egg_id, '')::text AS egg_id, i.updated_at AS icon_updated_at
 FROM servers.servers s
+LEFT JOIN servers.server_icons i ON i.server_id = s.id
 WHERE s.id > $1
   AND s.deletion_state IS DISTINCT FROM 'forced'
   AND ($2::text IS NULL OR s.node_id = $2)
@@ -82,6 +83,8 @@ type AdminListServersRow struct {
 	SuspendedAt         *time.Time
 	DeletionState       *string
 	PrimaryAllocationID *string
+	EggID               string
+	IconUpdatedAt       *time.Time
 }
 
 // D22: every server except tombstones, ordered by ID after the cursor; the
@@ -121,6 +124,8 @@ func (q *Queries) AdminListServers(ctx context.Context, arg AdminListServersPara
 			&i.SuspendedAt,
 			&i.DeletionState,
 			&i.PrimaryAllocationID,
+			&i.EggID,
+			&i.IconUpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -516,6 +521,18 @@ DELETE FROM servers.dedicated_cores WHERE server_id = $1
 func (q *Queries) DeleteServerCores(ctx context.Context, serverID string) error {
 	_, err := q.db.Exec(ctx, deleteServerCores, serverID)
 	return err
+}
+
+const deleteServerIcon = `-- name: DeleteServerIcon :execrows
+DELETE FROM servers.server_icons WHERE server_id = $1
+`
+
+func (q *Queries) DeleteServerIcon(ctx context.Context, serverID string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteServerIcon, serverID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteServerResourceUpdates = `-- name: DeleteServerResourceUpdates :exec
@@ -957,6 +974,32 @@ func (q *Queries) GetServer(ctx context.Context, id string) (GetServerRow, error
 		&i.DeletionAttempts,
 		&i.DeletionRetryAt,
 		&i.NetworkMode,
+	)
+	return i, err
+}
+
+const getServerIcon = `-- name: GetServerIcon :one
+SELECT png, sha256, width, height, updated_at FROM servers.server_icons WHERE server_id = $1
+`
+
+type GetServerIconRow struct {
+	Png       []byte
+	Sha256    []byte
+	Width     int32
+	Height    int32
+	UpdatedAt time.Time
+}
+
+// TASK-0571
+func (q *Queries) GetServerIcon(ctx context.Context, serverID string) (GetServerIconRow, error) {
+	row := q.db.QueryRow(ctx, getServerIcon, serverID)
+	var i GetServerIconRow
+	err := row.Scan(
+		&i.Png,
+		&i.Sha256,
+		&i.Width,
+		&i.Height,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -3176,6 +3219,35 @@ func (q *Queries) UpsertSample(ctx context.Context, arg UpsertSampleParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upsertServerIcon = `-- name: UpsertServerIcon :exec
+INSERT INTO servers.server_icons (server_id, png, sha256, width, height, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (server_id) DO UPDATE
+SET png = EXCLUDED.png, sha256 = EXCLUDED.sha256, width = EXCLUDED.width, height = EXCLUDED.height,
+    updated_at = EXCLUDED.updated_at
+`
+
+type UpsertServerIconParams struct {
+	ServerID  string
+	Png       []byte
+	Sha256    []byte
+	Width     int32
+	Height    int32
+	UpdatedAt time.Time
+}
+
+func (q *Queries) UpsertServerIcon(ctx context.Context, arg UpsertServerIconParams) error {
+	_, err := q.db.Exec(ctx, upsertServerIcon,
+		arg.ServerID,
+		arg.Png,
+		arg.Sha256,
+		arg.Width,
+		arg.Height,
+		arg.UpdatedAt,
+	)
+	return err
 }
 
 const upsertServerVariable = `-- name: UpsertServerVariable :exec

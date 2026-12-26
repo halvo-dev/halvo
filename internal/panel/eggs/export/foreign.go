@@ -114,6 +114,9 @@ func (x *exporter) foreign(in Input) any {
 	if !x.pelican() && len(d.Tags) > 0 {
 		x.lose(CodeFieldUnsupported, "/tags")
 	}
+	if !x.pelican() && in.Icon != nil {
+		x.lose(CodeFieldUnsupported, iconPointer)
+	}
 	images := x.images(d.Images)
 	startup := x.startup(d.Startup)
 	if d.DefaultPort != importer.DefaultPort {

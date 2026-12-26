@@ -53,6 +53,7 @@ import { OwnerPicker } from "@/features/admin-servers/owner-picker";
 import { adminUserQueryOptions } from "@/features/admin-users/user-queries";
 import { eggOptionsQueryOptions } from "@/features/eggs/egg-queries";
 import { selectClass } from "@/features/eggs/form-fields";
+import { serverIconSrc } from "@/features/icons/icon-api";
 import { type NodeOptions, useAllNodes } from "@/features/nodes/node-queries";
 import { ServerAddress } from "@/features/servers/server-address";
 import {
@@ -864,6 +865,7 @@ function AdminServerRow({
       parts={{
         id: server.id,
         name: server.name,
+        picture: serverIconSrc(server),
         state: (
           <ServerStateCell
             state={runtimeMapState[server.runtime_state]}

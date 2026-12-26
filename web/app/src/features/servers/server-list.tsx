@@ -22,6 +22,7 @@ import {
 import { UsageDash, type UsageMetric, UsageText } from "@/components/ui/usage-meter";
 import { dropStart } from "@/features/console/power-intent";
 import { eggOptionsQueryOptions } from "@/features/eggs/egg-queries";
+import { serverIconSrc } from "@/features/icons/icon-api";
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { ServerAddress } from "@/features/servers/server-address";
 import {
@@ -114,6 +115,8 @@ export interface ServerTableColumn<T> {
 export interface ServerRowParts {
   id: string;
   name: string;
+  /** The address of the server's picture; undefined shows a drawn tile. */
+  picture: string | undefined;
   /** The state as a pill (`ServerStateCell`). */
   state: ReactNode;
   /** The software, first fact of the second line. */
@@ -360,6 +363,7 @@ export function ServerTableRow<T>({
             <ServerNameCell
               serverId={parts.id}
               name={parts.name}
+              picture={parts.picture}
               target={admin ? "admin" : "server"}
               compact={compact}
               {...(roomy || admin
@@ -1165,6 +1169,7 @@ function ClientServerRow({
   const parts: ServerRowParts = {
     id: server.id,
     name,
+    picture: serverIconSrc(server),
     state: <ClientState server={server} />,
     software: software === "" ? undefined : software,
     node,

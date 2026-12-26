@@ -20,6 +20,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/eggs/format"
 	"github.com/halvo/halvo/internal/panel/httpapi"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/platform/icon/icontest"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 )
@@ -62,6 +63,8 @@ func newEnv(t *testing.T) *env {
 		switch r.URL.Path {
 		case "/egg.json":
 			_, _ = w.Write([]byte(body))
+		case "/icon.png":
+			_, _ = w.Write(icontest.PNG(t, icontest.Solid(40, 60, icontest.Red)))
 		case "/big":
 			_, _ = w.Write([]byte(strings.Repeat(" ", eggs.MaxFetchBytes+1)))
 		case "/missing":

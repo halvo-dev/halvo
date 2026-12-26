@@ -33,10 +33,6 @@ var noCodePath = map[genactivity.Name]string{
 	genactivity.AdminUserServersSuspension: "TASK-0509 contract stub",
 	genactivity.AdminUserSshKeyDelete:      "TASK-0509 contract stub",
 	genactivity.AdminUserSshKeysRead:       "TASK-0509 contract stub",
-	genactivity.AdminEggIconDelete:         "TASK-0510 contract stub",
-	genactivity.AdminEggIconUpdate:         "TASK-0510 contract stub",
-	genactivity.ServerSettingsIconDelete:   "TASK-0510 contract stub",
-	genactivity.ServerSettingsIconUpdate:   "TASK-0510 contract stub",
 	// SPEC-0012 (TASK-0111, D47(5)): TASK-0114 and TASK-0116 removed
 	// their update, egg index and setup events.
 	// SPEC-0014 (TASK-0128, D64): the daemon's copy and pull events

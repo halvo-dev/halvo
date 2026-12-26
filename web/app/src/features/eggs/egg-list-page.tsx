@@ -9,7 +9,7 @@ import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { BoxIcon, CircleAlertIcon, EggIcon, FileUpIcon, LibraryIcon, PlusIcon } from "lucide-react";
+import { CircleAlertIcon, EggIcon, FileUpIcon, LibraryIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { type Category, groupByCategory } from "@/components/category-model";
 import { useMinuteNow } from "@/components/incident-callout";
@@ -24,6 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { framedListClass, ListSkeleton, LoadingFrame, useNumber } from "@/features/admin/admin-ui";
 import { EggIndexSuggestions } from "@/features/egg-index/egg-index-suggestions";
 import { eggListQueryOptions, eggQueryOptions } from "@/features/eggs/egg-queries";
+import { EggPicture, MissingPictures } from "@/features/icons/egg-picture";
 import { type EggSummary, isApiError } from "@/lib/api";
 import { formatDateTime, formatListTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
@@ -162,6 +163,7 @@ function EggOverview({ canManage }: { canManage: boolean }) {
   const many = query.hasNextPage || eggs.length >= MANY_EGGS;
   return (
     <div className="flex min-w-0 flex-col gap-5">
+      {canManage && <MissingPictures eggs={eggs} />}
       {many && <SummaryStrip eggs={eggs} more={query.hasNextPage} />}
       {shared.map((group) => (
         <CategoryGroup key={group.category.key} category={group.category} eggs={group.items} />
@@ -359,12 +361,7 @@ function EggRow({ egg }: { egg: EggSummary }) {
         "has-[a[data-card-link]:focus-visible]:outline-2 has-[a[data-card-link]:focus-visible]:-outline-offset-2 has-[a[data-card-link]:focus-visible]:outline-ring has-[a[data-card-link]:focus-visible]:outline-solid",
       )}
     >
-      <span
-        aria-hidden="true"
-        className="mt-0.5 grid size-[34px] shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
-      >
-        <BoxIcon className="size-4" />
-      </span>
+      <EggPicture egg={egg} />
       <div className="grid min-w-0 flex-1 gap-x-6 gap-y-1 @2xl:grid-cols-[minmax(0,1fr)_10rem_8rem]">
         <div className="min-w-0">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">

@@ -20,3 +20,20 @@ An index is valid for at most 30 days. Halvo re-signs its catalog before then; i
 
 Your own index sources are fetched the same way. They show as **Unsigned** (**Unsigniert**) unless they are a copy of Halvo's catalog signed with the catalog key.
 
+## Server and egg pictures
+
+An egg can have a picture. Every server of that egg shows it, also to users who cannot open the eggs themselves. A server can have its own picture instead: the owner sets it, or a subuser with the permission `server.settings.change_icon`. Removing it shows the egg's picture again. Halvo ships no game pictures.
+
+A picture is uploaded or fetched once from an `https://` URL. PNG, JPEG, GIF (the first frame) and WebP are accepted, at most 1 MiB, each side 16 to 4096 pixels and at most 4194304 pixels in total (2048 × 2048). SVG is refused. Halvo scales the picture down to fit 512 × 512 pixels, keeps its proportions and stores it as a new PNG in the panel's database, so it is part of a database backup and nothing of the original file remains.
+
+For a URL, the panel makes the request, not the browser:
+
+- The URL is not stored and not written to the log. Halvo does not fetch the picture again later.
+- Private, loopback, link-local and metadata addresses are refused, and so are the panel's and the nodes' own addresses. At most 3 redirects are followed, under the same rules, and the answer must arrive within 5 seconds.
+- Each user can fetch 10 pictures in 10 minutes, for servers and eggs together.
+
+Uploads have a limit of their own: 30 per user in 10 minutes. The panel works on two pictures at a time and gives up on one after 2 seconds, so one user cannot slow it down for the others.
+
+A failed fetch answers `icon_fetch_failed` without the reason, so that nobody can use the panel to look around your network. The reason is in the panel log.
+
+Duplicating an egg copies its picture, and deleting an egg or a server deletes it. Exports in Halvo's own format and in PLCN_v3 contain the picture; PTDL_v2 has no place for it, and the export report says so. An import does not take over a picture: set it after importing.

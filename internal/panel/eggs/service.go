@@ -38,6 +38,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/eggs/store"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/panel/platform/icon"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -79,6 +80,8 @@ type Egg struct {
 	UpdatedAt   time.Time
 	// ImportWarnings is EggRecord.import_warnings (SPEC-0014 D35).
 	ImportWarnings []string
+	// IconUpdatedAt is when the icon was last set, nil without one.
+	IconUpdatedAt *time.Time
 }
 
 // ImportWarningParserReimport marks an egg imported before the ini, xml
@@ -99,6 +102,8 @@ type Summary struct {
 	ServerCount  int64
 	SourceFormat *string
 	UpdatedAt    time.Time
+	// IconUpdatedAt is when the icon was last set, nil without one.
+	IconUpdatedAt *time.Time
 }
 
 // Match is the existing egg an import updates.
@@ -155,6 +160,9 @@ type Deps struct {
 	// Recorder records the module's activity events in the change's
 	// transaction (SPEC-0008 D6, D57); nil records nothing.
 	Recorder genactivity.Recorder
+	// Icons processes and fetches icon pictures (TASK-0571); it is shared
+	// with the servers module.
+	Icons *icon.Service
 }
 
 // record records an admin:egg.* event by subj with the egg subject (if
@@ -301,6 +309,13 @@ func (s *Service) withCount(ctx context.Context, dbtx db.DBTX, e Egg) (Egg, erro
 	if reimport {
 		e.ImportWarnings = append(e.ImportWarnings, ImportWarningParserReimport)
 	}
+	icons, err := s.IconTimes(ctx, dbtx, []string{e.ID})
+	if err != nil {
+		return Egg{}, err
+	}
+	if t, ok := icons[e.ID]; ok {
+		e.IconUpdatedAt = &t
+	}
 	if s.servers == nil {
 		return e, nil
 	}
@@ -335,14 +350,22 @@ func (s *Service) List(ctx context.Context, subj authz.Subject, after string, li
 			return nil, false, err
 		}
 	}
+	icons, err := s.IconTimes(ctx, s.Pool, idList)
+	if err != nil {
+		return nil, false, err
+	}
 	out := make([]Summary, 0, len(rows))
 	for _, r := range rows {
 		var tags []string
 		if err := json.Unmarshal(r.Tags, &tags); err != nil || tags == nil {
 			tags = []string{}
 		}
-		out = append(out, Summary{ID: r.ID, Version: r.Version, Name: r.Name, Tags: tags, ImageCount: r.ImageCount,
-			ServerCount: counts[r.ID], SourceFormat: r.SourceFormat, UpdatedAt: r.UpdatedAt})
+		sum := Summary{ID: r.ID, Version: r.Version, Name: r.Name, Tags: tags, ImageCount: r.ImageCount,
+			ServerCount: counts[r.ID], SourceFormat: r.SourceFormat, UpdatedAt: r.UpdatedAt}
+		if t, ok := icons[r.ID]; ok {
+			sum.IconUpdatedAt = &t
+		}
+		out = append(out, sum)
 	}
 	return out, more, nil
 }
@@ -420,7 +443,7 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, def format.Def
 
 // Duplicate stores a copy of an egg's definition under a new name
 // (admin.eggs.manage, TASK-0569): an independent egg at version 1 without
-// servers, import source or export UUID.
+// servers, import source or export UUID. It keeps the icon.
 func (s *Service) Duplicate(ctx context.Context, subj authz.Subject, eggID, name string) (Egg, error) {
 	if err := s.check(ctx, subj, permissions.AdminEggsManage); err != nil {
 		return Egg{}, err
@@ -444,6 +467,9 @@ func (s *Service) Duplicate(ctx context.Context, subj authz.Subject, eggID, name
 			return err
 		}
 		if err := store.New(tx).CopyEggImportWarning(ctx, store.CopyEggImportWarningParams{ID: out.ID, OriginalID: src.ID}); err != nil {
+			return err
+		}
+		if err := store.New(tx).CopyEggIcon(ctx, store.CopyEggIconParams{ID: out.ID, OriginalID: src.ID, Now: out.CreatedAt}); err != nil {
 			return err
 		}
 		if err := s.record(ctx, tx, subj, genactivity.AdminEggDuplicate, map[string]any{"name": name}, out.ID); err != nil {
@@ -471,22 +497,29 @@ func (s *Service) Export(ctx context.Context, subj authz.Subject, eggID string, 
 	if err != nil {
 		return nil, "", err
 	}
-	in := exportInput(e)
+	in, err := s.exportInput(ctx, e)
+	if err != nil {
+		return nil, "", err
+	}
 	in.UUID, in.ExportedAt = uuid, s.Clock.Now()
 	data, err := export.File(in, opt, encoding)
 	return data, e.Definition.Name, err
 }
 
 // exportInput is what the file and the report have in common.
-func exportInput(e Egg) export.Input {
+func (s *Service) exportInput(ctx context.Context, e Egg) (export.Input, error) {
 	in := export.Input{Definition: e.Definition}
+	var err error
+	if in.Icon, err = s.iconDataURI(ctx, e.ID); err != nil {
+		return export.Input{}, err
+	}
 	if e.Source != nil && e.Source.UpdateURL != nil {
 		// A URL with user info is a credential, and no import can fetch it.
 		if in.UpdateURLDropped = !ValidURL(*e.Source.UpdateURL); !in.UpdateURLDropped {
 			in.UpdateURL = e.Source.UpdateURL
 		}
 	}
-	return in
+	return in, nil
 }
 
 // loadForExport reads an egg and the UUID of its export files (the imported
@@ -538,7 +571,11 @@ func (s *Service) ExportReport(ctx context.Context, subj authz.Subject, eggID st
 	if err != nil {
 		return export.Report{}, err
 	}
-	return export.ReportOf(exportInput(e), opt), nil
+	in, err := s.exportInput(ctx, e)
+	if err != nil {
+		return export.Report{}, err
+	}
+	return export.ReportOf(in, opt), nil
 }
 
 func (s *Service) at(name string) {

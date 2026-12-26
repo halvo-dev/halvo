@@ -593,8 +593,9 @@ DELETE FROM servers.servers WHERE id = $1;
 -- audit J-13) keeps only the servers of that owner. egg_id and state
 -- (TASK-0321) narrow it further; the states may overlap (see the contract).
 SELECT s.id, s.name, s.node_id, s.owner_id, s.external_id, s.runtime_state, s.suspended_at, s.deletion_state,
-       s.primary_allocation_id
+       s.primary_allocation_id, COALESCE(s.egg_id, '')::text AS egg_id, i.updated_at AS icon_updated_at
 FROM servers.servers s
+LEFT JOIN servers.server_icons i ON i.server_id = s.id
 WHERE s.id > sqlc.arg(after)
   AND s.deletion_state IS DISTINCT FROM 'forced'
   AND (sqlc.narg(node_id)::text IS NULL OR s.node_id = sqlc.narg(node_id))
@@ -652,3 +653,17 @@ SELECT EXISTS (
       AND generation = sqlc.arg(generation)
       AND last_command_id IS NOT DISTINCT FROM sqlc.narg(last_command_id)::text
 );
+
+-- TASK-0571
+-- name: GetServerIcon :one
+SELECT png, sha256, width, height, updated_at FROM servers.server_icons WHERE server_id = $1;
+
+-- name: UpsertServerIcon :exec
+INSERT INTO servers.server_icons (server_id, png, sha256, width, height, updated_at)
+VALUES (sqlc.arg(server_id), sqlc.arg(png), sqlc.arg(sha256), sqlc.arg(width), sqlc.arg(height), sqlc.arg(updated_at))
+ON CONFLICT (server_id) DO UPDATE
+SET png = EXCLUDED.png, sha256 = EXCLUDED.sha256, width = EXCLUDED.width, height = EXCLUDED.height,
+    updated_at = EXCLUDED.updated_at;
+
+-- name: DeleteServerIcon :execrows
+DELETE FROM servers.server_icons WHERE server_id = $1;

@@ -25,6 +25,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { ServerThumb } from "@/components/ui/server-thumb";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RestoreBanner } from "@/features/backups/backup-ui";
+import { serverIconSrc } from "@/features/icons/icon-api";
 import { NodeTroubleshootingSteps } from "@/features/nodes/node-card";
 import { nodeQueryOptions } from "@/features/nodes/node-queries";
 import { RestartRequiredBadge } from "@/features/resources/resource-ui";
@@ -400,6 +401,7 @@ export function ServerHeader({
             {server !== undefined ? (
               <ServerThumb
                 serverId={server.id}
+                src={serverIconSrc(server)}
                 size="lg"
                 className="mt-1 max-sm:size-10 sm:mt-1.5"
               />

@@ -207,6 +207,18 @@ Paths are relative to `web/app/src/`.
   motion) the row adds "Running since just now" under the state; a card says it
   in place of the uptime. The power status line stays the one announcement,
   read but not shown.
+- Pictures (TASK-0571): `ServerThumb` (`components/ui/server-thumb.tsx`) shows
+  the server's own picture, else its egg's, else one of four drawn tiles picked
+  by the server ID. It is decorative (`alt=""`): the name beside it says
+  everything. The address comes from `serverIconSrc`
+  (`features/icons/icon-api.ts`) and always points at the panel's own copy; a
+  picture that does not load falls back to the tile.
+  `PictureField` sets it, on the egg page (side sheet) and in the server
+  settings: the picture of a known game, a file or an https address. The game
+  pictures belong to their publishers, so the repository holds only their
+  addresses (`features/icons/game-pictures.ts`) and the panel downloads one
+  only after a click, never by itself. The egg list offers all known ones that
+  are missing in one step, ten at a time (the panel's limit).
 - A middle dot " · " is plain text everywhere.
 - Under the summary: recent activity and one tip, side by side from `lg`. A tip
   is dismissible per user (`localStorage`, wrapped in try/catch; the focus moves

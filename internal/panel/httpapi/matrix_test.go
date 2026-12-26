@@ -647,6 +647,9 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 	for key, fn := range w.eggExportRequests() {
 		requests[key] = fn
 	}
+	for key, fn := range w.iconRequests() {
+		requests[key] = fn
+	}
 	for key, fn := range w.roleRequests() {
 		requests[key] = fn
 	}
@@ -878,10 +881,7 @@ func TestPermissionMatrix(t *testing.T) {
 // pass) and records the observed events into observed.
 func permissionMatrixShard(t *testing.T, removals []permissions.Permission, unauthenticated bool, observed operationEvents) {
 	g := &minusGrants{}
-	web := paneltest.NewFakeWeb(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		canon, _ := format.Canonical(format.TestServer())
-		_, _ = w.Write(canon)
-	}))
+	web := paneltest.NewFakeWeb(t, matrixWeb(t))
 	host := web.PublicHost()
 	// SetupTLS: the setup routes see every matrix request as TLS (TASK-0116).
 	p := paneltest.New(t, paneltest.Options{Grants: g, EggFetch: web.Config, SetupTLS: func(*http.Request) bool { return true }})
@@ -2860,10 +2860,7 @@ func TestAdminRoleMatrix(t *testing.T) {
 // removal passes in removals.
 func adminRoleMatrixShard(t *testing.T, removals []permissions.Permission) {
 	g := &roleMatrixGrants{minusGrants: &minusGrants{}}
-	web := paneltest.NewFakeWeb(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		canon, _ := format.Canonical(format.TestServer())
-		_, _ = w.Write(canon)
-	}))
+	web := paneltest.NewFakeWeb(t, matrixWeb(t))
 	host := web.PublicHost()
 	p := paneltest.New(t, paneltest.Options{Grants: g, EggFetch: web.Config})
 	root := p.CreateUser("root", true)

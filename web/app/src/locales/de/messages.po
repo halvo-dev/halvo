@@ -1481,6 +1481,10 @@ msgstr "{count, plural, one {# ausgewählten löschen} other {# ausgewählte lö
 msgid "{count, plural, one {The last restore skipped # absolute symbolic link because absolute links cannot be restored safely. Recreate it yourself if the server needs it.} other {The last restore skipped # absolute symbolic links because absolute links cannot be restored safely. Recreate them yourself if the server needs them.}}"
 msgstr "{count, plural, one {Die letzte Wiederherstellung hat # absoluten symbolischen Link übersprungen, weil absolute Links nicht sicher wiederhergestellt werden können. Legen Sie ihn selbst neu an, wenn der Server ihn braucht.} other {Die letzte Wiederherstellung hat # absolute symbolische Links übersprungen, weil absolute Links nicht sicher wiederhergestellt werden können. Legen Sie sie selbst neu an, wenn der Server sie braucht.}}"
 
+#: src/features/icons/egg-picture.tsx
+msgid "{count, plural, one {There is a game picture for # egg} other {There are game pictures for # eggs}}"
+msgstr "{count, plural, one {Für # Egg gibt es ein Spielbild} other {Für # Eggs gibt es Spielbilder}}"
+
 #: src/features/backups/admin-backups-page.tsx
 msgid "{count} backups loaded; sorting and totals cover these."
 msgstr "{count} Backups geladen; Sortierung und Summen beziehen sich darauf."
@@ -1829,6 +1833,10 @@ msgstr "{purged, plural, one {# Server wurde gelöscht.} other {# Server wurden 
 #: src/features/admin-dashboard/dashboard-network.tsx
 msgid "{readingNodes} of {totalNodes} nodes"
 msgstr "{readingNodes} von {totalNodes} Knoten"
+
+#: src/features/icons/egg-picture.tsx
+msgid "{saved, plural, one {# picture was saved.} other {# pictures were saved.}}"
+msgstr "{saved, plural, one {# Bild wurde gespeichert.} other {# Bilder wurden gespeichert.}}"
 
 #: src/lib/notification-messages.ts
 msgid "{server_name} was moved to its new node."
@@ -4915,6 +4923,14 @@ msgstr "Backend-Server wählen"
 msgid "Choose a database host."
 msgstr "Wählen Sie einen Datenbank-Host."
 
+#: src/features/icons/picture-field.tsx
+msgid "Choose a game"
+msgstr "Spiel wählen"
+
+#: src/features/icons/picture-field.tsx
+msgid "Choose a game first."
+msgstr "Wählen Sie zuerst ein Spiel."
+
 #: src/features/databases/database-list.tsx
 msgid "Choose a host"
 msgstr "Host wählen"
@@ -4935,6 +4951,10 @@ msgstr "Wählen Sie eine PNG-Datei."
 #: src/features/admin-settings/branding-section.tsx
 msgid "Choose a PNG or WebP file."
 msgstr "Wählen Sie eine PNG- oder WebP-Datei."
+
+#: src/features/icons/picture-field.tsx
+msgid "Choose a PNG, JPEG, WebP or GIF file."
+msgstr "Wählen Sie eine PNG-, JPEG-, WebP- oder GIF-Datei."
 
 #: src/features/account/preferences-page.tsx
 msgid "Choose a time zone from the list."
@@ -6154,6 +6174,10 @@ msgstr "aktueller Besitzer"
 msgid "Current password"
 msgstr "Aktuelles Passwort"
 
+#: src/features/icons/picture-field.tsx
+msgid "Current picture"
+msgstr "Aktuelles Bild"
+
 #: src/features/backups/backup-ui.tsx
 msgid "Current state backed up"
 msgstr "Aktuellen Stand gesichert"
@@ -7134,6 +7158,11 @@ msgstr "Das Herunterladen der Datei hat zu lange gedauert und wurde abgebrochen.
 msgid "Downloading the image took too long."
 msgstr "Das Herunterladen des Images hat zu lange gedauert."
 
+#: src/features/icons/egg-picture.tsx
+#: src/features/icons/picture-field.tsx
+msgid "Downloading…"
+msgstr "Wird geladen …"
+
 #: src/components/node-trust-hint.tsx
 msgid "Drag the certificate icon to your desktop and open the file. Keychain Access adds it to your login keychain."
 msgstr "Ziehen Sie das Zertifikatssymbol auf Ihren Schreibtisch und öffnen Sie die Datei. Die Schlüsselbundverwaltung fügt es Ihrem Anmeldeschlüsselbund hinzu."
@@ -7734,6 +7763,10 @@ msgstr "Geben Sie eine andere Adresse als {ip} ein."
 msgid "Enter an address that starts with https:// and has no user name."
 msgstr "Geben Sie eine Adresse ein, die mit https:// beginnt und keinen Benutzernamen enthält."
 
+#: src/features/icons/picture-field.tsx
+msgid "Enter an address that starts with https://."
+msgstr "Geben Sie eine Adresse ein, die mit https:// beginnt."
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Enter an email address such as noreply@example.com."
 msgstr "Geben Sie eine E-Mail-Adresse wie noreply@example.com ein."
@@ -8187,6 +8220,10 @@ msgstr "Jedes Release ist signiert und wird vor der Installation geprüft."
 msgid "Every server may run at most {limit} processes and threads at once. The server tried to start more, usually because of a plugin or mod that creates many threads."
 msgstr "Jeder Server darf höchstens {limit} Prozesse und Threads gleichzeitig ausführen. Der Server hat versucht, mehr zu starten, meist wegen eines Plugins oder Mods, das viele Threads erzeugt."
 
+#: src/features/icons/egg-picture.tsx
+msgid "Every server of this egg shows it, unless it has a picture of its own."
+msgstr "Jeder Server dieses Eggs zeigt es, sofern er kein eigenes Bild hat."
+
 #: src/features/account/email-confirm-page.tsx
 msgid "Every session of your account was signed out. Sign in again with the new address."
 msgstr "Alle Sitzungen Ihres Kontos wurden abgemeldet. Melden Sie sich mit der neuen Adresse erneut an."
@@ -8382,6 +8419,10 @@ msgstr "Funktionen"
 #: src/features/eggs/import-page.tsx
 msgid "Fetch from a URL"
 msgstr "Von einer URL abrufen"
+
+#: src/features/icons/picture-field.tsx
+msgid "Fetch the picture"
+msgstr "Bild laden"
 
 #: src/features/eggs/egg-page.tsx
 msgid "Fetching the source…"
@@ -12370,6 +12411,14 @@ msgstr "Keine Berechtigung, Knoten zu sehen"
 msgid "No permission to see users"
 msgstr "Keine Berechtigung, Benutzer zu sehen"
 
+#: src/features/icons/egg-picture.tsx
+msgid "No picture yet; its servers show a drawn tile."
+msgstr "Noch kein Bild; die Server zeigen eine gezeichnete Kachel."
+
+#: src/features/icons/server-picture.tsx
+msgid "No picture yet; the server shows a drawn tile."
+msgstr "Noch kein Bild; der Server zeigt eine gezeichnete Kachel."
+
 #: src/features/settings/settings-page.tsx
 msgid "No port assigned"
 msgstr "Kein Port zugewiesen"
@@ -12876,6 +12925,10 @@ msgstr "Nicht bestätigt"
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "Not created yet"
 msgstr "Noch nicht angelegt"
+
+#: src/features/icons/egg-picture.tsx
+msgid "Not downloaded: {names}."
+msgstr "Nicht geladen: {names}."
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "Not encrypted"
@@ -14160,6 +14213,23 @@ msgstr "Person"
 msgid "Pick a user from the list, or clear the search."
 msgstr "Wählen Sie einen Benutzer aus der Liste, oder leeren Sie die Suche."
 
+#: src/features/icons/egg-picture.tsx
+#: src/features/icons/server-picture.tsx
+msgid "Picture"
+msgstr "Bild"
+
+#: src/features/icons/picture-field.tsx
+msgid "Picture from an address"
+msgstr "Bild von einer Adresse"
+
+#: src/features/icons/egg-picture.tsx
+msgid "Picture of {name}"
+msgstr "Bild von {name}"
+
+#: src/features/icons/picture-field.tsx
+msgid "Picture of a game"
+msgstr "Bild eines Spiels"
+
 #: src/features/webhooks/template-editor.tsx
 msgid "Placeholders of the chosen events"
 msgstr "Platzhalter der ausgewählten Ereignisse"
@@ -14199,6 +14269,10 @@ msgstr "PNG oder WebP, höchstens {size} und {pixels} × {pixels} Pixel."
 #: src/features/admin-settings/branding-section.tsx
 msgid "PNG, at most {size} and {pixels} × {pixels} pixels."
 msgstr "PNG, höchstens {size} und {pixels} × {pixels} Pixel."
+
+#: src/features/icons/picture-field.tsx
+msgid "PNG, JPEG, WebP or GIF, at most {size}. Lists show a square cut from the middle."
+msgstr "PNG, JPEG, WebP oder GIF, höchstens {size}. Listen zeigen einen quadratischen Ausschnitt aus der Mitte."
 
 #: src/features/egg-index/egg-index-suggestions.tsx
 msgid "Popular in the egg index"
@@ -14920,6 +14994,14 @@ msgstr "Macvlan-Pool entfernen?"
 msgid "Remove the passkey “{0}”?"
 msgstr "Passkey „{0}“ entfernen?"
 
+#: src/features/icons/picture-field.tsx
+msgid "Remove the picture"
+msgstr "Bild entfernen"
+
+#: src/features/icons/picture-field.tsx
+msgid "Remove the picture?"
+msgstr "Bild entfernen?"
+
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "Remove the pool"
 msgstr "Pool entfernen"
@@ -14957,6 +15039,7 @@ msgstr "Altes Volume wird entfernt"
 #: src/features/account/ssh-keys-page.tsx
 #: src/features/admin-settings/branding-section.tsx
 #: src/features/databases/orphaned-databases-page.tsx
+#: src/features/icons/picture-field.tsx
 #: src/features/network/network-page.tsx
 #: src/features/nodes/macvlan-pool-form.tsx
 #: src/features/subusers/subusers-page.tsx
@@ -16480,6 +16563,10 @@ msgstr "Server von {name}"
 #: src/features/eggs/egg-page.tsx
 msgid "Servers of this egg do not get their ini, xml and toml config files patched."
 msgstr "Bei Servern dieses Eggs werden ini-, xml- und toml-Konfigurationsdateien nicht angepasst."
+
+#: src/features/icons/picture-field.tsx
+msgid "Servers of this egg without a picture of their own show one of the drawn tiles again."
+msgstr "Server dieses Eggs ohne eigenes Bild zeigen dann wieder eine gezeichnete Kachel."
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "Servers on the chosen nodes may use this host. None chosen: every node."
@@ -19264,6 +19351,7 @@ msgid "The file is larger than {editableMax}."
 msgstr "Die Datei ist größer als {editableMax}."
 
 #: src/features/admin-settings/branding-section.tsx
+#: src/features/icons/picture-field.tsx
 msgid "The file is larger than {size}."
 msgstr "Die Datei ist größer als {size}."
 
@@ -20440,7 +20528,16 @@ msgstr "Das Panel kennt diese Zeitzone nicht. Wählen Sie eine andere aus der Li
 msgid "The panel does not send webhooks to this URL. Use a public https address; private and local addresses are allowed only for global webhooks when the settings permit it."
 msgstr "Das Panel sendet keine Webhooks an diese URL. Verwenden Sie eine öffentliche https-Adresse; private und lokale Adressen sind nur für globale Webhooks erlaubt, wenn die Einstellungen es zulassen."
 
+#: src/features/icons/picture-field.tsx
+msgid "The panel downloads the official picture once, from Steam, Microsoft or GitHub, and keeps its own copy."
+msgstr "Das Panel lädt das offizielle Bild einmal von Steam, Microsoft oder GitHub und behält eine eigene Kopie."
+
+#: src/features/icons/egg-picture.tsx
+msgid "The panel downloads the official pictures once, from Steam, Microsoft or GitHub, and keeps its own copy. Servers of these eggs then show them."
+msgstr "Das Panel lädt die offiziellen Bilder einmal von Steam, Microsoft oder GitHub und behält eigene Kopien. Die Server dieser Eggs zeigen sie dann."
+
 #: src/features/eggs/import-page.tsx
+#: src/features/icons/picture-field.tsx
 msgid "The panel fetches it once; a public https address only."
 msgstr "Das Panel ruft sie einmal ab; nur eine öffentliche https-Adresse."
 
@@ -20588,6 +20685,26 @@ msgstr "Die Berechtigungen von {0} sind jetzt {1}."
 #: src/features/subusers/subusers-page.tsx
 msgid "The person gets access at once."
 msgstr "Die Person erhält sofort Zugriff."
+
+#: src/features/icons/picture-field.tsx
+msgid "The picture could not be removed. Try again."
+msgstr "Das Bild konnte nicht entfernt werden. Versuchen Sie es erneut."
+
+#: src/features/icons/picture-field.tsx
+msgid "The picture could not be saved. Try again."
+msgstr "Das Bild konnte nicht gespeichert werden. Versuchen Sie es erneut."
+
+#: src/features/icons/picture-field.tsx
+msgid "The picture of {name} was saved."
+msgstr "Das Bild von {name} wurde gespeichert."
+
+#: src/features/icons/picture-field.tsx
+msgid "The picture was removed."
+msgstr "Das Bild wurde entfernt."
+
+#: src/features/icons/picture-field.tsx
+msgid "The picture was saved."
+msgstr "Das Bild wurde gespeichert."
 
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "The pool could not be saved. Check your connection and try again."
@@ -20809,6 +20926,10 @@ msgstr "Die Anfrage wurde bereits mit anderem Inhalt gesendet. Laden Sie neu und
 #: src/lib/problem-messages.ts
 msgid "The request was rejected."
 msgstr "Die Anfrage wurde abgelehnt."
+
+#: src/features/icons/egg-picture.tsx
+msgid "The rest can follow in ten minutes."
+msgstr "Die übrigen können in zehn Minuten folgen."
 
 #: src/features/backups/admin-backups-dialogs.tsx
 #: src/features/backups/server-backups-page.tsx
@@ -21314,6 +21435,10 @@ msgstr "Der Server hat sein Prozesslimit erreicht"
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The server reported a missing or invalid Steam Game Server Login Token."
 msgstr "Der Server hat ein fehlendes oder ungültiges Steam Game Server Login Token gemeldet."
+
+#: src/features/icons/picture-field.tsx
+msgid "The server shows the picture of its egg again, or a drawn tile."
+msgstr "Der Server zeigt dann wieder das Bild seines Eggs oder eine gezeichnete Kachel."
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The server software needs a newer Java version than the current image provides."
@@ -22373,6 +22498,10 @@ msgstr "Das ist bereits die E-Mail-Adresse Ihres Kontos."
 msgid "This is already your username."
 msgstr "Das ist bereits Ihr Benutzername."
 
+#: src/features/icons/egg-picture.tsx
+msgid "This is how lists show it."
+msgstr "So zeigen es die Listen."
+
 #: src/features/files/file-browser.tsx
 msgid "This is not a folder."
 msgstr "Das ist kein Ordner."
@@ -22392,6 +22521,10 @@ msgstr "Dies ist der letzte aktive Root-Admin. Machen Sie zuerst einen anderen B
 #: src/lib/problem-messages.ts
 msgid "This is the last way to sign in to the account. Set up a password, a passkey or another linked account first."
 msgstr "Das ist der letzte Weg, sich bei dem Konto anzumelden. Richten Sie zuerst ein Passwort, einen Passkey oder ein weiteres verknüpftes Konto ein."
+
+#: src/features/icons/server-picture.tsx
+msgid "This is the picture of its egg."
+msgstr "Das ist das Bild seines Eggs."
 
 #: src/lib/problem-messages.ts
 msgid "This is your last second factor, and a second factor is required. Set up another one before you remove it."
@@ -22578,6 +22711,10 @@ msgstr "Dieser Server existiert nicht."
 #: src/features/resources/resource-edit-dialog.tsx
 msgid "This server has an unlimited value. Changing its limits, CPU mode or cores needs the permission to give servers unlimited resources."
 msgstr "Dieser Server hat einen unbegrenzten Wert. Um seine Limits, seinen CPU-Modus oder seine Kerne zu ändern, brauchen Sie die Berechtigung, Servern unbegrenzte Ressourcen zu geben."
+
+#: src/features/icons/server-picture.tsx
+msgid "This server has its own picture."
+msgstr "Dieser Server hat ein eigenes Bild."
 
 #: src/features/servers/create-server-page.tsx
 msgid "This server has no bridge address yet; it gets one at its first start."
@@ -23540,6 +23677,10 @@ msgstr "Datei hochladen"
 msgid "Upload a logo"
 msgstr "Logo hochladen"
 
+#: src/features/icons/picture-field.tsx
+msgid "Upload a picture"
+msgstr "Bild hochladen"
+
 #: src/features/files/file-browser.tsx
 msgid "Upload files or create a folder to get started."
 msgstr "Laden Sie Dateien hoch oder legen Sie einen Ordner an, um loszulegen."
@@ -23570,6 +23711,7 @@ msgid "Uploading to {serverCount} servers"
 msgstr "Hochladen an {serverCount} Server"
 
 #: src/features/admin-settings/branding-section.tsx
+#: src/features/icons/picture-field.tsx
 msgid "Uploading…"
 msgstr "Wird hochgeladen …"
 
@@ -23685,6 +23827,10 @@ msgstr "Passkey verwenden"
 msgid "Use the file name the web server sends, if it sends one"
 msgstr "Den Dateinamen verwenden, den der Webserver sendet, falls er einen sendet"
 
+#: src/features/icons/egg-picture.tsx
+msgid "Use the pictures"
+msgstr "Bilder übernehmen"
+
 #: src/features/servers/velocity-network.tsx
 msgid "Use the secret of a Velocity proxy on this node"
 msgstr "Secret eines Velocity-Proxys auf diesem Knoten verwenden"
@@ -23708,6 +23854,10 @@ msgstr "Verwenden Sie den Benutzernamen oder die E-Mail-Adresse und das Passwort
 #: src/features/nodes/node-decommission.tsx
 msgid "Use this only when the node's host is permanently gone. Decommissioning locks the node out and deletes all of its servers in the panel, so their owners can delete their accounts and the node can be removed."
 msgstr "Verwenden Sie dies nur, wenn der Host des Knotens dauerhaft verloren ist. Die Stilllegung sperrt den Knoten aus und löscht alle seine Server im Panel, sodass ihre Besitzer ihre Konten löschen und der Knoten entfernt werden kann."
+
+#: src/features/icons/picture-field.tsx
+msgid "Use this picture"
+msgstr "Dieses Bild übernehmen"
 
 #: src/features/admin-servers/allocations-editor.tsx
 #: src/features/network/network-page.tsx
