@@ -292,7 +292,12 @@ describe("/servers card and table views (TASK-0587 AC-01, AC-02)", () => {
       const item = link.closest("[data-server-row], [data-server-card]");
       if (!(item instanceof HTMLElement)) throw new Error(`no item for ${name}`);
       return {
-        meta: item.querySelector("[data-row-meta]")?.textContent ?? "",
+        // A card names the uptime as a value of its own; a row repeats it in
+        // its facts for tables that hide the column.
+        meta: [...(item.querySelector("[data-row-meta]")?.childNodes ?? [])]
+          .filter((node) => !(node instanceof Element && node.matches("[data-row-uptime]")))
+          .map((node) => node.textContent)
+          .join(""),
         advisories: item.querySelector("[data-advisories]")?.textContent ?? "",
         state: item.querySelector("[data-state]")?.textContent ?? "",
         address: within(item).queryAllByText(/^203\.0\.113\.\d+:\d+$/)[0]?.textContent ?? "",

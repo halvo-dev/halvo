@@ -51,7 +51,10 @@ export function ThemeToggle() {
           >
             <Icon aria-hidden="true" className="size-4.5" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-1rem)]">
+          <DropdownMenuContent
+            align="end"
+            className="w-72 max-[24.5rem]:w-[calc(100vw-1.25rem)] max-w-[calc(100vw-1rem)]"
+          >
             <DropdownMenuGroup>
               <DropdownMenuLabel>{t`Theme`}</DropdownMenuLabel>
               <DropdownMenuRadioGroup
