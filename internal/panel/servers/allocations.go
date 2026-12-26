@@ -51,6 +51,7 @@ var (
 	errAllocIPv6       = problem.New(apierrors.AllocationUnavailable, "The node has no IPv6 on its Halvo network.")
 	errAutoUnavailable = problem.New(apierrors.AutoAllocationUnavailable, "No free allocation is available.")
 	errAllocLimit      = problem.New(apierrors.AllocationLimitReached, "The server has reached its allocation limit.")
+	errAllocLocked     = problem.New(apierrors.Forbidden, "The allocation is locked; only an admin can remove it from the server.")
 	errAllocNotFound   = problem.New(apierrors.NotFound, "The allocation does not exist.")
 )
 
@@ -933,6 +934,15 @@ func (s *Service) RemoveAllocation(ctx context.Context, subj authz.Subject, serv
 		if cur.PrimaryAllocationID != nil && *cur.PrimaryAllocationID == allocID {
 			return problem.New(apierrors.Conflict, "The primary allocation cannot be removed; set another primary first.")
 		}
+		// TASK-0537: only who may change the server's allocations as an admin
+		// removes a locked one.
+		if a.Locked {
+			if err := s.recheckAdmin(ctx, tx, subj, cur, permissions.AdminServersAllocations); errors.Is(err, errNotFound) || problem.CodeOf(err) == apierrors.Forbidden {
+				return errAllocLocked
+			} else if err != nil {
+				return err
+			}
+		}
 		if err := s.applySet(ctx, tx, cur, nil, []string{allocID}, cur.PrimaryAllocationID); err != nil {
 			return err
 		}
@@ -1154,8 +1164,16 @@ func (s *Service) ListNodeAllocations(ctx context.Context, subj authz.Subject, n
 	return out, nil
 }
 
-// UpdateNodeAllocation changes an allocation's alias (admin.nodes.manage).
-func (s *Service) UpdateNodeAllocation(ctx context.Context, subj authz.Subject, nodeID, allocID string, alias *string) (NodeAllocationView, error) {
+// NodeAllocationUpdate is AllocationUpdateRequest; a nil flag keeps it.
+type NodeAllocationUpdate struct {
+	Alias    *string
+	ShowPort *bool
+	Locked   *bool
+}
+
+// UpdateNodeAllocation changes an allocation's alias and flags
+// (admin.nodes.manage).
+func (s *Service) UpdateNodeAllocation(ctx context.Context, subj authz.Subject, nodeID, allocID string, in NodeAllocationUpdate) (NodeAllocationView, error) {
 	if err := s.adminNodeCheck(ctx, subj, permissions.AdminNodesManage, nodeID); err != nil {
 		return NodeAllocationView{}, err
 	}
@@ -1166,25 +1184,36 @@ func (s *Service) UpdateNodeAllocation(ctx context.Context, subj authz.Subject, 
 		if !ids.Valid(ids.Alloc, allocID) {
 			return errAllocNotFound
 		}
-		var oldAlias *string
-		if cur, err := s.Infra.GetAllocation(ctx, tx, allocID); err == nil {
-			if cur.Macvlan() && cur.NodeID == nodeID {
-				return errMacvlanAllocations // SPEC-0013 D31(1)
-			}
-			oldAlias = cur.Alias
-		}
-		ok, err := s.Infra.SetAlias(ctx, tx, nodeID, allocID, alias)
+		locked, err := s.Infra.LockAllocations(ctx, tx, []string{allocID})
 		if err != nil {
 			return err
 		}
-		if !ok {
+		cur, ok := locked[allocID]
+		if !ok || cur.NodeID != nodeID {
 			return errAllocNotFound
 		}
-		// D3 (review N1): an unchanged alias records nothing.
-		if (oldAlias == nil) == (alias == nil) && (alias == nil || *oldAlias == *alias) {
+		if cur.Macvlan() {
+			return errMacvlanAllocations // SPEC-0013 D31(1)
+		}
+		next := infra.AllocationDisplay{Alias: in.Alias, ShowPort: cur.ShowPort, Locked: cur.Locked}
+		if in.ShowPort != nil {
+			next.ShowPort = *in.ShowPort
+		}
+		if in.Locked != nil {
+			next.Locked = *in.Locked
+		}
+		// D3 (review N1): an unchanged allocation records nothing.
+		changed := activity.Changed(activity.Field("alias", !eqPtr(next.Alias, cur.Alias)),
+			activity.Field("show_port", next.ShowPort != cur.ShowPort), activity.Field("is_locked", next.Locked != cur.Locked))
+		if len(changed) == 0 {
 			return nil
 		}
-		p, err := activity.Properties(genactivity.AdminAllocationUpdateProperties{Changed: []string{"alias"}})
+		if ok, err := s.Infra.SetDisplay(ctx, tx, nodeID, allocID, next); err != nil {
+			return dbErr("update allocation", err)
+		} else if !ok {
+			return errAllocNotFound
+		}
+		p, err := activity.Properties(genactivity.AdminAllocationUpdateProperties{Changed: changed})
 		if err != nil {
 			return err
 		}
@@ -1198,6 +1227,58 @@ func (s *Service) UpdateNodeAllocation(ctx context.Context, subj authz.Subject, 
 		return NodeAllocationView{}, err
 	}
 	return s.nodeAllocationView(ctx, a)
+}
+
+// MoveNodeAllocations is bulkUpdateNodeAllocationIP (TASK-0537,
+// admin.nodes.manage): every port allocation on oldIP moves to newIP, all or
+// nothing. An allocation with a desired holder or a hold is
+// allocation_in_use with the first conflicting IDs; a used or macvlan target
+// is allocation_conflict.
+func (s *Service) MoveNodeAllocations(ctx context.Context, subj authz.Subject, nodeID, oldIP, newIP string) (int, error) {
+	if err := s.adminNodeCheck(ctx, subj, permissions.AdminNodesManage, nodeID); err != nil {
+		return 0, err
+	}
+	var moved int
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
+			return err
+		}
+		rows, err := s.Infra.LockAllocationsOnIP(ctx, tx, nodeID, oldIP)
+		if err != nil {
+			return err
+		}
+		if len(rows) > infra.MaxAllocationsPerCreate {
+			return problem.Validation(problem.Field("/old_ip", apierrors.ValidationFailed))
+		}
+		var conflicts []string
+		for _, a := range rows {
+			if a.ServerID != nil || a.Hold != nil || a.Macvlan() {
+				conflicts = append(conflicts, a.ID)
+			}
+		}
+		if len(conflicts) > 0 {
+			return inUse(conflicts)
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		// SPEC-0013 D32(3): no port allocation inside the macvlan ip_range.
+		if err := s.RefusePoolAddresses(ctx, tx, nodeID, []string{newIP}); err != nil {
+			return err
+		}
+		if moved, err = s.Infra.MoveFree(ctx, tx, nodeID, oldIP, newIP); err != nil {
+			return err
+		}
+		p, err := activity.Properties(genactivity.AdminAllocationIpChangeProperties{Count: int64(moved)})
+		if err != nil {
+			return err
+		}
+		return s.recordAdmin(ctx, tx, subj, "", genactivity.AdminAllocationIpChange, p, subject("node", nodeID))
+	})
+	if err != nil {
+		return 0, err
+	}
+	return moved, nil
 }
 
 func (s *Service) nodeAllocationView(ctx context.Context, a infra.Allocation) (NodeAllocationView, error) {

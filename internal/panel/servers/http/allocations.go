@@ -24,12 +24,12 @@ import (
 // AllocationJSON renders a ServerAllocation.
 func AllocationJSON(v servers.AllocationView) openapi.ServerAllocation {
 	return openapi.ServerAllocation{Id: v.ID, Ip: v.IP, Port: int(v.Port), Alias: v.Alias, Notes: v.Notes, Primary: v.Primary, Running: v.Running,
-		Kind: allocationKind(v.Kind)}
+		Kind: allocationKind(v.Kind), ShowPort: &v.ShowPort, IsLocked: &v.Locked}
 }
 
 // AllocationRefJSON renders an AllocationRef.
 func AllocationRefJSON(v servers.AllocationView) *openapi.AllocationRef {
-	return &openapi.AllocationRef{Id: v.ID, Ip: v.IP, Port: int(v.Port), Alias: v.Alias}
+	return &openapi.AllocationRef{Id: v.ID, Ip: v.IP, Port: int(v.Port), Alias: v.Alias, ShowPort: &v.ShowPort, IsLocked: &v.Locked}
 }
 
 func allocationsJSON(vs []servers.AllocationView) []openapi.ServerAllocation {

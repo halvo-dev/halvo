@@ -29,8 +29,11 @@ type NodeResources interface {
 	// SPEC-0005 node allocations (§ Behavior 1).
 	ListNodeAllocations(ctx context.Context, subj authz.Subject, nodeID string, f infra.AllocationFilter) ([]servers.NodeAllocationView, error)
 	CreateNodeAllocations(ctx context.Context, subj authz.Subject, nodeID string, in servers.NodeAllocationInput, idemKey *string) (servers.CreateResult, error)
-	UpdateNodeAllocation(ctx context.Context, subj authz.Subject, nodeID, allocID string, alias *string) (servers.NodeAllocationView, error)
+	UpdateNodeAllocation(ctx context.Context, subj authz.Subject, nodeID, allocID string, in servers.NodeAllocationUpdate) (servers.NodeAllocationView, error)
+	MoveNodeAllocations(ctx context.Context, subj authz.Subject, nodeID, oldIP, newIP string) (int, error)
 	DeleteNodeAllocations(ctx context.Context, subj authz.Subject, nodeID string, allocIDs []string, ip *string, single bool) (int, error)
+	// TASK-0537: a power action for every server of the node.
+	NodePower(ctx context.Context, subj authz.Subject, nodeID, action string) (int, error)
 }
 
 // SetResources wires the servers module (set once at startup).

@@ -34,9 +34,47 @@ func (q *Queries) AllAllocationAddresses(ctx context.Context) ([]string, error) 
 	return items, nil
 }
 
+const allocationIPConflict = `-- name: AllocationIPConflict :one
+SELECT EXISTS (
+    SELECT 1 FROM infra.allocations m
+    JOIN infra.allocations o ON o.node_id = m.node_id AND o.ip <> m.ip AND o.kind = 'port' AND o.port = m.port
+    WHERE m.node_id = $1 AND m.ip = $2 AND m.kind = 'port'
+      AND (o.ip = $3
+           OR (o.ipv6 = $4::boolean AND (o.ip IN ('0.0.0.0', '::')) <> $5::boolean))
+) OR EXISTS (
+    SELECT 1 FROM infra.allocations v
+    WHERE v.node_id = $1 AND v.ip = $3 AND v.kind = 'macvlan'
+)
+`
+
+type AllocationIPConflictParams struct {
+	NodeID   string
+	OldIp    string
+	NewIp    string
+	Ipv6     bool
+	Wildcard bool
+}
+
+// TASK-0537
+// Whether moving the node's port allocations from old_ip to new_ip meets
+// another allocation: the same address and port, the other kind (wildcard or
+// concrete) of the same family at a port (D4), or a macvlan address.
+func (q *Queries) AllocationIPConflict(ctx context.Context, arg AllocationIPConflictParams) (*bool, error) {
+	row := q.db.QueryRow(ctx, allocationIPConflict,
+		arg.NodeID,
+		arg.OldIp,
+		arg.NewIp,
+		arg.Ipv6,
+		arg.Wildcard,
+	)
+	var column_1 *bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const allocationsAt = `-- name: AllocationsAt :many
 SELECT a.id, a.node_id, a.ip, a.port, a.alias, a.server_id, a.notes, a.hold_server_id, a.hold_state,
-       a.hold_command_id, a.hold_container_id, a.hold_generation, a.kind
+       a.hold_command_id, a.hold_container_id, a.hold_generation, a.kind, a.show_port, a.is_locked
 FROM infra.allocations a
 WHERE a.node_id = $1
   AND (a.ip, a.port) IN (SELECT unnest($2::text[]), unnest($3::integer[]))
@@ -63,6 +101,8 @@ type AllocationsAtRow struct {
 	HoldContainerID *string
 	HoldGeneration  *int64
 	Kind            string
+	ShowPort        bool
+	IsLocked        bool
 }
 
 // The node's allocations at the given (ip, port) pairs (Hello bindings).
@@ -89,6 +129,8 @@ func (q *Queries) AllocationsAt(ctx context.Context, arg AllocationsAtParams) ([
 			&i.HoldContainerID,
 			&i.HoldGeneration,
 			&i.Kind,
+			&i.ShowPort,
+			&i.IsLocked,
 		); err != nil {
 			return nil, err
 		}
@@ -387,7 +429,7 @@ func (q *Queries) FenceNode(ctx context.Context, arg FenceNodeParams) (int64, er
 
 const freeAllocations = `-- name: FreeAllocations :many
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations
 WHERE node_id = $1 AND server_id IS NULL AND hold_state IS NULL AND kind = 'port'
   AND ($2::text IS NULL OR ip = $2::text)
@@ -420,6 +462,8 @@ type FreeAllocationsRow struct {
 	HoldContainerID *string
 	HoldGeneration  *int64
 	Kind            string
+	ShowPort        bool
+	IsLocked        bool
 }
 
 // Free rows (no desired holder, no hold) for auto-allocation (D5, D8),
@@ -454,6 +498,8 @@ func (q *Queries) FreeAllocations(ctx context.Context, arg FreeAllocationsParams
 			&i.HoldContainerID,
 			&i.HoldGeneration,
 			&i.Kind,
+			&i.ShowPort,
+			&i.IsLocked,
 		); err != nil {
 			return nil, err
 		}
@@ -467,7 +513,7 @@ func (q *Queries) FreeAllocations(ctx context.Context, arg FreeAllocationsParams
 
 const getAllocation = `-- name: GetAllocation :one
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE id = $1
 `
 
@@ -485,6 +531,8 @@ type GetAllocationRow struct {
 	HoldContainerID *string
 	HoldGeneration  *int64
 	Kind            string
+	ShowPort        bool
+	IsLocked        bool
 }
 
 func (q *Queries) GetAllocation(ctx context.Context, id string) (GetAllocationRow, error) {
@@ -504,6 +552,8 @@ func (q *Queries) GetAllocation(ctx context.Context, id string) (GetAllocationRo
 		&i.HoldContainerID,
 		&i.HoldGeneration,
 		&i.Kind,
+		&i.ShowPort,
+		&i.IsLocked,
 	)
 	return i, err
 }
@@ -685,7 +735,7 @@ func (q *Queries) GetUsage(ctx context.Context, nodeID string) (GetUsageRow, err
 
 const heldBy = `-- name: HeldBy :many
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE hold_server_id = $1
 ORDER BY id
 `
@@ -704,6 +754,8 @@ type HeldByRow struct {
 	HoldContainerID *string
 	HoldGeneration  *int64
 	Kind            string
+	ShowPort        bool
+	IsLocked        bool
 }
 
 // The allocations a server holds (any hold state), in ID order.
@@ -730,6 +782,8 @@ func (q *Queries) HeldBy(ctx context.Context, holdServerID *string) ([]HeldByRow
 			&i.HoldContainerID,
 			&i.HoldGeneration,
 			&i.Kind,
+			&i.ShowPort,
+			&i.IsLocked,
 		); err != nil {
 			return nil, err
 		}
@@ -864,7 +918,7 @@ func (q *Queries) InvalidateUnusedTokens(ctx context.Context, arg InvalidateUnus
 const listAllocations = `-- name: ListAllocations :many
 
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations
 WHERE node_id = $1
   AND ($2::text IS NULL OR ip = $2::text)
@@ -900,6 +954,8 @@ type ListAllocationsRow struct {
 	HoldContainerID *string
 	HoldGeneration  *int64
 	Kind            string
+	ShowPort        bool
+	IsLocked        bool
 }
 
 // Allocations (SPEC-0005 § Behavior 1, 2; D1–D8, D44, D59). Every writer
@@ -937,6 +993,8 @@ func (q *Queries) ListAllocations(ctx context.Context, arg ListAllocationsParams
 			&i.HoldContainerID,
 			&i.HoldGeneration,
 			&i.Kind,
+			&i.ShowPort,
+			&i.IsLocked,
 		); err != nil {
 			return nil, err
 		}
@@ -1027,7 +1085,7 @@ func (q *Queries) ListNodes(ctx context.Context, arg ListNodesParams) ([]ListNod
 
 const lockAllocations = `-- name: LockAllocations :many
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE id = ANY ($1::text[])
 ORDER BY id FOR UPDATE
 `
@@ -1046,6 +1104,8 @@ type LockAllocationsRow struct {
 	HoldContainerID *string
 	HoldGeneration  *int64
 	Kind            string
+	ShowPort        bool
+	IsLocked        bool
 }
 
 // Row locks in ID order (D37).
@@ -1072,6 +1132,8 @@ func (q *Queries) LockAllocations(ctx context.Context, ids []string) ([]LockAllo
 			&i.HoldContainerID,
 			&i.HoldGeneration,
 			&i.Kind,
+			&i.ShowPort,
+			&i.IsLocked,
 		); err != nil {
 			return nil, err
 		}
@@ -1085,7 +1147,7 @@ func (q *Queries) LockAllocations(ctx context.Context, ids []string) ([]LockAllo
 
 const lockAllocationsOnIP = `-- name: LockAllocationsOnIP :many
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE node_id = $1 AND ip = $2
 ORDER BY id FOR UPDATE
 `
@@ -1109,6 +1171,8 @@ type LockAllocationsOnIPRow struct {
 	HoldContainerID *string
 	HoldGeneration  *int64
 	Kind            string
+	ShowPort        bool
+	IsLocked        bool
 }
 
 func (q *Queries) LockAllocationsOnIP(ctx context.Context, arg LockAllocationsOnIPParams) ([]LockAllocationsOnIPRow, error) {
@@ -1134,6 +1198,8 @@ func (q *Queries) LockAllocationsOnIP(ctx context.Context, arg LockAllocationsOn
 			&i.HoldContainerID,
 			&i.HoldGeneration,
 			&i.Kind,
+			&i.ShowPort,
+			&i.IsLocked,
 		); err != nil {
 			return nil, err
 		}
@@ -1242,6 +1308,27 @@ func (q *Queries) MarkTokenUsed(ctx context.Context, arg MarkTokenUsedParams) er
 	return err
 }
 
+const moveAllocationsIP = `-- name: MoveAllocationsIP :execrows
+UPDATE infra.allocations SET ip = $1
+WHERE node_id = $2 AND ip = $3
+  AND server_id IS NULL AND hold_state IS NULL AND kind = 'port'
+`
+
+type MoveAllocationsIPParams struct {
+	NewIp  string
+	NodeID string
+	OldIp  string
+}
+
+// The caller holds the node row FOR UPDATE and the rows on old_ip.
+func (q *Queries) MoveAllocationsIP(ctx context.Context, arg MoveAllocationsIPParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveAllocationsIP, arg.NewIp, arg.NodeID, arg.OldIp)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const nodeEpochForShare = `-- name: NodeEpochForShare :one
 SELECT enrollment_epoch, hello_session, last_seen_at FROM infra.nodes WHERE id = $1 FOR SHARE
 `
@@ -1263,7 +1350,7 @@ func (q *Queries) NodeEpochForShare(ctx context.Context, id string) (NodeEpochFo
 
 const nodeHolds = `-- name: NodeHolds :many
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE node_id = $1 AND hold_state IS NOT NULL
 ORDER BY id
 `
@@ -1282,6 +1369,8 @@ type NodeHoldsRow struct {
 	HoldContainerID *string
 	HoldGeneration  *int64
 	Kind            string
+	ShowPort        bool
+	IsLocked        bool
 }
 
 // Every allocation of a node with a hold, in ID order (Hello).
@@ -1308,6 +1397,8 @@ func (q *Queries) NodeHolds(ctx context.Context, nodeID string) ([]NodeHoldsRow,
 			&i.HoldContainerID,
 			&i.HoldGeneration,
 			&i.Kind,
+			&i.ShowPort,
+			&i.IsLocked,
 		); err != nil {
 			return nil, err
 		}
@@ -1562,7 +1653,7 @@ func (q *Queries) RecordHello(ctx context.Context, arg RecordHelloParams) (int64
 
 const releaseAllocation = `-- name: ReleaseAllocation :execrows
 UPDATE infra.allocations
-SET server_id = NULL, notes = NULL,
+SET server_id = NULL, notes = NULL, is_locked = false,
     hold_state = CASE WHEN hold_state IN ('pending', 'running') THEN 'releasing' ELSE hold_state END
 WHERE id = $1 AND server_id = $2
 `
@@ -1572,8 +1663,9 @@ type ReleaseAllocationParams struct {
 	ServerID *string
 }
 
-// D44, D45, D59: clears the desired holder and the notes; a pending or
-// running hold of the server becomes releasing (it may still be bound).
+// D44, D45, D59: clears the desired holder, the notes and the lock (it is
+// for this assignment, TASK-0537); a pending or running hold of the server
+// becomes releasing (it may still be bound).
 func (q *Queries) ReleaseAllocation(ctx context.Context, arg ReleaseAllocationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, releaseAllocation, arg.ID, arg.ServerID)
 	if err != nil {
@@ -1584,7 +1676,7 @@ func (q *Queries) ReleaseAllocation(ctx context.Context, arg ReleaseAllocationPa
 
 const serverAllocations = `-- name: ServerAllocations :many
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE server_id = $1
 ORDER BY ip::inet, port
 `
@@ -1603,6 +1695,8 @@ type ServerAllocationsRow struct {
 	HoldContainerID *string
 	HoldGeneration  *int64
 	Kind            string
+	ShowPort        bool
+	IsLocked        bool
 }
 
 // The desired allocations of a server, ordered by (ip, port).
@@ -1629,6 +1723,8 @@ func (q *Queries) ServerAllocations(ctx context.Context, serverID *string) ([]Se
 			&i.HoldContainerID,
 			&i.HoldGeneration,
 			&i.Kind,
+			&i.ShowPort,
+			&i.IsLocked,
 		); err != nil {
 			return nil, err
 		}
@@ -1642,7 +1738,7 @@ func (q *Queries) ServerAllocations(ctx context.Context, serverID *string) ([]Se
 
 const serversAllocations = `-- name: ServersAllocations :many
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE server_id = ANY ($1::text[])
 ORDER BY server_id, ip::inet, port
 `
@@ -1661,6 +1757,8 @@ type ServersAllocationsRow struct {
 	HoldContainerID *string
 	HoldGeneration  *int64
 	Kind            string
+	ShowPort        bool
+	IsLocked        bool
 }
 
 func (q *Queries) ServersAllocations(ctx context.Context, serverIds []string) ([]ServersAllocationsRow, error) {
@@ -1686,6 +1784,8 @@ func (q *Queries) ServersAllocations(ctx context.Context, serverIds []string) ([
 			&i.HoldContainerID,
 			&i.HoldGeneration,
 			&i.Kind,
+			&i.ShowPort,
+			&i.IsLocked,
 		); err != nil {
 			return nil, err
 		}
@@ -1697,18 +1797,28 @@ func (q *Queries) ServersAllocations(ctx context.Context, serverIds []string) ([
 	return items, nil
 }
 
-const setAllocationAlias = `-- name: SetAllocationAlias :execrows
-UPDATE infra.allocations SET alias = $1 WHERE id = $2 AND node_id = $3
+const setAllocationDisplay = `-- name: SetAllocationDisplay :execrows
+UPDATE infra.allocations
+SET alias = $1, show_port = $2, is_locked = $3
+WHERE id = $4 AND node_id = $5
 `
 
-type SetAllocationAliasParams struct {
-	Alias  *string
-	ID     string
-	NodeID string
+type SetAllocationDisplayParams struct {
+	Alias    *string
+	ShowPort bool
+	IsLocked bool
+	ID       string
+	NodeID   string
 }
 
-func (q *Queries) SetAllocationAlias(ctx context.Context, arg SetAllocationAliasParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setAllocationAlias, arg.Alias, arg.ID, arg.NodeID)
+func (q *Queries) SetAllocationDisplay(ctx context.Context, arg SetAllocationDisplayParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAllocationDisplay,
+		arg.Alias,
+		arg.ShowPort,
+		arg.IsLocked,
+		arg.ID,
+		arg.NodeID,
+	)
 	if err != nil {
 		return 0, err
 	}

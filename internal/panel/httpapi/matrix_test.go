@@ -423,6 +423,14 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 		"updateNodeAllocation": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodPatch, Path: node + "/allocations/" + alloc, Cookie: c, Body: map[string]any{"alias": "play"}}
 		},
+		"bulkUpdateNodeAllocationIP": func(c string, _ paneltest.User) paneltest.Request {
+			return paneltest.Request{Method: http.MethodPatch, Path: node + "/allocations/ip", Cookie: c,
+				Body: map[string]any{"old_ip": "127.0.0.250", "new_ip": "127.0.0.251"}}
+		},
+		// TASK-0537: every target needs its server grant too.
+		"sendNodePowerAction": func(c string, _ paneltest.User) paneltest.Request {
+			return paneltest.Request{Method: http.MethodPost, Path: node + "/power", Cookie: c, Body: map[string]any{"action": "stop"}}
+		},
 		"deleteNodeAllocation": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodDelete, Path: node + "/allocations/" + w.freeAlloc(""), Cookie: c}
 		},

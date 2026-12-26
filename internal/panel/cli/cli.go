@@ -88,6 +88,7 @@ const usage = `usage:
 Every command but version, update, recover and the backup gateways reads
 /etc/halvo/halvo.env if it exists; --env-file PATH names another one and
 --env-file= reads none (the process environment wins over the file).
+"halvo nodes" and "halvo servers" are the same as "halvo node" and "halvo server".
   halvo version [--json]   (version, contract and built-in release key IDs)
   halvo update apply   (root: the self-update helper of halvo-update.service; also recovers an interrupted run)
   halvo update rollback [--restore-database]   (root: roll the last run back)
@@ -134,6 +135,11 @@ func Main(ctx context.Context, args []string, std IO) int {
 	// environment, so no child process (restic, the gateways) inherits it;
 	// the commands that read configuration have refused it above.
 	_ = os.Unsetenv(config.EnvDatabaseOwnerURL)
+	// `halvo nodes ...` and `halvo servers ...` are the singular commands.
+	switch args[0] {
+	case "nodes", "servers":
+		args = append([]string{strings.TrimSuffix(args[0], "s")}, args[1:]...)
+	}
 	switch {
 	case args[0] == "--version" || args[0] == "-version":
 		_, _ = fmt.Fprintln(std.Stdout, version.String("halvo"))

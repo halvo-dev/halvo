@@ -1,0 +1,166 @@
+package servers_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	genactivity "github.com/halvo/halvo/gen/activity"
+	"github.com/halvo/halvo/gen/permissions"
+	"github.com/halvo/halvo/internal/panel/activity/activitytest"
+	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/paneltest"
+)
+
+func (w *aw) nodePower(cookie, nodeID string, body map[string]any) paneltest.Response {
+	return w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/nodes/" + nodeID + "/power", Cookie: cookie, Body: body})
+}
+
+func (w *aw) wantQueued(what, cookie, action string, want int) {
+	w.t.Helper()
+	res := w.nodePower(cookie, w.d.NodeID, map[string]any{"action": action})
+	wantStatus(w.t, what, res, http.StatusAccepted, "")
+	var out struct {
+		Queued int `json:"queued"`
+	}
+	res.JSON(w.t, &out)
+	if out.Queued != want {
+		w.t.Fatalf("%s: %d queued, want %d", what, out.Queued, want)
+	}
+}
+
+// commands counts the queued commands of an action.
+func (w *aw) commands(action string) int {
+	return w.count("SELECT count(*) FROM servers.commands WHERE action = $1 AND status = 'pending'", action)
+}
+
+// powerWorld has two ready servers of one owner on the node.
+func powerWorld(t *testing.T) (w *aw, owner paneltest.User, srv [2]string) {
+	t.Helper()
+	w = newAW(t, nil)
+	w.mustAllocs("10.0.0.1", "25565-25569")
+	owner = w.p.CreateUser("owner", false)
+	for i := range srv {
+		srv[i] = w.mustCreateWith(explicit(w.alloc("10.0.0.1", 25565+i)), map[string]any{"owner_id": owner.ID})
+	}
+	return w, owner, srv
+}
+
+// TASK-0537 AC-03: one command, one port hold and one event per server, in
+// maintenance mode too; servers being deleted are no targets.
+func TestNodePower(t *testing.T) {
+	t.Parallel()
+	w, _, srv := powerWorld(t)
+	gone := w.mustCreateWith(explicit(w.alloc("10.0.0.1", 25567)), nil)
+	w.exec("UPDATE servers.servers SET deletion_state = 'pending' WHERE id = $1", gone)
+	w.exec("UPDATE infra.nodes SET maintenance_mode = true WHERE id = $1", w.d.NodeID)
+
+	before := activitytest.LastID(t, w.p.Pool)
+	w.wantQueued("start", w.admin, "start", 2)
+	if n := w.commands("start"); n != 2 {
+		t.Fatalf("%d start commands, want 2", n)
+	}
+	for i, id := range srv {
+		w.wantHold("start", w.alloc("10.0.0.1", 25565+i), id, "pending")
+	}
+	if n := activitytest.Count(t, w.p.Pool, genactivity.ServerPowerStart, activitytest.After(before)); n != 2 {
+		t.Fatalf("%d server:power.start events, want 2", n)
+	}
+	activitytest.AssertOne(t, w.p.Pool, genactivity.AdminNodePower, activitytest.After(before), activitytest.HasSubject("node", w.d.NodeID))
+
+	empty := w.p.EnrollNode("empty")
+	empty.MustHello(t)
+	before = activitytest.LastID(t, w.p.Pool)
+	res := w.nodePower(w.admin, empty.NodeID, map[string]any{"action": "stop"})
+	if res.Status != http.StatusAccepted || strings.TrimSpace(string(res.Body)) != `{"queued":0}` {
+		t.Fatalf("empty node: %d %s", res.Status, res.Body)
+	}
+	if n := activitytest.Count(t, w.p.Pool, genactivity.AdminNodePower, activitytest.After(before)); n != 0 {
+		t.Fatalf("a node without servers recorded %d events", n)
+	}
+}
+
+// TASK-0537 AC-03: one refused server refuses the action for all of them,
+// and the answer names it.
+func TestNodePowerIsAllOrNothing(t *testing.T) {
+	t.Parallel()
+	w, _, srv := powerWorld(t)
+	for _, tc := range []struct{ set, reset, action, code string }{
+		{"install_state = 'running'", "install_state = 'succeeded'", "start", "server_installing"},
+		{"runtime_state = 'stopping'", "runtime_state = 'offline'", "start", "server_busy"},
+		{"provisioning = 'pending'", "provisioning = 'ready'", "stop", "server_not_ready"},
+		{"suspended_at = now()", "suspended_at = NULL", "start", "server_suspended"},
+	} {
+		w.exec("UPDATE servers.servers SET "+tc.set+" WHERE id = $1", srv[1])
+		res := w.nodePower(w.admin, w.d.NodeID, map[string]any{"action": tc.action})
+		if res.Code() != tc.code || !strings.Contains(string(res.Body), srv[1]) || strings.Contains(string(res.Body), srv[0]) {
+			t.Errorf("%s: %d %s, want %s naming %s", tc.set, res.Status, res.Body, tc.code, srv[1])
+		}
+		if n := w.commands(tc.action); n != 0 {
+			t.Errorf("%s: %d commands queued", tc.set, n)
+		}
+		w.exec("UPDATE servers.servers SET "+tc.reset+" WHERE id = $1", srv[1])
+	}
+	w.wantHold("a refused start", w.alloc("10.0.0.1", 25565), "", "")
+
+	// D76: a root admin's stop reaches a suspended server.
+	w.exec("UPDATE servers.servers SET suspended_at = now() WHERE id = $1", srv[1])
+	w.wantQueued("root stops a suspended server", w.admin, "stop", 2)
+}
+
+// TASK-0537 negative case 2 (S-01): the action needs admin.nodes.power on the
+// node and the power grant on every server; a missing one queues nothing and
+// names no server.
+func TestNodePowerPermissions(t *testing.T) {
+	t.Parallel()
+	w, owner, srv := powerWorld(t)
+	ownerS := w.p.Login(owner)
+	other := w.p.EnrollNode("other")
+	other.MustHello(t)
+	admin, adminS := w.roleUser("node-power", authz.OnNodes(w.d.NodeID), permissions.AdminNodesPower)
+	_, foreignS := w.roleUser("other-power", authz.OnNodes(other.NodeID), permissions.AdminNodesPower)
+	_, managerS := w.roleUser("manager", authz.AllNodes(), permissions.AdminNodesManage)
+	stop := map[string]any{"action": "stop"}
+	refused := func(what, cookie string, status int, code string) {
+		t.Helper()
+		res := w.nodePower(cookie, w.d.NodeID, stop)
+		wantStatus(t, what, res, status, code)
+		for _, id := range srv {
+			if strings.Contains(string(res.Body), id) {
+				t.Errorf("%s: the answer names a server: %s", what, res.Body)
+			}
+		}
+		if n := w.commands("stop"); n != 0 {
+			t.Fatalf("%s: %d commands queued", what, n)
+		}
+	}
+	member := func(id string, perms ...permissions.Permission) {
+		t.Helper()
+		res := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/client/servers/" + id + "/subusers", Cookie: ownerS,
+			Body: map[string]any{"email": admin.Email, "permissions": perms}})
+		wantStatus(t, "subuser", res, http.StatusCreated, "")
+	}
+	refused("owner of every server", ownerS, http.StatusForbidden, "forbidden")
+	refused("admin.nodes.manage only", managerS, http.StatusForbidden, "forbidden")
+	refused("admin of another node", foreignS, http.StatusNotFound, "not_found")
+	refused("no server grant", adminS, http.StatusForbidden, "forbidden")
+	member(srv[0], permissions.ServerPowerStop)
+	refused("one server hidden", adminS, http.StatusForbidden, "forbidden")
+	member(srv[1], permissions.ServerPowerStart)
+	refused("the wrong grant on one server", adminS, http.StatusForbidden, "forbidden")
+	w.wantQueued("start needs its own grant", w.admin, "stop", 2)
+}
+
+// TASK-0537: an offline or unknown node and a bad action queue nothing.
+func TestNodePowerRefusals(t *testing.T) {
+	t.Parallel()
+	w, _, _ := powerWorld(t)
+	for what, body := range map[string]map[string]any{
+		"unknown action": {"action": "explode"}, "no action": {}, "unknown member": {"action": "stop", "servers": []string{}},
+	} {
+		wantStatus(t, what, w.nodePower(w.admin, w.d.NodeID, body), http.StatusUnprocessableEntity, "validation_failed")
+	}
+	wantStatus(t, "unknown node", w.nodePower(w.admin, "node_00000000000000000000000000", map[string]any{"action": "stop"}), http.StatusNotFound, "not_found")
+	offline := w.p.EnrollNode("offline")
+	wantStatus(t, "offline node", w.nodePower(w.admin, offline.NodeID, map[string]any{"action": "stop"}), http.StatusConflict, "node_offline")
+}

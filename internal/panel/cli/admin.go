@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -42,10 +43,10 @@ import (
 const adminCommandUsage = `  halvo user list [--query PREFIX] [--suspended] [--root-admin] [--dev]
   halvo user delete [--dev] EMAIL|USERNAME
   halvo user set-root [--off] [--dev] EMAIL|USERNAME
-  halvo node list [--dev]
+  halvo node list [--json] [--dev]
   halvo node create --name NAME --public-url URL [--dev]   (prints the enrollment token once)
   halvo node token [--dev] NODE_ID   (a new enrollment token; earlier unused ones end)
-  halvo server power --node NODE_ID --action start|stop|restart|kill (--all | SERVER_ID...) [--dev]
+  halvo server power --node NODE_ID [--node NODE_ID...] --action start|stop|restart|kill (--all | SERVER_ID...) [--dev]
   halvo info [--dev]
 `
 
@@ -209,8 +210,27 @@ func runUserSetRoot(ctx context.Context, args []string, std IO, logger *slog.Log
 	})
 }
 
+// nodeListJSON is the output of `halvo node list --json`. Scripts read it:
+// fields are only added, never renamed or removed.
+type nodeListJSON struct {
+	Nodes []nodeJSON `json:"nodes"`
+}
+
+type nodeJSON struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	PublicURL string `json:"public_url"`
+	Public    bool   `json:"public"`
+	Status    string `json:"status"`
+	// DaemonVersion is null until the node connected once.
+	DaemonVersion *string `json:"daemon_version"`
+}
+
 func runNodeList(ctx context.Context, args []string, std IO, logger *slog.Logger) error {
-	cfg, rest, err := parseAdmin("node list", args, std, nil)
+	var asJSON bool
+	cfg, rest, err := parseAdmin("node list", args, std, func(fs *flag.FlagSet) {
+		fs.BoolVar(&asJSON, "json", false, "print JSON for scripts")
+	})
 	if err != nil {
 		return err
 	}
@@ -218,9 +238,8 @@ func runNodeList(ctx context.Context, args []string, std IO, logger *slog.Logger
 		return fmt.Errorf("unexpected arguments %q", rest)
 	}
 	return withPanel(ctx, cfg, std, logger, func(a *app.App) error {
-		tw := tabwriter.NewWriter(std.Stdout, 0, 4, 2, ' ', 0)
-		_, _ = fmt.Fprintln(tw, "ID\tNAME\tPUBLIC URL\tSTATUS\tDAEMON")
 		now := a.Auth.Now()
+		out := nodeListJSON{Nodes: []nodeJSON{}}
 		after := ""
 		for {
 			nodes, err := a.Infra.ListNodesIn(ctx, authz.AllNodes(), after, 100)
@@ -228,17 +247,30 @@ func runNodeList(ctx context.Context, args []string, std IO, logger *slog.Logger
 				return err
 			}
 			for _, n := range nodes {
-				daemon := "-"
-				if n.DaemonVersion != nil {
-					daemon = *n.DaemonVersion
-				}
-				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", n.ID, n.Name, n.PublicURL, n.Status(now), daemon)
+				out.Nodes = append(out.Nodes, nodeJSON{ID: n.ID, Name: n.Name, PublicURL: n.PublicURL, Public: n.Profile.Public,
+					Status: n.Status(now), DaemonVersion: n.DaemonVersion})
 			}
 			if len(nodes) < 100 {
-				return tw.Flush()
+				break
 			}
 			after = nodes[len(nodes)-1].ID
 		}
+		if asJSON {
+			enc := json.NewEncoder(std.Stdout)
+			enc.SetEscapeHTML(false)
+			enc.SetIndent("", "  ")
+			return enc.Encode(out)
+		}
+		tw := tabwriter.NewWriter(std.Stdout, 0, 4, 2, ' ', 0)
+		_, _ = fmt.Fprintln(tw, "ID\tNAME\tPUBLIC URL\tSTATUS\tDAEMON")
+		for _, n := range out.Nodes {
+			daemon := "-"
+			if n.DaemonVersion != nil {
+				daemon = *n.DaemonVersion
+			}
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", n.ID, n.Name, n.PublicURL, n.Status, daemon)
+		}
+		return tw.Flush()
 	})
 }
 
@@ -301,18 +333,34 @@ func printEnrollment(std IO, enr infra.Enrollment) {
 // refused (each one is printed).
 var ErrPowerFailed = errors.New("the power action was refused for at least one server")
 
+// nodeIDs is the repeatable --node flag of `halvo server power`.
+type nodeIDs []string
+
+func (n *nodeIDs) String() string { return strings.Join(*n, ",") }
+
+func (n *nodeIDs) Set(v string) error {
+	if !ids.Valid(ids.Node, v) {
+		return errors.New("not a node ID")
+	}
+	if !slices.Contains(*n, v) {
+		*n = append(*n, v)
+	}
+	return nil
+}
+
 func runServerPower(ctx context.Context, args []string, std IO, logger *slog.Logger) error {
-	var nodeID, action string
+	var nodes nodeIDs
+	var action string
 	var all bool
 	cfg, rest, err := parseAdmin("server power", args, std, func(fs *flag.FlagSet) {
-		fs.StringVar(&nodeID, "node", "", "the node whose servers get the action")
+		fs.Var(&nodes, "node", "the node whose servers get the action; repeat it for several nodes")
 		fs.StringVar(&action, "action", "", "start, stop, restart or kill")
-		fs.BoolVar(&all, "all", false, "every server of the node")
+		fs.BoolVar(&all, "all", false, "every server of the nodes")
 	})
 	if err != nil {
 		return err
 	}
-	if !ids.Valid(ids.Node, nodeID) {
+	if len(nodes) == 0 {
 		return errors.New("--node needs a node ID")
 	}
 	if _, ok := servers.PowerPermission(action); !ok {
@@ -322,18 +370,21 @@ func runServerPower(ctx context.Context, args []string, std IO, logger *slog.Log
 		return errors.New("name the servers or pass --all, not both")
 	}
 	return withPanel(ctx, cfg, std, logger, func(a *app.App) error {
-		list, err := a.Servers.SystemNodeServers(ctx, nodeID)
-		if err != nil {
-			return cliError(err)
-		}
-		targets := make([]string, 0, len(list))
-		for _, s := range list {
-			targets = append(targets, s.ID)
+		// Every node and server is resolved before the first command.
+		var targets []string
+		for _, nodeID := range nodes {
+			list, err := a.Servers.SystemNodeServers(ctx, nodeID)
+			if err != nil {
+				return fmt.Errorf("node %s: %w", nodeID, cliError(err))
+			}
+			for _, s := range list {
+				targets = append(targets, s.ID)
+			}
 		}
 		if !all {
 			for _, id := range rest {
 				if !slices.Contains(targets, id) {
-					return fmt.Errorf("%s is no server of node %s", id, nodeID)
+					return fmt.Errorf("%s is no server of node %s", id, strings.Join(nodes, " or "))
 				}
 			}
 			targets = rest
@@ -348,7 +399,7 @@ func runServerPower(ctx context.Context, args []string, std IO, logger *slog.Log
 			}
 			_, _ = fmt.Fprintf(std.Stdout, "%s\tqueued\t%s\n", id, cmd)
 		}
-		logger.Info("power action queued by halvo server power", "node_id", nodeID, "action", action,
+		logger.Info("power action queued by halvo server power", "node_ids", []string(nodes), "action", action,
 			"servers", len(targets), "refused", failed, "os_user", osUser(std))
 		if failed > 0 {
 			return ErrPowerFailed
