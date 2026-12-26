@@ -30,6 +30,7 @@ import { baseName, parentPath } from "@/features/files/paths";
 import { hasParityRemainder } from "@/features/files/remainder";
 import { useFilesApi } from "@/features/files/use-files-api";
 import { NodeMaintenanceBanner } from "@/features/servers/node-maintenance-banner";
+import { PowerFailure } from "@/features/servers/power-failure";
 import { ServerHeader } from "@/features/servers/server-frame";
 import { isRestoring, serverQueryOptions } from "@/features/servers/server-queries";
 import { ServerTabs } from "@/features/servers/server-tabs";
@@ -134,6 +135,7 @@ export function EditorPage({ serverId, path }: { serverId: string; path: string 
         ]}
       />
       <ServerTabs serverId={serverId} server={server.data} />
+      {server.data !== undefined && <PowerFailure server={server.data} />}
       {server.data !== undefined && <RestoreBanner server={server.data} />}
       {server.data !== undefined && <NodeMaintenanceBanner server={server.data} />}
       {/* One toolbar row: the way back, then what the open file brings (state,

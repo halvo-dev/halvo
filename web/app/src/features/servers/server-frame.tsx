@@ -36,6 +36,7 @@ import {
 } from "@/features/servers/live-state";
 import { NodeMaintenanceBanner } from "@/features/servers/node-maintenance-banner";
 import { PowerControls } from "@/features/servers/power-controls";
+import { PowerFailure } from "@/features/servers/power-failure";
 import { RuntimeNotices } from "@/features/servers/runtime-notices";
 import { ServerAddress } from "@/features/servers/server-address";
 import { formatUptime, runningSince } from "@/features/servers/server-overview-model";
@@ -60,9 +61,12 @@ import { cn } from "@/lib/utils";
 export function ServerFrame({
   serverId,
   action,
+  overview,
   children,
 }: {
   serverId: string;
+  /** The overview, the one page that says when the viewer may not use power actions. */
+  overview?: boolean;
   /** Header action, at the end of the breadcrumb row. */
   action?: (server: Server) => ReactNode;
   children: (server: Server) => ReactNode;
@@ -116,6 +120,7 @@ export function ServerFrame({
   } else {
     body = (
       <>
+        <PowerFailure server={query.data} />
         <SuspendedBanner server={query.data} />
         <RestoreBanner server={query.data} />
         <TransferringBanner server={query.data} />
@@ -134,6 +139,7 @@ export function ServerFrame({
         liveState={liveState}
         pending={query.isPending}
         action={action}
+        overview={overview}
       />
       {/* Review B1: keyed by server and node, so an earlier server's recovery
           never shows on the next one. */}
@@ -300,6 +306,7 @@ export function ServerHeader({
   trail: trailProp,
   pending,
   action,
+  overview,
 }: {
   title: string;
   server: Server | undefined;
@@ -312,6 +319,7 @@ export function ServerHeader({
   /** Steps after the server's name; the last one is the current page. */
   trail?: readonly ServerCrumb[];
   action?: ((server: Server) => ReactNode) | undefined;
+  overview?: boolean | undefined;
 }) {
   const serverName = serverNameProp ?? server?.name ?? title;
   const trail = trailProp ?? [];
@@ -333,7 +341,7 @@ export function ServerHeader({
     </h1>
   );
   return (
-    <div className="mb-3 min-w-0">
+    <div className="mb-2 min-w-0 sm:mb-3">
       <title>{`${title} · ${BRAND_NAME}`}</title>
       <section
         aria-label={t`State and controls`}
@@ -427,11 +435,11 @@ export function ServerHeader({
           </div>
         </div>
         {server !== undefined && (
-          <div className="flex min-w-0 flex-wrap items-start gap-2 lg:justify-end">
+          <div className="flex min-w-0 flex-wrap items-start gap-2 lg:shrink-0 lg:justify-end">
             <h2 className="sr-only">
               <Trans>State and controls</Trans>
             </h2>
-            <PowerControls key={server.id} server={server} header />
+            <PowerControls key={server.id} server={server} overview={overview} />
             {action?.(server)}
           </div>
         )}

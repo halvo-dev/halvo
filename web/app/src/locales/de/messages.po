@@ -2097,10 +2097,6 @@ msgstr "Ein 6-stelliger Code aus einer App auf Ihrem Telefon."
 msgid "A backup is being restored"
 msgstr "Ein Backup wird wiederhergestellt"
 
-#: src/features/servers/power-controls.tsx
-msgid "A backup is being restored. Power actions are available again when the restore has finished."
-msgstr "Ein Backup wird wiederhergestellt. Starten und Stoppen sind wieder möglich, wenn die Wiederherstellung fertig ist."
-
 #: src/lib/problem-messages.ts
 msgid "A backup is being restored. Wait until the restore has finished."
 msgstr "Ein Backup wird wiederhergestellt. Warten Sie, bis die Wiederherstellung fertig ist."
@@ -2586,7 +2582,7 @@ msgstr "Akzeptieren Sie das Zertifikat des Knotens einmal in einem neuen Tab und
 msgid "Accept the certificate there. If your administrator gave you the certificate's fingerprint, compare it before you accept."
 msgstr "Akzeptieren Sie dort das Zertifikat. Falls Ihnen Ihre Administration den Fingerabdruck des Zertifikats mitgeteilt hat, vergleichen Sie ihn, bevor Sie akzeptieren."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "accepted by the node"
 msgstr "vom Knoten angenommen"
 
@@ -5665,7 +5661,7 @@ msgstr "Absturzrichtlinie"
 msgid "Crash policy saved."
 msgstr "Die Absturzrichtlinie wurde gespeichert."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "Create"
 msgstr "Anlegen"
 
@@ -6794,6 +6790,7 @@ msgstr "Belegter Speicher"
 #: src/components/layout/user-menu.tsx
 #: src/features/backups/safety-rope.tsx
 #: src/features/files/operations-panel.tsx
+#: src/features/servers/power-failure.tsx
 #: src/features/setup/setup-page.tsx
 msgid "Dismiss"
 msgstr "Ausblenden"
@@ -8046,7 +8043,7 @@ msgstr "Exit-Code 0 gilt als Absturz"
 msgid "Expand the list"
 msgstr "Liste ausklappen"
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "expired"
 msgstr "abgelaufen"
 
@@ -8108,7 +8105,7 @@ msgstr "{0} entpacken"
 msgid "Extracting started. The folder appears when it is done."
 msgstr "Das Entpacken hat begonnen. Der Ordner erscheint, sobald es fertig ist."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/updates/update-run.tsx
 #: src/features/updates/updates-page.tsx
 msgid "failed"
@@ -9422,7 +9419,7 @@ msgstr "Infrastruktur"
 #: src/features/eggs/admin-server-page.tsx
 #: src/features/eggs/egg-editor.tsx
 #: src/features/eggs/egg-preview.tsx
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "Install"
 msgstr "Installation"
 
@@ -9788,6 +9785,7 @@ msgstr "Schlüssel für Skripte und Integrationen, die die Admin-API nutzen."
 
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/servers/power-controls.tsx
 msgid "Kill"
 msgstr "Beenden erzwingen"
@@ -9891,7 +9889,7 @@ msgstr "Letzter Versuch"
 msgid "Last change"
 msgstr "Letzte Änderung"
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "Last command: {action}, {status}."
 msgstr "Letzter Befehl: {action}, {status}."
 
@@ -11211,10 +11209,6 @@ msgstr "Weitere Informationen"
 #: src/features/admin-logs/logs-page.tsx
 msgid "More lines could not be loaded."
 msgstr "Weitere Zeilen konnten nicht geladen werden."
-
-#: src/features/servers/power-controls.tsx
-msgid "More power actions"
-msgstr "Weitere Ein/Aus-Aktionen"
 
 #: src/features/servers/power-controls.tsx
 msgid "More server actions"
@@ -13381,7 +13375,7 @@ msgid "Open the server's resources"
 msgstr "Ressourcen des Servers öffnen"
 
 #: src/features/admin-health/health-model.ts
-#: src/features/servers/runtime-notices.tsx
+#: src/features/servers/power-failure.tsx
 msgid "Open the settings"
 msgstr "Einstellungen öffnen"
 
@@ -14461,7 +14455,7 @@ msgstr "Erneut registrieren"
 msgid "Register this address at the provider as the redirect or callback URL."
 msgstr "Tragen Sie diese Adresse beim Anbieter als Redirect- oder Callback-URL ein."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/settings/settings-page.tsx
 msgid "Reinstall"
 msgstr "Neu installieren"
@@ -14938,6 +14932,7 @@ msgstr "Antwort"
 
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/servers/power-controls.tsx
 #: src/features/updates/update-model.ts
 msgid "Restart"
@@ -16026,7 +16021,7 @@ msgstr "Sendet eine Power-Aktion an jeden Server dieses Knotens, für den sie gi
 msgid "Sent"
 msgstr "Gesendet"
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "sent to the node"
 msgstr "an den Knoten gesendet"
 
@@ -16379,6 +16374,10 @@ msgstr "Richten Sie Ihr Konto ein"
 #: src/features/servers/server-ui.tsx
 msgid "Setting up"
 msgstr "Wird eingerichtet"
+
+#: src/features/servers/power-failure.tsx
+msgid "Setting up the server failed"
+msgstr "Die Einrichtung des Servers ist fehlgeschlagen"
 
 #: src/features/servers/power-controls.tsx
 msgid "Setting up the server failed: {reason}"
@@ -17122,6 +17121,7 @@ msgstr "Veraltet: letzter Messwert {when}"
 
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/servers/power-controls.tsx
 #: src/features/servers/server-quick-actions.tsx
 msgid "Start"
@@ -17440,6 +17440,7 @@ msgid "still being written, cannot be deleted"
 msgstr "wird noch geschrieben, nicht löschbar"
 
 #: src/features/servers/power-controls.tsx
+#: src/features/servers/power-failure.tsx
 msgid "Still checking for a late result."
 msgstr "Ein verspätetes Ergebnis wird weiterhin abgefragt."
 
@@ -17447,6 +17448,7 @@ msgstr "Ein verspätetes Ergebnis wird weiterhin abgefragt."
 #: src/features/eggs/egg-preview.tsx
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/servers/power-controls.tsx
 #: src/features/servers/server-quick-actions.tsx
 msgid "Stop"
@@ -17619,7 +17621,7 @@ msgstr "Unterbenutzer von {0}"
 msgid "Subusers work on this server with the permissions you give them. The chips show what each person may do. A server can have up to 50 subusers."
 msgstr "Unterbenutzer arbeiten mit den Rechten auf diesem Server, die Sie ihnen geben. Die Markierungen zeigen, was jede Person darf. Ein Server kann bis zu 50 Unterbenutzer haben."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "succeeded"
 msgstr "erfolgreich"
 
@@ -18314,6 +18316,7 @@ msgstr "Der Befehl enthält Steuerzeichen, die nicht gesendet werden können."
 #: src/components/command-palette/command-palette.tsx
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/servers/power-controls.tsx
+#: src/features/servers/power-failure.tsx
 #: src/features/servers/server-quick-actions.tsx
 msgid "The command could not be sent. Try again."
 msgstr "Der Befehl konnte nicht gesendet werden. Versuchen Sie es erneut."
@@ -19242,7 +19245,7 @@ msgstr "Das Installationsskript hat zu lange gedauert."
 msgid "The install state could not be changed. Try again."
 msgstr "Der Installationsstatus konnte nicht geändert werden. Versuchen Sie es erneut."
 
-#: src/features/servers/runtime-notices.tsx
+#: src/features/servers/power-failure.tsx
 msgid "The installation failed"
 msgstr "Die Installation ist fehlgeschlagen"
 
@@ -20705,7 +20708,7 @@ msgstr "Der Server kann starten, ohne das Installationsskript erneut auszuführe
 msgid "The server cannot start until it is reinstalled or marked as installed."
 msgstr "Der Server kann nicht starten, bis er neu installiert oder als installiert markiert wird."
 
-#: src/features/servers/runtime-notices.tsx
+#: src/features/servers/power-failure.tsx
 msgid "The server cannot start until it is reinstalled."
 msgstr "Der Server kann erst nach einer Neuinstallation starten."
 
@@ -20816,7 +20819,7 @@ msgstr "Der Server wird gerade installiert. Versuchen Sie es erneut, wenn die In
 
 #: src/features/servers/power-controls.tsx
 msgid "The server is being installed. You can start it when the install has finished."
-msgstr "Der Server wird gerade installiert. Sie können ihn starten, wenn die Installation abgeschlossen ist."
+msgstr "Der Server wird installiert. Danach können Sie ihn starten."
 
 #: src/features/mounts/server-mounts.tsx
 msgid "The server is being moved to another node; its mounts cannot change now."
@@ -20901,7 +20904,7 @@ msgstr "Der Server ist gestoppt."
 
 #: src/features/servers/power-controls.tsx
 msgid "The server is stopping. You can start it again when it is offline."
-msgstr "Der Server wird gestoppt. Sie können ihn wieder starten, sobald er offline ist."
+msgstr "Der Server stoppt. Sobald er offline ist, können Sie ihn starten."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The server is suspended and is being stopped."
@@ -22798,6 +22801,7 @@ msgid "Unknown actor"
 msgstr "Unbekannter Auslöser"
 
 #: src/features/servers/power-controls.tsx
+#: src/features/servers/power-failure.tsx
 msgid "Unknown error."
 msgstr "Unbekannter Fehler."
 
@@ -23600,7 +23604,7 @@ msgstr "Warten auf Ihren Passkey …"
 msgid "Waiting or sending"
 msgstr "Wartet oder sendet"
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "waiting to be sent"
 msgstr "wartet auf Versand"
 
@@ -24343,7 +24347,7 @@ msgstr "Sie haben keine Berechtigung, Updates zu sehen."
 
 #: src/features/servers/power-controls.tsx
 msgid "You do not have permission to start or stop this server."
-msgstr "Sie haben keine Berechtigung, diesen Server zu starten oder zu stoppen."
+msgstr "Sie dürfen diesen Server weder starten noch stoppen."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "You do not have the permission for this task."

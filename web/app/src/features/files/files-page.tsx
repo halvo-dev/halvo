@@ -13,6 +13,7 @@ import { errorCode, fileErrorMessage } from "@/features/files/file-messages";
 import { hasParityRemainder } from "@/features/files/remainder";
 import { useFilesApi } from "@/features/files/use-files-api";
 import { NodeMaintenanceBanner } from "@/features/servers/node-maintenance-banner";
+import { PowerFailure } from "@/features/servers/power-failure";
 import { ServerHeader } from "@/features/servers/server-frame";
 import { isRestoring, serverQueryOptions } from "@/features/servers/server-queries";
 import { ServerTabs } from "@/features/servers/server-tabs";
@@ -146,6 +147,7 @@ export function FilesPage({ serverId, path }: { serverId: string; path: string }
       {/* TASK-0298 (P-02): the same header as every other server tab. */}
       <ServerHeader title={server.data?.name ?? t`Server`} server={server.data} />
       <ServerTabs serverId={serverId} server={server.data} />
+      {server.data !== undefined && <PowerFailure server={server.data} />}
       {server.data !== undefined && <RestoreBanner server={server.data} />}
       {server.data !== undefined && <NodeMaintenanceBanner server={server.data} />}
       {body}

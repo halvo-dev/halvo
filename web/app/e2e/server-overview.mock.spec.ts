@@ -60,7 +60,7 @@ test.describe("wide: tiles above the console", () => {
 
   test("keyboard: kill from the overflow menu, Escape returns the focus", async ({ page }) => {
     await open(page, `${LOBBY}?mock=servers`);
-    const more = page.getByRole("button", { name: "More power actions" });
+    const more = page.getByRole("button", { name: "More server actions" });
     await more.focus();
     await page.keyboard.press("Enter");
     const kill = page.getByRole("menuitem", { name: "Kill" });

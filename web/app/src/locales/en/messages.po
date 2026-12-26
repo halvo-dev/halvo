@@ -2097,10 +2097,6 @@ msgstr "A 6-digit code from an app on your phone."
 msgid "A backup is being restored"
 msgstr "A backup is being restored"
 
-#: src/features/servers/power-controls.tsx
-msgid "A backup is being restored. Power actions are available again when the restore has finished."
-msgstr "A backup is being restored. Power actions are available again when the restore has finished."
-
 #: src/lib/problem-messages.ts
 msgid "A backup is being restored. Wait until the restore has finished."
 msgstr "A backup is being restored. Wait until the restore has finished."
@@ -2586,7 +2582,7 @@ msgstr "Accept its certificate once in a new tab, then try again."
 msgid "Accept the certificate there. If your administrator gave you the certificate's fingerprint, compare it before you accept."
 msgstr "Accept the certificate there. If your administrator gave you the certificate's fingerprint, compare it before you accept."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "accepted by the node"
 msgstr "accepted by the node"
 
@@ -5665,7 +5661,7 @@ msgstr "Crash policy"
 msgid "Crash policy saved."
 msgstr "Crash policy saved."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "Create"
 msgstr "Create"
 
@@ -6794,6 +6790,7 @@ msgstr "Disk used"
 #: src/components/layout/user-menu.tsx
 #: src/features/backups/safety-rope.tsx
 #: src/features/files/operations-panel.tsx
+#: src/features/servers/power-failure.tsx
 #: src/features/setup/setup-page.tsx
 msgid "Dismiss"
 msgstr "Dismiss"
@@ -8046,7 +8043,7 @@ msgstr "Exit code 0 counts as a crash"
 msgid "Expand the list"
 msgstr "Expand the list"
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "expired"
 msgstr "expired"
 
@@ -8108,7 +8105,7 @@ msgstr "Extract {0}"
 msgid "Extracting started. The folder appears when it is done."
 msgstr "Extracting started. The folder appears when it is done."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/updates/update-run.tsx
 #: src/features/updates/updates-page.tsx
 msgid "failed"
@@ -9422,7 +9419,7 @@ msgstr "Infrastructure"
 #: src/features/eggs/admin-server-page.tsx
 #: src/features/eggs/egg-editor.tsx
 #: src/features/eggs/egg-preview.tsx
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "Install"
 msgstr "Install"
 
@@ -9788,6 +9785,7 @@ msgstr "Keys for scripts and integrations that use the admin API."
 
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/servers/power-controls.tsx
 msgid "Kill"
 msgstr "Kill"
@@ -9891,7 +9889,7 @@ msgstr "Last attempt"
 msgid "Last change"
 msgstr "Last change"
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "Last command: {action}, {status}."
 msgstr "Last command: {action}, {status}."
 
@@ -11211,10 +11209,6 @@ msgstr "More information"
 #: src/features/admin-logs/logs-page.tsx
 msgid "More lines could not be loaded."
 msgstr "More lines could not be loaded."
-
-#: src/features/servers/power-controls.tsx
-msgid "More power actions"
-msgstr "More power actions"
 
 #: src/features/servers/power-controls.tsx
 msgid "More server actions"
@@ -13381,7 +13375,7 @@ msgid "Open the server's resources"
 msgstr "Open the server's resources"
 
 #: src/features/admin-health/health-model.ts
-#: src/features/servers/runtime-notices.tsx
+#: src/features/servers/power-failure.tsx
 msgid "Open the settings"
 msgstr "Open the settings"
 
@@ -14461,7 +14455,7 @@ msgstr "Register again"
 msgid "Register this address at the provider as the redirect or callback URL."
 msgstr "Register this address at the provider as the redirect or callback URL."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/settings/settings-page.tsx
 msgid "Reinstall"
 msgstr "Reinstall"
@@ -14938,6 +14932,7 @@ msgstr "Response"
 
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/servers/power-controls.tsx
 #: src/features/updates/update-model.ts
 msgid "Restart"
@@ -16026,7 +16021,7 @@ msgstr "Sends one power action to every server on this node it applies to. If on
 msgid "Sent"
 msgstr "Sent"
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "sent to the node"
 msgstr "sent to the node"
 
@@ -16379,6 +16374,10 @@ msgstr "Set up your account"
 #: src/features/servers/server-ui.tsx
 msgid "Setting up"
 msgstr "Setting up"
+
+#: src/features/servers/power-failure.tsx
+msgid "Setting up the server failed"
+msgstr "Setting up the server failed"
 
 #: src/features/servers/power-controls.tsx
 msgid "Setting up the server failed: {reason}"
@@ -17122,6 +17121,7 @@ msgstr "Stale: last sample {when}"
 
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/servers/power-controls.tsx
 #: src/features/servers/server-quick-actions.tsx
 msgid "Start"
@@ -17440,6 +17440,7 @@ msgid "still being written, cannot be deleted"
 msgstr "still being written, cannot be deleted"
 
 #: src/features/servers/power-controls.tsx
+#: src/features/servers/power-failure.tsx
 msgid "Still checking for a late result."
 msgstr "Still checking for a late result."
 
@@ -17447,6 +17448,7 @@ msgstr "Still checking for a late result."
 #: src/features/eggs/egg-preview.tsx
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/servers/power-controls.tsx
 #: src/features/servers/server-quick-actions.tsx
 msgid "Stop"
@@ -17619,7 +17621,7 @@ msgstr "Subusers of {0}"
 msgid "Subusers work on this server with the permissions you give them. The chips show what each person may do. A server can have up to 50 subusers."
 msgstr "Subusers work on this server with the permissions you give them. The chips show what each person may do. A server can have up to 50 subusers."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "succeeded"
 msgstr "succeeded"
 
@@ -18314,6 +18316,7 @@ msgstr "The command contains control characters, which cannot be sent."
 #: src/components/command-palette/command-palette.tsx
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/servers/power-controls.tsx
+#: src/features/servers/power-failure.tsx
 #: src/features/servers/server-quick-actions.tsx
 msgid "The command could not be sent. Try again."
 msgstr "The command could not be sent. Try again."
@@ -19242,7 +19245,7 @@ msgstr "The install script took too long."
 msgid "The install state could not be changed. Try again."
 msgstr "The install state could not be changed. Try again."
 
-#: src/features/servers/runtime-notices.tsx
+#: src/features/servers/power-failure.tsx
 msgid "The installation failed"
 msgstr "The installation failed"
 
@@ -20705,7 +20708,7 @@ msgstr "The server can start without running the install script again."
 msgid "The server cannot start until it is reinstalled or marked as installed."
 msgstr "The server cannot start until it is reinstalled or marked as installed."
 
-#: src/features/servers/runtime-notices.tsx
+#: src/features/servers/power-failure.tsx
 msgid "The server cannot start until it is reinstalled."
 msgstr "The server cannot start until it is reinstalled."
 
@@ -22798,6 +22801,7 @@ msgid "Unknown actor"
 msgstr "Unknown actor"
 
 #: src/features/servers/power-controls.tsx
+#: src/features/servers/power-failure.tsx
 msgid "Unknown error."
 msgstr "Unknown error."
 
@@ -23600,7 +23604,7 @@ msgstr "Waiting for your passkey…"
 msgid "Waiting or sending"
 msgstr "Waiting or sending"
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "waiting to be sent"
 msgstr "waiting to be sent"
 

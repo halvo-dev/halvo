@@ -131,7 +131,7 @@ describe("restart and kill (D31, P-UI-02)", () => {
     await waitFor(() => expect(actions).toEqual(["restart"]));
 
     // TASK-0292 (P-02): kill sits in the overflow menu of the power group.
-    const more = screen.getByRole("button", { name: "More power actions" });
+    const more = screen.getByRole("button", { name: "More server actions" });
     await user.click(more);
     await user.click(await screen.findByRole("menuitem", { name: "Kill" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Kill Lobby?" });
@@ -153,7 +153,7 @@ describe("restart and kill (D31, P-UI-02)", () => {
     signIn();
     serve(makeServer({ runtime_state: "offline" }));
     const { user } = renderApp(`/servers/${SERVER_ID}`);
-    await user.click(await screen.findByRole("button", { name: "More power actions" }));
+    await user.click(await screen.findByRole("button", { name: "More server actions" }));
     const kill = await screen.findByRole("menuitem", { name: "Kill" });
     expect(kill).toHaveAttribute("aria-disabled", "true");
     expect(kill).toHaveAccessibleDescription("The server is offline; there is nothing to kill.");

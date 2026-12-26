@@ -97,10 +97,12 @@ describe("power gate by install_state (SPEC-0002 § Behavior 7, AC-38)", () => {
     signIn(owner);
     serveOne({
       install_state: "succeeded",
-      last_command: makeLastCommand({ action: "reinstall", status: "succeeded" }),
+      last_command: makeLastCommand({ action: "reinstall", status: "accepted" }),
     });
     renderApp(`/servers/${SERVER_ID}`);
-    expect(await screen.findByText("Last command: Reinstall, succeeded.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Last command: Reinstall, accepted by the node."),
+    ).toBeInTheDocument();
   });
 
   // AC: SPEC-0002 AC-38

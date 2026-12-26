@@ -18,7 +18,7 @@ import { useCurrentUser } from "@/lib/session";
 
 export function ServerPage({ serverId }: { serverId: string }) {
   return (
-    <ServerFrame serverId={serverId}>
+    <ServerFrame serverId={serverId} overview>
       {(server) => <ServerOverview key={server.id} server={server} />}
     </ServerFrame>
   );
