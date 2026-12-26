@@ -46,6 +46,8 @@ export function serverTone(server: Server): ServerTone {
 export interface ServerSummary {
   total: number;
   counts: Record<ServerTone, number>;
+  /** Servers whose row says "State unknown"; `counts` does not hold them. */
+  unknown: number;
   /** Memory of the servers with a fresh report, and the limits of all listed servers. */
   memory: { usedBytes: number; reported: number; allocatedBytes: number };
   /** Disk of the servers with a measurement, and the limits of the limited ones. */
@@ -68,10 +70,13 @@ export function summarize(servers: readonly Server[], now: number): ServerSummar
     error: 0,
     offline: 0,
   };
+  let unknown = 0;
   const memory = { usedBytes: 0, reported: 0, allocatedBytes: 0 };
   const disk = { usedBytes: 0, measured: 0, allocatedBytes: 0, unlimited: 0 };
   for (const server of servers) {
-    counts[serverTone(server)] += 1;
+    const tone = serverTone(server);
+    if (tone === "offline" && server.runtime_state === "unknown") unknown += 1;
+    else counts[tone] += 1;
     memory.allocatedBytes += mibToBytes(server.limits.memory_mib);
     const report = freshReport(server, now);
     if (report !== undefined && report !== null) {
@@ -87,7 +92,7 @@ export function summarize(servers: readonly Server[], now: number): ServerSummar
       disk.measured += 1;
     }
   }
-  return { total: servers.length, counts, memory, disk };
+  return { total: servers.length, counts, unknown, memory, disk };
 }
 
 /** What the list knows about a server's egg: the admin egg list's name and tags, if readable. */

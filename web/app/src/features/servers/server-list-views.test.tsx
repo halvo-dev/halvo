@@ -303,6 +303,7 @@ describe("/servers card and table views (TASK-0587 AC-01, AC-02)", () => {
         address: within(item).queryAllByText(/^203\.0\.113\.\d+:\d+$/)[0]?.textContent ?? "",
         cpu: item.querySelector('[data-usage="cpu"]')?.textContent ?? "",
         memory: item.querySelector('[data-usage="memory"]')?.textContent ?? "",
+        noValues: item.querySelector("[data-card-no-values]")?.textContent ?? "",
         copy: within(item).queryAllByRole("button", {
           name: new RegExp(`^Copy the address of ${name}: 203\\.`),
         }).length,
@@ -323,13 +324,21 @@ describe("/servers card and table views (TASK-0587 AC-01, AC-02)", () => {
       expect(card.state).toBe(row?.state);
       expect(card.address).toBe(row?.address);
       // A card names each value; the numbers are the row's.
-      expect(card.cpu).toContain(row?.cpu.trim());
-      expect(card.memory).toContain(row?.memory.trim());
+      if (card.noValues === "") {
+        expect(card.cpu).toContain(row?.cpu.trim());
+        expect(card.memory).toContain(row?.memory.trim());
+      }
       expect(card.copy).toBeGreaterThan(0);
       expect(card.menu).toBe(1);
     }
     expect(cardFacts[0]?.advisories).toContain("Restart required");
     expect(cardFacts[1]?.meta).toContain("Subuser");
+    // Without live values a sentence and the limits stand in for empty meters.
+    expect(cardFacts[0]?.noValues).toBe("");
+    expect(cardFacts[1]?.noValues).toBe(
+      "No live values while the server is not running.Limits: CPU 100%, memory 1 GiB",
+    );
+    expect(cards.querySelectorAll("[data-meter]")).toHaveLength(2);
     // The disk shows on every card, as on the roomy rows.
     expect(cards.querySelectorAll('[data-usage="disk"]')).toHaveLength(2);
   });

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { Node } from "@/lib/api";
 import { mockAuditLog } from "@/mocks/activity-webhooks";
-import { makeNode, makeResourceNode, makeUser } from "@/mocks/fixtures";
+import { makeAdminServerListItem, makeNode, makeResourceNode, makeUser } from "@/mocks/fixtures";
 import { json, onGet } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { server as network } from "@/test/msw";
@@ -63,6 +63,11 @@ describe("/admin network overview", () => {
   it("shows node load as a keyboard-readable chart and offline measurements as a last reading", async () => {
     signIn();
     serve();
+    network.use(
+      onGet("/api/application/servers", () =>
+        json({ data: [makeAdminServerListItem({ name: "Lobby" })], next_cursor: "more" }),
+      ),
+    );
     const { user } = renderApp("/admin");
     expect(await screen.findByText("1 of 2 nodes online")).toBeVisible();
     expect(screen.getByText("4 of 9 servers running")).toBeVisible();
@@ -75,9 +80,15 @@ describe("/admin network overview", () => {
     expect(chart).toHaveFocus();
     // CPU 38 %, and 24 of 64 GiB are 38 % too.
     expect(resource.querySelector("[data-history-readout]")).toHaveTextContent(/CPU38%Memory38%$/);
-    const servers = screen.getByRole("region", { name: "Server states" });
+    // More servers than rows: the head gives the panel's counts, only those above zero.
+    const servers = screen.getByRole("region", { name: "Servers" });
     expect(within(servers).getByText("9")).toBeVisible();
-    expect(servers.querySelector("[data-count=running] dd")).toHaveTextContent("4");
+    const states = await within(servers).findByRole("list", { name: "Server states" });
+    expect(
+      within(states)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Running4", "Starting or stopping1", "Installing1", "Suspended1", "Offline2"]);
     await user.click(screen.getByText("Show the nodes as a table"));
     const table = await screen.findByRole("table", { name: "Nodes" });
     const row = within(table).getByRole("row", { name: /fra-01/ });

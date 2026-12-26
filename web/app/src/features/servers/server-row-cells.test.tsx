@@ -88,7 +88,8 @@ describe("ServerUsageCell", () => {
     );
     expect(cell()).toHaveTextContent("—Offline");
     expect(cell()).not.toHaveTextContent("0");
-    expect(cell().querySelector("[data-meter]")).toHaveAttribute("data-meter", "none");
+    // No track either: an empty one would read as zero.
+    expect(cell().querySelector("[data-meter]")).toBeNull();
   });
 
   it("says how old a stale value is", () => {

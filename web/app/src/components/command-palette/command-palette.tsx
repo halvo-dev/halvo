@@ -240,8 +240,12 @@ export default function CommandPalette({
    * so a later dismissal returns the focus to the trigger (review B1).
    */
   const navigated = useRef(false);
+  /** Set when "Stop" hands over to its confirmation, which takes the focus itself. */
+  const confirming = useRef(false);
   useEffect(() => {
-    if (open) navigated.current = false;
+    if (!open) return;
+    navigated.current = false;
+    confirming.current = false;
   }, [open]);
 
   // The list the server pages already read; while the palette is open its
@@ -382,6 +386,7 @@ export default function CommandPalette({
     // Stop asks first, in the shared confirmation: the palette never runs a
     // stop on a single keystroke.
     if (target.action === "stop") {
+      confirming.current = true;
       close(false);
       setConfirmStop(server);
       return;
@@ -413,7 +418,9 @@ export default function CommandPalette({
           <Dialog.Popup
             data-command-palette=""
             aria-label={t`Jump to`}
-            finalFocus={() => (navigated.current ? false : (returnFocus.current ?? true))}
+            finalFocus={() =>
+              navigated.current || confirming.current ? false : (returnFocus.current ?? true)
+            }
             className={cn(
               // Phones: a full-height sheet from the top (AC-04).
               "fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden bg-popover text-sm text-popover-foreground outline-none",

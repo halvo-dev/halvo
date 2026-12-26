@@ -157,7 +157,7 @@ which.
   visible. The first switches on the page (`aria-pressed`), the second changes
   the URL (`aria-current`). **FilterChips** are for filters.
 - **StateMark / StateLabel**: the map symbols of section 4. `variant="pill"`
-  puts the label on a tinted pill, for server rows and the server page.
+  puts the label on a tinted, outlined pill, for server rows and the server page.
 - **Badge** is a quiet tag for roles and kinds; **CountBadge** a number beside a
   title or tab, with `label` for screen readers.
 - **EventList / EventRow**: icon tile, what happened, the subject, the time. A
@@ -185,7 +185,8 @@ which.
 
 - The valley panorama (`src/assets/alpenglow/valley-*.webp`) belongs to the
   dashboard and the sign-in pages. Text on it needs the dark gradient, and the
-  fox stays visible in every crop.
+  fox stays visible in every crop. One exception: the setup wizard (`calm`). Its
+  panel is wide and would cut the fox in half, so its crop shows the mountains only.
 - Forms, files, logs and settings have no pictures. The server tiles are the
   only images in lists. All of them are decorative (`alt=""`).
 - `FoxMark` (`components/layout/brand-mark.tsx`) is the one drawing of the logo.
