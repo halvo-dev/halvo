@@ -196,7 +196,7 @@ export function ServerTabs({ serverId, server }: { serverId: string; server: Ser
   const inline = fold ? shown.filter((tab) => !SECONDARY.has(tab.key)) : shown;
   const more = fold ? shown.filter((tab) => SECONDARY.has(tab.key)) : [];
   const activeMore = more.find((tab) => tab.key === openSection);
-  const { listRef, more: edges } = useOverflowEdges();
+  const { listRef, more: edges } = useOverflowEdges(inline.length + more.length);
   return (
     <nav aria-label={t`Server sections`} className="mb-4 border-b md:mb-5">
       {/* TASK-0292 (MWG `tabs`, `scrollability-affordance-hints`): always one
@@ -263,6 +263,9 @@ export function ServerTabs({ serverId, server }: { serverId: string; server: Ser
   );
 }
 
+/** The width of the fade at an end that hides tabs (2.5 rem). */
+const FADE = 40;
+
 /**
  * Which ends of the tab row hide tabs (MWG `scrollability-affordance-hints`,
  * IntersectionObserver variant: the CSS-only fade needs registered properties
@@ -270,7 +273,7 @@ export function ServerTabs({ serverId, server }: { serverId: string; server: Ser
  * the current tab into view when the page opens (every server page mounts its
  * own tab row), without moving the page.
  */
-function useOverflowEdges() {
+function useOverflowEdges(tabCount: number) {
   const listRef = useRef<HTMLUListElement>(null);
   const [more, setMore] = useState({ start: false, end: false });
 
@@ -299,15 +302,36 @@ function useOverflowEdges() {
     return () => observer.disconnect();
   });
 
+  // The row changes after it mounts: the server's permissions remove tabs, the
+  // web font widens the labels. The current tab is kept in view through that,
+  // until the reader moves the row themselves.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a different number of tabs means other elements to watch
   useEffect(() => {
     const list = listRef.current;
-    const active = list?.querySelector<HTMLElement>('[data-status="active"]');
-    if (list == null || active == null || list.scrollWidth <= list.clientWidth) return;
-    const left = active.offsetLeft - list.offsetLeft;
-    if (left < list.scrollLeft || left + active.offsetWidth > list.scrollLeft + list.clientWidth) {
-      list.scrollLeft = left - (list.clientWidth - active.offsetWidth) / 2;
-    }
-  }, []);
+    if (list === null) return;
+    const reveal = () => {
+      const active = list.querySelector<HTMLElement>('[data-status="active"]');
+      if (active === null || list.scrollWidth <= list.clientWidth) return;
+      const left = active.offsetLeft - list.offsetLeft;
+      const right = left + active.offsetWidth;
+      // Clear of the fade at the edge, not only inside the box.
+      if (left < list.scrollLeft + FADE || right > list.scrollLeft + list.clientWidth - FADE) {
+        list.scrollLeft = left - (list.clientWidth - active.offsetWidth) / 2;
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    for (const tab of list.children) observer.observe(tab);
+    const stop = () => observer.disconnect();
+    const moves = ["pointerdown", "wheel", "keydown"] as const;
+    for (const type of moves) list.addEventListener(type, stop, { passive: true });
+    return () => {
+      stop();
+      for (const type of moves) list.removeEventListener(type, stop);
+    };
+  }, [tabCount]);
 
   return { listRef, more };
 }

@@ -2,6 +2,7 @@
 // a server with the limit (0 = turned off), create, connection details, show
 // and rotate the password, and delete. Actions follow the caller's
 // effective_permissions; the panel decides every request (S-01).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -11,7 +12,6 @@ import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { InfoPopover } from "@/components/ui/info-popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AdminServerSection } from "@/features/admin-servers/admin-server-sections";
 import { AdminServerDatabases } from "@/features/databases/admin-server-databases";
@@ -22,6 +22,7 @@ import {
   isDatabaseSettling,
 } from "@/features/databases/database-model";
 import { AdminGroup, useAdminView } from "@/features/eggs/admin-server-page";
+import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys } from "@/features/servers/server-queries";
 import { api, type Server, unwrap } from "@/lib/api";
@@ -125,46 +126,48 @@ function ServerDatabases({ server }: { server: Server }) {
       <section aria-labelledby={headingId} className="flex flex-col gap-4">
         {/* TASK-0303 (density rule 2): the count sits on the heading's line.
             TASK-0306: the explanation sits behind an info button. */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <h2 id={headingId} className="text-section">
-              {t`Databases`}
-            </h2>
-            {!disabled && query.isSuccess && (
+        <SectionHead
+          id={headingId}
+          title={t`Databases`}
+          count={
+            !disabled &&
+            query.isSuccess && (
               <p data-fact="database-limit" className="text-muted-foreground tabular-nums">
                 {t`${n(databases.length)} of ${n(limit)} databases used`}
               </p>
-            )}
-            <InfoPopover label={t`About databases`}>
-              <p className="max-w-[60ch]">
-                <Trans>
-                  MySQL or MariaDB databases for plugins and mods of this server. Each database has
-                  its own user that can only access it.
-                </Trans>
-              </p>
-            </InfoPopover>
-          </div>
-          {canCreate && !disabled && (
-            <div className="flex flex-col items-start gap-1 sm:items-end">
-              <DatabaseCreateDialog
-                scope="client"
-                serverId={server.id}
-                serverName={server.name}
-                disabled={full}
-                describedBy={full ? fullId : undefined}
-                onCreated={async (created) => {
-                  setStatus(t`The database “${created.schema}” is being created.`);
-                  await refresh();
-                }}
-              />
-              {full && (
-                <p id={fullId} className="text-sm text-muted-foreground">
-                  <Trans>The database limit is reached. Delete a database or ask an admin.</Trans>
-                </p>
-              )}
-            </div>
-          )}
-        </div>
+            )
+          }
+          aboutLabel={t`About databases`}
+          about={
+            <Trans>
+              MySQL or MariaDB databases for plugins and mods of this server. Each database has its
+              own user that can only access it.
+            </Trans>
+          }
+          action={
+            canCreate &&
+            !disabled && (
+              <>
+                <DatabaseCreateDialog
+                  scope="client"
+                  serverId={server.id}
+                  serverName={server.name}
+                  disabled={full}
+                  describedBy={full ? fullId : undefined}
+                  onCreated={async (created) => {
+                    setStatus(t`The database “${created.schema}” is being created.`);
+                    await refresh();
+                  }}
+                />
+                {full && (
+                  <p id={fullId} className="text-sm text-muted-foreground">
+                    <Trans>The database limit is reached. Delete a database or ask an admin.</Trans>
+                  </p>
+                )}
+              </>
+            )
+          }
+        />
         {/* §3.10 (TASK-0298): with no databases the empty state says it once. */}
         {disabled && !(query.isSuccess && databases.length === 0) && (
           <Alert data-notice="databases-disabled">

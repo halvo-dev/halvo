@@ -4,6 +4,7 @@
 // (users switch user-mountable mounts with server.mounts.update). Both never
 // show a host path (ServerMount). Changes apply at the next start
 // (config_pending_restart); while the server transfers they are refused (D29).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { HardDriveIcon } from "lucide-react";
@@ -19,6 +20,7 @@ import {
   mountKeys,
   serverMountsQueryOptions,
 } from "@/features/mounts/mount-queries";
+import { SectionHead } from "@/features/servers/section-head";
 import { serverKeys } from "@/features/servers/server-queries";
 import { type AdminServer, ApiError, api, type Server, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
@@ -259,18 +261,25 @@ export function ServerMountsSection({ server }: { server: Server }) {
 
   return (
     <section aria-labelledby={`${statusId}-title`} className="flex min-w-0 flex-col gap-4">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h2 id={`${statusId}-title`} className="text-section">
-          {t`Mounts`}
-        </h2>
-        <p className="max-w-prose text-sm break-words text-muted-foreground">
+      <SectionHead
+        id={`${statusId}-title`}
+        title={t`Mounts`}
+        count={
+          query.isSuccess &&
+          query.data.data.length > 0 && (
+            <p className="text-muted-foreground">
+              <Trans>Changes apply when the server starts the next time.</Trans>
+            </p>
+          )
+        }
+        aboutLabel={t`About mounts`}
+        about={
           <Trans>
             Directories of the node that an admin shares with servers. They appear below /mnt/ in
             the server.
-          </Trans>{" "}
-          <Trans>Changes apply when the server starts the next time.</Trans>
-        </p>
-      </div>
+          </Trans>
+        }
+      />
       <QueryFrame
         query={query}
         loadingLabel={t`Loading the mounts…`}

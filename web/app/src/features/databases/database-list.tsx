@@ -3,6 +3,7 @@
 // the password behind its own permission (shown only on request, held in this
 // component's state and never in the query cache or storage, T-B07/S-13),
 // rotate with confirmation, delete with confirmation and the create dialog.
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
   ChevronDownIcon,
@@ -57,6 +58,7 @@ import {
   DatabaseStatePill,
 } from "@/features/databases/database-ui";
 import { selectClass } from "@/features/eggs/form-fields";
+import { rowToggle } from "@/features/servers/row-toggle";
 import { ApiError, api, problemCodeFromType, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -227,7 +229,7 @@ function DatabaseRow({
   return (
     <>
       <TableRow data-database={database.id} className={cn(stack.row, expanded && "border-b-0")}>
-        <TableCell className={cn(stack.cell, stack.wide, "min-w-36")}>
+        <TableCell className={cn(stack.cell, stack.wide, "min-w-36 @5xl/rows:whitespace-nowrap")}>
           <DatabaseStatePill state={database.state} />
         </TableCell>
         <TableHead
@@ -273,7 +275,11 @@ function DatabaseRow({
             {hostPort(database.host_address, database.port)}
           </code>
         </TableCell>
-        <TableCell data-label={t`Username`} className={cn(stack.cell, "whitespace-nowrap")}>
+        <TableCell
+          data-label={t`Username`}
+          // The name is one word: in the narrowest rows it gets the full width.
+          className={cn(stack.cell, "whitespace-nowrap @max-[22rem]/rows:col-span-full")}
+        >
           <code translate="no" className="font-mono text-xs">
             {database.username}
           </code>
@@ -317,11 +323,7 @@ function DatabaseRow({
                 if (expanded) reveal.hide();
                 setExpanded(!expanded);
               }}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon" }),
-                stack.toggle,
-                "@max-3xl/rows:first:-ml-2.5",
-              )}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), rowToggle.button)}
             >
               <ChevronDownIcon
                 aria-hidden="true"
@@ -330,7 +332,7 @@ function DatabaseRow({
                   expanded && "rotate-180",
                 )}
               />
-              <span aria-hidden="true" className={stack.toggleLabel}>
+              <span aria-hidden="true" className={rowToggle.label}>
                 {t`Details`}
               </span>
             </button>

@@ -3,6 +3,7 @@
 // and lock (D17), rename and lock (D39), delete (D27), restore with merge or
 // replace (D32) and download (D37, D82). Actions follow the caller's
 // effective_permissions; the panel decides every request (S-01).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -44,12 +45,12 @@ import {
 } from "@/components/ui/dialog";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RowMenu } from "@/components/ui/row-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  stackedTable,
   Table,
   TableBody,
   TableCaption,
@@ -66,7 +67,6 @@ import {
   formatAdminBackupDuration,
   formatAdminBackupTime,
 } from "@/features/backups/admin-backups-model";
-import { backupTableStack as stack } from "@/features/backups/admin-backups-table";
 import { AdminServerBackups } from "@/features/backups/admin-server-backups";
 import { useBackupDownload } from "@/features/backups/backup-download";
 import {
@@ -104,6 +104,8 @@ import {
 import { type Rope, ropeFor, safetyOutcome } from "@/features/backups/safety-rope-model";
 import { AdminSections } from "@/features/eggs/admin-server-page";
 import { checkboxClass, textareaClass } from "@/features/eggs/form-fields";
+import { rowToggle } from "@/features/servers/row-toggle";
+import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { isRestoring, serverKeys } from "@/features/servers/server-queries";
 import { ApiError, api, type Backup, type Server, unwrap } from "@/lib/api";
@@ -240,37 +242,41 @@ function ServerBackups({ server }: { server: Server }) {
           {/* TASK-0306 (density rules 2 and 8): one row: heading, count and the
             explanation behind an info button; notifications and the one
             primary action on the right. */}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <h2 id={headingId} className="text-section">
-                {t`Backups`}
-              </h2>
-              {limit !== undefined && !disabled && query.isSuccess && (
+          <SectionHead
+            id={headingId}
+            title={t`Backups`}
+            count={
+              limit !== undefined &&
+              !disabled &&
+              query.isSuccess && (
                 <p data-fact="backup-limit" className="text-muted-foreground tabular-nums">
                   {t`${n(counted)} of ${n(limit)} backups used`}
                 </p>
-              )}
-              <InfoPopover label={t`About backups`}>
-                <p className="max-w-[60ch]">
-                  <Trans>
-                    A backup saves all files of the server. Restoring one can replace the current
-                    files; downloading one gives you every file of the server.
-                  </Trans>
-                </p>
-              </InfoPopover>
-            </div>
-            <div className="flex flex-wrap items-start gap-2">
-              {!disabled && <BackupNotifications server={server} />}
-              {canCreate && !disabled && (
-                <CreateBackupDialog
-                  server={server}
-                  disabled={restoring}
-                  describedBy={restoring ? blockedId : undefined}
-                  onCreated={refresh}
-                />
-              )}
-            </div>
-          </div>
+              )
+            }
+            aboutLabel={t`About backups`}
+            about={
+              <Trans>
+                A backup saves all files of the server. Restoring one can replace the current files;
+                downloading one gives you every file of the server.
+              </Trans>
+            }
+            action={
+              !disabled && (
+                <div className="flex flex-wrap items-start gap-2">
+                  <BackupNotifications server={server} />
+                  {canCreate && (
+                    <CreateBackupDialog
+                      server={server}
+                      disabled={restoring}
+                      describedBy={restoring ? blockedId : undefined}
+                      onCreated={refresh}
+                    />
+                  )}
+                </div>
+              )
+            }
+          />
           {/* §3.10 (TASK-0298): with no backups the empty state says it once. */}
           {disabled && !(query.isSuccess && backups.length === 0) && (
             <Alert data-notice="backups-disabled">
@@ -422,6 +428,22 @@ function AdminBackupNotices() {
   );
 }
 
+/**
+ * The shared stacked rows; on phones the three short facts (size, created,
+ * duration) stand in one line where they fit, so no fact is left alone below.
+ */
+const stack = {
+  ...stackedTable,
+  row: cn(
+    stackedTable.row,
+    "@min-[22rem]/rows:@max-3xl/rows:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]",
+  ),
+  wide: "@max-3xl/rows:col-span-full",
+};
+
+/** A column needs its dash; a stacked row leaves out what is not known yet. */
+const unknownFact = "@max-3xl/rows:hidden";
+
 const noticeLinkClass =
   "rounded-sm font-medium whitespace-nowrap underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 
@@ -471,7 +493,7 @@ function BackupTable({
   const { t } = useLingui();
   const captionId = useId();
   return (
-    <div className="@container/backups min-w-0">
+    <div className={stack.container}>
       <TableFrame aria-labelledby={captionId}>
         <Table className={stack.table}>
           <TableCaption id={captionId} className="sr-only">
@@ -615,7 +637,11 @@ function BackupRow({
             </span>
           )}
         </TableHead>
-        <TableCell data-label={t`Size`} numeric className={stack.cell}>
+        <TableCell
+          data-label={t`Size`}
+          numeric
+          className={cn(stack.cell, !(succeeded && backup.total_bytes !== null) && unknownFact)}
+        >
           {succeeded && backup.total_bytes !== null
             ? formatBytes(backup.total_bytes, i18n.locale, units)
             : dash}
@@ -625,11 +651,15 @@ function BackupRow({
             {formatAdminBackupTime(backup.created_at, i18n.locale, timeZone)}
           </time>
         </TableCell>
-        <TableCell data-label={t`Duration`} numeric className={stack.cell}>
+        <TableCell
+          data-label={t`Duration`}
+          numeric
+          className={cn(stack.cell, duration === null && unknownFact)}
+        >
           {duration !== null ? formatAdminBackupDuration(duration, i18n.locale) : dash}
         </TableCell>
-        <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/backups:w-auto")}>
-          <span className="flex items-center justify-end gap-1 @max-3xl/backups:justify-start">
+        <TableCell className={cn(stack.cell, stack.wide, stack.actions)}>
+          <span className={stack.actionsRow}>
             {!deleting && canRestore && succeeded && (
               <RestoreDialog
                 server={server}
@@ -646,10 +676,7 @@ function BackupRow({
               aria-controls={detailsId}
               aria-label={t`Details of ${name}`}
               onClick={() => setExpanded((open) => !open)}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon" }),
-                "size-10 @max-3xl/backups:w-auto @max-3xl/backups:gap-1.5 @max-3xl/backups:px-2.5 @max-3xl/backups:first:-ml-2.5",
-              )}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), rowToggle.button)}
             >
               <ChevronDownIcon
                 aria-hidden="true"
@@ -658,7 +685,7 @@ function BackupRow({
                   expanded && "rotate-180",
                 )}
               />
-              <span aria-hidden="true" className="hidden @max-3xl/backups:inline">
+              <span aria-hidden="true" className={rowToggle.label}>
                 {t`Details`}
               </span>
             </button>
@@ -736,9 +763,9 @@ function BackupRow({
         id={detailsId}
         hidden={!expanded}
         data-backup-details={backup.id}
-        className="bg-subtle hover:bg-subtle @max-3xl/backups:block"
+        className={stack.details}
       >
-        <TableCell colSpan={6} className="px-4 pt-3 pb-4 @max-3xl/backups:block">
+        <TableCell colSpan={6} className={stack.detailsCell}>
           {expanded && (
             <BackupDetails backup={backup} lockedHint={canDelete && backup.locked && !active} />
           )}

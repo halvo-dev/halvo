@@ -3,6 +3,7 @@
 // subusers appear as `sub_…` membership IDs, the owner as the owner marker,
 // IPs and admin actions only where the caller may see them. The filter is part
 // of the URL, so a filtered view can be linked.
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { CircleAlertIcon } from "lucide-react";
@@ -17,6 +18,7 @@ import {
   type ServerActivitySearch,
 } from "@/features/activity/activity-search";
 import { selectClass } from "@/features/eggs/form-fields";
+import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys } from "@/features/servers/server-queries";
 import { api, type Server, unwrap } from "@/lib/api";
@@ -116,41 +118,41 @@ function ServerActivity({
   const event = search.event;
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={`${id}-heading`} className="text-section">
-            {t`Activity`}
-          </h2>
-          <p className="max-w-prose text-sm text-muted-foreground">
-            <Trans>
-              What happened on this server and who did it, newest first: power actions, file
-              changes, backups, schedules, subusers and more.
-            </Trans>
-          </p>
-        </div>
-        <search className="w-full md:max-w-xs">
-          <form
-            aria-label={t`Filter the activity`}
-            className="flex flex-col gap-1.5"
-            onSubmit={(formEvent: FormEvent) => formEvent.preventDefault()}
-          >
-            <Label htmlFor={`${id}-event`}>{t`Event`}</Label>
-            <select
-              id={`${id}-event`}
-              className={selectClass}
-              value={selected}
-              onChange={(change) => choose(change.currentTarget.value)}
+      <SectionHead
+        id={`${id}-heading`}
+        title={t`Activity`}
+        aboutLabel={t`About the activity`}
+        about={
+          <Trans>
+            What happened on this server and who did it, newest first: power actions, file changes,
+            backups, schedules, subusers and more.
+          </Trans>
+        }
+        action={
+          <search className="w-full sm:w-72">
+            <form
+              aria-label={t`Filter the activity`}
+              className="flex flex-col gap-1.5"
+              onSubmit={(formEvent: FormEvent) => formEvent.preventDefault()}
             >
-              <option value="">{t`All events`}</option>
-              {options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </form>
-        </search>
-      </div>
+              <Label htmlFor={`${id}-event`}>{t`Event`}</Label>
+              <select
+                id={`${id}-event`}
+                className={selectClass}
+                value={selected}
+                onChange={(change) => choose(change.currentTarget.value)}
+              >
+                <option value="">{t`All events`}</option>
+                {options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </form>
+          </search>
+        }
+      />
       <ActivityFeed
         queryKey={serverActivityKeys.list(server.id, event)}
         fetchPage={(cursor) =>
