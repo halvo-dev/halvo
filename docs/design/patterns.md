@@ -768,8 +768,12 @@ menu button instead of standing side by side.
 - A button whose action is pending stays focusable with `aria-disabled`
   where it remains on screen (load more, save bar, the power group, TASK-0433);
   an action that is unavailable (not pending) is `disabled` and, if it would
-  be the primary, drawn neutral (outline); a confirmation's action
-  button is `disabled` while the dialog itself holds focus.
+  be the primary, drawn neutral (outline). The action button of a
+  confirmation follows the same rule, so an error leaves the focus on it.
+- After an action the focus never falls to the page (`lib/action-focus.ts`):
+  the trigger while it exists, the next or previous row after a removal
+  (`useRemovalFocus`), else the add button or the heading; `useFocusKeeper`
+  for a control that another one replaces.
 - After a form error, focus goes to the error summary or the first invalid
   field; a field inside a closed disclosure opens it first.
 - Lists that load more move focus to the first new row.
