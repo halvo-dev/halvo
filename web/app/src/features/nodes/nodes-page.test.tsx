@@ -286,5 +286,7 @@ describe("/admin/nodes (AC-46)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "You do not have permission to manage nodes.",
     );
+    // Nothing that needs the refused permission is offered.
+    expect(screen.queryByRole("button", { name: "Add a node" })).not.toBeInTheDocument();
   });
 });

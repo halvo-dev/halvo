@@ -277,6 +277,26 @@ describe("/admin/roles (D1, D4, D5, D30, D52)", () => {
 });
 
 describe("/admin/users (D8, D9, D25, D26, D40)", () => {
+  it("offers to reset the filters where a search finds nobody", async () => {
+    signIn();
+    const queries: string[] = [];
+    network.use(
+      onGet("/api/application/roles", () => json({ data: [makeRole()], next_cursor: null })),
+      onGet("/api/application/users", ({ request }) => {
+        queries.push(new URL(request.url).search);
+        return json({ data: [], next_cursor: null });
+      }),
+    );
+    const { user } = renderApp("/admin/users?q=nobody&status=suspended");
+    expect(await screen.findByText("No user matches these filters.")).toBeVisible();
+    expect(queries.at(-1)).toContain("nobody");
+    // One way back, at the place where the result is missing.
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(await screen.findByText("There are no users yet.")).toBeVisible();
+    expect(queries.at(-1)).not.toContain("nobody");
+    expect(screen.queryByRole("button", { name: "Reset filters" })).not.toBeInTheDocument();
+  });
+
   // AC: SPEC-0010 AC-06
   it("searches from 2 characters on and sends the filters", async () => {
     signIn();

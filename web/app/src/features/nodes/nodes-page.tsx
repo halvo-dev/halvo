@@ -4,7 +4,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleAlertIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadMoreButton } from "@/components/ui/load-more";
@@ -114,6 +114,10 @@ export function NodesPage() {
   const opener = useRef<HTMLElement | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
 
+  // The panel's 403 hides what needs the same permission (S-01: it decides).
+  const list = useInfiniteQuery(nodeListQueryOptions);
+  const forbidden = list.isError && isApiError(list.error, "forbidden");
+
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: nodeKeys.list() });
   }
@@ -140,13 +144,15 @@ export function NodesPage() {
         title={t`Nodes`}
         description={<Trans>Machines that run game servers with the Halvo daemon.</Trans>}
         action={
-          <Button
-            ref={addButton}
-            onClick={(event) => openWith({ kind: "create" }, event.currentTarget)}
-          >
-            <PlusIcon aria-hidden="true" />
-            <Trans>Add a node</Trans>
-          </Button>
+          !forbidden && (
+            <Button
+              ref={addButton}
+              onClick={(event) => openWith({ kind: "create" }, event.currentTarget)}
+            >
+              <PlusIcon aria-hidden="true" />
+              <Trans>Add a node</Trans>
+            </Button>
+          )
         }
       />
       {/* The list takes the width; the rail is a row of two cards under it. */}
@@ -155,7 +161,7 @@ export function NodesPage() {
           onAdd={(trigger) => openWith({ kind: "create" }, trigger)}
           onEnrollment={(value, trigger) => openWith({ kind: "enroll", ...value }, trigger)}
         />
-        <NodesRail />
+        {!forbidden && <NodesRail />}
       </div>
       <NodeEnrollDialog
         open={open}
@@ -290,11 +296,11 @@ function NodeList({
     );
   } else if (query.isError) {
     body = isApiError(query.error, "forbidden") ? (
-      <Alert variant="destructive">
+      <Alert>
         <CircleAlertIcon aria-hidden="true" />
-        <AlertTitle>
+        <AlertDescription>
           <Trans>You do not have permission to manage nodes.</Trans>
-        </AlertTitle>
+        </AlertDescription>
       </Alert>
     ) : (
       <LoadError
