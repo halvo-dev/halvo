@@ -358,7 +358,7 @@ function TargetRow({ target }: { target: BackupTarget }) {
         data-target-details={target.id}
         className="bg-subtle hover:bg-subtle @max-3xl/backups:block"
       >
-        <TableCell colSpan={6} className="px-4 pt-3 pb-4 @max-3xl/backups:block">
+        <TableCell colSpan={6} className="pt-3 pb-4 @max-3xl/backups:block @max-3xl/backups:px-4">
           {expanded && <TargetDetails target={target} />}
         </TableCell>
       </TableRow>

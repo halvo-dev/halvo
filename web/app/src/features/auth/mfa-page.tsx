@@ -254,6 +254,7 @@ function MfaChallenge({
       )}
       {method === "totp" && (
         <CodeForm
+          fullWidth
           key="totp"
           kind="totp"
           label={t`6-digit code`}
@@ -267,6 +268,7 @@ function MfaChallenge({
       )}
       {method === "passkey" && (
         <StepButton
+          fullWidth
           icon={<FingerprintIcon aria-hidden="true" />}
           label={t`Use passkey`}
           pendingLabel={t`Waiting for your passkey…`}
@@ -286,6 +288,7 @@ function MfaChallenge({
       {method === "email" && (
         <div className="flex min-w-0 flex-col gap-4">
           <StepButton
+            fullWidth
             variant={emailSent ? "outline" : "default"}
             label={emailSent ? t`Send a new code` : t`Send code by email`}
             pendingLabel={t`Sending…`}
@@ -301,6 +304,7 @@ function MfaChallenge({
           />
           {emailSent && (
             <CodeForm
+              fullWidth
               kind="email"
               label={t`8-digit code from the email`}
               hint={
@@ -320,6 +324,7 @@ function MfaChallenge({
       )}
       {method === "recovery" && (
         <CodeForm
+          fullWidth
           key="recovery"
           kind="recovery"
           label={t`Recovery code`}

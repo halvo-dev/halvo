@@ -53,6 +53,7 @@ export function CodeForm({
   pendingLabel,
   onSubmit,
   autoFocus = false,
+  fullWidth = false,
   footer,
   children,
 }: {
@@ -63,6 +64,8 @@ export function CodeForm({
   pendingLabel: string;
   onSubmit: (code: string) => Promise<void>;
   autoFocus?: boolean;
+  /** Input and button span the column, like the password step of the login card. */
+  fullWidth?: boolean;
   /** Places the submit button in the footer of a dialog; `children` is not used then. */
   footer?: FormFooter | undefined;
   children?: ReactNode;
@@ -114,7 +117,13 @@ export function CodeForm({
     .filter(Boolean)
     .join(" ");
   const submit = (
-    <Button type="submit" form={`${id}-form`} disabled={pending} aria-busy={pending}>
+    <Button
+      type="submit"
+      form={`${id}-form`}
+      className={cn(fullWidth && "w-full")}
+      disabled={pending}
+      aria-busy={pending}
+    >
       {pending ? pendingLabel : submitLabel}
     </Button>
   );
@@ -137,7 +146,7 @@ export function CodeForm({
           autoCapitalize="none"
           spellCheck={false}
           maxLength={kind === "recovery" ? 13 : kind === "email" ? 10 : 8}
-          className="h-10 max-w-60 font-mono tracking-widest"
+          className={cn("h-10 font-mono tracking-widest", !fullWidth && "max-w-60")}
           aria-invalid={error !== undefined}
           aria-describedby={describedBy === "" ? undefined : describedBy}
         />

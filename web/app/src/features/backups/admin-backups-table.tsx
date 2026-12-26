@@ -416,7 +416,7 @@ function AdminBackupsRow({
         data-backup-details={backup.id}
         className="bg-subtle hover:bg-subtle @max-3xl/backups:block"
       >
-        <TableCell colSpan={9} className="px-4 pt-3 pb-4 @max-3xl/backups:block">
+        <TableCell colSpan={9} className="pt-3 pb-4 @max-3xl/backups:block @max-3xl/backups:px-4">
           {expanded && <AdminBackupsDetails backup={backup} />}
         </TableCell>
       </TableRow>
