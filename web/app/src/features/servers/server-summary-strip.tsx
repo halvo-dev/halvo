@@ -12,9 +12,11 @@ import { cn } from "@/lib/utils";
 // listed servers. Only the list's own data; a value the list cannot know is a
 // dash, never a zero.
 //
-// TASK-0432 AC-04: every state has a fixed place in a fixed order (a zero is
-// muted, it does not disappear), so the strip never changes shape; numbers,
-// not sentences (`StateCounts`, as on the dashboard). Memory and disk show "in use / limit" only where the viewer
+// TASK-0432 AC-04: every state the list knows has a fixed place in a fixed
+// order (a zero is muted, it does not disappear), so the strip never changes
+// shape; numbers, not sentences (`StateCounts`). A state the list does not
+// carry (the admin list has no install state) has no place at all. "State
+// unknown" is rare and shows only when a server is in it. Memory and disk show "in use / limit" only where the viewer
 // sets those limits (owner or admin of every listed server); a subuser sees
 // the state counts only.
 
@@ -27,7 +29,10 @@ export const SUMMARY_TONES: readonly ServerTone[] = [
   "offline",
 ];
 
-const NO_COUNTS: ServerSummary["counts"] = {
+/** Servers per state; a state the list cannot know stays out. */
+export type StripCounts = Partial<ServerSummary["counts"]> & { unknown?: number | undefined };
+
+const NO_COUNTS: StripCounts = {
   running: 0,
   starting: 0,
   installing: 0,
@@ -42,7 +47,7 @@ export function ServerSummaryStrip({
   loading,
   loadingUsage,
 }: {
-  counts?: ServerSummary["counts"] | undefined;
+  counts?: StripCounts | undefined;
   /** Left out where the viewer does not set limits (subusers, the admin list). */
   memory?: ServerSummary["memory"] | undefined;
   disk?: ServerSummary["disk"] | undefined;
@@ -59,13 +64,18 @@ export function ServerSummaryStrip({
   const { t, i18n } = useLingui();
   const units = useSyncExternalStore(subscribeUnitSystem, getUnitSystem);
   const bytes = (value: number) => formatBytes(value, i18n.locale, units);
-  const label: Record<ServerTone, string> = {
+  const label: Record<ServerTone | "unknown", string> = {
     running: t`Running`,
     starting: t`Starting or stopping`,
     installing: t`Installing`,
     error: t`Failed`,
     offline: t`Offline`,
+    unknown: t`State unknown`,
   };
+  const places = [...SUMMARY_TONES, "unknown" as const].flatMap((key) => {
+    const value = counts[key];
+    return value === undefined || (key === "unknown" && value === 0) ? [] : [{ key, value }];
+  });
   const usage = pending ? loadingUsage !== false : memory !== undefined || disk !== undefined;
   return (
     <section
@@ -81,11 +91,11 @@ export function ServerSummaryStrip({
         )}
       >
         <StateCounts
-          counts={SUMMARY_TONES.map((tone) => ({
-            key: tone,
-            state: tone,
-            label: label[tone],
-            value: counts[tone],
+          counts={places.map(({ key, value }) => ({
+            key,
+            state: key === "unknown" ? "offline" : key,
+            label: label[key],
+            value,
           }))}
           loading={pending}
         />
@@ -154,6 +164,7 @@ function Total({
   missing?: string;
   loading?: boolean;
 }) {
+  const { t } = useLingui();
   return (
     <div className="flex min-w-0 flex-col gap-0.5" data-summary={id}>
       <dt className="text-xs break-words text-muted-foreground">{term}</dt>
@@ -173,11 +184,18 @@ function Total({
               <span className="text-xs text-muted-foreground">{missing}</span>
             </>
           )}
-          {used !== undefined && limit !== undefined && (
-            <span className="text-xs text-muted-foreground tabular-nums">/ {limit}</span>
+          {used !== undefined && (
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {limit !== undefined ? `/ ${limit}` : t`no overall limit`}
+            </span>
           )}
         </span>
-        <UsageBar share={value} metric={id} className="max-w-40" />
+        {loading === true ? (
+          <Skeleton className="h-[5px] max-w-40" />
+        ) : (
+          // Without a limit or a value there is no scale: an empty track would read as "0 %".
+          value !== undefined && <UsageBar share={value} metric={id} className="max-w-40" />
+        )}
       </dd>
     </div>
   );

@@ -392,12 +392,15 @@ export function ServerRowMenu({
   power,
   label,
   advisories,
+  shortNotices,
 }: {
   server: Server;
   power: QuickPower;
   label: string;
   /** Notices the row shows only in short on a phone. */
   advisories?: readonly ServerAdvisory[];
+  /** The row shows its notices in short at every width (long lists). */
+  shortNotices?: boolean | undefined;
 }) {
   const { t } = useLingui();
   const user = useCurrentUser();
@@ -408,7 +411,7 @@ export function ServerRowMenu({
     <span className="relative inline-flex">
       {copyAddress.status}
       <RowMenu label={label}>
-        <AdvisoryMenuGroup advisories={advisories ?? []} />
+        <AdvisoryMenuGroup advisories={advisories ?? []} everywhere={shortNotices} />
         <DropdownMenuLinkItem
           render={<Link to="/servers/$serverId" params={{ serverId: server.id }} />}
         >

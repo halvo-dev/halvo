@@ -203,8 +203,8 @@ export function RowFlag({ tone }: { tone: ServerAdvisory["tone"] }) {
  * The advisories of a server row or card: one flag for the most severe, then
  * every reason in one muted line (TASK-0432; shared with the cards, TASK-0587).
  *
- * `collapse` (table rows): a narrow table shows one short line instead. The
- * reasons stay in the row for screen readers, and in its menu for everyone
+ * `collapse` (table rows): a narrow table or a low row shows one short line
+ * instead. The reasons stay in the row for screen readers, and in its menu for everyone
  * (`AdvisoryMenuGroup`).
  */
 export function AdvisoryLine({
@@ -212,7 +212,8 @@ export function AdvisoryLine({
   collapse,
 }: {
   advisories: readonly ServerAdvisory[];
-  collapse?: boolean;
+  /** Table rows: `narrow` shows the short line on a phone, `always` at every width. */
+  collapse?: "narrow" | "always" | undefined;
 }) {
   const { t } = useLingui();
   const flag = advisories[0];
@@ -227,14 +228,14 @@ export function AdvisoryLine({
         ? `${flag.short} +${more}`
         : t`${plural(advisories.length, { one: "# notice", other: "# notices" })}`;
   // A single reason that is short already needs no second wording.
-  const collapses = collapse === true && short !== flag.text;
+  const collapses = collapse !== undefined && short !== flag.text;
   const Icon = flagIcon[flag.tone];
   return (
     <>
       <span
         className={cn(
           "flex min-w-0 items-start gap-1.5 text-xs break-words",
-          collapses && "@max-[40rem]/servers:sr-only",
+          collapses && (collapse === "always" ? "sr-only" : "@max-[40rem]/servers:sr-only"),
           color,
         )}
         data-advisories={advisories.map((entry) => entry.key).join(" ")}
@@ -256,9 +257,11 @@ export function AdvisoryLine({
           aria-hidden="true"
           data-advisories-short=""
           className={cn(
-            "hidden min-w-0 items-start gap-1 text-xs @max-[40rem]/servers:flex",
+            "min-w-0 items-start gap-1 text-xs leading-[1.125rem]",
+            collapse === "always" ? "flex" : "hidden @max-[40rem]/servers:flex",
             color,
           )}
+          title={advisories.map((entry) => entry.text).join(" · ")}
         >
           <Icon className={cn("mt-px size-3.5 shrink-0", flagColor[flag.tone])} />
           <span className="min-w-0">{short}</span>
@@ -272,10 +275,17 @@ export function AdvisoryLine({
  * The reasons in full in a row menu, on the screens whose table shows only the
  * short line. Text, not an item: it has no action.
  */
-export function AdvisoryMenuGroup({ advisories }: { advisories: readonly ServerAdvisory[] }) {
+export function AdvisoryMenuGroup({
+  advisories,
+  everywhere,
+}: {
+  advisories: readonly ServerAdvisory[];
+  /** The rows are short at every width, not only on a phone. */
+  everywhere?: boolean | undefined;
+}) {
   if (advisories.length === 0) return null;
   return (
-    <DropdownMenuGroup className="md:hidden">
+    <DropdownMenuGroup className={everywhere === true ? undefined : "md:hidden"}>
       <DropdownMenuLabel
         className="flex max-w-64 flex-col gap-1 break-words"
         data-menu-advisories=""
