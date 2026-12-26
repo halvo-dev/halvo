@@ -781,6 +781,7 @@ export function TransferBatchPage({ batchId }: { batchId: string }) {
         }
         confirmLabel={t`Cancel the batch`}
         pendingLabel={t`Canceling…`}
+        dismissLabel={t`Keep running`}
         finalFocus={() =>
           confirmed.current ? (document.querySelector<HTMLElement>("main h1") ?? true) : true
         }

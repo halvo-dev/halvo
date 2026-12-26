@@ -32,6 +32,7 @@ export function ConfirmDialog({
   children,
   confirmLabel,
   pendingLabel,
+  dismissLabel,
   destructive: destructiveProp,
   confirmDisabled: confirmDisabledProp,
   onConfirm,
@@ -52,6 +53,11 @@ export function ConfirmDialog({
   children?: ReactNode;
   confirmLabel: string;
   pendingLabel: string;
+  /**
+   * The button that closes without acting; default "Cancel". Name it when the
+   * action itself is a cancel, so the two buttons cannot be confused.
+   */
+  dismissLabel?: string;
   destructive?: boolean;
   confirmDisabled?: boolean;
   /** Resolves to an error text to show, or undefined when done (the dialog closes). */
@@ -131,7 +137,7 @@ export function ConfirmDialog({
         )}
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="outline" />}>
-            <Trans>Cancel</Trans>
+            {dismissLabel ?? <Trans>Cancel</Trans>}
           </AlertDialogClose>
           <Button
             size="wrap"

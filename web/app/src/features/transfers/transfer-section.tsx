@@ -276,6 +276,7 @@ function TransferActions({
         }
         confirmLabel={t`Cancel transfer`}
         pendingLabel={t`Canceling…`}
+        dismissLabel={t`Keep running`}
         finalFocus={finalFocus}
         onConfirm={() => send("cancel")}
       />

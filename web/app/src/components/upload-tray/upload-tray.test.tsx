@@ -182,6 +182,8 @@ describe("upload tray (TASK-0444)", () => {
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("Cancel the running uploads?");
     expect(dialog).toHaveTextContent("3 files are not uploaded.");
+    expect(within(dialog).getByRole("button", { name: "Keep uploading" })).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel uploads" }));
     await waitFor(() =>
       expect(within(tray).getByRole("heading")).toHaveTextContent("Uploads canceled"),
