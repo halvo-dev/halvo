@@ -1,6 +1,7 @@
 // Alpenglow: recent activity as a short list (dashboard, server list). Each
 // row is a tinted icon tile, what happened, whom it concerns, and the time on
-// the right; hairlines between rows. `EventList` is a real list, so a screen
+// the right; hairlines between rows. In a narrow card the time moves to the
+// second line, so that a sentence keeps the whole width. `EventList` is a real list, so a screen
 // reader hears how many events there are. The icon and its tint repeat what
 // the title says and are decorative.
 //
@@ -25,7 +26,7 @@ export function EventList({ className, children, ...props }: ComponentProps<"ul"
   return (
     <ul
       data-slot="event-list"
-      className={cn("flex min-w-0 flex-col divide-y", className)}
+      className={cn("@container flex min-w-0 flex-col divide-y", className)}
       {...props}
     >
       {children}
@@ -72,21 +73,30 @@ export function EventRow({
       >
         {icon}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="grid min-w-0 flex-1 @md:grid-cols-[minmax(0,1fr)_auto] @md:items-center @md:gap-x-3">
         <div data-event-title="" className="font-medium break-words">
           {title}
         </div>
-        {subject !== undefined && (
-          <div className="mt-px text-[13px] leading-5 break-words text-muted-foreground [&_a]:relative [&_a]:z-10">
-            {subject}
+        {(subject !== undefined || time !== undefined) && (
+          <div className="mt-px min-w-0 text-[13px] leading-5 break-words text-muted-foreground @md:contents">
+            {subject !== undefined && (
+              <div
+                className={cn(
+                  "inline min-w-0 [&_a]:relative [&_a]:z-10",
+                  time !== undefined && "after:mx-1.5 after:[content:'·'_/_''] @md:after:content-none",
+                )}
+              >
+                {subject}
+              </div>
+            )}
+            {time !== undefined && (
+              <div className="inline-block text-xs whitespace-nowrap tabular-nums @md:col-start-2 @md:row-span-2 @md:row-start-1 [&_a]:relative [&_a]:z-10">
+                {time}
+              </div>
+            )}
           </div>
         )}
       </div>
-      {time !== undefined && (
-        <div className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums [&_a]:relative [&_a]:z-10">
-          {time}
-        </div>
-      )}
     </li>
   );
 }

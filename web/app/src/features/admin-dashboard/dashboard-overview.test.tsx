@@ -2,7 +2,7 @@
 // permission, how many nodes and servers are read, and the notices.
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { eventLook } from "@/features/admin-dashboard/dashboard-activity";
+import { eventLook } from "@/features/activity/recent-events";
 import type { AdminServerListItem, Node, Schemas } from "@/lib/api";
 import { mockAuditLog } from "@/mocks/activity-webhooks";
 import { makeResourceNode, makeServer, makeUser } from "@/mocks/fixtures";
@@ -405,9 +405,12 @@ describe("the notices", () => {
 });
 
 it("tints a failed backup as a failure, not as a finished backup", () => {
-  expect(eventLook("server:backup.fail").tone).toBe("danger");
-  expect(eventLook("server:backup.restore-fail").tone).toBe("danger");
-  expect(eventLook("server:backup.complete").tone).toBe("success");
-  expect(eventLook("server:backup.delete").tone).toBe("neutral");
-  expect(eventLook("something:new").tone).toBe("neutral");
+  const tone = (event: string, properties = {}) => eventLook({ event, properties }).tone;
+  expect(tone("server:backup.fail")).toBe("danger");
+  expect(tone("server:backup.restore-fail")).toBe("danger");
+  expect(tone("server:backup.complete")).toBe("success");
+  expect(tone("server:backup.delete")).toBe("neutral");
+  expect(tone("something:new")).toBe("neutral");
+  expect(tone("server:install.finish", { succeeded: false })).toBe("danger");
+  expect(tone("server:install.finish", { succeeded: true })).toBe("accent");
 });
