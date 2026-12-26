@@ -5363,7 +5363,7 @@ export interface paths {
         put?: never;
         /**
          * Queue a power action for servers on a node
-         * @description Uses the native server power actions. Application routes are exempt from the client-only node maintenance gate (SPEC-0014 D70). Requires the matching server power grant for every eligible target in addition to admin.nodes.power. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power.
+         * @description Uses the native server power actions. Application routes are exempt from the client-only node maintenance gate (SPEC-0014 D70). Requires the matching server power grant for every eligible target in addition to admin.nodes.power. With an application API key, the key needs admin.nodes.power, and its creator must hold the matching power grant on every eligible server. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power.
          */
         post: operations["sendNodePowerAction"];
         delete?: never;
@@ -5766,9 +5766,9 @@ export interface components {
             public?: boolean;
             /** @description Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged. */
             sftp_alias?: string | null;
-            /** @description 100 equals one logical core. Zero (default) uses the reported usable CPU capacity. */
+            /** @description 100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit. */
             cpu_capacity_percent?: number;
-            /** @description Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores. */
+            /** @description Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores. */
             cpu_overallocation_percent?: number;
             backups_dir?: components["schemas"]["BackupsDirUsage"] | null;
             id: components["schemas"]["NodeID"];
@@ -6271,9 +6271,9 @@ export interface components {
             public?: boolean;
             /** @description Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged. */
             sftp_alias?: string | null;
-            /** @description 100 equals one logical core. Zero (default) uses the reported usable CPU capacity. */
+            /** @description 100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit. */
             cpu_capacity_percent?: number;
-            /** @description Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores. */
+            /** @description Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores. */
             cpu_overallocation_percent?: number;
             name: string;
             /**
@@ -7242,9 +7242,9 @@ export interface components {
             public?: boolean;
             /** @description Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged. */
             sftp_alias?: string | null;
-            /** @description 100 equals one logical core. Zero (default) uses the reported usable CPU capacity. */
+            /** @description 100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit. */
             cpu_capacity_percent?: number;
-            /** @description Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores. */
+            /** @description Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores. */
             cpu_overallocation_percent?: number;
             /** @description TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. Absent or null preserves the configured value. */
             tmpfs_size_mib?: number | null;

@@ -9426,7 +9426,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: "Queue a power action for servers on a node"
-      description: "Uses the native server power actions. Application routes are exempt from the client-only node maintenance gate (SPEC-0014 D70). Requires the matching server power grant for every eligible target in addition to admin.nodes.power. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power."
+      description: "Uses the native server power actions. Application routes are exempt from the client-only node maintenance gate (SPEC-0014 D70). Requires the matching server power grant for every eligible target in addition to admin.nodes.power. With an application API key, the key needs admin.nodes.power, and its creator must hold the matching power grant on every eligible server. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power."
       x-halvo-permission: admin.nodes.power
       x-halvo-access: application
       x-halvo-transfer: conflict
@@ -10782,12 +10782,12 @@ components:
           type: "integer"
           minimum: 0
           maximum: 25600
-          description: "100 equals one logical core. Zero (default) uses the reported usable CPU capacity."
+          description: "100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit."
         cpu_overallocation_percent:
           type: "integer"
           minimum: 0
           maximum: 1000
-          description: "Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores."
+          description: "Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores."
         backups_dir:
           oneOf:
             - $ref: "#/components/schemas/BackupsDirUsage"
@@ -11823,12 +11823,12 @@ components:
           type: "integer"
           minimum: 0
           maximum: 25600
-          description: "100 equals one logical core. Zero (default) uses the reported usable CPU capacity."
+          description: "100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit."
         cpu_overallocation_percent:
           type: "integer"
           minimum: 0
           maximum: 1000
-          description: "Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores."
+          description: "Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores."
         name:
           type: string
           minLength: 1
@@ -14041,12 +14041,12 @@ components:
           type: "integer"
           minimum: 0
           maximum: 25600
-          description: "100 equals one logical core. Zero (default) uses the reported usable CPU capacity."
+          description: "100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit."
         cpu_overallocation_percent:
           type: "integer"
           minimum: 0
           maximum: 1000
-          description: "Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores."
+          description: "Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores."
         tmpfs_size_mib:
           type: [integer, 'null']
           minimum: 1

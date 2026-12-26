@@ -9985,11 +9985,11 @@ type Node struct {
 	Checks            *[]NodeCheck            `json:"checks,omitempty"`
 	CpuBurstSupported *bool                   `json:"cpu_burst_supported,omitempty"`
 
-	// CpuCapacityPercent 100 equals one logical core. Zero (default) uses the reported usable CPU capacity.
+	// CpuCapacityPercent 100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit.
 	CpuCapacityPercent *int           `json:"cpu_capacity_percent,omitempty"`
 	CpuCores           *[]NodeCpuCore `json:"cpu_cores,omitempty"`
 
-	// CpuOverallocationPercent Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores.
+	// CpuOverallocationPercent Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores.
 	CpuOverallocationPercent *int            `json:"cpu_overallocation_percent,omitempty"`
 	DaemonVersion            *NullableString `json:"daemon_version"`
 
@@ -10145,10 +10145,10 @@ type NodeCpuCore struct {
 
 // NodeCreateRequest defines model for NodeCreateRequest.
 type NodeCreateRequest struct {
-	// CpuCapacityPercent 100 equals one logical core. Zero (default) uses the reported usable CPU capacity.
+	// CpuCapacityPercent 100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit.
 	CpuCapacityPercent *int `json:"cpu_capacity_percent,omitempty"`
 
-	// CpuOverallocationPercent Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores.
+	// CpuOverallocationPercent Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores.
 	CpuOverallocationPercent *int `json:"cpu_overallocation_percent,omitempty"`
 
 	// Description Operator description. Null clears it.
@@ -10640,10 +10640,10 @@ type NodeSettingsUpdate struct {
 	// ConsoleLinesPerSecond TASK-0508 F2-ER-14 (Pelican Wings throttles.lines and line_reset_interval). Effective default 2000, with burst twice this rate. Throttling stays enabled. Absent or null preserves the configured value.
 	ConsoleLinesPerSecond *int `json:"console_lines_per_second,omitempty"`
 
-	// CpuCapacityPercent 100 equals one logical core. Zero (default) uses the reported usable CPU capacity.
+	// CpuCapacityPercent 100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit.
 	CpuCapacityPercent *int `json:"cpu_capacity_percent,omitempty"`
 
-	// CpuOverallocationPercent Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores.
+	// CpuOverallocationPercent Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores.
 	CpuOverallocationPercent *int `json:"cpu_overallocation_percent,omitempty"`
 
 	// Description Operator description. Null clears it.
