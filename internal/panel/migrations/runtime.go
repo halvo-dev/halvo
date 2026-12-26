@@ -15,6 +15,8 @@ import (
 //
 //   - every module schema: USAGE, DML on all tables, sequences and
 //     function execution — never ownership, DDL or TRUNCATE;
+//   - river_job: MAINTAIN, so River's nightly reindex can rebuild the
+//     indexes of its job table; it gives no ownership and no DDL;
 //   - activity: USAGE, INSERT and SELECT on events and event_subjects
 //     (append-only, D46 (1)), DML on node_inbox, nothing on partitions or
 //     the maintenance functions;
@@ -69,6 +71,9 @@ func GrantRuntime(ctx context.Context, ownerPool *pgxpool.Pool, runtimeLogin str
 	}
 	self := pgx.Identifier{owner}.Sanitize()
 	stmts = append(stmts,
+		// River's reindexer runs REINDEX INDEX CONCURRENTLY as the runtime
+		// login. MAINTAIN needs PostgreSQL 17, the documented minimum (01 §4).
+		"GRANT MAINTAIN ON public.river_job TO "+role,
 		"GRANT SELECT, INSERT, UPDATE, DELETE ON activity.node_inbox TO "+role,
 		"GRANT halvo_maintenance TO "+role+" WITH ADMIN FALSE, INHERIT FALSE, SET TRUE",
 		// The activity schema and the two parents belong to
