@@ -448,7 +448,8 @@ export const dialogConfirm = {
   mode: /^change permissions$/i,
   compress: /^(compress|create archive)$/i,
   extract: /^extract$/i,
-  delete: /^delete$/i,
+  /** The button names what goes: one entry or several. */
+  delete: /^delete (entry|entries)$/i,
 };
 
 /** The CodeMirror editor of /servers/$serverId/files/edit (§ 7.6, D39). */
