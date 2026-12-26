@@ -117,6 +117,9 @@ type world struct {
 	// the counter of fresh role names and descriptions.
 	roleID string
 	roleN  int
+	// emptyNodeID is an online node without servers (TASK-0537), enrolled by
+	// the first sendNodePowerAction.
+	emptyNodeID string
 }
 
 // reviveVictim takes the victim out of its deletion state again (its open
@@ -427,9 +430,16 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 			return paneltest.Request{Method: http.MethodPatch, Path: node + "/allocations/ip", Cookie: c,
 				Body: map[string]any{"old_ip": "127.0.0.250", "new_ip": "127.0.0.251"}}
 		},
-		// TASK-0537: every target needs its server grant too.
+		// TASK-0537: every server of the node needs its power grant and must
+		// be ready, so the matrix, which varies one key, uses a node without
+		// servers; TestNodePowerPermissions covers the server grants.
 		"sendNodePowerAction": func(c string, _ paneltest.User) paneltest.Request {
-			return paneltest.Request{Method: http.MethodPost, Path: node + "/power", Cookie: c, Body: map[string]any{"action": "stop"}}
+			if w.emptyNodeID == "" {
+				d := w.p.EnrollNode("matrix-empty")
+				d.MustHello(w.p.T)
+				w.emptyNodeID = d.NodeID
+			}
+			return paneltest.Request{Method: http.MethodPost, Path: "/api/application/nodes/" + w.emptyNodeID + "/power", Cookie: c, Body: map[string]any{"action": "stop"}}
 		},
 		"deleteNodeAllocation": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodDelete, Path: node + "/allocations/" + w.freeAlloc(""), Cookie: c}
