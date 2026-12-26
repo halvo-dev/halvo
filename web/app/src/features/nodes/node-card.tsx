@@ -4,22 +4,38 @@
 // 95 %), the CPU line of the last hour under the CPU meter (GET
 // …/nodes/{node_id}/stats; a panel without the endpoint answers 501, which only
 // hides the line) and one line of quiet facts: servers, ports, daemon version,
-// last report. A healthy node takes three lines; what a node needs (offline,
-// waiting, soft disk limits, no remapping) is the only thing that adds to it.
+// last report. A node that is offline or waiting is a row like the others: one
+// line with the reason, the steps behind a disclosure. The token action and the
+// ways to its ports and settings are in the row's menu.
 // The node page opens with the same meters (`NodeMeters`).
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ExternalLinkIcon, KeyRoundIcon, WrenchIcon } from "lucide-react";
-import { type ReactNode, useId, useSyncExternalStore } from "react";
+import {
+  ClockIcon,
+  ExternalLinkIcon,
+  KeyRoundIcon,
+  NetworkIcon,
+  SettingsIcon,
+  TriangleAlertIcon,
+  WrenchIcon,
+} from "lucide-react";
+import { type ReactNode, useId, useRef, useSyncExternalStore } from "react";
 import { polylineRuns } from "@/components/charts/chart-model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenuItem,
+  DropdownMenuLinkItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { RowMenu } from "@/components/ui/row-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UsageMeter, type UsageValue } from "@/components/ui/usage-meter";
 import { useNumber } from "@/features/admin/admin-ui";
 import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
-import { DiskQuotaWarning } from "@/features/nodes/disk-quota-warning";
+import { DiskQuotaLine } from "@/features/nodes/disk-quota-warning";
+import { NodeAttentionLine } from "@/features/nodes/node-attention";
 import { nodeKeys } from "@/features/nodes/node-queries";
 import { NODE_STATS_POLL_MS, TagList } from "@/features/nodes/node-remainder";
 import { NodeStatusBadge } from "@/features/nodes/node-status-badge";
@@ -57,10 +73,9 @@ const SPARK_WINDOW_MS = 3_600_000;
 /** One page of allocations counts up to this many (the API's page maximum). */
 const ALLOCATION_COUNT_LIMIT = 500;
 
-/** The samples of the last hour; only an online node reports any. */
-export function useNodeStats(node: Node, allowed = true) {
-  return useQuery({
-    // The dashboard's key: both share one cache entry and one poll.
+/** The node's samples of the last hour. The dashboard's key: one cache entry and one poll. */
+export function nodeStatsQuery(node: Node) {
+  return queryOptions({
     queryKey: [...nodeKeys.detail(node.id), "stats"] as const,
     queryFn: () =>
       unwrap(
@@ -68,10 +83,14 @@ export function useNodeStats(node: Node, allowed = true) {
           params: { path: { node_id: node.id } },
         }),
       ),
-    enabled: allowed && node.status === "online",
     refetchInterval: NODE_STATS_POLL_MS,
     retry: false,
   });
+}
+
+/** The samples for a list entry; only an online node reports any. */
+function useNodeStats(node: Node) {
+  return useQuery({ ...nodeStatsQuery(node), enabled: node.status === "online" });
 }
 
 /** Ports of the node: all of them and those held by a server, counted up to one page. */
@@ -136,7 +155,7 @@ function NoData() {
 export const meterColumns = "@3xl:grid-cols-[12fr_19fr_19fr]";
 
 /** Whether there is a reading to draw: a node that never reported has none. */
-function hasReading(node: Node): boolean {
+export function hasReading(node: Node): boolean {
   return (
     node.status === "online" ||
     nodeCpuPercent(node, undefined) !== undefined ||
@@ -336,44 +355,64 @@ function CpuSparkline({ node, stats }: { node: Node; stats: ReturnType<typeof us
   );
 }
 
-/** What an offline or waiting node needs, with where to look and the way back in. */
+/**
+ * Why an offline or waiting node is not there, as one line; the steps and the
+ * way back in open below it.
+ */
 function NodeAttention({ node, action }: { node: Node; action: ReactNode }) {
   const { t, i18n } = useLingui();
+  const now = useSyncExternalStore(subscribeMinute, getMinute, getMinute);
   if (node.status === "online") return null;
   if (node.status === "pending_enrollment") {
     return (
-      <div
-        className="flex min-w-0 flex-col items-start gap-2.5 rounded-lg border border-dashed border-border-strong px-3.5 py-3 text-sm text-muted-foreground"
+      <NodeAttentionLine
+        tone="neutral"
+        icon={<ClockIcon />}
         data-attention="pending"
+        reason={<Trans>The daemon has not connected yet.</Trans>}
+        label={<Trans>How to connect it</Trans>}
       >
-        <p className="break-words">
+        <p className="break-words text-muted-foreground">
           <Trans>
-            The daemon has not connected yet. Run the enrollment command on the node; a new token
-            gives you a fresh command.
+            Run the enrollment command on the node; a new token gives you a fresh command.
           </Trans>
         </p>
         {action}
-      </div>
+      </NodeAttentionLine>
     );
   }
-  const since =
-    node.last_seen_at !== null ? formatDateTime(node.last_seen_at, i18n.locale) : undefined;
+  const seen = node.last_seen_at;
+  const since = seen !== null ? formatDateTime(seen, i18n.locale) : undefined;
   return (
-    <div
-      className="flex min-w-0 flex-col gap-2 rounded-lg border border-danger-line bg-danger-soft px-3.5 py-3 text-sm"
+    <NodeAttentionLine
+      tone="danger"
+      icon={<TriangleAlertIcon />}
       data-attention="offline"
+      reason={
+        <>
+          <span className="font-semibold">
+            {since !== undefined
+              ? t`No connection since ${since}`
+              : t`The daemon has never connected`}
+          </span>
+          {seen !== null && (
+            <span className="whitespace-nowrap text-muted-foreground" data-fact="seen">
+              {" · "}
+              <time dateTime={seen}>{formatListTime(seen, i18n.locale, now)}</time>
+            </span>
+          )}
+        </>
+      }
+      label={<Trans>How to fix this</Trans>}
     >
-      <p className="font-semibold break-words text-foreground">
-        {since !== undefined ? t`No connection since ${since}` : t`The daemon has never connected`}
-      </p>
       <NodeTroubleshootingSteps>{action}</NodeTroubleshootingSteps>
-    </div>
+    </NodeAttentionLine>
   );
 }
 
 /**
  * What to check on a node that does not report (TASK-0434: the one copy of
- * these steps, shared by the node card and the incident callout).
+ * these steps, shared by the node list and the node page).
  */
 export function NodeTroubleshootingSteps({ children }: { children?: ReactNode }) {
   const { t } = useLingui();
@@ -409,27 +448,26 @@ export function NodeTroubleshootingSteps({ children }: { children?: ReactNode })
   );
 }
 
-/** When the node last reported; the full stamp is in the title. */
+/** When an online node last reported (the others say it in their reason); the full stamp is in the title. */
 function SeenFact({ node }: { node: Node }) {
   const { t, i18n } = useLingui();
   const now = useSyncExternalStore(subscribeMinute, getMinute, getMinute);
   const seen = node.last_seen_at;
+  if (node.status !== "online") return null;
   return (
     <Fact label={t`Last report`} data-fact="seen">
       {seen !== null ? (
         <time dateTime={seen} title={formatDateTime(seen, i18n.locale)}>
           {formatListTime(seen, i18n.locale, now)}
         </time>
-      ) : node.status === "online" ? (
-        <NoData />
       ) : (
-        <span className="text-muted-foreground">{t`Never connected`}</span>
+        <NoData />
       )}
     </Fact>
   );
 }
 
-/** Name block, readings and (online only) the token button; one line of the list from 1024 px. */
+/** Name block, readings and the menu; one line of the list from 1024 px. */
 const entryColumns = "@5xl:grid-cols-[minmax(14rem,1fr)_minmax(0,3.5fr)_2.125rem]";
 
 export function NodeCard({
@@ -444,23 +482,20 @@ export function NodeCard({
 }) {
   const { t } = useLingui();
   const headingId = useId();
+  const menuRef = useRef<HTMLButtonElement>(null);
   const stats = useNodeStats(node);
   const nodeName = node.name;
-  // An online node needs a new token now and then: a quiet icon. One that is
-  // offline or waiting needs it to come back: the labelled button in its notice.
   const online = node.status === "online";
-  const token = {
-    disabled: issuing,
-    onClick: (event: { currentTarget: HTMLButtonElement }) => onNewToken(node, event.currentTarget),
-    "aria-label": t`New enrollment token for ${nodeName}`,
-  };
 
   return (
     <article
       aria-labelledby={headingId}
       data-node={node.id}
       data-node-status={node.status}
-      className="@container min-w-0 px-4 py-4 sm:px-[23px]"
+      className={cn(
+        "@container min-w-0 px-4 py-3.5 sm:px-[23px]",
+        node.status === "offline" && "bg-danger-soft",
+      )}
     >
       <div
         className={cn(
@@ -492,23 +527,51 @@ export function NodeCard({
             </div>
           )}
         </header>
-        {online && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="-mt-1.5 -mr-2 @5xl:col-start-3"
-            title={t`New enrollment token`}
-            {...token}
-          >
-            <KeyRoundIcon aria-hidden="true" />
-          </Button>
-        )}
+        <div className="-mt-1.5 -mr-2 @5xl:col-start-3">
+          <RowMenu label={t`Actions for ${nodeName}`} triggerRef={menuRef}>
+            <DropdownMenuLinkItem
+              render={<Link to="/admin/nodes/$nodeId/allocations" params={{ nodeId: node.id }} />}
+            >
+              <NetworkIcon aria-hidden="true" />
+              <Trans>Ports</Trans>
+            </DropdownMenuLinkItem>
+            <DropdownMenuLinkItem
+              render={
+                <Link
+                  to="/admin/nodes/$nodeId"
+                  params={{ nodeId: node.id }}
+                  search={{ tab: "settings" }}
+                />
+              }
+            >
+              <SettingsIcon aria-hidden="true" />
+              <Trans>Settings</Trans>
+            </DropdownMenuLinkItem>
+            <DropdownMenuSeparator />
+            {/* The dialog gives the focus back to the menu button. */}
+            <DropdownMenuItem
+              disabled={issuing}
+              onClick={() => {
+                if (menuRef.current !== null) onNewToken(node, menuRef.current);
+              }}
+            >
+              <KeyRoundIcon aria-hidden="true" />
+              <Trans>New enrollment token</Trans>
+            </DropdownMenuItem>
+          </RowMenu>
+        </div>
 
         <div className="col-span-2 flex min-w-0 flex-col gap-3 @5xl:col-span-1 @5xl:col-start-2 @5xl:row-start-1">
           <NodeAttention
             node={node}
             action={
-              <Button variant="outline" size="wrap" {...token}>
+              <Button
+                variant="outline"
+                size="wrap"
+                disabled={issuing}
+                aria-label={t`New enrollment token for ${nodeName}`}
+                onClick={(event) => onNewToken(node, event.currentTarget)}
+              >
                 <KeyRoundIcon aria-hidden="true" />
                 <Trans>New enrollment token</Trans>
               </Button>
@@ -548,7 +611,7 @@ export function NodeCard({
               )}
             </dl>
           </div>
-          <DiskQuotaWarning node={node} />
+          <DiskQuotaLine node={node} />
           <NodeSelfUpdateMark nodeId={node.id} />
         </div>
       </div>
@@ -570,7 +633,7 @@ export function MaintenanceBadge() {
 /** An entry-shaped placeholder while the list loads. */
 export function NodeCardSkeleton() {
   return (
-    <div className="@container min-w-0 px-4 py-4 sm:px-[23px]">
+    <div className="@container min-w-0 px-4 py-3.5 sm:px-[23px]">
       <div className={cn("grid min-w-0 grid-cols-1 gap-x-6 gap-y-3.5", entryColumns)}>
         <div className="flex flex-col gap-2">
           <Skeleton className="h-5 w-40 max-w-full" />

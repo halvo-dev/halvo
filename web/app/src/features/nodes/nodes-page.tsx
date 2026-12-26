@@ -73,6 +73,7 @@ function TagFilter({
         label={t`Show only nodes with all of these tags`}
         value={value.join(", ")}
         error={error}
+        hint={<Trans>For example eu-central, nvme</Trans>}
         onSearch={search}
         className={filterSearchClass}
       />
@@ -82,6 +83,14 @@ function TagFilter({
 
 /** One framed list with hairlines, for one node as for fifty (density rule 4). */
 const nodeListClass = "flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card";
+
+/** An outage is the first thing to see: offline nodes lead, the rest keeps the panel's order. */
+export function offlineFirst(nodes: readonly Node[]): Node[] {
+  return [
+    ...nodes.filter((node) => node.status === "offline"),
+    ...nodes.filter((node) => node.status !== "offline"),
+  ];
+}
 
 /** At most 16 tags (SPEC-0014 D20), each a non-empty name. */
 function parseTagSearch(value: unknown): string[] {
@@ -310,7 +319,7 @@ function NodeList({
       />
     );
   } else {
-    const nodes = query.data.pages.flatMap((page) => page.data);
+    const nodes = offlineFirst(query.data.pages.flatMap((page) => page.data));
     body =
       nodes.length === 0 && tagFilter.length > 0 ? (
         // SPEC-0014 D20: an empty filter result is not "no nodes yet".
@@ -359,7 +368,7 @@ function NodeList({
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
+    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-5">
       <h2 id={headingId} className="sr-only">
         <Trans>All nodes</Trans>
       </h2>

@@ -188,7 +188,7 @@ describe("/admin/nodes (AC-46)", () => {
     expect(within(card).getByText("Offline")).toBeInTheDocument();
     const pending = screen.getByRole("article", { name: "node-2" });
     expect(within(pending).getByText("Waiting for enrollment")).toBeInTheDocument();
-    expect(within(pending).getByText("Never connected")).toBeInTheDocument();
+    expect(within(pending).getByText("The daemon has not connected yet.")).toBeInTheDocument();
 
     const trigger = within(card).getByRole("button", { name: "New enrollment token for node-1" });
     await user.click(trigger);
