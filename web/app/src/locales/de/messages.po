@@ -10106,6 +10106,10 @@ msgstr "Letzte Meldung"
 msgid "Last report {0}"
 msgstr "Letzte Meldung {0}"
 
+#: src/features/backups/backup-ui.tsx
+msgid "Last report: {done} of {total}"
+msgstr "Letzte Meldung: {done} von {total}"
+
 #: src/features/schedules/schedules-page.tsx
 msgid "Last run"
 msgstr "Letzter Durchlauf"
@@ -23527,6 +23531,10 @@ msgstr "Verwenden Sie den Benutzernamen oder die E-Mail-Adresse und das Passwort
 #: src/features/nodes/node-decommission.tsx
 msgid "Use this only when the node's host is permanently gone. Decommissioning locks the node out and deletes all of its servers in the panel, so their owners can delete their accounts and the node can be removed."
 msgstr "Verwenden Sie dies nur, wenn der Host des Knotens dauerhaft verloren ist. Die Stilllegung sperrt den Knoten aus und löscht alle seine Server im Panel, sodass ihre Eigentümer ihre Konten löschen und der Knoten entfernt werden kann."
+
+#: src/features/network/network-page.tsx
+msgid "Use unknown"
+msgstr "Belegung unbekannt"
 
 #: src/features/backups/backup-targets-page.tsx
 #: src/features/resources/server-resources.tsx

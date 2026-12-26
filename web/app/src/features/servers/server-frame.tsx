@@ -450,7 +450,7 @@ export function ServerHeader({
           </div>
         </div>
         {server !== undefined && (
-          <div className="flex min-w-0 flex-wrap items-start gap-2 lg:shrink-0 lg:justify-end">
+          <div className="flex min-w-0 flex-wrap items-start gap-2 sm:max-lg:w-full lg:shrink-0 lg:justify-end">
             <h2 className="sr-only">
               <Trans>State and controls</Trans>
             </h2>

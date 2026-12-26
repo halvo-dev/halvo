@@ -390,3 +390,58 @@ describe("the switch of the admin sections", () => {
     expect(error.compareDocumentPosition(row)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
+
+describe("the last report of a node that does not respond", () => {
+  it("never says that a port is in use now", async () => {
+    signIn();
+    serveServer({ node_online: false });
+    network.use(
+      onGet("/api/client/servers/{server_id}/allocations", () =>
+        json({ data: [makeServerAllocation({ running: true })] }),
+      ),
+    );
+    renderApp(`${PAGE}/network`);
+    expect(await screen.findByText("Use unknown")).toBeInTheDocument();
+    expect(screen.queryByText("In use by the running server")).not.toBeInTheDocument();
+  });
+
+  it("shows a backup's progress as the last report", async () => {
+    signIn();
+    serveServer({ node_online: false });
+    network.use(
+      onGet("/api/client/servers/{server_id}/backups", () =>
+        json({
+          data: [
+            makeBackup({
+              name: "Nightly",
+              state: "running",
+              progress: {
+                operation_id: "op_1",
+                bytes_done: 1024,
+                bytes_total: 4096,
+                permille: 250,
+                updated_at: "2026-11-24T10:00:00Z",
+              },
+            }),
+          ],
+        }),
+      ),
+    );
+    renderApp(`${PAGE}/backups`);
+    expect(await screen.findByText("Last report: 1 KiB of 4 KiB")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Progress of Nightly" })).toHaveAttribute(
+      "data-dim",
+    );
+  });
+});
+
+it.each(["files?path=.", "files/edit?path=server.properties"])(
+  "a suspended server says so on %s too",
+  async (address) => {
+    signIn();
+    serveFiles({});
+    serveServer({ suspended: true });
+    renderApp(`${PAGE}/${address}`);
+    expect(await screen.findByText("This server is suspended")).toBeInTheDocument();
+  },
+);

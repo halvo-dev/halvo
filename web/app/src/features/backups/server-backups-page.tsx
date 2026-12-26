@@ -641,7 +641,11 @@ function BackupRow({
           </span>
           {backup.state === "running" && (
             <div className="mt-1.5 max-w-72">
-              <OperationProgress progress={backup.progress} label={t`Progress of ${name}`} />
+              <OperationProgress
+                progress={backup.progress}
+                label={t`Progress of ${name}`}
+                silent={!server.node_online}
+              />
             </div>
           )}
           {offerDownload && <DownloadStatus name={name} download={download} />}

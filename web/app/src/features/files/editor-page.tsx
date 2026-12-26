@@ -35,6 +35,7 @@ import { PowerFailure } from "@/features/servers/power-failure";
 import { ServerHeader, useServerMissing } from "@/features/servers/server-frame";
 import { isRestoring, serverQueryOptions } from "@/features/servers/server-queries";
 import { ServerTabs } from "@/features/servers/server-tabs";
+import { SuspendedBanner } from "@/features/servers/server-ui";
 import { saveTextFile } from "@/lib/download";
 import { formatBytes } from "@/lib/format";
 import { isNodeCertificateError } from "@/lib/node-trust";
@@ -146,6 +147,7 @@ export function EditorPage({ serverId, path }: { serverId: string; path: string 
       />
       <ServerTabs serverId={serverId} server={server.data} />
       {server.data !== undefined && <PowerFailure server={server.data} />}
+      {server.data !== undefined && <SuspendedBanner server={server.data} />}
       {server.data !== undefined && <RestoreBanner server={server.data} />}
       {server.data !== undefined && <NodeMaintenanceBanner server={server.data} />}
       {/* One toolbar row: the way back, then what the open file brings (state,

@@ -10106,6 +10106,10 @@ msgstr "Last report"
 msgid "Last report {0}"
 msgstr "Last report {0}"
 
+#: src/features/backups/backup-ui.tsx
+msgid "Last report: {done} of {total}"
+msgstr "Last report: {done} of {total}"
+
 #: src/features/schedules/schedules-page.tsx
 msgid "Last run"
 msgstr "Last run"
@@ -23527,6 +23531,10 @@ msgstr "Use the username or email address and the password of your panel account
 #: src/features/nodes/node-decommission.tsx
 msgid "Use this only when the node's host is permanently gone. Decommissioning locks the node out and deletes all of its servers in the panel, so their owners can delete their accounts and the node can be removed."
 msgstr "Use this only when the node's host is permanently gone. Decommissioning locks the node out and deletes all of its servers in the panel, so their owners can delete their accounts and the node can be removed."
+
+#: src/features/network/network-page.tsx
+msgid "Use unknown"
+msgstr "Use unknown"
 
 #: src/features/backups/backup-targets-page.tsx
 #: src/features/resources/server-resources.tsx

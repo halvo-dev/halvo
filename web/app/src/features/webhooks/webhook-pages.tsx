@@ -60,6 +60,7 @@ import {
   WebhookFormat,
   WebhookStateBadge,
 } from "@/features/webhooks/webhook-ui";
+import { useFocusTarget } from "@/lib/action-focus";
 import { isApiError, problemCodeFromType, type Server } from "@/lib/api";
 import { headingFocusClass, useFocusReturn } from "@/lib/focus";
 import { failureText } from "@/lib/form-errors";
@@ -835,6 +836,14 @@ function SigningSecret({
 }) {
   const { t, i18n } = useLingui();
   const version = new Intl.NumberFormat(i18n.locale).format(webhook.secret_version);
+  // The new secret takes the focus while the dialog still fades out; the dialog
+  // must not take it back to its trigger then.
+  const keepOnSecret = useFocusTarget(() => {
+    const active = document.activeElement;
+    return active instanceof HTMLElement && active.closest("[data-secret-panel]") !== null
+      ? active
+      : null;
+  });
   return (
     <RailGroup
       title={t`Signing secret`}
@@ -857,6 +866,7 @@ function SigningSecret({
         }
         confirmLabel={t`Rotate the secret`}
         pendingLabel={t`Rotating…`}
+        finalFocus={keepOnSecret}
         onConfirm={async () => {
           try {
             const result = await rotateWebhookSecret(scope, webhook.id);

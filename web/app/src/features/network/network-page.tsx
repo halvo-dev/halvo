@@ -335,7 +335,12 @@ function PortRow({
         <span className="flex flex-wrap items-center gap-1.5 empty:hidden">
           <MacvlanBadge kind={allocation.kind} />
         </span>
-        {allocation.running ? (
+        {!server.node_online ? (
+          // The last thing the node said is not what is true now.
+          <Badge dot tone="neutral">
+            {t`Use unknown`}
+          </Badge>
+        ) : allocation.running ? (
           <Badge dot tone="success">
             {t`In use by the running server`}
           </Badge>

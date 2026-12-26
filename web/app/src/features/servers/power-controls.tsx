@@ -379,7 +379,7 @@ export function PowerControls({
         // Between phone and desktop the line has room beside the buttons; zoomed
         // in it goes below them, whether it speaks or not.
         inRow > 0 &&
-          "sm:max-lg:flex-row sm:max-lg:flex-wrap sm:max-lg:items-center sm:max-lg:gap-x-3",
+          "sm:max-lg:grow sm:max-lg:flex-row sm:max-lg:flex-wrap sm:max-lg:items-center sm:max-lg:gap-x-3",
       )}
     >
       <div

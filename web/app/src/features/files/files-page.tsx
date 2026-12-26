@@ -17,6 +17,7 @@ import { PowerFailure } from "@/features/servers/power-failure";
 import { ServerHeader, useServerMissing } from "@/features/servers/server-frame";
 import { isRestoring, serverQueryOptions } from "@/features/servers/server-queries";
 import { ServerTabs } from "@/features/servers/server-tabs";
+import { SuspendedBanner } from "@/features/servers/server-ui";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 
@@ -158,6 +159,7 @@ export function FilesPage({ serverId, path }: { serverId: string; path: string }
       />
       {!missing && <ServerTabs serverId={serverId} server={server.data} />}
       {server.data !== undefined && <PowerFailure server={server.data} />}
+      {server.data !== undefined && <SuspendedBanner server={server.data} />}
       {server.data !== undefined && <RestoreBanner server={server.data} />}
       {server.data !== undefined && <NodeMaintenanceBanner server={server.data} />}
       {body}
