@@ -840,7 +840,7 @@ describe("global webhooks (admin.webhooks.manage)", () => {
     signIn(player);
     renderApp("/admin/webhooks");
     expect(
-      await screen.findByText("You do not have permission to manage global webhooks."),
+      await screen.findByText("You do not have permission to see global webhooks."),
     ).toBeInTheDocument();
   });
 });

@@ -333,14 +333,58 @@ describe("/servers card and table views (TASK-0587 AC-01, AC-02)", () => {
     }
     expect(cardFacts[0]?.advisories).toContain("Restart required");
     expect(cardFacts[1]?.meta).toContain("Subuser");
-    // Without live values a sentence and the limits stand in for empty meters.
+    // Without live values the limits stand in for empty meters; the reason is only spoken.
     expect(cardFacts[0]?.noValues).toBe("");
     expect(cardFacts[1]?.noValues).toBe(
-      "No live values while the server is not running.Limits: CPU 100%, memory 1 GiB",
+      "No live values while the server is not running.CPUmax. 100%Memorymax. 1 GiBDisk max. 2 GiB",
     );
     expect(cards.querySelectorAll("[data-meter]")).toHaveLength(2);
     // The disk shows on every card, as on the roomy rows.
     expect(cards.querySelectorAll('[data-usage="disk"]')).toHaveLength(2);
+  });
+
+  it.each([
+    ["offline", "No live values while the server is not running.", false],
+    ["starting", "No live values from this server yet.", false],
+    ["stopping", "No live values while the server is stopping.", false],
+    ["unknown", "No live values from this server yet.", false],
+    // A running server should have values: here the gap is shown.
+    ["running", "No live values from this server yet.", true],
+  ] as const)(
+    "says why a card of a server in state %s has no values",
+    async (state, reason, shown) => {
+      signIn();
+      server.use(
+        onGet("/api/client/account", () => json(account({ dashboard_layout: "grid" }))),
+        onGet("/api/client/servers", () =>
+          json({ data: [makeServer({ name: "Lobby", runtime_state: state })], next_cursor: null }),
+        ),
+      );
+      renderApp("/servers");
+      const cards = await screen.findByRole("list", { name: "Servers" });
+      const text = within(cards).getByText(reason);
+      expect(text.classList.contains("sr-only")).toBe(!shown);
+      const block = cards.querySelector("[data-card-no-values]");
+      // No dash and no empty meter for a value nobody knows.
+      expect(block?.textContent).not.toContain("—");
+      expect(cards.querySelector("[data-meter]")).toBeNull();
+    },
+  );
+
+  it("says the age of old values at both meters and not again in the disk line", async () => {
+    signIn();
+    // The fixture's report is from 2026-11-23: old by the real clock.
+    server.use(
+      onGet("/api/client/account", () => json(account({ dashboard_layout: "grid" }))),
+      onGet("/api/client/servers", () => json({ data: [own], next_cursor: null })),
+    );
+    renderApp("/servers");
+    const cards = await screen.findByRole("list", { name: "Servers" });
+    const text = (metric: string) =>
+      cards.querySelector(`[data-usage="${metric}"]`)?.textContent ?? "";
+    expect(text("cpu")).toMatch(/ old/);
+    expect(text("memory")).toMatch(/ old/);
+    expect(text("disk")).toMatch(/GiB \/ 20 GiB$/);
   });
 
   it("moves the focus to the card's menu when the viewer may not take the next action", async () => {

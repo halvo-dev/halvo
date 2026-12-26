@@ -1,7 +1,4 @@
 {
-  "src/components/charts/live-chart.tsx": {
-    "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
-  },
   "src/components/node-trust-hint.tsx": {
     "(BuildHIR::lowerAssignment) Expected object property value to be an LVal, got: AssignmentPattern": 1
   },

@@ -58,6 +58,17 @@ export function formatDateTime(
   }).format(date);
 }
 
+/** A moment to the minute, e.g. "24 Nov 2026, 14:05": where the day alone says too little. */
+export function formatDateMinute(iso: string, locale: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    ...(displayTimeZone !== undefined ? { timeZone: displayTimeZone } : {}),
+  }).format(date);
+}
+
 /** A wait in whole seconds or minutes, e.g. "45 seconds" or "3 minutes". */
 export function formatWait(seconds: number, locale: string): string {
   if (seconds < 120) {

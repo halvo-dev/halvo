@@ -157,3 +157,21 @@ export function useFocusKeeper(...targets: readonly FocusTarget[]): {
     },
   };
 }
+
+/**
+ * For a form whose save row sticks to the screen only while something is
+ * unsaved (`SaveRow`): after the save the row returns to its place at the end
+ * of the form, with the focused button and the confirmation, often below the
+ * screen on a phone. This brings it back into view, as far as needed.
+ */
+export function useSaveRowInView(dirty: boolean): void {
+  const before = useRef(dirty);
+  useLayoutEffect(() => {
+    if (before.current && !dirty) {
+      const row = document.activeElement?.closest("[data-save-row]");
+      // jsdom has no scrollIntoView.
+      if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" });
+    }
+    before.current = dirty;
+  }, [dirty]);
+}

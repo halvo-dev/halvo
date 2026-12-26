@@ -13,6 +13,7 @@ import { useDirtyForms } from "@/features/admin-settings/settings-frame";
 import type { MailTestResult } from "@/features/admin-settings/settings-model";
 import { ApiError, api, problemCodeFromType, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
+import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
 
@@ -35,6 +36,9 @@ export function TestMailSection({ configured }: { configured: boolean }) {
   const [test, setTest] = useState<TestState>({ state: "idle" });
   const sending = test.state === "sending";
   const unsaved = dirty.has("settings");
+  // Sending is a change for the panel (admin.settings.manage); there is
+  // nothing to read here without it.
+  const allowed = canPerform(user, "admin.settings.manage");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -74,6 +78,7 @@ export function TestMailSection({ configured }: { configured: boolean }) {
     test.state === "done" && !test.result.ok && test.result.error_type !== null
       ? problemCodeFromType(test.result.error_type)
       : undefined;
+  if (!allowed) return null;
   return (
     <SettingsSection
       id="settings-test-mail"

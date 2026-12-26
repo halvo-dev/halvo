@@ -4,7 +4,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOutIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import {
@@ -18,6 +18,7 @@ import {
   SudoConfirmDialog,
 } from "@/features/account/account-ui";
 import { useSudo } from "@/features/auth/sudo";
+import { useRemovalFocus } from "@/lib/action-focus";
 import { type AccountSession, api, type Schemas, unwrap } from "@/lib/api";
 
 const sessionsQueryKey = ["account", "sessions"] as const;
@@ -44,6 +45,9 @@ export function SessionsSection() {
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const methodLabel = useMethodLabel();
+  // This session has no action of its own, so the heading is what always stays.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const removal = useRemovalFocus(headingRef);
 
   async function ask(target: Exclude<Revoke, undefined>) {
     setFailure(undefined);
@@ -61,6 +65,7 @@ export function SessionsSection() {
   return (
     <SectionCard
       title={t`Sessions`}
+      headingRef={headingRef}
       description={<Trans>Where your account is signed in right now.</Trans>}
       action={
         others > 0 && (
@@ -93,6 +98,7 @@ export function SessionsSection() {
                   actions={
                     !session.current && (
                       <Button
+                        {...removal.control(session.id)}
                         variant="outline"
                         aria-label={t`Sign out session ${session.device_label}`}
                         aria-describedby={`${id}-${session.id}`}
@@ -180,6 +186,7 @@ export function SessionsSection() {
         }
         confirmLabel={t`Sign out`}
         pendingLabel={t`Signing out…`}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           if (revoke === undefined) return;
           if (revoke.kind === "one") {
@@ -188,9 +195,11 @@ export function SessionsSection() {
                 params: { path: { session_id: revoke.session.id } },
               }),
             );
+            removal.removed(revoke.session.id);
             setNotice(t`The session was signed out.`);
           } else {
             const result = await unwrap(api.POST("/api/client/account/sessions/revoke-others"));
+            removal.removed();
             setNotice(revokedText(result));
           }
           await queryClient.invalidateQueries({ queryKey: sessionsQueryKey });

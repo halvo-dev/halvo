@@ -33,6 +33,7 @@ import { permissionDescription } from "@/features/subusers/permission-matrix";
 import { ApiError } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { problemMessage } from "@/lib/problem-messages";
+import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
 export function useAdminGroupLabel() {
@@ -112,6 +113,16 @@ function pointerField(pointer: string): FieldKey | undefined {
     : undefined;
 }
 
+/** The same text for the same role, whatever order its keys were chosen in. */
+function draftKey(draft: RoleDraft): string {
+  return JSON.stringify([
+    draft.name.trim(),
+    draft.description,
+    [...draft.selected].sort(),
+    draft.allNodes || [...draft.nodeIds].sort(),
+  ]);
+}
+
 export function RoleEditor({
   initial,
   submitLabel,
@@ -137,6 +148,7 @@ export function RoleEditor({
   const [errors, setErrors] = useState<ReadonlyMap<FieldKey, string>>(new Map());
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  useUnsavedChangesGuard(draftKey(draft) !== draftKey(initial) && !pending);
   // Areas the user opened; areas whose chosen keys block saving open by themselves.
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const focusAfterErrors = useRef(false);
@@ -209,6 +221,7 @@ export function RoleEditor({
     }
     setPending(true);
     setFormError(undefined);
+    setErrors(new Map());
     try {
       await onSubmit(draft);
     } catch (error) {

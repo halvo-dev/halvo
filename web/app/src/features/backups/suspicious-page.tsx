@@ -3,10 +3,11 @@
 // repository. They are evidence and never deleted automatically; an admin
 // marks one as reviewed or deletes it explicitly by its ID. Paths and tags
 // come from the repository and are rendered as text only (T-B07).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, ShieldCheckIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
@@ -24,12 +25,15 @@ import {
   shortSnapshotId,
 } from "@/features/backups/backup-model";
 import { Pill } from "@/features/resources/resource-ui";
+import { pageHeading, type RemovalFocus, useRemovalFocus } from "@/lib/action-focus";
 import { api, unwrap } from "@/lib/api";
+import { headingFocusClass, useFocusReturn } from "@/lib/focus";
 import { failureText } from "@/lib/form-errors";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { occurrenceKeys } from "@/lib/occurrence-keys";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 export function SuspiciousPage({
   filters,
@@ -123,6 +127,7 @@ function SuspiciousResults({ filters }: { filters: SuspiciousFilters }) {
   });
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: [...backupKeys.all, "suspicious"] });
+  const removal = useRemovalFocus(pageHeading);
 
   if (query.isPending) {
     return (
@@ -157,7 +162,7 @@ function SuspiciousResults({ filters }: { filters: SuspiciousFilters }) {
       <ul className="flex flex-col gap-3" aria-label={t`Suspicious data`}>
         {items.map((item) => (
           <li key={item.id}>
-            <SuspiciousCard item={item} onChanged={refresh} />
+            <SuspiciousCard item={item} removal={removal} onChanged={refresh} />
           </li>
         ))}
       </ul>
@@ -174,15 +179,19 @@ function SuspiciousResults({ filters }: { filters: SuspiciousFilters }) {
 
 function SuspiciousCard({
   item,
+  removal,
   onChanged,
 }: {
   item: SuspiciousSnapshot;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
 }) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
   const headingId = useId();
   const canManage = canPerform(user, "admin.backups.manage");
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useFocusReturn();
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(false);
   const label =
@@ -198,6 +207,7 @@ function SuspiciousCard({
           body: { action },
         }),
       );
+      if (action === "delete") removal.removed(String(item.id));
       await onChanged();
       return undefined;
     } catch (error) {
@@ -210,6 +220,8 @@ function SuspiciousCard({
     const failure = await review("reviewed");
     setStatus(failure ?? t`Marked as reviewed.`);
     setPending(false);
+    // The button is gone once the item is reviewed.
+    if (failure === undefined) returnFocus(headingRef);
   }
 
   return (
@@ -217,7 +229,12 @@ function SuspiciousCard({
       <CardContent className="flex flex-col gap-4">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-            <h2 id={headingId} className="font-semibold break-words">
+            <h2
+              id={headingId}
+              ref={headingRef}
+              tabIndex={-1}
+              className={cn("font-semibold break-words", headingFocusClass)}
+            >
               {label}
             </h2>
             {item.reviewed ? (
@@ -245,27 +262,31 @@ function SuspiciousCard({
                   {pending ? <Trans>Marking…</Trans> : <Trans>Mark as reviewed</Trans>}
                 </Button>
               )}
-              <ConfirmDialog
-                trigger={
-                  <>
-                    <Trash2Icon aria-hidden="true" />
-                    <Trans>Delete</Trans>
-                  </>
-                }
-                triggerVariant="destructive"
-                triggerLabel={t`Delete ${label}`}
-                title={t`Delete ${label}?`}
-                description={
-                  <Trans>
-                    The data is removed from the repository by an exclusive job; other operations on
-                    this repository wait for it. Keep it instead if you still need it as evidence.
-                  </Trans>
-                }
-                confirmLabel={t`Delete data`}
-                pendingLabel={t`Deleting…`}
-                destructive
-                onConfirm={() => review("delete")}
-              />
+              <span className="contents" {...removal.control(String(item.id))}>
+                <ConfirmDialog
+                  trigger={
+                    <>
+                      <Trash2Icon aria-hidden="true" />
+                      <Trans>Delete</Trans>
+                    </>
+                  }
+                  triggerVariant="destructive"
+                  triggerLabel={t`Delete ${label}`}
+                  title={t`Delete ${label}?`}
+                  description={
+                    <Trans>
+                      The data is removed from the repository by an exclusive job; other operations
+                      on this repository wait for it. Keep it instead if you still need it as
+                      evidence.
+                    </Trans>
+                  }
+                  confirmLabel={t`Delete data`}
+                  pendingLabel={t`Deleting…`}
+                  destructive
+                  finalFocus={removal.finalFocus}
+                  onConfirm={() => review("delete")}
+                />
+              </span>
             </div>
           )}
         </div>

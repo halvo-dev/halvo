@@ -190,7 +190,11 @@ export function NewMountPage() {
               );
               queryClient.setQueryData(mountKeys.detail(created.id), created);
               await queryClient.invalidateQueries({ queryKey: mountKeys.list() });
-              await navigate({ to: "/admin/mounts/$mountId", params: { mountId: created.id } });
+              await navigate({
+                to: "/admin/mounts/$mountId",
+                params: { mountId: created.id },
+                ignoreBlocker: true,
+              });
             }}
           />
         )}
@@ -255,7 +259,7 @@ export function MountPage({ mountId }: { mountId: string }) {
                 onSubmit={async (draft) => {
                   const update = mountUpdate(current, draft);
                   if (update === undefined) {
-                    setStatus(t`Nothing changed.`);
+                    setStatus(t`Nothing to save: nothing was changed.`);
                     return;
                   }
                   const saved = await unwrap(
@@ -299,7 +303,7 @@ export function MountPage({ mountId }: { mountId: string }) {
           );
           queryClient.removeQueries({ queryKey: mountKeys.detail(mountId) });
           await queryClient.invalidateQueries({ queryKey: mountKeys.all });
-          await navigate({ to: "/admin/mounts" });
+          await navigate({ to: "/admin/mounts", ignoreBlocker: true });
         }}
       />
     </>

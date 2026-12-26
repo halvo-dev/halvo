@@ -401,7 +401,7 @@ export function WebhookForm({
       </Section>
 
       {/* TASK-0312 (density rule 3): on a wide page payload and headers sit side by side. */}
-      <div className={inSheet ? "contents" : "card-row grid min-w-0 gap-6 xl:grid-cols-2"}>
+      <div className={inSheet ? "contents" : "card-row grid min-w-0 gap-5 xl:grid-cols-2"}>
         <Section title={t`Payload`}>
           <div id={fieldDomId("template")}>
             <TemplateEditor
@@ -455,7 +455,7 @@ export function WebhookForm({
         onSubmit={(event) => void submit(event)}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <SideSheetBody className="gap-6" onFocus={revealFocused}>
+        <SideSheetBody className="gap-5" onFocus={revealFocused}>
           {fields}
         </SideSheetBody>
         <SideSheetFooter className="sm:items-center">
@@ -473,7 +473,7 @@ export function WebhookForm({
       ref={formRef}
       noValidate
       onSubmit={(event) => void submit(event)}
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-5"
     >
       {fields}
       <div className="flex flex-wrap items-center gap-3">

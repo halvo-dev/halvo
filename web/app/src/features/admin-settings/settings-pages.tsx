@@ -45,7 +45,7 @@ export function GeneralSettingsPage() {
         // A new scope per area: its own drafts and save bar. Leaving an area
         // with unsaved changes asks first (the frame's unsaved-changes guard).
         <SettingsDraftScope key={area} keys={keys} settings={settings}>
-          <div className="flex min-w-0 flex-col gap-6" data-settings-area-panel={area}>
+          <div className="flex min-w-0 flex-col gap-5" data-settings-area-panel={area}>
             {sections.map((section) => (
               <Fragment key={section}>
                 <SettingsForm
@@ -228,12 +228,12 @@ export function MailSettingsPage() {
                 its delivery state on the right; the notification switches below
                 over the full width. No shared bottom edge: the form is much
                 longer, and an empty stretch inside a card says nothing. */}
-            <div className="grid min-w-0 gap-6 xl:grid-cols-2 xl:items-start" data-mail-columns="">
-              <div className="flex min-w-0 flex-col gap-6">
+            <div className="grid min-w-0 gap-5 xl:grid-cols-2 xl:items-start" data-mail-columns="">
+              <div className="flex min-w-0 flex-col gap-5">
                 <MailServerForm title={title("mail-server")} settings={settings} />
               </div>
               {/* Stays in view beside the long form: change, save, test. */}
-              <div className="flex min-w-0 flex-col gap-6 xl:sticky xl:top-[calc(var(--shell-top,4.25rem)+1.5rem)]">
+              <div className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-[calc(var(--shell-top,4.25rem)+1.5rem)]">
                 <TestMailSection configured={mailConfigured(settings)} />
                 {/* SPEC-0012 D45(10) (TASK-0118): whether mails actually go out. */}
                 <MailDeliveryStatusSection />

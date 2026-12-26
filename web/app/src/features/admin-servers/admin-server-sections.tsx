@@ -3,6 +3,7 @@
 // changes: the section nav marks it, and its save row turns into a sticky bar
 // at the bottom of the viewport. A sticky element only sticks inside its own
 // section, so the bar shown is always the one of the section in view.
+
 import { Trans } from "@lingui/react/macro";
 import { ShieldIcon } from "lucide-react";
 import {
@@ -16,6 +17,7 @@ import {
   useState,
 } from "react";
 import { SaveRow, SettingsAnchor } from "@/components/layout/settings-layout";
+import { useSaveRowInView } from "@/lib/action-focus";
 
 type Report = (key: string, dirty: boolean) => void;
 
@@ -126,6 +128,7 @@ export function AdminServerSaveRow({
   className?: string;
   children: ReactNode;
 }) {
+  useSaveRowInView(dirty);
   return (
     <SaveRow
       dirty={dirty}

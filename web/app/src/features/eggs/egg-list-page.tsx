@@ -1,15 +1,16 @@
-// `/admin/eggs` (SPEC-0002 AC-35; TASK-0279): every egg with cursor paging,
-// as cards grouped by category (read from the egg's tags, drawn as terrain
-// glyphs), a quiet summary strip under the title, import suggestions from
-// the egg index while there are few eggs, and a rail of recent changes and
-// tips on wide screens. Existing APIs only: the list gives the summary, each
-// card reads its egg for the variable count.
+// `/admin/eggs` (SPEC-0002 AC-35; TASK-0279): every egg with cursor paging in
+// one list, in the pattern of the other administration lists. A category
+// (read from the egg's tags) gets its own list and heading from two eggs on;
+// the single ones share a list. Import suggestions from the egg index while
+// there are few eggs; the sums and the latest change from ten eggs on, where
+// they say more than the list itself. Existing APIs only: the list gives the
+// summary, each row reads its egg for the variable count.
+import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CircleAlertIcon, EggIcon, FileUpIcon, PlusIcon } from "lucide-react";
+import { BoxIcon, CircleAlertIcon, EggIcon, FileUpIcon, LibraryIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
-import { CategoryGlyph } from "@/components/category-glyph";
 import { type Category, groupByCategory } from "@/components/category-model";
 import { useMinuteNow } from "@/components/incident-callout";
 import { PageHeader } from "@/components/layout/page-header";
@@ -20,7 +21,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import { Skeleton } from "@/components/ui/skeleton";
-import { LoadingFrame, useNumber } from "@/features/admin/admin-ui";
+import { framedListClass, ListSkeleton, LoadingFrame, useNumber } from "@/features/admin/admin-ui";
 import { EggIndexSuggestions } from "@/features/egg-index/egg-index-suggestions";
 import { eggListQueryOptions, eggQueryOptions } from "@/features/eggs/egg-queries";
 import { type EggSummary, isApiError } from "@/lib/api";
@@ -32,7 +33,9 @@ import { cn } from "@/lib/utils";
 
 /** Below this many eggs the page suggests eggs from the index (AC-02). */
 export const FEW_EGGS = 6;
-/** The variable count of a card may be a minute old. */
+/** From this many eggs on, sums and the latest change help to find one. */
+export const MANY_EGGS = 10;
+/** The variable count of a row may be a minute old. */
 const VARIABLES_STALE_MS = 60_000;
 
 /** `/admin/eggs`: every egg with cursor paging (AC-35). */
@@ -44,16 +47,33 @@ export function EggListPage() {
     <>
       <PageHeader
         title={t`Eggs`}
-        // SPEC-0012 D24 (TASK-0118): the link to the signed index and other sources.
-        description={
-          <Trans>
-            Templates that servers are created from.{" "}
-            <Link to="/admin/egg-index" className="underline underline-offset-3">
-              Browse the egg index
-            </Link>
-          </Trans>
+        description={<Trans>Templates that servers are created from.</Trans>}
+        info={
+          <span className="flex flex-col gap-2">
+            <span>
+              <Trans>
+                Eggs from Pterodactyl or Pelican import as they are. The preview shows what Halvo
+                rewrites before anything is saved.
+              </Trans>
+            </span>
+            <span>
+              <Trans>
+                The Halvo egg index is signed. Eggs from other sources are marked as unsigned; check
+                them in the preview.
+              </Trans>
+            </span>
+          </span>
         }
-        action={canManage ? <EggActions /> : undefined}
+        action={
+          <>
+            {canManage && <EggActions />}
+            {/* SPEC-0012 D24 (TASK-0118): the signed index and other sources. */}
+            <Link to="/admin/egg-index" className={buttonVariants({ variant: "outline" })}>
+              <LibraryIcon aria-hidden="true" />
+              <Trans>Egg index</Trans>
+            </Link>
+          </>
+        }
       />
       {canPerform(user, "admin.eggs.read") ? (
         <EggOverview canManage={canManage} />
@@ -71,7 +91,7 @@ export function EggListPage() {
 
 function EggActions() {
   return (
-    <div className="flex flex-wrap gap-2">
+    <>
       <Link to="/admin/eggs/import" className={buttonVariants()}>
         <FileUpIcon aria-hidden="true" />
         <Trans>Import egg</Trans>
@@ -80,13 +100,9 @@ function EggActions() {
         <PlusIcon aria-hidden="true" />
         <Trans>New egg</Trans>
       </Link>
-    </div>
+    </>
   );
 }
-
-/** The grid of cards: one column in a narrow container, up to three in a wide one. */
-// TASK-0304: two columns from a 36rem container, so 1280 px shows two cards per row.
-const gridClass = "grid gap-3 @xl:grid-cols-2 @5xl:grid-cols-3";
 
 function EggOverview({ canManage }: { canManage: boolean }) {
   const { t, i18n } = useLingui();
@@ -95,7 +111,7 @@ function EggOverview({ canManage }: { canManage: boolean }) {
   if (query.isPending) {
     return (
       <LoadingFrame label={t`Loading eggs…`}>
-        <OverviewSkeleton />
+        <ListSkeleton />
       </LoadingFrame>
     );
   }
@@ -107,8 +123,15 @@ function EggOverview({ canManage }: { canManage: boolean }) {
     } else if (isApiError(query.error, "feature_unavailable")) {
       title = problemMessage(i18n, "feature_unavailable");
     }
-    const retry = !isApiError(query.error, "forbidden");
-    return <LoadError title={title} {...(retry ? { onRetry: () => query.refetch() } : {})} />;
+    const forbidden = isApiError(query.error, "forbidden");
+    const unavailable = isApiError(query.error, "feature_unavailable");
+    return (
+      <LoadError
+        title={title}
+        {...(forbidden || unavailable ? {} : { error: query.error })}
+        {...(!forbidden ? { onRetry: () => query.refetch() } : {})}
+      />
+    );
   }
 
   const eggs = query.data.pages.flatMap((page) => page.data);
@@ -117,7 +140,7 @@ function EggOverview({ canManage }: { canManage: boolean }) {
 
   if (eggs.length === 0) {
     return (
-      <div className="flex max-w-[90rem] min-w-0 flex-col gap-8">
+      <div className="flex min-w-0 flex-col gap-8">
         <EmptyState
           icon={<EggIcon />}
           title={<Trans>No eggs yet</Trans>}
@@ -127,7 +150,6 @@ function EggOverview({ canManage }: { canManage: boolean }) {
               servers.
             </Trans>
           }
-          action={canManage ? <EggActions /> : undefined}
         />
         {suggest && <EggIndexSuggestions installedNames={names} />}
       </div>
@@ -135,38 +157,29 @@ function EggOverview({ canManage }: { canManage: boolean }) {
   }
 
   const groups = groupByCategory(eggs, (egg) => egg.tags);
+  const shared = groups.filter((group) => group.items.length > 1);
+  const single = groups.filter((group) => group.items.length === 1).flatMap((group) => group.items);
+  const many = query.hasNextPage || eggs.length >= MANY_EGGS;
   return (
-    <div className="grid max-w-[90rem] min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_19rem] xl:items-start">
-      <div className="flex min-w-0 flex-col gap-5">
-        <SummaryStrip eggs={eggs} more={query.hasNextPage} />
-        {/* Groups share one grid: a group of one egg takes one column, so small
-            categories sit side by side; larger groups span the row. */}
-        <div className="@container">
-          <div className="grid min-w-0 grid-flow-row-dense gap-x-3 gap-y-6 @xl:grid-cols-2 @5xl:grid-cols-3">
-            {groups.map((group) => (
-              <CategoryGroup
-                key={group.category.key}
-                category={group.category}
-                eggs={group.items}
-              />
-            ))}
-          </div>
+    <div className="flex min-w-0 flex-col gap-5">
+      {many && <SummaryStrip eggs={eggs} more={query.hasNextPage} />}
+      {shared.map((group) => (
+        <CategoryGroup key={group.category.key} category={group.category} eggs={group.items} />
+      ))}
+      {single.length > 0 && <SingleEggs eggs={single} heading={shared.length > 0} />}
+      {query.hasNextPage && (
+        <div>
+          <LoadMoreButton pending={query.isFetchingNextPage} onLoad={query.fetchNextPage}>
+            <Trans>Load more eggs</Trans>
+          </LoadMoreButton>
         </div>
-        {query.hasNextPage && (
-          <div>
-            <LoadMoreButton pending={query.isFetchingNextPage} onLoad={query.fetchNextPage}>
-              <Trans>Load more eggs</Trans>
-            </LoadMoreButton>
-          </div>
-        )}
-        {query.isFetchNextPageError && (
-          <p role="alert" className="text-sm text-destructive">
-            <Trans>More eggs could not be loaded. Try again.</Trans>
-          </p>
-        )}
-        {suggest && <EggIndexSuggestions installedNames={names} />}
-      </div>
-      <EggRail eggs={eggs} />
+      )}
+      {query.isFetchNextPageError && (
+        <p role="alert" className="text-sm text-destructive">
+          <Trans>More eggs could not be loaded. Try again.</Trans>
+        </p>
+      )}
+      {suggest && <EggIndexSuggestions installedNames={names} />}
     </div>
   );
 }
@@ -176,8 +189,10 @@ function EggOverview({ canManage }: { canManage: boolean }) {
  * no egg API tells whether a newer version of an imported egg exists.
  */
 function SummaryStrip({ eggs, more }: { eggs: EggSummary[]; more: boolean }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const n = useNumber();
+  const now = useMinuteNow();
+  const latest = eggs.toSorted((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))[0];
   const servers = eggs.reduce((sum, egg) => sum + egg.server_count, 0);
   const unused = eggs.filter((egg) => egg.server_count === 0).length;
   const imported = eggs.filter((egg) => egg.source_format !== null).length;
@@ -213,6 +228,25 @@ function SummaryStrip({ eggs, more }: { eggs: EggSummary[]; more: boolean }) {
             </dd>
           </div>
         ))}
+        {latest !== undefined && (
+          <div data-fact="latest" className="col-span-2 flex min-w-0 flex-col gap-0.5 lg:ml-auto">
+            <dt className="text-xs break-words text-muted-foreground">
+              <Trans>Last changed</Trans>
+            </dt>
+            <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm leading-7">
+              <Link
+                to="/admin/eggs/$eggId"
+                params={{ eggId: latest.id }}
+                className="min-w-0 rounded-sm font-medium break-words hyphens-manual underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+              >
+                {latest.name}
+              </Link>
+              <span className="text-muted-foreground">
+                {formatListTime(latest.updated_at, i18n.locale, now)}
+              </span>
+            </dd>
+          </div>
+        )}
       </dl>
       {more && (
         <p className="text-xs text-muted-foreground">
@@ -246,17 +280,16 @@ function useCategoryLabel(): (category: Category) => string {
   };
 }
 
+const groupHeadingClass = "mb-3 flex min-w-0 items-baseline gap-2 text-section";
+
+/** The eggs of a category with at least two of them. */
 function CategoryGroup({ category, eggs }: { category: Category; eggs: EggSummary[] }) {
   const headingId = useId();
   const label = useCategoryLabel()(category);
   const n = useNumber();
   return (
-    <section
-      aria-labelledby={headingId}
-      data-category={category.key}
-      className={cn("flex min-w-0 flex-col", eggs.length > 1 && "col-span-full")}
-    >
-      <h2 id={headingId} className="mb-3 flex min-w-0 items-baseline gap-2 text-section">
+    <section aria-labelledby={headingId} data-category={category.key} className="min-w-0">
+      <h2 id={headingId} className={groupHeadingClass}>
         <span
           // A category taken from a tag is as the tag was typed, so "valheim" reads "Valheim".
           className="inline-block min-w-0 break-words first-letter:uppercase"
@@ -268,238 +301,149 @@ function CategoryGroup({ category, eggs }: { category: Category; eggs: EggSummar
           {n(eggs.length)}
         </span>
       </h2>
-      <ul aria-labelledby={headingId} className={eggs.length > 1 ? gridClass : "grid flex-1 gap-3"}>
-        {eggs.map((egg) => (
-          <EggCard key={egg.id} egg={egg} category={category} />
-        ))}
-      </ul>
+      <EggList eggs={eggs} labelledBy={headingId} />
     </section>
   );
 }
 
+/** The eggs that are the only one of their category: their tags name it. */
+function SingleEggs({ eggs, heading }: { eggs: EggSummary[]; heading: boolean }) {
+  const { t } = useLingui();
+  const headingId = useId();
+  if (!heading) return <EggList eggs={eggs} label={t`Eggs`} />;
+  return (
+    <section aria-labelledby={headingId} data-category="single" className="min-w-0">
+      <h2 id={headingId} className={groupHeadingClass}>
+        <Trans>More eggs</Trans>
+      </h2>
+      <EggList eggs={eggs} labelledBy={headingId} />
+    </section>
+  );
+}
+
+function EggList({
+  eggs,
+  label,
+  labelledBy,
+}: {
+  eggs: EggSummary[];
+  label?: string;
+  labelledBy?: string;
+}) {
+  return (
+    <div className="@container">
+      <ul aria-label={label} aria-labelledby={labelledBy} className={framedListClass}>
+        {eggs.map((egg) => (
+          <EggRow key={egg.id} egg={egg} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /**
- * One egg (the modern-web-guidance "card" pattern): an article whose heading
- * link is stretched over the card, then version and origin in one line, the
- * tags, and the facts with the last change at the bottom edge.
+ * One egg: its name (a link stretched over the row) with the tags, and version
+ * and origin under it. In a wide list the counts and the last change stand on
+ * the right, in a narrow one they follow as one line of text.
  */
-function EggCard({ egg, category }: { egg: EggSummary; category: Category }) {
+function EggRow({ egg }: { egg: EggSummary }) {
   const { t, i18n } = useLingui();
-  const n = useNumber();
   const now = useMinuteNow();
   const source =
     egg.source_format !== null ? t`Imported from ${egg.source_format}` : t`Created in Halvo`;
   return (
-    <li className="flex min-w-0" data-egg={egg.id}>
-      <article
-        className={cn(
-          "relative flex min-w-0 flex-1 flex-col gap-3 rounded-xl border bg-card p-4",
-          "transition-colors duration-200 ease-(--ease-out) motion-reduce:transition-none",
-          "has-[a[data-card-link]:hover]:border-border-strong",
-          "has-[a[data-card-link]:focus-visible]:outline-2 has-[a[data-card-link]:focus-visible]:outline-offset-2 has-[a[data-card-link]:focus-visible]:outline-ring",
-        )}
+    <li
+      data-egg={egg.id}
+      className={cn(
+        "relative flex min-w-0 items-start gap-3 px-4 py-3 transition-colors hover:bg-secondary xl:px-[23px]",
+        "has-[a[data-card-link]:focus-visible]:outline-2 has-[a[data-card-link]:focus-visible]:-outline-offset-2 has-[a[data-card-link]:focus-visible]:outline-ring has-[a[data-card-link]:focus-visible]:outline-solid",
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className="mt-0.5 grid size-[34px] shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
       >
-        <header className="flex min-w-0 items-start gap-3">
-          <CategoryGlyph kind={category.kind} className="mt-0.5" />
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <h3 className="min-w-0">
-              <Link
-                to="/admin/eggs/$eggId"
-                params={{ eggId: egg.id }}
-                data-card-link=""
-                className="font-semibold break-words hyphens-manual text-foreground underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-xl hover:underline"
-              >
-                {egg.name}
-              </Link>
-            </h3>
-            <p className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
-              <span>{t`Version ${egg.version}`}</span>
-              <span aria-hidden="true">·</span>
-              <span data-source={egg.source_format ?? "halvo"}>{source}</span>
-            </p>
+        <BoxIcon className="size-4" />
+      </span>
+      <div className="grid min-w-0 flex-1 gap-x-6 gap-y-1 @2xl:grid-cols-[minmax(0,1fr)_10rem_8rem]">
+        <div className="min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <Link
+              to="/admin/eggs/$eggId"
+              params={{ eggId: egg.id }}
+              data-card-link=""
+              className="min-w-0 font-semibold break-words hyphens-manual text-foreground underline-offset-4 outline-none after:absolute after:inset-0 hover:underline"
+            >
+              {egg.name}
+            </Link>
+            {egg.tags.length > 0 && (
+              <ul className="flex min-w-0 flex-wrap gap-1" aria-label={t`Tags`}>
+                {egg.tags.map((tag) => (
+                  <li key={tag} className="flex min-w-0">
+                    <Badge className="max-w-full break-all whitespace-normal">{tag}</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        </header>
-        {egg.tags.length > 0 && (
-          <ul className="flex flex-wrap gap-1" aria-label={t`Tags`}>
-            {egg.tags.map((tag) => (
-              <li key={tag} className="flex min-w-0">
-                <Badge className="max-w-full break-all whitespace-normal">{tag}</Badge>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
-          <dl className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <CardFact label={t`Variables`}>
+          <p className="mt-0.5 flex flex-wrap gap-x-1.5 text-[13px] leading-5 text-muted-foreground">
+            <span>{t`Version ${egg.version}`}</span>
+            <span aria-hidden="true">·</span>
+            <span data-source={egg.source_format ?? "halvo"}>{source}</span>
+          </p>
+        </div>
+        <div className="flex min-w-0 flex-wrap gap-x-4 @2xl:contents">
+          <p className="flex min-w-0 flex-wrap gap-x-1.5 text-[13px] leading-5 text-muted-foreground tabular-nums @2xl:flex-col">
+            <span
+              data-fact="servers"
+              className={cn(egg.server_count > 0 && "font-medium text-foreground")}
+            >
+              {egg.server_count === 0
+                ? t`No servers`
+                : t`${plural(egg.server_count, { one: "# server", other: "# servers" })}`}
+            </span>
+            <span aria-hidden="true" className="@2xl:hidden">
+              ·
+            </span>
+            <span className="flex flex-wrap gap-x-1.5">
               <VariableCount eggId={egg.id} />
-            </CardFact>
-            <CardFact label={t`Images`}>{n(egg.image_count)}</CardFact>
-            <CardFact label={t`Servers`} quiet={egg.server_count === 0}>
-              {n(egg.server_count)}
-            </CardFact>
-          </dl>
-          <span>
+              <span aria-hidden="true">·</span>
+              <span data-fact="images">
+                {t`${plural(egg.image_count, { one: "# image", other: "# images" })}`}
+              </span>
+            </span>
+          </p>
+          <p className="text-[13px] leading-5 text-muted-foreground @2xl:text-right">
             <Trans>
               Changed{" "}
               <time dateTime={egg.updated_at} title={formatDateTime(egg.updated_at, i18n.locale)}>
                 {formatListTime(egg.updated_at, i18n.locale, now)}
               </time>
             </Trans>
-          </span>
+          </p>
         </div>
-      </article>
+      </div>
     </li>
   );
 }
 
-/** One count of a card. */
-function CardFact({
-  label,
-  quiet,
-  children,
-}: {
-  label: string;
-  quiet?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex min-w-0 items-baseline gap-1.5">
-      <dt className="break-words">{label}</dt>
-      <dd
-        className={cn(
-          "text-sm font-semibold text-foreground tabular-nums",
-          quiet && "text-faint-foreground",
-        )}
-      >
-        {children}
-      </dd>
-    </div>
-  );
-}
-
-/** The variable count: the summary does not carry it, so the card reads its egg. */
+/** The variable count: the summary does not carry it, so the row reads its egg. */
 function VariableCount({ eggId }: { eggId: string }) {
   const { t } = useLingui();
-  const n = useNumber();
   const egg = useQuery({ ...eggQueryOptions(eggId), staleTime: VARIABLES_STALE_MS });
   if (egg.isPending) {
     return (
-      <>
-        <Skeleton aria-hidden="true" className="inline-block h-3.5 w-4 align-middle" />
+      <span>
+        <Skeleton aria-hidden="true" className="inline-block h-3.5 w-16 align-middle" />
         <span className="sr-only">{t`Loading…`}</span>
-      </>
+      </span>
     );
   }
-  if (egg.isError) {
-    return (
-      <>
-        <span aria-hidden="true">–</span>
-        <span className="sr-only">{t`Not available`}</span>
-      </>
-    );
-  }
+  if (egg.isError) return <span data-fact="variables">{t`Variables unknown`}</span>;
+  const count = egg.data.definition.variables.length;
   return (
-    <span data-variables={egg.data.definition.variables.length}>
-      {n(egg.data.definition.variables.length)}
+    <span data-fact="variables" data-variables={count}>
+      {t`${plural(count, { one: "# variable", other: "# variables" })}`}
     </span>
-  );
-}
-
-/** The rail on wide screens: the latest changes and two tips. Hidden below `xl`. */
-function EggRail({ eggs }: { eggs: EggSummary[] }) {
-  const { t, i18n } = useLingui();
-  const now = useMinuteNow();
-  const recent = eggs
-    .toSorted((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
-    .slice(0, 3);
-  return (
-    <aside
-      aria-label={t`About eggs`}
-      data-rail="eggs"
-      className="hidden min-w-0 flex-col divide-y rounded-xl border bg-card xl:flex"
-    >
-      <section className="flex flex-col gap-3 px-[23px] py-5">
-        <h2 className="text-section">
-          <Trans>Recently changed</Trans>
-        </h2>
-        <ul className="flex flex-col gap-2.5">
-          {recent.map((egg) => (
-            <li key={egg.id} className="flex min-w-0 flex-col">
-              <Link
-                to="/admin/eggs/$eggId"
-                params={{ eggId: egg.id }}
-                className="self-start rounded-sm py-0.5 text-sm font-medium break-words hyphens-manual underline-offset-4 hover:underline"
-              >
-                {egg.name}
-              </Link>
-              <time
-                dateTime={egg.updated_at}
-                title={formatDateTime(egg.updated_at, i18n.locale)}
-                className="text-xs text-muted-foreground"
-              >
-                {formatListTime(egg.updated_at, i18n.locale, now)}
-              </time>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="flex flex-col gap-2 px-[23px] py-5">
-        <h2 className="text-section">
-          <Trans>Tips</Trans>
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          <Trans>
-            Eggs from Pterodactyl or Pelican import as they are. The preview shows what Halvo
-            rewrites before anything is saved.
-          </Trans>
-        </p>
-        <p className="text-sm text-muted-foreground">
-          <Trans>
-            The Halvo egg index is signed. Eggs from other sources are marked as unsigned; check
-            them in the preview.
-          </Trans>
-        </p>
-      </section>
-    </aside>
-  );
-}
-
-/** The loading placeholder: the strip, one group of cards and the rail, so nothing jumps. */
-function OverviewSkeleton() {
-  return (
-    <div
-      aria-hidden="true"
-      className="grid max-w-[90rem] min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_19rem] xl:items-start"
-    >
-      <div className="flex min-w-0 flex-col gap-5">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border bg-card px-4 py-4 sm:flex sm:gap-x-10 sm:px-[23px]">
-          {["a", "b", "c", "d"].map((key) => (
-            <div key={key} className="flex flex-col gap-2">
-              <Skeleton className="h-3 w-20" />
-              <Skeleton className="h-6 w-10" />
-            </div>
-          ))}
-        </div>
-        <div className="@container flex flex-col gap-3">
-          <Skeleton className="h-5 w-36" />
-          <div className={gridClass}>
-            {["a", "b", "c"].map((key) => (
-              <div key={key} className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-                <Skeleton className="h-4 w-40 max-w-full" />
-                <Skeleton className="h-3 w-24" />
-                <div className="border-t pt-3">
-                  <Skeleton className="h-4 w-44 max-w-full" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-      <div className="hidden flex-col gap-3 rounded-xl border bg-card px-[23px] py-5 xl:flex">
-        <Skeleton className="h-5 w-32" />
-        <Skeleton className="h-8 w-full" />
-        <Skeleton className="h-8 w-full" />
-        <Skeleton className="h-8 w-full" />
-      </div>
-    </div>
   );
 }

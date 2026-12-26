@@ -323,7 +323,7 @@ export function AdminGroup({
       tabIndex={-1}
       aria-labelledby={headingId}
       className={cn(
-        "flex min-w-0 scroll-mt-6 flex-col gap-6",
+        "flex min-w-0 scroll-mt-6 flex-col gap-5",
         !first && "border-t pt-6",
         regionFocusClass,
       )}

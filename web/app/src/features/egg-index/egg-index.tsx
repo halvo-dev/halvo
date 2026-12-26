@@ -5,6 +5,7 @@
 // preview; nothing installs without it. Reading needs admin.eggs.read,
 // changes admin.eggs.manage (S-01). Names, descriptions and tags are plain
 // text (T-B07). Used by `/admin/egg-index` and the setup wizard.
+
 import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +26,7 @@ import {
 } from "@/features/admin/admin-ui";
 import { CheckboxField, FieldErrorsContext, fieldId, TextField } from "@/features/eggs/form-fields";
 import { Pill, type Tone } from "@/features/resources/resource-ui";
+import { type RemovalFocus, useRemovalFocus } from "@/lib/action-focus";
 import {
   api,
   type EggIndexSource,
@@ -36,6 +38,7 @@ import {
 import { failureText, pointerErrors } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
 import { problemMessage } from "@/lib/problem-messages";
+import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
 export const INDEX_EGG_PAGE_SIZE = 50;
@@ -117,10 +120,12 @@ function SourceStatePill({ state }: { state: EggIndexSourceState["state"] }) {
 function SourceRow({
   source,
   canManage,
+  removal,
   onDelete,
 }: {
   source: EggIndexSource;
   canManage: boolean;
+  removal: RemovalFocus;
   onDelete: (source: EggIndexSource) => void;
 }) {
   const { t, i18n } = useLingui();
@@ -170,6 +175,7 @@ function SourceRow({
       </div>
       {canManage && (
         <Button
+          {...removal.control(source.id)}
           variant="ghost"
           size="icon"
           className="-my-1.5"
@@ -194,6 +200,7 @@ function AddSourceForm({ onAdded }: { onAdded: (name: string) => void }) {
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const [failure, setFailure] = useState<string | undefined>(undefined);
+  useUnsavedChangesGuard((name !== "" || url !== "") && !pending);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -288,7 +295,7 @@ function AddSourceForm({ onAdded }: { onAdded: (name: string) => void }) {
           variant="outline"
           className="self-start"
           aria-busy={pending}
-          disabled={pending}
+          aria-disabled={pending}
         >
           {pending ? t`Adding…` : t`Add source`}
         </Button>
@@ -304,6 +311,7 @@ export function EggIndexSources({ canManage }: { canManage: boolean }) {
   const [deleting, setDeleting] = useState<EggIndexSource | undefined>(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const removal = useRemovalFocus(headingRef);
   const deletingName = deleting?.name ?? "";
 
   async function remove(source: EggIndexSource) {
@@ -312,6 +320,7 @@ export function EggIndexSources({ canManage }: { canManage: boolean }) {
         params: { path: { source_id: source.id } },
       }),
     );
+    removal.removed(source.id);
     const name = source.name;
     setMessage(t`The source ${name} was deleted. Eggs imported from it stay.`);
     await queryClient.invalidateQueries({ queryKey: eggIndexKeys.all });
@@ -320,6 +329,7 @@ export function EggIndexSources({ canManage }: { canManage: boolean }) {
   return (
     <SectionCard
       title={t`Sources`}
+      headingRef={headingRef}
       description={
         <Trans>
           Indexes that list eggs. The Halvo index is signed; other sources are shown as unsigned
@@ -327,9 +337,6 @@ export function EggIndexSources({ canManage }: { canManage: boolean }) {
         </Trans>
       }
     >
-      <h3 ref={headingRef} tabIndex={-1} className="sr-only">
-        {t`Egg index sources`}
-      </h3>
       <AdminQueryFrame
         query={sources}
         loadingLabel={t`Loading the sources…`}
@@ -351,6 +358,7 @@ export function EggIndexSources({ canManage }: { canManage: boolean }) {
                   key={source.id}
                   source={source}
                   canManage={canManage}
+                  removal={removal}
                   onDelete={setDeleting}
                 />
               ))}
@@ -377,7 +385,7 @@ export function EggIndexSources({ canManage }: { canManage: boolean }) {
         }
         confirmLabel={t`Delete source`}
         pendingLabel={t`Deleting…`}
-        finalFocus={headingRef}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           if (deleting !== undefined) await remove(deleting);
         }}

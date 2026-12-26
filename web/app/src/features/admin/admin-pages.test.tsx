@@ -267,6 +267,22 @@ describe("/admin/roles (D1, D4, D5, D30, D52)", () => {
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Delete role" }));
     const dialog = await screen.findByRole("alertdialog");
+    // The panel would refuse: the dialog says why and does not offer it.
+    expect(dialog).toHaveAccessibleDescription(/2 users still have the role/);
+    expect(within(dialog).getByRole("button", { name: "Delete role" })).toBeDisabled();
+  });
+
+  // AC: SPEC-0010 AC-06
+  it("shows the refusal when a role came into use in the meantime", async () => {
+    signIn();
+    serveNodes();
+    network.use(
+      onGet("/api/application/roles/{role_id}", () => json(makeRole({ user_count: 0 }))),
+      onDelete("/api/application/roles/{role_id}", () => problem("role_in_use")),
+    );
+    const { user } = renderApp("/admin/roles/rol_01jd0000000000000000000001");
+    await user.click(await screen.findByRole("button", { name: "Delete role" }));
+    const dialog = await screen.findByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Delete role" }));
     expect(
       await within(dialog).findByText(
@@ -684,12 +700,12 @@ describe("no access (403) on every admin page (F11)", () => {
     ],
     [
       "/admin/settings",
-      "You do not have permission to manage the instance settings.",
+      "You do not have permission to see the instance settings.",
       () => network.use(onGet("/api/application/settings", () => problem("forbidden"))),
     ],
     [
       "/admin/settings/mail",
-      "You do not have permission to manage the instance settings.",
+      "You do not have permission to see the instance settings.",
       () => network.use(onGet("/api/application/settings", () => problem("forbidden"))),
     ],
   ];

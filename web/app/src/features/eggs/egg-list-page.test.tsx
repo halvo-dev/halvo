@@ -12,10 +12,10 @@ import { makeEggIndexSource, makeIndexEgg } from "@/mocks/update-fixtures";
 import { renderApp, signIn } from "@/test/app";
 import { server } from "@/test/msw";
 
-/** The card of the egg with `id`. */
-function card(id: string): HTMLElement {
+/** The row of the egg with `id`. */
+function row(id: string): HTMLElement {
   const element = document.querySelector<HTMLElement>(`[data-egg="${id}"]`);
-  if (element === null) throw new Error(`card ${id}`);
+  if (element === null) throw new Error(`row ${id}`);
   return element;
 }
 
@@ -118,8 +118,8 @@ describe("/admin/eggs (AC-35 list states and paging)", () => {
       }),
     );
     const { user } = renderApp("/admin/eggs");
-    await waitFor(() => expect(card("egg_01jd0000000000000000000002")).toBeInTheDocument());
-    const paper = card("egg_01jd0000000000000000000002");
+    await waitFor(() => expect(row("egg_01jd0000000000000000000002")).toBeInTheDocument());
+    const paper = row("egg_01jd0000000000000000000002");
     expect(within(paper).getByRole("link", { name: "Paper" })).toHaveAttribute(
       "href",
       "/admin/eggs/egg_01jd0000000000000000000002",
@@ -127,7 +127,7 @@ describe("/admin/eggs (AC-35 list states and paging)", () => {
     expect(paper).toHaveTextContent("Version 3");
     expect(paper).toHaveTextContent("Imported from PTDL_v2");
     expect(within(paper).getByRole("list", { name: "Tags" })).toHaveTextContent("minecraftpaper");
-    const velocity = card("egg_01jd0000000000000000000003");
+    const velocity = row("egg_01jd0000000000000000000003");
     expect(velocity).toHaveTextContent("Created in Halvo");
     // With more pages the summary counts the loaded eggs and says so.
     expect(document.querySelector("[data-fact=eggs] dd")).toHaveTextContent("2+");
@@ -177,7 +177,7 @@ describe("/admin/eggs (AC-35 list states and paging)", () => {
   });
 });
 
-describe("/admin/eggs cards, summary and suggestions (TASK-0279)", () => {
+describe("/admin/eggs rows, summary and suggestions (TASK-0279)", () => {
   const eggs = [
     makeEggSummary(),
     makeEggSummary({
@@ -192,10 +192,22 @@ describe("/admin/eggs cards, summary and suggestions (TASK-0279)", () => {
   ];
 
   // Task: TASK-0279 AC-01
-  it("groups eggs by category with the facts of each card", async () => {
+  it("groups eggs by category with the facts of each row", async () => {
     signIn();
     server.use(
-      onGet("/api/application/eggs", () => json({ data: eggs, next_cursor: null })),
+      onGet("/api/application/eggs", () =>
+        json({
+          data: [
+            ...eggs,
+            makeEggSummary({
+              id: "egg_01jd0000000000000000000005",
+              name: "Waterfall",
+              tags: ["proxy"],
+            }),
+          ],
+          next_cursor: null,
+        }),
+      ),
       onGet("/api/application/eggs/{egg_id}", ({ params }) =>
         json(
           makeEggRecord({
@@ -214,23 +226,40 @@ describe("/admin/eggs cards, summary and suggestions (TASK-0279)", () => {
     renderApp("/admin/eggs");
     const proxies = await screen.findByRole("region", { name: /Proxies/ });
     expect(within(proxies).getByRole("link", { name: "Velocity" })).toBeInTheDocument();
+    expect(within(proxies).getByRole("link", { name: "Waterfall" })).toBeInTheDocument();
+    // A category with one egg gets no list of its own: those eggs share the last one.
     const groups = [...document.querySelectorAll("[data-category]")].map((group) =>
       group.getAttribute("data-category"),
     );
-    expect(groups).toEqual(["proxy", "minecraft", "other:"]);
-    expect(screen.getByRole("region", { name: /Without category/ })).toBeInTheDocument();
-    const paper = card("egg_01jd0000000000000000000002");
-    await waitFor(() => expect(paper.querySelector("[data-variables]")).toHaveTextContent("3"));
-    expect([...paper.querySelectorAll("dd")].map((dd) => dd.textContent)).toEqual(["3", "2", "2"]);
-    expect(paper.querySelector('[data-slot="category-glyph"]')).toHaveAttribute(
-      "data-kind",
-      "minecraft",
+    expect(groups).toEqual(["proxy", "single"]);
+    const others = screen.getByRole("region", { name: "More eggs" });
+    expect(within(others).getByRole("link", { name: "Paper" })).toBeInTheDocument();
+    expect(within(others).getByRole("link", { name: "Bot" })).toBeInTheDocument();
+    const paper = row("egg_01jd0000000000000000000002");
+    await waitFor(() =>
+      expect(paper.querySelector("[data-variables]")).toHaveTextContent("3 variables"),
     );
+    expect(paper.querySelector("[data-fact=servers]")).toHaveTextContent("2 servers");
+    expect(paper.querySelector("[data-fact=images]")).toHaveTextContent("2 images");
     expect(paper.querySelector("time")).toHaveAttribute("datetime", "2026-11-23T09:00:00Z");
+    // The time is on the page, not only in a tooltip.
+    expect(paper.querySelector("time")).not.toBeEmptyDOMElement();
+    expect(row("egg_01jd0000000000000000000003")).toHaveTextContent("No servers");
+  });
+
+  it("shows one list without headings when no category has two eggs", async () => {
+    signIn();
+    server.use(onGet("/api/application/eggs", () => json({ data: eggs, next_cursor: null })));
+    renderApp("/admin/eggs");
+    const list = await screen.findByRole("list", { name: "Eggs" });
+    expect(list.querySelectorAll("[data-egg]")).toHaveLength(3);
+    expect(document.querySelector("[data-category]")).toBeNull();
+    // Three eggs are read at a glance: no sums.
+    expect(document.querySelector("[data-summary=eggs]")).toBeNull();
   });
 
   // Task: TASK-0279 AC-01
-  it("shows a dash when an egg's variables cannot be read", async () => {
+  it("says so when an egg's variables cannot be read", async () => {
     signIn();
     server.use(
       onGet("/api/application/eggs", () => json({ data: [makeEggSummary()], next_cursor: null })),
@@ -238,22 +267,36 @@ describe("/admin/eggs cards, summary and suggestions (TASK-0279)", () => {
     );
     renderApp("/admin/eggs");
     await waitFor(() =>
-      expect(card("egg_01jd0000000000000000000002")).toHaveTextContent("Not available"),
+      expect(row("egg_01jd0000000000000000000002")).toHaveTextContent("Variables unknown"),
     );
   });
 
   // Task: TASK-0279 AC-03
-  it("sums the eggs in the summary strip", async () => {
+  it("sums the eggs in the summary strip from ten eggs on", async () => {
     signIn();
-    server.use(onGet("/api/application/eggs", () => json({ data: eggs, next_cursor: null })));
+    const many = [
+      ...eggs,
+      makeEggSummary({
+        id: "egg_01jd0000000000000000000009",
+        name: "Newest",
+        updated_at: "2026-11-25T09:00:00Z",
+      }),
+      ...Array.from({ length: 6 }, (_, i) =>
+        makeEggSummary({ id: `egg_01jd000000000000000000001${i}`, name: `Egg ${i}` }),
+      ),
+    ];
+    server.use(onGet("/api/application/eggs", () => json({ data: many, next_cursor: null })));
     renderApp("/admin/eggs");
     await waitFor(() => expect(document.querySelector("[data-summary=eggs]")).not.toBeNull());
     const fact = (key: string) =>
       document.querySelector(`[data-summary=eggs] [data-fact=${key}] dd`)?.textContent;
-    expect(fact("eggs")).toBe("3");
-    expect(fact("servers")).toBe("4");
+    expect(fact("eggs")).toBe("10");
+    expect(fact("servers")).toBe("18");
     expect(fact("unused")).toBe("1");
-    expect(fact("imported")).toBe("2 / 1");
+    expect(fact("imported")).toBe("9 / 1");
+    expect(
+      document.querySelector("[data-summary=eggs] [data-fact=latest] a")?.getAttribute("href"),
+    ).toBe("/admin/eggs/egg_01jd0000000000000000000009");
   });
 
   // Task: TASK-0279 AC-02
@@ -261,12 +304,12 @@ describe("/admin/eggs cards, summary and suggestions (TASK-0279)", () => {
     signIn();
     server.use(onGet("/api/application/eggs", () => json({ data: eggs, next_cursor: null })));
     renderApp("/admin/eggs");
-    const row = await screen.findByRole("region", { name: "Popular in the egg index" });
-    const names = (await within(row).findAllByRole("heading", { level: 3 })).map(
+    const popular = await screen.findByRole("region", { name: "Popular in the egg index" });
+    const names = (await within(popular).findAllByRole("heading", { level: 3 })).map(
       (heading) => heading.textContent,
     );
     expect(names).toEqual(["Forge"]);
-    expect(within(row).getByRole("button", { name: "Import Forge" })).toBeEnabled();
+    expect(within(popular).getByRole("button", { name: "Import Forge" })).toBeEnabled();
   });
 
   // Task: TASK-0279 AC-02
@@ -291,7 +334,7 @@ describe("/admin/eggs cards, summary and suggestions (TASK-0279)", () => {
     ]);
     server.use(onGet("/api/application/eggs", () => json({ data: eggs, next_cursor: null })));
     renderApp("/admin/eggs");
-    await waitFor(() => expect(card("egg_01jd0000000000000000000002")).toBeInTheDocument());
+    await waitFor(() => expect(row("egg_01jd0000000000000000000002")).toBeInTheDocument());
     expect(screen.queryByRole("region", { name: "Popular in the egg index" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Import egg" })).toBeNull();
   });

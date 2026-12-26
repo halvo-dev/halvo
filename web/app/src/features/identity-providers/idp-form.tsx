@@ -5,14 +5,14 @@
 // widen trust need a root admin in sudo mode (the panel decides; the sudo
 // dialog opens on `sudo_required`, `root_session_required` is explained).
 import { Trans, useLingui } from "@lingui/react/macro";
-import { CircleAlertIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { SaveRow } from "@/components/layout/settings-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { changeFailureText, SectionCard } from "@/features/account/account-ui";
 import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
+import { useSaveRowInView } from "@/lib/action-focus";
 import {
   ApiError,
   type IdentityProvider,
@@ -20,7 +20,9 @@ import {
   type IdentityProviderCreate,
   type IdentityProviderKind,
   type IdentityProviderUpdate,
+  isApiError,
 } from "@/lib/api";
+import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
 export const IDP_KINDS: readonly IdentityProviderKind[] = ["oidc", "discord", "github", "steam"];
@@ -177,22 +179,33 @@ export function IdentityProviderForm({
   provider?: IdentityProvider;
   readOnly: boolean;
   onCreate?: (body: IdentityProviderCreate) => Promise<void>;
-  onUpdate?: (body: IdentityProviderUpdate) => Promise<void>;
+  /** Resolves to the provider as the panel stored it. */
+  onUpdate?: (body: IdentityProviderUpdate) => Promise<IdentityProvider>;
   onCancel: () => void;
 }) {
   const { t, i18n } = useLingui();
   const id = useId();
   const kindLabel = useKindLabel();
+  // The stored provider the draft is compared with. A newer one from the panel
+  // replaces it only while nothing is edited, so a reload never drops input.
+  const [stored, setStored] = useState(provider);
   const [draft, setDraft] = useState<Draft>(() => draftOf(provider));
+  const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(stored));
+  if (provider?.updated_at !== stored?.updated_at && !dirty) {
+    setStored(provider);
+    setDraft(draftOf(provider));
+  }
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [status, setStatus] = useState("");
+  useSaveRowInView(dirty);
+  useUnsavedChangesGuard(dirty && !pending);
   const editing = provider !== undefined;
   const issuerLocked = editing && provider.identity_count > 0;
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
-    setSaved(false);
+    setStatus("");
     setDraft((current) => ({ ...current, [key]: value }));
   };
 
@@ -229,20 +242,27 @@ export function IdentityProviderForm({
     const found = validate();
     setErrors(found);
     setFailure(undefined);
-    setSaved(false);
+    setStatus("");
     const first = FIELDS.find((field) => found[field] !== undefined);
     if (first !== undefined) {
       document.getElementById(`${id}-${first}`)?.focus();
       return;
     }
     const trimmed = { ...draft, name: draft.name.trim(), client_id: draft.client_id.trim() };
+    const changes = stored === undefined ? undefined : updateBody(trimmed, stored);
+    if (changes !== undefined && Object.keys(changes).length === 0) {
+      setDraft(draftOf(stored));
+      setStatus(t`Nothing to save: nothing was changed.`);
+      return;
+    }
     setPending(true);
     try {
-      if (provider === undefined) await onCreate?.(createBody(trimmed));
+      if (changes === undefined) await onCreate?.(createBody(trimmed));
       else {
-        await onUpdate?.(updateBody(trimmed, provider));
-        setDraft((current) => ({ ...current, client_secret: "" }));
-        setSaved(true);
+        const updated = await onUpdate?.(changes);
+        setStored(updated);
+        setDraft(draftOf(updated));
+        setStatus(t`The provider was saved.`);
       }
     } catch (error) {
       const fieldErrors: Partial<Record<Field, string>> = {};
@@ -257,7 +277,11 @@ export function IdentityProviderForm({
         const field = FIELDS.find((name) => fieldErrors[name] !== undefined);
         if (field !== undefined) document.getElementById(`${id}-${field}`)?.focus();
       } else {
-        setFailure(changeFailureText(i18n, error));
+        setFailure(
+          isApiError(error, "conflict")
+            ? t`The provider was not saved: there are already 64 sign-in providers, the most a panel can have.`
+            : changeFailureText(i18n, error),
+        );
       }
     } finally {
       setPending(false);
@@ -339,15 +363,6 @@ export function IdentityProviderForm({
       onSubmit={(event) => void handleSubmit(event)}
       className="flex min-w-0 flex-col gap-5"
     >
-      {failure !== undefined && (
-        <Alert variant="destructive">
-          <CircleAlertIcon aria-hidden="true" />
-          <AlertDescription className="break-words">{failure}</AlertDescription>
-        </Alert>
-      )}
-      <p role="status" className="text-sm empty:sr-only">
-        {saved ? t`The provider was saved.` : ""}
-      </p>
       <SectionCard title={t`Connection`}>
         {/* TASK-0304 (density rule 3): two columns of fields from 1280 px. */}
         <div className="grid min-w-0 gap-5 xl:grid-cols-2 xl:gap-x-8">
@@ -559,14 +574,26 @@ export function IdentityProviderForm({
         </div>
       </SectionCard>
       {!readOnly && (
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" aria-busy={pending} disabled={pending}>
+        <SaveRow
+          dirty={dirty}
+          status={
+            <p role="status" className="text-sm empty:sr-only">
+              {status}
+            </p>
+          }
+        >
+          {failure !== undefined && (
+            <p role="alert" className="w-full text-sm break-words text-destructive">
+              {failure}
+            </p>
+          )}
+          <Button type="submit" aria-busy={pending} aria-disabled={pending}>
             {pending ? t`Saving…` : editing ? t`Save changes` : t`Create provider`}
           </Button>
           <Button type="button" variant="outline" onClick={onCancel}>
             {editing ? <Trans>Back to the list</Trans> : <Trans>Cancel</Trans>}
           </Button>
-        </div>
+        </SaveRow>
       )}
     </form>
   );

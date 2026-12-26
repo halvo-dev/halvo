@@ -2,6 +2,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "@/lib/api";
+import { formatListTime } from "@/lib/format";
 import { makeUser } from "@/mocks/fixtures";
 import { json, onDelete, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, serializedQueryCache, signIn } from "@/test/app";
@@ -249,6 +250,7 @@ describe("account API keys (D16, D56, D72)", () => {
   it("lists keys in a table with scope popover, last use and expiry marks", async () => {
     signIn();
     const now = Date.now();
+    const lastUsed = new Date(now - 3 * 3_600_000).toISOString();
     server.use(
       onGet("/api/client/account/api-keys", () =>
         json({
@@ -261,7 +263,7 @@ describe("account API keys (D16, D56, D72)", () => {
               scopes: ["server.console.command", "server.details.read"],
               allowed_ips: ["192.0.2.10", "192.0.2.11", "2001:db8::/48"],
               expires_at: new Date(now + 5 * 86_400_000).toISOString(),
-              last_used_at: new Date(now - 3 * 3_600_000).toISOString(),
+              last_used_at: lastUsed,
               last_used_ip: "192.0.2.10",
             }),
             key({
@@ -302,7 +304,9 @@ describe("account API keys (D16, D56, D72)", () => {
     expect(deploy).toHaveTextContent("All server permissions");
     expect(deploy).toHaveTextContent("Any address");
     expect(deploy).toHaveTextContent("Never");
-    expect(monitoring).toHaveTextContent("3 hours ago");
+    // The clock time is in the row itself, not only in a tooltip.
+    expect(monitoring).toHaveTextContent(formatListTime(lastUsed, "en", now));
+    expect(formatListTime(lastUsed, "en", now)).toMatch(/^(today|yesterday) \d{2}:\d{2} [AP]M$/);
     expect(monitoring).toHaveTextContent("192.0.2.10");
     expect(monitoring).toHaveTextContent("in 5 days");
     expect(old).toHaveTextContent("Expired");

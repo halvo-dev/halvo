@@ -1220,21 +1220,14 @@ function ClientServerRow({
       <ServerCard
         parts={parts}
         meters={live ? [meter("cpu", t`CPU`), meter("memory", t`Memory`)] : undefined}
-        limits={{ cpu: usage.limits.cpu, memory: usage.limits.memory }}
-        running={server.runtime_state === "running"}
+        limits={usage.limits}
+        runtimeState={server.runtime_state}
         disk={
-          <>
-            <UsageText
-              usage={usage.disk}
-              dim={usage.diskReading.kind === "stale"}
-              empty={
-                <>
-                  <UsageDash label={t`No live values`} /> {usage.limits.disk}
-                </>
-              }
-            />
-            {usage.diskReading.kind === "stale" && ` (${t`${usage.diskReading.age} old`})`}
-          </>
+          usage.disk !== undefined ? (
+            // An old disk value comes with the CPU and memory of the same report,
+            // so the meters above say its age.
+            <UsageText usage={usage.disk} dim={usage.diskReading.kind === "stale"} />
+          ) : undefined
         }
         uptime={
           fresh ?? (since !== undefined ? <UptimeValue server={server} now={now} /> : undefined)

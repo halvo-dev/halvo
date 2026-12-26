@@ -366,6 +366,65 @@ function TextList({ values }: { values: readonly string[] }) {
 
 const SEVERITIES = ["error", "warning", "info"] as const;
 
+/** What an import issue means, in the reader's language. */
+function useIssueTitle(): (code: EggImportIssue["code"]) => string {
+  const { t } = useLingui();
+  return (code) => {
+    switch (code) {
+      case "limit_exceeded":
+        return t`Too large or too many entries`;
+      case "field_missing":
+        return t`A field is missing`;
+      case "field_invalid":
+        return t`A field is not valid`;
+      case "field_ignored":
+        return t`A field was ignored`;
+      case "duplicate":
+        return t`An entry exists twice`;
+      case "image_invalid":
+        return t`An image name is not valid`;
+      case "path_invalid":
+        return t`A path is not valid`;
+      case "placeholder_rewritten":
+        return t`A placeholder was rewritten`;
+      case "placeholder_unknown":
+        return t`A placeholder is unknown`;
+      case "startup_shell_construct":
+        return t`The startup command uses shell syntax`;
+      case "startup_shell_interpreter":
+        return t`The startup command starts a shell`;
+      case "stop_unsupported":
+        return t`The stop command is not supported`;
+      case "parser_unsupported":
+        return t`A file format is not supported`;
+      case "edit_unsupported":
+        return t`A change to a config file is not supported`;
+      case "rule_untranslatable":
+        return t`A validation rule could not be translated`;
+      case "rule_conflict":
+        return t`Validation rules contradict each other`;
+      case "default_invalid":
+        return t`A default value breaks its own rules`;
+      case "variable_renamed":
+        return t`A variable was renamed`;
+      case "variable_access_adjusted":
+        return t`Who may see or change a variable was adjusted`;
+      case "inheritance_dropped":
+        return t`The link to another egg was dropped`;
+      case "inheritance_unresolved":
+        return t`The egg builds on another egg`;
+      case "script_normalized":
+        return t`The install script was tidied up`;
+      case "script_references_renamed":
+        return t`The scripts use a renamed variable`;
+      case "feature_unknown":
+        return t`A feature is unknown`;
+      case "runtime_suggested":
+        return t`A runtime is suggested`;
+    }
+  };
+}
+
 /** Every issue of an import, grouped by severity, with its pointers (AC-36). */
 export function IssueReport({
   issues,
@@ -375,6 +434,7 @@ export function IssueReport({
   truncated: boolean;
 }) {
   const { t } = useLingui();
+  const title = useIssueTitle();
   const heading = {
     error: (count: number) => t`Errors (${count})`,
     warning: (count: number) => t`Warnings (${count})`,
@@ -407,9 +467,16 @@ export function IssueReport({
             <ul className="flex flex-col divide-y border-t [&>li:last-child]:pb-0">
               {group.map((issue, index) => (
                 <li key={keys[index]} className="flex flex-col gap-1 py-3 text-sm">
-                  <code className="font-mono text-xs font-medium">{issue.code}</code>
-                  <p className="break-words">{issue.detail}</p>
+                  <p className="font-medium break-words">{title(issue.code)}</p>
+                  {/* The panel writes this line in English; the title says the same in short. */}
+                  <p lang="en" className="break-words text-muted-foreground">
+                    {issue.detail}
+                  </p>
                   <dl className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+                    <div className="flex min-w-0 gap-1">
+                      <dt>{t`Code`}</dt>
+                      <dd className="min-w-0 font-mono break-all">{issue.code}</dd>
+                    </div>
                     {issue.source_pointer !== null && (
                       <div className="flex min-w-0 gap-1">
                         <dt>{t`Source`}</dt>

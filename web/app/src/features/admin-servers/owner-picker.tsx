@@ -8,11 +8,20 @@ import { Label } from "@/components/ui/label";
 import { USER_QUERY_MIN, userDirectoryQueryOptions } from "@/features/admin-servers/admin-queries";
 import type { UserDirectoryEntry } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
+import { keepEnterFromSubmitting } from "@/lib/keyboard";
 
 export interface PickedUser {
   id: string;
   /** "username <email>", plain text. */
   label: string;
+}
+
+/** The search box in the form data: text without a picked user is not an owner. */
+const OWNER_SEARCH_FIELD = "owner_search";
+
+/** True when a name was typed but nobody was picked, so the form must not go on without a word. */
+export function ownerTypedButNotPicked(form: FormData, owner: PickedUser | undefined): boolean {
+  return owner === undefined && String(form.get(OWNER_SEARCH_FIELD) ?? "").trim() !== "";
 }
 
 /**
@@ -60,9 +69,11 @@ export function OwnerPicker({
       <Input
         ref={inputRef}
         id={inputId}
+        name={OWNER_SEARCH_FIELD}
         type="search"
         value={search}
         onChange={(event) => setSearch(event.currentTarget.value)}
+        onKeyDown={keepEnterFromSubmitting}
         placeholder={t`Name or email`}
         autoComplete="off"
         spellCheck={false}

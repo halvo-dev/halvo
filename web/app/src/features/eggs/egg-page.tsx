@@ -1,3 +1,4 @@
+import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -223,6 +224,7 @@ function RefreshButton({ record }: { record: EggRecord }) {
   const [error, setError] = useState<string | undefined>(undefined);
 
   async function refresh() {
+    if (pending) return;
     setPending(true);
     setError(undefined);
     try {
@@ -245,7 +247,7 @@ function RefreshButton({ record }: { record: EggRecord }) {
       <Button
         variant="outline"
         aria-busy={pending}
-        disabled={pending}
+        aria-disabled={pending}
         onClick={() => void refresh()}
       >
         <RefreshCwIcon aria-hidden="true" />
@@ -265,6 +267,7 @@ function DeleteEggDialog({ record }: { record: EggRecord }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const name = record.definition.name;
+  const servers = record.server_count;
 
   async function remove(): Promise<string | undefined> {
     try {
@@ -282,7 +285,7 @@ function DeleteEggDialog({ record }: { record: EggRecord }) {
     }
     queryClient.removeQueries({ queryKey: eggKeys.detail(record.id) });
     await queryClient.invalidateQueries({ queryKey: eggKeys.all });
-    await navigate({ to: "/admin/eggs" });
+    await navigate({ to: "/admin/eggs", ignoreBlocker: true });
     return undefined;
   }
 
@@ -297,8 +300,17 @@ function DeleteEggDialog({ record }: { record: EggRecord }) {
       triggerVariant="destructive"
       title={t`Delete ${name}?`}
       description={
-        <Trans>The egg is deleted for good. Eggs that servers still use cannot be deleted.</Trans>
+        servers > 0 ? (
+          t`${plural(servers, {
+            one: "# server still uses this egg. Move or delete it first; an egg in use cannot be deleted.",
+            other:
+              "# servers still use this egg. Move or delete them first; an egg in use cannot be deleted.",
+          })}`
+        ) : (
+          <Trans>The egg is deleted for good. This cannot be undone.</Trans>
+        )
       }
+      confirmDisabled={servers > 0}
       confirmLabel={t`Delete egg`}
       pendingLabel={t`Deleting…`}
       destructive

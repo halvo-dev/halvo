@@ -122,7 +122,7 @@ function SettingsBody({ children }: { children: (settings: SettingsList) => Reac
       <Alert>
         <CircleAlertIcon aria-hidden="true" />
         <AlertDescription>
-          <Trans>You do not have permission to manage the instance settings.</Trans>
+          <Trans>You do not have permission to see the instance settings.</Trans>
         </AlertDescription>
       </Alert>
     );
@@ -170,7 +170,7 @@ function SettingsBody({ children }: { children: (settings: SettingsList) => Reac
   }
   return (
     <DirtyFormsContext value={context}>
-      <div className="flex min-w-0 flex-col gap-6">{children(query.data)}</div>
+      <div className="flex min-w-0 flex-col gap-5">{children(query.data)}</div>
     </DirtyFormsContext>
   );
 }

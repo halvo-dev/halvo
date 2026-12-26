@@ -4,6 +4,7 @@
 // edit with the admin password write-only (S-13), the connection test, and
 // delete (409 while databases exist). Host and port are fixed while the host
 // has databases (D43).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -41,7 +42,6 @@ import {
 } from "@/components/ui/side-sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  stackedTable,
   Table,
   TableBody,
   TableCaption,
@@ -51,6 +51,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { stackedLines } from "@/features/admin/admin-ui";
 import { firstSheetField, revealFocused } from "@/features/backups/sheet-focus";
 import { DatabaseAdminFrame } from "@/features/databases/database-admin-nav";
 import {
@@ -74,6 +75,12 @@ import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { Pill } from "@/features/resources/resource-ui";
 import { Meter } from "@/features/servers/server-usage";
+import {
+  pageHeading,
+  type RemovalFocus,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { ApiError, api, problemCodeFromType, type Schemas, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -82,7 +89,7 @@ import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-const stack = stackedTable;
+const stack = stackedLines;
 
 type NodeOption = Pick<Schemas["Node"], "id" | "name">;
 
@@ -126,7 +133,7 @@ export function useTlsLabel() {
 export function DatabaseHostsPage() {
   const { t } = useLingui();
   const user = useCurrentUser();
-  const allowed = canPerform(user, "admin.database_hosts.manage");
+  const canManage = canPerform(user, "admin.database_hosts.manage");
   const [status, setStatus] = useState("");
   return (
     <DatabaseAdminFrame
@@ -135,22 +142,28 @@ export function DatabaseHostsPage() {
         <Trans>MySQL and MariaDB servers on which game servers get their databases.</Trans>
       }
       action={
-        allowed ? (
+        canManage ? (
           <HostDialog onSaved={(host) => setStatus(t`The host “${host.name}” was added.`)} />
         ) : undefined
       }
-      allowed={allowed}
-      noPermission={t`You do not have permission to manage database hosts.`}
+      allowed={canPerform(user, "admin.database_hosts.read")}
+      noPermission={t`You do not have permission to see database hosts.`}
     >
       <p role="status" className="mb-4 text-sm empty:sr-only">
         {status}
       </p>
-      <HostList onStatus={setStatus} />
+      <HostList canManage={canManage} onStatus={setStatus} />
     </DatabaseAdminFrame>
   );
 }
 
-function HostList({ onStatus }: { onStatus: (status: string) => void }) {
+function HostList({
+  canManage,
+  onStatus,
+}: {
+  canManage: boolean;
+  onStatus: (status: string) => void;
+}) {
   const { t } = useLingui();
   const query = useDatabaseHosts(true);
   const nodes = useAllNodes();
@@ -181,10 +194,14 @@ function HostList({ onStatus }: { onStatus: (status: string) => void }) {
         icon={<DatabaseIcon />}
         title={<Trans>No database host yet</Trans>}
         description={
-          <Trans>
-            Servers cannot get databases until a host exists. Add a MySQL 8.0 or MariaDB 10.6 (or
-            newer) server with an admin user that may create users and databases.
-          </Trans>
+          canManage ? (
+            <Trans>
+              Servers cannot get databases until a host exists. Add a MySQL 8.0 or MariaDB 10.6 (or
+              newer) server with an admin user that may create users and databases.
+            </Trans>
+          ) : (
+            <Trans>Servers cannot get databases until a host exists.</Trans>
+          )
         }
       />
     );
@@ -192,7 +209,7 @@ function HostList({ onStatus }: { onStatus: (status: string) => void }) {
   const nodeList: readonly NodeOption[] = nodes.nodes;
   return (
     <div className="flex flex-col gap-3">
-      <HostTable hosts={hosts} nodes={nodeList} onStatus={onStatus} />
+      <HostTable hosts={hosts} nodes={nodeList} canManage={canManage} onStatus={onStatus} />
       {query.hasNextPage && (
         <LoadMoreButton pending={query.isFetchingNextPage} onLoad={query.fetchNextPage}>
           <Trans>Load more hosts</Trans>
@@ -215,14 +232,17 @@ function nodeName(nodes: readonly NodeOption[], id: string): string {
 function HostTable({
   hosts,
   nodes,
+  canManage,
   onStatus,
 }: {
   hosts: readonly DatabaseHost[];
   nodes: readonly NodeOption[];
+  canManage: boolean;
   onStatus: (status: string) => void;
 }) {
   const { t } = useLingui();
   const captionId = useId();
+  const removal = useRemovalFocus(pageHeading);
   return (
     <div className={stack.container}>
       <TableFrame aria-labelledby={captionId}>
@@ -244,7 +264,14 @@ function HostTable({
           </TableHeader>
           <TableBody className={stack.body}>
             {hosts.map((host) => (
-              <HostRow key={host.id} host={host} nodes={nodes} onStatus={onStatus} />
+              <HostRow
+                key={host.id}
+                host={host}
+                nodes={nodes}
+                removal={removal}
+                canManage={canManage}
+                onStatus={onStatus}
+              />
             ))}
           </TableBody>
         </Table>
@@ -256,10 +283,15 @@ function HostTable({
 function HostRow({
   host,
   nodes,
+  removal,
+  canManage,
   onStatus,
 }: {
   host: DatabaseHost;
   nodes: readonly NodeOption[];
+  removal: RemovalFocus;
+  /** Without it the row only shows the host: no edit, test or delete. */
+  canManage: boolean;
   onStatus: (status: string) => void;
 }) {
   const { t, i18n } = useLingui();
@@ -268,6 +300,7 @@ function HostRow({
   const inUseId = useId();
   const detailsId = useId();
   const menuRef = useRef<HTMLButtonElement>(null);
+  const finalFocus = useRowRemovalFocus(removal, menuRef);
   const [expanded, setExpanded] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [test, setTest] = useState<
@@ -307,6 +340,7 @@ function HostRow({
           params: { path: { host_id: host.id } },
         }),
       );
+      removal.removed(host.id);
       onStatus(t`The host “${name}” was deleted.`);
       await queryClient.invalidateQueries({ queryKey: databaseKeys.hosts() });
       return undefined;
@@ -330,7 +364,8 @@ function HostRow({
           scope="row"
           className={cn(
             stack.cell,
-            stack.wide,
+            stack.name,
+            canManage ? stack.besideThree : stack.besideOne,
             "min-w-40 py-2 text-sm font-normal whitespace-normal text-foreground",
           )}
         >
@@ -346,23 +381,26 @@ function HostRow({
             )}
           </span>
           <span className="block text-xs text-muted-foreground">{`${engine} ${host.version}`}</span>
-          {inUse && (
+          {canManage && inUse && (
             <span id={inUseId} className="sr-only">
               <Trans>The host still has databases; delete them first.</Trans>
             </span>
           )}
         </TableHead>
-        <TableCell data-label={t`Address for game servers`} className={cn(stack.cell, "min-w-36")}>
+        <TableCell className={cn(stack.cell, "min-w-36")}>
           <code translate="no" className="font-mono text-xs wrap-anywhere">
             {hostPort(host.display_address, host.port)}
           </code>
         </TableCell>
-        <TableCell data-label={t`TLS`} className={cn(stack.cell, "min-w-32")}>
+        <TableCell className={cn(stack.cell, "min-w-32")}>
           <span className={cn(weakTls && "text-warning")} data-tls={host.tls_mode}>
             {tlsLabel(host.tls_mode)}
           </span>
         </TableCell>
-        <TableCell data-label={t`Databases`} className={cn(stack.cell, "whitespace-nowrap")}>
+        <TableCell
+          data-label={t`Databases`}
+          className={cn(stack.cell, stack.named, "whitespace-nowrap")}
+        >
           <span className="tabular-nums">
             {host.max_databases === null
               ? t`${n(host.database_count)} (no limit)`
@@ -370,23 +408,28 @@ function HostRow({
           </span>
           {/* P-12 (TASK-0298): the usage bar repeats the figure (decorative). */}
           {host.max_databases !== null && host.max_databases > 0 && (
-            <Meter value={(host.database_count / host.max_databases) * 100} className="mt-1 w-24" />
+            <Meter
+              value={(host.database_count / host.max_databases) * 100}
+              className="mt-1 w-24 @max-3xl/rows:hidden"
+            />
           )}
         </TableCell>
-        <TableCell data-label={t`Nodes`} className={cn(stack.cell, "whitespace-nowrap")}>
+        <TableCell className={cn(stack.cell, "whitespace-nowrap")}>
           {host.node_ids.length === 0
             ? t`All nodes`
             : host.node_ids.length === 1
               ? nodeName(nodes, host.node_ids[0] ?? "")
               : t`${n(host.node_ids.length)} nodes`}
         </TableCell>
-        <TableCell className={cn(stack.cell, stack.wide, stack.actions)}>
+        <TableCell className={cn(stack.cell, stack.actions)}>
           <span className={stack.actionsRow}>
-            <HostDialog
-              host={host}
-              compact
-              onSaved={(saved) => onStatus(t`The host “${saved.name}” was saved.`)}
-            />
+            {canManage && (
+              <HostDialog
+                host={host}
+                compact
+                onSaved={(saved) => onStatus(t`The host “${saved.name}” was saved.`)}
+              />
+            )}
             <button
               type="button"
               aria-expanded={expanded}
@@ -406,27 +449,34 @@ function HostRow({
                 {t`Details`}
               </span>
             </button>
-            <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
-              <DropdownMenuItem disabled={test.state === "running"} onClick={() => void runTest()}>
-                <PlayIcon aria-hidden="true" />
-                {test.state === "running" ? <Trans>Testing…</Trans> : <Trans>Test</Trans>}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                disabled={inUse}
-                aria-describedby={inUse ? inUseId : undefined}
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2Icon aria-hidden="true" />
-                <Trans>Delete</Trans>
-              </DropdownMenuItem>
-            </RowMenu>
+            {canManage && (
+              <span className="contents" {...removal.control(host.id)}>
+                <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
+                  <DropdownMenuItem
+                    disabled={test.state === "running"}
+                    onClick={() => void runTest()}
+                  >
+                    <PlayIcon aria-hidden="true" />
+                    {test.state === "running" ? <Trans>Testing…</Trans> : <Trans>Test</Trans>}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={inUse}
+                    aria-describedby={inUse ? inUseId : undefined}
+                    onClick={() => setDeleting(true)}
+                  >
+                    <Trash2Icon aria-hidden="true" />
+                    <Trans>Delete</Trans>
+                  </DropdownMenuItem>
+                </RowMenu>
+              </span>
+            )}
           </span>
           <ConfirmDialog
             open={deleting}
             onOpenChange={setDeleting}
-            finalFocus={menuRef}
+            finalFocus={finalFocus}
             title={t`Delete ${name}?`}
             description={
               <Trans>
@@ -489,7 +539,7 @@ function HostRow({
                     <Pill>{t`Private network allowed`}</Pill>
                   </p>
                 )}
-                {inUse && (
+                {canManage && inUse && (
                   <p className="text-sm text-muted-foreground">
                     <Trans>The host still has databases; delete them first.</Trans>
                   </p>
@@ -885,11 +935,17 @@ function HostDialog({
         ref={triggerRef}
         {...(editing ? { "aria-label": t`Edit ${name}` } : {})}
         render={
-          <Button variant={editing ? "outline" : "default"} size={compact ? "sm" : "default"} />
+          <Button
+            variant={editing ? "outline" : "default"}
+            size={compact ? "sm" : "default"}
+            className={cn(compact && stack.cornerButton)}
+          />
         }
       >
         {editing ? <PencilIcon aria-hidden="true" /> : <PlusIcon aria-hidden="true" />}
-        {editing ? <Trans>Edit</Trans> : <Trans>Add host</Trans>}
+        <span className={cn(compact && stack.away)}>
+          {editing ? <Trans>Edit</Trans> : <Trans>Add host</Trans>}
+        </span>
       </SideSheetTrigger>
       {/* TASK-0306 (density rule 7): connection, nodes and container access are
           longer than the lg dialog, so a host opens in a side sheet; the actions

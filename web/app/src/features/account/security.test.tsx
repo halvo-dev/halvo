@@ -621,6 +621,7 @@ describe("dialogs stay while their request runs", () => {
     serveSecurity();
     serveSudo();
     const finished = deferred();
+    let requests = 0;
     server.use(
       onPost("/api/client/account/mfa/totp/setup", () =>
         json({
@@ -630,6 +631,7 @@ describe("dialogs stay while their request runs", () => {
         }),
       ),
       onPost("/api/client/account/mfa/totp/confirm", async () => {
+        requests += 1;
         await finished.promise;
         return problem("internal");
       }),
@@ -640,13 +642,18 @@ describe("dialogs stay while their request runs", () => {
       const dialog = await screen.findByRole("dialog", { name: "Set up an authenticator app" });
       await user.type(within(dialog).getByLabelText("Code from the app"), "123456");
       await user.click(within(dialog).getByRole("button", { name: "Activate" }));
-      expect(await within(dialog).findByRole("button", { name: "Checking…" })).toBeDisabled();
+      const checking = await within(dialog).findByRole("button", { name: "Checking…" });
+      // Not `disabled`: the focus stays on it. A second press sends nothing.
+      expect(checking).toHaveAttribute("aria-disabled", "true");
+      expect(checking).toHaveFocus();
+      await user.click(checking);
 
       await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
       await user.keyboard("{Escape}");
 
       finished.resolve();
       expect(await within(dialog).findByRole("alert")).toBeVisible();
+      expect(requests).toBe(1);
       // Settled: Cancel works again.
       await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(dialog).not.toBeInTheDocument());
