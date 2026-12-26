@@ -446,12 +446,34 @@ func TestRetargetToMainStartsBlockingRun(t *testing.T) {
 	}
 }
 
-// The accessibility gate runs in parallel parts. A missing part would skip
-// its tests without a red check, so the parts must be 1/n to n/n.
+// Task: TASK-0630 AC-02
+// Task: TASK-0630 AC-03
+//
+// The browser suite of the web app runs in parallel parts of one job of
+// ci.yml, where a required check covers it, and in no other workflow. A
+// missing part would skip its tests without a red check, so the parts must be
+// 1/n to n/n. Each part has the same list of tests: HALVO_A11Y_ENGINES puts
+// the WebKit and Firefox tests first, so part 1 needs these browsers.
 func TestAccessibilityPartsAreComplete(t *testing.T) {
-	job, ok := readDraftWorkflow(t, "release-gates.yml").Jobs["a11y"]
+	workflows, err := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "*.yml"))
+	if err != nil || len(workflows) == 0 {
+		t.Fatalf("no workflows: %v", err)
+	}
+	for _, file := range workflows {
+		for name, job := range readDraftWorkflow(t, filepath.Base(file)).Jobs {
+			if filepath.Base(file) == "ci.yml" && name == "a11y" {
+				continue
+			}
+			for _, s := range job.Steps {
+				if strings.Contains(s.Run, "task a11y") || strings.Contains(s.Run, "a11y/playwright.config.ts") {
+					t.Errorf("%s: job %s runs the browser suite a second time", filepath.Base(file), name)
+				}
+			}
+		}
+	}
+	job, ok := readDraftWorkflow(t, "ci.yml").Jobs["a11y"]
 	if !ok {
-		t.Fatal("release-gates.yml has no a11y job")
+		t.Fatal("ci.yml has no a11y job")
 	}
 	parts, ok := job.Strategy.Matrix["shard"].([]any)
 	if !ok || len(parts) == 0 || len(job.Strategy.Matrix) != 1 {
@@ -463,8 +485,13 @@ func TestAccessibilityPartsAreComplete(t *testing.T) {
 		}
 	}
 	if !slices.ContainsFunc(job.Steps, func(s workflowStep) bool {
-		return s.Run == "task a11y SHARD=${{ matrix.shard }}"
+		return s.Run == "task a11y SHARD=${{ matrix.shard }}" && s.Env["HALVO_A11Y_ENGINES"] == "all"
 	}) {
-		t.Error("the a11y job does not pass its part to task a11y")
+		t.Error("the a11y job does not pass its part and every browser engine to task a11y")
+	}
+	if !slices.ContainsFunc(job.Steps, func(s workflowStep) bool {
+		return s.Run == "bash tools/ci/install-chromium.sh webkit firefox"
+	}) {
+		t.Error("the a11y job does not install WebKit and Firefox")
 	}
 }

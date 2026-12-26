@@ -91,36 +91,3 @@ jobs:
           path: .task/release-gates/sbom.spdx.json
           if-no-files-found: error
           retention-days: 7
-
-  # The accessibility gate took 23 to 37 of the job's 45 minutes and ran into
-  # the limit. Both parts together are the whole `task a11y`: Playwright
-  # splits the same test list, so no test can fall between them.
-  a11y:
-    name: accessibility (part ${{ matrix.shard }})
-    needs: [changes]
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['a11y'])
-    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1/2, 2/2]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
-        timeout-minutes: 5
-        with:
-          version: 3.54.0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        timeout-minutes: 5
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        timeout-minutes: 5
-        with:
-          node-version-file: .nvmrc
-      - run: pnpm install --frozen-lockfile
-        timeout-minutes: 5
-      - run: bash tools/ci/install-chromium.sh
-        timeout-minutes: 35
-      - run: task a11y SHARD=${{ matrix.shard }}
