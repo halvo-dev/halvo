@@ -267,7 +267,9 @@ test.describe("keyboard only", () => {
       await expectNoAxeViolations(page);
       await expectNoHorizontalScroll(page);
       await page.setViewportSize({ width: 320, height: 640 });
-      await expectNoHorizontalScroll(page);
+      // Chromium applies the page header's container units up to 0.3 s after a
+      // live resize; what counts is that nothing scrolls sideways once it has.
+      await expect(() => expectNoHorizontalScroll(page)).toPass({ timeout: 3000 });
       await action.scrollIntoViewIfNeeded();
       await page.screenshot({ path: testInfo.outputPath(`redelivery-${scope}-320.png`) });
     });
