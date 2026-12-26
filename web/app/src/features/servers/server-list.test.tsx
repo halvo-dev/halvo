@@ -177,6 +177,25 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
     expect(container.querySelector('tr [data-slot="server-thumb"]')).not.toBeNull();
   });
 
+  it("keeps the uptime in the facts line for tables that hide its column", async () => {
+    signIn();
+    const stopped = makeServer({
+      id: "srv_01jd0000000000000000000003",
+      name: "Lab",
+      runtime_state: "offline",
+    });
+    server.use(
+      onGet("/api/client/servers", () => json({ data: [lobby, stopped], next_cursor: null })),
+    );
+    renderApp("/servers");
+    await screen.findByRole("link", { name: "Lobby" });
+    const fact = within(rowOf("Lobby")).getByText("Running for 29 min");
+    expect(fact).toHaveAttribute("datetime", "2026-11-23T09:31:00Z");
+    // Never beside the column (@container queries: checked in the browser, e2e).
+    expect(fact.closest("[data-row-uptime]")).toHaveClass("@min-[66rem]/servers:hidden");
+    expect(rowOf("Lab").querySelector("[data-row-uptime]")).toBeNull();
+  });
+
   // Task: TASK-0432 AC-01
   it("keeps the same columns and order for more servers, in compact rows", async () => {
     signIn();

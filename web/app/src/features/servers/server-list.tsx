@@ -56,6 +56,7 @@ import {
   useQuickPower,
 } from "@/features/servers/server-quick-actions";
 import {
+  type RowUptime,
   ServerFacts,
   ServerNameCell,
   ServerStateCell,
@@ -122,6 +123,8 @@ export interface ServerRowParts {
    * egg and node names. Only when the list mixes access kinds (TASK-0432).
    */
   access?: { kind: NonNullable<Server["access"]>; text: string } | undefined;
+  /** The uptime for a table that has no room for its column (roomy rows). */
+  uptime?: RowUptime | undefined;
   /** A muted line in mono instead of the facts (the admin list's server ID). */
   metaMono?: string | undefined;
   /** The game address; undefined where the list does not show one in the row. */
@@ -294,7 +297,12 @@ function RowCells<T>({
 }
 
 function hasFacts(parts: ServerRowParts): boolean {
-  return parts.software !== undefined || parts.node !== undefined || parts.access !== undefined;
+  return (
+    parts.software !== undefined ||
+    parts.node !== undefined ||
+    parts.access !== undefined ||
+    parts.uptime !== undefined
+  );
 }
 
 /** One server row; the caller computes its parts (it may use hooks for them). */
@@ -325,6 +333,7 @@ export function ServerTableRow<T>({
         software={parts.software}
         node={parts.node}
         access={parts.access}
+        uptime={parts.uptime}
         nodeClassName={
           // A compact row has room for the software and the address; the node
           // comes back on phones, where the address is in the row menu.
@@ -437,6 +446,7 @@ function ServerTableSkeletonRow<T>({
   index,
   variant,
   alias,
+  uptime,
   access,
 }: {
   columns: readonly ServerTableColumn<T>[];
@@ -445,6 +455,8 @@ function ServerTableSkeletonRow<T>({
   variant: SkeletonVariant;
   /** The row had an address alias on its own line (roomy rows). */
   alias: boolean;
+  /** The row had an uptime, its own line on a phone (roomy rows). */
+  uptime: boolean;
   /** The rows name the viewer's access, a second line of the facts on a phone. */
   access: boolean;
 }) {
@@ -486,6 +498,7 @@ function ServerTableSkeletonRow<T>({
               )}
               {/* On a phone the access word has its own line. */}
               {access && <Bar line="hidden h-[1.125rem] @max-[26rem]/servers:flex" width="w-20" />}
+              {uptime && <Bar line="hidden h-[1.125rem] @max-[40rem]/servers:flex" width="w-28" />}
               {coarse && !admin && (
                 <span className="mt-1 flex h-11 items-center">
                   <Skeleton className="h-6 w-28" />
@@ -533,6 +546,7 @@ export function ServerTableSkeleton<T>({
           index={index}
           variant={variant}
           alias={shape.aliases?.[index] === true}
+          uptime={shape.uptimes?.[index] === true}
           access={shape.access === true}
         />
       ))}
@@ -816,7 +830,12 @@ export function ServerList({
             roomy,
             usage: limits,
             access: showAccess,
-            ...(roomy ? { aliases: servers.map(hasAlias) } : {}),
+            ...(roomy
+              ? {
+                  aliases: servers.map(hasAlias),
+                  uptimes: servers.map((server) => runningSince(server) !== undefined),
+                }
+              : {}),
           }}
         />
         {servers.length === 0 ? (
@@ -1051,7 +1070,7 @@ function ClientServerRow({
   /** TASK-0587: a table row or a card, from the same parts. */
   layout: ServerListView;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const power = useQuickPower(server);
   const advisories = useServerAdvisories()(server);
   const accessText = useAccessText();
@@ -1079,6 +1098,15 @@ function ClientServerRow({
     </span>
   ) : undefined;
   const grid = layout === "grid";
+  const since = runningSince(server);
+  const uptime =
+    roomy && !light.fresh && since !== undefined
+      ? {
+          text: t`Running for ${formatUptime(since, now, i18n.locale)}`,
+          since,
+          title: formatDateTime(since, i18n.locale),
+        }
+      : undefined;
   const parts: ServerRowParts = {
     id: server.id,
     name,
@@ -1086,6 +1114,7 @@ function ClientServerRow({
     software: software === "" ? undefined : software,
     node,
     access,
+    uptime,
     address: <ServerAddress allocation={server.primary_allocation} serverName={name} />,
     advisories,
     critical: <CriticalUsage server={server} now={now} />,
@@ -1166,6 +1195,8 @@ export interface ListShape {
   usage: boolean;
   /** Roomy rows only: which of them have an address alias line. */
   aliases?: readonly boolean[] | undefined;
+  /** Roomy rows only: which of them say how long the server has been running. */
+  uptimes?: readonly boolean[] | undefined;
   /** The rows name the viewer's access. */
   access?: boolean | undefined;
 }
@@ -1192,7 +1223,7 @@ export function readListShape(key: string, usageByDefault: boolean): ListShape {
         ? (all as Record<string, unknown>)[key]
         : undefined;
     if (entry === null || typeof entry !== "object") return fallback;
-    const { rows, roomy, usage, aliases, access } = entry as Record<string, unknown>;
+    const { rows, roomy, usage, aliases, uptimes, access } = entry as Record<string, unknown>;
     if (typeof rows !== "number" || !Number.isInteger(rows) || rows < 1) return fallback;
     if (typeof roomy !== "boolean" || typeof usage !== "boolean") return fallback;
     return {
@@ -1200,6 +1231,7 @@ export function readListShape(key: string, usageByDefault: boolean): ListShape {
       roomy,
       usage,
       aliases: Array.isArray(aliases) ? aliases.map((alias) => alias === true) : undefined,
+      uptimes: Array.isArray(uptimes) ? uptimes.map((uptime) => uptime === true) : undefined,
       access: access === true,
     };
   } catch {

@@ -69,17 +69,29 @@ export function ServerNameCell({
   );
 }
 
-/** The facts of a row's second line: software · node · access. */
+/** How long a server has been running, in words ("Running for 29 min"). */
+export interface RowUptime {
+  text: string;
+  /** The start as an ISO time. */
+  since: string;
+  /** The start as text, for the tooltip. */
+  title: string;
+}
+
+/** The facts of a row's second line: software · node · access · uptime. */
 export function ServerFacts({
   software,
   node,
   access,
+  uptime,
   nodeClassName,
 }: {
   software?: string | undefined;
   node?: string | undefined;
   /** How the viewer reaches the server; `kind` is `data-row-access` for tests. */
   access?: { kind: string; text: string } | undefined;
+  /** The uptime in words, for a table without room for its column. */
+  uptime?: RowUptime | undefined;
   /** Hides the node where the table shows it in a column. */
   nodeClassName?: string | undefined;
 }) {
@@ -100,6 +112,15 @@ export function ServerFacts({
             {access.text}
           </span>
         </>
+      )}
+      {uptime !== undefined && (
+        // Its own line on a phone, so the skeleton knows the row's height.
+        <span className="@max-[40rem]/servers:block @min-[66rem]/servers:hidden" data-row-uptime="">
+          <span className="@max-[40rem]/servers:hidden">{" · "}</span>
+          <time dateTime={uptime.since} title={uptime.title} className="whitespace-nowrap">
+            {uptime.text}
+          </time>
+        </span>
       )}
     </span>
   );
