@@ -14,11 +14,12 @@
 // the UI (D51). One sticky save bar (`SettingsSaveBar`) like other settings.
 // Below, for admins: resources and limits and the crash policy. On a server of
 // their own an admin edits as the owner until "Show admin sections" is on.
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { type SaveBarStatus, SettingsSaveBar } from "@/components/layout/settings-layout";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -43,6 +44,7 @@ import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys, useAllPages } from "@/features/servers/server-queries";
 import { CommandLine } from "@/features/startup/command-template";
 import { VariableInput, type VariableLike } from "@/features/startup/variable-input";
+import { useFocusKeeper } from "@/lib/action-focus";
 import {
   type AdminServer,
   ApiError,
@@ -400,6 +402,9 @@ function StartupEditor({ source }: { source: Source }) {
     (reinstall ? 1 : 0) +
     variableChanges;
   useUnsavedChangesGuard(changes > 0 && !pending);
+  // The save bar closes after a save or a discard, together with its buttons.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const keepFocus = useFocusKeeper(headingRef);
 
   function discard() {
     setValues(initialValues);
@@ -685,12 +690,17 @@ function StartupEditor({ source }: { source: Source }) {
       className={cn("flex min-w-0 scroll-mt-6 flex-col gap-6", regionFocusClass)}
       onSubmit={submit}
       noValidate
+      {...keepFocus}
     >
       {/* TASK-0303 (density rule 3): command beside the variables from 1280 px on.
           TASK-0441: grid-cols-1 lets the one column shrink below the egg
           select's longest option (320 px reflow on the admin view, TASK-0435). */}
       <div className="card-row grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
-        <PreviewSection title={t`Image and command`} className="overflow-visible">
+        <PreviewSection
+          title={t`Image and command`}
+          headingRef={headingRef}
+          className="overflow-visible"
+        >
           {source.kind === "admin" && (
             <AdminFieldsNote>
               <Trans>Only admins can change the egg and the startup command.</Trans>

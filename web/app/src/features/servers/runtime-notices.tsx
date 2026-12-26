@@ -3,14 +3,10 @@
 // last crash and the outdated node (v1.9), whose daemon applies neither the
 // file denylist nor the crash policy nor the IO weight.
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import type { Schemas, Server } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
-import { canPerform } from "@/lib/permissions";
-import { useCurrentUser } from "@/lib/session";
 
 type Crash = Schemas["ServerCrash"];
 
@@ -49,7 +45,6 @@ export function CrashFacts({ crash }: { crash: Crash }) {
 const bannerGap = "mb-3 md:mb-4";
 
 export function RuntimeNotices({ server }: { server: Server }) {
-  const user = useCurrentUser();
   // TASK-0309 (density rule 10): the next step stays visible; the
   // explanation sits behind "Details". Both are states the
   // page loads, not reactions to an action: no live region.
@@ -73,29 +68,6 @@ export function RuntimeNotices({ server }: { server: Server }) {
               </Trans>
             </p>
           }
-        />
-      )}
-      {server.install_state === "failed" && (
-        <Callout
-          variant="destructive"
-          className={bannerGap}
-          data-install-failed=""
-          icon={<CircleAlertIcon aria-hidden="true" />}
-          title={<Trans>The installation failed</Trans>}
-          description={<Trans>The server cannot start until it is reinstalled.</Trans>}
-          {...(canPerform(user, "server.settings.reinstall", server)
-            ? {
-                actions: (
-                  <Link
-                    to="/servers/$serverId/settings"
-                    params={{ serverId: server.id }}
-                    className={buttonVariants({ variant: "outline", size: "sm" })}
-                  >
-                    <Trans>Open the settings</Trans>
-                  </Link>
-                ),
-              }
-            : {})}
         />
       )}
       {server.node_outdated === true && (

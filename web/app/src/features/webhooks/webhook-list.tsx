@@ -52,7 +52,7 @@ import {
   webhookKeys,
   webhookLimit,
 } from "@/features/webhooks/webhook-model";
-import { useDeactivatedReasonText, useWebhookTypeLabel } from "@/features/webhooks/webhook-ui";
+import { useDeactivatedReasonText, WebhookFormat } from "@/features/webhooks/webhook-ui";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -235,16 +235,14 @@ export function WebhookList({
                 </TableCaption>
                 <TableHeader className={stack.head}>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead scope="col" className="ps-4">{t`Webhook`}</TableHead>
+                    <TableHead scope="col">{t`Webhook`}</TableHead>
                     <TableHead scope="col">{t`Endpoint`}</TableHead>
                     <TableHead scope="col">{t`Format`}</TableHead>
                     <TableHead scope="col" numeric>
                       {t`Events`}
                     </TableHead>
                     <TableHead scope="col">{t`State`}</TableHead>
-                    <TableHead scope="col" className="pe-4">
-                      {t`Last delivery`}
-                    </TableHead>
+                    <TableHead scope="col">{t`Last delivery`}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className={stack.body}>
@@ -288,13 +286,12 @@ function WebhookLink({
 function WebhookRow({ scope, webhook }: { scope: WebhookScope; webhook: Webhook }) {
   const { t, i18n } = useLingui();
   const reasonText = useDeactivatedReasonText();
-  const typeLabel = useWebhookTypeLabel();
   const [ref, near] = useNearViewport<HTMLTableRowElement>();
   const n = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
   const count = webhook.events.length;
   return (
     <TableRow ref={ref} data-webhook={webhook.id} className={stack.row}>
-      <TableHeadCell className={cn(stack.cell, stack.name, "ps-4 @max-3xl/rows:ps-0")}>
+      <TableHeadCell className={cn(stack.cell, stack.name)}>
         <span className="block min-w-0 max-w-[28rem]">
           <WebhookLink scope={scope} webhookId={webhook.id}>
             {webhook.name}
@@ -321,10 +318,7 @@ function WebhookRow({ scope, webhook }: { scope: WebhookScope; webhook: Webhook 
         </Mono>
       </TableCell>
       <TableCell className={cn(stack.cell, "whitespace-nowrap")}>
-        <span className="block">{typeLabel(webhook.type)}</span>
-        {webhook.payload_template !== null && (
-          <span className="block text-xs text-muted-foreground">{t`Custom template`}</span>
-        )}
+        <WebhookFormat webhook={webhook} />
       </TableCell>
       <TableCell data-label={t`Events`} numeric className={cn(stack.cell, stack.named)}>
         {n(count)}
@@ -340,7 +334,7 @@ function WebhookRow({ scope, webhook }: { scope: WebhookScope; webhook: Webhook 
           </ToneState>
         )}
       </TableCell>
-      <TableCell className={cn(stack.cell, "pe-4 @max-3xl/rows:pe-0")}>
+      <TableCell className={stack.cell}>
         <DeliveryHealthCell scope={scope} webhookId={webhook.id} enabled={near} />
       </TableCell>
     </TableRow>
@@ -353,7 +347,7 @@ function TableHeadCell({ className, children }: { className?: string; children: 
     <th
       scope="row"
       data-slot="table-cell"
-      className={cn("px-3 py-2.5 text-left align-middle font-normal", className)}
+      className={cn("table-inset py-2.5 text-left align-middle font-normal", className)}
     >
       {children}
     </th>
@@ -415,13 +409,10 @@ function DeliveryHealthCell({
   const sample = deliveries.slice(0, HEALTH_SAMPLE);
   return (
     <span className="flex min-w-0 flex-col gap-1" data-health={health.last.state}>
-      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm @3xl/rows:flex-col @3xl/rows:items-start">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 text-sm @3xl/rows:flex-col @3xl/rows:items-start">
         <ToneState tone={deliveryTone[health.last.state] ?? "neutral"}>
           {labels[health.last.state] ?? health.last.state}
         </ToneState>
-        <span aria-hidden="true" className="@3xl/rows:hidden">
-          <Dot />
-        </span>
         <time
           dateTime={when}
           title={formatDateTime(when, i18n.locale)}

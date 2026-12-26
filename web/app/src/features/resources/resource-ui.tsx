@@ -181,7 +181,16 @@ export function useMigrationPhaseLabel() {
 }
 
 /** A labelled progress bar (native `<progress>`, announced with its value). */
-export function Progress({ label, permille }: { label: string; permille: number }) {
+export function Progress({
+  label,
+  permille,
+  dim,
+}: {
+  label: string;
+  permille: number;
+  /** The last known value of something that no longer reports. */
+  dim?: boolean | undefined;
+}) {
   const { i18n } = useLingui();
   const percent = new Intl.NumberFormat(i18n.locale, {
     style: "percent",
@@ -193,7 +202,8 @@ export function Progress({ label, permille }: { label: string; permille: number 
         aria-label={label}
         max={1000}
         value={Math.min(1000, Math.max(0, permille))}
-        className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted accent-primary [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
+        data-dim={dim === true ? "" : undefined}
+        className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted accent-primary [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary data-dim:accent-muted-foreground data-dim:[&::-moz-progress-bar]:bg-foreground/25 data-dim:[&::-webkit-progress-value]:bg-foreground/25 forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Canvas] forced-colors:forced-color-adjust-none forced-colors:[&::-moz-progress-bar]:bg-[Highlight] forced-colors:[&::-webkit-progress-bar]:bg-[Canvas] forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
       />
       <span className="shrink-0 text-xs tabular-nums">{percent}</span>
     </div>

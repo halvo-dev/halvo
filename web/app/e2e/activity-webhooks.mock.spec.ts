@@ -416,7 +416,7 @@ test.describe("keyboard only", () => {
     await expect(page.getByLabel("Secret (version 2)")).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
     // M2: closing the panel moves the focus to the section, never to <body>.
     await pressButton(page, "I have stored the new secret");
-    await expect(page.getByRole("heading", { name: "Signing secret" })).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Signing secret", exact: true })).toBeFocused();
     await expect(page.getByLabel(/Secret \(version/)).toHaveCount(0);
     await expect(page.getByText(/signed with secret version 2/)).toBeVisible();
   });

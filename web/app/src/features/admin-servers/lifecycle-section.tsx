@@ -375,7 +375,7 @@ function DeleteControl({
               The server “{name}” and all its files are deleted on the node. This cannot be undone.
             </Trans>
           }
-          confirmLabel={force ? t`Force delete` : t`Delete server`}
+          confirmLabel={force ? t`Force delete server` : t`Delete server`}
           pendingLabel={t`Deleting…`}
           destructive
           onConfirm={remove}

@@ -139,9 +139,12 @@ export function BackupBadges({
 export function OperationProgress({
   progress,
   label,
+  silent,
 }: {
   progress: BackupOperationProgress | null | undefined;
   label: string;
+  /** The node does not respond: this is its last report, not where it is now. */
+  silent: boolean;
 }) {
   const { t, i18n } = useLingui();
   if (progress === null || progress === undefined) {
@@ -160,8 +163,10 @@ export function OperationProgress({
   const total = formatBytes(progress.bytes_total, i18n.locale);
   return (
     <div className="flex min-w-0 flex-col gap-1" data-progress="determinate">
-      <Progress label={label} permille={progress.permille} />
-      <p className="text-xs text-muted-foreground tabular-nums">{t`${done} of ${total}`}</p>
+      <Progress label={label} permille={progress.permille} dim={silent} />
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {silent ? t`Last report: ${done} of ${total}` : t`${done} of ${total}`}
+      </p>
     </div>
   );
 }
@@ -330,7 +335,7 @@ export function NodeLocalWarning() {
 export function RestoreBanner({
   server,
 }: {
-  server: Pick<Server, "restore_state" | "restore_progress" | "restore_result">;
+  server: Pick<Server, "restore_state" | "node_online" | "restore_progress" | "restore_result">;
 }) {
   const { t } = useLingui();
   if (server.restore_state === "failed") {
@@ -370,7 +375,11 @@ export function RestoreBanner({
           <SafetyRestoreSteps server={server} />
         ) : (
           server.restore_state === "running" && (
-            <OperationProgress progress={server.restore_progress} label={t`Restore progress`} />
+            <OperationProgress
+              progress={server.restore_progress}
+              label={t`Restore progress`}
+              silent={!server.node_online}
+            />
           )
         )}
       </AlertDescription>
@@ -386,7 +395,7 @@ export function RestoreBanner({
 function SafetyRestoreSteps({
   server,
 }: {
-  server: Pick<Server, "restore_state" | "restore_progress">;
+  server: Pick<Server, "node_online" | "restore_state" | "restore_progress">;
 }) {
   const { t } = useLingui();
   const backingUp = server.restore_state === "pending";
@@ -407,7 +416,11 @@ function SafetyRestoreSteps({
         </span>
         {!backingUp && (
           <div className="col-start-2">
-            <OperationProgress progress={server.restore_progress} label={t`Restore progress`} />
+            <OperationProgress
+              progress={server.restore_progress}
+              label={t`Restore progress`}
+              silent={!server.node_online}
+            />
           </div>
         )}
       </li>

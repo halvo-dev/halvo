@@ -57,9 +57,10 @@ import {
   SummaryFact,
   TechnicalDetails,
   useDeactivatedReasonText,
-  useWebhookTypeLabel,
-  WebhookBadges,
+  WebhookFormat,
+  WebhookStateBadge,
 } from "@/features/webhooks/webhook-ui";
+import { useFocusTarget } from "@/lib/action-focus";
 import { isApiError, problemCodeFromType, type Server } from "@/lib/api";
 import { headingFocusClass, useFocusReturn } from "@/lib/focus";
 import { failureText } from "@/lib/form-errors";
@@ -273,7 +274,15 @@ function NewWebhook({ scope }: { scope: WebhookScope }) {
   // in an info popover (it was a rail beside the form, TASK-0298).
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {scope.kind === "server" && <BackToList scope={scope} />}
+      {scope.kind === "server" && (
+        <div className="flex min-w-0 flex-col items-start gap-2">
+          <BackToList scope={scope} />
+          {/* The page's title is the server; this names the task. */}
+          <h2 className="text-section">
+            <Trans>New webhook</Trans>
+          </h2>
+        </div>
+      )}
       <WebhookForm
         scope={scope}
         initial={emptyDraft()}
@@ -335,7 +344,9 @@ export function GlobalWebhookPage({ webhookId }: { webhookId: string }) {
       <BackToList scope={GLOBAL_SCOPE} />
       <PageHeader
         title={query.data?.name ?? t`Webhook`}
-        description={query.data !== undefined ? <WebhookBadges webhook={query.data} /> : undefined}
+        description={
+          query.data !== undefined ? <WebhookStateBadge webhook={query.data} /> : undefined
+        }
       />
       {access.canRead ? (
         <WebhookDetail
@@ -467,8 +478,13 @@ function WebhookDetailBody({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const reasonText = useDeactivatedReasonText();
-  const typeLabel = useWebhookTypeLabel();
   const [status, setStatus] = useState("");
+  // The rotated secret lives only here, until "Done" (S-13).
+  const [rotated, setRotated] = useState<{ value: string; version: number } | undefined>(undefined);
+  // After "Done" the panel's button is gone: the focus moves to the heading of
+  // the signing secret (WCAG 2.4.3).
+  const secretHeadingRef = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useFocusReturn();
   const configHeadingId = useId();
 
   async function saved(next: Webhook) {
@@ -513,7 +529,7 @@ function WebhookDetailBody({
               <h2 id={configHeadingId} className="text-section break-words">
                 {showTitle ? t`Webhook “${webhook.name}”` : t`Configuration`}
               </h2>
-              {showTitle && <WebhookBadges webhook={webhook} />}
+              {showTitle && <WebhookStateBadge webhook={webhook} />}
               {webhook.description !== "" && (
                 <p className="max-w-[70ch] text-sm break-words text-muted-foreground">
                   {webhook.description}
@@ -537,7 +553,9 @@ function WebhookDetailBody({
                 {webhook.endpoint_display}
               </code>
             </SummaryFact>
-            <SummaryFact label={t`Format`}>{typeLabel(webhook.type)}</SummaryFact>
+            <SummaryFact label={t`Format`}>
+              <WebhookFormat webhook={webhook} />
+            </SummaryFact>
             <SummaryFact label={t`Created`}>
               <time dateTime={webhook.created_at}>
                 {formatDateTime(webhook.created_at, i18n.locale)}
@@ -592,18 +610,42 @@ function WebhookDetailBody({
           </TechnicalDetails>
         </section>
 
+        {rotated !== undefined && (
+          <SecretPanel
+            key={rotated.version}
+            secret={rotated.value}
+            version={rotated.version}
+            rotated
+            doneLabel={t`I have stored the new secret`}
+            onDone={() => {
+              setRotated(undefined);
+              returnFocus(secretHeadingRef);
+            }}
+          />
+        )}
+
         {access.canManage && (
           <aside
             aria-label={t`Webhook actions`}
-            className="grid min-w-0 divide-y rounded-xl border bg-card lg:grid-cols-3 lg:divide-x lg:divide-y-0"
+            className="grid min-w-0 divide-y rounded-xl border bg-card lg:grid-cols-3 lg:grid-rows-[auto_auto_1fr] lg:divide-x lg:divide-y-0"
             data-column="actions"
           >
             <TestSend scope={scope} webhook={webhook} />
-            <SigningSecret scope={scope} webhook={webhook} onRotated={saved} />
+            <SigningSecret
+              scope={scope}
+              webhook={webhook}
+              headingRef={secretHeadingRef}
+              onRotated={async (secret, next) => {
+                setRotated({ value: secret, version: next.secret_version });
+                await saved(next);
+              }}
+            />
             <DeleteWebhook
               scope={scope}
               webhook={webhook}
               onDeleted={async () => {
+                // The secret of a deleted webhook is worth no question.
+                setRotated(undefined);
                 queryClient.removeQueries({ queryKey: webhookKeys.detail(scope, webhook.id) });
                 await queryClient.invalidateQueries({ queryKey: webhookKeys.list(scope) });
                 if (scope.kind === "global")
@@ -639,10 +681,12 @@ const EVENTS_SHOWN = 4;
 /** One group of the action rail: a heading, a short line and its action. */
 function RailGroup({
   title,
+  text,
   headingRef,
   children,
 }: {
   title: string;
+  text: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
   children: ReactNode;
 }) {
@@ -650,7 +694,9 @@ function RailGroup({
   return (
     <section
       aria-labelledby={id}
-      className="flex min-w-0 flex-col items-start gap-2 px-4 py-4 sm:px-[23px]"
+      // Side by side the parts share the rows of the panel: with texts of
+      // different length their buttons still stand on one line.
+      className="flex min-w-0 flex-col items-start gap-2 px-4 py-4 sm:px-[23px] lg:row-span-3 lg:grid lg:grid-rows-subgrid"
     >
       <h2
         id={id}
@@ -660,7 +706,8 @@ function RailGroup({
       >
         {title}
       </h2>
-      {children}
+      <p className="text-sm text-muted-foreground">{text}</p>
+      <div className="flex w-full min-w-0 flex-col items-start gap-2">{children}</div>
     </section>
   );
 }
@@ -742,10 +789,10 @@ function DeleteWebhook({
 }) {
   const { t, i18n } = useLingui();
   return (
-    <RailGroup title={t`Delete the webhook`}>
-      <p className="text-sm text-muted-foreground">
-        <Trans>Stops all deliveries; the delivery log is kept until its retention ends.</Trans>
-      </p>
+    <RailGroup
+      title={t`Delete the webhook`}
+      text={<Trans>Stops all deliveries; the delivery log is kept until its retention ends.</Trans>}
+    >
       <ConfirmDialog
         trigger={
           <>
@@ -781,39 +828,35 @@ function DeleteWebhook({
 function SigningSecret({
   scope,
   webhook,
+  headingRef,
   onRotated,
 }: {
   scope: WebhookScope;
   webhook: Webhook;
-  onRotated: (webhook: Webhook) => Promise<void>;
+  headingRef: Ref<HTMLHeadingElement>;
+  onRotated: (secret: string, webhook: Webhook) => Promise<void>;
 }) {
   const { t, i18n } = useLingui();
-  // The rotated secret lives only here, until "Done" (S-13).
-  const [secret, setSecret] = useState<{ value: string; version: number } | undefined>(undefined);
-  // After "Done" the panel's button is gone: the focus moves to this section's heading (WCAG 2.4.3).
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const returnFocus = useFocusReturn();
   const version = new Intl.NumberFormat(i18n.locale).format(webhook.secret_version);
-  if (secret !== undefined) {
-    return (
-      <SecretPanel
-        secret={secret.value}
-        version={secret.version}
-        rotated
-        doneLabel={t`I have stored the new secret`}
-        onDone={() => {
-          setSecret(undefined);
-          returnFocus(headingRef);
-        }}
-      />
-    );
-  }
+  // The new secret takes the focus while the dialog still fades out; the dialog
+  // must not take it back to its trigger then.
+  const keepOnSecret = useFocusTarget(() => {
+    const active = document.activeElement;
+    return active instanceof HTMLElement && active.closest("[data-secret-panel]") !== null
+      ? active
+      : null;
+  });
   return (
-    <RailGroup title={t`Signing secret`} headingRef={headingRef}>
-      <p className="text-sm text-muted-foreground">
-        {t`Deliveries are signed with secret version ${version} (kid).`}{" "}
-        <Trans>Rotate it if it leaked or got lost.</Trans>
-      </p>
+    <RailGroup
+      title={t`Signing secret`}
+      headingRef={headingRef}
+      text={
+        <>
+          {t`Deliveries are signed with secret version ${version} (kid).`}{" "}
+          <Trans>Rotate it if it leaked or got lost.</Trans>
+        </>
+      }
+    >
       <ConfirmDialog
         trigger={<Trans>Rotate the secret</Trans>}
         title={t`Rotate the signing secret?`}
@@ -825,11 +868,11 @@ function SigningSecret({
         }
         confirmLabel={t`Rotate the secret`}
         pendingLabel={t`Rotating…`}
+        finalFocus={keepOnSecret}
         onConfirm={async () => {
           try {
             const result = await rotateWebhookSecret(scope, webhook.id);
-            setSecret({ value: result.secret, version: result.secret_version });
-            await onRotated(withoutSecret(result));
+            await onRotated(result.secret, withoutSecret(result));
             return undefined;
           } catch (failure) {
             return failureText(i18n, failure, t`The secret could not be rotated. Try again.`);
@@ -868,13 +911,15 @@ function TestSend({ scope, webhook }: { scope: WebhookScope; webhook: Webhook })
     result.status_code >= 200 &&
     result.status_code < 300;
   return (
-    <RailGroup title={t`Test`}>
-      <p className="text-sm text-muted-foreground">
+    <RailGroup
+      title={t`Test`}
+      text={
         <Trans>
           Sends a signed test event now, without retries. Test events are not logged; at most 5 per
           minute.
         </Trans>
-      </p>
+      }
+    >
       <Button
         type="button"
         variant="outline"

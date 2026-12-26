@@ -129,7 +129,7 @@ export function VariableInput({
         <span className="text-xs leading-5 break-words">
           <code className="font-mono break-all">{variable.env_name}</code> · {rulesSummary(rules)}
         </span>
-        {note !== undefined && <span className="font-medium text-foreground">{note}</span>}
+        {note !== undefined && <span className="text-xs leading-5 break-words">{note}</span>}
       </div>
       {error !== undefined && (
         <p id={errorId} className="text-sm break-words text-destructive">

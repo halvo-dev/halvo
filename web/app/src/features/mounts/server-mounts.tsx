@@ -8,7 +8,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { HardDriveIcon } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Badge, QueryFrame } from "@/features/account/account-ui";
@@ -22,6 +22,7 @@ import {
 } from "@/features/mounts/mount-queries";
 import { SectionHead } from "@/features/servers/section-head";
 import { serverKeys } from "@/features/servers/server-queries";
+import { useFocusKeeper } from "@/lib/action-focus";
 import { type AdminServer, ApiError, api, type Server, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
@@ -96,6 +97,9 @@ export function AdminServerMounts({
   const enabled = new Set((query.data?.data ?? []).filter((m) => m.enabled).map((m) => m.mount_id));
   const selected = draft ?? enabled;
   const tooMany = selected.size > MOUNT_LIMITS.serverMounts;
+  // Nothing is left to save after a save: its button is disabled again.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const keepFocus = useFocusKeeper(headingRef);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -126,7 +130,7 @@ export function AdminServerMounts({
   }
 
   return (
-    <PreviewSection title={t`Mounts`}>
+    <PreviewSection title={t`Mounts`} headingRef={headingRef}>
       <QueryFrame
         query={query}
         loadingLabel={t`Loading the mounts…`}
@@ -138,7 +142,11 @@ export function AdminServerMounts({
               <Trans>No mount fits this server's node and egg.</Trans>
             </p>
           ) : (
-            <form className="flex min-w-0 flex-col gap-3" onSubmit={(event) => void save(event)}>
+            <form
+              className="flex min-w-0 flex-col gap-3"
+              onSubmit={(event) => void save(event)}
+              {...keepFocus}
+            >
               <fieldset
                 className="flex min-w-0 flex-col gap-3"
                 disabled={!canManage || transferring}
@@ -228,6 +236,7 @@ export function ServerMountsSection({ server }: { server: Server }) {
   const [status, setStatus] = useState("");
 
   async function toggle(mount: ServerMount, enabled: boolean) {
+    if (pendingId !== undefined) return;
     setPendingId(mount.mount_id);
     setFailure(undefined);
     setStatus("");
@@ -317,7 +326,9 @@ export function ServerMountsSection({ server }: { server: Server }) {
                             type="checkbox"
                             className={checkboxClass}
                             checked={mount.enabled}
-                            disabled={!toggleable || pendingId !== undefined}
+                            disabled={!toggleable}
+                            aria-disabled={pendingId !== undefined}
+                            aria-busy={pendingId === mount.mount_id}
                             aria-labelledby={`${reasonId}-name ${reasonId}-label`}
                             aria-describedby={!toggleable ? reasonId : undefined}
                             onChange={(event) => void toggle(mount, event.currentTarget.checked)}

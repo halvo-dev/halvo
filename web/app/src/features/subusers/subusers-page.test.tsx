@@ -300,7 +300,7 @@ describe("/servers/$serverId/subusers (P-UI-10, AC-34)", () => {
     const confirm = await screen.findByRole("alertdialog", {
       name: "Remove helper@example.com from Lobby?",
     });
-    await user.click(within(confirm).getByRole("button", { name: "Remove" }));
+    await user.click(within(confirm).getByRole("button", { name: "Remove subuser" }));
     await waitFor(() => expect(removed).toBe(true));
   });
 

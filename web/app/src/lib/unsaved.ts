@@ -13,13 +13,15 @@ import { useEffect, useRef, useState } from "react";
  * `keepWithin`: the same for a page of several paths: a navigation to this path
  * or one below it does not ask (the node page with its ports). A reload or a
  * closed tab always asks.
+ * `question`: what is lost, when it is not a change (a secret shown only once).
  */
 export function useUnsavedChangesGuard(
   dirty: boolean,
-  options?: { keepOnSamePage?: boolean; keepWithin?: string },
+  options?: { keepOnSamePage?: boolean; keepWithin?: string; question?: string },
 ): void {
   const keepOnSamePage = options?.keepOnSamePage ?? false;
   const keepWithin = options?.keepWithin;
+  const question = options?.question;
   const { t } = useLingui();
   const dirtyRef = useRef(dirty);
   useEffect(() => {
@@ -30,7 +32,7 @@ export function useUnsavedChangesGuard(
       if (!dirtyRef.current) return false;
       if (keepOnSamePage && current.pathname === next.pathname) return false;
       if (keepWithin !== undefined && isWithin(next.pathname, keepWithin)) return false;
-      return !window.confirm(t`Discard your unsaved changes?`);
+      return !window.confirm(question ?? t`Discard your unsaved changes?`);
     },
     enableBeforeUnload: () => dirtyRef.current,
   });

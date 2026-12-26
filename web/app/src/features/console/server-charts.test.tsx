@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ServerMeters } from "@/features/console/server-charts";
 import type { StatsSample } from "@/features/console/use-console";
 import { formatByteRate, getUnitSystem } from "@/lib/format";
+import { makeResourceServer } from "@/mocks/fixtures";
 import { renderWithProviders } from "@/test/render";
 
 const GIB = 1024 ** 3;
@@ -29,6 +30,17 @@ function row(container: HTMLElement, selector: string): HTMLElement {
   const element = container.querySelector<HTMLElement>(selector);
   if (element === null) throw new Error(`no ${selector}`);
   return element;
+}
+
+/** How the three bars are filled: in their metric's colour, or quiet. */
+function fills(container: HTMLElement): string[] {
+  return ["cpu", "memory", "disk"].map((id) =>
+    row(container, `[data-usage="${id}"] [data-meter] rect:nth-child(2)`)
+      .getAttribute("class")
+      ?.includes("fill-foreground/25")
+      ? "quiet"
+      : id,
+  );
 }
 
 describe("ServerMeters network labels (parity E2-01)", () => {
@@ -103,6 +115,47 @@ describe("ServerMeters meter list (Task: TASK-0342 AC-05)", () => {
     expect(row(container, "[data-meters-note]").textContent).toContain("not connected");
     const fill = row(container, '[data-usage="memory"] [data-meter] rect:nth-child(2)');
     expect(fill.getAttribute("class")).toContain("fill-foreground/25");
+  });
+
+  // Review r4 finding 1: a suspended or just stopped server showed old numbers in live colours.
+  it("dims the panel's last sample: it is not live", () => {
+    const { container } = renderWithProviders(
+      <ServerMeters
+        samples={[]}
+        windowMs={600_000}
+        cpuLimitPercent={400}
+        fallback={makeResourceServer().resources}
+      />,
+    );
+    expect(row(container, "[data-meters-note]").textContent).toContain("the panel's last sample");
+    expect(fills(container)).toEqual(["quiet", "quiet", "quiet"]);
+  });
+
+  it("dims the last frames of a server that has stopped and says so", () => {
+    const { container } = renderWithProviders(
+      <ServerMeters
+        samples={samplesOf([GIB, GIB, GIB], 8 * GIB)}
+        windowMs={600_000}
+        cpuLimitPercent={400}
+        diskLimitBytes={2_000}
+        unavailable="offline"
+      />,
+    );
+    expect(row(container, "[data-meters-note]").textContent).toContain("the server is not running");
+    expect(fills(container)).toEqual(["quiet", "quiet", "quiet"]);
+    expect(row(container, '[data-rate="rx"]').innerHTML).toContain("text-muted-foreground");
+  });
+
+  it("keeps the colours for live values", () => {
+    const { container } = renderWithProviders(
+      <ServerMeters
+        samples={samplesOf([GIB, GIB, GIB], 8 * GIB)}
+        windowMs={600_000}
+        cpuLimitPercent={400}
+        diskLimitBytes={2_000}
+      />,
+    );
+    expect(fills(container)).toEqual(["cpu", "memory", "disk"]);
   });
 
   it("keeps every row with dashes before the first sample", () => {

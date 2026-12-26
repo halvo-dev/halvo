@@ -314,7 +314,7 @@ describe("one server page: the admin sections (AC-38, TASK-0435)", () => {
       onPost("/api/client/servers/{server_id}/console-token", () => problem("node_offline")),
     );
     const { user } = renderApp(`/servers/${SERVER_ID}`);
-    await user.click(await screen.findByRole("button", { name: /^More (power|server) actions$/ }));
+    await user.click(await screen.findByRole("button", { name: "More server actions" }));
     expect(
       await screen.findByRole("menuitem", { name: "Install and lifecycle (admin)" }),
     ).toHaveAttribute("href", `${SETTINGS}#server-install`);

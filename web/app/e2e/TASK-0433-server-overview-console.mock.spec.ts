@@ -119,7 +119,7 @@ test.describe("1440x900", () => {
     await openOverview(page);
     const state = page.getByRole("region", { name: "State and controls" });
     await expect(state).toBeVisible();
-    await state.getByRole("button", { name: "More power actions" }).click();
+    await state.getByRole("button", { name: "More server actions" }).click();
     await expect(page.getByRole("menuitem", { name: "Connection (SFTP)" })).toHaveAttribute(
       "href",
       /\/servers\/srv_01jd0000000000000000000001\/settings$/,
@@ -281,7 +281,7 @@ test.describe("1440x900", () => {
         return response;
       };
     });
-    await page.getByRole("button", { name: "More power actions" }).click();
+    await page.getByRole("button", { name: "More server actions" }).click();
     await page.getByRole("menuitem", { name: "Kill", exact: true }).click();
     await page.getByRole("button", { name: "Kill now", exact: true }).click();
     // The confirmation is still closing (it hides the page from the accessibility tree).

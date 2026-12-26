@@ -116,7 +116,7 @@ describe("/servers/$serverId/databases (AC-15)", () => {
     // The change in progress stays on the row.
     expect(
       await within(rotating).findByText(
-        /the database host did not confirm the last step\. Attempt 2/,
+        /^The database host did not confirm the last step\. Attempt 2/,
       ),
     ).toBeInTheDocument();
     expect(within(rotating).queryByRole("button", { name: /^Show password/ })).toBeNull();
@@ -449,7 +449,7 @@ describe("/servers/$serverId/databases (AC-15)", () => {
     expect(screen.getByText("Being created")).toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole("button", { name: "Load the progress again" }));
-    expect(await screen.findByText("Creating: database created…")).toBeInTheDocument();
+    expect(await screen.findByText("Last step: database created")).toBeInTheDocument();
     expect(screen.queryByText(/could not be loaded/)).toBeNull();
   });
 });

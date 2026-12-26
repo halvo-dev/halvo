@@ -443,7 +443,7 @@ export function PullDialog({
             <DialogClose render={<Button type="button" variant="outline" />}>
               <Trans>Cancel</Trans>
             </DialogClose>
-            <Button type="submit" aria-busy={pending} disabled={pending}>
+            <Button type="submit" aria-busy={pending} aria-disabled={pending}>
               {pending ? <Trans>Starting…</Trans> : <Trans>Download to the server</Trans>}
             </Button>
           </DialogFooter>

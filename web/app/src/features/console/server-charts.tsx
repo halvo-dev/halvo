@@ -74,6 +74,9 @@ export function ServerMeters({
   const end = last?.at ?? Date.now();
   const live = last !== undefined;
   const fromPanel = !live && fallback !== null && fallback !== undefined ? fallback : undefined;
+  // Only a frame of the open console of a server that is up is live. The panel's
+  // last sample and the last frame before a stop or an outage are shown quietly.
+  const dim = !live || stale || unavailable !== undefined;
   const span = new Intl.NumberFormat(i18n.locale, {
     style: "unit",
     unit: "minute",
@@ -159,6 +162,9 @@ export function ServerMeters({
   } else if (last !== undefined && stale) {
     const at = formatDateTime(last.sampled_at, i18n.locale);
     note = <Trans>No new samples: the console is not connected. Last sample: {at}.</Trans>;
+  } else if (last !== undefined && unavailable === "offline") {
+    const at = formatDateTime(last.sampled_at, i18n.locale);
+    note = <Trans>No new samples: the server is not running. Last sample: {at}.</Trans>;
   } else if (!live) {
     switch (unavailable) {
       case "forbidden":
@@ -204,7 +210,7 @@ export function ServerMeters({
             </span>
           }
           usage={cpu}
-          dim={stale}
+          dim={dim}
           className={cn(tile, value)}
         />
         <UsageMeter
@@ -217,7 +223,7 @@ export function ServerMeters({
             </span>
           }
           usage={memory}
-          dim={stale}
+          dim={dim}
           className={cn(tile, value)}
         />
         <UsageMeter
@@ -230,7 +236,7 @@ export function ServerMeters({
             </span>
           }
           usage={disk}
-          dim={stale}
+          dim={dim}
           className={cn(tile, value)}
         />
         <div className={tile} data-usage="network">
@@ -246,7 +252,7 @@ export function ServerMeters({
               label={t`Received`}
               value={rx}
               format={rate}
-              stale={stale}
+              stale={dim}
               icon={<ArrowDownIcon aria-hidden="true" className="size-3.5 shrink-0" />}
             />
             <Rate
@@ -254,7 +260,7 @@ export function ServerMeters({
               label={t`Sent`}
               value={tx}
               format={rate}
-              stale={stale}
+              stale={dim}
               icon={<ArrowUpIcon aria-hidden="true" className="size-3.5 shrink-0" />}
             />
           </dd>

@@ -149,7 +149,7 @@ describe("/servers/$serverId/schedules (AC-15)", () => {
     expect(markupDetails).toHaveTextContent("say <script>alert(1)</script> Wochenende!");
     expect(
       within(rows[3] as HTMLElement).getByRole("button", { name: "Running…: Every 5 minutes" }),
-    ).toBeDisabled();
+    ).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("4 of 20 schedules")).toBeInTheDocument();
   });
 
@@ -527,7 +527,9 @@ describe("refresh without user interaction (review F1)", () => {
     });
     await vi.advanceTimersByTimeAsync(SCHEDULE_IDLE_POLL_MS + 1_000);
     expect(reads).toBeGreaterThan(first);
-    expect(await screen.findByRole("button", { name: "Running…: Nightly restart" })).toBeDisabled();
+    expect(
+      await screen.findByRole("button", { name: "Running…: Nightly restart" }),
+    ).toHaveAttribute("aria-disabled", "true");
 
     // The authority lost a permission: the step failed and the schedule was paused.
     current = makeSchedule({

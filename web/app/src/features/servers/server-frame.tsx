@@ -36,6 +36,7 @@ import {
 } from "@/features/servers/live-state";
 import { NodeMaintenanceBanner } from "@/features/servers/node-maintenance-banner";
 import { PowerControls } from "@/features/servers/power-controls";
+import { PowerFailure } from "@/features/servers/power-failure";
 import { RuntimeNotices } from "@/features/servers/runtime-notices";
 import { ServerAddress } from "@/features/servers/server-address";
 import { formatUptime, runningSince } from "@/features/servers/server-overview-model";
@@ -60,9 +61,12 @@ import { cn } from "@/lib/utils";
 export function ServerFrame({
   serverId,
   action,
+  overview,
   children,
 }: {
   serverId: string;
+  /** The overview, the one page that says when the viewer may not use power actions. */
+  overview?: boolean;
   /** Header action, at the end of the breadcrumb row. */
   action?: (server: Server) => ReactNode;
   children: (server: Server) => ReactNode;
@@ -116,6 +120,7 @@ export function ServerFrame({
   } else {
     body = (
       <>
+        <PowerFailure server={query.data} />
         <SuspendedBanner server={query.data} />
         <RestoreBanner server={query.data} />
         <TransferringBanner server={query.data} />
@@ -134,6 +139,7 @@ export function ServerFrame({
         liveState={liveState}
         pending={query.isPending}
         action={action}
+        overview={overview}
       />
       {/* Review B1: keyed by server and node, so an earlier server's recovery
           never shows on the next one. */}
@@ -143,6 +149,21 @@ export function ServerFrame({
       {!notFound && <ServerTabs serverId={serverId} server={query.data} />}
       <LiveStateContext value={reportLive}>{body}</LiveStateContext>
     </>
+  );
+}
+
+/**
+ * The server does not exist or is not this viewer's (404 covers both, D21), and
+ * no admin read stands in for it: its page has no tabs, on any address.
+ */
+export function useServerMissing(query: { data: unknown; error: unknown }): boolean {
+  const user = useCurrentUser();
+  return (
+    // A server that is gone only now leaves an open file on the page.
+    query.data === undefined &&
+    isApiError(query.error, "not_found") &&
+    // A root admin reads every server through the client API: a 404 is final.
+    (user?.root_admin === true || !canPerform(user, "admin.servers.read"))
   );
 }
 
@@ -300,6 +321,7 @@ export function ServerHeader({
   trail: trailProp,
   pending,
   action,
+  overview,
 }: {
   title: string;
   server: Server | undefined;
@@ -312,6 +334,7 @@ export function ServerHeader({
   /** Steps after the server's name; the last one is the current page. */
   trail?: readonly ServerCrumb[];
   action?: ((server: Server) => ReactNode) | undefined;
+  overview?: boolean | undefined;
 }) {
   const serverName = serverNameProp ?? server?.name ?? title;
   const trail = trailProp ?? [];
@@ -332,8 +355,22 @@ export function ServerHeader({
       {label}
     </h1>
   );
+  // The state is the server's: beside its name, which a trail moves above the title.
+  const badges = server !== undefined && shown !== undefined && (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1.5" data-header-badges="">
+      <ServerStateBadge server={shown} />
+      {startedAt !== undefined && <Uptime key={startedAt} since={startedAt} />}
+      {server.install_state !== undefined && server.install_state !== "succeeded" && (
+        <InstallStateBadge state={server.install_state} />
+      )}
+      <SuspendedBadge suspended={server.suspended} />
+      <TransferringBadge transferring={server.transferring} />
+      <ConfigPendingBadge server={server} />
+      <RestartRequiredBadge server={server} />
+    </span>
+  );
   return (
-    <div className="mb-3 min-w-0">
+    <div className="mb-2 min-w-0 sm:mb-3">
       <title>{`${title} · ${BRAND_NAME}`}</title>
       <section
         aria-label={t`State and controls`}
@@ -375,8 +412,8 @@ export function ServerHeader({
             <div className="min-w-0">
               {trail.length > 0 && (
                 <nav aria-label={t`Server path`} className="text-sm text-muted-foreground">
-                  <ol className="flex flex-wrap gap-x-1.5 [overflow-wrap:anywhere]">
-                    <li>
+                  <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 [overflow-wrap:anywhere]">
+                    <li className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                       {server !== undefined ? (
                         <Link to="/servers/$serverId" params={{ serverId: server.id }}>
                           {serverName}
@@ -384,6 +421,7 @@ export function ServerHeader({
                       ) : (
                         serverName
                       )}
+                      {badges}
                     </li>
                     {trail.slice(0, -1).map((crumb) => (
                       <Fragment key={crumb.label}>
@@ -396,22 +434,7 @@ export function ServerHeader({
               )}
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                 {heading(trail.at(-1)?.label ?? title)}
-                {server !== undefined && shown !== undefined && (
-                  <span
-                    className="flex flex-wrap items-center gap-x-2 gap-y-1.5"
-                    data-header-badges=""
-                  >
-                    <ServerStateBadge server={shown} />
-                    {startedAt !== undefined && <Uptime key={startedAt} since={startedAt} />}
-                    {server.install_state !== undefined && server.install_state !== "succeeded" && (
-                      <InstallStateBadge state={server.install_state} />
-                    )}
-                    <SuspendedBadge suspended={server.suspended} />
-                    <TransferringBadge transferring={server.transferring} />
-                    <ConfigPendingBadge server={server} />
-                    <RestartRequiredBadge server={server} />
-                  </span>
-                )}
+                {trail.length === 0 && badges}
               </div>
               {server !== undefined && (
                 <div className="mt-0.5 min-w-0" data-fact="game-address">
@@ -427,11 +450,11 @@ export function ServerHeader({
           </div>
         </div>
         {server !== undefined && (
-          <div className="flex min-w-0 flex-wrap items-start gap-2 lg:justify-end">
+          <div className="flex min-w-0 flex-wrap items-start gap-2 sm:max-lg:w-full lg:shrink-0 lg:justify-end">
             <h2 className="sr-only">
               <Trans>State and controls</Trans>
             </h2>
-            <PowerControls key={server.id} server={server} header />
+            <PowerControls key={server.id} server={server} overview={overview} />
             {action?.(server)}
           </div>
         )}

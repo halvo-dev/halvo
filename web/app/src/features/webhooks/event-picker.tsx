@@ -8,6 +8,7 @@
 // ~185 events) each group is a native disclosure whose summary says "x of y
 // selected"; groups with selected events start open, typing a filter opens
 // the groups it matches. A single group (server webhooks) stays a plain list.
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ChevronRightIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -102,6 +103,7 @@ export function EventPicker({
           className="h-10"
           autoComplete="off"
           value={filter}
+          // Enter in a search field looks for something; it must not send the form around it.
           onKeyDown={keepEnterFromSubmitting}
           onChange={(event) => {
             const value = event.currentTarget.value;
@@ -177,12 +179,17 @@ export function EventPicker({
                   <input
                     id={checkboxId}
                     type="checkbox"
+                    // The box is 16 px, the label's line 20 px.
                     className={`${checkboxClass} mt-0.5`}
                     checked={set.has(name)}
                     onChange={(event) => toggle(name, event.currentTarget.checked)}
                     data-event={name}
                   />
-                  <Label htmlFor={checkboxId} title={name} className="min-w-0 break-words">
+                  <Label
+                    htmlFor={checkboxId}
+                    title={name}
+                    className="min-w-0 leading-5 break-words"
+                  >
                     {activityLabel(name, i18n.locale)}
                   </Label>
                 </li>

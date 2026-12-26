@@ -486,6 +486,9 @@ function DeliveryRow({
   );
 }
 
+const outcomeClass =
+  "w-0 min-w-full text-right text-xs whitespace-normal wrap-anywhere @max-3xl/rows:text-left";
+
 function RedeliverDelivery({
   scope,
   webhookId,
@@ -544,11 +547,12 @@ function RedeliverDelivery({
         {/* In a narrow table the icon stands for the word; the name and the title keep it. */}
         <span className="@max-5xl/rows:sr-only">{text}</span>
       </Button>
-      <span role="status" className="max-w-48 text-xs break-words empty:sr-only">
+      {/* As wide as the button, so the message never widens the column or reaches the next one. */}
+      <span role="status" className={cn(outcomeClass, "empty:sr-only")}>
         {status}
       </span>
       {error !== undefined && (
-        <span role="alert" className="max-w-48 text-xs break-words text-destructive">
+        <span role="alert" className={cn(outcomeClass, "text-destructive")}>
           {error}
         </span>
       )}

@@ -2213,10 +2213,6 @@ msgstr "Ein 6-stelliger Code aus einer App auf Ihrem Telefon."
 msgid "A backup is being restored"
 msgstr "Ein Backup wird wiederhergestellt"
 
-#: src/features/servers/power-controls.tsx
-msgid "A backup is being restored. Power actions are available again when the restore has finished."
-msgstr "Ein Backup wird wiederhergestellt. Starten und Stoppen sind wieder möglich, wenn die Wiederherstellung fertig ist."
-
 #: src/lib/problem-messages.ts
 msgid "A backup is being restored. Wait until the restore has finished."
 msgstr "Ein Backup wird wiederhergestellt. Warten Sie, bis die Wiederherstellung fertig ist."
@@ -2754,7 +2750,7 @@ msgstr "Akzeptieren Sie das Zertifikat des Knotens einmal in einem neuen Tab und
 msgid "Accept the certificate there. If your administrator gave you the certificate's fingerprint, compare it before you accept."
 msgstr "Akzeptieren Sie dort das Zertifikat. Falls Ihnen Ihre Administration den Fingerabdruck des Zertifikats mitgeteilt hat, vergleichen Sie ihn, bevor Sie akzeptieren."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "accepted by the node"
 msgstr "vom Knoten angenommen"
 
@@ -5422,6 +5418,10 @@ msgstr "Die Bestätigung mit dem Passwort ist in diesem Panel ausgeschaltet. Ric
 msgid "Confirming…"
 msgstr "Wird bestätigt …"
 
+#: src/features/files/file-browser.tsx
+msgid "Connect with SFTP"
+msgstr "Mit SFTP verbinden"
+
 #: src/features/console/console-panel.tsx
 #: src/features/nodes/enrollment-panel.tsx
 msgid "Connected"
@@ -5500,6 +5500,7 @@ msgid "Console messages"
 msgstr "Konsolenmeldungen"
 
 #: src/features/console/console-panel.tsx
+#: src/features/console/terminal-view.tsx
 msgid "Console output"
 msgstr "Konsolenausgabe"
 
@@ -5851,7 +5852,7 @@ msgstr "Absturzrichtlinie"
 msgid "Crash policy saved."
 msgstr "Die Absturzrichtlinie wurde gespeichert."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "Create"
 msgstr "Anlegen"
 
@@ -6182,7 +6183,6 @@ msgstr "Eigener Ausdruck"
 msgid "Custom headers"
 msgstr "Eigene Header"
 
-#: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Custom template"
 msgstr "Eigene Vorlage"
@@ -6487,7 +6487,6 @@ msgstr "Voreinstellungen für alle Benutzer, bis sie eigene wählen."
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/databases/database-list.tsx
 #: src/features/files/file-browser.tsx
-#: src/features/files/file-dialogs.tsx
 #: src/features/schedules/schedules-page.tsx
 msgid "Delete"
 msgstr "Löschen"
@@ -6565,6 +6564,14 @@ msgstr "Datenbank löschen"
 #: src/features/eggs/egg-page.tsx
 msgid "Delete egg"
 msgstr "Egg löschen"
+
+#: src/features/files/file-dialogs.tsx
+msgid "Delete entries"
+msgstr "Einträge löschen"
+
+#: src/features/files/file-dialogs.tsx
+msgid "Delete entry"
+msgstr "Eintrag löschen"
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "Delete host"
@@ -6982,6 +6989,7 @@ msgstr "Die Speicherbelegung wird gemessen; der Kernel setzt die Limits nicht du
 #: src/components/layout/user-menu.tsx
 #: src/features/backups/safety-rope.tsx
 #: src/features/files/operations-panel.tsx
+#: src/features/servers/power-failure.tsx
 #: src/features/setup/setup-page.tsx
 msgid "Dismiss"
 msgstr "Ausblenden"
@@ -8240,7 +8248,7 @@ msgstr "Exit-Code 0 gilt als Absturz"
 msgid "Expand the list"
 msgstr "Liste ausklappen"
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "expired"
 msgstr "abgelaufen"
 
@@ -8302,7 +8310,7 @@ msgstr "{0} entpacken"
 msgid "Extracting started. The folder appears when it is done."
 msgstr "Das Entpacken hat begonnen. Der Ordner erscheint, sobald es fertig ist."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/updates/update-run.tsx
 #: src/features/updates/updates-page.tsx
 msgid "failed"
@@ -8742,8 +8750,8 @@ msgid "For your security this step ends at {time}. After that, sign in again."
 msgstr "Zu Ihrer Sicherheit endet dieser Schritt um {time}. Danach melden Sie sich bitte erneut an."
 
 #: src/features/admin-servers/lifecycle-section.tsx
-msgid "Force delete"
-msgstr "Löschen erzwingen"
+msgid "Force delete server"
+msgstr "Löschen des Servers erzwingen"
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Force the deletion"
@@ -9630,7 +9638,7 @@ msgstr "Infrastruktur"
 #: src/features/eggs/admin-server-page.tsx
 #: src/features/eggs/egg-editor.tsx
 #: src/features/eggs/egg-preview.tsx
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "Install"
 msgstr "Installation"
 
@@ -9992,6 +10000,7 @@ msgstr "Schlüssel für Skripte und Integrationen, die die Admin-API nutzen."
 
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/servers/power-controls.tsx
 msgid "Kill"
 msgstr "Beenden erzwingen"
@@ -10099,7 +10108,7 @@ msgstr "Letzte Änderung"
 msgid "Last changed"
 msgstr "Zuletzt geändert"
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "Last command: {action}, {status}."
 msgstr "Letzter Befehl: {action}, {status}."
 
@@ -10182,6 +10191,10 @@ msgstr "Letzte Meldung"
 msgid "Last report {0}"
 msgstr "Letzte Meldung {0}"
 
+#: src/features/backups/backup-ui.tsx
+msgid "Last report: {done} of {total}"
+msgstr "Letzte Meldung: {done} von {total}"
+
 #: src/features/schedules/schedules-page.tsx
 msgid "Last run"
 msgstr "Letzter Durchlauf"
@@ -10194,6 +10207,10 @@ msgstr "Zuletzt gelaufen {ago}."
 #: src/features/admin-health/health-page.tsx
 msgid "Last run <0>{ago}</0> ({0}). The checks run every 5 minutes."
 msgstr "Letzter Lauf <0>{ago}</0> ({0}). Die Prüfungen laufen alle 5 Minuten."
+
+#: src/features/databases/database-ui.tsx
+msgid "Last step: {phase}"
+msgstr "Letzter Schritt: {phase}"
 
 #: src/features/transfers/transfer-section.tsx
 msgid "Last transfer"
@@ -10251,6 +10268,10 @@ msgstr "Lassen Sie das Feld leer, um ihn zu behalten."
 #: src/features/subusers/subusers-page.tsx
 msgid "Leave this server"
 msgstr "Diesen Server verlassen"
+
+#: src/features/webhooks/secret-panel.tsx
+msgid "Leave without storing the signing secret? It cannot be shown again."
+msgstr "Seite verlassen, ohne das Signaturgeheimnis zu sichern? Es kann nicht noch einmal angezeigt werden."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "Leaving ends your access at once. Only the owner or a subuser with permission can add you again."
@@ -11427,10 +11448,6 @@ msgid "More lines could not be loaded."
 msgstr "Weitere Zeilen konnten nicht geladen werden."
 
 #: src/features/servers/power-controls.tsx
-msgid "More power actions"
-msgstr "Weitere Ein/Aus-Aktionen"
-
-#: src/features/servers/power-controls.tsx
 msgid "More server actions"
 msgstr "Weitere Serveraktionen"
 
@@ -11877,6 +11894,7 @@ msgid "New version {version}"
 msgstr "Neue Version {version}"
 
 #: src/features/webhooks/webhook-list.tsx
+#: src/features/webhooks/webhook-pages.tsx
 msgid "New webhook"
 msgstr "Neuer Webhook"
 
@@ -12261,6 +12279,10 @@ msgstr "Es konnte kein neues Registrierungstoken ausgestellt werden. Versuchen S
 #: src/features/console/server-charts.tsx
 msgid "No new samples: the console is not connected. Last sample: {at}."
 msgstr "Keine neuen Messwerte: Die Konsole ist nicht verbunden. Letzter Messwert: {at}."
+
+#: src/features/console/server-charts.tsx
+msgid "No new samples: the server is not running. Last sample: {at}."
+msgstr "Keine neuen Messwerte: Der Server läuft nicht. Letzter Messwert: {at}."
 
 #: src/features/updates/updates-page.tsx
 msgid "No new version is known. Check for updates to look again."
@@ -13634,7 +13656,7 @@ msgid "Open the server's resources"
 msgstr "Ressourcen des Servers öffnen"
 
 #: src/features/admin-health/health-model.ts
-#: src/features/servers/runtime-notices.tsx
+#: src/features/servers/power-failure.tsx
 msgid "Open the settings"
 msgstr "Einstellungen öffnen"
 
@@ -13788,8 +13810,8 @@ msgid "Overview"
 msgstr "Übersicht"
 
 #: src/features/files/editor-page.tsx
-msgid "Overwrite"
-msgstr "Überschreiben"
+msgid "Overwrite the file"
+msgstr "Datei überschreiben"
 
 #: src/features/servers/server-ui.tsx
 msgid "Own LAN address (macvlan)"
@@ -14709,7 +14731,7 @@ msgstr "Erneut registrieren"
 msgid "Register this address at the provider as the redirect or callback URL."
 msgstr "Tragen Sie diese Adresse beim Anbieter als Redirect- oder Callback-URL ein."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/settings/settings-page.tsx
 msgid "Reinstall"
 msgstr "Neu installieren"
@@ -14842,6 +14864,10 @@ msgstr "Entfernen Sie Zeilenumbrüche und andere Steuerzeichen."
 msgid "Remove passkey {0}"
 msgstr "Passkey {0} entfernen"
 
+#: src/features/network/network-page.tsx
+msgid "Remove port"
+msgstr "Port entfernen"
+
 #: src/features/admin-users/user-page.tsx
 msgid "Remove root admin"
 msgstr "Root-Admin entziehen"
@@ -14855,6 +14881,10 @@ msgstr "{0} den Root-Admin entziehen?"
 #: src/features/account/ssh-keys-page.tsx
 msgid "Remove SSH key {0}"
 msgstr "SSH-Schlüssel {0} entfernen"
+
+#: src/features/subusers/subusers-page.tsx
+msgid "Remove subuser"
+msgstr "Unterbenutzer entfernen"
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "Remove task {number}"
@@ -15185,6 +15215,7 @@ msgstr "Antwort"
 
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/servers/power-controls.tsx
 #: src/features/updates/update-model.ts
 msgid "Restart"
@@ -15806,6 +15837,7 @@ msgstr "Beim Speichern wird die Verbindung getestet und geprüft, ob der Admin-B
 #: src/features/admin-roles/role-pages.tsx
 #: src/features/admin-servers/allocations-editor.tsx
 #: src/features/admin-servers/details-form.tsx
+#: src/features/admin-servers/feature-limit-form.tsx
 #: src/features/admin-servers/lifecycle-section.tsx
 #: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-users/user-page.tsx
@@ -15814,11 +15846,9 @@ msgstr "Beim Speichern wird die Verbindung getestet und geprüft, ob der Admin-B
 #: src/features/auth/password-reset-confirm-page.tsx
 #: src/features/auth/recover-page.tsx
 #: src/features/backups/admin-backups-dialogs.tsx
-#: src/features/backups/admin-server-backups.tsx
 #: src/features/backups/backup-notifications.tsx
 #: src/features/backups/backup-targets-page.tsx
 #: src/features/backups/server-backups-page.tsx
-#: src/features/databases/admin-server-databases.tsx
 #: src/features/eggs/egg-page.tsx
 #: src/features/eggs/import-page.tsx
 #: src/features/files/editor-page.tsx
@@ -16272,7 +16302,7 @@ msgstr "Sendet eine Power-Aktion an jeden Server dieses Knotens, für den sie gi
 msgid "Sent"
 msgstr "Gesendet"
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "sent to the node"
 msgstr "an den Knoten gesendet"
 
@@ -16330,6 +16360,7 @@ msgid "Server events"
 msgstr "Server-Ereignisse"
 
 #: src/features/files/file-browser.tsx
+#: src/features/files/files-page.tsx
 msgid "Server files"
 msgstr "Serverdateien"
 
@@ -16351,6 +16382,8 @@ msgstr "Name des Servers"
 msgid "Server names; for your own servers also the server ID or an address such as 203.0.113.7:25570."
 msgstr "Servernamen; bei Ihren eigenen Servern auch die Server-ID oder eine Adresse wie 203.0.113.7:25570."
 
+#: src/features/files/editor-page.tsx
+#: src/features/files/files-page.tsx
 #: src/features/servers/server-frame.tsx
 msgid "Server not found"
 msgstr "Server nicht gefunden"
@@ -16631,6 +16664,10 @@ msgstr "Richten Sie Ihr Konto ein"
 #: src/features/servers/server-ui.tsx
 msgid "Setting up"
 msgstr "Wird eingerichtet"
+
+#: src/features/servers/power-failure.tsx
+msgid "Setting up the server failed"
+msgstr "Die Einrichtung des Servers ist fehlgeschlagen"
 
 #: src/features/servers/power-controls.tsx
 msgid "Setting up the server failed: {reason}"
@@ -17387,6 +17424,7 @@ msgstr "Veraltet: letzter Messwert {when}"
 
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/servers/power-controls.tsx
 #: src/features/servers/server-quick-actions.tsx
 msgid "Start"
@@ -17705,6 +17743,7 @@ msgid "still being written, cannot be deleted"
 msgstr "wird noch geschrieben, nicht löschbar"
 
 #: src/features/servers/power-controls.tsx
+#: src/features/servers/power-failure.tsx
 msgid "Still checking for a late result."
 msgstr "Ein verspätetes Ergebnis wird weiterhin abgefragt."
 
@@ -17717,6 +17756,7 @@ msgstr "Weiterhin ausgewählt: <0>{0}</0>"
 #: src/features/eggs/egg-preview.tsx
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx
+#: src/features/servers/power-command-text.ts
 #: src/features/servers/power-controls.tsx
 #: src/features/servers/server-quick-actions.tsx
 msgid "Stop"
@@ -17889,7 +17929,7 @@ msgstr "Unterbenutzer von {0}"
 msgid "Subusers work on this server with the permissions you give them. The chips show what each person may do. A server can have up to 50 subusers."
 msgstr "Unterbenutzer arbeiten mit den Rechten auf diesem Server, die Sie ihnen geben. Die Markierungen zeigen, was jede Person darf. Ein Server kann bis zu 50 Unterbenutzer haben."
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "succeeded"
 msgstr "erfolgreich"
 
@@ -18413,7 +18453,7 @@ msgstr "Das Backup gehört zu einem anderen Knoten. Wählen Sie den Knoten des B
 msgid "The backup limit could not be saved. Try again."
 msgstr "Das Backup-Limit konnte nicht gespeichert werden. Versuchen Sie es erneut."
 
-#. placeholder {0}: n(saved.backup_limit)
+#. placeholder {0}: n(saved)
 #: src/features/backups/admin-server-backups.tsx
 msgid "The backup limit is now {0}."
 msgstr "Das Backup-Limit ist jetzt {0}."
@@ -18594,6 +18634,7 @@ msgstr "Der Befehl enthält Steuerzeichen, die nicht gesendet werden können."
 #: src/components/command-palette/command-palette.tsx
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/servers/power-controls.tsx
+#: src/features/servers/power-failure.tsx
 #: src/features/servers/server-quick-actions.tsx
 msgid "The command could not be sent. Try again."
 msgstr "Der Befehl konnte nicht gesendet werden. Versuchen Sie es erneut."
@@ -18876,6 +18917,14 @@ msgstr "Die Datenbank antwortet nicht."
 msgid "The database host changed its engine or version; the change was stopped. Test the host and try again."
 msgstr "Der Datenbank-Host hat seine Engine oder Version geändert; die Änderung wurde gestoppt. Testen Sie den Host und versuchen Sie es erneut."
 
+#: src/features/databases/database-ui.tsx
+msgid "The database host did not confirm the last step. Attempt {attempt}; the panel tries again at {next}."
+msgstr "Der Datenbank-Host hat den letzten Schritt nicht bestätigt. Versuch {attempt}; das Panel versucht es um {next} erneut."
+
+#: src/features/databases/database-ui.tsx
+msgid "The database host did not confirm the last step. Attempt {attempt}; the panel tries again."
+msgstr "Der Datenbank-Host hat den letzten Schritt nicht bestätigt. Versuch {attempt}; das Panel versucht es erneut."
+
 #: src/lib/problem-messages.ts
 msgid "The database host runs an unsupported version. MySQL 8.0 or MariaDB 10.6 and newer are supported."
 msgstr "Auf dem Datenbank-Host läuft eine nicht unterstützte Version. Unterstützt werden MySQL 8.0 und MariaDB 10.6 oder neuer."
@@ -18925,6 +18974,10 @@ msgstr "Die Datenbanken konnten nicht geladen werden."
 #: src/features/backups/suspicious-page.tsx
 msgid "The decision could not be saved. Try again."
 msgstr "Die Entscheidung konnte nicht gespeichert werden. Versuchen Sie es erneut."
+
+#: src/features/backups/server-backups-page.tsx
+msgid "The deletion of “{name}” has started."
+msgstr "Das Löschen von „{name}“ hat begonnen."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The deletion was queued."
@@ -19158,10 +19211,6 @@ msgstr "Das Registrierungstoken ist ungültig oder abgelaufen. Erstellen Sie auf
 #: src/features/files/file-browser.tsx
 msgid "The entries are already in this folder."
 msgstr "Die Einträge sind bereits in diesem Ordner."
-
-#: src/features/files/file-browser.tsx
-msgid "The entry was not renamed"
-msgstr "Der Eintrag wurde nicht umbenannt"
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The EULA could not be accepted. Try again."
@@ -19530,7 +19579,7 @@ msgstr "Das Installationsskript wurde bereinigt"
 msgid "The install state could not be changed. Try again."
 msgstr "Der Installationsstatus konnte nicht geändert werden. Versuchen Sie es erneut."
 
-#: src/features/servers/runtime-notices.tsx
+#: src/features/servers/power-failure.tsx
 msgid "The installation failed"
 msgstr "Die Installation ist fehlgeschlagen"
 
@@ -21009,7 +21058,7 @@ msgstr "Der Server kann starten, ohne das Installationsskript erneut auszuführe
 msgid "The server cannot start until it is reinstalled or marked as installed."
 msgstr "Der Server kann nicht starten, bis er neu installiert oder als installiert markiert wird."
 
-#: src/features/servers/runtime-notices.tsx
+#: src/features/servers/power-failure.tsx
 msgid "The server cannot start until it is reinstalled."
 msgstr "Der Server kann erst nach einer Neuinstallation starten."
 
@@ -21120,7 +21169,7 @@ msgstr "Der Server wird gerade installiert. Versuchen Sie es erneut, wenn die In
 
 #: src/features/servers/power-controls.tsx
 msgid "The server is being installed. You can start it when the install has finished."
-msgstr "Der Server wird gerade installiert. Sie können ihn starten, wenn die Installation abgeschlossen ist."
+msgstr "Der Server wird installiert. Danach können Sie ihn starten."
 
 #: src/features/mounts/server-mounts.tsx
 msgid "The server is being moved to another node; its mounts cannot change now."
@@ -21205,7 +21254,7 @@ msgstr "Der Server ist gestoppt."
 
 #: src/features/servers/power-controls.tsx
 msgid "The server is stopping. You can start it again when it is offline."
-msgstr "Der Server wird gestoppt. Sie können ihn wieder starten, sobald er offline ist."
+msgstr "Der Server stoppt. Sobald er offline ist, können Sie ihn starten."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The server is suspended and is being stopped."
@@ -22824,6 +22873,10 @@ msgstr "Zu viele falsche Codes. Versuchen Sie es in {wait} erneut."
 msgid "Too many wrong codes. Wait a moment and try again."
 msgstr "Zu viele falsche Codes. Warten Sie einen Moment und versuchen Sie es erneut."
 
+#: src/features/console/terminal-view.tsx
+msgid "Too much new output to read aloud. Go through the lines yourself."
+msgstr "Zu viele neue Ausgaben zum Vorlesen. Gehen Sie die Zeilen selbst durch."
+
 #. placeholder {0}: format(top)
 #: src/components/charts/usage-history-chart.tsx
 msgid "Top {0}"
@@ -23130,6 +23183,7 @@ msgid "Unknown actor"
 msgstr "Unbekannter Auslöser"
 
 #: src/features/servers/power-controls.tsx
+#: src/features/servers/power-failure.tsx
 msgid "Unknown error."
 msgstr "Unbekannter Fehler."
 
@@ -23664,6 +23718,10 @@ msgstr "Verwenden Sie den Benutzernamen oder die E-Mail-Adresse und das Passwort
 msgid "Use this only when the node's host is permanently gone. Decommissioning locks the node out and deletes all of its servers in the panel, so their owners can delete their accounts and the node can be removed."
 msgstr "Verwenden Sie dies nur, wenn der Host des Knotens dauerhaft verloren ist. Die Stilllegung sperrt den Knoten aus und löscht alle seine Server im Panel, sodass ihre Besitzer ihre Konten löschen und der Knoten entfernt werden kann."
 
+#: src/features/network/network-page.tsx
+msgid "Use unknown"
+msgstr "Belegung unbekannt"
+
 #: src/features/backups/backup-targets-page.tsx
 #: src/features/resources/server-resources.tsx
 msgid "Used"
@@ -23956,7 +24014,7 @@ msgstr "Warten auf Ihren Passkey …"
 msgid "Waiting or sending"
 msgstr "Wartet oder sendet"
 
-#: src/features/servers/power-controls.tsx
+#: src/features/servers/power-command-text.ts
 msgid "waiting to be sent"
 msgstr "wartet auf Versand"
 
@@ -23964,6 +24022,10 @@ msgstr "wartet auf Versand"
 #: src/features/updates/update-model.ts
 msgid "Waiting to start"
 msgstr "Wartet auf den Start"
+
+#: src/features/databases/database-ui.tsx
+msgid "Waiting to start…"
+msgstr "Wartet auf den Start …"
 
 #: src/features/admin-health/health-model.ts
 #: src/features/admin-logs/log-table.tsx
@@ -24714,7 +24776,7 @@ msgstr "Sie haben keine Berechtigung, Updates zu sehen."
 
 #: src/features/servers/power-controls.tsx
 msgid "You do not have permission to start or stop this server."
-msgstr "Sie haben keine Berechtigung, diesen Server zu starten oder zu stoppen."
+msgstr "Sie dürfen diesen Server weder starten noch stoppen."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "You do not have the permission for this task."

@@ -59,6 +59,12 @@ import {
 } from "@/features/databases/database-ui";
 import { selectClass } from "@/features/eggs/form-fields";
 import { rowToggle } from "@/features/servers/row-toggle";
+import {
+  type FocusTarget,
+  type RemovalFocus,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { ApiError, api, problemCodeFromType, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -83,6 +89,7 @@ export function DatabaseList({
   databases,
   actions,
   listKey,
+  focusAfterRemoval,
   onChanged,
 }: {
   scope: DatabaseScope;
@@ -91,10 +98,13 @@ export function DatabaseList({
   databases: readonly Database[];
   actions: DatabaseActions;
   listKey: readonly unknown[];
+  /** Takes the focus when the last database was deleted, e.g. the section's heading. */
+  focusAfterRemoval: FocusTarget;
   onChanged: () => Promise<void>;
 }) {
   const { t } = useLingui();
   const captionId = useId();
+  const removal = useRemovalFocus(focusAfterRemoval);
   // TASK-0311 (density rules 4 and 5): one table row per database — state,
   // name, address, user, one primary action (Show password) and the row menu
   // (Change password, Delete); the connection facts, the password and any
@@ -126,6 +136,7 @@ export function DatabaseList({
                 database={database}
                 actions={actions}
                 listKey={listKey}
+                removal={removal}
                 onChanged={onChanged}
               />
             ))}
@@ -142,6 +153,7 @@ function DatabaseRow({
   database,
   actions,
   listKey,
+  removal,
   onChanged,
 }: {
   scope: DatabaseScope;
@@ -149,12 +161,14 @@ function DatabaseRow({
   database: Database;
   actions: DatabaseActions;
   listKey: readonly unknown[];
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
 }) {
   const { t, i18n } = useLingui();
   const busyId = useId();
   const detailsId = useId();
   const menuRef = useRef<HTMLButtonElement>(null);
+  const afterRemoval = useRowRemovalFocus(removal, menuRef);
   const [expanded, setExpanded] = useState(false);
   const [dialog, setDialog] = useState<"rotate" | "delete" | undefined>(undefined);
   const name = database.schema;
@@ -204,6 +218,7 @@ function DatabaseRow({
               params: { path },
             }),
       );
+      removal.removed(database.id);
       await onChanged();
       return undefined;
     } catch (error) {
@@ -338,30 +353,32 @@ function DatabaseRow({
               </span>
             </button>
             {hasMenu && (
-              <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
-                {actions.rotate && (
-                  <DropdownMenuItem
-                    disabled={!ready}
-                    aria-describedby={!ready ? busyId : undefined}
-                    onClick={() => setDialog("rotate")}
-                  >
-                    <KeyRoundIcon aria-hidden="true" />
-                    <Trans>Change password</Trans>
-                  </DropdownMenuItem>
-                )}
-                {actions.rotate && actions.delete && <DropdownMenuSeparator />}
-                {actions.delete && (
-                  <DropdownMenuItem
-                    variant="destructive"
-                    disabled={!deletable}
-                    aria-describedby={!deletable ? busyId : undefined}
-                    onClick={() => setDialog("delete")}
-                  >
-                    <Trash2Icon aria-hidden="true" />
-                    <Trans>Delete</Trans>
-                  </DropdownMenuItem>
-                )}
-              </RowMenu>
+              <span className="contents" {...removal.control(database.id)}>
+                <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
+                  {actions.rotate && (
+                    <DropdownMenuItem
+                      disabled={!ready}
+                      aria-describedby={!ready ? busyId : undefined}
+                      onClick={() => setDialog("rotate")}
+                    >
+                      <KeyRoundIcon aria-hidden="true" />
+                      <Trans>Change password</Trans>
+                    </DropdownMenuItem>
+                  )}
+                  {actions.rotate && actions.delete && <DropdownMenuSeparator />}
+                  {actions.delete && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={!deletable}
+                      aria-describedby={!deletable ? busyId : undefined}
+                      onClick={() => setDialog("delete")}
+                    >
+                      <Trash2Icon aria-hidden="true" />
+                      <Trans>Delete</Trans>
+                    </DropdownMenuItem>
+                  )}
+                </RowMenu>
+              </span>
             )}
           </span>
           {actions.rotate && (
@@ -385,7 +402,7 @@ function DatabaseRow({
             <ConfirmDialog
               open={dialog === "delete"}
               onOpenChange={(open) => setDialog(open ? "delete" : undefined)}
-              finalFocus={menuRef}
+              finalFocus={afterRemoval}
               title={t`Delete ${name}?`}
               description={
                 <Trans>

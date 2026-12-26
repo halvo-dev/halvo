@@ -73,7 +73,8 @@ async function cardRows(page: Page) {
 
 const CARD_PAGES = [
   { name: "dashboard", path: "/admin?mock=servers", sideBySide: true },
-  { name: "server-settings", path: `${LOBBY}/settings?mock=servers`, sideBySide: true },
+  // Full-width panels below each other, like the panel's own settings: no cards side by side.
+  { name: "server-settings", path: `${LOBBY}/settings?mock=servers`, sideBySide: false },
   { name: "startup", path: `${LOBBY}/startup?mock=servers`, sideBySide: true },
   { name: "node-overview", path: `${NODE}?mock=servers`, sideBySide: true },
   // One column of rows beside the list of sections, like the panel settings (TASK-0640).

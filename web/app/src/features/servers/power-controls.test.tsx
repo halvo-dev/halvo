@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SUCCESS_SHOWN_MS } from "@/features/servers/power-controls";
 import {
   isServerSettling,
   LOST_COMMAND_MAX_POLL_MS,
@@ -173,7 +174,9 @@ describe("PowerControls (AC-46)", () => {
     const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
     const lost = await screen.findByText("Last command: Start, failed.");
-    expect(lost.closest("p")).toHaveTextContent("Still checking for a late result.");
+    expect(lost.closest("[data-command-status]")).toHaveTextContent(
+      "Still checking for a late result.",
+    );
     // Nothing is in flight, yet the page keeps polling, at the backoff (3 s), not every 1.5 s.
     await tick(SERVER_POLL_MS);
     expect(polls()).toBe(1);
@@ -206,7 +209,7 @@ describe("PowerControls (AC-46)", () => {
     ]);
     renderApp(`/servers/${SERVER_ID}`);
     const status = await screen.findByText("Last command: Start, failed.");
-    const line = status.closest("p") as HTMLElement;
+    const line = status.closest("[data-command-status]") as HTMLElement;
     expect(line).toHaveTextContent(text);
     expect(line).toHaveTextContent(`(${code})`);
     expect(line).toHaveAttribute("data-command-status", "failed");
@@ -235,7 +238,7 @@ describe("PowerControls (AC-46)", () => {
     signIn();
     serveServer([makeServer({ runtime_state: state })]);
     const { user } = renderApp(`/servers/${SERVER_ID}`);
-    const more = await screen.findByRole("button", { name: "More power actions" });
+    const more = await screen.findByRole("button", { name: "More server actions" });
     for (const name of shown) expect(screen.getByRole("button", { name })).toBeInTheDocument();
     for (const name of hidden) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
@@ -469,7 +472,7 @@ describe("one power request per server, across the tabs (review G3 finding 2)", 
     );
 
   async function kill(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(await screen.findByRole("button", { name: "More power actions" }));
+    await user.click(await screen.findByRole("button", { name: "More server actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Kill" }));
     await user.click(await screen.findByRole("button", { name: "Kill now" }));
   }
@@ -504,7 +507,9 @@ describe("one power request per server, across the tabs (review G3 finding 2)", 
     await waitFor(() =>
       expect(within(header).getByRole("button", { name })).not.toHaveAttribute("aria-disabled"),
     );
-    expect(within(header).getByRole("alert")).toBeInTheDocument();
+    // Below the tabs, so that the buttons and tabs do not move under the pointer.
+    expect(screen.getByRole("alert")).toHaveTextContent("The node is offline.");
+    expect(within(header).queryByRole("alert")).not.toBeInTheDocument();
     await user.click(within(header).getByRole("button", { name }));
     await waitFor(() => expect(power.sent).toEqual([action, action]));
     act(() => power.answer());
@@ -519,7 +524,7 @@ describe("one power request per server, across the tabs (review G3 finding 2)", 
     await kill(user);
     await waitFor(() => expect(power.sent).toEqual(["kill"]));
     await toSettings(router);
-    await user.click(await screen.findByRole("button", { name: "More power actions" }));
+    await user.click(await screen.findByRole("button", { name: "More server actions" }));
     expect(await screen.findByRole("menuitem", { name: "Kill" })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -570,5 +575,190 @@ describe("one power request per server, across the tabs (review G3 finding 2)", 
     await user.click(stop);
     await waitFor(() => expect(power.sent).toEqual(["stop", "stop"]));
     act(() => power.answer());
+  });
+});
+
+describe("the result of a power command (TASK-0640, review r4 finding 4)", () => {
+  const FAILED = makeLastCommand({
+    id: "cmd_01jd00000000000000000000d4",
+    status: "failed",
+    error_type: "urn:halvo:problem:start_timeout",
+    completed_at: "2026-11-23T10:00:30Z",
+  });
+  const openTab = (router: ReturnType<typeof renderApp>["router"], tab: "settings" | "network") =>
+    act(() =>
+      router.navigate({ to: `/servers/$serverId/${tab}`, params: { serverId: SERVER_ID } }),
+    );
+  const notice = () => document.querySelector("[data-command-status], [data-power-refused]");
+
+  it("a success from before this page is not repeated", async () => {
+    signIn();
+    serveServer([
+      makeServer({
+        runtime_state: "running",
+        last_command: makeLastCommand({ status: "succeeded" }),
+      }),
+    ]);
+    renderApp(`/servers/${SERVER_ID}`);
+    await screen.findByRole("button", { name: "Stop" });
+    expect(document.body).not.toHaveTextContent("Last command");
+    // Its line is there all the same: nothing moves when it speaks.
+    const line = document.querySelector("[data-power-line]");
+    expect(line).toHaveClass("min-h-4");
+    expect(line?.querySelector("[data-power-status][role=status]")).toBeEmptyDOMElement();
+  });
+
+  it("a success makes room again after a moment", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    signIn();
+    const command = makeLastCommand({ id: "cmd_01jd00000000000000000000b2", action: "stop" });
+    serveServer([
+      makeServer({ runtime_state: "running" }),
+      makeServer({ runtime_state: "offline", last_command: { ...command, status: "succeeded" } }),
+    ]);
+    server.use(
+      onPost("/api/client/servers/{server_id}/power", () => json({ command_id: command.id }, 202)),
+    );
+    renderApp(`/servers/${SERVER_ID}`);
+    const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    for (let i = 0; i < 50 && screen.queryByRole("button", { name: "Stop" }) === null; i++) {
+      await tick(20);
+    }
+    await act(async () => screen.getByRole("button", { name: "Stop" }).click());
+    for (let i = 0; i < 50 && screen.queryByText("The server is stopped.") === null; i++) {
+      await tick(20);
+    }
+    expect(screen.getByText("The server is stopped.")).toBeInTheDocument();
+    await tick(SUCCESS_SHOWN_MS + 100);
+    expect(screen.queryByText("The server is stopped.")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Last command");
+  });
+
+  it("a failed command stays on every tab until it is dismissed", async () => {
+    signIn();
+    serveServer([makeServer({ runtime_state: "offline", last_command: FAILED })]);
+    const { user, router } = renderApp(`/servers/${SERVER_ID}`);
+    await screen.findByText("Last command: Start, failed.");
+    await openTab(router, "settings");
+    await screen.findByText("Last command: Start, failed.");
+    expect(notice()).toHaveTextContent("The server did not report that it was ready in time.");
+    expect(notice()?.closest("[role=status]")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(notice()).toBeNull();
+    await openTab(router, "network");
+    await screen.findByRole("heading", { level: 2, name: "Ports" });
+    expect(notice()).toBeNull();
+  });
+
+  it("a refused request stays with its reason and code until the next one", async () => {
+    signIn();
+    serveServer([makeServer({ runtime_state: "running" })]);
+    server.use(onPost("/api/client/servers/{server_id}/power", () => problem("node_offline")));
+    const { user, router } = renderApp(`/servers/${SERVER_ID}`);
+    await user.click(await screen.findByRole("button", { name: "Stop" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("The node is offline."),
+    );
+    await openTab(router, "settings");
+    await screen.findByRole("textbox", { name: "Description" });
+    expect(notice()).toHaveTextContent("(node_offline)");
+    server.use(
+      onPost("/api/client/servers/{server_id}/power", () =>
+        json({ command_id: "cmd_01jd00000000000000000000b2" }, 202),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(notice()).toBeNull());
+  });
+
+  it("a failed install is said once, with its reason", async () => {
+    signIn();
+    serveServer([
+      makeServer({
+        runtime_state: "offline",
+        install_state: "failed",
+        install_error_type: "urn:halvo:problem:install_failed",
+        last_command: makeLastCommand({
+          action: "install",
+          status: "failed",
+          error_type: "urn:halvo:problem:install_failed",
+        }),
+      }),
+    ]);
+    renderApp(`/servers/${SERVER_ID}`);
+    expect(await screen.findByText("The installation failed")).toBeInTheDocument();
+    expect(document.querySelector("[data-install-failed]")).toHaveTextContent(
+      "The install script failed.",
+    );
+    expect(document.querySelectorAll("[data-command-status]")).toHaveLength(0);
+  });
+
+  it("only the overview says that the viewer may not use power actions", async () => {
+    signIn(makeUser({ id: "usr_01jd0000000000000000000003", root_admin: false }));
+    serveServer([
+      makeServer({
+        access: "subuser",
+        effective_permissions: ["server.details.read", "server.allocations.read"],
+      }),
+    ]);
+    const { router } = renderApp(`/servers/${SERVER_ID}`);
+    const text = "You do not have permission to start or stop this server.";
+    await screen.findByText(text);
+    await openTab(router, "network");
+    await screen.findByRole("heading", { level: 2, name: "Ports" });
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+  });
+
+  it("the toggle keeps the keyboard focus while the server changes over", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    signIn();
+    const command = makeLastCommand({
+      id: "cmd_01jd00000000000000000000b2",
+      action: "stop",
+      status: "accepted",
+    });
+    serveServer([
+      makeServer({ runtime_state: "running" }),
+      makeServer({ runtime_state: "stopping", last_command: command }),
+      makeServer({ runtime_state: "offline", last_command: { ...command, status: "succeeded" } }),
+    ]);
+    server.use(
+      onPost("/api/client/servers/{server_id}/power", () => json({ command_id: command.id }, 202)),
+    );
+    renderApp(`/servers/${SERVER_ID}`);
+    const stop = await screen.findByRole("button", { name: "Stop" });
+    stop.focus();
+    await act(async () => stop.click());
+    await screen.findByText("Last command: Stop, accepted by the node.");
+    expect(screen.getByRole("button", { name: "Stop" })).toHaveFocus();
+    await act(() => vi.advanceTimersByTimeAsync(SERVER_POLL_MS));
+    expect(await screen.findByRole("button", { name: "Start" })).toHaveFocus();
+  });
+
+  it("Restart keeps the keyboard focus while the server starts", async () => {
+    signIn();
+    serveServer([
+      makeServer({ runtime_state: "running" }),
+      makeServer({ runtime_state: "starting" }),
+    ]);
+    server.use(
+      onPost("/api/client/servers/{server_id}/power", () =>
+        json({ command_id: "cmd_01jd00000000000000000000b2" }, 202),
+      ),
+    );
+    renderApp(`/servers/${SERVER_ID}`);
+    const restart = await screen.findByRole("button", { name: "Restart" });
+    restart.focus();
+    await act(async () => restart.click());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Restart" })).toHaveAccessibleDescription(
+        "The server is starting. You can restart it when it is running.",
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Restart" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Restart" })).toHaveFocus();
   });
 });

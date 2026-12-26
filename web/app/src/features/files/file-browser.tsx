@@ -62,7 +62,11 @@ import {
   UploadConflictDialog,
   useNameProblemText,
 } from "@/features/files/file-dialogs";
-import { fileErrorMessage, fileProblemMessage } from "@/features/files/file-messages";
+import {
+  FileItemError,
+  fileErrorMessage,
+  fileProblemMessage,
+} from "@/features/files/file-messages";
 import { PullDialog, SearchPanel } from "@/features/files/file-remainder";
 import {
   type FilesApi,
@@ -85,6 +89,8 @@ import {
 } from "@/features/files/paths";
 import { useOperations } from "@/features/files/use-operations";
 import { type UploadSource, useUploads } from "@/features/files/use-uploads";
+import { type FocusTarget, useFocusTarget, useRemovalFocus } from "@/lib/action-focus";
+import { headingFocusClass, useFocusReturn } from "@/lib/focus";
 import {
   formatBytes,
   formatDateTime,
@@ -174,6 +180,7 @@ export function FileBrowser({
   // under Babel 8 (audit WEB-03, scripts/compiler-check.mjs).
   restoring: restoringProp,
   remainder: remainderProp,
+  sftp: sftpProp,
 }: {
   api: FilesApi;
   path: string;
@@ -184,10 +191,13 @@ export function FileBrowser({
    * download and resumable downloads exist on the server's node.
    */
   remainder?: boolean;
+  /** The viewer may connect with SFTP: a link to the address below the table. */
+  sftp?: boolean;
 }) {
   const { t, i18n } = useLingui();
   const restoring = restoringProp ?? false;
   const remainder = remainderProp ?? false;
+  const sftp = sftpProp ?? false;
   const serverId = api.serverId;
   const caps = restoring ? readOnlyCapabilities(api.capabilities) : api.capabilities;
   const queryClient = useQueryClient();
@@ -203,6 +213,35 @@ export function FileBrowser({
   const folderInput = useRef<HTMLInputElement>(null);
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Where the focus goes when the control that had it is gone (WCAG 2.4.3): a
+  // removed entry hands it to its neighbour, a renamed one keeps it under its
+  // new name, a bulk action and a new folder start at the heading and the path.
+  const removal = useRemovalFocus(headingRef);
+  const removalList = removal.control("")["data-removal-list"];
+  const renamed = useRef<string | undefined>(undefined);
+  const renamedRow = () => {
+    const rows = listRef.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [];
+    const row = [...rows].find((element) => element.dataset.entry === renamed.current);
+    return row?.querySelector<HTMLElement>("[data-row-menu]") ?? null;
+  };
+  const afterDialog = useFocusTarget(() =>
+    renamed.current === undefined
+      ? removal.finalFocus.current
+      : (renamedRow() ?? headingRef.current),
+  );
+  // The dialog picks its target before the list shows the new name. The heading
+  // then only keeps the place: it passes the focus on when it gets it, or in
+  // the render that brings the row.
+  const passToRenamed = () => {
+    if (renamed.current === undefined || document.activeElement !== headingRef.current) return;
+    const row = renamedRow();
+    if (row === null) return;
+    renamed.current = undefined;
+    row.focus();
+  };
+  useEffect(passToRenamed);
+  const crumbRef = useRef<HTMLSpanElement>(null);
+  const returnFocus = useFocusReturn();
   const compressLimitId = useId();
   const archiveLimitId = useId();
   const now = useSyncExternalStore(subscribeMinute, getMinute, getMinute);
@@ -260,6 +299,13 @@ export function FileBrowser({
     setSelected(new Set());
     setNotice(undefined);
   }, [path]);
+  // Opening a folder removes the link that had the focus: the path says where one is now.
+  const shownPath = useRef(path);
+  useEffect(() => {
+    if (shownPath.current === path) return;
+    shownPath.current = path;
+    returnFocus(crumbRef);
+  }, [path, returnFocus]);
   // A new filter starts without a selection: hidden rows are never acted on.
   useEffect(() => {
     void filter;
@@ -346,14 +392,25 @@ export function FileBrowser({
       .map((result) => `${result.name}: ${fileProblemMessage(i18n, result.error ?? "")}`);
   }
 
-  async function runMove(
-    names: string[],
-    target: (name: string) => string,
-    verb: "move" | "rename",
-  ) {
+  /** Renames one entry; a refusal is thrown, so the dialog keeps the name and shows it there. */
+  async function runRename(from: string, to: string) {
+    const [result] = await api.move([{ from: childPath(path, from), to: childPath(path, to) }]);
+    if (result !== undefined && result.error !== null) {
+      throw new FileItemError(fileProblemMessage(i18n, result.error));
+    }
+    renamed.current = to;
+    await refresh();
+    setSelected(new Set());
+    setNotice({ kind: "success", text: t`Renamed.` });
+  }
+
+  async function runMove(names: string[], target: (name: string) => string) {
     const results = await api.move(
       names.map((name) => ({ from: childPath(path, name), to: target(name) })),
     );
+    const moved = results.filter((result) => result.error === null);
+    if (names.length > 1) removal.removed();
+    else if (moved.length === 1) removal.removed(names[0]);
     await refresh();
     setSelected(new Set());
     const errors = itemErrors(results.map((r) => ({ name: baseName(r.from), error: r.error })));
@@ -361,22 +418,18 @@ export function FileBrowser({
     if (errors.length > 0) {
       setNotice({
         kind: "error",
-        text:
-          verb === "rename"
-            ? t`The entry was not renamed`
-            : t`${errors.length} entries were not moved`,
+        text: t`${errors.length} entries were not moved`,
         details: errors,
       });
     } else {
-      setNotice({
-        kind: "success",
-        text: verb === "rename" ? t`Renamed.` : t`Moved ${done} entries.`,
-      });
+      setNotice({ kind: "success", text: t`Moved ${done} entries.` });
     }
   }
 
   async function runDelete(names: string[]) {
     const results = await api.remove(names.map((name) => childPath(path, name)));
+    if (names.length > 1) removal.removed();
+    else if (results[0]?.error === null && !results[0].partial) removal.removed(names[0]);
     await refresh();
     setSelected(new Set());
     const details: string[] = [];
@@ -403,6 +456,7 @@ export function FileBrowser({
   // and a memoized row re-renders only when its own props change (WEB-12).
   function openDialog(next: DialogState) {
     setNotice(undefined);
+    renamed.current = undefined;
     setDialog(next);
   }
 
@@ -481,24 +535,7 @@ export function FileBrowser({
 
   let body: ReactNode;
   if (query.isPending) {
-    body = (
-      <div aria-busy="true" className="overflow-hidden rounded-xl border bg-card shadow-xs">
-        <p role="status" className="sr-only">
-          {t`Loading the folder…`}
-        </p>
-        {/* TASK-0268: the skeleton follows the table (name, size, changed, mode). */}
-        <div className="h-11 border-b bg-subtle" />
-        {[0, 1, 2, 3, 4, 5].map((row) => (
-          <div key={row} className="flex items-center gap-4 border-b px-4 py-3 last:border-b-0">
-            <Skeleton className="size-4" />
-            <Skeleton className="h-4 w-48 max-w-[40%]" />
-            <Skeleton className="ms-auto h-4 w-14" />
-            <Skeleton className="hidden h-4 w-32 sm:block" />
-            <Skeleton className="hidden h-4 w-12 md:block" />
-          </div>
-        ))}
-      </div>
-    );
+    body = <FolderSkeleton label={t`Loading the folder…`} />;
   } else if (query.isError && isNodeCertificateError(query.error)) {
     body = (
       <NodeTrustHint
@@ -582,10 +619,10 @@ export function FileBrowser({
         <Table className="table-fixed">
           <caption className="sr-only">{t`Contents of the folder ${path === ROOT_PATH ? "/" : path}`}</caption>
           <TableHeader sticky>
-            <tr className="text-left text-xs text-muted-foreground">
+            <tr className="text-left text-[13px] text-muted-foreground">
               <th
                 scope="col"
-                className="w-12 py-1.5 ps-3 pe-2 pointer-coarse:ps-2 pointer-coarse:pe-0"
+                className="table-inset w-13 py-1 pe-2 pointer-coarse:ps-2 pointer-coarse:pe-0 xl:w-15"
               >
                 <CheckboxHit
                   label={filter === "" ? t`Select all entries` : t`Select all entries shown`}
@@ -609,10 +646,10 @@ export function FileBrowser({
                 onSort={toggleSort}
                 className="hidden w-36 md:table-cell"
               />
-              <th scope="col" className="hidden w-32 py-1.5 pe-2 font-medium lg:table-cell">
+              <th scope="col" className="hidden w-32 py-1 pe-2 font-medium lg:table-cell">
                 <Trans>Permissions</Trans>
               </th>
-              <th scope="col" className="w-14 py-1.5 pe-2">
+              <th scope="col" className="table-inset w-14 py-1 ps-0 xl:w-16">
                 <span className="sr-only">
                   <Trans>Actions</Trans>
                 </span>
@@ -633,6 +670,7 @@ export function FileBrowser({
                 onAction={openDialog}
                 onCopy={remainder && caps.copy ? copyEntry : undefined}
                 onDownload={downloadEntry}
+                removalList={removalList}
               />
             ))}
           </tbody>
@@ -646,7 +684,7 @@ export function FileBrowser({
   const canPull = remainder && caps.pull;
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
-      <h2 id={headingId} ref={headingRef} tabIndex={-1} className="sr-only">
+      <h2 id={headingId} ref={headingRef} tabIndex={-1} className="sr-only" onFocus={passToRenamed}>
         <Trans>Files</Trans>
       </h2>
       {/* TASK-0303 (density rules 2 and 8), TASK-0438: the folder path and the
@@ -657,7 +695,12 @@ export function FileBrowser({
           <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-section">
             <li className="flex min-w-0 items-center">
               {crumbs.length === 0 ? (
-                <span aria-current="page">
+                <span
+                  ref={crumbRef}
+                  tabIndex={-1}
+                  aria-current="page"
+                  className={headingFocusClass}
+                >
                   <Trans>Server files</Trans>
                 </span>
               ) : (
@@ -677,7 +720,12 @@ export function FileBrowser({
                   /
                 </span>
                 {index === crumbs.length - 1 ? (
-                  <span aria-current="page" className="break-all">
+                  <span
+                    ref={crumbRef}
+                    tabIndex={-1}
+                    aria-current="page"
+                    className={cn("break-all", headingFocusClass)}
+                  >
                     {crumb.name}
                   </span>
                 ) : (
@@ -890,9 +938,23 @@ export function FileBrowser({
         onDrop={onDrop}
       >
         {body}
-        {caps.create && query.isSuccess && (
-          <p className="mt-2 text-xs text-muted-foreground">
-            <Trans>You can also drop files here to upload them to this folder.</Trans>
+        {query.isSuccess && (caps.create || sftp) && (
+          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            {caps.create && (
+              <span>
+                <Trans>You can also drop files here to upload them to this folder.</Trans>
+              </span>
+            )}
+            {sftp && (
+              <Link
+                to="/servers/$serverId/settings"
+                params={{ serverId }}
+                hash="sftp"
+                className="rounded-sm font-medium text-foreground underline underline-offset-4"
+              >
+                <Trans>Connect with SFTP</Trans>
+              </Link>
+            )}
           </p>
         )}
       </div>
@@ -994,6 +1056,8 @@ export function FileBrowser({
             setNotice({ kind: "success", text });
             void refresh();
           }}
+          finalFocus={afterDialog}
+          onRename={runRename}
           onMove={runMove}
           onDelete={runDelete}
           onOperation={(operation) => operations.track(operation)}
@@ -1008,6 +1072,31 @@ export function FileBrowser({
         />
       )}
     </section>
+  );
+}
+
+/** The list while it loads: the table's frame and columns, still empty. */
+export function FolderSkeleton({ label }: { label: string }) {
+  return (
+    <div aria-busy="true" className="overflow-hidden rounded-xl border bg-card shadow-xs">
+      <p role="status" className="sr-only">
+        {label}
+      </p>
+      {/* TASK-0268: the skeleton follows the table (name, size, changed, mode). */}
+      <div className="h-11 border-b bg-subtle" />
+      {[0, 1, 2, 3, 4, 5].map((row) => (
+        <div
+          key={row}
+          className="flex items-center gap-4 border-b px-4 py-3 sm:px-[1.4375rem] last:border-b-0"
+        >
+          <Skeleton className="size-4" />
+          <Skeleton className="h-4 w-48 max-w-[40%]" />
+          <Skeleton className="ms-auto h-4 w-14" />
+          <Skeleton className="hidden h-4 w-32 sm:block" />
+          <Skeleton className="hidden h-4 w-12 md:block" />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -1059,7 +1148,7 @@ function SortHeader({
     <th
       scope="col"
       aria-sort={active ? sort.direction : undefined}
-      className={cn("py-1.5 pe-2 font-medium", className)}
+      className={cn("py-1 pe-2 font-medium", className)}
     >
       <button
         type="button"
@@ -1100,6 +1189,7 @@ const EntryRow = memo(function EntryRow({
   onAction,
   onDownload,
   onCopy,
+  removalList,
 }: {
   entry: FileEntry;
   api: FilesApi;
@@ -1113,6 +1203,8 @@ const EntryRow = memo(function EntryRow({
   onDownload: (name: string) => void;
   /** SPEC-0014 D10; undefined when copying is not available. */
   onCopy: ((name: string) => void) | undefined;
+  /** The list of `useRemovalFocus`; a string, so the memoized row stays as it is. */
+  removalList: string;
 }) {
   const { t, i18n } = useLingui();
   const navigate = useNavigate();
@@ -1259,12 +1351,13 @@ const EntryRow = memo(function EntryRow({
 
   return (
     <tr
+      data-entry={entry.name}
       className={cn(
         "border-b align-top transition-colors last:border-b-0 hover:bg-subtle",
         selected && "bg-info-soft hover:bg-info-soft",
       )}
     >
-      <td className="py-1.5 ps-3 pe-2 pointer-coarse:ps-2 pointer-coarse:pe-0 pointer-coarse:py-2 sm:pointer-coarse:py-4">
+      <td className="table-inset py-1.5 pe-2 pointer-coarse:ps-2 pointer-coarse:pe-0 pointer-coarse:py-2 sm:pointer-coarse:py-4">
         {entry.addressable && (
           <CheckboxHit
             label={t`Select ${entry.name}`}
@@ -1318,11 +1411,13 @@ const EntryRow = memo(function EntryRow({
       <td className="hidden py-2 pe-2 font-mono text-sm text-muted-foreground pointer-coarse:py-2.5 sm:pointer-coarse:py-4.5 lg:table-cell">
         {entry.mode}
       </td>
-      <td className="py-1 pe-2 text-right pointer-coarse:py-1.5">
+      <td className="table-inset py-1 ps-0 text-right pointer-coarse:py-1.5">
         {actions.length > 0 && (
-          <RowMenu dense label={t`Actions for ${entry.name}`} contentClassName="min-w-44">
-            {actions}
-          </RowMenu>
+          <span className="contents" data-removal-list={removalList} data-removal-row={entry.name}>
+            <RowMenu dense label={t`Actions for ${entry.name}`} contentClassName="min-w-44">
+              {actions}
+            </RowMenu>
+          </span>
         )}
       </td>
     </tr>
@@ -1371,6 +1466,8 @@ function BrowserDialog({
   nameText,
   onClose,
   onSuccess,
+  finalFocus,
+  onRename,
   onMove,
   onDelete,
   onOperation,
@@ -1383,11 +1480,9 @@ function BrowserDialog({
   nameText: ReturnType<typeof useNameProblemText>;
   onClose: () => void;
   onSuccess: (text: string) => void;
-  onMove: (
-    names: string[],
-    target: (name: string) => string,
-    verb: "move" | "rename",
-  ) => Promise<void>;
+  finalFocus: FocusTarget;
+  onRename: (from: string, to: string) => Promise<void>;
+  onMove: (names: string[], target: (name: string) => string) => Promise<void>;
   onDelete: (names: string[]) => Promise<void>;
   onOperation: (operation: Awaited<ReturnType<FilesApi["compress"]>>) => void;
   onPullStarted: (operation: FileOperation) => void;
@@ -1444,7 +1539,8 @@ function BrowserDialog({
             validateName(value) ?? (value === from ? t`Enter a different name.` : undefined)
           }
           onClose={onClose}
-          onSubmit={(name) => onMove([from], () => childPath(path, name), "rename")}
+          finalFocus={finalFocus}
+          onSubmit={(name) => onRename(from, name)}
         />
       );
     }
@@ -1469,7 +1565,8 @@ function BrowserDialog({
             return undefined;
           }}
           onClose={onClose}
-          onSubmit={(target) => onMove(names, (name) => childPath(target, name), "move")}
+          finalFocus={finalFocus}
+          onSubmit={(target) => onMove(names, (name) => childPath(target, name))}
         />
       );
     }
@@ -1553,6 +1650,7 @@ function BrowserDialog({
       return (
         <DeleteDialog
           names={dialog.names}
+          finalFocus={finalFocus}
           onClose={onClose}
           onConfirm={() => onDelete(dialog.names)}
         />
