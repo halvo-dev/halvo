@@ -220,6 +220,11 @@ msgstr "{0, plural, one {# Fehler: Dieses Egg kann hier nicht importiert werden.
 msgid "{0, plural, one {# file is not uploaded. Files that are already uploaded stay on the server.} other {# files are not uploaded. Files that are already uploaded stay on the server.}}"
 msgstr "{0, plural, one {# Datei wird nicht hochgeladen. Bereits hochgeladene Dateien bleiben auf dem Server.} other {# Dateien werden nicht hochgeladen. Bereits hochgeladene Dateien bleiben auf dem Server.}}"
 
+#. placeholder {0}: egg.image_count
+#: src/features/eggs/egg-list-page.tsx
+msgid "{0, plural, one {# image} other {# images}}"
+msgstr "{0, plural, one {# Image} other {# Images}}"
+
 #. placeholder {0}: Math.max(0, ports.free - (ports.takesOne ? 1 : 0))
 #: src/features/admin-servers/admin-server-create-summary.tsx
 msgid "{0, plural, one {# left after creation} other {# left after creation}}"
@@ -304,6 +309,11 @@ msgstr "{0, plural, one {# Server wurde übertragen.} other {# Server wurden üb
 #: src/features/nodes/node-page.tsx
 msgid "{0, plural, one {# server with unlimited disk — only the node reserve protects the host} other {# servers with unlimited disk — only the node reserve protects the host}}"
 msgstr "{0, plural, one {# Server mit unbegrenztem Speicher – nur die Knotenreserve schützt den Host} other {# Server mit unbegrenztem Speicher – nur die Knotenreserve schützt den Host}}"
+
+#. placeholder {0}: egg.server_count
+#: src/features/eggs/egg-list-page.tsx
+msgid "{0, plural, one {# server} other {# servers}}"
+msgstr "{0, plural, one {# Server} other {# Server}}"
 
 #. placeholder {0}: role.data.user_count
 #: src/features/admin-roles/role-pages.tsx
@@ -1379,6 +1389,10 @@ msgstr "{count, plural, one {# Server angezeigt.} other {# Server angezeigt.}}"
 #: src/features/activity/activity-sentences.ts
 msgid "{count, plural, one {# session} other {# sessions}}"
 msgstr "{count, plural, one {# Sitzung} other {# Sitzungen}}"
+
+#: src/features/eggs/egg-list-page.tsx
+msgid "{count, plural, one {# variable} other {# variables}}"
+msgstr "{count, plural, one {# Variable} other {# Variablen}}"
 
 #: src/features/allocations/ports-table.tsx
 msgid "{count, plural, one {Delete # selected} other {Delete # selected}}"
@@ -2522,10 +2536,6 @@ msgstr "Über Backups"
 #: src/features/databases/server-databases-page.tsx
 msgid "About databases"
 msgstr "Über Datenbanken"
-
-#: src/features/eggs/egg-list-page.tsx
-msgid "About eggs"
-msgstr "Hinweise zu Eggs"
 
 #: src/features/nodes/nodes-rail.tsx
 msgid "About maintenance mode"
@@ -7109,6 +7119,7 @@ msgid "Egg ID"
 msgstr "Egg-ID"
 
 #: src/features/egg-index/egg-index-page.tsx
+#: src/features/eggs/egg-list-page.tsx
 msgid "Egg index"
 msgstr "Egg-Index"
 
@@ -9246,7 +9257,6 @@ msgid "Image reference"
 msgstr "Image-Referenz"
 
 #: src/features/eggs/egg-editor.tsx
-#: src/features/eggs/egg-list-page.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "Images"
 msgstr "Images"
@@ -9902,6 +9912,10 @@ msgstr "Letzter Versuch"
 #: src/features/updates/update-run.tsx
 msgid "Last change"
 msgstr "Letzte Änderung"
+
+#: src/features/eggs/egg-list-page.tsx
+msgid "Last changed"
+msgstr "Zuletzt geändert"
 
 #: src/features/servers/power-controls.tsx
 msgid "Last command: {action}, {status}."
@@ -11204,6 +11218,10 @@ msgid "More deliveries could not be loaded. Try again."
 msgstr "Weitere Zustellungen konnten nicht geladen werden. Versuchen Sie es erneut."
 
 #: src/features/eggs/egg-list-page.tsx
+msgid "More eggs"
+msgstr "Weitere Eggs"
+
+#: src/features/eggs/egg-list-page.tsx
 msgid "More eggs could not be loaded. Try again."
 msgstr "Weitere Eggs konnten nicht geladen werden. Versuchen Sie es erneut."
 
@@ -12311,6 +12329,10 @@ msgstr "Auf diesen Knoten läuft kein Server."
 msgid "No server uses an old loop volume."
 msgstr "Kein Server nutzt ein altes Loop-Volume."
 
+#: src/features/eggs/egg-list-page.tsx
+msgid "No servers"
+msgstr "Keine Server"
+
 #: src/features/admin-dashboard/dashboard-banner.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
@@ -12613,7 +12635,6 @@ msgstr "Nicht angewendet: Der Daemon des Knotens ist für diese Einstellung zu a
 msgid "Not attempted yet"
 msgstr "Noch nicht versucht"
 
-#: src/features/eggs/egg-list-page.tsx
 #: src/features/servers/create-server-page.tsx
 msgid "Not available"
 msgstr "Nicht verfügbar"
@@ -14401,10 +14422,6 @@ msgstr "Letzte Aktivität"
 #: src/features/nodes/nodes-rail.tsx
 msgid "Recent node activity"
 msgstr "Letzte Aktivität an Knoten"
-
-#: src/features/eggs/egg-list-page.tsx
-msgid "Recently changed"
-msgstr "Zuletzt geändert"
 
 #: src/features/admin-settings/test-mail.tsx
 msgid "Recipient"
@@ -16205,7 +16222,6 @@ msgstr "Server, Seite oder Aktion"
 #: src/features/admin-dashboard/dashboard-page.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-roles/role-editor.tsx
-#: src/features/eggs/egg-list-page.tsx
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
 #: src/features/servers/create-server-page.tsx
@@ -17917,8 +17933,8 @@ msgid "Technical names of the selected events ({0})"
 msgstr "Technische Namen der ausgewählten Ereignisse ({0})"
 
 #: src/features/eggs/egg-list-page.tsx
-msgid "Templates that servers are created from. <0>Browse the egg index</0>"
-msgstr "Vorlagen, aus denen Server erstellt werden. <0>Egg-Index durchsuchen</0>"
+msgid "Templates that servers are created from."
+msgstr "Vorlagen, aus denen Server erstellt werden."
 
 #: src/features/backups/backup-targets-page.tsx
 #: src/features/databases/database-hosts-page.tsx
@@ -22455,10 +22471,6 @@ msgstr "Zeitlimit (Sekunden)"
 msgid "Tip"
 msgstr "Tipp"
 
-#: src/features/eggs/egg-list-page.tsx
-msgid "Tips"
-msgstr "Tipps"
-
 #: src/features/admin-settings/settings-text.ts
 #: src/features/databases/database-hosts-page.tsx
 msgid "TLS"
@@ -23580,12 +23592,15 @@ msgid "Variable {n}: environment name"
 msgstr "Variable {n}: Name der Umgebungsvariable"
 
 #: src/features/eggs/egg-editor.tsx
-#: src/features/eggs/egg-list-page.tsx
 #: src/features/eggs/egg-preview.tsx
 #: src/features/servers/create-server-page.tsx
 #: src/features/startup/startup-page.tsx
 msgid "Variables"
 msgstr "Variablen"
+
+#: src/features/eggs/egg-list-page.tsx
+msgid "Variables unknown"
+msgstr "Variablen unbekannt"
 
 #: src/features/updates/update-model.ts
 msgid "Verify the signature"
