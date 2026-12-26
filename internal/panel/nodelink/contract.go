@@ -68,7 +68,10 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 	"halvo.daemon.v1.HelloRequest":   {16: 0, 17: 0},
 	"halvo.daemon.v1.OperationEvent": {5: 0, 6: 0},
 	// TASK-0512: an outcome that says rejected or rolled back must never be
-	// read as the plain acknowledgement of an older daemon.
+	// read as the plain acknowledgement of an older daemon. Below v1.13 applied
+	// is that acknowledgement. From a v1.13 node an outcome without a status
+	// means that it did not process the daemon settings; stripping applied to
+	// it is right there too, as long as such a node never receives them.
 	"halvo.daemon.v1.NodeSettingsOutcome": {2: protoreflect.EnumNumber(daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED), 3: 0},
 }
 

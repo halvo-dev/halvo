@@ -7,6 +7,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/infra"
 )
 
 // A report of a daemon that already sends the new rows still counts for a node
@@ -122,6 +123,35 @@ func TestTASK0512DaemonSettingsAreStripped(t *testing.T) {
 		snapshot, ok := ForContract(settings, version)
 		if !ok || snapshot.Daemon != nil || snapshot.GetSettingsRevision() != 5 {
 			t.Errorf("a %s node receives %v, %v; want the snapshot without the daemon settings", version, snapshot, ok)
+		}
+	}
+}
+
+// Until the daemon settings are built, a v1.13 node never receives them, and
+// no outcome of it reaches the panel as applied: applied loses its status,
+// which means "not processed" on v1.13, and an outcome without a status stays
+// without one.
+//
+// Task: TASK-0512 AC-01 AC-03
+func TestTASK0512AMissingStatusIsNeverApplied(t *testing.T) {
+	negotiateV113(t)
+	const v113 = infra.DeleteFilesContractVersion
+	settings := &daemonv1.NodeSettings{SettingsRevision: 5, Daemon: &daemonv1.DaemonSettings{Listen: proto.String("0.0.0.0:9443")}}
+	if got, ok := ForContract(settings, v113); !ok || got.Daemon != nil || got.GetSettingsRevision() != 5 {
+		t.Errorf("a v1.13 node receives %v, %v; want the snapshot without the daemon settings", got, ok)
+	}
+	for _, status := range []daemonv1.NodeSettingsStatus{daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED, daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED,
+		daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_REJECTED, daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_ROLLED_BACK} {
+		outcome := &daemonv1.NodeSettingsOutcome{SettingsRevision: 5, Status: status}
+		want := status <= daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED
+		result, ok := ForContract(&daemonv1.CommandResult{CommandId: "cmd_x", NodeSettings: outcome}, v113)
+		if ok != want || ok && (result.GetNodeSettings().GetSettingsRevision() != 5 || result.GetNodeSettings().GetStatus() != daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED) {
+			t.Errorf("result with %s = %v, %v; want accepted %v and no status", status, result, ok, want)
+		}
+		report, ok := ForContract(&daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_NodeRuntime{NodeRuntime: &daemonv1.NodeRuntimeReport{
+			IoWeightSupported: true, NodeSettingsOutcome: outcome}}}, v113)
+		if !ok || !report.GetNodeRuntime().GetIoWeightSupported() || report.GetNodeRuntime().GetNodeSettingsOutcome() != nil {
+			t.Errorf("report with %s = %v, %v; want the report without the outcome", status, report, ok)
 		}
 	}
 }
