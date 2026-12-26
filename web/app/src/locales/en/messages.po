@@ -2229,6 +2229,10 @@ msgstr "A holder of this role has rights that you do not hold. Only an admin wit
 msgid "A key acts as you in the client API, with your server permissions or fewer. It never reaches the admin API."
 msgstr "A key acts as you in the client API, with your server permissions or fewer. It never reaches the admin API."
 
+#: src/features/account/api-keys-page.tsx
+msgid "A key holds the admin permissions chosen at creation, as long as its creator still has them."
+msgstr "A key holds the admin permissions chosen at creation, as long as its creator still has them."
+
 #: src/features/nodes/node-page.tsx
 msgid "A known vulnerability matches, or the node cannot check its runtime versions. See the warning at the top of the page."
 msgstr "A known vulnerability matches, or the node cannot check its runtime versions. See the warning at the top of the page."
@@ -9743,8 +9747,8 @@ msgid "Key version (kid)"
 msgstr "Key version (kid)"
 
 #: src/features/account/api-keys-page.tsx
-msgid "Keys for scripts and integrations that use the admin API. A key holds the admin permissions chosen at creation, as long as its creator still has them."
-msgstr "Keys for scripts and integrations that use the admin API. A key holds the admin permissions chosen at creation, as long as its creator still has them."
+msgid "Keys for scripts and integrations that use the admin API."
+msgstr "Keys for scripts and integrations that use the admin API."
 
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-ui.tsx

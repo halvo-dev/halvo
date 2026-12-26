@@ -430,7 +430,7 @@ function KeyRow({ sshKey, onRemove }: { sshKey: SshKey; onRemove: () => void }) 
         </time>
       </TableCell>
       <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-2xl/ssh:w-auto")}>
-        <span className="flex justify-end @max-2xl/ssh:justify-start">
+        <span className="flex justify-end">
           <Button
             variant="ghost"
             aria-label={t`Remove SSH key ${sshKey.name}`}

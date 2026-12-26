@@ -510,7 +510,7 @@ function PortRow({
       data-allocation={allocation.id}
       aria-selected={selected || undefined}
     >
-      <TableCell className={cn(stack.cell, "w-0 pr-0 @max-xl/ports:w-auto")}>
+      <TableCell className={cn(stack.cell, "w-0 pr-0 @max-xl/ports:w-auto @max-xl/ports:self-center")}>
         {free ? (
           <input
             type="checkbox"
@@ -523,7 +523,7 @@ function PortRow({
           <span className="block size-4" />
         )}
       </TableCell>
-      <TableHead scope="row" className={cn(stack.cell, "font-normal text-foreground")}>
+      <TableHead scope="row" className={cn(stack.cell, "font-normal text-foreground @max-xl/ports:self-center")}>
         <span className="flex flex-wrap items-center gap-2">
           <span translate="no" className="font-mono text-sm font-medium tabular-nums">
             <span className="sr-only">{allocation.ip}</span>:{allocation.port}

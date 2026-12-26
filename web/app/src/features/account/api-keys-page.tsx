@@ -188,10 +188,11 @@ function ApplicationKeysHeader({ action }: { action?: ReactNode }) {
   return (
     <PageHeader
       title={t`Application API keys`}
-      description={
+      description={<Trans>Keys for scripts and integrations that use the admin API.</Trans>}
+      info={
         <Trans>
-          Keys for scripts and integrations that use the admin API. A key holds the admin
-          permissions chosen at creation, as long as its creator still has them.
+          A key holds the admin permissions chosen at creation, as long as its creator still has
+          them.
         </Trans>
       }
       action={action}
@@ -578,7 +579,7 @@ function KeyRow({
       </TableCell>
       {canManage && (
         <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/keys:w-auto")}>
-          <span className="flex justify-end @max-3xl/keys:justify-start">
+          <span className="flex justify-end">
             <Button
               variant="ghost"
               aria-label={t`Delete API key ${description}`}
