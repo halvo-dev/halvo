@@ -9164,6 +9164,10 @@ msgstr "How long the panel waits for a node to answer a request."
 msgid "How many allocations the owner and subusers may have in total, the primary included (0 to 100). Empty: they cannot add any themselves. Admin additions are not limited."
 msgstr "How many allocations the owner and subusers may have in total, the primary included (0 to 100). Empty: they cannot add any themselves. Admin additions are not limited."
 
+#: src/features/allocations/auto-allocation-form.tsx
+msgid "How many of these ports are taken is unknown, because the ports could not be loaded."
+msgstr "How many of these ports are taken is unknown, because the ports could not be loaded."
+
 #: src/features/admin-settings/settings-text.ts
 msgid "How many server transfers may stream at the same time from or to one node. The rest wait."
 msgstr "How many server transfers may stream at the same time from or to one node. The rest wait."

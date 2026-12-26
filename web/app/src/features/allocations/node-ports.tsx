@@ -42,7 +42,7 @@ export function NodePorts({
   const query = useInfiniteQuery(nodeAllocationsQueryOptions(node.id, filter));
   // The range card counts from the unfiltered list (the same cache when no filter is set).
   const all = useInfiniteQuery(nodeAllocationsQueryOptions(node.id, NO_FILTER));
-  const allLoaded = all.data?.pages.flatMap((page) => page.data) ?? [];
+  const allLoaded = all.data?.pages.flatMap((page) => page.data);
   return (
     <>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-3">

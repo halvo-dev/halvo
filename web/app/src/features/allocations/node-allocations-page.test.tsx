@@ -227,11 +227,17 @@ describe("/admin/nodes/$nodeId/allocations (§ Behavior 1, AC-32, P-09)", () => 
   // AC: SPEC-0005 AC-32
   it("shows a load error with a retry", async () => {
     signIn();
-    serveNode();
+    serveNode(seed, { auto_allocation: { enabled: true, port_start: 25565, port_end: 25664 } });
     network.use(onGet("/api/application/nodes/{node_id}/allocations", () => problem("internal")));
     renderApp(PAGE);
     expect(await screen.findByText("The ports could not be loaded")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Try again" }).length).toBeGreaterThan(0);
+    // TASK-0640 Q2: the range is known, how much of it is taken is not; unknown is never zero.
+    const range = await screen.findByRole("region", { name: "Automatic range for owners" });
+    expect(range).toHaveTextContent("25565–25664");
+    expect(range).toHaveTextContent("taken is unknown");
+    expect(range).not.toHaveTextContent("0 of 100");
+    expect(range).not.toHaveTextContent("Not created yet");
   });
 
   // AC: SPEC-0005 AC-32
