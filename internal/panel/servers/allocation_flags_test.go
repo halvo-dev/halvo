@@ -8,9 +8,11 @@ import (
 
 	genactivity "github.com/halvo/halvo/gen/activity"
 	"github.com/halvo/halvo/gen/permissions"
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/servers"
 )
 
 // patchAlloc sends an AllocationUpdateRequest.
@@ -149,6 +151,53 @@ func TestLockedAllocationRemoval(t *testing.T) {
 	wantStatus(t, "admin route", w.build(srv, map[string]any{"remove_ids": []string{ids[2]}}), http.StatusOK, "")
 	for _, id := range ids[1:3] {
 		w.wantFlags("freed", w.mustPatchAlloc(id, map[string]any{"alias": nil}), "<nil>", true, false)
+	}
+}
+
+// TASK-0537: a transfer holds its source allocations until it is final. A
+// revert gives them back with their lock, a finished transfer frees them
+// without it.
+func TestTransferSourceAllocationLock(t *testing.T) {
+	for name, reverted := range map[string]bool{"committed": false, "reverted": true} {
+		t.Run(name, func(t *testing.T) {
+			w := newTW(t)
+			w.exec("UPDATE infra.allocations SET is_locked = true WHERE id = $1", w.srcAlloc)
+			id := w.mustStart()
+			w.toVerified(id)
+			w.advance(id)
+			w.wantState("commit", id, servers.TransferCommitting)
+			locked := func() bool {
+				t.Helper()
+				return w.n("SELECT count(*) FROM infra.allocations WHERE id = $1 AND is_locked", w.srcAlloc) == 1
+			}
+			if !locked() {
+				t.Fatal("the source lost its lock while a revert is possible")
+			}
+			commit := w.cmd(id, "commit_command_id")
+			if !reverted {
+				w.result(w.dst, commit, "", func(r *daemonv1.CommandResult) {
+					r.CommitTransferIn = &daemonv1.CommitTransferInOutcome{Attempt: 1, Bytes: 100}
+				})
+				w.advance(id)
+				w.wantState("committed", id, servers.TransferCommitted)
+				if locked() {
+					t.Fatal("the freed source allocation is still locked")
+				}
+				return
+			}
+			w.result(w.dst, commit, "not_found", nil)
+			w.advance(id)
+			res := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/servers/" + w.srv + "/transfer/revert", Cookie: w.admin})
+			wantStatus(t, "revert", res, http.StatusAccepted, "")
+			w.advance(id)
+			w.result(w.dst, w.cleanupCmd(id, w.dst.NodeID), "", cancelState(daemonv1.CancelTransferState_CANCEL_TRANSFER_STATE_PUBLISHED))
+			w.advance(id)
+			w.sourceReleased(id)
+			w.wantState("reverted", id, servers.TransferReverted)
+			if !locked() {
+				t.Fatal("the reverted server's allocation lost its lock")
+			}
+		})
 	}
 }
 

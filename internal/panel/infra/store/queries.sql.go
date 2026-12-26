@@ -163,11 +163,14 @@ func (q *Queries) AssignAllocation(ctx context.Context, arg AssignAllocationPara
 
 const clearHold = `-- name: ClearHold :exec
 UPDATE infra.allocations
-SET hold_server_id = NULL, hold_state = NULL, hold_command_id = NULL, hold_container_id = NULL, hold_generation = NULL,
+SET is_locked = is_locked AND (server_id IS NOT NULL OR hold_state IS DISTINCT FROM 'transfer_source'),
+    hold_server_id = NULL, hold_state = NULL, hold_command_id = NULL, hold_container_id = NULL, hold_generation = NULL,
     hold_transfer_id = NULL
 WHERE id = $1
 `
 
+// A transfer source that nobody holds afterwards loses its lock like any
+// released allocation.
 func (q *Queries) ClearHold(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, clearHold, id)
 	return err
@@ -1653,7 +1656,7 @@ func (q *Queries) RecordHello(ctx context.Context, arg RecordHelloParams) (int64
 
 const releaseAllocation = `-- name: ReleaseAllocation :execrows
 UPDATE infra.allocations
-SET server_id = NULL, notes = NULL, is_locked = false,
+SET server_id = NULL, notes = NULL, is_locked = is_locked AND hold_state IS NOT DISTINCT FROM 'transfer_source',
     hold_state = CASE WHEN hold_state IN ('pending', 'running') THEN 'releasing' ELSE hold_state END
 WHERE id = $1 AND server_id = $2
 `
@@ -1665,7 +1668,8 @@ type ReleaseAllocationParams struct {
 
 // D44, D45, D59: clears the desired holder, the notes and the lock (it is
 // for this assignment, TASK-0537); a pending or running hold of the server
-// becomes releasing (it may still be bound).
+// becomes releasing (it may still be bound). A transfer source keeps its lock
+// until ClearHold, because a revert assigns it again.
 func (q *Queries) ReleaseAllocation(ctx context.Context, arg ReleaseAllocationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, releaseAllocation, arg.ID, arg.ServerID)
 	if err != nil {

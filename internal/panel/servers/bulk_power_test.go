@@ -148,7 +148,11 @@ func TestNodePowerPermissions(t *testing.T) {
 	refused("one server hidden", adminS, http.StatusForbidden, "forbidden")
 	member(srv[1], permissions.ServerPowerStart)
 	refused("the wrong grant on one server", adminS, http.StatusForbidden, "forbidden")
-	w.wantQueued("start needs its own grant", w.admin, "stop", 2)
+	start := w.nodePower(adminS, w.d.NodeID, map[string]any{"action": "start"})
+	wantStatus(t, "start with the grant on one server only", start, http.StatusForbidden, "forbidden")
+	w.exec("DELETE FROM authz.subusers WHERE server_id = $1", srv[1])
+	member(srv[1], permissions.ServerPowerStop)
+	w.wantQueued("the grant on every server", adminS, "stop", 2)
 }
 
 // TASK-0537: an offline or unknown node and a bad action queue nothing.

@@ -79,6 +79,11 @@ func TestTASK0509PanelActivityFixtures(t *testing.T) {
 			if len(events) == 0 {
 				events = activitytest.ReadOperationEvents[fixture.operation]
 			}
+			if fixture.operation == "sendNodePowerAction" {
+				// The node event comes on top of one power event per server.
+				power := activitytest.OperationEvents["powerServer"]
+				events = slices.DeleteFunc(slices.Clone(events), func(n genactivity.Name) bool { return slices.Contains(power, n) })
+			}
 			if !slices.Equal(events, []genactivity.Name{fixture.event}) {
 				t.Fatalf("operation maps to %v, want %s", events, fixture.event)
 			}

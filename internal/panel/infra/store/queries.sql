@@ -316,9 +316,10 @@ WHERE id = sqlc.arg(id) AND server_id IS NULL
 -- name: ReleaseAllocation :execrows
 -- D44, D45, D59: clears the desired holder, the notes and the lock (it is
 -- for this assignment, TASK-0537); a pending or running hold of the server
--- becomes releasing (it may still be bound).
+-- becomes releasing (it may still be bound). A transfer source keeps its lock
+-- until ClearHold, because a revert assigns it again.
 UPDATE infra.allocations
-SET server_id = NULL, notes = NULL, is_locked = false,
+SET server_id = NULL, notes = NULL, is_locked = is_locked AND hold_state IS NOT DISTINCT FROM 'transfer_source',
     hold_state = CASE WHEN hold_state IN ('pending', 'running') THEN 'releasing' ELSE hold_state END
 WHERE id = sqlc.arg(id) AND server_id = sqlc.arg(server_id);
 
@@ -333,8 +334,11 @@ SET hold_server_id = sqlc.arg(hold_server_id), hold_state = sqlc.arg(hold_state)
 WHERE id = sqlc.arg(id);
 
 -- name: ClearHold :exec
+-- A transfer source that nobody holds afterwards loses its lock like any
+-- released allocation.
 UPDATE infra.allocations
-SET hold_server_id = NULL, hold_state = NULL, hold_command_id = NULL, hold_container_id = NULL, hold_generation = NULL,
+SET is_locked = is_locked AND (server_id IS NOT NULL OR hold_state IS DISTINCT FROM 'transfer_source'),
+    hold_server_id = NULL, hold_state = NULL, hold_command_id = NULL, hold_container_id = NULL, hold_generation = NULL,
     hold_transfer_id = NULL
 WHERE id = $1;
 

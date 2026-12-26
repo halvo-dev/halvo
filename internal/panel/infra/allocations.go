@@ -846,7 +846,7 @@ func (s *Service) CreateAt(ctx context.Context, tx pgx.Tx, nodeID, ip string, lo
 // locks them (LockAllocations) before it changes one.
 func (s *Service) TransferHolds(ctx context.Context, q db.DBTX, transferID string) ([]Allocation, error) {
 	rows, err := q.Query(ctx, `SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind FROM infra.allocations WHERE hold_transfer_id = $1 ORDER BY id`, transferID)
+       hold_container_id, hold_generation, kind, show_port, is_locked FROM infra.allocations WHERE hold_transfer_id = $1 ORDER BY id`, transferID)
 	if err != nil {
 		return nil, fmt.Errorf("infra: transfer holds: %w", err)
 	}
@@ -855,7 +855,7 @@ func (s *Service) TransferHolds(ctx context.Context, q db.DBTX, transferID strin
 	for rows.Next() {
 		var r allocRow
 		if err := rows.Scan(&r.ID, &r.NodeID, &r.Ip, &r.Port, &r.Alias, &r.ServerID, &r.Notes, &r.HoldServerID, &r.HoldState,
-			&r.HoldCommandID, &r.HoldContainerID, &r.HoldGeneration, &r.Kind); err != nil {
+			&r.HoldCommandID, &r.HoldContainerID, &r.HoldGeneration, &r.Kind, &r.ShowPort, &r.IsLocked); err != nil {
 			return nil, fmt.Errorf("infra: transfer holds: %w", err)
 		}
 		a := fromAlloc(r)
