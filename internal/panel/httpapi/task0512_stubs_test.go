@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -112,5 +113,58 @@ func TestTASK0512AdvertisedIPsAreStillRefused(t *testing.T) {
 		if got.Status != http.StatusUnprocessableEntity || !strings.Contains(string(got.Body), `"/advertised_ips"`) {
 			t.Errorf("advertised_ips %v: %d %s, want 422 for the field", ips, got.Status, got.Body)
 		}
+	}
+}
+
+// integrations.* are root-only and off by default, and PATCH refuses the
+// telemetry switch with any value, alone or with other keys, so nothing but
+// its own operations can turn telemetry on or off (SPEC-0010 D59).
+//
+// Task: TASK-0512 AC-02 AC-03
+func TestTASK0512IntegrationSettings(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	root := p.CreateUser("root", true)
+	cookie, sudo := p.Login(root), p.SudoLogin(root)
+	const telemetry = "integrations.telemetry.enabled"
+	patch := func(cookie string, values map[string]any) paneltest.Response {
+		return p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/settings", Cookie: cookie, Body: map[string]any{"values": values}})
+	}
+	if got := patch(cookie, map[string]any{"integrations.paste.url": "https://paste.example.com"}); got.Status != http.StatusForbidden || got.Code() != string(apierrors.SudoRequired) {
+		t.Errorf("without sudo: %d %s, want sudo_required", got.Status, got.Body)
+	}
+	if got := patch(cookie, map[string]any{telemetry: true}); got.Status != http.StatusForbidden || got.Code() != string(apierrors.SudoRequired) {
+		t.Errorf("the telemetry switch without sudo: %d %s, want sudo_required", got.Status, got.Body)
+	}
+	for _, values := range []map[string]any{{telemetry: true}, {telemetry: false}, {telemetry: nil}, {telemetry: "yes"},
+		{telemetry: true, "integrations.telemetry.url": "https://telemetry.example.com"}} {
+		if got := patch(sudo, values); got.Status != http.StatusUnprocessableEntity || !strings.Contains(string(got.Body), `"/values/`+telemetry+`"`) {
+			t.Errorf("%v: %d %s, want 422 for the telemetry switch", values, got.Status, got.Body)
+		}
+	}
+	got := p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/settings", Cookie: cookie})
+	var list struct {
+		Data []struct {
+			Key      string `json:"key"`
+			Value    any    `json:"value"`
+			RootOnly bool   `json:"root_only"`
+		} `json:"data"`
+	}
+	got.JSON(t, &list)
+	var keys []string
+	for _, s := range list.Data {
+		if !strings.HasPrefix(s.Key, "integrations.") {
+			continue
+		}
+		keys = append(keys, s.Key)
+		if !s.RootOnly {
+			t.Errorf("%s is not root-only", s.Key)
+		}
+		// The refused updates saved nothing, the URL sent with one included.
+		if s.Value != nil && s.Value != false && s.Value != "" && s.Value != "custom" {
+			t.Errorf("%s = %v by default", s.Key, s.Value)
+		}
+	}
+	if len(keys) != 9 || !slices.Contains(keys, telemetry) {
+		t.Errorf("integration settings = %v", keys)
 	}
 }

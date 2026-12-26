@@ -211,6 +211,16 @@ func (h *Handlers) checkRootOnly(r *http.Request, changes map[string]settings.Ch
 	return auth.Admit(permissions.ClassAuthTrust, sess, now)
 }
 
+// checkTelemetrySwitch refuses integrations.telemetry.enabled, set or cleared
+// (SPEC-0010 D59): only enableTelemetry turns telemetry on, with the SHA-256
+// of the payload preview the admin saw, and only disableTelemetry turns it off.
+func checkTelemetrySwitch(changes map[string]settings.Change) error {
+	if _, ok := changes[string(gensettings.IntegrationsTelemetryEnabled)]; ok {
+		return problem.Validation(problem.Field("/values/"+string(gensettings.IntegrationsTelemetryEnabled), apierrors.ValidationFailed))
+	}
+	return nil
+}
+
 // UpdateSettings updates unlocked keys, validated against the catalog, and
 // records admin:settings.update with the changed key names only (D20).
 func (h *Handlers) UpdateSettings(w http.ResponseWriter, r *http.Request) {
@@ -226,6 +236,9 @@ func (h *Handlers) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.fail(w, r, h.checkRootOnly(r, changes)) {
+		return
+	}
+	if h.fail(w, r, checkTelemetrySwitch(changes)) {
 		return
 	}
 	sub := authz.SubjectFrom(r.Context())
