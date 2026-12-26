@@ -20,9 +20,9 @@ var task0508StubbedOperations = map[string]bool{
 	"createConsoleLogToken":    true,
 	"deleteAccountConsoleFont": false,
 	"getAccountConsoleFont":    false,
-	"listAdminWebhookEvents":   true,
-	"listPermissions":          true,
-	"listServerWebhookEvents":  true,
+	"listAdminWebhookEvents":   false,
+	"listPermissions":          false,
+	"listServerWebhookEvents":  false,
 	"uploadAccountConsoleFont": false,
 }
 
@@ -65,7 +65,9 @@ func TestTASK0508StubsReachTheRouter(t *testing.T) {
 			switch id {
 			case "deleteAccountConsoleFont":
 				status, code = http.StatusNoContent, ""
-			case "getAccountConsoleFont":
+			case "listAdminWebhookEvents", "listPermissions":
+				status, code = http.StatusOK, ""
+			case "getAccountConsoleFont", "listServerWebhookEvents":
 				status, code = http.StatusNotFound, string(apierrors.NotFound)
 			case "uploadAccountConsoleFont":
 				status, code = http.StatusUnprocessableEntity, string(apierrors.ValidationFailed)

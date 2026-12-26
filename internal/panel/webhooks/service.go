@@ -310,6 +310,15 @@ func (s *Service) List(ctx context.Context, sub authz.Subject, sc Scope, pg Page
 	return out, nil
 }
 
+// Events returns the event names a webhook of the scope may subscribe to
+// (TASK-0540), by the same rule that create and update apply.
+func (s *Service) Events(ctx context.Context, sub authz.Subject, sc Scope) ([]string, error) {
+	if err := s.CheckRead(ctx, sub, sc); err != nil {
+		return nil, err
+	}
+	return events(sc.name()), nil
+}
+
 // Get returns one webhook.
 func (s *Service) Get(ctx context.Context, sub authz.Subject, sc Scope, id string) (Webhook, error) {
 	st, err := s.access(ctx, s.Pool, sub, sc, readPermission(sc), false)
