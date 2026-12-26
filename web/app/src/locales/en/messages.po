@@ -2875,6 +2875,10 @@ msgstr "Access key ID"
 msgid "access removed"
 msgstr "access removed"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Access token of the paste service"
+msgstr "Access token of the paste service"
+
 #: src/components/layout/main-nav.tsx
 #: src/features/account/account-page.tsx
 #: src/features/admin-users/user-list-pages.tsx
@@ -3253,6 +3257,14 @@ msgstr "Address for game servers"
 msgid "Address for game servers (optional)"
 msgstr "Address for game servers (optional)"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Address of the paste service"
+msgstr "Address of the paste service"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Address of the telemetry target"
+msgstr "Address of the telemetry target"
+
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "Address range for servers"
 msgstr "Address range for servers"
@@ -3593,9 +3605,17 @@ msgstr "Allocations saved. They apply at the next start."
 msgid "Allow a mail server on a private network"
 msgstr "Allow a mail server on a private network"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Allow a paste service on a private network"
+msgstr "Allow a paste service on a private network"
+
 #: src/features/backups/backup-targets-page.tsx
 msgid "Allow a private network address"
 msgstr "Allow a private network address"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Allow a telemetry target on a private network"
+msgstr "Allow a telemetry target on a private network"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Allow global webhooks to private networks"
@@ -3613,6 +3633,10 @@ msgstr "Allow pulling files from a URL"
 #: src/features/account/ssh-keys-page.tsx
 msgid "Allow sign-in with my password"
 msgstr "Allow sign-in with my password"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Allow uploads to a paste service"
+msgstr "Allow uploads to a paste service"
 
 #: src/features/admin-servers/container-fields.tsx
 #: src/features/admin-servers/container-settings.tsx
@@ -4669,6 +4693,10 @@ msgstr "Canceling…"
 #: src/features/auth/mfa-page.tsx
 msgid "Cancelling failed. Check your connection and try again."
 msgstr "Cancelling failed. Check your connection and try again."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Cannot be changed here. Telemetry is off until a root admin turns it on after seeing exactly what would be sent."
+msgstr "Cannot be changed here. Telemetry is off until a root admin turns it on after seeing exactly what would be sent."
 
 #: src/features/nodes/node-settings.tsx
 msgid "Capacity"
@@ -6325,6 +6353,10 @@ msgstr "Custom headers"
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Custom template"
 msgstr "Custom template"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Custom uses the address below. Halvo ships no address of its own."
+msgstr "Custom uses the address below. Halvo ships no address of its own."
 
 #: src/features/admin-dashboard/dashboard-network.tsx
 #: src/features/nodes/node-card.tsx
@@ -9547,6 +9579,14 @@ msgid "HTTP {0}"
 msgstr "HTTP {0}"
 
 #: src/features/admin-settings/settings-text.ts
+msgid "HTTPS address that receives an upload and answers with a link to it."
+msgstr "HTTPS address that receives an upload and answers with a link to it."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "HTTPS address that receives the telemetry once a day."
+msgstr "HTTPS address that receives the telemetry once a day."
+
+#: src/features/admin-settings/settings-text.ts
 msgid "HTTPS origin for node commands, mail links and passkeys. Changes apply immediately. Configure DNS and TLS first."
 msgstr "HTTPS origin for node commands, mail links and passkeys. Changes apply immediately. Configure DNS and TLS first."
 
@@ -10466,6 +10506,10 @@ msgstr "Leave anyway"
 msgid "Leave it empty if the mail server needs no login."
 msgstr "Leave it empty if the mail server needs no login."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Leave it empty if the paste service needs none."
+msgstr "Leave it empty if the paste service needs none."
+
 #: src/features/files/file-remainder.tsx
 msgid "Leave it empty to use the last part of the address."
 msgstr "Leave it empty to use the last part of the address."
@@ -10514,6 +10558,10 @@ msgstr "Let users sign in with OpenID Connect, Discord, GitHub or Steam."
 #: src/features/admin-settings/settings-text.ts
 msgid "Lets admin webhooks reach private and loopback addresses. Server webhooks never can."
 msgstr "Lets admin webhooks reach private and loopback addresses. Server webhooks never can."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Lets an admin send a panel log or the diagnostics of a node to the paste service. Nothing is sent without a preview and a click."
+msgstr "Lets an admin send a panel log or the diagnostics of a node to the paste service. Nothing is sent without a preview and a click."
 
 #: src/features/admin-logs/log-table.tsx
 #: src/features/admin-logs/logs-page.tsx
@@ -11883,8 +11931,16 @@ msgid "near the limit"
 msgstr "near the limit"
 
 #: src/features/admin-settings/settings-text.ts
+msgid "Needed for a paste service on this machine or in the local network. Leave it off for a public one."
+msgstr "Needed for a paste service on this machine or in the local network. Leave it off for a public one."
+
+#: src/features/admin-settings/settings-text.ts
 msgid "Needed for a relay on this machine or in the local network. Leave it off for a public mail provider."
 msgstr "Needed for a relay on this machine or in the local network. Leave it off for a public mail provider."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Needed for a target on this machine or in the local network. Leave it off for a public one."
+msgstr "Needed for a target on this machine or in the local network. Leave it off for a public one."
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "Needed when the host is in your own network or on this machine. Link-local and metadata addresses are always refused."
@@ -14283,6 +14339,10 @@ msgstr "Paste exactly one key. Add further keys one after the other."
 msgid "Paste it when the install script asks for it. It is valid once, for one hour."
 msgstr "Paste it when the install script asks for it. It is valid once, for one hour."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Paste service"
+msgstr "Paste service"
+
 #: src/features/eggs/import-page.tsx
 msgid "Paste the content"
 msgstr "Paste the content"
@@ -16517,6 +16577,10 @@ msgstr "Send reset link"
 msgid "Send setup link"
 msgstr "Send setup link"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Send telemetry"
+msgstr "Send telemetry"
+
 #: src/features/admin-settings/test-mail.tsx
 msgid "Send test mail"
 msgstr "Send test mail"
@@ -18514,6 +18578,10 @@ msgstr "Technical keys of the role ({0})"
 msgid "Technical names of the selected events ({0})"
 msgstr "Technical names of the selected events ({0})"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Telemetry target"
+msgstr "Telemetry target"
+
 #: src/features/eggs/egg-list-page.tsx
 msgid "Templates that servers are created from."
 msgstr "Templates that servers are created from."
@@ -19181,6 +19249,10 @@ msgstr "The data and log directories have enough free space."
 msgid "The data could not be exported. Check your connection and try again."
 msgstr "The data could not be exported. Check your connection and try again."
 
+#: src/lib/problem-messages.ts
+msgid "The data has changed since the preview. Check the new preview and try again."
+msgstr "The data has changed since the preview. Check the new preview and try again."
+
 #: src/features/transfers/transfer-model.ts
 msgid "The data is in place on the target node."
 msgstr "The data is in place on the target node."
@@ -19594,6 +19666,10 @@ msgstr "The expression may be at most 640 bytes long."
 #: src/features/account/security-page.tsx
 msgid "The external account could not be used"
 msgstr "The external account could not be used"
+
+#: src/lib/problem-messages.ts
+msgid "The external service did not accept the data or did not answer. Check its address and try again."
+msgstr "The external service did not accept the data or did not answer. Check its address and try again."
 
 #: src/features/admin-settings/branding-section.tsx
 msgid "The favicon was removed."
@@ -20285,6 +20361,10 @@ msgid "The node cannot confirm your access right now. Try again shortly."
 msgstr "The node cannot confirm your access right now. Try again shortly."
 
 #: src/lib/problem-messages.ts
+msgid "The node cannot use this value, for example because it has less memory."
+msgstr "The node cannot use this value, for example because it has less memory."
+
+#: src/lib/problem-messages.ts
 msgid "The node could not be authenticated. Enroll it again."
 msgstr "The node could not be authenticated. Enroll it again."
 
@@ -20351,6 +20431,10 @@ msgstr "The node does not have enough free disk space."
 #: src/lib/problem-messages.ts
 msgid "The node does not have enough memory left to allocate."
 msgstr "The node does not have enough memory left to allocate."
+
+#: src/lib/problem-messages.ts
+msgid "The node does not know this time zone."
+msgstr "The node does not know this time zone."
 
 #: src/lib/problem-messages.ts
 msgid "The node does not meet a requirement for this action."
@@ -22661,6 +22745,10 @@ msgid "This action is not available with an API key."
 msgstr "This action is not available with an API key."
 
 #: src/lib/problem-messages.ts
+msgid "This address does not exist on the node. Use an IP address of the node, or leave it out to listen on all addresses."
+msgstr "This address does not exist on the node. Use an IP address of the node, or leave it out to listen on all addresses."
+
+#: src/lib/problem-messages.ts
 msgid "This API key cannot be used from this address."
 msgstr "This API key cannot be used from this address."
 
@@ -22782,6 +22870,14 @@ msgstr "This import updates {name} (version {version}), which 1 server uses."
 #: src/features/egg-index/egg-index.tsx
 msgid "This index is not signed by Halvo. Check each egg in the preview before you import it."
 msgstr "This index is not signed by Halvo. Check each egg in the preview before you import it."
+
+#: src/lib/problem-messages.ts
+msgid "This integration has no address yet. Enter one in the settings first."
+msgstr "This integration has no address yet. Enter one in the settings first."
+
+#: src/lib/problem-messages.ts
+msgid "This integration is turned off. A root admin can turn it on in the settings."
+msgstr "This integration is turned off. A root admin can turn it on in the settings."
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "This is a private key. Never share it: paste the public key instead (the content of the .pub file)."
@@ -22947,6 +23043,10 @@ msgstr "This passkey was blocked because it may have been copied. Use another si
 #: src/features/subusers/subusers-page.tsx
 msgid "This permission cannot be given to subusers."
 msgstr "This permission cannot be given to subusers."
+
+#: src/lib/problem-messages.ts
+msgid "This port is already in use on the node. Choose another one."
+msgstr "This port is already in use on the node. Choose another one."
 
 #: src/features/eggs/import-page.tsx
 msgid "This preview has expired or no longer exists"
