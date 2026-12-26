@@ -139,9 +139,10 @@ Paths are relative to `web/app/src/`.
     px icon buttons inside a `<fieldset aria-label="Actions for {row}">`, next
     to the row menu, which then is "More actions for {row}" and repeats them.
     With a fine pointer the group floats over the row's end and shows on row
-    hover and `focus-within`; on a touch screen (`pointer: coarse`, any width)
-    it is a line of the row with 44 px targets; a mouse in a table narrower than
-    40 rem has the row menu only. A card names the first one ("Open console"). A
+    hover and `focus-within`; Escape hides it until the pointer or the focus
+    comes back. On a touch screen (`pointer: coarse`) it is a line of the row
+    with 44 px targets. In a table narrower than 40 rem (phones) the row menu
+    has them, with the ID and the address, so a row stays near 90 px. A card names the first one ("Open console"). A
     pending or blocked action stays focusable (`aria-disabled`) and the row's
     `role="status"` line says what happened ("Start command sent …", then the
     new state); a failed command reuses `LastCommandStatus` from
@@ -192,7 +193,10 @@ Paths are relative to `web/app/src/`.
 - Summary strip below it: the five states as fixed columns in a fixed order
   (zero muted, never hidden), numbers not sentences; memory and disk "in
   use / limit" only where the viewer sets the limits (no subuser access);
-  no live values are a dash with "no live values".
+  no live values are a dash with "no live values", without an empty track.
+  "State unknown" has a place only when a server is in it. On the dashboard the
+  states are chips in the head of the server table, counted from its rows (from
+  the API above five servers); health, users and nodes share the line below.
 - "Erstes Licht" (TASK-0442): when the viewer's own start brings a row's
   server up, the state mark settles in and one alpenglow hairline runs once
   along the row's top edge (600 ms, transform/opacity,
@@ -682,7 +686,9 @@ files page.
   readers ("nahe am Limit", "am Limit"); colour is never the only signal.
 - Without a limit: "ohne Limit" and no bar (a track would claim a scale).
   Without a value: a dash with "Keine Daten" for screen readers; server rows
-  say why ("Offline", "keine Live-Werte"); the row keeps its height.
+  say why ("Offline", "keine Live-Werte"). `UsageMeter` draws no bar and no
+  empty track then, because that would read as zero; the row keeps its height.
+  While the first value loads (`loading`) the track stays under the skeleton.
 - Live readings add a tick at the period's peak when it is clearly above the
   value, and the peak in words for screen readers, with the period named
   once. Values that are no longer current are dimmed, and a note says why.

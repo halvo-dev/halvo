@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,7 +32,6 @@ func TestDockerJobsPrepareHostBeforeFixtures(t *testing.T) {
 		var workflow struct {
 			Env  map[string]string
 			Jobs map[string]struct {
-				If    string
 				Steps []struct{ Run string }
 			}
 		}
@@ -77,9 +77,6 @@ func TestDockerJobsPrepareHostBeforeFixtures(t *testing.T) {
 		}
 		if suites == 0 {
 			t.Errorf("%s: no job runs a Docker suite; the matcher is stale", filename)
-		}
-		if filename == "ci.yml" && !strings.Contains(workflow.Jobs["scope"].If, "!startsWith(github.head_ref, 'integration/')") {
-			t.Errorf("scope must exempt aggregate integration PRs: %q", workflow.Jobs["scope"].If)
 		}
 	}
 }
@@ -165,6 +162,74 @@ func TestDockerRestartsResetTheStartLimit(t *testing.T) {
 	}
 }
 
+// Task: TASK-0627 AC-10
+//
+// The required check `task scope` reports on every pull request of this
+// repository. Its two steps: the results on the commit belong to the current
+// base branch, and the files belong to the task of the title. Aggregate
+// integration PRs are exempt from the second one only.
+func TestTaskScopeCheck(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "pull-request.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		On   map[string]struct{ Types []string }
+		Jobs map[string]struct {
+			Name, If        string
+			ContinueOnError string `yaml:"continue-on-error"`
+			Permissions     yaml.Node
+			Steps           []struct {
+				Name, If, Run   string
+				ContinueOnError string `yaml:"continue-on-error"`
+				Env             map[string]string
+			}
+		}
+	}
+	if err := yaml.Unmarshal(data, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	if len(workflow.On) != 1 || !slices.Equal(workflow.On["pull_request"].Types, []string{"opened", "synchronize", "reopened", "ready_for_review", "converted_to_draft", "edited"}) {
+		t.Errorf("triggers %v: every event of ci.yml and `edited`", workflow.On)
+	}
+	scope := workflow.Jobs["scope"]
+	if len(workflow.Jobs) != 1 || scope.Name != "task scope" || scope.If != forkGuard || scope.ContinueOnError != "" {
+		t.Fatalf("want the one blocking job `task scope`, got %+v", workflow.Jobs)
+	}
+	if scope.Permissions.Kind != 0 {
+		t.Error("the job must keep the workflow's read-only token")
+	}
+	base, files := -1, -1
+	for i, step := range scope.Steps {
+		if step.ContinueOnError != "" {
+			t.Errorf("step %q is not blocking", step.Name)
+		}
+		switch {
+		case strings.Contains(step.Run, "./tools/ci/peerrun -workflow ci.yml "):
+			base = i
+			if step.If != "" || !strings.Contains(step.Run, `-into "$BASE_REF"`) || step.Env["BASE_REF"] != "${{ github.event.pull_request.base.ref }}" {
+				t.Errorf("the base branch check is conditional or reads another branch: %+v", step)
+			}
+		case strings.Contains(step.Run, "./tools/repocheck scope "):
+			files = i
+			if step.If != "(!startsWith(github.head_ref, 'integration/'))" || !strings.HasPrefix(step.Run, "set -o pipefail\n") {
+				t.Errorf("the scope check must exempt only aggregate integration PRs and fail with its diff: %+v", step)
+			}
+		}
+	}
+	if base < 0 || files < base {
+		t.Errorf("want the base branch check, then the file check; got steps %d and %d", base, files)
+	}
+	ci, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// peerrun compares with the start of this title.
+	if !strings.Contains(string(ci), "\nrun-name: \"${{ github.event_name == 'pull_request' && format('#{0} into {1}: {2}', github.event.pull_request.number, github.event.pull_request.base.ref, github.event.pull_request.title) || '' }}\"\n") {
+		t.Error("ci.yml no longer names the base branch in its run title")
+	}
+}
+
 // TASK-0225: the Go shards run at most two packages at once, so
 // their race-instrumented binaries and PostgreSQL containers fit the 8 GiB
 // self-hosted machine (maintainer runner notes: reduce parallelism, not limits).
@@ -191,24 +256,27 @@ func TestGoJobBoundsTestPackageConcurrency(t *testing.T) {
 	if err := yaml.Unmarshal(data, &workflow); err != nil {
 		t.Fatal(err)
 	}
-	for job, prefix := range map[string]string{
-		"go-tests-1":   "go run ./tools/ci/testselect go -- ",
-		"go-tests-2":   "go run ./tools/ci/testselect go -- ",
-		"go-tests-3":   "go run ./tools/ci/testselect go -- ",
-		"restic-panel": "go run ./tools/ci/testselect go -tags halvo_restic ",
+	// TASK-0627 AC-10: the shards were measured with -p=2, 3 and 4 on the
+	// hosted runner (docs/dev/ci-selection.md); the other two were not.
+	for job, want := range map[string]struct{ prefix, flags string }{
+		"go-tests-1":   {"go run ./tools/ci/testselect go -- ", "-p=3"},
+		"go-tests-2":   {"go run ./tools/ci/testselect go -- ", "-p=3"},
+		"go-tests-3":   {"go run ./tools/ci/testselect go -- ", "-p=3"},
+		"go-release":   {"go run ./tools/accheck run -name go-release ", "-p=2"},
+		"restic-panel": {"go run ./tools/ci/testselect go -tags halvo_restic ", "-p=2"},
 	} {
 		found := false
 		for _, step := range workflow.Jobs[job].Steps {
-			if step.Run != prefix && !strings.HasPrefix(step.Run, prefix) {
+			if !strings.HasPrefix(step.Run, want.prefix) {
 				continue
 			}
 			found = true
-			if step.Env["GOFLAGS"] != "-p=2" {
-				t.Errorf("%s job: %q runs with GOFLAGS %q, want -p=2", job, step.Run, step.Env["GOFLAGS"])
+			if step.Env["GOFLAGS"] != want.flags {
+				t.Errorf("%s job: %q runs with GOFLAGS %q, want %s", job, step.Run, step.Env["GOFLAGS"], want.flags)
 			}
 		}
 		if !found {
-			t.Errorf("%s job: no %q step", job, prefix)
+			t.Errorf("%s job: no %q step", job, want.prefix)
 		}
 	}
 }
@@ -401,8 +469,81 @@ func TestBrowserPackagesAreInstalledWithRootLimits(t *testing.T) {
 	}
 }
 
+// Task: TASK-0626 AC-02
+//
+// After a failed first attempt apt-install.sh leaves the first mirror of the
+// hosted image out, but never the only one.
+func TestSecondMirrorAfterAFailedAttempt(t *testing.T) {
+	const first, others = firstMirror, otherMirrors
+	for _, tc := range []struct {
+		name           string
+		failures       int
+		mirrors, after string
+		readOnly       bool
+	}{
+		{"no failure", 0, first + others, first + others, false},
+		{"one failure", 1, first + others, others, false},
+		{"two failures", 2, first + others, others, false},
+		{"only mirror", 1, first, first, false},
+		{"no list of mirrors", 1, "", "", false},
+		// The next attempts still run, with the list as it was.
+		{"list cannot be changed", 2, first + others, first + others, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			dir := t.TempDir()
+			calls, mirrors := filepath.Join(bin, "calls"), filepath.Join(dir, "mirrors.txt")
+			if tc.mirrors != "" {
+				if err := os.WriteFile(mirrors, []byte(tc.mirrors), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mockCommands(t, bin, map[string]string{
+				"sudo":    `if [ "$1" = grep ]; then exit 1; fi; "$@"`,
+				"sleep":   "exit 0",
+				"timeout": fmt.Sprintf(`echo x >> "%[1]s"; test "$(grep -c x "%[1]s")" -gt %[2]d`, calls, tc.failures),
+			})
+			t.Setenv("APT_MIRRORS", mirrors)
+			if tc.readOnly {
+				// sed replaces the file, so the directory decides.
+				if err := os.Chmod(dir, 0o500); err != nil { //nolint:gosec // a directory needs its x bit
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) //nolint:gosec // as above
+			}
+			out, err := exec.CommandContext(t.Context(), "bash", "apt-install.sh", "--update").CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if said := strings.Contains(string(out), "cannot leave out the first mirror"); said != tc.readOnly {
+				t.Errorf("reported an unchanged list: %v, want %v\n%s", said, tc.readOnly, out)
+			}
+			data, err := os.ReadFile(mirrors) //nolint:gosec // this test's private temporary directory
+			if err != nil && tc.mirrors != "" {
+				t.Fatal(err)
+			}
+			if string(data) != tc.after {
+				t.Errorf("mirrors are now %q, want %q", data, tc.after)
+			}
+		})
+	}
+}
+
+// The list of a hosted runner has this form.
+const (
+	firstMirror  = "http://one.example/ubuntu/\tpriority:1\n"
+	otherMirrors = "https://two.example/ubuntu/\tpriority:2\nhttps://three.example/ubuntu/\tpriority:3\n"
+)
+
+// mockCommands puts the commands first in PATH. apt-install.sh gets a list of
+// mirrors in bin, as on a hosted runner, so no test reaches the machine's own.
 func mockCommands(t *testing.T, bin string, commands map[string]string) {
 	t.Helper()
+	mirrors := filepath.Join(bin, "apt-mirrors.txt")
+	if err := os.WriteFile(mirrors, []byte(firstMirror+otherMirrors), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("APT_MIRRORS", mirrors)
 	for name, body := range commands {
 		// #nosec G306 -- executable mock commands in this test's private temporary directory.
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/bash\n"+body+"\n"), 0o700); err != nil {

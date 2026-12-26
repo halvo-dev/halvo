@@ -30,6 +30,7 @@ const cases: CalloutCase[] = [
     name: "node reachability failure",
     open: async (page) => {
       await page.goto(`${NODE}?mock=parity`);
+      await page.locator("[data-node-details] summary").click();
       await page.locator("[data-node-reachability-check]").click();
     },
     selector: "[data-node-reachability=unreachable] [data-slot=callout]",

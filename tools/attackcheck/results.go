@@ -52,6 +52,9 @@ func ciResults(ctx context.Context, root, dir string) (map[target]map[string]boo
 	if len(bytes.TrimSpace(dirty)) != 0 {
 		return nil, fmt.Errorf("CI candidate worktree is dirty; commit the candidate before checking its results")
 	}
+	if err := checkVerdict(dir, strings.TrimSpace(string(head)), mapping.jobs); err != nil {
+		return nil, err
+	}
 	module, err := goModulePath(root, "go.mod")
 	if err != nil {
 		return nil, err
@@ -77,11 +80,8 @@ func ciResults(ctx context.Context, root, dir string) (map[target]map[string]boo
 			return err
 		}
 		parts := strings.Split(filepath.ToSlash(rel), "/")
-		job := strings.TrimPrefix(parts[0], "ac-results-")
-		if i := strings.Index(job, "--"); i >= 0 {
-			job = job[:i]
-		}
-		if _, ok := mapping.jobs[job]; len(parts) < 2 || !strings.HasPrefix(parts[0], "ac-results-") || !ok {
+		job, _, artifact := artifactJob(parts[0])
+		if _, ok := mapping.jobs[job]; len(parts) < 2 || !artifact || !ok {
 			return nil
 		}
 		if !strings.HasSuffix(path, ".tsv") && !strings.HasSuffix(path, ".json") && !strings.HasSuffix(path, ".jsonl") {

@@ -5,16 +5,21 @@
 // every bound again.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { CircleAlertIcon, LockIcon, TriangleAlertIcon } from "lucide-react";
+import { LockIcon, TriangleAlertIcon } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { PreviewSection } from "@/features/eggs/egg-preview";
 import { LockedNote, lockedFieldsOf } from "@/features/nodes/locked-fields";
+import { useMayManageNode } from "@/features/nodes/node-access";
+import { hasUnsavedInput, useNodeDraft } from "@/features/nodes/node-drafts";
 import { nodeKeys } from "@/features/nodes/node-queries";
+import {
+  FieldRow,
+  numberFieldClass,
+  plainRowClass,
+  SaveFooter,
+  settingsFormClass,
+} from "@/features/nodes/node-settings-ui";
 import { ApiError, api, type Node, type NodeSettings, type Schemas, unwrap } from "@/lib/api";
 import { formatMiB, inputUnits } from "@/lib/format";
 import { problemMessage } from "@/lib/problem-messages";
@@ -92,10 +97,13 @@ export function NodeSettingsForm({ node }: { node: Node }) {
   // SPEC-0014 D7, D59: under --no-remote-settings the node keeps its local
   // values for these fields; the panel answers a change with 409.
   const locked = lockedFieldsOf(node);
+  const editable = useMayManageNode(node.id);
+  const [dirty, setDirty] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [saved, setSaved] = useState<"none" | "saved" | "over">("none");
   const [pending, setPending] = useState(false);
+  useNodeDraft(dirty && !pending);
   const [focusRequest, setFocusRequest] = useState(0);
   useEffect(() => {
     if (focusRequest === 0) return;
@@ -124,13 +132,13 @@ export function NodeSettingsForm({ node }: { node: Node }) {
     const { min, max } = bounds[field];
     switch (field) {
       case "disk_overallocation_percent":
-        return t`0 to 1000. How far the disk limits of all servers may exceed the capacity; the disk reserve is never overallocated.`;
+        return t`0 to ${n(max)}. How far the disk limits of all servers may exceed the capacity; the disk reserve is never overallocated.`;
       case "memory_overallocation_percent":
-        return t`0 to 1000. Scales the node's RAM, never the memory reserve.`;
+        return t`0 to ${n(max)}. Scales the node's RAM, never the memory reserve.`;
       case "cpu_capacity_percent":
         return t`0 to ${n(max)}. 100 equals one logical core; 0 uses the capacity the node reports.`;
       case "cpu_overallocation_percent":
-        return t`0 to 1000. Extra shared CPU in percent of the capacity; dedicated cores still need free cores.`;
+        return t`0 to ${n(max)}. Extra shared CPU in percent of the capacity; dedicated cores still need free cores.`;
       case "reserved_shared_cores":
         return node.cpu_cores === null || node.cpu_cores === undefined
           ? t`Only 1 while the core topology is unknown. Cores that dedicated servers can never take.`
@@ -138,7 +146,7 @@ export function NodeSettingsForm({ node }: { node: Node }) {
       case "memory_reserve_mib":
         return node.allocation?.memory_total_mib === null ||
           node.allocation?.memory_total_mib === undefined
-          ? t`Only 1024 while the node's RAM is unknown.`
+          ? t`Only ${n(max)} while the node's RAM is unknown.`
           : t`${n(min)} to ${n(max)} (the node's RAM minus ${hostShare}). RAM kept free for the host.`;
     }
   }
@@ -150,7 +158,7 @@ export function NodeSettingsForm({ node }: { node: Node }) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || !editable) return;
     const data = new FormData(event.currentTarget);
     const next: Errors = {};
     const body: Schemas["NodeSettingsUpdate"] = {
@@ -208,6 +216,7 @@ export function NodeSettingsForm({ node }: { node: Node }) {
           input.value = String(currentValue(updated, stored, field));
         }
       }
+      setDirty(false);
       void queryClient.invalidateQueries({ queryKey: nodeKeys.list() });
       setSaved(updated.allocation?.over_allowed === true ? "over" : "saved");
     } catch (error) {
@@ -244,22 +253,18 @@ export function NodeSettingsForm({ node }: { node: Node }) {
   }
 
   return (
-    <PreviewSection title={t`Settings`}>
-      <form
-        ref={formRef}
-        noValidate
-        onSubmit={(event) => void handleSubmit(event)}
-        className="flex max-w-3xl flex-col gap-4"
-      >
-        {formError !== undefined && (
-          <Alert variant="destructive">
-            <CircleAlertIcon aria-hidden="true" />
-            <AlertDescription>{formError}</AlertDescription>
-          </Alert>
-        )}
-        {node.remote_settings_disabled === true && (
-          // TASK-0309 (density rule 10): static notice, no live region; why the
-          // fields are locked sits behind "Details".
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={(event) => void handleSubmit(event)}
+      onInput={(event) => setDirty(hasUnsavedInput(event.currentTarget))}
+      className={settingsFormClass}
+      data-node-capacity=""
+    >
+      {node.remote_settings_disabled === true && (
+        // TASK-0309 (density rule 10): static notice, no live region; why the
+        // fields are locked sits behind "Details".
+        <div className={plainRowClass}>
           <Callout
             data-remote-settings-disabled=""
             icon={<LockIcon aria-hidden="true" />}
@@ -276,71 +281,65 @@ export function NodeSettingsForm({ node }: { node: Node }) {
               </p>
             }
           />
-        )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {FIELDS.map((field) => {
-            const fieldId = `${id}-${field}`;
-            const error = errors[field];
-            const isLocked = locked.has(field);
-            return (
-              <div key={field} className="flex min-w-0 flex-col gap-2">
-                <Label htmlFor={fieldId} className="leading-snug">
-                  {label(field)}
-                </Label>
-                <Input
-                  id={fieldId}
-                  name={field}
-                  type="number"
-                  inputMode="numeric"
-                  min={bounds[field].min}
-                  max={bounds[field].max}
-                  step={1}
-                  defaultValue={currentValue(node, settings, field)}
-                  readOnly={isLocked}
-                  autoComplete="off"
-                  className="h-10 tabular-nums read-only:bg-muted"
-                  aria-invalid={error !== undefined}
-                  aria-describedby={`${fieldId}-hint${isLocked ? ` ${fieldId}-locked` : ""}${error !== undefined ? ` ${fieldId}-error` : ""}`}
-                />
-                <p id={`${fieldId}-hint`} className="text-sm break-words text-muted-foreground">
-                  {hint(field)}
-                </p>
-                {isLocked && <LockedNote id={`${fieldId}-locked`} field={field} />}
-                {error !== undefined && (
-                  <p id={`${fieldId}-error`} className="text-sm break-words text-destructive">
-                    {error}
-                  </p>
-                )}
-              </div>
-            );
-          })}
         </div>
-        <p className="text-sm text-muted-foreground">
-          <Trans>
-            A change affects only new servers and resource increases; running and existing servers
-            keep their limits.
-          </Trans>
-        </p>
-        <div>
-          {/* aria-disabled, not disabled: a disabled button drops keyboard focus
-              while the request runs; handleSubmit ignores a second submit. */}
-          <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
-            {pending ? <Trans>Saving…</Trans> : <Trans>Save settings</Trans>}
-          </Button>
-        </div>
-      </form>
-      <div role="status" className="text-sm">
-        {saved === "saved" && <Trans>The settings were saved.</Trans>}
-        {saved === "over" && (
-          <span className="flex items-start gap-2 font-medium text-destructive">
-            <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      )}
+      {FIELDS.map((field) => {
+        const fieldId = `${id}-${field}`;
+        const error = errors[field];
+        const isLocked = locked.has(field);
+        return (
+          <FieldRow
+            key={field}
+            fieldId={fieldId}
+            label={label(field)}
+            hint={hint(field)}
+            error={error}
+          >
+            <Input
+              id={fieldId}
+              name={field}
+              type="number"
+              inputMode="numeric"
+              min={bounds[field].min}
+              max={bounds[field].max}
+              step={1}
+              defaultValue={currentValue(node, settings, field)}
+              readOnly={isLocked || !editable}
+              autoComplete="off"
+              className={numberFieldClass}
+              aria-invalid={error !== undefined}
+              aria-describedby={`${fieldId}-hint${isLocked ? ` ${fieldId}-locked` : ""}${error !== undefined ? ` ${fieldId}-error` : ""}`}
+            />
+            {isLocked && <LockedNote id={`${fieldId}-locked`} field={field} />}
+          </FieldRow>
+        );
+      })}
+      {editable && (
+        <SaveFooter
+          label={<Trans>Save settings</Trans>}
+          pending={pending}
+          error={formError}
+          note={
             <Trans>
-              The settings were saved. Current allocations exceed the new limit; new servers and
-              memory increases are refused until it fits.
+              A change affects only new servers and resource increases; running and existing servers
+              keep their limits.
             </Trans>
-          </span>
-        )}
-      </div>
-    </PreviewSection>
+          }
+        >
+          <div role="status" className="text-sm">
+            {saved === "saved" && <Trans>The settings were saved.</Trans>}
+            {saved === "over" && (
+              <span className="flex items-start gap-2 font-medium text-destructive">
+                <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <Trans>
+                  The settings were saved. Current allocations exceed the new limit; new servers and
+                  memory increases are refused until it fits.
+                </Trans>
+              </span>
+            )}
+          </div>
+        </SaveFooter>
+      )}
+    </form>
   );
 }

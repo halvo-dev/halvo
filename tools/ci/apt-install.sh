@@ -8,9 +8,13 @@
 # The limits must let a slow mirror finish. In 1506 browser steps (137 green
 # runs, December 2026) 22.7 MB of packages took a few seconds, more than 150 s
 # in 23 steps and 1151 s once, at 20 kB/s. apt continues a partial file, so
-# the attempts add up: 3 x 450 s. The lists took 42 s at most. A mirror that
-# never answers fails at the lists, after 3 x 90 s. timeout must run as root:
-# a normal user's cannot stop apt-get.
+# the attempts add up: 3 x 450 s. The lists (15 MB) took up to 169 s in green
+# runs, longer than one attempt; there too the attempts add up, to 3 x 90 s.
+# timeout must run as root: a normal user's cannot stop apt-get.
+#
+# Hosted images name several mirrors by priority in apt-mirrors.txt, and apt
+# starts every attempt with the first again. After a failed first attempt that
+# mirror is left out, if there is another (TASK-0627).
 set -euo pipefail
 if (($# == 0)); then
   echo "usage: apt-install.sh --update | <package>..." >&2
@@ -23,6 +27,7 @@ if [ -n "$lists" ]; then
   xargs -r sudo rm -f -- <<< "$lists"
 fi
 
+mirrors=${APT_MIRRORS:-/etc/apt/apt-mirrors.txt}
 apt=(apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
 for attempt in 1 2 3; do
   if sudo timeout -k 10 90 "${apt[@]}" update; then
@@ -38,6 +43,10 @@ for attempt in 1 2 3; do
     exit 1
   fi
   echo "apt download attempt $attempt failed; retrying" >&2
+  if ((attempt == 1)) && grep -qs 'priority:2' "$mirrors"; then
+    sudo sed -i.bak '/priority:1[[:space:]]*$/d' "$mirrors" ||
+      echo "cannot leave out the first mirror; retrying with the same list" >&2
+  fi
   sleep $((5 * attempt))
 done
 sudo env DEBIAN_FRONTEND=noninteractive "${apt[@]}" install --no-download -y --no-install-recommends "$@"

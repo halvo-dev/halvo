@@ -69,6 +69,26 @@ export function run(command: string, args: readonly string[], opts: RunOptions):
   });
 }
 
+/** Repeats `action` until it succeeds; the last of `attempts` failures is thrown. */
+export async function withRetries<T>(
+  attempts: number,
+  delayMs: number,
+  action: () => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await action();
+    } catch (error) {
+      if (attempt >= attempts) {
+        throw error;
+      }
+      const reason = error instanceof Error ? error.message : String(error);
+      console.warn(`attempt ${attempt} of ${attempts} failed, trying again: ${reason}`);
+      await new Promise((done) => setTimeout(done, delayMs * attempt));
+    }
+  }
+}
+
 /** Runs a command and returns its stdout (for short, secret-free answers such as `docker compose port`). */
 export function capture(
   command: string,

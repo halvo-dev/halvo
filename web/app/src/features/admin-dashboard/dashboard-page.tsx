@@ -5,12 +5,12 @@
 // client dashboard). The update check is M6's; only the version is shown.
 import type { I18n, MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLinkIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useMinuteNow } from "@/components/incident-callout";
-import { type MapState, StateLabel } from "@/components/ui/state-mark";
+import { LoadError } from "@/components/load-error";
 import { QueryFrame } from "@/features/account/account-ui";
 import {
   SinceLastVisitError,
@@ -18,29 +18,21 @@ import {
   useAdminLanding,
   useSinceLastVisit,
 } from "@/features/account/since-last-visit";
-import { isForbidden, useNumber } from "@/features/admin/admin-ui";
+import { isForbidden } from "@/features/admin/admin-ui";
 import { DashboardActivity } from "@/features/admin-dashboard/dashboard-activity";
 import { DashboardBanner, dashboardAllClear } from "@/features/admin-dashboard/dashboard-banner";
 import { dashboardColumns } from "@/features/admin-dashboard/dashboard-columns";
 import { DashboardLoading } from "@/features/admin-dashboard/dashboard-loading";
-import {
-  DashboardNodesTable,
-  ResourceUsage,
-  useDashboardNodes,
-} from "@/features/admin-dashboard/dashboard-network";
+import { ResourceUsage, useDashboardNodes } from "@/features/admin-dashboard/dashboard-network";
 import { DashboardNotices, hasNotices } from "@/features/admin-dashboard/dashboard-notices";
-import { DashboardPanel, WidgetLink } from "@/features/admin-dashboard/dashboard-panel";
 import { DashboardServers } from "@/features/admin-dashboard/dashboard-servers";
-import { StatusPill } from "@/features/admin-health/health-page";
+import { DashboardSummary } from "@/features/admin-dashboard/dashboard-summary";
 import { type NodeOptions, useAllNodes } from "@/features/nodes/node-queries";
-import { StateCounts } from "@/features/servers/server-state-counts";
 import { api, type Schemas, unwrap } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
-import { cn } from "@/lib/utils";
 
 type AdminDashboard = Schemas["AdminDashboard"];
-type ServerCounts = Schemas["ServerStateCounts"];
 
 const dashboardKeys = {
   admin: ["admin", "dashboard"] as const,
@@ -154,39 +146,6 @@ export function DashboardPage() {
   );
 }
 
-/** The map state of each server-count row (DESIGN.md "Status"). */
-const COUNT_STATE: Record<string, MapState> = {
-  running: "running",
-  transitioning: "starting",
-  installing: "installing",
-  suspended: "error",
-  offline: "offline",
-  unknown: "offline",
-};
-
-/** The server states; the total stands beside the panel's title (mockup C "Netzwerk"). */
-function ServerCountFacts({ counts }: { counts: ServerCounts }) {
-  const { t } = useLingui();
-  const rows = [
-    { key: "running", label: t`Running`, value: counts.running },
-    {
-      key: "transitioning",
-      label: t`Starting or stopping`,
-      value: counts.starting + counts.stopping,
-    },
-    { key: "installing", label: t`Installing`, value: counts.installing },
-    { key: "suspended", label: t`Suspended`, value: counts.suspended },
-    { key: "offline", label: t`Offline`, value: counts.offline },
-    { key: "unknown", label: t`State unknown`, value: counts.unknown },
-  ];
-  return (
-    <StateCounts
-      label={t`Servers`}
-      counts={rows.map((row) => ({ ...row, state: COUNT_STATE[row.key] ?? "offline" }))}
-    />
-  );
-}
-
 function useClientDashboard(enabled: boolean) {
   return useQuery({
     queryKey: dashboardKeys.client,
@@ -194,37 +153,6 @@ function useClientDashboard(enabled: boolean) {
     enabled,
     retry: false,
   });
-}
-
-/** The states of the caller's own and shared servers, for callers without the admin counts. */
-function ClientStates({ client }: { client: ReturnType<typeof useClientDashboard> }) {
-  const { t } = useLingui();
-  // The list above says that it loads or is empty; until the counts set its
-  // height, a panel below it would move.
-  if (client.isPending || client.data?.servers.total === 0) return null;
-  return (
-    <DashboardPanel title={t`Server states`}>
-      <QueryFrame
-        query={client}
-        loadingLabel={t`Loading your servers…`}
-        errorTitle={t`Your servers could not be loaded`}
-      >
-        {(data) => <ServerCountFacts counts={data.servers} />}
-      </QueryFrame>
-    </DashboardPanel>
-  );
-}
-
-function ServerStates({ counts, className }: { counts: ServerCounts; className?: string }) {
-  const { t } = useLingui();
-  const n = useNumber();
-  return (
-    <DashboardPanel title={t`Server states`} count={n(counts.total)} className={className}>
-      <div data-widget="servers">
-        <ServerCountFacts counts={counts} />
-      </div>
-    </DashboardPanel>
-  );
 }
 
 function DashboardContent({
@@ -252,11 +180,7 @@ function DashboardContent({
     selectedNode,
     now,
   );
-  // Without a curve the usage panel is short: beside the activity the server
-  // states take the rest of the column instead of leaving it empty.
-  const short = usage && !nodes.hasHistory && !nodes.loading;
-  const states = audit && short ? data.servers : undefined;
-  const columns = dashboardColumns({ usage, activity: audit, states: states !== undefined });
+  const columns = dashboardColumns({ usage, activity: audit });
   return (
     <>
       {data !== undefined && <DashboardNotices data={data} nodes={list} />}
@@ -266,18 +190,23 @@ function DashboardContent({
         <DashboardServers
           application={adminServers}
           total={adminServers ? data.servers?.total : client.data?.servers.total}
+          counts={adminServers ? data.servers : client.data?.servers}
           announced={data === undefined && client.isSuccess}
           now={now}
           className={columns.servers}
         />
         {audit && <DashboardActivity now={now} className={columns.activity} />}
-        {states !== undefined && <ServerStates counts={states} className={columns.states} />}
       </div>
-      {!adminServers && <ClientStates client={client} />}
+      {!adminServers && client.isError && (
+        <LoadError
+          title={t`Your servers could not be loaded`}
+          error={client.error}
+          onRetry={() => client.refetch()}
+        />
+      )}
       {data !== undefined && (
         <>
-          <DashboardFacts data={data} withStates={states === undefined} />
-          <DashboardNodesTable nodes={nodes} />
+          <DashboardSummary data={data} nodes={nodes} />
           {data.nodes === undefined &&
             data.servers === undefined &&
             data.users === undefined &&
@@ -292,81 +221,6 @@ function DashboardContent({
         </>
       )}
     </>
-  );
-}
-
-/** The quiet panels below the servers: health, users and the server states. */
-function DashboardFacts({ data, withStates }: { data: AdminDashboard; withStates: boolean }) {
-  const { t } = useLingui();
-  const n = useNumber();
-  const states = withStates ? data.servers : undefined;
-  const health = t`Health`;
-  if (data.health === undefined && data.users === undefined && states === undefined) return null;
-  return (
-    <div className="card-row grid min-w-0 grid-cols-1 gap-5 max-[780px]:gap-4 min-[581px]:grid-cols-2 min-[1081px]:grid-flow-col min-[1081px]:auto-cols-fr min-[1081px]:grid-cols-none">
-      {data.health !== undefined && (
-        <DashboardPanel
-          title={health}
-          action={
-            <WidgetLink to="/admin/health" label={t`Details: ${health}`}>
-              <Trans>Details</Trans>
-            </WidgetLink>
-          }
-        >
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-widget="health">
-            <StatusPill status={data.health.status} />
-            <span className="text-sm break-words text-muted-foreground">
-              {data.health.failed_count === 1
-                ? t`1 check failed`
-                : t`${n(data.health.failed_count)} checks failed`}
-            </span>
-          </div>
-          {data.health.stale && (
-            <p className="text-sm break-words">
-              <Trans>The results are older than 15 minutes.</Trans>
-            </p>
-          )}
-        </DashboardPanel>
-      )}
-      {data.users !== undefined && (
-        <DashboardPanel
-          title={t`Users`}
-          action={
-            <WidgetLink to="/admin/users">
-              <Trans>All users</Trans>
-            </WidgetLink>
-          }
-        >
-          <dl className="flex flex-wrap gap-x-10 gap-y-3" data-widget="users">
-            <div className="flex flex-col gap-1">
-              <dt className="text-sm text-muted-foreground">{t`Total`}</dt>
-              <dd className="text-[1.375rem] leading-7 font-[650] tabular-nums">
-                {n(data.users.total)}
-              </dd>
-            </div>
-            <div className="flex flex-col gap-1" data-count="suspended-users">
-              <dt className="min-w-0">
-                <StateLabel
-                  state={data.users.suspended > 0 ? "error" : "offline"}
-                  className={cn(data.users.suspended === 0 && "text-muted-foreground")}
-                >
-                  {t`Suspended`}
-                </StateLabel>
-              </dt>
-              <dd
-                className={cn(
-                  "text-[1.375rem] leading-7 font-[650] tabular-nums",
-                  data.users.suspended === 0 && "text-faint-foreground",
-                )}
-              >
-                {n(data.users.suspended)}
-              </dd>
-            </div>
-          </dl>
-        </DashboardPanel>
-      )}
-      {states !== undefined && <ServerStates counts={states} className="min-[581px]:col-span-2" />}
-    </div>
   );
 }
 

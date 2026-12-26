@@ -791,7 +791,7 @@ Clients verify minisign signatures automatically. To check by hand:
 # rebuild a .minisig file from one entry and verify.
 minisign -Vm manifest.json -x manifest.json.minisig -P <public key>
 
-# Sigstore provenance (D5), optional:
+# Sigstore provenance (D5), optional; release.yml signs with cosign 3, so use 3 or newer:
 cosign verify-blob --bundle halvo_V_linux_amd64.tar.gz.sigstore.json \
   --certificate-identity https://github.com/<owner>/<repo>/.github/workflows/release.yml@refs/tags/vV \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \

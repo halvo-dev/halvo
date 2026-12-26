@@ -5,7 +5,6 @@
 // timeline when there is room, a dialog sheet otherwise. Every recorded value
 // is rendered as a React text node, never as markup (T-B07).
 
-import { msg, plural } from "@lingui/core/macro";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import {
@@ -29,7 +28,6 @@ import {
 import { ActivityGlyph } from "@/features/activity/activity-glyph";
 import {
   type AnyActivityEvent,
-  activityLabel,
   actorLabel,
   OWNER_MARKER,
   ownerLabel,
@@ -37,11 +35,7 @@ import {
   propertyText,
   subjectTypeLabel,
 } from "@/features/activity/activity-model";
-import {
-  activityDetail,
-  activityNote,
-  activitySentence,
-} from "@/features/activity/activity-sentences";
+import { activityNote } from "@/features/activity/activity-sentences";
 import {
   ACTIVITY_CATEGORIES,
   type ActivityCategory,
@@ -50,9 +44,9 @@ import {
   dayLabel,
   groupTimeline,
   isFailureEvent,
-  mainSubject,
   type TimelineRun,
 } from "@/features/activity/activity-timeline-model";
+import { eventSentence } from "@/features/activity/event-sentence";
 import {
   formatDateTime,
   formatListTime,
@@ -67,7 +61,6 @@ import { cn } from "@/lib/utils";
 /** The timeline width from which the detail pane sits beside it (56rem). */
 const PANE_MIN_WIDTH = 896;
 
-type I18nLike = ReturnType<typeof useLingui>["i18n"];
 type Heading = "h2" | "h3";
 
 /** Whether the timeline has room for the pane, from its own width (not the viewport). */
@@ -90,59 +83,6 @@ function useDisplayTimeZone(): string | undefined {
   return useSyncExternalStore(subscribeDisplayTimeZone, getDisplayTimeZone, getDisplayTimeZone);
 }
 
-// Sentinels for the React parts of a translated sentence.
-const ACTOR = "⁣actor⁣";
-const OBJECT = "⁣object⁣";
-
-const FILE_EVENTS =
-  /^server:(file\.(chmod|compress|create-directory|decompress|delete|download|rename|write)|sftp\.)/u;
-
-function Name({ children }: { children: ReactNode }) {
-  return (
-    <strong className="font-semibold break-words hyphens-manual text-foreground">{children}</strong>
-  );
-}
-
-/** The object of a sentence: "backup **Wochenend-Sicherung**", "**Lobby**", "**23 files**". */
-function objectParts(i18n: I18nLike, event: AnyActivityEvent): { node: ReactNode; text: string } {
-  const properties = event.properties as Record<string, unknown>;
-  if (FILE_EVENTS.test(event.event)) {
-    const count = typeof properties.file_count === "number" ? properties.file_count : undefined;
-    const paths = Array.isArray(properties.paths) ? properties.paths : [];
-    const first = typeof paths[0] === "string" ? paths[0] : undefined;
-    const text =
-      count === 1 && first !== undefined
-        ? first
-        : count !== undefined
-          ? i18n._(msg`${plural(count, { one: "# file", other: "# files" })}`)
-          : i18n._(msg`files`);
-    return { node: <Name>{text}</Name>, text };
-  }
-  const subject = mainSubject(event);
-  if (subject === undefined) {
-    const text = i18n._(msg`an object`);
-    return { node: text, text };
-  }
-  if (subject.type === "user" && subject.id === OWNER_MARKER) {
-    const text = ownerLabel(i18n, subject.name);
-    return { node: <Name>{text}</Name>, text };
-  }
-  if (subject.type === "server" || subject.type === "user") {
-    const text = subject.name ?? subjectTypeLabel(i18n, subject.type);
-    return { node: subject.name !== null ? <Name>{text}</Name> : text, text };
-  }
-  const type = subjectTypeLabel(i18n, subject.type);
-  if (subject.name === null) return { node: type, text: type };
-  return {
-    node: (
-      <>
-        {type} <Name>{subject.name}</Name>
-      </>
-    ),
-    text: `${type} ${subject.name}`,
-  };
-}
-
 /** A quiet separator between the parts of a row. */
 function Sep() {
   return (
@@ -153,29 +93,6 @@ function Sep() {
       </span>{" "}
     </>
   );
-}
-
-function eventSentence(i18n: I18nLike, event: AnyActivityEvent): { node: ReactNode; text: string } {
-  const properties = event.properties as Record<string, unknown>;
-  const actor = actorLabel(i18n, event.actor, event.event);
-  const object = objectParts(i18n, event);
-  const detail = activityDetail(event.event, properties) ?? "";
-  const descriptor = activitySentence(event.event, properties);
-  const translated =
-    descriptor !== undefined
-      ? i18n._({ ...descriptor, values: { actor: ACTOR, object: OBJECT, detail } })
-      : // An event this build has no sentence for: the actor and the catalog description.
-        `${ACTOR}: ${activityLabel(event.event, i18n.locale)}`;
-  const parts = translated.split(/(⁣(?:actor|object)⁣)/u).filter((part) => part !== "");
-  const node = parts.map((part, index) => {
-    // The parts never reorder between renders, so the index is a stable key.
-    const key = `${index}-${part}`;
-    if (part === ACTOR) return <Name key={key}>{actor}</Name>;
-    if (part === OBJECT) return <span key={key}>{object.node}</span>;
-    return <span key={key}>{part}</span>;
-  });
-  const text = translated.replaceAll(ACTOR, actor).replaceAll(OBJECT, object.text);
-  return { node, text };
 }
 
 /**

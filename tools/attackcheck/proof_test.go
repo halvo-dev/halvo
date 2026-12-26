@@ -103,10 +103,10 @@ func TestD35TaggedCIProof(t *testing.T) {
 `)
 			commit := gitFixture(t, root)
 			dir := t.TempDir()
-			put(t, dir, "commit.txt", commit)
 			if tc.result != "" {
 				put(t, dir, "ac-results-"+tc.job+"/results.tsv", "example.test/fixture/internal/guard\t"+tc.result+"\n")
 			}
+			seal(t, root, dir, commit)
 			got, err := check(t.Context(), root, dir, true, fakeListing)
 			if err != nil {
 				t.Fatal(err)
@@ -133,7 +133,8 @@ func TestD35RealRunnerWiring(t *testing.T) {
 		{"daemon-root", "./internal/daemon/fs"},
 		{"dbhost", "./internal/panel/databases"},
 		{"dbhost", "./internal/shared/acmecert"},
-		{"go-tests-3", "./tools/release"},
+		{"go-tests-3", "./internal/panel/httpapi"},
+		{"go-release", "./tools/release"},
 	} {
 		runs := m.ciRuns(target{tc.pkg, "TestProof"})
 		if !slices.ContainsFunc(runs, func(r ciRun) bool { return r.job == tc.job }) {
@@ -221,9 +222,12 @@ func TestD35ProofConditions(t *testing.T) {
 		{"", true},
 		{"${{ !cancelled() }}", true},
 		{"\n  " + forkGuard + "\n", true},
-		{"${{ " + forkGuard + " && (needs.changes.outputs.e2e == 'true') }}", true},
-		{forkGuard + " && (needs.changes.outputs.daemon_root == 'true')", true},
-		{forkGuard + " && (needs.changes.outputs.install_scripts == 'true')", true},
+		{"${{ " + forkGuard + " && (fromJSON(needs.changes.outputs.jobs)['e2e']) }}", true},
+		// TASK-0627: only the job's own plan entry, never another job's.
+		{forkGuard + " && (fromJSON(needs.changes.outputs.jobs)['go-lint'])", false},
+		{forkGuard + " && (fromJSON(needs.changes.outputs.jobs)[''])", false},
+		{forkGuard + " && (!fromJSON(needs.changes.outputs.jobs)['e2e'])", false},
+		{forkGuard + " && (needs.changes.outputs.full == 'true')", false},
 		{"matrix.userns == 'off'", true},
 		{forkGuard + " && github.ref == 'refs/heads/main'", false},
 		{forkGuard + " && github.event_name == 'schedule'", false},
@@ -236,8 +240,11 @@ func TestD35ProofConditions(t *testing.T) {
 		{"${{ }}", false},
 	} {
 		t.Run(tc.condition, func(t *testing.T) {
-			if got := proofCondition(tc.condition, true); got != tc.want {
+			if got := proofCondition(tc.condition, "e2e", true); got != tc.want {
 				t.Fatalf("got %t, want %t", got, tc.want)
+			}
+			if strings.Contains(tc.condition, "fromJSON") && proofCondition(tc.condition, "", true) {
+				t.Fatal("a step has no plan entry")
 			}
 		})
 	}
@@ -355,8 +362,8 @@ func TestD28ProofListedInCIBuildContext(t *testing.T) {
 			if release {
 				commit := gitFixture(t, root)
 				results = t.TempDir()
-				put(t, results, "commit.txt", commit)
 				put(t, results, tc.result, "example.test/fixture/internal/guard\tTestRootProof\tpass\n")
+				seal(t, root, results, commit)
 			}
 			got, err := check(t.Context(), root, results, release, fakeCIListing)
 			if err != nil {
@@ -650,8 +657,8 @@ func TestD28CIReviewResultVariant(t *testing.T) {
 	}
 	t.Logf("macOS test log: %s", results)
 	dir := t.TempDir()
-	put(t, dir, "commit.txt", sha)
 	put(t, dir, "ac-results-mac/results.jsonl", string(results))
+	seal(t, root, dir, sha)
 	got, err := check(t.Context(), root, dir, true, goListing)
 	if err != nil {
 		t.Fatal(err)
@@ -697,8 +704,8 @@ func TestD28CIRereviewDistinctLinuxDeclaration(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	put(t, dir, "commit.txt", sha)
 	put(t, dir, "ac-results-alternate/results.jsonl", string(results))
+	seal(t, root, dir, sha)
 	got, err := check(t.Context(), root, dir, true, goListing)
 	if err != nil {
 		t.Fatal(err)
@@ -966,8 +973,8 @@ func TestD28ReleaseModuleEvidence(t *testing.T) {
 			dir := ""
 			if tc.artifact != "" {
 				dir = t.TempDir()
-				put(t, dir, "commit.txt", gitFixture(t, root))
 				put(t, dir, "ac-results-"+tc.artifact+"/go-release.tsv", tc.module+"\tTestReleaseProof\t"+tc.status+"\n")
+				seal(t, root, dir, gitFixture(t, root))
 			}
 			got, err := check(t.Context(), root, dir, dir != "", goListing)
 			if err != nil {

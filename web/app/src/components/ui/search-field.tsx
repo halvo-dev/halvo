@@ -3,8 +3,9 @@
 // Enter or the button applies the text (the caller puts it into the URL); typing
 // alone sends nothing, so a screen reader hears one result line per search
 // (the list's `role="status"` count) instead of one per keystroke. Escape in
-// the field clears the draft (native `type="search"`). Chips and selects next
-// to it apply at once.
+// the field clears the draft and, if a text was applied, the search with it: an
+// empty field over a filtered list would not say why rows are missing. Chips
+// and selects next to it apply at once.
 import { useLingui } from "@lingui/react/macro";
 import { SearchIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
@@ -92,6 +93,11 @@ export function SearchField({
             type="search"
             value={draft}
             onChange={(event) => setDraft(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || busy) return;
+              setDraft("");
+              if (value !== "") onSearch("");
+            }}
             autoComplete="off"
             spellCheck={false}
             className={cn("h-10 pl-9 pointer-coarse:h-11", mono === true && "font-mono")}

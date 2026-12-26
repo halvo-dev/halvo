@@ -40,8 +40,10 @@ describe("server overview model (TASK-0278)", () => {
       starting: 1,
       installing: 1,
       error: 1,
-      offline: 1,
+      offline: 0,
     });
+    // Unknown is not offline: it is counted on its own.
+    expect(summary.unknown).toBe(1);
     expect(summary.memory).toEqual({ usedBytes: 5 * GIB, reported: 1, allocatedBytes: 12 * GIB });
     expect(summary.disk).toEqual({
       usedBytes: 6 * GIB,

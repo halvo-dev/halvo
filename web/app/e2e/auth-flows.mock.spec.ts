@@ -292,7 +292,7 @@ test.describe("reflow at 320 CSS px with long German text", () => {
 test.describe("panorama scene", () => {
   const pages = [
     { url: "/login?mock=fresh", crop: "sign-in" },
-    { url: "/password-reset?mock=fresh", crop: "calm" },
+    { url: "/password-reset?mock=fresh", crop: "fox" },
     { url: "/setup?mock=setup", crop: "calm" },
   ] as const;
 

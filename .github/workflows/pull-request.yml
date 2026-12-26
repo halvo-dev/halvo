@@ -1,0 +1,64 @@
+# What an edited pull request can change without a new commit: the task its
+# title names and its base branch. ci.yml does not start for an edit
+# (TASK-0627); this workflow does, and takes under a minute.
+name: pull request
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # The only job with this name: a required check that two jobs reported
+  # would be decided by whichever ended last (tools/release/protection_test.go).
+  scope:
+    name: task scope
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # No cache: both steps compile little, and restoring one takes longer.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
+        with:
+          go-version-file: go.mod
+          cache: false
+      # After a changed base branch the results on this commit belong to the
+      # old one. This check is red until ci.yml ran for the new base; editing
+      # the text does not turn it green (docs/dev/ci.md).
+      - name: CI ran for this base branch
+        timeout-minutes: 5
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # Passed through env, never interpolated into the script.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: go run ./tools/ci/peerrun -workflow ci.yml -sha "$HEAD_SHA" -event pull_request -ref "$HEAD_REF" -pr "$PR_NUMBER" -into "$BASE_REF" -wait 2m -interval 10s
+      # Staging evidence PRs aggregate already scoped task branches; one task's
+      # allowlist cannot describe their combined diff. Task PRs keep this gate.
+      - name: Changed files stay inside the task's allowed_paths
+        if: (!startsWith(github.head_ref, 'integration/'))
+        env:
+          # Passed through env, never interpolated into the script (script injection).
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -o pipefail
+          git show "${BASE_SHA}:go.mod" > "${RUNNER_TEMP}/base-go.mod" 2>/dev/null || cp go.mod "${RUNNER_TEMP}/base-go.mod"
+          git show "${BASE_SHA}:tools/gen/toolchain.mod" > "${RUNNER_TEMP}/base-toolchain.mod" 2>/dev/null \
+            || cp tools/gen/toolchain.mod "${RUNNER_TEMP}/base-toolchain.mod"
+          git diff --name-only "${BASE_SHA}...HEAD" \
+            | go run ./tools/repocheck scope -title "${PR_TITLE}" \
+              -base-gomod "${RUNNER_TEMP}/base-go.mod" -base-toolchain-mod "${RUNNER_TEMP}/base-toolchain.mod"

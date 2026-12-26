@@ -68,6 +68,7 @@ test("opens and closes the why and the fix with the keyboard", async ({ page }) 
 
 test("a node with hard quotas shows no warning", async ({ page }) => {
   await page.goto(`${NODE}?mock=servers`);
+  await page.locator("[data-node-details] summary").click();
   await expect(page.getByRole("region", { name: "Host" })).toContainText("Hard disk quotas active");
   await expect(warning(page)).toHaveCount(0);
 });

@@ -12,9 +12,10 @@ const unavailable =
 
 /**
  * A native `<select>` (or a button that opens a list). `select-chevron`
- * (styles.css) draws the arrow of a select in the theme's colour.
+ * (styles.css) draws the arrow of a select in the theme's colour. 44 px on touch,
+ * like `Input` and the buttons beside it.
  */
-export const selectClass = `select-chevron h-10 w-full min-w-0 px-3 ${controlSurface} ${unavailable}`
+export const selectClass = `select-chevron h-10 w-full min-w-0 px-3 pointer-coarse:h-11 ${controlSurface} ${unavailable}`
 
 // Read-only stays a bordered field (its value can be selected and copied) on
 // the muted surface, in dark too.

@@ -5,6 +5,7 @@ import {
   logicalCpus,
   nodeCpuPercent,
   nodeDiskUsage,
+  nodeHistory,
   nodeMemory,
   nodeMemoryUsage,
   usagePercent,
@@ -97,5 +98,42 @@ describe("node card usage (TASK-0280)", () => {
   it("reads memory in use from the newest sample", () => {
     expect(nodeMemory([sample(1)])).toEqual({ used: 10, total: 16 });
     expect(nodeMemory([])).toBeUndefined();
+  });
+});
+
+describe("the hour of the usage panel (TASK-0640 Q2)", () => {
+  const NOW = Date.parse("2026-11-30T20:00:00Z");
+  const node = { cpu_cores: [core([0, 1])] };
+  const at = (secondsAgo: number, permille: number) => ({
+    ...sample(permille),
+    sampled_at: new Date(NOW - secondsAgo * 1000).toISOString(),
+  });
+
+  it("draws the newest reading of each minute and keeps the peaks between them", () => {
+    const history = nodeHistory(node, [at(50, 400), at(40, 1900), at(30, 500), at(0, 1000)], NOW);
+    expect(history.cpus).toBe(2);
+    expect(history.minutes.map((minute) => minute.cpu)).toEqual([0.5, 1]);
+    expect(history.latest?.cpu).toBe(1);
+    expect(history.cpu).toEqual({ min: 0.4, max: 1.9 });
+    expect(history.current).toBe(true);
+    expect(history.to - history.from).toBe(3_600_000);
+  });
+
+  it("leaves samples older than the hour out and never calls old ones current", () => {
+    const history = nodeHistory(node, [at(4000, 1900), at(600, 500)], NOW);
+    expect(history.minutes.map((minute) => minute.cpu)).toEqual([0.5]);
+    expect(history.cpu).toEqual({ min: 0.5, max: 0.5 });
+    expect(history.current).toBe(false);
+    // The window ends now, so the silence since then is a visible gap.
+    expect(history.to).toBeGreaterThanOrEqual(NOW);
+  });
+
+  it("knows nothing without samples: no reading, no range, not zero", () => {
+    const history = nodeHistory(node, [], NOW);
+    expect(history.minutes).toEqual([]);
+    expect(history.latest).toBeUndefined();
+    expect(history.cpu).toBeUndefined();
+    expect(history.memory).toBeUndefined();
+    expect(history.current).toBe(false);
   });
 });

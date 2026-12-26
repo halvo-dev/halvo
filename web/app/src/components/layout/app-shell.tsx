@@ -330,9 +330,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <NotificationCenter />
                 <ThemeToggle />
                 {!inSidebar && <UserMenu onSignOut={leave} />}
-                {/* Menus are portaled here, inside the banner landmark; `contents` keeps it out of the layout. */}
-                <div ref={portalContainer} className="contents" />
               </div>
+              {/* Menus are portaled here, inside the banner landmark. Out of the
+                  flow, not `contents`: an open menu would become a flex item and
+                  its gap would push the controls to the left. */}
+              <div ref={portalContainer} className="absolute" />
             </header>
             {!inSidebar && <TopNav entries={entries} />}
           </div>

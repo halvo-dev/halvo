@@ -18,7 +18,9 @@ task release:check RELEASE_VERSION=1.0.0-rc.1 \
 ```
 
 `RESULTS/commit.txt` and the fresh-VM report's sibling `commit.txt` must
-contain the full candidate SHA. Download CI artifacts from that SHA into
+contain the full candidate SHA. `RESULTS/ci-verdict/` must hold the `ci-verdict`
+artifact of the same `ci.yml` run; without it, or after a reduced run, the check
+refuses the results. Download CI artifacts from that SHA into
 `RESULTS/ac-results-JOB[--LEG]/`; use `accheck run`'s normalized TSV artifacts
 for D/E proof matching. Keep the unmodified original reports and logs with
 them. `release:check` reads the fresh-VM report; it never boots another VM. The report must contain the TASK-0201 milestone rows `| ↳ panel usable | DURATION | … |` and `| ↳ Paper reachable | DURATION | … |` (Go duration syntax); installed/running alone do not prove usable/reachable.

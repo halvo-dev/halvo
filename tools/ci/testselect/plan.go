@@ -40,94 +40,20 @@ func decodePackages(r io.Reader) ([]Package, error) {
 
 func original(s string) string { return strings.Split(s, " [")[0] }
 
-func allInput(p string) bool {
-	if slices.Contains([]string{"go.mod", "go.sum", "Taskfile.yml", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".nvmrc", "sqlc.yaml"}, p) {
-		return true
-	}
-	for _, prefix := range []string{"deploy/install/", "tools/gen/", "taskfiles/", ".github/workflows/", "tools/ci/", "tools/release/", "contracts/", "gen/", "migrations/", "web/api-client/", "web/ws-types/", "web/permissions/"} {
-		if strings.HasPrefix(p, prefix) {
-			return true
-		}
-	}
-	return strings.Contains(p, "/store/") || strings.HasSuffix(p, ".gen.go") || strings.HasSuffix(p, "_gen.go")
-}
-
 func documentationInput(f string) bool {
-	if f == "" {
-		return true
-	}
-	for _, prefix := range []string{"docs/", "tasks/", "specs/"} {
-		if strings.HasPrefix(f, prefix) {
-			return true
-		}
-	}
-	return slices.Contains([]string{"README.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "CHANGELOG.md", "LICENSE"}, f)
+	return globs{"docs/**", "**/*.md", "LICENSE"}.match(f)
 }
 
-// selectPackages walks reverse edges, including internal and external test imports.
-// Deleted/unknown Go directories fail closed: their old importers may have changed.
-func selectPackages(root string, packages []Package, changed []string, full bool) []Package {
-	local := map[string]Package{}
-	reverse := map[string][]string{}
-	for _, p := range packages {
-		if p.Module != nil && p.Module.Main && p.ForTest == "" && !strings.Contains(p.ImportPath, " [") && !strings.HasSuffix(p.ImportPath, ".test") {
-			local[p.ImportPath] = p
-		}
-		name := original(p.ImportPath)
-		if p.ForTest != "" {
-			name = p.ForTest
-		}
-		for _, imp := range append(append(slices.Clone(p.Imports), p.TestImports...), p.XTestImports...) {
-			reverse[original(imp)] = append(reverse[original(imp)], name)
-		}
-	}
-	selected := map[string]bool{}
-	for _, f := range changed {
-		if allInput(f) {
-			full = true
-		}
-		matched := false
-		// writers_test.go scans every Go/SQL writer rather than importing them.
-		if strings.HasSuffix(f, ".go") || strings.HasSuffix(f, ".sql") {
-			for name, p := range local {
-				rel, err := filepath.Rel(root, p.Dir)
-				if err == nil && filepath.ToSlash(rel) == "internal/panel/auth" {
-					selected[name] = true
-				}
-			}
-		}
-		for name, p := range local {
-			rel, err := filepath.Rel(root, p.Dir)
-			embedded := append(append(slices.Clone(p.EmbedFiles), p.TestEmbedFiles...), p.XTestEmbedFiles...)
-			embedPath := strings.TrimPrefix(f, filepath.ToSlash(rel)+"/")
-			if err == nil && (path.Dir(f) == filepath.ToSlash(rel) || strings.HasPrefix(f, filepath.ToSlash(rel)+"/testdata/") || slices.Contains(embedded, embedPath)) {
-				selected[name], matched = true, true
-			}
-		}
-		if !matched && strings.HasSuffix(f, ".go") && !strings.HasPrefix(f, "tools/release/") {
-			full = true
-		}
-		if !matched && !strings.HasSuffix(f, ".go") && !documentationInput(f) {
-			full = true
-		}
-	}
-	queue := make([]string, 0, len(selected))
-	for name := range selected {
-		queue = append(queue, name)
-	}
-	for len(queue) > 0 {
-		name := queue[0]
-		queue = queue[1:]
-		for _, caller := range reverse[name] {
-			if !selected[caller] {
-				selected[caller] = true
-				queue = append(queue, caller)
-			}
-		}
-	}
+// selectPackages returns the main module's packages of one listing whose
+// tests the plan needs.
+func selectPackages(root string, packages []Package, plan jobPlan) []Package {
 	var out []Package
-	for name, p := range local {
-		if full || selected[name] {
+	for _, p := range packages {
+		if p.Module == nil || !p.Module.Main || p.ForTest != "" || strings.HasSuffix(p.ImportPath, ".test") {
+			continue
+		}
+		dir, err := filepath.Rel(root, p.Dir)
+		if _, ok := plan.Tests[filepath.ToSlash(dir)]; plan.All || err != nil || ok {
 			out = append(out, p)
 		}
 	}
@@ -187,7 +113,7 @@ func playwrightSpecs(changed []string, full bool) []string {
 	}
 	specs := map[string]bool{"m1-flow.spec.ts": true}
 	for _, f := range changed {
-		if allInput(f) || strings.HasPrefix(f, "test/e2e/harness/") || f == "test/e2e/playwright.config.ts" {
+		if fullRunReason(f) != "" || strings.HasPrefix(f, "test/e2e/harness/") || f == "test/e2e/playwright.config.ts" {
 			return nil
 		}
 		if strings.HasPrefix(f, "test/e2e/specs/") && strings.HasSuffix(f, ".spec.ts") {

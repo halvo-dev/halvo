@@ -5,6 +5,7 @@ import type { Node } from "@/lib/api";
 import {
   makeAdminServerListItem,
   makeAllocation,
+  makeEnrollment,
   makeNode,
   makeResourceNode,
 } from "@/mocks/fixtures";
@@ -103,6 +104,9 @@ describe("/admin/nodes cards (TASK-0280)", () => {
     expect(card.querySelector("[data-usage=memory]")).toHaveTextContent("10 GiB / 32 GiB · 31%");
     expect(card.querySelector("[data-usage=disk]")).toHaveTextContent("90 GiB / 500 GiB · 18%");
     expect(card.querySelector("[data-usage=cpu]")).toHaveTextContent("No CPU data");
+    // TASK-0640 Q2: unknown is not zero, so no empty track; the known values keep their bars.
+    expect(card.querySelector("[data-usage=cpu] [data-meter]")).toBeNull();
+    expect(card.querySelector("[data-usage=memory] [data-meter]")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -158,13 +162,23 @@ describe("/admin/nodes cards (TASK-0280)", () => {
         last_seen_at: null,
       }),
     ]);
-    renderApp("/admin/nodes");
+    const { user } = renderApp("/admin/nodes");
     const healthy = await screen.findByRole("article", { name: "node-1" });
     expect(healthy).not.toHaveTextContent("User namespaces");
     expect(healthy.querySelector("[data-attention]")).toBeNull();
-    // The action stays, as an icon with its name.
-    const quiet = within(healthy).getByRole("button", { name: "New enrollment token for node-1" });
-    expect(quiet).toHaveTextContent("");
+    // TASK-0640 Q2: the action stays, in the row's menu.
+    await user.click(within(healthy).getByRole("button", { name: "Actions for node-1" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "New enrollment token" })).toBeVisible();
+    expect(within(menu).getByRole("menuitem", { name: "Ports" })).toHaveAttribute(
+      "href",
+      "/admin/nodes/node_01jd0000000000000000000001/allocations",
+    );
+    expect(within(menu).getByRole("menuitem", { name: "Settings" })).toHaveAttribute(
+      "href",
+      "/admin/nodes/node_01jd0000000000000000000001?tab=settings",
+    );
+    await user.keyboard("{Escape}");
 
     // Missing isolation is a fact worth a look.
     expect(
@@ -182,6 +196,55 @@ describe("/admin/nodes cards (TASK-0280)", () => {
     }
   });
 
+  // TASK-0640 Q2
+  it("leads with the offline nodes, says why in one line and folds the steps", async () => {
+    signIn();
+    serveNodes([
+      makeResourceNode(),
+      makeNode({
+        id: "node_01jd0000000000000000000002",
+        name: "node-2",
+        status: "offline",
+        last_seen_at: "2026-11-30T18:12:00Z",
+      }),
+      makeResourceNode({ id: "node_01jd0000000000000000000003", name: "node-3" }),
+      makeNode({ id: "node_01jd0000000000000000000004", name: "node-4", status: "offline" }),
+    ]);
+    const { user } = renderApp("/admin/nodes");
+    const card = await screen.findByRole("article", { name: "node-2" });
+    expect(
+      screen.getAllByRole("article").map((entry) => within(entry).getByRole("heading").textContent),
+    ).toEqual(["node-2", "node-4", "node-1", "node-3"]);
+    expect(within(card).getByText(/^No connection since .*2026/)).toBeVisible();
+    const steps = within(card).getByText("systemctl status halvod");
+    expect(steps).not.toBeVisible();
+    await user.click(within(card).getByText("How to fix this"));
+    expect(steps).toBeVisible();
+    expect(
+      within(card).getByRole("button", { name: "New enrollment token for node-2" }),
+    ).toBeVisible();
+  });
+
+  // TASK-0640 Q2
+  it("opens the token dialog from the menu and returns the focus to it", async () => {
+    signIn();
+    const node = makeResourceNode();
+    serveNodes([node]);
+    server.use(
+      onPost("/api/application/nodes/{node_id}/enrollment-token", () =>
+        json(makeEnrollment(), 201),
+      ),
+      onGet("/api/application/nodes/{node_id}", () => json(node)),
+    );
+    const { user } = renderApp("/admin/nodes");
+    const button = await screen.findByRole("button", { name: "Actions for node-1" });
+    await user.click(button);
+    await user.click(await screen.findByRole("menuitem", { name: "New enrollment token" }));
+    await screen.findByRole("dialog", { name: "Enroll node-1" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+
   // Task: TASK-0280 AC-03
   it("shows the tag filter only when a node has tags", async () => {
     signIn();
@@ -194,7 +257,10 @@ describe("/admin/nodes cards (TASK-0280)", () => {
 
     serveNodes([makeNode({ tags: ["eu-central"] })]);
     renderApp("/admin/nodes");
-    expect(await screen.findByLabelText(TAG_FIELD)).toBeInTheDocument();
+    // TASK-0640 Q2: the field says what a tag looks like.
+    expect(await screen.findByLabelText(TAG_FIELD)).toHaveAccessibleDescription(
+      "For example eu-central, nvme",
+    );
   });
 
   // Task: TASK-0280 AC-02

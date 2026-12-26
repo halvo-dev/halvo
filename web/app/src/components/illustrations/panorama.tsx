@@ -74,7 +74,7 @@ export type PanoramaCrop = "sign-in" | "fox" | "calm";
 
 /**
  * The full-page ground of sign-in and setup, fixed behind the content. `calm`
- * is the crop for pages with more to read: the mountains without the fox.
+ * is the setup wizard's crop: its panel covers the fox, so the mountains stand alone.
  * `sign-in` is the fox in a lower band on phones, above the tall sign-in card.
  */
 export function PanoramaScene({ crop: cropProp }: { crop?: PanoramaCrop }) {

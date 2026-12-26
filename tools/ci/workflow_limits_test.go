@@ -15,6 +15,7 @@ import (
 )
 
 type limitedStep struct {
+	ID      string
 	Name    string
 	Uses    string
 	Run     string
@@ -26,12 +27,19 @@ type limitedStep struct {
 }
 
 type limitedWorkflow struct {
+	On          map[string]yaml.Node
 	Env         map[string]string
 	Concurrency yaml.Node
+	Permissions map[string]string
 	Jobs        map[string]struct {
-		If      string
-		Timeout int `yaml:"timeout-minutes"`
-		Steps   []limitedStep
+		Name            string
+		If              string
+		Permissions     yaml.Node
+		Needs           yaml.Node // a string or a list
+		Outputs         map[string]string
+		Timeout         int       `yaml:"timeout-minutes"`
+		ContinueOnError yaml.Node `yaml:"continue-on-error"`
+		Steps           []limitedStep
 	}
 }
 
@@ -74,21 +82,18 @@ var (
 // Task: TASK-0626 AC-02
 //
 // A mirror that stopped answering held a job until its 90-minute limit, and
-// a job without a limit until GitHub's six hours. release.yml only a
-// maintainer may change; release-candidate.yml has limits per job only,
-// because tools/release allows no other step fields (checks.go).
+// a job without a limit until GitHub's six hours. release-candidate.yml has
+// limits per job only, because tools/release allows no other step fields
+// (checks.go), and release.yml shares its build steps (TASK-0627).
 func TestJobsAndNetworkStepsHaveTimeLimits(t *testing.T) {
 	steps := 0
 	for _, file := range workflowFiles(t) {
 		name := filepath.Base(file)
-		if name == "release.yml" {
-			continue
-		}
 		for jobName, job := range readLimitedWorkflow(t, name).Jobs {
 			if job.Timeout < 1 || job.Timeout > 180 {
 				t.Errorf("%s: job %s needs timeout-minutes between 1 and 180, has %d", name, jobName, job.Timeout)
 			}
-			if name == "release-candidate.yml" {
+			if name == "release-candidate.yml" || name == "release.yml" {
 				continue
 			}
 			for i, step := range job.Steps {
@@ -137,8 +142,8 @@ func TestCancelledRunsLeaveTheirConcurrencyGroup(t *testing.T) {
 			}
 		}
 	}
-	if groups < 4 {
-		t.Errorf("found %d workflows with a concurrency group, want ci, e2e-eggs, release-gates and release-candidate", groups)
+	if groups < 5 {
+		t.Errorf("found %d workflows with a concurrency group, want ci, e2e-eggs, pull-request, release-gates and release-candidate", groups)
 	}
 }
 
@@ -231,6 +236,11 @@ func TestHarnessUnitTestsRunInOneJob(t *testing.T) {
 	if !slices.ContainsFunc(job.Steps, func(s limitedStep) bool { return s.Run == "task e2e" }) {
 		t.Errorf("job %s does not run `task e2e`", owner)
 	}
+	if job.If != planned(owner) {
+		t.Errorf("job %s does not follow the CI plan: %q", owner, job.If)
+	}
+	// TASK-0627: the plan never names another e2e job without this one
+	// (tools/ci/testselect TestPlanInvariants).
 	others := 0
 	for name, other := range workflow.Jobs {
 		for _, step := range other.Steps {
@@ -238,8 +248,8 @@ func TestHarnessUnitTestsRunInOneJob(t *testing.T) {
 				continue
 			}
 			others++
-			if other.If != job.If {
-				t.Errorf("job %s can run without %s, and then nothing runs the harness unit tests: %q, %q", name, owner, other.If, job.If)
+			if other.If != planned(name) {
+				t.Errorf("job %s can run without %s, and then nothing runs the harness unit tests: %q", name, owner, other.If)
 			}
 		}
 	}
@@ -272,11 +282,54 @@ func TestHarnessUnitTestsRunInOneJob(t *testing.T) {
 	}
 }
 
+// Task: TASK-0627 AC-10
+//
+// A cache restored into a release build could carry content of another run.
+// egg-catalog.yml builds the catalog that is signed offline.
+// setup-node restores one on its own unless it is told not to.
+func TestReleaseWorkflowsRestoreNoCache(t *testing.T) {
+	setups := 0
+	for _, name := range []string{"release.yml", "release-candidate.yml", "release-evidence.yml", "egg-catalog.yml"} {
+		for jobName, job := range readLimitedWorkflow(t, name).Jobs {
+			for _, step := range job.Steps {
+				where := fmt.Sprintf("%s: job %s: %s", name, jobName, step.Uses)
+				input := ""
+				switch action, _, _ := strings.Cut(step.Uses, "@"); {
+				case strings.HasPrefix(action, "actions/cache"):
+					t.Errorf("%s restores a cache", where)
+				case action == "actions/setup-go":
+					input = "cache"
+				case action == "actions/setup-node":
+					input = "package-manager-cache"
+					if _, ok := step.With["cache"]; ok {
+						t.Errorf("%s restores a cache", where)
+					}
+				case action == "pnpm/action-setup":
+					if _, ok := step.With["cache"]; ok {
+						t.Errorf("%s restores a cache", where)
+					}
+				}
+				if input == "" {
+					continue
+				}
+				setups++
+				if value := step.With[input]; value.Value != "false" {
+					t.Errorf("%s must set %s: false, has %q", where, input, value.Value)
+				}
+			}
+		}
+	}
+	if setups < 11 {
+		t.Errorf("found only %d toolchain setups; the matcher is stale", setups)
+	}
+}
+
 // Task: TASK-0626 AC-06
 //
 // Each of these checks runs in one place only, so a condition or a tolerated
-// failure on its step would leave the change without it. The job itself is
-// guarded elsewhere: TestRequiredGoGate, tools/release/protection_test.go.
+// failure on its step or on the job would leave the change without it. The
+// condition of each job is pinned elsewhere: TestRequiredGatesFollowThePlan
+// and, for every planned job, tools/ci/testselect.
 func TestChecksThatRunOnceAlwaysCount(t *testing.T) {
 	for _, tc := range []struct{ workflow, job, run string }{
 		{"ci.yml", "go-lint", "task lint"},
@@ -286,7 +339,11 @@ func TestChecksThatRunOnceAlwaysCount(t *testing.T) {
 		{"release-gates.yml", "release-gates", "task license:audit"},
 	} {
 		found := 0
-		for _, step := range readLimitedWorkflow(t, tc.workflow).Jobs[tc.job].Steps {
+		job := readLimitedWorkflow(t, tc.workflow).Jobs[tc.job]
+		if job.ContinueOnError.Kind != 0 {
+			t.Errorf("%s: job %s must not have continue-on-error", tc.workflow, tc.job)
+		}
+		for _, step := range job.Steps {
 			if strings.TrimSpace(step.Run) != tc.run {
 				continue
 			}
@@ -307,13 +364,166 @@ func TestChecksThatRunOnceAlwaysCount(t *testing.T) {
 	}
 }
 
+// Task: TASK-0627 AC-01
+// Task: TASK-0627 AC-07
+//
+// Both workflows make their own plan and have a manual run for any branch. An
+// error in the plan fails the run: no tolerated failure, no condition and no
+// other command in that step.
+func TestPlanStepBlocks(t *testing.T) {
+	for _, name := range []string{"ci.yml", "release-gates.yml"} {
+		workflow := readLimitedWorkflow(t, name)
+		if _, ok := workflow.On["workflow_dispatch"]; !ok {
+			t.Errorf("%s has no manual run", name)
+		}
+		found := 0
+		for _, step := range workflow.Jobs["changes"].Steps {
+			if step.ContinueOnError.Kind != 0 || step.If.Kind != 0 {
+				t.Errorf("%s: a step of the CI plan has an if or a continue-on-error: %q", name, step.Name)
+			}
+			if strings.Contains(step.Run, "testselect") {
+				found++
+				if step.Run != "go run ./tools/ci/testselect plan" {
+					t.Errorf("%s: the plan step runs %q", name, step.Run)
+				}
+			}
+		}
+		if found != 1 {
+			t.Errorf("%s has %d plan steps, want 1", name, found)
+		}
+	}
+}
+
+// Task: TASK-0627 AC-03
+// Task: TASK-0627 AC-10
+// Task: TASK-0629 AC-02
+// Task: TASK-0629 AC-03
+//
+// A tolerated failure looks like a success to the required checks and to the
+// verdict of a full run, so the two workflows that follow the CI plan may have
+// only these: `continue-on-error`, or a command that hides its result with
+// `||`. No job gets more than the read-only token; tools/accheck pins the one
+// of ac-coverage and the harness tests the empty one of in-repo.
+func TestResultsAndTokenOfPlannedWorkflows(t *testing.T) {
+	const quarantine = "Report quarantined tests (one attempt)"
+	for name, want := range map[string]struct{ tolerated, hidden []string }{
+		"release-gates.yml": {},
+		"ci.yml": {
+			tolerated: []string{
+				"ac-coverage: AC coverage of this run", // TestEvidenceGatesBlockOnFullRuns
+				"ac-coverage: Same-commit e2e-eggs run",
+				"ac-coverage: actions/download-artifact",
+				"ac-coverage: actions/download-artifact",
+				"go-tests-1: " + quarantine,
+				"go-tests-2: " + quarantine,
+				"go-tests-3: " + quarantine,
+				"release-evidence: Threat model, walk-through and S-rule evidence", // the same test
+			},
+			// Each copies a report that may be missing into the summary.
+			hidden: []string{"ac-coverage: Job summary", "fresh-vm: Job summary", "release-evidence: Job summary"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			workflow := readLimitedWorkflow(t, name)
+			if len(workflow.Permissions) != 1 || workflow.Permissions["contents"] != "read" {
+				t.Errorf("permissions %v, want contents: read", workflow.Permissions)
+			}
+			var tolerated, hidden []string
+			for id, job := range workflow.Jobs {
+				if job.Permissions.Kind != 0 && id != "ac-coverage" && id != "in-repo" {
+					t.Errorf("job %s has permissions of its own", id)
+				}
+				if job.ContinueOnError.Kind != 0 {
+					t.Errorf("job %s tolerates its failure", id)
+				}
+				for _, step := range job.Steps {
+					action, _, _ := strings.Cut(step.Uses, "@")
+					if step.ContinueOnError.Kind != 0 {
+						tolerated = append(tolerated, id+": "+step.Name+action)
+					}
+					if strings.Contains(step.Run, "||") {
+						hidden = append(hidden, id+": "+step.Name)
+						if step.Name == "" {
+							t.Logf("job %s: %s", id, step.Run)
+						}
+					}
+				}
+			}
+			slices.Sort(tolerated)
+			slices.Sort(hidden)
+			if !slices.Equal(tolerated, want.tolerated) {
+				t.Errorf("steps with continue-on-error\n got %q\nwant %q", tolerated, want.tolerated)
+			}
+			if !slices.Equal(hidden, want.hidden) {
+				t.Errorf("steps with ||\n got %q\nwant %q", hidden, want.hidden)
+			}
+		})
+	}
+}
+
+// Task: TASK-0627 AC-08
+//
+// The two evidence gates block wherever HALVO_EVIDENCE_BLOCKING is true and
+// the run is full. A reduced run lacks results by design and only reports.
+func TestEvidenceGatesBlockOnFullRuns(t *testing.T) {
+	jobs := readLimitedWorkflow(t, "ci.yml").Jobs
+	for _, tc := range []struct{ job, id, condition, tolerated string }{
+		{"ac-coverage", "coverage", "needs.changes.outputs.full == 'true'", "${{ env.HALVO_EVIDENCE_BLOCKING != 'true' }}"},
+		{"release-evidence", "evidence", "", "${{ env.HALVO_EVIDENCE_BLOCKING != 'true' || needs.changes.outputs.full != 'true' }}"},
+	} {
+		found := false
+		for _, step := range jobs[tc.job].Steps {
+			if step.ID != tc.id {
+				continue
+			}
+			found = true
+			if step.If.Value != tc.condition || step.ContinueOnError.Value != tc.tolerated {
+				t.Errorf("%s runs if %q and tolerates a failure if %q, want %q and %q", tc.job, step.If.Value, step.ContinueOnError.Value, tc.condition, tc.tolerated)
+			}
+		}
+		if !found {
+			t.Errorf("%s has no step %s", tc.job, tc.id)
+		}
+	}
+}
+
 // Task: TASK-0626 AC-07
 //
 // setup-go never overwrites a cache, so jobs that share a key get what the
 // first of them to finish had built. A job family that builds much has a key
 // of its own: go.sum plus one file of tools/ci/go-cache, whose number is
 // raised to refill that cache from main.
+//
+// TASK-0627: a pull request that changes a key uses no cache in ci.yml, so it
+// cannot push the entries of main out of GitHub's 10 GB.
 func TestGoCacheKeys(t *testing.T) {
+	jobs := readLimitedWorkflow(t, "ci.yml").Jobs
+	// An output that is not there is empty, and then no job uses the cache
+	// without any error: the plan must hand it on and the job must need it.
+	if got := jobs["changes"].Outputs["go_cache"]; got != "${{ steps.jobs.outputs.go_cache }}" {
+		t.Errorf("ci.yml: the CI plan has the output go_cache %q", got)
+	}
+	cached := 0
+	for name, job := range jobs {
+		for _, step := range job.Steps {
+			if !strings.HasPrefix(step.Uses, "actions/setup-go@") {
+				continue
+			}
+			switch got := step.With["cache"].Value; got {
+			case "false":
+			case "${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}":
+				cached++
+				if !slices.ContainsFunc(append(job.Needs.Content, &job.Needs), func(n *yaml.Node) bool { return n.Value == "changes" }) {
+					t.Errorf("ci.yml: job %s reads go_cache but does not need the job changes, so it never uses the cache", name)
+				}
+			default:
+				t.Errorf("ci.yml: job %s uses the Go cache if %q", name, got)
+			}
+		}
+	}
+	if cached < 20 {
+		t.Errorf("only %d jobs of ci.yml use the Go cache; the matcher is stale", cached)
+	}
 	used := map[string][]string{}
 	for _, name := range []string{"ci.yml", "e2e-eggs.yml"} {
 		for jobName, job := range readLimitedWorkflow(t, name).Jobs {

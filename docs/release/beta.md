@@ -287,11 +287,15 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
 
 1. Normal user: the release commit's CI artifacts into `RESULTS`. The
    `ci.yml` run of the push to `main` and the dispatched `e2e-eggs.yml` run at
-   `CANDIDATE_SHA` must be green; their `ac-results-*` artifacts are the CI
-   evidence, and `commit.txt` names the SHA they belong to.
+   `CANDIDATE_SHA` must be green, and so must the `release-gates.yml` run of
+   that push. Their `ac-results-*` artifacts are the CI evidence, `ci-verdict`
+   proves that the `ci.yml` run was a full one, and `commit.txt` names the SHA
+   they belong to. If a later merge replaced the waiting run of this commit,
+   start all three by hand ([CI in two stages](../dev/ci.md#main)).
 
    ```sh
    gh run list --repo halvo-dev/halvo --workflow ci.yml --commit "$CANDIDATE_SHA"      --json databaseId,event,conclusion
+   gh run list --repo halvo-dev/halvo --workflow release-gates.yml --commit "$CANDIDATE_SHA" --json databaseId,event,conclusion
    gh run list --repo halvo-dev/halvo --workflow e2e-eggs.yml --commit "$CANDIDATE_SHA" --json databaseId,event,conclusion
    CI_RUN='fill in: databaseId of the green push run above'
    EGGS_RUN='fill in: databaseId of the green e2e-eggs run above'
@@ -299,6 +303,7 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
    for run in "$CI_RUN" "$EGGS_RUN"; do
      gh run download "$run" --repo halvo-dev/halvo --pattern 'ac-results-*' --dir "$RESULTS"
    done
+   gh run download "$CI_RUN" --repo halvo-dev/halvo --name ci-verdict --dir "$RESULTS/ci-verdict"
    printf '%s\n' "$CANDIDATE_SHA" > "$RESULTS/commit.txt"
    ```
 
@@ -306,10 +311,13 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
    [Fresh-VPS evidence](#fresh-vps-evidence)); its sibling `commit.txt` names
    the same SHA.
 2. Normal user, in a clean checkout at `CANDIDATE_SHA` with the internal
-   notes: the release check. It must fail only on rows awaiting Jonas.
+   notes: the reproducible build, then the release check. The check needs the
+   evidence of `release:repro` for this commit (SPEC-0012 AC-03) and must fail
+   only on rows awaiting Jonas.
 
    ```sh
    git fetch origin main && git switch --detach "$CANDIDATE_SHA"
+   task release:repro
    task release:check RELEASE_VERSION=1.0.0-beta.1 RESULTS="$RESULTS" FRESH_VM="$FRESH_VM"
    ```
 
@@ -335,7 +343,9 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
    If the list shows `cancelled`, a later push to `main` superseded the
    build: start it again with `gh run rerun <run id>`, which nothing cancels.
 
-5. Normal user: push the signed tag on that commit; `release.yml` starts.
+5. Normal user: push the signed tag on that commit; `release.yml` starts. If
+   Git signs with an SSH key, that key must also be registered on GitHub as a
+   signing key; an authentication key alone shows the tag as unverified.
 
    ```sh
    git fetch origin main && git tag -s v1.0.0-beta.1 -m "Halvo 1.0.0-beta.1" "$CANDIDATE_SHA"
@@ -350,7 +360,8 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
    with `/usr/local/bin/gh auth login --hostname github.com --git-protocol https`
    and check `/usr/local/bin/gh auth status`.
 8. Normal user, never `halvo-sign`: rebuild. `PUBKEYS` must be an absolute
-   path (the task runs in `tools/release`).
+   path (the task runs in `tools/release`). It can run on another machine, for
+   example a throwaway server; copy its report to the path below.
 
    ```sh
    task release:rebuild RELEASE_VERSION=1.0.0-beta.1 REPO=halvo-dev/halvo \

@@ -83,12 +83,18 @@ describe("parity remainder acceptance in the web job", () => {
 
   // AC: SPEC-0014 AC-10
   it("shows orphan containers and locks remote settings while saving valid tags", async () => {
-    const { user } = renderApp(`/admin/nodes/${NODE}?tab=settings`);
+    const { user } = renderApp(`/admin/nodes/${NODE}`);
+    // TASK-0640: unknown containers are a notice of the overview, the report is a technical detail.
+    await user.click(await screen.findByText("Show the containers"));
+    expect(screen.getByRole("table", { name: "Unknown Halvo containers" })).toHaveTextContent(
+      "halvo-srv_01jd0000000000000000000099",
+    );
+    await user.click(screen.getByText("Technical details"));
     const report = await screen.findByRole("region", { name: "Runtime report" });
-    expect(report).toHaveTextContent("halvo-srv_01jd0000000000000000000099");
     expect(report).toHaveTextContent("Turned off on the node (--no-remote-settings)");
     expect(report).toHaveTextContent("No: IO weight not supported on this node");
-    const reserve = screen.getByRole("spinbutton", { name: /Memory reserve/ });
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    const reserve = await screen.findByRole("spinbutton", { name: /Memory reserve/ });
     expect(reserve).toHaveAttribute("readonly");
     expect(reserve).toHaveAccessibleDescription(/Locked by the node/);
     const tags = screen.getByLabelText("Tags (separated by commas)");

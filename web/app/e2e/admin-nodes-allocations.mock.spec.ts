@@ -29,7 +29,7 @@ test.describe("keyboard and flows", () => {
     await description.focus();
     await page.keyboard.type("Frankfurt, Ryzen 9 7950X");
     await page.keyboard.press("Tab");
-    await expect(page.getByRole("checkbox", { name: /Public: automatic placement/ })).toBeFocused();
+    await expect(page.getByRole("switch", { name: /Public: automatic placement/ })).toBeFocused();
     await page.keyboard.press("Space");
     await page.keyboard.press("Tab");
     await page.keyboard.type("bad host!");
@@ -53,18 +53,20 @@ test.describe("keyboard and flows", () => {
     await expect(sessions).toBeFocused();
     await expect(sessions).toHaveAttribute("aria-invalid", "true");
     await sessions.fill("6");
-    await page.getByRole("checkbox", { name: "SFTP with SSH keys only" }).check();
+    await page.getByRole("switch", { name: "SFTP with SSH keys only" }).check();
     await page.getByRole("button", { name: "Save SFTP and uploads" }).click();
     await expect(page.getByText("The SFTP and upload settings were saved.")).toBeVisible();
 
-    // The panel's answer is what the page shows: the overview lists the description.
+    // The panel's answer is what the page shows: the overview lists the description,
+    // with the facts of the host in the folded technical details.
     await page.getByRole("tab", { name: "Overview" }).click();
+    await page.locator("[data-node-details] summary").click();
     await expect(page.getByText("Frankfurt, Ryzen 9 7950X")).toBeVisible();
     await page.getByRole("tab", { name: "Settings" }).click();
     await expect(page.getByLabel("SFTP alias")).toHaveValue("files.example.com");
     await expect(page.getByLabel("CPU capacity (%)")).toHaveValue("1600");
     await expect(page.getByLabel("SFTP sessions per user and server")).toHaveValue("6");
-    await expect(page.getByRole("checkbox", { name: "SFTP with SSH keys only" })).toBeChecked();
+    await expect(page.getByRole("switch", { name: "SFTP with SSH keys only" })).toBeChecked();
   });
 
   test("AC-01: port flags and a bulk address change with its preview", async ({ page }) => {
@@ -179,7 +181,8 @@ test.describe("reflow at 320 CSS px in German", () => {
   ] as const) {
     test(`no horizontal scroll: ${path}`, async ({ page }) => {
       await page.goto(path);
-      await expect(page.getByText(text).first()).toBeVisible();
+      // The settings name the group in their closed list of sections too.
+      await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
       await expectNoHorizontalScroll(page);
     });
   }

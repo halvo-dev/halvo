@@ -26,9 +26,9 @@ func TestRestorePublishLargeTreeBoundedSteps(t *testing.T) {
 	t.Cleanup(func() { restoreVerifyVisit = old })
 	visits := 0
 	restoreVerifyVisit = func() { visits++ }
-	// Per step. The visits below prove that no step reads the whole tree; the
-	// bound only ends a step that hangs. One fsync on a busy CI disk can take
-	// more than a second.
+	// The limit fails every step that takes longer, not only one that hangs.
+	// It is generous because one fsync on a busy CI disk can take more than a
+	// second. The visits below prove that no step reads the whole tree.
 	r.cfg.Limits.Duration = 10 * time.Second
 	var cursor PublishCursor
 	steps := 0

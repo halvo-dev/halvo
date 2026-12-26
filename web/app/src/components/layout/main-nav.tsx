@@ -6,6 +6,7 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Drawer } from "@base-ui/react/drawer";
 import { useLingui } from "@lingui/react/macro";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   ActivityIcon,
@@ -28,6 +29,7 @@ import {
   ServerIcon,
   SettingsIcon,
   ShieldIcon,
+  TriangleAlertIcon,
   UsersIcon,
   WebhookIcon,
   XIcon,
@@ -62,6 +64,7 @@ import {
 } from "@/components/layout/nav-model";
 import { PortalContainerContext } from "@/components/layout/portal-container";
 import { buttonVariants } from "@/components/ui/button";
+import { healthQueryOptions } from "@/features/admin-health/health-model";
 import { HealthNavBadge } from "@/features/admin-health/health-page";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -103,7 +106,7 @@ export function useMainNav(): { sections: NavSection<NavEntry>[]; places: NavEnt
     },
     {
       group: "infrastructure",
-      allowed: can("admin.nodes.manage"),
+      allowed: can("admin.nodes.read"),
       entry: { to: "/admin/nodes", label: t`Nodes`, icon: NetworkIcon },
     },
     {
@@ -270,12 +273,12 @@ function useGroupState(activeGroup: NavGroupId | undefined) {
 
 /**
  * The look of an entry, shared with the bar of the top layout: quiet text, the
- * current page on a 12 % accent tint. 40 px high, 36 px in a low window, 44 px
+ * current page on a 12 % accent tint. 40 px high, 34 px in a low window, 44 px
  * on touch. The focus ring sits inside, because the panels clip overflow.
  * Forced colours drop the tint, so the current page takes the system's highlight.
  */
 export const navItemClass =
-  "flex min-h-10 items-center rounded-md text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:-outline-offset-2 data-[status=active]:bg-primary/12 data-[status=active]:font-semibold data-[status=active]:text-primary forced-colors:data-[status=active]:forced-color-adjust-none forced-colors:data-[status=active]:bg-[Highlight] forced-colors:data-[status=active]:text-[HighlightText] motion-reduce:transition-none pointer-coarse:min-h-11 [@media(max-height:56.1875rem)_and_(pointer:fine)]:min-h-9";
+  "flex min-h-10 items-center rounded-md text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:-outline-offset-2 data-[status=active]:bg-primary/12 data-[status=active]:font-semibold data-[status=active]:text-primary forced-colors:data-[status=active]:forced-color-adjust-none forced-colors:data-[status=active]:bg-[Highlight] forced-colors:data-[status=active]:text-[HighlightText] motion-reduce:transition-none pointer-coarse:min-h-11 [@media(max-height:56.1875rem)_and_(pointer:fine)]:min-h-8.5";
 
 /** Marks the entry on a page of its area that lies outside its path; the link itself knows only its path. */
 export function useCurrentElsewhere(to: NavPath): {
@@ -317,7 +320,10 @@ function NavList({
   "aria-labelledby"?: string;
 }) {
   return (
-    <ul className="flex flex-col gap-[0.1875rem]" {...props}>
+    <ul
+      className="flex flex-col gap-[0.1875rem] [@media(max-height:56.1875rem)]:gap-0.5"
+      {...props}
+    >
       {entries.map((entry) => (
         <li key={entry.to}>
           <NavLink entry={entry} {...(onNavigate === undefined ? {} : { onNavigate })} />
@@ -347,7 +353,7 @@ function NavGroup({
     <Collapsible.Root
       open={open}
       onOpenChange={onOpenChange}
-      className="flex flex-col gap-1 data-open:mb-5"
+      className="flex flex-col gap-1 data-open:mb-5 [@media(max-height:56.1875rem)]:data-open:mb-3"
     >
       <Collapsible.Trigger
         id={headingId}
@@ -384,8 +390,8 @@ function NavGroup({
   );
 }
 
-/** Room between the current entry and the edge of the list. */
-const REVEAL_MARGIN = 8;
+/** Room between the current entry and the edge of the list, so the fade does not cover it. */
+const REVEAL_MARGIN = 28;
 
 /**
  * Keeps the current entry fully in view of its scroll box, when a page opens
@@ -458,7 +464,7 @@ function GroupedNav({
         if (id === "foot") return null;
         if (id === undefined) {
           return (
-            <div key="top" className="mb-5">
+            <div key="top" className="mb-5 [@media(max-height:56.1875rem)]:mb-3">
               <NavList entries={entries} onNavigate={onNavigate} />
             </div>
           );
@@ -475,6 +481,85 @@ function GroupedNav({
         );
       })}
     </div>
+  );
+}
+
+/** Whether `box` can still scroll up and down. */
+function useScrollableEdges(box: RefObject<HTMLElement | null>): {
+  above: boolean;
+  below: boolean;
+} {
+  const [edges, setEdges] = useState({ above: false, below: false });
+  useEffect(() => {
+    const element = box.current;
+    if (element === null) return;
+    const update = () => {
+      const above = element.scrollTop > 1;
+      const below = element.scrollTop + element.clientHeight < element.scrollHeight - 1;
+      setEdges((last) => (last.above === above && last.below === below ? last : { above, below }));
+    };
+    update();
+    element.addEventListener("scroll", update, { passive: true });
+    if (typeof ResizeObserver !== "function") {
+      return () => element.removeEventListener("scroll", update);
+    }
+    // The window and the opening groups change the heights.
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    for (const child of element.children) observer.observe(child);
+    return () => {
+      element.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, [box]);
+  return edges;
+}
+
+/**
+ * The list goes on behind this edge. Forced colours have no gradients of the
+ * page's own, and nothing may lie over the text there: a line stands instead.
+ */
+function ScrollFade({ edge, shown }: { edge: "top" | "bottom"; shown: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-nav-fade={edge}
+      data-shown={shown ? "" : undefined}
+      className={cn(
+        "pointer-events-none absolute inset-x-0 h-7 from-sidebar to-transparent opacity-0 transition-opacity duration-150 data-shown:opacity-100 motion-reduce:transition-none forced-colors:h-px forced-colors:bg-[CanvasText] forced-colors:bg-none",
+        edge === "top" ? "top-0 bg-linear-to-b" : "bottom-0 bg-linear-to-t",
+      )}
+    />
+  );
+}
+
+/**
+ * The failed checks at the foot of the navigation while the list above does not
+ * fit, so its mark on "Health" may be out of view: a failure is noticed without
+ * scrolling. It does not follow the scroll position: coming and going, it would
+ * change the list's height and cover the entry that has the focus.
+ */
+function FailedChecksLink({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
+  const { t, i18n } = useLingui();
+  const failed = useQuery(healthQueryOptions).data?.failed_count ?? 0;
+  if (failed === 0) return null;
+  const count = new Intl.NumberFormat(i18n.locale).format(failed);
+  return (
+    <Link
+      to="/admin/health"
+      data-nav-failed-checks=""
+      className={cn(navItemClass, "gap-2.5 py-1.5 pr-2 pl-3 leading-snug text-destructive")}
+      onClick={onNavigate}
+    >
+      <TriangleAlertIcon
+        aria-hidden="true"
+        className="size-[1.0625rem] shrink-0"
+        strokeWidth={1.75}
+      />
+      <span className="min-w-0 flex-1 hyphens-auto break-words">
+        {failed === 1 ? t`1 check failed` : t`${count} checks failed`}
+      </span>
+    </Link>
   );
 }
 
@@ -498,6 +583,11 @@ function NavPanel({
   onNavigate?: () => void;
 }) {
   const { t } = useLingui();
+  const list = useRef<HTMLDivElement>(null);
+  const more = useScrollableEdges(list);
+  const failedChecks =
+    (more.above || more.below) &&
+    sections.some(({ entries }) => entries.some((entry) => entry.to === "/admin/health"));
   const foot = sections.find((section) => section.id === "foot");
   return (
     <div
@@ -512,15 +602,21 @@ function NavPanel({
         data-shell="sidebar"
         className="flex min-h-0 flex-1 flex-col [@media(max-height:24rem)]:flex-none"
       >
-        <div
-          data-nav-scroll=""
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 pt-4 pb-2 [scrollbar-gutter:stable] [scrollbar-width:thin]"
-        >
-          <GroupedNav sections={sections} onNavigate={onNavigate} />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={list}
+            data-nav-scroll=""
+            className="min-h-0 flex-1 scroll-py-7 overflow-y-auto overscroll-contain px-3.5 pt-4 pb-2 [scrollbar-gutter:stable] [scrollbar-width:thin]"
+          >
+            <GroupedNav sections={sections} onNavigate={onNavigate} />
+          </div>
+          <ScrollFade edge="top" shown={more.above} />
+          <ScrollFade edge="bottom" shown={more.below} />
         </div>
-        {foot !== undefined && (
-          <div className="shrink-0 overflow-hidden px-3.5 pt-2.5 pb-3.5 [scrollbar-gutter:stable] [scrollbar-width:thin]">
-            <NavList entries={foot.entries} onNavigate={onNavigate} />
+        {(foot !== undefined || failedChecks) && (
+          <div className="flex shrink-0 flex-col gap-0.5 overflow-hidden px-3.5 pt-2.5 pb-3.5 [scrollbar-gutter:stable] [scrollbar-width:thin]">
+            {failedChecks && <FailedChecksLink onNavigate={onNavigate} />}
+            {foot !== undefined && <NavList entries={foot.entries} onNavigate={onNavigate} />}
           </div>
         )}
       </nav>

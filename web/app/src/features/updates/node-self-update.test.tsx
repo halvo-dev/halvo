@@ -153,6 +153,8 @@ describe("self-update turned off on a node (TASK-0327)", () => {
   it("does not read updates on the node page without admin.updates.read", async () => {
     signIn(makeUser({ root_admin: false }), [
       { permission: "admin.nodes.manage", scope: { all: true, node_ids: [] } },
+      // The panel always sends the implied read permission along (authz/admingrants.go).
+      { permission: "admin.nodes.read", scope: { all: true, node_ids: [] } },
     ]);
     let read = false;
     network.use(
