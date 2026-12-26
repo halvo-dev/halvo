@@ -21,6 +21,7 @@ import {
 import { EggDefinitionView } from "@/features/eggs/egg-preview";
 import { eggKeys, eggQueryOptions } from "@/features/eggs/egg-queries";
 import { useImportErrorText } from "@/features/eggs/import-errors";
+import { EggPictureSheet } from "@/features/icons/egg-picture";
 import { ApiError, api, type EggRecord, isApiError, unwrap } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
@@ -211,6 +212,7 @@ function EggActions({ record }: { record: EggRecord }) {
   return (
     <div className="flex min-w-0 flex-wrap items-start gap-2">
       {record.source?.update_url != null && <RefreshButton record={record} />}
+      <EggPictureSheet record={record} />
       <DeleteEggDialog record={record} />
     </div>
   );

@@ -91,7 +91,10 @@ export function ServerTabs({ serverId, server }: { serverId: string; server: Ser
   // key for it (a delegated node admin has no server.* keys at all).
   const adminRead = server !== undefined && canPerform(user, "admin.servers.read", server);
   const showSettings =
-    can("server.settings.rename") || can("server.settings.reinstall") || adminRead;
+    can("server.settings.rename") ||
+    can("server.settings.change_icon") ||
+    can("server.settings.reinstall") ||
+    adminRead;
   const params = { serverId };
   const tabs: {
     key: TabKey;

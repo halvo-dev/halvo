@@ -34,6 +34,7 @@ import { PreviewSection } from "@/features/eggs/egg-preview";
 import { textareaClass } from "@/features/eggs/form-fields";
 import { fileErrorMessage } from "@/features/files/file-messages";
 import { type SftpDetails, sftpQueryOptions } from "@/features/files/sftp-panel";
+import { ServerPictureSection } from "@/features/icons/server-picture";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys } from "@/features/servers/server-queries";
 import { formatAddress } from "@/features/servers/server-ui";
@@ -59,6 +60,7 @@ function ServerSettings({ server }: { server: Server }) {
   const user = useCurrentUser();
   const canRename = canPerform(user, "server.settings.rename", server);
   const canReinstall = canPerform(user, "server.settings.reinstall", server);
+  const canPicture = canPerform(user, "server.settings.change_icon", server);
   // TASK-0435 (AC-01): the admin sections of this tab (owner and external ID,
   // placement, install, lifecycle) for admins only.
   const view = useAdminView(server);
@@ -83,8 +85,9 @@ function ServerSettings({ server }: { server: Server }) {
       ) : !canAdminDetails ? (
         <NameAndDescription server={server} />
       ) : null}
+      {canPicture && <ServerPictureSection server={server} />}
       {reinstall !== undefined && <DangerZone server={server} via={reinstall} />}
-      {!canRename && !canReinstall && !view.allowed && (
+      {!canRename && !canPicture && !canReinstall && !view.allowed && (
         <p className="text-sm text-muted-foreground">
           <Trans>You do not have permission to change the settings of this server.</Trans>
         </p>

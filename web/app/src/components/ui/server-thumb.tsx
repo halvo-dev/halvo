@@ -6,6 +6,7 @@ import cabin from "@/assets/alpenglow/tile-cabin.webp";
 import meadow from "@/assets/alpenglow/tile-meadow.webp";
 import portal from "@/assets/alpenglow/tile-portal.webp";
 import snow from "@/assets/alpenglow/tile-snow.webp";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 const TILES = [meadow, cabin, portal, snow] as const;
@@ -42,10 +43,14 @@ export function ServerThumb({
   className?: string;
 }) {
   const size = SIZES[sizeProp ?? "md"];
+  // A picture that does not load (a suspended server, a lost connection) falls back to the tile.
+  const [failed, setFailed] = useState<string | undefined>(undefined);
+  const picture = src === failed ? undefined : src;
   return (
     <img
       data-slot="server-thumb"
-      src={src ?? TILES[serverTileIndex(serverId)]}
+      src={picture ?? TILES[serverTileIndex(serverId)]}
+      onError={picture === undefined ? undefined : () => setFailed(picture)}
       alt=""
       width={size.pixels}
       height={size.pixels}

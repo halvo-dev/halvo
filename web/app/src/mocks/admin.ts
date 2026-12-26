@@ -60,7 +60,7 @@ const LINES_TODAY = 1200;
 const HOSTILE_LINE =
   '{"time":"2026-11-25T08:00:03Z","level":"WARN","msg":"<img src=x onerror=alert(1)> rejected","path":"/api/client/servers"}';
 /** A 1 × 1 PNG (the mock's stored logo). */
-const TINY_PNG =
+export const TINY_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 function today(): string {
@@ -288,7 +288,7 @@ function linesOf(day: LogDay, index: number): string[] {
   return lines;
 }
 
-function decodeBase64(text: string): Uint8Array {
+export function decodeBase64(text: string): Uint8Array {
   return Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 }
 

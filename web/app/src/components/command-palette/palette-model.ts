@@ -150,7 +150,11 @@ export function sectionsFor(user: CurrentUser | undefined, server: Server): Serv
     startup: can("server.startup.read") || adminRead,
     activity: can("server.activity.read"),
     webhooks: can("server.webhooks.read"),
-    settings: can("server.settings.rename") || can("server.settings.reinstall") || adminRead,
+    settings:
+      can("server.settings.rename") ||
+      can("server.settings.change_icon") ||
+      can("server.settings.reinstall") ||
+      adminRead,
   };
   return (Object.keys(shown) as ServerSection[]).filter((section) => shown[section]);
 }

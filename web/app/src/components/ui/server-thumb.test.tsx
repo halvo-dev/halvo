@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ServerThumb, serverTileIndex } from "@/components/ui/server-thumb";
 
@@ -35,5 +35,15 @@ describe("ServerThumb", () => {
   it("prefers a real image of the server", () => {
     const { container } = render(<ServerThumb serverId="7d2c9f10" src="/icons/lobby.png" />);
     expect(image(container)).toHaveAttribute("src", "/icons/lobby.png");
+  });
+
+  // Task: TASK-0571
+  it("falls back to the tile when the image does not load, and tries a new one", () => {
+    const { container, rerender } = render(<ServerThumb serverId="7d2c9f10" src="/icon?v=1" />);
+    fireEvent.error(image(container));
+    const { container: plain } = render(<ServerThumb serverId="7d2c9f10" />);
+    expect(image(container).src).toBe(image(plain).src);
+    rerender(<ServerThumb serverId="7d2c9f10" src="/icon?v=2" />);
+    expect(image(container)).toHaveAttribute("src", "/icon?v=2");
   });
 });

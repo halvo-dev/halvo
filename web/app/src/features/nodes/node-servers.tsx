@@ -14,6 +14,7 @@ import {
   AdminServerRowMenu,
   useRuntimeStateLabel,
 } from "@/features/admin-servers/admin-server-list-page";
+import { serverIconSrc } from "@/features/icons/icon-api";
 import { ServerAddress } from "@/features/servers/server-address";
 import {
   ServerTable,
@@ -193,6 +194,7 @@ function NodeServerRow({
       parts={{
         id: server.id,
         name: server.name,
+        picture: serverIconSrc(server),
         state: (
           <ServerStateCell
             state={mapState[server.runtime_state]}

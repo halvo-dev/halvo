@@ -82,6 +82,7 @@ export function ServerCard({
           <ServerNameCell
             serverId={parts.id}
             name={parts.name}
+            picture={parts.picture}
             secondary={
               facts ? (
                 <ServerFacts software={parts.software} node={parts.node} access={parts.access} />

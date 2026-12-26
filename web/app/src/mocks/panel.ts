@@ -59,6 +59,7 @@ import {
   TEST_EGG_ID,
 } from "@/mocks/fixtures";
 import { json, onDelete, onGet, onPatch, onPost, onPut, problem } from "@/mocks/http";
+import { createIconHandlers } from "@/mocks/icons";
 import { createLastVisitHandlers, VISIT_SCENARIOS, type VisitScenario } from "@/mocks/last-visit";
 import { NODE_SCENARIOS, type NodeScenario, scenarioNodes } from "@/mocks/nodes-scenarios";
 import {
@@ -1133,6 +1134,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
     server_count: egg.server_count,
     source_format: egg.source?.format ?? null,
     updated_at: egg.updated_at,
+    icon_updated_at: egg.icon_updated_at ?? null,
   });
   const newPreview = (content: string, update_url: string | null): EggImportPreview => {
     state.counter += 1;
@@ -1889,6 +1891,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
       can: adminCan,
       spendExport,
     }),
+    ...createIconHandlers(core),
     ...createCoreOpsHandlers(core),
     ...createResourceHistoryHandlers(core, () => state.scenario),
     ...createBackupHandlers(core, () => state.backups),

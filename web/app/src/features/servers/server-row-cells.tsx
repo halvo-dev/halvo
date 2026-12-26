@@ -55,6 +55,7 @@ export const serverNameLinkClass =
 export function ServerNameCell({
   serverId,
   name,
+  picture,
   target,
   secondary,
   compact,
@@ -62,6 +63,8 @@ export function ServerNameCell({
 }: {
   serverId: string;
   name: string;
+  /** The address of the server's picture (`serverIconSrc`); without one a drawn tile. */
+  picture: string | undefined;
   /** Where the name leads: the server page (default) or its admin page. */
   target?: "server" | "admin" | undefined;
   /** The muted second line, e.g. the software. */
@@ -75,6 +78,7 @@ export function ServerNameCell({
     <div className="flex min-w-0 items-start gap-3">
       <ServerThumb
         serverId={serverId}
+        src={picture}
         size={compact === true ? "sm" : "md"}
         className={cn("@max-[46rem]/servers:hidden", compact === true && "mt-2")}
       />

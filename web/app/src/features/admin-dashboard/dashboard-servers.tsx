@@ -19,6 +19,7 @@ import { useNumber } from "@/features/admin/admin-ui";
 import { serverMark } from "@/features/admin-dashboard/dashboard-incidents";
 import { DashboardPanel, WidgetLink } from "@/features/admin-dashboard/dashboard-panel";
 import { AdminServerRowMenu } from "@/features/admin-servers/admin-server-list-page";
+import { serverIconSrc } from "@/features/icons/icon-api";
 import { formatPercent, isStale, share } from "@/features/resources/resource-model";
 import { ServerAddress } from "@/features/servers/server-address";
 import { formatUptime, runningSince } from "@/features/servers/server-overview-model";
@@ -391,7 +392,7 @@ function AdminRow({ server, now }: { server: AdminServerListItem; now: number })
   return (
     <TableRow className={cn("relative", phoneRow.row)} data-server-row={server.id}>
       <TableCell className={cn(NAME_CELL, phoneRow.server)}>
-        <ServerNameCell serverId={server.id} name={server.name}>
+        <ServerNameCell serverId={server.id} name={server.name} picture={serverIconSrc(server)}>
           {server.primary_allocation !== null && (
             <ServerAddress
               className="mt-1 hidden @min-[38rem]/servers:flex"
@@ -428,7 +429,12 @@ function ClientRow({ server, now }: { server: Server; now: number }) {
   return (
     <TableRow className={cn("relative", phoneRow.row)} data-server-row={server.id}>
       <TableCell className={cn(NAME_CELL, phoneRow.server)}>
-        <ServerNameCell serverId={server.id} name={server.name} secondary={server.image_label}>
+        <ServerNameCell
+          serverId={server.id}
+          name={server.name}
+          picture={serverIconSrc(server)}
+          secondary={server.image_label}
+        >
           {server.primary_allocation !== null && (
             <ServerAddress
               className="mt-1 hidden @min-[38rem]/servers:flex"
