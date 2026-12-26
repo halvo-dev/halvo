@@ -83,46 +83,53 @@ export function TransferFacts({ transfer }: { transfer: Transfer }) {
   const source = nodeName(transfer.source_node_id);
   const target = nodeName(transfer.target_node_id);
   return (
-    <Facts>
-      <Fact label={t`From`}>
-        <span className="break-words">{source}</span>
-      </Fact>
-      <Fact label={t`To`}>
-        <span className="break-words">{target}</span>
-      </Fact>
-      <Fact label={t`State`}>
-        <TransferStateBadge state={transfer.state} />
-      </Fact>
-      {transfer.phase !== null && (
-        <Fact label={t`Step`}>{i18n._(PHASE_LABELS[transfer.phase])}</Fact>
-      )}
-      {transfer.attempt > 0 && (
-        <Fact label={t`Attempt`}>{t`${n(transfer.attempt)} of ${n(4)}`}</Fact>
-      )}
-      {transfer.error_code !== null && (
-        <Fact label={t`Failure`}>
-          <span className="break-words">
-            {problemMessage(i18n, transfer.error_code)}{" "}
-            <ErrorCodeDisclosure code={transfer.error_code} />
-          </span>
-        </Fact>
-      )}
-      <Fact label={t`Backups`}>
-        {transfer.take_node_local_repository
-          ? t`Node-local backups move along`
-          : t`Node-local backups are deleted with the source`}
-      </Fact>
-      <Fact label={t`After success`}>
-        {transfer.start_on_completion ? t`Start on the target node` : t`Stay stopped`}
-      </Fact>
-      {(transfer.skipped_special_files > 0 || transfer.skipped_symlinks > 0) && (
-        <Fact label={t`Skipped`}>
-          {t`${n(transfer.skipped_special_files)} special files, ${n(transfer.skipped_symlinks)} unsafe symbolic links`}
-        </Fact>
-      )}
-      <Fact label={t`Requested`}>{at(transfer.created_at)}</Fact>
-      <Fact label={t`Started`}>{at(transfer.started_at)}</Fact>
-      <Fact label={t`Finished`}>{at(transfer.finished_at)}</Fact>
-    </Facts>
+    // Where it is on the left, its options and times on the right once there is room.
+    <div className="@container">
+      <div className="grid min-w-0 items-start gap-x-10 gap-y-2 @4xl:grid-cols-2">
+        <Facts>
+          <Fact label={t`From`}>
+            <span className="break-words">{source}</span>
+          </Fact>
+          <Fact label={t`To`}>
+            <span className="break-words">{target}</span>
+          </Fact>
+          <Fact label={t`State`}>
+            <TransferStateBadge state={transfer.state} />
+          </Fact>
+          {transfer.phase !== null && (
+            <Fact label={t`Step`}>{i18n._(PHASE_LABELS[transfer.phase])}</Fact>
+          )}
+          {transfer.attempt > 0 && (
+            <Fact label={t`Attempt`}>{t`${n(transfer.attempt)} of ${n(4)}`}</Fact>
+          )}
+          {transfer.error_code !== null && (
+            <Fact label={t`Failure`}>
+              <span className="break-words">
+                {problemMessage(i18n, transfer.error_code)}{" "}
+                <ErrorCodeDisclosure code={transfer.error_code} />
+              </span>
+            </Fact>
+          )}
+        </Facts>
+        <Facts>
+          <Fact label={t`Backups`}>
+            {transfer.take_node_local_repository
+              ? t`Node-local backups move along`
+              : t`Node-local backups are deleted with the source`}
+          </Fact>
+          <Fact label={t`After success`}>
+            {transfer.start_on_completion ? t`Start on the target node` : t`Stay stopped`}
+          </Fact>
+          {(transfer.skipped_special_files > 0 || transfer.skipped_symlinks > 0) && (
+            <Fact label={t`Skipped`}>
+              {t`${n(transfer.skipped_special_files)} special files, ${n(transfer.skipped_symlinks)} unsafe symbolic links`}
+            </Fact>
+          )}
+          <Fact label={t`Requested`}>{at(transfer.created_at)}</Fact>
+          <Fact label={t`Started`}>{at(transfer.started_at)}</Fact>
+          <Fact label={t`Finished`}>{at(transfer.finished_at)}</Fact>
+        </Facts>
+      </div>
+    </div>
   );
 }

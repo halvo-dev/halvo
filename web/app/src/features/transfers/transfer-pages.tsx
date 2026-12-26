@@ -569,7 +569,7 @@ export function NewTransferBatchPage() {
                 onChange={setTarget}
               />
               <fieldset className="flex min-w-0 flex-col gap-3">
-                <legend className="mb-2 text-sm leading-none font-medium">
+                <legend className="mb-3 text-sm leading-snug font-medium">
                   {t`Allocations on the target node (optional bounds)`}
                 </legend>
                 <AutoAllocationFields
