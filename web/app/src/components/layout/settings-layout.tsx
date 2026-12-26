@@ -281,6 +281,18 @@ export function SettingsPanel({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
+/** The head of a panel whose rows reach its edges. */
+export function PanelHead({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <h2
+      id={id}
+      className="flex items-center gap-2 px-4 py-3.5 text-section sm:px-[1.4375rem] sm:pt-5"
+    >
+      {children}
+    </h2>
+  );
+}
+
 const rowClass =
   "grid min-w-0 gap-x-8 gap-y-2 px-4 py-3.5 transition-shadow duration-200 data-dirty:shadow-[inset_2px_0_0_var(--primary)] sm:px-[1.4375rem] @2xl/settings:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] motion-reduce:transition-none";
 const rowDescriptionClass =

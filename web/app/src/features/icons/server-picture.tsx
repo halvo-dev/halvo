@@ -2,7 +2,7 @@
 // (server.settings.change_icon).
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { SettingsSection } from "@/components/layout/settings-layout";
+import { PanelHead, SettingsPanel } from "@/components/layout/settings-layout";
 import { serverIconSrc } from "@/features/icons/icon-api";
 import { PictureField } from "@/features/icons/picture-field";
 import { serverKeys } from "@/features/servers/server-queries";
@@ -14,24 +14,27 @@ export function ServerPictureSection({ server }: { server: Server }) {
   const src = serverIconSrc(server);
   const own = (server.icon_updated_at ?? null) !== null;
   return (
-    <SettingsSection
+    <section
       id="server-picture"
-      title={t`Picture`}
-      description={t`Everyone who can open this server sees it, in lists and at the top of its pages.`}
+      aria-labelledby="server-picture-title"
+      className="min-w-0 scroll-mt-6"
     >
-      <PictureField
-        target={{ kind: "server", id: server.id }}
-        src={src}
-        own={own}
-        state={
-          own
-            ? t`This server has its own picture.`
-            : src !== undefined
-              ? t`This is the picture of its egg.`
-              : t`No picture yet; the server shows a drawn tile.`
-        }
-        onChanged={() => queryClient.invalidateQueries({ queryKey: serverKeys.all })}
-      />
-    </SettingsSection>
+      <SettingsPanel>
+        <PanelHead id="server-picture-title">{t`Picture`}</PanelHead>
+        <PictureField
+          target={{ kind: "server", id: server.id }}
+          src={src}
+          own={own}
+          state={
+            own
+              ? t`This server has its own picture.`
+              : src !== undefined
+                ? t`This is the picture of its egg.`
+                : t`No picture yet; the server shows a drawn tile.`
+          }
+          onChanged={() => queryClient.invalidateQueries({ queryKey: serverKeys.all })}
+        />
+      </SettingsPanel>
+    </section>
   );
 }

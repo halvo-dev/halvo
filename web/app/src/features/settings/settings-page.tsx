@@ -11,7 +11,7 @@ import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-q
 import { RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { SettingsPanel, SettingsRow } from "@/components/layout/settings-layout";
+import { PanelHead, SettingsPanel, SettingsRow } from "@/components/layout/settings-layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -342,18 +342,6 @@ function NameAndDescription({ server }: { server: Server }) {
         </Fact>
       </dl>
     </PreviewSection>
-  );
-}
-
-/** The head of a panel whose rows reach its edges. */
-function PanelHead({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <h2
-      id={id}
-      className="flex items-center gap-2 px-4 py-3.5 text-section sm:px-[1.4375rem] sm:pt-5"
-    >
-      {children}
-    </h2>
   );
 }
 

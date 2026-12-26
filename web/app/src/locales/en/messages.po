@@ -8252,10 +8252,6 @@ msgstr "Every user"
 msgid "Every user can choose their own language later."
 msgstr "Every user can choose their own language later."
 
-#: src/features/icons/server-picture.tsx
-msgid "Everyone who can open this server sees it, in lists and at the top of its pages."
-msgstr "Everyone who can open this server sees it, in lists and at the top of its pages."
-
 #: src/features/notifications/admin-banners-page.tsx
 msgid "Everyone who is signed in"
 msgstr "Everyone who is signed in"
