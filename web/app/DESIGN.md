@@ -185,7 +185,8 @@ which.
 
 - The valley panorama (`src/assets/alpenglow/valley-*.webp`) belongs to the
   dashboard and the sign-in pages. Text on it needs the dark gradient, and the
-  fox stays visible in every crop.
+  fox stays visible in every crop. One exception: the setup wizard (`calm`). Its
+  panel is wide and would cut the fox in half, so its crop shows the mountains only.
 - Forms, files, logs and settings have no pictures. The server tiles are the
   only images in lists. All of them are decorative (`alt=""`).
 - `FoxMark` (`components/layout/brand-mark.tsx`) is the one drawing of the logo.
