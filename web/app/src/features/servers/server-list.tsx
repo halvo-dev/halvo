@@ -166,9 +166,9 @@ type RowDensity = keyof typeof cellY;
 const col = {
   server: "pl-[22px] @max-[78rem]/servers:pr-2.5",
   // From 60 rem (a 1280 px window) the longest state ("Einrichtung
-  // fehlgeschlagen") stays on one line.
+  // fehlgeschlagen") stays on one line, from 78 rem in the larger text.
   state:
-    "w-40 px-2.5 @min-[60rem]/servers:w-50 @min-[60rem]/servers:px-1.5 @max-[54rem]/servers:w-32",
+    "w-40 px-2.5 @min-[60rem]/servers:w-50 @min-[60rem]/servers:px-1.5 @min-[78rem]/servers:w-54 @max-[54rem]/servers:w-32",
   // The admin list has only the runtime states, which are shorter.
   adminState: "w-42 px-2.5 @max-[54rem]/servers:w-32",
   critical: "@min-[40rem]/servers:hidden",
@@ -177,10 +177,10 @@ const col = {
 
 /** The widths of the shared usage, node and uptime columns. */
 const usageCol =
-  "w-[9.25rem] px-2.5 @min-[96rem]/servers:w-44 @max-[66rem]/servers:w-34 @max-[66rem]/servers:px-2 @max-[54rem]/servers:w-[6.5rem] @max-[40rem]/servers:hidden";
+  "w-[9.5rem] px-2.5 @min-[86rem]/servers:w-42 @min-[96rem]/servers:w-44 @max-[66rem]/servers:w-[9.25rem] @max-[66rem]/servers:px-2 @max-[54rem]/servers:w-[6.5rem] @max-[40rem]/servers:hidden";
 const cpuCol =
-  "w-[9rem] px-2.5 @min-[96rem]/servers:w-40 @max-[66rem]/servers:w-31 @max-[66rem]/servers:px-2 @max-[54rem]/servers:w-[5.5rem] @max-[40rem]/servers:hidden";
-const uptimeCol = "w-[5.5rem] px-2.5 @min-[96rem]/servers:w-36 @max-[66rem]/servers:hidden";
+  "w-[9rem] px-2.5 @min-[96rem]/servers:w-40 @max-[66rem]/servers:w-33 @max-[66rem]/servers:px-2 @max-[54rem]/servers:w-[5.5rem] @max-[40rem]/servers:hidden";
+const uptimeCol = "w-[5.5rem] px-2.5 @min-[96rem]/servers:w-36 @max-[76rem]/servers:hidden";
 const nodeCol = "w-24 px-2.5 @min-[96rem]/servers:w-44 @max-[70rem]/servers:hidden";
 
 /** True on a touch screen (`pointer: coarse`), where nothing hides behind hover. */
@@ -337,6 +337,7 @@ export function ServerTableRow<T>({
         node={parts.node}
         access={parts.access}
         uptime={parts.uptime}
+        whole={compact}
         nodeClassName={
           // A compact row has room for the software and the address; the node
           // comes back on phones, where the address is in the row menu.
@@ -558,7 +559,10 @@ function ServerTableSkeletonRow<T>({
                   {alias && <Bar line="h-4 @max-[40rem]/servers:hidden" width="w-24" />}
                 </>
               ) : (
-                <Bar line="h-6 pointer-coarse:h-7 @max-[40rem]/servers:h-[1.125rem]" width="w-40" />
+                <Bar
+                  line="h-6 @min-[40rem]/servers:pointer-coarse:h-7 @max-[40rem]/servers:h-[1.125rem]"
+                  width="w-40"
+                />
               )}
               {coarse && !admin && (
                 <span className={cn("flex h-11 items-center", touchLineClass)} data-touch-line="">
@@ -885,6 +889,7 @@ export function ServerList({
             rows: Math.max(servers.length, 1),
             roomy,
             usage: limits,
+            unknown: summary.unknown > 0,
             ...(roomy ? { aliases: servers.map(hasAlias) } : {}),
           }}
         />
@@ -1264,6 +1269,8 @@ export interface ListShape {
   rows: number;
   roomy: boolean;
   usage: boolean;
+  /** The summary had its rare place "State unknown". */
+  unknown?: boolean | undefined;
   /** Roomy rows only: which of them have an address alias line. */
   aliases?: readonly boolean[] | undefined;
 }
@@ -1290,13 +1297,14 @@ export function readListShape(key: string, usageByDefault: boolean): ListShape {
         ? (all as Record<string, unknown>)[key]
         : undefined;
     if (entry === null || typeof entry !== "object") return fallback;
-    const { rows, roomy, usage, aliases } = entry as Record<string, unknown>;
+    const { rows, roomy, usage, unknown, aliases } = entry as Record<string, unknown>;
     if (typeof rows !== "number" || !Number.isInteger(rows) || rows < 1) return fallback;
     if (typeof roomy !== "boolean" || typeof usage !== "boolean") return fallback;
     return {
       rows: Math.min(rows, MAX_SKELETON_ROWS),
       roomy,
       usage,
+      unknown: unknown === true,
       aliases: Array.isArray(aliases) ? aliases.map((alias) => alias === true) : undefined,
     };
   } catch {
@@ -1368,6 +1376,7 @@ export function ServerListSkeleton<T>({
             loading
             // The places the loaded strip has: the admin list knows three states.
             counts={variant === "admin" ? { running: 0, starting: 0, offline: 0 } : undefined}
+            loadingUnknown={shape.unknown}
             loadingUsage={shape.usage}
           />
         }

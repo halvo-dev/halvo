@@ -46,6 +46,7 @@ export function ServerSummaryStrip({
   disk,
   loading,
   loadingUsage,
+  loadingUnknown,
 }: {
   counts?: StripCounts | undefined;
   /** Left out where the viewer does not set limits (subusers, the admin list). */
@@ -58,6 +59,8 @@ export function ServerSummaryStrip({
   loading?: boolean;
   /** While loading: draw the usage part (the viewer's remembered variant). */
   loadingUsage?: boolean;
+  /** While loading: draw the place "State unknown", which the loaded strip had last time. */
+  loadingUnknown?: boolean | undefined;
 }) {
   const counts = countsProp ?? NO_COUNTS;
   const pending = loading === true;
@@ -74,6 +77,7 @@ export function ServerSummaryStrip({
   };
   const places = [...SUMMARY_TONES, "unknown" as const].flatMap((key) => {
     const value = counts[key];
+    if (key === "unknown" && pending) return loadingUnknown === true ? [{ key, value: 0 }] : [];
     return value === undefined || (key === "unknown" && value === 0) ? [] : [{ key, value }];
   });
   const usage = pending ? loadingUsage !== false : memory !== undefined || disk !== undefined;
@@ -192,9 +196,12 @@ function Total({
         </span>
         {loading === true ? (
           <Skeleton className="h-[5px] max-w-40" />
+        ) : value !== undefined ? (
+          <UsageBar share={value} metric={id} className="max-w-40" />
         ) : (
-          // Without a limit or a value there is no scale: an empty track would read as "0 %".
-          value !== undefined && <UsageBar share={value} metric={id} className="max-w-40" />
+          // Without a limit or a value there is no scale: an empty track would read
+          // as "0 %". Its line stays, so both totals and the skeleton are one height.
+          <span aria-hidden="true" className="block h-[5px]" />
         )}
       </dd>
     </div>

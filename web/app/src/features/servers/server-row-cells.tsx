@@ -115,6 +115,7 @@ export function ServerFacts({
   node,
   access,
   uptime,
+  whole,
   nodeClassName,
 }: {
   software?: string | undefined;
@@ -123,11 +124,20 @@ export function ServerFacts({
   access?: { kind: string; text: string } | undefined;
   /** The uptime in words, for a table without room for its column. */
   uptime?: RowUptime | undefined;
+  /** A line that may be cut says all of it in its tooltip. */
+  whole?: boolean | undefined;
   /** Hides the node where the table shows it in a column. */
   nodeClassName?: string | undefined;
 }) {
   return (
-    <span data-row-meta="">
+    <span
+      data-row-meta=""
+      title={
+        whole === true
+          ? [software, node, access?.text, uptime?.text].filter(Boolean).join(" · ")
+          : undefined
+      }
+    >
       {software}
       {node !== undefined && (
         <span className={nodeClassName} data-row-node="">
@@ -143,7 +153,7 @@ export function ServerFacts({
         </>
       )}
       {uptime !== undefined && (
-        <span className="@min-[66rem]/servers:hidden" data-row-uptime="">
+        <span className="@min-[76rem]/servers:hidden" data-row-uptime="">
           {" · "}
           <time dateTime={uptime.since} title={uptime.title} className="whitespace-nowrap">
             {uptime.text}

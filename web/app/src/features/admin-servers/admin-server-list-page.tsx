@@ -548,7 +548,12 @@ function AdminServerResults({
     >
       <RememberListShape
         storeKey={shapeKey}
-        shape={{ rows: Math.max(servers.length, 1), roomy: false, usage: false }}
+        shape={{
+          rows: Math.max(servers.length, 1),
+          roomy: false,
+          usage: false,
+          unknown: servers.some((server) => runtimePlace[server.runtime_state] === "unknown"),
+        }}
       />
       <AdminServerListBody
         servers={servers}
