@@ -915,9 +915,9 @@ func TestTransferCancelSourceDuringStream(t *testing.T) {
 	ctx := context.Background()
 	_, err := f.claim(t, f.prepare(1, 600000, false))
 	must(t, err)
-	inStream := make(chan struct{})
+	inStream, ended := make(chan struct{}), make(chan struct{})
 	f.src.peer = func(ctx context.Context, url string, spki []byte) (Doer, error) {
-		return stallingDoer{ready: inStream}, nil
+		return stallingDoer{ready: inStream, ended: ended}, nil
 	}
 	out := make(chan error, 1)
 	go func() {
@@ -933,25 +933,36 @@ func TestTransferCancelSourceDuringStream(t *testing.T) {
 	if err != nil || !o.GetFenceReleased() {
 		t.Fatal(o, err)
 	}
+	// The request itself says whether it had ended. Out's result reaches the
+	// channel a moment after the fence goes, so it cannot prove the order.
+	select {
+	case <-ended:
+	default:
+		t.Fatal("the fence was released while the stream still ran")
+	}
 	select {
 	case err = <-out:
 		if err == nil {
 			t.Fatal("the canceled stream succeeded")
 		}
-	default:
-		t.Fatal("the fence was released while the stream still ran")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the canceled TransferOut did not return")
 	}
 	if f.src.svc.Fenced(ctx, f.serverID) {
 		t.Fatal("still fenced")
 	}
 }
 
-// stallingDoer holds the request until its context ends, as a slow peer.
-type stallingDoer struct{ ready chan struct{} }
+// stallingDoer holds the request until its context ends, as a slow peer. The
+// request outlives the cancellation for a moment, so a caller that does not
+// wait for its end is seen.
+type stallingDoer struct{ ready, ended chan struct{} }
 
 func (s stallingDoer) Do(r *http.Request) (*http.Response, error) {
 	close(s.ready)
 	<-r.Context().Done()
+	time.Sleep(50 * time.Millisecond)
+	close(s.ended)
 	return nil, r.Context().Err()
 }
 func (s stallingDoer) CloseIdleConnections() {}
