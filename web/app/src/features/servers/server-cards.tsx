@@ -72,8 +72,8 @@ export function ServerCard({
   return (
     <li className={cardClass} data-slot="card" data-server-card={parts.id}>
       {parts.sweep}
-      <div className="flex min-w-0 items-start gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-[1_1_11.5rem]">
           <ServerNameCell
             serverId={parts.id}
             name={parts.name}
@@ -88,8 +88,9 @@ export function ServerCard({
             </span>
           </ServerNameCell>
         </div>
-        {/* Top right in every card; the longest states wrap inside their pill. */}
-        <div className="max-w-34 shrink-0">{parts.state}</div>
+        {/* Top right; a long state in a narrow card stands below the name, or it
+            would break the address into pieces. */}
+        <div className="max-w-full shrink-0">{parts.state}</div>
       </div>
       <AdvisoryLine advisories={parts.advisories ?? []} />
       {meters !== undefined ? (
