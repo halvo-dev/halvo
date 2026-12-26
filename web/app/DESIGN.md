@@ -157,7 +157,7 @@ which.
   visible. The first switches on the page (`aria-pressed`), the second changes
   the URL (`aria-current`). **FilterChips** are for filters.
 - **StateMark / StateLabel**: the map symbols of section 4. `variant="pill"`
-  puts the label on a tinted pill, for server rows and the server page.
+  puts the label on a tinted, outlined pill, for server rows and the server page.
 - **Badge** is a quiet tag for roles and kinds; **CountBadge** a number beside a
   title or tab, with `label` for screen readers.
 - **EventList / EventRow**: icon tile, what happened, the subject, the time. A
