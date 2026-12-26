@@ -49,7 +49,11 @@ func command(args []string, out, stderr io.Writer) int {
 	switch mode {
 	case "check":
 		findings, err := check(ctx, abs, *results, *release, goListing)
-		if errors.Is(err, errNoNotes) {
+		// The threat check reads the CI results and their verdict, so a release
+		// check without the notes would report success without opening them.
+		if errors.Is(err, errNoNotes) && *release {
+			err = fmt.Errorf("-release needs the internal notes, without them no CI result is checked: %w", err)
+		} else if errors.Is(err, errNoNotes) {
 			if code := notes.Missing(out, stderr, abs, "attackcheck threat ownership (SPEC-0015 D25, D28)"); code != 0 {
 				return code
 			}

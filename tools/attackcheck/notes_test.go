@@ -63,6 +63,31 @@ func TestThreatsFromInternalNotes(t *testing.T) {
 	}
 }
 
+// The public export skips the threat ownership, but never a release check:
+// that would accept results it did not read.
+//
+// Task: TASK-0629 AC-04
+func TestReleaseNeedsInternalNotes(t *testing.T) {
+	t.Setenv(notes.EnvDir, "")
+	root := fixture(t)
+	if err := os.Remove(filepath.Join(root, "specs/SPEC-0015-hardening-release.md")); err != nil {
+		t.Fatal(err)
+	}
+	put(t, root, notes.PublicMarker, "")
+	commit := gitFixture(t, root)
+	results := t.TempDir()
+	put(t, results, "ac-results-go/results.tsv", passingProof)
+	seal(t, root, results, commit, func(v *ciVerdict) { v.Event, v.Ref = "pull_request", "refs/pull/1/merge" })
+	var out, stderr bytes.Buffer
+	if code := command([]string{"-root", root}, &out, &stderr); code != 0 {
+		t.Fatalf("static check of the public export: exit %d stdout %q stderr %q", code, out.String(), stderr.String())
+	}
+	out.Reset()
+	if code := command([]string{"-release", "-root", root, "-results", results}, &out, &stderr); code != 2 || out.Len() != 0 || !strings.Contains(stderr.String(), "-release needs the internal notes") {
+		t.Fatalf("release check: exit %d stdout %q stderr %q", code, out.String(), stderr.String())
+	}
+}
+
 // Long-run evidence goes to the internal notes when the root has no release
 // evidence; without either it is skipped.
 //

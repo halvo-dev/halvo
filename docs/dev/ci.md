@@ -215,9 +215,9 @@ A reduced run is never release evidence.
   The one exception are `ac-results-*--internal-notes` files: the maintainer adds
   them for tests that need the internal notes ([beta](../release/beta.md)), and
   no CI run vouches for them.
-- `attackcheck -release` checks the verdict only with the internal notes present.
-  Without them it says that they are missing and exits with 0, which proves
-  nothing about the results.
+- `attackcheck -release` needs the internal notes. Without them it would check no
+  CI result, so it fails with exit code 2. Only the check without `-release`
+  skips the threat ownership then.
 
 So a green reduced run on a commit that later gets a tag proves nothing; the
 tag's own run or the one on `main` does. [Release evidence](release-evidence.md)

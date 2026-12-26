@@ -396,44 +396,68 @@ func TestPlanStepBlocks(t *testing.T) {
 
 // Task: TASK-0627 AC-03
 // Task: TASK-0627 AC-10
+// Task: TASK-0629 AC-02
+// Task: TASK-0629 AC-03
 //
 // A tolerated failure looks like a success to the required checks and to the
-// verdict of a full run, so ci.yml may have only these. No job gets more
-// than the read-only token; tools/accheck pins the one of ac-coverage and the
-// harness tests the empty one of in-repo.
-func TestResultsAndTokenOfCI(t *testing.T) {
+// verdict of a full run, so the two workflows that follow the CI plan may have
+// only these: `continue-on-error`, or a command that hides its result with
+// `||`. No job gets more than the read-only token; tools/accheck pins the one
+// of ac-coverage and the harness tests the empty one of in-repo.
+func TestResultsAndTokenOfPlannedWorkflows(t *testing.T) {
 	const quarantine = "Report quarantined tests (one attempt)"
-	want := []string{
-		"ac-coverage: AC coverage of this run", // TestEvidenceGatesBlockOnFullRuns
-		"ac-coverage: Same-commit e2e-eggs run",
-		"ac-coverage: actions/download-artifact",
-		"ac-coverage: actions/download-artifact",
-		"go-tests-1: " + quarantine,
-		"go-tests-2: " + quarantine,
-		"go-tests-3: " + quarantine,
-		"release-evidence: Threat model, walk-through and S-rule evidence", // the same test
-	}
-	workflow := readLimitedWorkflow(t, "ci.yml")
-	if len(workflow.Permissions) != 1 || workflow.Permissions["contents"] != "read" {
-		t.Errorf("ci.yml has the permissions %v, want contents: read", workflow.Permissions)
-	}
-	var got []string
-	for name, job := range workflow.Jobs {
-		if job.Permissions.Kind != 0 && name != "ac-coverage" && name != "in-repo" {
-			t.Errorf("job %s has permissions of its own", name)
-		}
-		if job.ContinueOnError.Kind != 0 {
-			t.Errorf("job %s tolerates its failure", name)
-		}
-		for _, step := range job.Steps {
-			if step.ContinueOnError.Kind != 0 {
-				action, _, _ := strings.Cut(step.Uses, "@")
-				got = append(got, name+": "+step.Name+action)
+	for name, want := range map[string]struct{ tolerated, hidden []string }{
+		"release-gates.yml": {},
+		"ci.yml": {
+			tolerated: []string{
+				"ac-coverage: AC coverage of this run", // TestEvidenceGatesBlockOnFullRuns
+				"ac-coverage: Same-commit e2e-eggs run",
+				"ac-coverage: actions/download-artifact",
+				"ac-coverage: actions/download-artifact",
+				"go-tests-1: " + quarantine,
+				"go-tests-2: " + quarantine,
+				"go-tests-3: " + quarantine,
+				"release-evidence: Threat model, walk-through and S-rule evidence", // the same test
+			},
+			// Each copies a report that may be missing into the summary.
+			hidden: []string{"ac-coverage: Job summary", "fresh-vm: Job summary", "release-evidence: Job summary"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			workflow := readLimitedWorkflow(t, name)
+			if len(workflow.Permissions) != 1 || workflow.Permissions["contents"] != "read" {
+				t.Errorf("permissions %v, want contents: read", workflow.Permissions)
 			}
-		}
-	}
-	if slices.Sort(got); !slices.Equal(got, want) {
-		t.Errorf("steps with continue-on-error\n got %q\nwant %q", got, want)
+			var tolerated, hidden []string
+			for id, job := range workflow.Jobs {
+				if job.Permissions.Kind != 0 && id != "ac-coverage" && id != "in-repo" {
+					t.Errorf("job %s has permissions of its own", id)
+				}
+				if job.ContinueOnError.Kind != 0 {
+					t.Errorf("job %s tolerates its failure", id)
+				}
+				for _, step := range job.Steps {
+					action, _, _ := strings.Cut(step.Uses, "@")
+					if step.ContinueOnError.Kind != 0 {
+						tolerated = append(tolerated, id+": "+step.Name+action)
+					}
+					if strings.Contains(step.Run, "||") {
+						hidden = append(hidden, id+": "+step.Name)
+						if step.Name == "" {
+							t.Logf("job %s: %s", id, step.Run)
+						}
+					}
+				}
+			}
+			slices.Sort(tolerated)
+			slices.Sort(hidden)
+			if !slices.Equal(tolerated, want.tolerated) {
+				t.Errorf("steps with continue-on-error\n got %q\nwant %q", tolerated, want.tolerated)
+			}
+			if !slices.Equal(hidden, want.hidden) {
+				t.Errorf("steps with ||\n got %q\nwant %q", hidden, want.hidden)
+			}
+		})
 	}
 }
 

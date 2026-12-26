@@ -191,6 +191,20 @@ var spec0009ExtraClasses = map[string]string{
 	"account_settings": "TASK-0080: profile and SFTP settings need a session but no sudo (D23, D25)",
 }
 
+// task0509AccountClasses are the routes of TASK-0509 below
+// /api/application/users/{user_id} that act on another user's account. They
+// need a session, and the changes also sudo mode; an application key, which
+// other application routes accept, is refused.
+var task0509AccountClasses = map[string]permissions.RouteClass{
+	"listAdminUserApiKeys":          permissions.ClassAccountRead,
+	"listAdminUserSshKeys":          permissions.ClassAccountRead,
+	"deleteAdminUserApiKey":         permissions.ClassAccountMutation,
+	"deleteAdminUserSshKey":         permissions.ClassAccountMutation,
+	"unlinkAdminUserIdentity":       permissions.ClassAccountMutation,
+	"sendAdminUserPasswordReset":    permissions.ClassAccountMutation,
+	"setAdminUserServersSuspension": permissions.ClassAccountMutation,
+}
+
 // specCell reads a cell of the spec table: ✓ allow, ✗ deny, sudo, sudo +
 // human root, – not applicable.
 func specCell(cell string) string {
@@ -303,6 +317,10 @@ func TestSPEC0009AccessMatrixMatchesSpec(t *testing.T) {
 		case rule.OperationID == task0491Operation.ID:
 			if class != permissions.ClassAccountMutation {
 				t.Errorf("%s: account export requires a session in sudo mode", rule.OperationID)
+			}
+		case task0509AccountClasses[rule.OperationID] != "":
+			if want := task0509AccountClasses[rule.OperationID]; class != want {
+				t.Errorf("%s class %s, want %s", rule.OperationID, class, want)
 			}
 		case strings.HasPrefix(rule.Path, "/api/application/") && rule.Permission != permissions.AdminApiKeysManage && rule.Permission != permissions.AdminApiKeysRead:
 			if class != permissions.ClassApplication {
