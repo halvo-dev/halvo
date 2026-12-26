@@ -31,8 +31,10 @@ import { FilterBar, FilterSelect } from "@/features/admin/admin-filters";
 import {
   AdminQueryFrame,
   BackLink,
+  flushListClass,
   ListSkeleton,
   NoAccess,
+  rowLinkClass,
   useNumber,
 } from "@/features/admin/admin-ui";
 import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
@@ -104,7 +106,7 @@ function ServerLink({ serverId, name }: { serverId: string; name: string }) {
     <Link
       to="/admin/servers/$serverId"
       params={{ serverId }}
-      className="min-w-0 font-medium break-all underline underline-offset-3"
+      className={cn(rowLinkClass, "inline-block min-w-0 py-0.5 pointer-coarse:py-2.5")}
     >
       {name}
     </Link>
@@ -265,13 +267,17 @@ export function TransfersPage({
                                   </time>
                                 </TableCell>
                                 <TableCell
-                                  className={cn(stack.cell, stack.wide, "whitespace-nowrap")}
+                                  className={cn(
+                                    stack.cell,
+                                    stack.wide,
+                                    "whitespace-nowrap @max-3xl/rows:empty:hidden",
+                                  )}
                                 >
                                   {transfer.batch_id !== null && (
                                     <Link
                                       to="/admin/transfers/batches/$batchId"
                                       params={{ batchId: transfer.batch_id }}
-                                      className="text-sm underline underline-offset-3"
+                                      className="inline-block rounded-sm py-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline pointer-coarse:py-2.5"
                                     >
                                       <Trans>Open the batch</Trans>
                                     </Link>
@@ -435,7 +441,7 @@ export function NewTransferBatchPage() {
         <FieldErrorsContext.Provider value={{ formId, errors }}>
           <form
             // TASK-0304 (density rule 3): servers and target side by side from 1280 px.
-            className="card-row grid min-w-0 gap-4 xl:grid-cols-2 xl:gap-6"
+            className="card-row grid min-w-0 gap-5 xl:grid-cols-2"
             onSubmit={(event) => void submit(event)}
             noValidate
           >
@@ -445,7 +451,7 @@ export function NewTransferBatchPage() {
                 <Trans>
                   Up to 100 servers. Each one gets as many allocations on the target node as it has
                   now. Only as many transfers per node run at the same time as the setting
-                  "Concurrent transfers per node" allows; the others wait.
+                  “Concurrent transfers per node” allows; the others wait.
                 </Trans>
               }
             >
@@ -520,7 +526,7 @@ export function NewTransferBatchPage() {
                                   }}
                                 />
                                 <span className="flex min-w-0 flex-col">
-                                  <span className="font-medium break-all">{server.name}</span>
+                                  <span className="font-medium wrap-anywhere">{server.name}</span>
                                   <span className="break-words text-muted-foreground">
                                     {permitted
                                       ? t`On ${node}`
@@ -563,7 +569,7 @@ export function NewTransferBatchPage() {
                 onChange={setTarget}
               />
               <fieldset className="flex min-w-0 flex-col gap-3">
-                <legend className="mb-1 text-sm font-medium">
+                <legend className="mb-2 text-sm leading-none font-medium">
                   {t`Allocations on the target node (optional bounds)`}
                 </legend>
                 <AutoAllocationFields
@@ -702,7 +708,7 @@ export function TransferBatchPage({ batchId }: { batchId: string }) {
                 )}
                 <SectionCard title={t`Summary`} description={t`To ${target}`}>
                   <dl
-                    className="grid min-w-0 grid-cols-2 gap-3 text-sm sm:grid-cols-4"
+                    className="grid min-w-0 grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-x-6 gap-y-4"
                     data-summary="batch"
                   >
                     {(
@@ -716,25 +722,29 @@ export function TransferBatchPage({ batchId }: { batchId: string }) {
                         [t`Reverted`, summary.reverted],
                       ] as const
                     ).map(([label, value]) => (
-                      <div key={label} className="flex min-w-0 flex-col">
-                        <dt className="break-words text-muted-foreground">{label}</dt>
-                        <dd className="text-lg font-semibold tabular-nums">{n(value)}</dd>
+                      <div key={label} className="flex min-w-0 flex-col gap-0.5">
+                        <dt className="text-xs break-words text-muted-foreground">{label}</dt>
+                        <dd
+                          className={cn(
+                            "text-[1.375rem] leading-7 font-[650] tabular-nums",
+                            value === 0 && "text-faint-foreground",
+                          )}
+                        >
+                          {n(value)}
+                        </dd>
                       </div>
                     ))}
                   </dl>
                 </SectionCard>
                 <SectionCard title={t`Transfers of the batch`}>
-                  <ul
-                    aria-label={t`Transfers of the batch`}
-                    className="flex min-w-0 flex-col divide-y"
-                  >
+                  <ul aria-label={t`Transfers of the batch`} className={flushListClass}>
                     {current.transfers.map((entry) => (
                       <li
                         key={entry.transfer_id}
-                        className="flex min-w-0 flex-col gap-1 py-3"
+                        className="flex min-w-0 flex-col gap-1 py-3 last:pb-0"
                         data-transfer={entry.transfer_id}
                       >
-                        <p className="flex min-w-0 flex-wrap items-center gap-2">
+                        <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                           <ServerLink
                             serverId={entry.server_id}
                             name={serverName(entry.server_id)}
