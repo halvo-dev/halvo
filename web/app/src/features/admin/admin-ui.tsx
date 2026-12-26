@@ -172,9 +172,19 @@ export function TableSkeleton({
 
 export { LoadError } from "@/components/load-error";
 
+/**
+ * A touch area of at least 44 px for a line of text that is a link: it lies
+ * around the middle of the text and takes no room, so a name of several lines
+ * never moves onto its neighbours (a negative margin only fits one line).
+ */
+export const touchAreaClass =
+  "relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:top-1/2 pointer-coarse:after:h-full pointer-coarse:after:min-h-11 pointer-coarse:after:-translate-y-1/2";
+
 /** The link that names a row: the row's first, strongest text; no underline at rest. */
-export const rowLinkClass =
-  "inline-flex min-h-6 max-w-full min-w-0 items-center rounded-sm font-semibold break-words hyphens-manual text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:-my-2.5 pointer-coarse:min-h-11";
+export const rowLinkClass = cn(
+  touchAreaClass,
+  "inline-flex min-h-6 max-w-full min-w-0 items-center rounded-sm font-semibold break-words hyphens-manual text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
+);
 
 /** A secondary line under a row's name (kind, version, identifiers). */
 export function RowMeta({ children, className }: { children: ReactNode; className?: string }) {

@@ -560,7 +560,7 @@ export function IdentityProviderForm({
       </SectionCard>
       {!readOnly && (
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" aria-busy={pending} disabled={pending}>
+          <Button type="submit" aria-busy={pending} aria-disabled={pending}>
             {pending ? t`Saving…` : editing ? t`Save changes` : t`Create provider`}
           </Button>
           <Button type="button" variant="outline" onClick={onCancel}>

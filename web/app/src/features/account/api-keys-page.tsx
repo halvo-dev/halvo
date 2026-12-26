@@ -42,12 +42,14 @@ import { AccountNav } from "@/features/account/account-nav";
 import {
   Badge,
   changeFailureText,
+  ListTime,
   QueryFrame,
   SudoConfirmDialog,
 } from "@/features/account/account-ui";
 import { useSudo } from "@/features/auth/sudo";
 import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
 import { permissionDescription, useGroupLabel } from "@/features/subusers/permission-matrix";
+import { type RemovalFocus, useRemovalFocus } from "@/lib/action-focus";
 import {
   ApiError,
   type ApiKey,
@@ -62,7 +64,7 @@ import {
   useDeferredHeadingFocus,
   useFocusReturn,
 } from "@/lib/focus";
-import { formatDateTime, getDisplayTimeZone } from "@/lib/format";
+import { formatDateMinute, formatDateTime, getDisplayTimeZone } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -225,6 +227,7 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
   const newKeyRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLElement>(null);
   const returnFocus = useFocusReturn();
+  const removal = useRemovalFocus(newKeyRef, titleRef);
 
   async function askRemove(key: ApiKey) {
     setFailure(undefined);
@@ -265,7 +268,10 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
           {creating && created === undefined && (
             <CreateKeyForm
               kind={kind}
-              onCancel={() => setCreating(false)}
+              onCancel={() => {
+                setCreating(false);
+                returnFocus(newKeyRef, titleRef);
+              }}
               onCreated={async (key) => {
                 setCreating(false);
                 setCreated(key);
@@ -336,6 +342,7 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
                       <KeysTable
                         keys={all}
                         canManage={canManage}
+                        removal={removal}
                         onRemove={(key) => void askRemove(key)}
                       />
                       {keys.hasNextPage && (
@@ -379,9 +386,11 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
           }
           confirmLabel={t`Delete key`}
           pendingLabel={t`Deleting…`}
+          finalFocus={removal.finalFocus}
           onConfirm={async () => {
             if (removing === undefined) return;
             await deleteKey(kind, removing.id);
+            removal.removed(removing.id);
             setNotice(t`The API key “${removing.description}” was deleted.`);
             await queryClient.invalidateQueries({ queryKey: keysQueryKey(kind) });
           }}
@@ -444,10 +453,12 @@ const stack = {
 function KeysTable({
   keys,
   canManage,
+  removal,
   onRemove,
 }: {
   keys: ApiKey[];
   canManage: boolean;
+  removal: RemovalFocus;
   onRemove: (key: ApiKey) => void;
 }) {
   const { t } = useLingui();
@@ -482,6 +493,7 @@ function KeysTable({
                 apiKey={key}
                 now={now}
                 canManage={canManage}
+                removal={removal}
                 onRemove={() => onRemove(key)}
               />
             ))}
@@ -496,11 +508,13 @@ function KeyRow({
   apiKey,
   now,
   canManage,
+  removal,
   onRemove,
 }: {
   apiKey: ApiKey;
   now: number;
   canManage: boolean;
+  removal: RemovalFocus;
   onRemove: () => void;
 }) {
   const { t, i18n } = useLingui();
@@ -543,12 +557,7 @@ function KeyRow({
           <span className={muted}>{t`Never`}</span>
         ) : (
           <span className="flex flex-col gap-0.5">
-            <time
-              dateTime={apiKey.last_used_at}
-              title={formatDateTime(apiKey.last_used_at, i18n.locale)}
-            >
-              {relativeTo(apiKey.last_used_at, now, i18n.locale)}
-            </time>
+            <ListTime at={apiKey.last_used_at} />
             {apiKey.last_used_ip !== null && (
               <span translate="no" className={cn("text-xs tabular-nums", muted)}>
                 {apiKey.last_used_ip}
@@ -566,7 +575,7 @@ function KeyRow({
               dateTime={apiKey.expires_at}
               title={formatDateTime(apiKey.expires_at, i18n.locale)}
             >
-              {formatDay(apiKey.expires_at, i18n.locale)}
+              {formatDateMinute(apiKey.expires_at, i18n.locale)}
             </time>
             {expired ? (
               <Badge tone="danger">{t`Expired`}</Badge>
@@ -581,6 +590,7 @@ function KeyRow({
         <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/keys:w-auto")}>
           <span className="flex justify-end">
             <Button
+              {...removal.control(apiKey.id)}
               variant="ghost"
               aria-label={t`Delete API key ${description}`}
               className="size-10 px-0 text-muted-foreground hover:text-destructive @max-3xl/keys:w-auto @max-3xl/keys:px-2.5"
@@ -1079,7 +1089,7 @@ function CreateKeyForm({
           {errorText("scopes")}
         </fieldset>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" aria-busy={pending} disabled={pending}>
+          <Button type="submit" aria-busy={pending} aria-disabled={pending}>
             {pending ? t`Creating…` : t`Create key`}
           </Button>
           <Button

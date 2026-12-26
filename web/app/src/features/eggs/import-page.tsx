@@ -297,7 +297,7 @@ function ImportSourceForm() {
           )}
 
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" aria-busy={pending} disabled={pending}>
+            <Button type="submit" aria-busy={pending} aria-disabled={pending}>
               {pending ? <Trans>Reading the egg…</Trans> : <Trans>Show preview</Trans>}
             </Button>
             <Link to="/admin/eggs" className={buttonVariants({ variant: "outline" })}>

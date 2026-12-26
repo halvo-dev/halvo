@@ -329,7 +329,7 @@ export function EggEditor({
             // An existing egg: saving leads only while there is something to save.
             variant={quietUntilChanged && !dirty && !pending ? "outline" : "default"}
             aria-busy={pending}
-            disabled={pending}
+            aria-disabled={pending}
           >
             {pending ? pendingLabel : submitLabel}
           </Button>

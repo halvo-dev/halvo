@@ -747,7 +747,7 @@ function SetupMailSection({
           <Button
             variant="outline"
             aria-busy={pending}
-            disabled={pending}
+            aria-disabled={pending}
             onClick={() => void resend()}
           >
             {pending ? t`Sending…` : t`Resend the setup mail`}

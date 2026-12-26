@@ -1227,7 +1227,7 @@ function CreateServerForm({
         eggLoading={selectedEggId !== undefined && definition === undefined && !egg.isError}
         actions={
           <>
-            <Button type="submit" aria-busy={pending} disabled={pending}>
+            <Button type="submit" aria-busy={pending} aria-disabled={pending}>
               {pending ? <Trans>Creating…</Trans> : <Trans>Create server</Trans>}
             </Button>
             <Link to="/servers" className={buttonVariants({ variant: "outline" })}>

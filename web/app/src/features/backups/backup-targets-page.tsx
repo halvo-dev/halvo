@@ -2,6 +2,7 @@
 // where backups go. Create and edit with the S3 secret write-only (S-13), the
 // node-local and private-network warnings, the target budgets and their
 // measured usage, the probe (test) result and delete (409 when in use).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -65,6 +66,12 @@ import { Fact, Facts } from "@/features/eggs/egg-preview";
 import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
 import { Pill } from "@/features/resources/resource-ui";
 import { Meter } from "@/features/servers/server-usage";
+import {
+  pageHeading,
+  type RemovalFocus,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { ApiError, api, type Schemas, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatBytes, formatDateTime, inputUnits } from "@/lib/format";
@@ -145,6 +152,7 @@ function TargetList() {
  */
 function TargetTable({ targets }: { targets: readonly BackupTarget[] }) {
   const { t } = useLingui();
+  const removal = useRemovalFocus(pageHeading);
   const captionId = useId();
   return (
     <div className="@container/backups min-w-0">
@@ -171,7 +179,7 @@ function TargetTable({ targets }: { targets: readonly BackupTarget[] }) {
           </TableHeader>
           <TableBody className={stack.body}>
             {targets.map((target) => (
-              <TargetRow key={target.id} target={target} />
+              <TargetRow key={target.id} target={target} removal={removal} />
             ))}
           </TableBody>
         </Table>
@@ -186,12 +194,13 @@ type TestState =
   | { state: "done"; result: Schemas["BackupTargetTestResult"] }
   | { state: "error"; message: string };
 
-function TargetRow({ target }: { target: BackupTarget }) {
+function TargetRow({ target, removal }: { target: BackupTarget; removal: RemovalFocus }) {
   const { t, i18n } = useLingui();
   const queryClient = useQueryClient();
   const kindLabel = useTargetKindLabel();
   const detailsId = useId();
   const menuRef = useRef<HTMLButtonElement>(null);
+  const finalFocus = useRowRemovalFocus(removal, menuRef);
   const [expanded, setExpanded] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [test, setTest] = useState<TestState>({ state: "idle" });
@@ -224,6 +233,7 @@ function TargetRow({ target }: { target: BackupTarget }) {
           params: { path: { target_id: target.id } },
         }),
       );
+      removal.removed(target.id);
       await queryClient.invalidateQueries({ queryKey: backupKeys.targets() });
       return undefined;
     } catch (error) {
@@ -312,26 +322,31 @@ function TargetRow({ target }: { target: BackupTarget }) {
                 {t`Details`}
               </span>
             </button>
-            <RowMenu
-              label={t`More actions for ${name}`}
-              triggerRef={menuRef}
-              contentClassName="min-w-44"
-            >
-              <DropdownMenuItem disabled={test.state === "running"} onClick={() => void runTest()}>
-                <PlayIcon aria-hidden="true" />
-                {test.state === "running" ? <Trans>Testing…</Trans> : <Trans>Test</Trans>}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelete(true)}>
-                <Trash2Icon aria-hidden="true" />
-                <Trans>Delete</Trans>
-              </DropdownMenuItem>
-            </RowMenu>
+            <span className="contents" {...removal.control(target.id)}>
+              <RowMenu
+                label={t`More actions for ${name}`}
+                triggerRef={menuRef}
+                contentClassName="min-w-44"
+              >
+                <DropdownMenuItem
+                  disabled={test.state === "running"}
+                  onClick={() => void runTest()}
+                >
+                  <PlayIcon aria-hidden="true" />
+                  {test.state === "running" ? <Trans>Testing…</Trans> : <Trans>Test</Trans>}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelete(true)}>
+                  <Trash2Icon aria-hidden="true" />
+                  <Trans>Delete</Trans>
+                </DropdownMenuItem>
+              </RowMenu>
+            </span>
           </span>
           <ConfirmDialog
             open={confirmDelete}
             onOpenChange={setConfirmDelete}
-            finalFocus={menuRef}
+            finalFocus={finalFocus}
             title={t`Delete ${name}?`}
             description={
               target.repository_count > 0 ? (

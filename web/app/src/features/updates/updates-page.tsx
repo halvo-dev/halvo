@@ -25,7 +25,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
-import { AdminQueryFrame, Disclosure, NoAccess, ToneState } from "@/features/admin/admin-ui";
+import {
+  AdminQueryFrame,
+  Disclosure,
+  NoAccess,
+  ToneState,
+  touchAreaClass,
+} from "@/features/admin/admin-ui";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import { Pill } from "@/features/resources/resource-ui";
 import { ManualUpdateLink } from "@/features/updates/node-self-update";
@@ -59,6 +65,7 @@ import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 export function UpdatesPage() {
   useHideUpdateBanner();
@@ -303,7 +310,10 @@ function InstalledSection({
             {overview.channel === "beta" ? t`Beta` : t`Stable`}
             <Link
               to="/admin/settings"
-              className="inline-flex min-h-6 items-center rounded-sm text-primary hover:underline hover:underline-offset-4 pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
+              className={cn(
+                touchAreaClass,
+                "inline-flex min-h-6 items-center rounded-sm text-primary hover:underline hover:underline-offset-4",
+              )}
             >
               <Trans>Change in the settings</Trans>
             </Link>
@@ -334,7 +344,7 @@ function InstalledSection({
           variant="outline"
           className="self-start"
           aria-busy={pending}
-          disabled={pending}
+          aria-disabled={pending}
           onClick={() => void check()}
         >
           <RefreshCwIcon aria-hidden="true" />
@@ -865,7 +875,10 @@ function HistorySection({ overview }: { overview: UpdateOverview }) {
                   <Link
                     to="/admin/updates/runs/$runId"
                     params={{ runId: run.id }}
-                    className="inline-flex min-h-6 max-w-full min-w-0 items-center rounded-sm text-primary break-words hover:underline hover:underline-offset-4 pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
+                    className={cn(
+                      touchAreaClass,
+                      "inline-flex min-h-6 max-w-full min-w-0 items-center rounded-sm text-primary break-words hover:underline hover:underline-offset-4",
+                    )}
                   >
                     {t`${what} to ${to}`}
                   </Link>

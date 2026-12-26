@@ -443,7 +443,7 @@ export function MountEditor({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2 xl:col-span-2">
-          <Button size="wrap" type="submit" aria-busy={pending} disabled={pending}>
+          <Button size="wrap" type="submit" aria-busy={pending} aria-disabled={pending}>
             {pending ? pendingLabel : submitLabel}
           </Button>
           <Button type="button" variant="outline" onClick={onCancel}>

@@ -196,7 +196,8 @@ export function AdminServerMounts({
                   variant="outline"
                   className="w-fit"
                   aria-busy={pending}
-                  disabled={pending || draft === undefined || tooMany}
+                  aria-disabled={pending}
+                  disabled={draft === undefined || tooMany}
                 >
                   {pending ? <Trans>Saving…</Trans> : <Trans>Save mounts</Trans>}
                 </Button>

@@ -106,7 +106,7 @@ function ServerLink({ serverId, name }: { serverId: string; name: string }) {
     <Link
       to="/admin/servers/$serverId"
       params={{ serverId }}
-      className={cn(rowLinkClass, "inline-block min-w-0 py-0.5 pointer-coarse:py-2.5")}
+      className={cn(rowLinkClass, "inline-block py-0.5")}
     >
       {name}
     </Link>
@@ -597,7 +597,7 @@ export function NewTransferBatchPage() {
               </p>
             )}
             <div className="flex flex-wrap gap-2 xl:col-span-2">
-              <Button size="wrap" type="submit" aria-busy={pending} disabled={pending}>
+              <Button size="wrap" type="submit" aria-busy={pending} aria-disabled={pending}>
                 {pending ? <Trans>Starting…</Trans> : <Trans>Start the transfers</Trans>}
               </Button>
               <Link to="/admin/transfers" className={buttonVariants({ variant: "outline" })}>

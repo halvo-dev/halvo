@@ -201,7 +201,7 @@ function UsernameForm({ account }: { account: Account }) {
         variant="outline"
         className="self-start"
         aria-busy={pending}
-        disabled={pending}
+        aria-disabled={pending}
       >
         {pending ? <Trans>Saving…</Trans> : <Trans>Change username</Trans>}
       </Button>
@@ -348,7 +348,7 @@ function EmailForm({ account }: { account: Account }) {
         variant="outline"
         className="self-start"
         aria-busy={pending}
-        disabled={pending}
+        aria-disabled={pending}
       >
         {pending ? <Trans>Sending…</Trans> : <Trans>Send confirmation link</Trans>}
       </Button>

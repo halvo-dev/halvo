@@ -208,7 +208,7 @@ function DeleteAccount({ account }: { account: Account }) {
         ref={triggerRef}
         variant="destructive"
         aria-busy={opening}
-        disabled={opening}
+        aria-disabled={opening}
         onClick={() => void start()}
       >
         <Trans>Delete account…</Trans>
@@ -322,7 +322,7 @@ function DeleteAccount({ account }: { account: Account }) {
                 type="submit"
                 variant="destructive-solid"
                 aria-busy={pending}
-                disabled={pending}
+                aria-disabled={pending}
               >
                 {pending ? <Trans>Deleting…</Trans> : <Trans>Delete account permanently</Trans>}
               </Button>

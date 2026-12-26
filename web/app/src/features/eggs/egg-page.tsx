@@ -223,6 +223,7 @@ function RefreshButton({ record }: { record: EggRecord }) {
   const [error, setError] = useState<string | undefined>(undefined);
 
   async function refresh() {
+    if (pending) return;
     setPending(true);
     setError(undefined);
     try {
@@ -245,7 +246,7 @@ function RefreshButton({ record }: { record: EggRecord }) {
       <Button
         variant="outline"
         aria-busy={pending}
-        disabled={pending}
+        aria-disabled={pending}
         onClick={() => void refresh()}
       >
         <RefreshCwIcon aria-hidden="true" />

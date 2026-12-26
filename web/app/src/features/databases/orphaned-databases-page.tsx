@@ -3,6 +3,7 @@
 // "forget" a row (the panel's record and cleanup access go; schema and user
 // stay on the host). Both are refused with database_busy while an operation
 // runs.
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheckIcon, RotateCwIcon, Trash2Icon } from "lucide-react";
@@ -21,6 +22,7 @@ import {
   databaseKeys,
   type OrphanedDatabase,
 } from "@/features/databases/database-model";
+import { pageHeading, type RemovalFocus, useRemovalFocus } from "@/lib/action-focus";
 import { api, problemCodeFromType, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -53,6 +55,7 @@ export function OrphanedDatabasesPage() {
 function OrphanList() {
   const { t } = useLingui();
   const [status, setStatus] = useState("");
+  const removal = useRemovalFocus(pageHeading);
   const query = useInfiniteQuery({
     queryKey: databaseKeys.orphaned(),
     queryFn: ({ pageParam }) =>
@@ -110,7 +113,7 @@ function OrphanList() {
         <ul className="flex flex-col gap-3" aria-label={t`Orphaned databases`}>
           {rows.map((row) => (
             <li key={row.id}>
-              <OrphanCard orphan={row} onStatus={setStatus} />
+              <OrphanCard orphan={row} removal={removal} onStatus={setStatus} />
             </li>
           ))}
         </ul>
@@ -126,9 +129,11 @@ function OrphanList() {
 
 function OrphanCard({
   orphan,
+  removal,
   onStatus,
 }: {
   orphan: OrphanedDatabase;
+  removal: RemovalFocus;
   onStatus: (status: string) => void;
 }) {
   const { t, i18n } = useLingui();
@@ -169,6 +174,7 @@ function OrphanCard({
           params: { path: { database_id: orphan.id } },
         }),
       );
+      removal.removed(orphan.id);
       onStatus(t`“${name}” was removed from the panel.`);
       await queryClient.invalidateQueries({ queryKey: databaseKeys.orphaned() });
       return undefined;
@@ -198,29 +204,32 @@ function OrphanCard({
               <RotateCwIcon aria-hidden="true" />
               {cleanupText}
             </Button>
-            <ConfirmDialog
-              trigger={
-                <>
-                  <Trash2Icon aria-hidden="true" />
-                  <Trans>Forget</Trans>
-                </>
-              }
-              triggerVariant="destructive"
-              triggerLabel={t`Forget: ${name}`}
-              triggerDisabled={busy}
-              triggerDescribedBy={busy ? busyId : undefined}
-              title={t`Forget ${name}?`}
-              description={
-                <Trans>
-                  The panel removes its record and stops retrying. The database and its user stay on
-                  the host; remove them there by hand.
-                </Trans>
-              }
-              confirmLabel={t`Forget database`}
-              pendingLabel={t`Removing…`}
-              destructive
-              onConfirm={forget}
-            />
+            <span className="contents" {...removal.control(orphan.id)}>
+              <ConfirmDialog
+                trigger={
+                  <>
+                    <Trash2Icon aria-hidden="true" />
+                    <Trans>Forget</Trans>
+                  </>
+                }
+                triggerVariant="destructive"
+                triggerLabel={t`Forget: ${name}`}
+                triggerDisabled={busy}
+                triggerDescribedBy={busy ? busyId : undefined}
+                title={t`Forget ${name}?`}
+                description={
+                  <Trans>
+                    The panel removes its record and stops retrying. The database and its user stay
+                    on the host; remove them there by hand.
+                  </Trans>
+                }
+                confirmLabel={t`Forget database`}
+                pendingLabel={t`Removing…`}
+                destructive
+                finalFocus={removal.finalFocus}
+                onConfirm={forget}
+              />
+            </span>
           </div>
         </div>
         {busy && (

@@ -33,6 +33,7 @@ import { RecoveryCodesPanel } from "@/features/auth/factor-ui";
 import { PASSKEY_NAME_MAX, PasskeyNameForm } from "@/features/auth/first-factor-setup-page";
 import { useSudo } from "@/features/auth/sudo";
 import { createPasskey, passkeysSupported } from "@/features/auth/webauthn";
+import { useRemovalFocus } from "@/lib/action-focus";
 import { api, type Passkey, type RecoveryCodes, unwrap } from "@/lib/api";
 import { useFocusReturn } from "@/lib/focus";
 
@@ -60,6 +61,7 @@ export function PasskeysSection() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useFocusReturn();
+  const removal = useRemovalFocus(addRef, headingRef);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: accountQueryKey });
 
@@ -178,6 +180,7 @@ export function PasskeysSection() {
                         </Button>
                       )}
                       <Button
+                        {...removal.control(passkey.id)}
                         variant="ghost"
                         size="icon"
                         className="size-10 text-muted-foreground hover:text-destructive"
@@ -305,6 +308,7 @@ export function PasskeysSection() {
         }
         confirmLabel={t`Remove`}
         pendingLabel={t`Removing…`}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           if (removing === undefined) return;
           // 409 mfa_last_factor and identity_last_login_method stay in the dialog (D90).
@@ -313,6 +317,7 @@ export function PasskeysSection() {
               params: { path: { passkey_id: removing.id } },
             }),
           );
+          removal.removed(removing.id);
           setNotice(t`The passkey “${removing.name}” was removed.`);
           await refresh();
         }}
@@ -404,7 +409,7 @@ function RenameDialog({
           <DialogClose render={<Button type="button" variant="outline" />}>
             <Trans>Cancel</Trans>
           </DialogClose>
-          <Button type="submit" aria-busy={pending} disabled={pending}>
+          <Button type="submit" aria-busy={pending} aria-disabled={pending}>
             {pending ? t`Saving…` : t`Save`}
           </Button>
         </DialogFooter>

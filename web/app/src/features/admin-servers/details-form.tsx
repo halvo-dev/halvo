@@ -110,6 +110,7 @@ export function DetailsForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     setStatus("");
     setFormError(undefined);
     const local = new Map<string, string>();
@@ -256,7 +257,7 @@ export function DetailsForm({
     <Button
       type="submit"
       variant={sheet || dirty ? "default" : "outline"}
-      disabled={pending}
+      aria-disabled={pending}
       aria-busy={pending}
     >
       {pending ? <Trans>Saving…</Trans> : <Trans>Save details</Trans>}

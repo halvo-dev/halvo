@@ -119,6 +119,7 @@ export function AllocationsEditor({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     setStatus("");
     setFormError(undefined);
     const local = new Map<string, string>();
@@ -418,7 +419,7 @@ export function AllocationsEditor({
             type="submit"
             variant={dirty ? "default" : "outline"}
             aria-busy={pending}
-            disabled={pending}
+            aria-disabled={pending}
           >
             {pending ? <Trans>Saving…</Trans> : <Trans>Save allocations</Trans>}
           </Button>

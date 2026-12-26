@@ -42,10 +42,11 @@ import {
 } from "@/features/account/account-ui";
 import { useSudo } from "@/features/auth/sudo";
 import { textareaClass } from "@/features/eggs/form-fields";
+import { type RemovalFocus, useRemovalFocus } from "@/lib/action-focus";
 import { type Account, ApiError, api, type MfaStatus, type Schemas, unwrap } from "@/lib/api";
 import { headingFocusClass } from "@/lib/focus";
 import { failureText } from "@/lib/form-errors";
-import { formatBytes, formatDateTime, getDisplayTimeZone } from "@/lib/format";
+import { formatBytes, formatDateMinute, formatDateTime } from "@/lib/format";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -172,8 +173,9 @@ function SshKeysSection({
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const limitId = useId();
   const sectionId = useId();
-  // After a removal the row is gone: focus moves to the add button instead.
-  const removedRef = useRef(false);
+  // At the limit the add button is disabled; the heading always stays.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const removal = useRemovalFocus(addButtonRef, headingRef);
   const all = keys.data?.data ?? [];
   const full = all.length >= SSH_KEY_LIMIT;
 
@@ -238,7 +240,12 @@ function SshKeysSection({
       <section aria-labelledby={`${sectionId}-title`} className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
-            <h2 id={`${sectionId}-title`} className="text-section break-words">
+            <h2
+              id={`${sectionId}-title`}
+              ref={headingRef}
+              tabIndex={-1}
+              className={cn("text-section break-words", headingFocusClass)}
+            >
               {t`Your SSH keys`}
             </h2>
             <p className="max-w-prose text-sm break-words text-muted-foreground">
@@ -282,7 +289,11 @@ function SshKeysSection({
                     action={adding ? undefined : addButton}
                   />
                 ) : (
-                  <SshKeysTable keys={all} onRemove={(key) => void askRemove(key)} />
+                  <SshKeysTable
+                    keys={all}
+                    removal={removal}
+                    onRemove={(key) => void askRemove(key)}
+                  />
                 )}
                 <p
                   id={limitId}
@@ -325,15 +336,11 @@ function SshKeysSection({
         }
         confirmLabel={t`Remove key`}
         pendingLabel={t`Removing…`}
-        finalFocus={() => {
-          if (!removedRef.current) return true;
-          removedRef.current = false;
-          return addButtonRef.current ?? true;
-        }}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           if (removing === undefined) return;
           await deleteKey(removing.id);
-          removedRef.current = true;
+          removal.removed(removing.id);
           setNotice(t`The SSH key “${removing.name}” was removed.`);
           await queryClient.invalidateQueries({ queryKey: sshKeysQueryOptions.queryKey });
         }}
@@ -357,7 +364,15 @@ const stack = {
 /** Characters of the fingerprint that always stay visible at its end. */
 const FINGERPRINT_TAIL = 8;
 
-function SshKeysTable({ keys, onRemove }: { keys: SshKey[]; onRemove: (key: SshKey) => void }) {
+function SshKeysTable({
+  keys,
+  removal,
+  onRemove,
+}: {
+  keys: SshKey[];
+  removal: RemovalFocus;
+  onRemove: (key: SshKey) => void;
+}) {
   const { t } = useLingui();
   const captionId = useId();
   return (
@@ -380,7 +395,7 @@ function SshKeysTable({ keys, onRemove }: { keys: SshKey[]; onRemove: (key: SshK
           </TableHeader>
           <TableBody className={stack.body}>
             {keys.map((key) => (
-              <KeyRow key={key.id} sshKey={key} onRemove={() => onRemove(key)} />
+              <KeyRow key={key.id} sshKey={key} removal={removal} onRemove={() => onRemove(key)} />
             ))}
           </TableBody>
         </Table>
@@ -389,7 +404,15 @@ function SshKeysTable({ keys, onRemove }: { keys: SshKey[]; onRemove: (key: SshK
   );
 }
 
-function KeyRow({ sshKey, onRemove }: { sshKey: SshKey; onRemove: () => void }) {
+function KeyRow({
+  sshKey,
+  removal,
+  onRemove,
+}: {
+  sshKey: SshKey;
+  removal: RemovalFocus;
+  onRemove: () => void;
+}) {
   const { t, i18n } = useLingui();
   const typeLabel = useTypeLabel();
   const fingerprint = sshKey.fingerprint;
@@ -426,12 +449,13 @@ function KeyRow({ sshKey, onRemove }: { sshKey: SshKey; onRemove: () => void }) 
       </TableCell>
       <TableCell data-label={t`Added`} className={cn(stack.cell, "whitespace-nowrap")}>
         <time dateTime={sshKey.created_at} title={formatDateTime(sshKey.created_at, i18n.locale)}>
-          {formatDay(sshKey.created_at, i18n.locale)}
+          {formatDateMinute(sshKey.created_at, i18n.locale)}
         </time>
       </TableCell>
       <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-2xl/ssh:w-auto")}>
         <span className="flex justify-end">
           <Button
+            {...removal.control(sshKey.id)}
             variant="ghost"
             aria-label={t`Remove SSH key ${sshKey.name}`}
             className="size-10 px-0 text-muted-foreground hover:text-destructive @max-2xl/ssh:w-auto @max-2xl/ssh:px-2.5"
@@ -446,17 +470,6 @@ function KeyRow({ sshKey, onRemove }: { sshKey: SshKey; onRemove: () => void }) 
       </TableCell>
     </TableRow>
   );
-}
-
-/** A day in the account's time zone, without the time. */
-function formatDay(iso: string, locale: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const timeZone = getDisplayTimeZone();
-  return new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-    ...(timeZone !== undefined ? { timeZone } : {}),
-  }).format(date);
 }
 
 /** The table while the keys load: the frame and two rows of bars. */
@@ -697,7 +710,7 @@ function AddKeyForm({
           {errorText("name")}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" aria-busy={pending} disabled={pending}>
+          <Button type="submit" aria-busy={pending} aria-disabled={pending}>
             {pending ? t`Adding…` : t`Add key`}
           </Button>
           <Button

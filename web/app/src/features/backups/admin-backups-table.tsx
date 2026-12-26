@@ -70,6 +70,12 @@ import {
 } from "@/features/backups/move-repository";
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { Pill } from "@/features/resources/resource-ui";
+import {
+  pageHeading,
+  type RemovalFocus,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { type AdminBackup, api, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import {
@@ -195,6 +201,7 @@ export function AdminBackupsTable({
 }) {
   const { t } = useLingui();
   const captionId = useId();
+  const removal = useRemovalFocus(pageHeading);
   const sortHeader = (key: AdminBackupsSortKey, label: string, numeric: boolean) => {
     const active = sort.key === key;
     const Icon = sort.direction === "ascending" ? ArrowUpIcon : ArrowDownIcon;
@@ -258,6 +265,7 @@ export function AdminBackupsTable({
               <AdminBackupsRow
                 key={backup.id}
                 backup={backup}
+                removal={removal}
                 onChanged={onChanged}
                 onAnnounce={onAnnounce}
               />
@@ -271,10 +279,12 @@ export function AdminBackupsTable({
 
 function AdminBackupsRow({
   backup,
+  removal,
   onChanged,
   onAnnounce,
 }: {
   backup: AdminBackup;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
   onAnnounce: (message: string) => void;
 }) {
@@ -406,7 +416,12 @@ function AdminBackupsRow({
                 {t`Details`}
               </span>
             </button>
-            <AdminBackupsRowMenu backup={backup} onChanged={onChanged} onAnnounce={onAnnounce} />
+            <AdminBackupsRowMenu
+              backup={backup}
+              removal={removal}
+              onChanged={onChanged}
+              onAnnounce={onAnnounce}
+            />
           </span>
         </TableCell>
       </TableRow>
@@ -562,16 +577,20 @@ type RowDialog = "restore" | "edit" | "force-fail" | "delete" | "rotate";
 /** The row menu: every admin action of one backup; the dialogs open from here. */
 function AdminBackupsRowMenu({
   backup,
+  removal,
   onChanged,
   onAnnounce,
 }: {
   backup: AdminBackup;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
   onAnnounce: (message: string) => void;
 }) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  // A backup that is being deleted has no menu any more.
+  const finalFocus = useRowRemovalFocus(removal, triggerRef);
   const [dialog, setDialog] = useState<RowDialog | undefined>(undefined);
   // Per the backup's node (SPEC-0010 D27, D53); creating a server from it
   // picks its node later, so any node with the key suffices there.
@@ -588,7 +607,7 @@ function AdminBackupsRowMenu({
   const dialogProps = (kind: RowDialog) => ({
     open: dialog === kind,
     onOpenChange: (open: boolean) => setDialog(open ? kind : undefined),
-    finalFocus: triggerRef,
+    finalFocus,
   });
 
   async function forceFail(): Promise<string | undefined> {
@@ -612,6 +631,7 @@ function AdminBackupsRowMenu({
           params: { path: { backup_id: backup.id } },
         }),
       );
+      removal.removed(backup.id);
       await onChanged();
       return undefined;
     } catch (error) {
@@ -642,61 +662,63 @@ function AdminBackupsRowMenu({
 
   return (
     <>
-      <RowMenu
-        label={t`Actions for ${name}`}
-        triggerRef={triggerRef}
-        contentClassName="max-w-[min(20rem,calc(100vw-2rem))] min-w-56"
-      >
-        {canRestore && succeeded && (
-          <DropdownMenuItem onClick={() => setDialog("restore")}>
-            <ArchiveRestoreIcon aria-hidden="true" />
-            <Trans>Restore into a server</Trans>
-          </DropdownMenuItem>
-        )}
-        {canCreateServer && succeeded && (
-          <DropdownMenuLinkItem
-            render={<Link to="/admin/servers/new" search={{ from_backup: backup.id }} />}
-          >
-            <ServerIcon aria-hidden="true" />
-            <Trans>Create a server from it</Trans>
-          </DropdownMenuLinkItem>
-        )}
-        {(backup.state === "succeeded" || backup.state === "failed") && (
-          <DropdownMenuItem onClick={() => setDialog("edit")}>
-            <PencilIcon aria-hidden="true" />
-            {backup.locked ? <Trans>Rename or unlock</Trans> : <Trans>Rename or lock</Trans>}
-          </DropdownMenuItem>
-        )}
-        {canRotate && backup.target_kind !== "node_local" && (
-          <DropdownMenuItem onClick={() => setDialog("rotate")}>
-            <KeyRoundIcon aria-hidden="true" />
-            <Trans>Rotate the credential</Trans>
-          </DropdownMenuItem>
-        )}
-        {canForceFail(backup) && (
-          <DropdownMenuItem onClick={() => setDialog("force-fail")}>
-            <XCircleIcon aria-hidden="true" />
-            <Trans>Mark as failed</Trans>
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          disabled={deleteBlocked !== undefined}
-          onClick={() => setDialog("delete")}
-          className="items-start"
+      <span className="contents" {...removal.control(backup.id)}>
+        <RowMenu
+          label={t`Actions for ${name}`}
+          triggerRef={triggerRef}
+          contentClassName="max-w-[min(20rem,calc(100vw-2rem))] min-w-56"
         >
-          <Trash2Icon aria-hidden="true" className="mt-0.5" />
-          <span className="flex min-w-0 flex-col">
-            <span>
-              <Trans>Delete</Trans>
+          {canRestore && succeeded && (
+            <DropdownMenuItem onClick={() => setDialog("restore")}>
+              <ArchiveRestoreIcon aria-hidden="true" />
+              <Trans>Restore into a server</Trans>
+            </DropdownMenuItem>
+          )}
+          {canCreateServer && succeeded && (
+            <DropdownMenuLinkItem
+              render={<Link to="/admin/servers/new" search={{ from_backup: backup.id }} />}
+            >
+              <ServerIcon aria-hidden="true" />
+              <Trans>Create a server from it</Trans>
+            </DropdownMenuLinkItem>
+          )}
+          {(backup.state === "succeeded" || backup.state === "failed") && (
+            <DropdownMenuItem onClick={() => setDialog("edit")}>
+              <PencilIcon aria-hidden="true" />
+              {backup.locked ? <Trans>Rename or unlock</Trans> : <Trans>Rename or lock</Trans>}
+            </DropdownMenuItem>
+          )}
+          {canRotate && backup.target_kind !== "node_local" && (
+            <DropdownMenuItem onClick={() => setDialog("rotate")}>
+              <KeyRoundIcon aria-hidden="true" />
+              <Trans>Rotate the credential</Trans>
+            </DropdownMenuItem>
+          )}
+          {canForceFail(backup) && (
+            <DropdownMenuItem onClick={() => setDialog("force-fail")}>
+              <XCircleIcon aria-hidden="true" />
+              <Trans>Mark as failed</Trans>
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={deleteBlocked !== undefined}
+            onClick={() => setDialog("delete")}
+            className="items-start"
+          >
+            <Trash2Icon aria-hidden="true" className="mt-0.5" />
+            <span className="flex min-w-0 flex-col">
+              <span>
+                <Trans>Delete</Trans>
+              </span>
+              {deleteBlocked !== undefined && (
+                <span className="text-xs break-words text-muted-foreground">{deleteBlocked}</span>
+              )}
             </span>
-            {deleteBlocked !== undefined && (
-              <span className="text-xs break-words text-muted-foreground">{deleteBlocked}</span>
-            )}
-          </span>
-        </DropdownMenuItem>
-      </RowMenu>
+          </DropdownMenuItem>
+        </RowMenu>
+      </span>
       {canRestore && succeeded && (
         <AdminBackupsRestoreDialog
           backup={backup}

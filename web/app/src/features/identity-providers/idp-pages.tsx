@@ -2,6 +2,7 @@
 // `/admin/identity-providers` (list, delete), `/new` and `/$idpId` (edit,
 // redirect address). Reading needs `admin.settings.read`, changes
 // `admin.settings.manage` (hidden only; the panel decides, S-01).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -26,6 +27,7 @@ import {
 } from "@/features/admin/admin-ui";
 import { useSudo } from "@/features/auth/sudo";
 import { IdentityProviderForm, useKindLabel } from "@/features/identity-providers/idp-form";
+import { pageHeading, useRemovalFocus } from "@/lib/action-focus";
 import { api, type IdentityProvider, unwrap } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -58,6 +60,7 @@ export function IdentityProvidersPage() {
   });
   const [removing, setRemoving] = useState<IdentityProvider | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  const removal = useRemovalFocus(pageHeading);
 
   return (
     <>
@@ -138,6 +141,7 @@ export function IdentityProvidersPage() {
                         </div>
                         {canManage && (
                           <Button
+                            {...removal.control(provider.id)}
                             variant="ghost"
                             size="icon"
                             className="-my-1 text-muted-foreground"
@@ -173,6 +177,7 @@ export function IdentityProvidersPage() {
         }
         confirmLabel={t`Delete provider`}
         pendingLabel={t`Deleting…`}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           if (removing === undefined) return;
           await unwrap(
@@ -180,6 +185,7 @@ export function IdentityProvidersPage() {
               params: { path: { idp_id: removing.id } },
             }),
           );
+          removal.removed(removing.id);
           setNotice(t`The provider “${removing.name}” was deleted.`);
           await queryClient.invalidateQueries({ queryKey: providersQueryKey });
         }}

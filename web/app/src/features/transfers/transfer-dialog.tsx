@@ -568,7 +568,7 @@ function TransferForm({
           <SideSheetClose render={<Button type="button" variant="outline" />}>
             <Trans>Cancel</Trans>
           </SideSheetClose>
-          <Button size="wrap" type="submit" aria-busy={pending} disabled={pending}>
+          <Button size="wrap" type="submit" aria-busy={pending} aria-disabled={pending}>
             {pending ? <Trans>Starting…</Trans> : <Trans>Start transfer</Trans>}
           </Button>
         </SideSheetFooter>

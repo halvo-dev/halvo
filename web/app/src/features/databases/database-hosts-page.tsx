@@ -4,6 +4,7 @@
 // edit with the admin password write-only (S-13), the connection test, and
 // delete (409 while databases exist). Host and port are fixed while the host
 // has databases (D43).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -74,6 +75,12 @@ import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { Pill } from "@/features/resources/resource-ui";
 import { Meter } from "@/features/servers/server-usage";
+import {
+  pageHeading,
+  type RemovalFocus,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { ApiError, api, problemCodeFromType, type Schemas, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -223,6 +230,7 @@ function HostTable({
 }) {
   const { t } = useLingui();
   const captionId = useId();
+  const removal = useRemovalFocus(pageHeading);
   return (
     <div className={stack.container}>
       <TableFrame aria-labelledby={captionId}>
@@ -244,7 +252,13 @@ function HostTable({
           </TableHeader>
           <TableBody className={stack.body}>
             {hosts.map((host) => (
-              <HostRow key={host.id} host={host} nodes={nodes} onStatus={onStatus} />
+              <HostRow
+                key={host.id}
+                host={host}
+                nodes={nodes}
+                removal={removal}
+                onStatus={onStatus}
+              />
             ))}
           </TableBody>
         </Table>
@@ -256,10 +270,12 @@ function HostTable({
 function HostRow({
   host,
   nodes,
+  removal,
   onStatus,
 }: {
   host: DatabaseHost;
   nodes: readonly NodeOption[];
+  removal: RemovalFocus;
   onStatus: (status: string) => void;
 }) {
   const { t, i18n } = useLingui();
@@ -268,6 +284,7 @@ function HostRow({
   const inUseId = useId();
   const detailsId = useId();
   const menuRef = useRef<HTMLButtonElement>(null);
+  const finalFocus = useRowRemovalFocus(removal, menuRef);
   const [expanded, setExpanded] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [test, setTest] = useState<
@@ -307,6 +324,7 @@ function HostRow({
           params: { path: { host_id: host.id } },
         }),
       );
+      removal.removed(host.id);
       onStatus(t`The host “${name}” was deleted.`);
       await queryClient.invalidateQueries({ queryKey: databaseKeys.hosts() });
       return undefined;
@@ -406,27 +424,32 @@ function HostRow({
                 {t`Details`}
               </span>
             </button>
-            <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
-              <DropdownMenuItem disabled={test.state === "running"} onClick={() => void runTest()}>
-                <PlayIcon aria-hidden="true" />
-                {test.state === "running" ? <Trans>Testing…</Trans> : <Trans>Test</Trans>}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                disabled={inUse}
-                aria-describedby={inUse ? inUseId : undefined}
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2Icon aria-hidden="true" />
-                <Trans>Delete</Trans>
-              </DropdownMenuItem>
-            </RowMenu>
+            <span className="contents" {...removal.control(host.id)}>
+              <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
+                <DropdownMenuItem
+                  disabled={test.state === "running"}
+                  onClick={() => void runTest()}
+                >
+                  <PlayIcon aria-hidden="true" />
+                  {test.state === "running" ? <Trans>Testing…</Trans> : <Trans>Test</Trans>}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={inUse}
+                  aria-describedby={inUse ? inUseId : undefined}
+                  onClick={() => setDeleting(true)}
+                >
+                  <Trash2Icon aria-hidden="true" />
+                  <Trans>Delete</Trans>
+                </DropdownMenuItem>
+              </RowMenu>
+            </span>
           </span>
           <ConfirmDialog
             open={deleting}
             onOpenChange={setDeleting}
-            finalFocus={menuRef}
+            finalFocus={finalFocus}
             title={t`Delete ${name}?`}
             description={
               <Trans>

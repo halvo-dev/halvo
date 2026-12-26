@@ -207,9 +207,6 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
   const [chosen, setChosen] = useState<string | undefined>(undefined);
 
   const loading = account.isPending || mfa.isPending || identities.isPending;
-  // Methods from the cache: the dialog places the focus itself and remembers
-  // the trigger for the way back, so the form must not be faster.
-  const [openedLoading] = useState(loading);
   const popupRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
   // The footer's place for the method's own button. Cancel beside it is one
@@ -226,16 +223,26 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
   for (const identity of identities.data?.data ?? []) methods.push({ kind: "idp", identity });
   const method = methods.find((candidate) => methodKey(candidate) === chosen) ?? methods[0];
 
-  // While the methods load, the dialog's initial focus is on Cancel. The first
-  // field takes it over, but only while the user has not touched the dialog: a
-  // key press that began on Cancel has to end there.
+  // The focus starts where the user answers: the field of the first method, or
+  // its button when it has none (passkey, code by email, provider). It is never
+  // the choice of methods, so a password can be typed at once on every page.
+  const answer = useCallback(
+    () =>
+      formRef.current?.querySelector<HTMLElement>("input:not([type=radio])") ??
+      submitSlot?.querySelector<HTMLElement>("button, a"),
+    [submitSlot],
+  );
+  // While the methods load, that is Cancel. The answer takes the focus over,
+  // but only while the user has not touched the dialog: a key press that began
+  // on Cancel has to end there.
+  const [openedLoading] = useState(loading);
   const touched = useRef(false);
   const ready = !loading && !failed && method !== undefined;
   useEffect(() => {
     if (!ready || !openedLoading || touched.current) return;
     if (popupRef.current?.contains(document.activeElement) !== true) return;
-    formRef.current?.querySelector<HTMLElement>("input:not([type=radio])")?.focus();
-  }, [ready, openedLoading]);
+    answer()?.focus();
+  }, [ready, openedLoading, answer]);
 
   function label(candidate: Method): string {
     switch (candidate.kind) {
@@ -263,6 +270,7 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
     <DialogContent
       size="sm"
       ref={popupRef}
+      initialFocus={() => answer() ?? true}
       onKeyDownCapture={() => {
         touched.current = true;
       }}
@@ -334,7 +342,6 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
             key={methodKey(method)}
             method={method}
             alternatives={methods.length > 1}
-            autoFocus={!openedLoading || chosen !== undefined}
             footer={(submit) => submitSlot !== null && createPortal(submit, submitSlot)}
             onEnter={enter}
             onConfirmed={onConfirmed}
@@ -360,7 +367,6 @@ async function enterSudo(body: SudoBody): Promise<void> {
 function SudoMethodForm({
   method,
   alternatives,
-  autoFocus,
   footer,
   onEnter,
   onConfirmed,
@@ -368,8 +374,6 @@ function SudoMethodForm({
   method: Method;
   /** The account has other sudo methods than this one (D92 hint). */
   alternatives: boolean;
-  /** A code field takes the focus: picked with the radio buttons, or known at once. */
-  autoFocus: boolean;
   /** Puts the method's own button into the dialog's one footer, next to Cancel. */
   footer: FormFooter;
   onEnter: (body: SudoBody) => Promise<void>;
@@ -387,7 +391,6 @@ function SudoMethodForm({
           label={t`6-digit code`}
           submitLabel={t`Confirm`}
           pendingLabel={t`Checking…`}
-          autoFocus={autoFocus}
           footer={footer}
           onSubmit={(code) => onEnter({ method: "totp", code })}
         />
@@ -400,7 +403,6 @@ function SudoMethodForm({
           hint={<Trans>The code is used up afterwards.</Trans>}
           submitLabel={t`Confirm`}
           pendingLabel={t`Checking…`}
-          autoFocus={autoFocus}
           footer={footer}
           onSubmit={(code) => onEnter({ method: "recovery_code", code })}
         />
@@ -548,7 +550,7 @@ function SudoPasswordForm({
         )}
       </div>
       {footer(
-        <Button type="submit" form={`${id}-form`} disabled={pending} aria-busy={pending}>
+        <Button type="submit" form={`${id}-form`} aria-disabled={pending} aria-busy={pending}>
           {pending ? t`Checking…` : t`Confirm`}
         </Button>,
       )}
