@@ -187,12 +187,14 @@ describe("/admin/mounts", () => {
     signIn();
     serveLists();
     const patches: RequestBody<"/api/application/mounts/{mount_id}", "patch">[] = [];
+    let mount = makeMount();
     network.use(
-      onGet("/api/application/mounts/{mount_id}", () => json(makeMount())),
+      onGet("/api/application/mounts/{mount_id}", () => json(mount)),
       onPatch("/api/application/mounts/{mount_id}", async ({ request }) => {
         const body = await request.json();
         patches.push(body);
-        return json(makeMount({ ...body }));
+        mount = makeMount({ ...body });
+        return json(mount);
       }),
     );
     const { user } = renderApp(`/admin/mounts/${MOUNT_ID}`);
@@ -201,10 +203,16 @@ describe("/admin/mounts", () => {
     expect(document.querySelector("[data-warning=mount-narrowing]")).toHaveTextContent(
       "Servers this mount no longer fits lose it when you save.",
     );
-    await user.click(screen.getByRole("button", { name: "Save mount" }));
+    const save = screen.getByRole("button", { name: "Save mount" });
+    const row = save.closest<HTMLElement>("[data-save-row]");
+    expect(row).toHaveTextContent("Unsaved changes");
+    await user.click(save);
+    // Task: TASK-0640. The answer stands beside the button, not at the top of the page.
     expect(
       await screen.findByText("The mount was saved. Servers apply it at their next start."),
     ).toBeVisible();
+    expect(row).toHaveTextContent("The mount was saved.");
+    expect(row).not.toHaveTextContent("Unsaved changes");
     expect(patches).toEqual([{ node_ids: ["node_01jd0000000000000000000001"] }]);
   });
 

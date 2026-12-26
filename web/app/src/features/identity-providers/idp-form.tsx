@@ -587,7 +587,13 @@ export function IdentityProviderForm({
               {failure}
             </p>
           )}
-          <Button type="submit" aria-busy={pending} aria-disabled={pending}>
+          <Button
+            type="submit"
+            // An existing provider: saving leads only while there is something to save.
+            variant={editing && !dirty && !pending ? "outline" : "default"}
+            aria-busy={pending}
+            aria-disabled={pending}
+          >
             {pending ? t`Saving…` : editing ? t`Save changes` : t`Create provider`}
           </Button>
           <Button type="button" variant="outline" onClick={onCancel}>

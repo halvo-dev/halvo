@@ -8,6 +8,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { SaveRow } from "@/components/layout/settings-layout";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ import {
 } from "@/features/mounts/mount-model";
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { useAllPages } from "@/features/servers/server-queries";
+import { useSaveRowInView } from "@/lib/action-focus";
 import { ApiError } from "@/lib/api";
 import { failureText, pointerErrors } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
@@ -221,6 +223,7 @@ export function MountEditor({
   saved,
   submitLabel,
   pendingLabel,
+  status,
   onSubmit,
   onCancel,
 }: {
@@ -229,6 +232,8 @@ export function MountEditor({
   saved?: Mount;
   submitLabel: string;
   pendingLabel: string;
+  /** What became of the last save, beside the button that sent it. */
+  status?: string;
   onSubmit: (draft: MountDraft) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -243,6 +248,7 @@ export function MountEditor({
     saved !== undefined
       ? mountUpdate(saved, draft) !== undefined
       : JSON.stringify(draft) !== JSON.stringify(initial);
+  useSaveRowInView(dirty);
   useUnsavedChangesGuard(dirty && !pending);
   const user = useCurrentUser();
   const nodes = useAllNodes();
@@ -444,13 +450,28 @@ export function MountEditor({
             </AlertDescription>
           </Alert>
         )}
-        {formError !== undefined && (
-          <p role="alert" className="text-sm break-words text-destructive xl:col-span-2">
-            {formError}
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-2 xl:col-span-2">
-          <Button size="wrap" type="submit" aria-busy={pending} aria-disabled={pending}>
+        <SaveRow
+          dirty={dirty}
+          className="xl:col-span-2"
+          status={
+            <p role="status" className="text-sm break-words empty:sr-only">
+              {status}
+            </p>
+          }
+        >
+          {formError !== undefined && (
+            <p role="alert" className="w-full text-sm break-words text-destructive">
+              {formError}
+            </p>
+          )}
+          <Button
+            size="wrap"
+            type="submit"
+            // An existing mount: saving leads only while there is something to save.
+            variant={saved !== undefined && !dirty && !pending ? "outline" : "default"}
+            aria-busy={pending}
+            aria-disabled={pending}
+          >
             {pending ? pendingLabel : submitLabel}
           </Button>
           <Button type="button" variant="outline" onClick={onCancel}>
@@ -459,7 +480,7 @@ export function MountEditor({
           <p className="text-sm text-muted-foreground">
             <Trans>Changes apply when a server starts the next time.</Trans>
           </p>
-        </div>
+        </SaveRow>
       </form>
     </FieldErrorsContext.Provider>
   );

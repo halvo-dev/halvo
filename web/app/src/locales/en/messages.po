@@ -23332,6 +23332,10 @@ msgstr "Unsaved changes"
 msgid "Unsaved changes in this section"
 msgstr "Unsaved changes in this section"
 
+#: src/features/admin-roles/role-editor.tsx
+msgid "Unsaved changes. Saving signs the role's users out."
+msgstr "Unsaved changes. Saving signs the role's users out."
+
 #: src/features/egg-index/egg-index-suggestions.tsx
 #: src/features/egg-index/egg-index.tsx
 msgid "Unsigned"

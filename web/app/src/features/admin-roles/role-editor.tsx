@@ -10,6 +10,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ChevronRightIcon, InfoIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { SaveRow } from "@/components/layout/settings-layout";
 import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,7 @@ import {
 import { checkboxClass, textareaClass } from "@/features/eggs/form-fields";
 import { nodeListQueryOptions } from "@/features/nodes/node-queries";
 import { permissionDescription } from "@/features/subusers/permission-matrix";
+import { useSaveRowInView } from "@/lib/action-focus";
 import { ApiError } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { problemMessage } from "@/lib/problem-messages";
@@ -128,6 +130,7 @@ export function RoleEditor({
   submitLabel,
   pendingLabel,
   holders,
+  status,
   onSubmit,
   onCancel,
 }: {
@@ -136,6 +139,8 @@ export function RoleEditor({
   pendingLabel: string;
   /** Users holding the role (an edit ends their sessions, D6). */
   holders?: number;
+  /** What became of the last save, beside the button that sent it. */
+  status?: string;
   /** Throws an ApiError to show the panel's answer. */
   onSubmit: (draft: RoleDraft) => Promise<void>;
   onCancel: () => void;
@@ -148,7 +153,15 @@ export function RoleEditor({
   const [errors, setErrors] = useState<ReadonlyMap<FieldKey, string>>(new Map());
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
-  useUnsavedChangesGuard(draftKey(draft) !== draftKey(initial) && !pending);
+  const dirty = draftKey(draft) !== draftKey(initial);
+  // What ends the holders' sessions (D6): other permissions or nodes, not the name.
+  const signsOut =
+    holders !== undefined &&
+    holders > 0 &&
+    draftKey({ ...draft, name: initial.name, description: initial.description }) !==
+      draftKey(initial);
+  useSaveRowInView(dirty);
+  useUnsavedChangesGuard(dirty && !pending);
   // Areas the user opened; areas whose chosen keys block saving open by themselves.
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const focusAfterErrors = useRef(false);
@@ -600,19 +613,34 @@ export function RoleEditor({
             : t`${n(holders)} users hold this role. Saving a change of permissions or nodes signs them out everywhere. Only an admin who holds at least the rights of every holder can change it.`}
         </p>
       )}
-      {formError !== undefined && (
-        <p role="alert" className="text-sm break-words text-destructive">
-          {formError}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" aria-busy={pending} aria-disabled={pending || undefined}>
+      <SaveRow
+        dirty={dirty}
+        // The row sticks to the screen, the paragraph above it does not.
+        {...(signsOut ? { dirtyText: t`Unsaved changes. Saving signs the role's users out.` } : {})}
+        status={
+          <p role="status" className="text-sm break-words empty:sr-only">
+            {status}
+          </p>
+        }
+      >
+        {formError !== undefined && (
+          <p role="alert" className="w-full text-sm break-words text-destructive">
+            {formError}
+          </p>
+        )}
+        <Button
+          type="submit"
+          // An existing role: saving leads only while there is something to save.
+          variant={holders !== undefined && !dirty && !pending ? "outline" : "default"}
+          aria-busy={pending}
+          aria-disabled={pending || undefined}
+        >
           {pending ? pendingLabel : submitLabel}
         </Button>
         <Button type="button" variant="outline" onClick={onCancel}>
           <Trans>Cancel</Trans>
         </Button>
-      </div>
+      </SaveRow>
     </form>
   );
 }

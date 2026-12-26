@@ -101,6 +101,7 @@ function UserDetail({ target }: { target: AdminUser }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [action, setAction] = useState<Action | undefined>(undefined);
+  // What became of an action in "Access"; every other section says it itself.
   const [status, setStatus] = useState("");
   // One question for the whole page, whichever of its forms was edited.
   const [profileDirty, setProfileDirty] = useState(false);
@@ -114,7 +115,7 @@ function UserDetail({ target }: { target: AdminUser }) {
   const canSetup = canPerform(current, "admin.users.setup");
   const ownedCount = useOwnedServers(target.id).servers?.length;
 
-  function saved(next: AdminUser, message: string) {
+  function saved(next: AdminUser, message = "") {
     queryClient.setQueryData(userKeys.detail(next.id), next);
     void queryClient.invalidateQueries({ queryKey: [...userKeys.all, "list"] });
     void queryClient.invalidateQueries({ queryKey: ["admin", "roles"] });
@@ -209,9 +210,6 @@ function UserDetail({ target }: { target: AdminUser }) {
 
   return (
     <>
-      <p role="status" className="text-sm break-words empty:sr-only">
-        {status}
-      </p>
       <SectionCard title={t`Overview`}>
         <Facts>
           <Fact label={t`Email address`}>
@@ -258,7 +256,7 @@ function UserDetail({ target }: { target: AdminUser }) {
       ) : !canManage ? (
         <>
           {target.setup_pending && canSetup && (
-            <SetupMailSection target={target} canSetPassword={false} onStatus={setStatus} />
+            <SetupMailSection target={target} canSetPassword={false} />
           )}
           <Notice>
             <Trans>You can view this user but not change them.</Trans>
@@ -275,9 +273,7 @@ function UserDetail({ target }: { target: AdminUser }) {
             patch={patch}
           />
           <RolesForm target={target} onSaved={saved} onDirty={setRolesDirty} patch={patch} />
-          {target.setup_pending && canSetup && (
-            <SetupMailSection target={target} canSetPassword onStatus={setStatus} />
-          )}
+          {target.setup_pending && canSetup && <SetupMailSection target={target} canSetPassword />}
           <SectionCard
             title={t`Access`}
             description={
@@ -338,6 +334,9 @@ function UserDetail({ target }: { target: AdminUser }) {
                   ))}
               </ActionRow>
             </div>
+            <p role="status" className="text-sm break-words empty:sr-only">
+              {status}
+            </p>
           </SectionCard>
           {rest}
           <SectionCard title={t`Delete user`}>
@@ -404,7 +403,7 @@ function ProfileForm({
 }: {
   target: AdminUser;
   actorRoot: boolean;
-  onSaved: (user: AdminUser, message: string) => void;
+  onSaved: (user: AdminUser) => void;
   onDirty: (dirty: boolean) => void;
   patch: (body: AdminUserUpdate) => Promise<AdminUser>;
 }) {
@@ -484,7 +483,8 @@ function ProfileForm({
       formRef.current?.reset();
       setUsername(next.username);
       setEmail(next.email);
-      onSaved(next, t`The account of ${next.username} was saved.`);
+      onSaved(next);
+      setNotice(t`The account of ${next.username} was saved.`);
     } catch (error) {
       if (error instanceof SudoCancelled) {
         setFormError(t`Not saved: your identity was not confirmed.`);
@@ -609,7 +609,7 @@ function ProfileForm({
         >
           {pending ? t`Saving…` : t`Save account`}
         </Button>
-        <p role="status" className="text-sm empty:sr-only">
+        <p role="status" className="text-sm break-words empty:sr-only">
           {notice}
         </p>
       </form>
@@ -624,7 +624,7 @@ function RolesForm({
   patch,
 }: {
   target: AdminUser;
-  onSaved: (user: AdminUser, message: string) => void;
+  onSaved: (user: AdminUser) => void;
   onDirty: (dirty: boolean) => void;
   patch: (body: AdminUserUpdate) => Promise<AdminUser>;
 }) {
@@ -663,7 +663,8 @@ function RolesForm({
     try {
       const next = await patch({ role_ids: [...selected] });
       setSelected(new Set(next.roles.map((role) => role.id)));
-      onSaved(next, t`The roles of ${next.username} were saved.`);
+      onSaved(next);
+      setNotice(t`The roles of ${next.username} were saved.`);
     } catch (failure) {
       setError(failureText(i18n, failure, t`The roles could not be saved. Try again.`));
     } finally {
@@ -712,7 +713,7 @@ function RolesForm({
             {pending ? t`Saving…` : t`Save roles`}
           </Button>
         )}
-        <p role="status" className="text-sm empty:sr-only">
+        <p role="status" className="text-sm break-words empty:sr-only">
           {notice}
         </p>
       </form>
@@ -728,16 +729,15 @@ function RolesForm({
 function SetupMailSection({
   target,
   canSetPassword,
-  onStatus,
 }: {
   target: AdminUser;
   canSetPassword: boolean;
-  onStatus: (message: string) => void;
 }) {
   const { t, i18n } = useLingui();
   const mail = useMailSetup();
   const [error, setError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState("");
   const noMailText = canSetPassword
     ? t`No mail server is set up, so this user gets no setup mail and cannot sign in yet. Set a password for them under Account above and give it to them in a safe way, or set up mail and resend the mail.`
     : t`No mail server is set up, so this user gets no setup mail and cannot sign in yet. Ask an admin who can change users to set a password for them, or set up mail and resend the mail.`;
@@ -746,13 +746,14 @@ function SetupMailSection({
     if (pending) return;
     setPending(true);
     setError(undefined);
+    setNotice("");
     try {
       await unwrap(
         api.POST("/api/application/users/{user_id}/account-setup/resend", {
           params: { path: { user_id: target.id } },
         }),
       );
-      onStatus(t`A new account setup mail was sent to ${target.email}.`);
+      setNotice(t`A new account setup mail was sent to ${target.email}.`);
     } catch (failure) {
       setError(
         isApiError(failure, "mail_not_configured")
@@ -795,6 +796,9 @@ function SetupMailSection({
           {error}
         </p>
       )}
+      <p role="status" className="text-sm break-words empty:sr-only">
+        {notice}
+      </p>
     </SectionCard>
   );
 }

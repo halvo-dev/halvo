@@ -272,6 +272,38 @@ describe("/admin/roles (D1, D4, D5, D30, D52)", () => {
     expect(within(dialog).getByRole("button", { name: "Delete role" })).toBeDisabled();
   });
 
+  // Task: TASK-0640
+  it("says what a save does and what became of it beside the button", async () => {
+    signIn();
+    serveNodes();
+    let role = makeRole({ user_count: 2 });
+    network.use(
+      onGet("/api/application/roles/{role_id}", () => json(role)),
+      onPatch("/api/application/roles/{role_id}", async ({ request }) => {
+        const body = await request.json();
+        role = makeRole({ user_count: 2, name: body.name ?? role.name });
+        return json(role);
+      }),
+    );
+    const { user } = renderApp("/admin/roles/rol_01jd0000000000000000000001");
+    const save = await screen.findByRole("button", { name: "Save role" });
+    const row = save.closest<HTMLElement>("[data-save-row]");
+    expect(row).not.toHaveTextContent("Unsaved changes");
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.clear(name);
+    await user.type(name, "Night shift");
+    expect(row).toHaveTextContent("Unsaved changes");
+    // Only other permissions or nodes end the sessions of the role's users.
+    expect(row).not.toHaveTextContent("signs the role's users out");
+    await user.click(permissionBox("admin.health.read"));
+    expect(row).toHaveTextContent("Saving signs the role's users out.");
+    await user.click(permissionBox("admin.health.read"));
+    expect(row).not.toHaveTextContent("signs the role's users out");
+    await user.click(save);
+    await waitFor(() => expect(row).toHaveTextContent("The role “Night shift” was saved."));
+    expect(row).not.toHaveTextContent("Unsaved changes");
+  });
+
   // AC: SPEC-0010 AC-06
   it("shows the refusal when a role came into use in the meantime", async () => {
     signIn();

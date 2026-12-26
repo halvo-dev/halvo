@@ -229,9 +229,6 @@ export function MountPage({ mountId }: { mountId: string }) {
           ) : undefined
         }
       />
-      <p role="status" className="mb-4 text-sm break-words empty:sr-only">
-        {status}
-      </p>
       <div className="min-w-0">
         <AdminQueryFrame
           query={mount}
@@ -253,6 +250,7 @@ export function MountPage({ mountId }: { mountId: string }) {
                 key={current.id}
                 initial={mountDraft(current)}
                 saved={current}
+                status={status}
                 submitLabel={t`Save mount`}
                 pendingLabel={t`Saving…`}
                 onCancel={() => void navigate({ to: "/admin/mounts" })}
