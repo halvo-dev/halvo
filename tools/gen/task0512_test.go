@@ -586,6 +586,27 @@ func TestTASK0512IntegrationSettings(t *testing.T) {
 			t.Errorf("%s values = %v", key, d.Values)
 		}
 	}
+	// Both target URLs are https only, with the same limit in the catalog and
+	// in the API.
+	values := lookup(lookup(lookup(lookup(componentSchemas(t, "contracts/openapi/panel.yaml"), "SettingsUpdate"), "properties"), "values"), "properties")
+	for _, key := range []settings.Key{settings.IntegrationsPasteUrl, settings.IntegrationsTelemetryUrl} {
+		variants := lookup(lookup(values, string(key)), "oneOf")
+		if variants == nil || len(variants.Content) != 2 {
+			t.Fatalf("%s is not a string or null", key)
+		}
+		d, _ := settings.Describe(key)
+		requireTask0509Value(t, variants.Content[0], "maxLength", fmt.Sprint(d.MaxLen))
+		pattern := lookup(variants.Content[0], "pattern")
+		re, err := regexp.Compile(pattern.Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for value, ok := range map[string]bool{"": true, "https://paste.example.com/api": true, "https://": false, "http://169.254.169.254/latest": false, "file:///etc/passwd": false, "paste.example.com": false} {
+			if re.MatchString(value) != ok {
+				t.Errorf("%s: %q accepted must be %v", key, value, ok)
+			}
+		}
+	}
 	if found != task0512SettingCount || len(want) != task0512SettingCount {
 		t.Errorf("%d integration keys, want %d", found, task0512SettingCount)
 	}

@@ -17903,7 +17903,7 @@ components:
                 - type: "null"
             integrations.paste.url:
               oneOf:
-                - {"type": "string", "maxLength": 512, "pattern": "^[^\\x00]*$"}
+                - {"type": "string", "maxLength": 512, "pattern": "^(https://[^\\x00]+)?$", "description": "SPEC-0010 D56 (TASK-0512, implemented by TASK-0543): the paste service, an absolute https URL and no other scheme; empty means not configured."}
                 - type: "null"
             integrations.telemetry.allow_private_network:
               oneOf:
@@ -17919,7 +17919,7 @@ components:
                 - type: "null"
             integrations.telemetry.url:
               oneOf:
-                - {"type": "string", "maxLength": 512, "pattern": "^[^\\x00]*$"}
+                - {"type": "string", "maxLength": 512, "pattern": "^(https://[^\\x00]+)?$", "description": "SPEC-0010 D56 (TASK-0512, implemented by TASK-0543): the telemetry target, an absolute https URL and no other scheme; empty means not configured."}
                 - type: "null"
             mail.mailgun_api_key:
               writeOnly: true
