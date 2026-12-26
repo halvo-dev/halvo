@@ -131,13 +131,13 @@ func operationGate(v serverRow) error {
 	return nil
 }
 
-const backupSelect = `SELECT b.id,b.server_id,b.name,b.state,b.error_code,b.locked,b.scheduled,b.ignored,b.snapshot_id,b.bytes_added,b.total_bytes,b.files,b.incomplete,b.unreadable_files,b.deletion_state,b.progress,b.created_at,b.started_at,b.finished_at,t.kind,b.attempts,b.entries,b.restorable_entry_ceiling,b.pre_restore_of FROM backups.backups b JOIN backups.repositories r ON r.id=b.repository_id JOIN backups.targets t ON t.id=r.target_id `
+const backupSelect = `SELECT b.id,b.server_id,b.name,b.state,b.error_code,b.locked,b.scheduled,b.ignored,b.snapshot_id,b.bytes_added,b.total_bytes,b.files,b.incomplete,b.unreadable_files,b.deletion_state,b.progress,b.created_at,b.started_at,b.finished_at,t.kind,b.attempts,b.entries,b.restorable_entry_ceiling,b.pre_restore_of,b.content_digest,b.archive_sha256,b.archive_sha256_at FROM backups.backups b JOIN backups.repositories r ON r.id=b.repository_id JOIN backups.targets t ON t.id=r.target_id `
 
 func scanBackup(row pgx.Row) (openapi.Backup, error) {
 	var b openapi.Backup
 	var code *string
 	var progress []byte
-	err := row.Scan(&b.Id, &b.ServerId, &b.Name, &b.State, &code, &b.Locked, &b.Scheduled, &b.Ignored, &b.SnapshotId, &b.BytesAdded, &b.TotalBytes, &b.Files, &b.Incomplete, &b.UnreadableFiles, &b.DeletionState, &progress, &b.CreatedAt, &b.StartedAt, &b.FinishedAt, &b.TargetKind, &b.Attempts, &b.Entries, &b.RestorableEntryCeiling, &b.PreRestoreOf)
+	err := row.Scan(&b.Id, &b.ServerId, &b.Name, &b.State, &code, &b.Locked, &b.Scheduled, &b.Ignored, &b.SnapshotId, &b.BytesAdded, &b.TotalBytes, &b.Files, &b.Incomplete, &b.UnreadableFiles, &b.DeletionState, &progress, &b.CreatedAt, &b.StartedAt, &b.FinishedAt, &b.TargetKind, &b.Attempts, &b.Entries, &b.RestorableEntryCeiling, &b.PreRestoreOf, &b.ContentDigest, &b.ArchiveSha256, &b.ArchiveSha256At)
 	if err != nil {
 		return b, domainError(err)
 	}

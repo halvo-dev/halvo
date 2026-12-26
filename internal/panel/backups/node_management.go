@@ -238,12 +238,15 @@ func (s *Service) ApplyManagementResultTx(ctx context.Context, tx pgx.Tx, node s
 			if info == nil || !snapshotID(info.Id) || info.Time.CheckValid() != nil || len(info.Tags) > 32 {
 				return true, validation("/snapshots")
 			}
+			if _, ok := contentDigest(info.TreeId); !ok {
+				return true, validation("/snapshots")
+			}
 			for _, tag := range info.Tags {
 				if len(tag) > 512 || strings.ContainsAny(tag, "\x00\r\n") {
 					return true, validation("/snapshots")
 				}
 			}
-			clean.Snapshots.Snapshots = append(clean.Snapshots.Snapshots, &daemonv1.SnapshotInfo{Id: info.Id, Time: info.Time, Tags: info.Tags})
+			clean.Snapshots.Snapshots = append(clean.Snapshots.Snapshots, &daemonv1.SnapshotInfo{Id: info.Id, Time: info.Time, Tags: info.Tags, TreeId: info.TreeId})
 		}
 	}
 	data, err := proto.Marshal(clean)

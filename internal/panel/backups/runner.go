@@ -35,6 +35,7 @@ type Key struct {
 // Snapshot is bounded metadata for one unknown content-addressed snapshot.
 type Snapshot struct {
 	ID   string
+	Tree string // ID of the root tree (SPEC-0006 D125)
 	Time time.Time
 	Tags []string
 }

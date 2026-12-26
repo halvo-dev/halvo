@@ -124,7 +124,10 @@ func (s *Service) scanSnapshots(ctx context.Context, id, runID string) error {
 		next = selected[len(selected)-1]
 	}
 	_, err = s.Pool.Exec(ctx, `INSERT INTO backups.snapshot_cursors(repository_id,cursor,updated_at) VALUES($1,$2,$3) ON CONFLICT(repository_id) DO UPDATE SET cursor=excluded.cursor,updated_at=excluded.updated_at`, id, next, s.Clock.Now())
-	return err
+	if err != nil {
+		return err
+	}
+	return s.readMissingDigests(ctx, repo, id, selected)
 }
 
 // Measure records real backend bytes and unknown paths. An unreviewed path that

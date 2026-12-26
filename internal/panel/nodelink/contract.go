@@ -75,21 +75,25 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 	"halvo.daemon.v1.NodeSettingsOutcome": {2: protoreflect.EnumNumber(daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED), 3: 0},
 }
 
-// v113Built are the v113Fields whose feature exists: a v1.13 node sends and
-// receives them, no other node does. The task that builds another feature adds
-// its fields here. TASK-0622: DeleteServerFiles and its outcome.
+// v113Built are the fields of v113Fields and v113Dropped whose feature exists:
+// a v1.13 node sends and receives them, no other node does. The task that
+// builds another feature adds its fields here. TASK-0622: DeleteServerFiles and
+// its outcome. TASK-0550: the tree_id of a backup and of a listed snapshot.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.Command":       {48},
 	"halvo.daemon.v1.CommandResult": {20},
+	"halvo.daemon.v1.BackupOutcome": {11},
+	"halvo.daemon.v1.SnapshotInfo":  {5},
 }
 
-// v113Dropped are the v1.13 fields of TASK-0511 and TASK-0512 that ForContract strips with
-// any value: node setting overrides, which never refuse a snapshot (the panel
-// reports them as node_outdated), resumable_export, without which the node
-// streams the download (SPEC-0006 D124), and the informative tree_id: a daemon
-// rolled back from v1.13 still sends it from its journal, and the result of a
-// finished backup must not be lost over it. The informative rows of the
-// runtime and resource reports must not cost the rest of a report either.
+// v113Dropped are the v1.13 fields of TASK-0511 and TASK-0512 that ForContract
+// strips with any value unless v113Built passes them: node setting overrides,
+// which never refuse a snapshot (the panel reports them as node_outdated),
+// resumable_export, without which the node streams the download (SPEC-0006
+// D124), and the informative tree_id: a daemon rolled back from v1.13 still
+// sends it from its journal, and the result of a finished backup must not be
+// lost over it. The informative rows of the runtime and resource reports must
+// not cost the rest of a report either.
 var v113Dropped = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33, 34},
 	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13},

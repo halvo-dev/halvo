@@ -73,7 +73,7 @@ func (r SharedRunner) ListSnapshotIDs(c context.Context, p Repo, fn func(string)
 func (r SharedRunner) CatSnapshot(c context.Context, p Repo, id string) (out Snapshot, err error) {
 	err = r.call(func(s *restic.Runner) error {
 		v, e := s.CatSnapshot(c, sharedRepo(p), id)
-		out = Snapshot{ID: v.ID, Time: v.Time, Tags: v.Tags}
+		out = Snapshot{ID: v.ID, Tree: v.Tree, Time: v.Time, Tags: v.Tags}
 		return e
 	})
 	return
