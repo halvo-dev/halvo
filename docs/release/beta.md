@@ -290,8 +290,9 @@ Linux container that has `dpkg`. `jq` for the index check after publishing.
    `CANDIDATE_SHA` must be green, and so must the `release-gates.yml` run of
    that push (licenses, SBOM and the tests of the gates). Their `ac-results-*`
    artifacts are the CI evidence, `ci-verdict` proves that the `ci.yml` run was
-   a full one, and `commit.txt` names the SHA they belong to. If a later merge replaced the waiting run of this commit,
-   start all three by hand ([CI in two stages](../dev/ci.md#main)).
+   a full one, and `commit.txt` names the SHA they belong to. If a later merge
+   replaced the waiting run of this commit, start all three by hand
+   ([CI in two stages](../dev/ci.md#main)).
 
    ```sh
    gh run list --repo halvo-dev/halvo --workflow ci.yml --commit "$CANDIDATE_SHA"      --json databaseId,event,conclusion
