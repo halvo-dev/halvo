@@ -113,7 +113,7 @@ const states: PageState[] = [
     open: async (page) => {
       await page.goto("/admin/backups?mock=servers");
       await page.getByRole("button", { name: "Actions for Before the 1.21 update" }).click();
-      await page.getByRole("menuitem", { name: "Restore into a server" }).click();
+      await page.getByRole("menuitem", { name: "Restore into a server" }).click({ scroll: "none" });
       await expect(page.getByRole("dialog").getByLabel("Server")).toBeVisible();
     },
   },

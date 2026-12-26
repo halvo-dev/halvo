@@ -69,7 +69,7 @@ async function startByKeyboard(page: Page, row: Locator) {
 /** Start Survival from its row menu (the phone way). */
 async function startFromMenu(page: Page, row: Locator) {
   await row.getByRole("button", { name: /^More actions for Survival/ }).click();
-  await page.getByRole("menuitem", { name: "Start" }).click();
+  await page.getByRole("menuitem", { name: "Start" }).click({ scroll: "none" });
 }
 
 /** The first-light animations on the page: name, timing and animated properties. */
