@@ -275,8 +275,28 @@ export const adminServerPage = (page: Page) => ({
     .getByRole("button", { name: "Reinstall", exact: true }),
 });
 
-/** userns_remap on the node page (TASK-0019 AC-38). */
-export const nodeUsernsRemap = (page: Page) => page.getByText(/^User namespaces: /).first();
+/**
+ * userns_remap on the node page (TASK-0019 AC-38): a dt/dd pair in its
+ * "Technical details" (`openNodeDetails`).
+ */
+export const nodeUsernsRemap = (page: Page) =>
+  page.locator("[data-node-details]").locator('dt:text-is("User namespaces") + dd');
+
+/**
+ * TASK-0640: the node page keeps the host facts (quota mode, user namespaces,
+ * runtime) in the closed "Technical details" disclosure. Opens it from the
+ * keyboard, as a user would, if it is closed.
+ */
+export async function openNodeDetails(page: Page): Promise<void> {
+  const details = page.locator("[data-node-details] details").first();
+  const summary = details.locator("summary").first();
+  await expect(summary).toBeVisible({ timeout: 30_000 });
+  if (!(await details.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await summary.focus();
+    await page.keyboard.press("Enter");
+  }
+  await expect(details).toHaveAttribute("open", "");
+}
 
 export const power = (page: Page) => ({
   start: page.getByRole("button", { name: /^start$/i }),
@@ -374,7 +394,8 @@ export const fileBrowser = (page: Page) => ({
   refresh: page.getByRole("button", { name: "Refresh the folder", exact: true }),
   /** The hidden file input behind "Upload" > "Files" (not the folder input with webkitdirectory). */
   uploadInput: page.locator('input[type="file"]:not([webkitdirectory])'),
-  usage: page.getByText(/^Disk usage: /).first(),
+  /** The disk usage meter beside the filter. */
+  usage: page.locator("[data-files-usage]"),
 });
 
 /** A row action (open, download, move/rename, delete, change mode, compress, extract). */
@@ -448,7 +469,7 @@ export const conflictDialog = (page: Page) => {
   return {
     dialog,
     reload: dialog.getByRole("button", { name: /^reload$/i }),
-    overwrite: dialog.getByRole("button", { name: /^overwrite$/i }),
+    overwrite: dialog.getByRole("button", { name: /^overwrite the file$/i }),
     downloadMine: dialog.getByRole("button", { name: /^download my version$/i }),
   };
 };

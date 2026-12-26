@@ -27,6 +27,7 @@ import {
   consoleOutput,
   consoleReady,
   openDiagnostics,
+  openNodeDetails,
   power as powerButtons,
   resources,
   routes,
@@ -58,6 +59,7 @@ test("AC-42: measured mode warns, stops a server over its limit and refuses its 
 
   await test.step("node page: measured mode and the doctor hint", async () => {
     await page.goto(routes.node(state.nodeId ?? ""));
+    await openNodeDetails(page);
     await expect(ui.quotaMode("measured")).toBeVisible({ timeout: 90_000 });
     await expect(ui.quotaWarning("measured")).toBeVisible();
     await expect(ui.hardQuotas).toHaveCount(0);
