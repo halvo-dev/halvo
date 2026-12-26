@@ -7,10 +7,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRightIcon, CircleAlertIcon, EggIcon, FileUpIcon, PlusIcon } from "lucide-react";
+import { CircleAlertIcon, EggIcon, FileUpIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { CategoryGlyph } from "@/components/category-glyph";
 import { type Category, groupByCategory } from "@/components/category-model";
+import { useMinuteNow } from "@/components/incident-callout";
 import { PageHeader } from "@/components/layout/page-header";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -23,7 +24,7 @@ import { LoadingFrame, useNumber } from "@/features/admin/admin-ui";
 import { EggIndexSuggestions } from "@/features/egg-index/egg-index-suggestions";
 import { eggListQueryOptions, eggQueryOptions } from "@/features/eggs/egg-queries";
 import { type EggSummary, isApiError } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatListTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
@@ -165,7 +166,7 @@ function EggOverview({ canManage }: { canManage: boolean }) {
         )}
         {suggest && <EggIndexSuggestions installedNames={names} />}
       </div>
-      <EggRail eggs={eggs} canManage={canManage} />
+      <EggRail eggs={eggs} />
     </div>
   );
 }
@@ -255,10 +256,10 @@ function CategoryGroup({ category, eggs }: { category: Category; eggs: EggSummar
       data-category={category.key}
       className={cn("flex min-w-0 flex-col", eggs.length > 1 && "col-span-full")}
     >
-      <h2 id={headingId} className="mb-3 flex min-w-0 items-center gap-2.5 text-section">
-        <CategoryGlyph kind={category.kind} />
+      <h2 id={headingId} className="mb-3 flex min-w-0 items-baseline gap-2 text-section">
         <span
-          className="min-w-0 break-words"
+          // A category taken from a tag is as the tag was typed, so "valheim" reads "Valheim".
+          className="inline-block min-w-0 break-words first-letter:uppercase"
           translate={category.kind === "other" && category.tag !== "" ? "no" : undefined}
         >
           {label}
@@ -278,13 +279,13 @@ function CategoryGroup({ category, eggs }: { category: Category; eggs: EggSummar
 
 /**
  * One egg (the modern-web-guidance "card" pattern): an article whose heading
- * link is stretched over the card, facts as a description list, the source
- * and the last change in the footer.
+ * link is stretched over the card, then version and origin in one line, the
+ * tags, and the facts with the last change at the bottom edge.
  */
 function EggCard({ egg, category }: { egg: EggSummary; category: Category }) {
   const { t, i18n } = useLingui();
   const n = useNumber();
-  const updated = formatDateTime(egg.updated_at, i18n.locale);
+  const now = useMinuteNow();
   const source =
     egg.source_format !== null ? t`Imported from ${egg.source_format}` : t`Created in Halvo`;
   return (
@@ -310,7 +311,11 @@ function EggCard({ egg, category }: { egg: EggSummary; category: Category }) {
                 {egg.name}
               </Link>
             </h3>
-            <p className="text-xs text-muted-foreground">{t`Version ${egg.version}`}</p>
+            <p className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
+              <span>{t`Version ${egg.version}`}</span>
+              <span aria-hidden="true">·</span>
+              <span data-source={egg.source_format ?? "halvo"}>{source}</span>
+            </p>
           </div>
         </header>
         {egg.tags.length > 0 && (
@@ -322,42 +327,49 @@ function EggCard({ egg, category }: { egg: EggSummary; category: Category }) {
             ))}
           </ul>
         )}
-        <dl className="grid grid-cols-3 gap-3 border-t pt-3">
-          <CardFact label={t`Variables`}>
-            <VariableCount eggId={egg.id} />
-          </CardFact>
-          <CardFact label={t`Images`}>{n(egg.image_count)}</CardFact>
-          <CardFact label={t`Servers`} quiet={egg.server_count === 0}>
-            {n(egg.server_count)}
-          </CardFact>
-        </dl>
-        <footer className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-          <span data-source={egg.source_format ?? "halvo"}>{source}</span>
+        <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
+          <dl className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <CardFact label={t`Variables`}>
+              <VariableCount eggId={egg.id} />
+            </CardFact>
+            <CardFact label={t`Images`}>{n(egg.image_count)}</CardFact>
+            <CardFact label={t`Servers`} quiet={egg.server_count === 0}>
+              {n(egg.server_count)}
+            </CardFact>
+          </dl>
           <span>
             <Trans>
-              Changed <time dateTime={egg.updated_at}>{updated}</time>
+              Changed{" "}
+              <time dateTime={egg.updated_at} title={formatDateTime(egg.updated_at, i18n.locale)}>
+                {formatListTime(egg.updated_at, i18n.locale, now)}
+              </time>
             </Trans>
           </span>
-        </footer>
+        </div>
       </article>
     </li>
   );
 }
 
+/** One count of a card. */
 function CardFact({
   label,
-  quiet: quietProp,
+  quiet = false,
   children,
 }: {
   label: string;
   quiet?: boolean;
   children: ReactNode;
 }) {
-  const quiet = quietProp ?? false;
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="text-xs break-words text-muted-foreground">{label}</dt>
-      <dd className={cn("text-base font-semibold tabular-nums", quiet && "text-faint-foreground")}>
+    <div className="flex min-w-0 items-baseline gap-1.5">
+      <dt className="break-words">{label}</dt>
+      <dd
+        className={cn(
+          "text-sm font-semibold text-foreground tabular-nums",
+          quiet && "text-faint-foreground",
+        )}
+      >
         {children}
       </dd>
     </div>
@@ -372,7 +384,7 @@ function VariableCount({ eggId }: { eggId: string }) {
   if (egg.isPending) {
     return (
       <>
-        <Skeleton aria-hidden="true" className="mt-1 h-4 w-6" />
+        <Skeleton aria-hidden="true" className="inline-block h-3.5 w-4 align-middle" />
         <span className="sr-only">{t`Loading…`}</span>
       </>
     );
@@ -393,8 +405,9 @@ function VariableCount({ eggId }: { eggId: string }) {
 }
 
 /** The rail on wide screens: the latest changes and two tips. Hidden below `xl`. */
-function EggRail({ eggs, canManage }: { eggs: EggSummary[]; canManage: boolean }) {
+function EggRail({ eggs }: { eggs: EggSummary[] }) {
   const { t, i18n } = useLingui();
+  const now = useMinuteNow();
   const recent = eggs
     .toSorted((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
     .slice(0, 3);
@@ -414,12 +427,16 @@ function EggRail({ eggs, canManage }: { eggs: EggSummary[]; canManage: boolean }
               <Link
                 to="/admin/eggs/$eggId"
                 params={{ eggId: egg.id }}
-                className="rounded-sm text-sm font-medium break-words hyphens-manual underline-offset-4 hover:underline"
+                className="self-start rounded-sm py-0.5 text-sm font-medium break-words hyphens-manual underline-offset-4 hover:underline"
               >
                 {egg.name}
               </Link>
-              <time dateTime={egg.updated_at} className="text-xs text-muted-foreground">
-                {formatDateTime(egg.updated_at, i18n.locale)}
+              <time
+                dateTime={egg.updated_at}
+                title={formatDateTime(egg.updated_at, i18n.locale)}
+                className="text-xs text-muted-foreground"
+              >
+                {formatListTime(egg.updated_at, i18n.locale, now)}
               </time>
             </li>
           ))}
@@ -435,67 +452,53 @@ function EggRail({ eggs, canManage }: { eggs: EggSummary[]; canManage: boolean }
             rewrites before anything is saved.
           </Trans>
         </p>
-        {canManage && <RailLink to="/admin/eggs/import">{t`Import an egg`}</RailLink>}
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           <Trans>
             The Halvo egg index is signed. Eggs from other sources are marked as unsigned; check
             them in the preview.
           </Trans>
         </p>
-        <RailLink to="/admin/egg-index">{t`Open the egg index`}</RailLink>
       </section>
     </aside>
   );
 }
 
-function RailLink({
-  to,
-  children,
-}: {
-  to: "/admin/eggs/import" | "/admin/egg-index";
-  children: ReactNode;
-}) {
-  return (
-    <Link
-      to={to}
-      className="group/link inline-flex items-center gap-1 self-start rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4"
-    >
-      {children}
-      <ArrowRightIcon
-        aria-hidden="true"
-        className="size-3.5 transition-transform group-hover/link:translate-x-0.5 motion-reduce:transition-none"
-      />
-    </Link>
-  );
-}
-
-/** The loading placeholder: the strip and one group of cards, so nothing jumps. */
+/** The loading placeholder: the strip, one group of cards and the rail, so nothing jumps. */
 function OverviewSkeleton() {
   return (
-    <div aria-hidden="true" className="flex max-w-[90rem] min-w-0 flex-col gap-8 xl:pr-[19rem]">
-      <div className="flex flex-wrap gap-x-10 gap-y-4 border-b pb-5">
-        {["a", "b", "c", "d"].map((key) => (
-          <div key={key} className="flex flex-col gap-2">
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="h-6 w-10" />
-          </div>
-        ))}
-      </div>
-      <div className="@container flex flex-col gap-3">
-        <Skeleton className="h-5 w-36" />
-        <div className={gridClass}>
-          {["a", "b", "c"].map((key) => (
-            <div key={key} className="flex flex-col gap-4 rounded-xl border bg-card p-4">
-              <Skeleton className="h-4 w-40 max-w-full" />
-              <Skeleton className="h-3 w-24" />
-              <div className="grid grid-cols-3 gap-3 border-t pt-3">
-                <Skeleton className="h-8" />
-                <Skeleton className="h-8" />
-                <Skeleton className="h-8" />
-              </div>
+    <div
+      aria-hidden="true"
+      className="grid max-w-[90rem] min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_19rem] xl:items-start"
+    >
+      <div className="flex min-w-0 flex-col gap-5">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border bg-card px-4 py-4 sm:flex sm:gap-x-10 sm:px-[23px]">
+          {["a", "b", "c", "d"].map((key) => (
+            <div key={key} className="flex flex-col gap-2">
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-6 w-10" />
             </div>
           ))}
         </div>
+        <div className="@container flex flex-col gap-3">
+          <Skeleton className="h-5 w-36" />
+          <div className={gridClass}>
+            {["a", "b", "c"].map((key) => (
+              <div key={key} className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+                <Skeleton className="h-4 w-40 max-w-full" />
+                <Skeleton className="h-3 w-24" />
+                <div className="border-t pt-3">
+                  <Skeleton className="h-4 w-44 max-w-full" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="hidden flex-col gap-3 rounded-xl border bg-card px-[23px] py-5 xl:flex">
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
       </div>
     </div>
   );

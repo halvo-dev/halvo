@@ -175,167 +175,170 @@ export function EggDefinitionView({ definition }: { definition: EggDefinition })
   const { t } = useLingui();
   const stop = definition.stop;
   return (
-    <div className="flex flex-col gap-6">
-      <PreviewSection title={t`General`}>
-        <Facts>
-          <Fact label={t`Name`}>{definition.name}</Fact>
-          <Fact label={t`Author`}>{definition.author === "" ? "–" : definition.author}</Fact>
-          <Fact label={t`Description`}>
-            <span className="whitespace-pre-line">
-              {definition.description === "" ? "–" : definition.description}
-            </span>
-          </Fact>
-          <Fact label={t`Tags`}>
-            {definition.tags.length > 0 ? definition.tags.join(", ") : "–"}
-          </Fact>
-          <Fact label={t`Features`}>
-            {definition.features.length > 0 ? definition.features.join(", ") : "–"}
-          </Fact>
-        </Facts>
-      </PreviewSection>
-
-      <PreviewSection title={t`Images`}>
-        <ul className="flex flex-col gap-2">
-          {definition.images.map((image, index) => (
-            <li key={`${image.label}-${image.ref}`} className="flex flex-col gap-0.5 text-sm">
-              <span className="font-medium break-words">
-                {image.label}
-                {index === 0 && (
-                  <span className="ms-2 text-xs font-normal text-muted-foreground">
-                    <Trans>(default)</Trans>
-                  </span>
-                )}
+    // Short sections stand in pairs once there is room; long ones take the row.
+    <div className="@container">
+      <div className="grid min-w-0 gap-5 @4xl:grid-cols-2">
+        <PreviewSection title={t`General`}>
+          <Facts>
+            <Fact label={t`Name`}>{definition.name}</Fact>
+            <Fact label={t`Author`}>{definition.author === "" ? "–" : definition.author}</Fact>
+            <Fact label={t`Description`}>
+              <span className="whitespace-pre-line">
+                {definition.description === "" ? "–" : definition.description}
               </span>
-              <code className="font-mono text-xs break-all">{image.ref}</code>
-            </li>
-          ))}
-        </ul>
-      </PreviewSection>
-
-      <PreviewSection title={t`Startup`}>
-        <Facts>
-          <Fact label={t`Default port`}>{definition.default_port}</Fact>
-          <Fact label={t`Startup timeout`}>{t`${definition.startup_timeout_seconds} s`}</Fact>
-        </Facts>
-        <ul className="flex flex-col gap-3">
-          {definition.startup.map((command) => (
-            <li key={command.label} className="flex flex-col gap-1.5">
-              <span className="text-sm font-medium break-words">{command.label}</span>
-              <Argv argv={command.argv} />
-            </li>
-          ))}
-        </ul>
-      </PreviewSection>
-
-      <PreviewSection title={t`Stop and start detection`}>
-        <Facts>
-          <Fact label={t`Stop`}>
-            {stop.kind === "signal" ? (
-              t`Signal ${stop.signal ?? ""}`
-            ) : (
-              <>
-                {t`Console command`}{" "}
-                <code className="font-mono text-xs break-all">{stop.command}</code>
-              </>
-            )}
-          </Fact>
-          <Fact label={t`Stop timeout`}>{t`${definition.stop_timeout_seconds} s`}</Fact>
-          <Fact label={t`Started texts`}>
-            <TextList values={definition.started.substrings} />
-          </Fact>
-          <Fact label={t`Started expressions`}>
-            <TextList values={definition.started.regexes} />
-          </Fact>
-          <Fact label={t`Colour codes`}>
-            {definition.started.strip_ansi ? t`Removed before matching` : t`Kept`}
-          </Fact>
-        </Facts>
-      </PreviewSection>
-
-      <PreviewSection title={t`Install`}>
-        {definition.install === null ? (
-          <p className="text-sm text-muted-foreground">
-            <Trans>This egg has no install script.</Trans>
-          </p>
-        ) : (
-          <>
-            <Facts>
-              <Fact label={t`Installer image`}>
-                <code className="font-mono text-xs break-all">{definition.install.image}</code>
-              </Fact>
-              <Fact label={t`Shell`}>{definition.install.shell}</Fact>
-              <Fact label={t`Timeout`}>{t`${definition.install.timeout_seconds} s`}</Fact>
-            </Facts>
-            <CodeBlock label={t`Install script`} value={definition.install.script} />
-          </>
-        )}
-      </PreviewSection>
-
-      <PreviewSection title={t`Variables`}>
-        {definition.variables.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            <Trans>This egg has no variables.</Trans>
-          </p>
-        ) : (
-          <ul className="flex flex-col divide-y">
-            {definition.variables.map((variable) => (
-              <li key={variable.env_name} className="flex flex-col gap-2 py-3 first:pt-0">
-                <span className="font-medium break-words">{variable.name}</span>
-                <VariableFacts variable={variable} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </PreviewSection>
-
-      <PreviewSection title={t`Config files`}>
-        {definition.config_files.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            <Trans>No config files are patched.</Trans>
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-4">
-            {definition.config_files.map((file) => (
-              <li key={file.path} className="flex flex-col gap-2">
-                <span className="text-sm">
-                  <code className="font-mono text-xs break-all">{file.path}</code>{" "}
-                  <span className="text-muted-foreground">
-                    ({file.parser}
-                    {file.create ? `, ${t`created if missing`}` : ""})
-                  </span>
-                </span>
-                <ul className="flex flex-col gap-1 ps-4 text-sm">
-                  {file.edits.map((edit, index) => (
-                    <li
-                      key={occurrenceKeys(file.edits.map((e) => JSON.stringify(e)))[index]}
-                      className="break-words"
-                    >
-                      <code className="font-mono text-xs break-all">{edit.key}</code> ={" "}
-                      <code className="font-mono text-xs break-all">{edit.value}</code>{" "}
-                      <span className="text-muted-foreground">({edit.type})</span>
-                      {edit.when_current_equals !== null && (
-                        <span className="text-muted-foreground">
-                          {" "}
-                          {t`only when the current value is`}{" "}
-                          <code className="font-mono text-xs break-all">
-                            {edit.when_current_equals}
-                          </code>
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        )}
-      </PreviewSection>
-
-      {definition.file_denylist.length > 0 && (
-        <PreviewSection title={t`Protected files`}>
-          <TextList values={definition.file_denylist} />
+            </Fact>
+            <Fact label={t`Tags`}>
+              {definition.tags.length > 0 ? definition.tags.join(", ") : "–"}
+            </Fact>
+            <Fact label={t`Features`}>
+              {definition.features.length > 0 ? definition.features.join(", ") : "–"}
+            </Fact>
+          </Facts>
         </PreviewSection>
-      )}
+
+        <PreviewSection title={t`Images`}>
+          <ul className="flex flex-col gap-2">
+            {definition.images.map((image, index) => (
+              <li key={`${image.label}-${image.ref}`} className="flex flex-col gap-0.5 text-sm">
+                <span className="font-medium break-words">
+                  {image.label}
+                  {index === 0 && (
+                    <span className="ms-2 text-xs font-normal text-muted-foreground">
+                      <Trans>(default)</Trans>
+                    </span>
+                  )}
+                </span>
+                <code className="font-mono text-xs break-all">{image.ref}</code>
+              </li>
+            ))}
+          </ul>
+        </PreviewSection>
+
+        <PreviewSection title={t`Startup`}>
+          <Facts>
+            <Fact label={t`Default port`}>{definition.default_port}</Fact>
+            <Fact label={t`Startup timeout`}>{t`${definition.startup_timeout_seconds} s`}</Fact>
+          </Facts>
+          <ul className="flex flex-col gap-3">
+            {definition.startup.map((command) => (
+              <li key={command.label} className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium break-words">{command.label}</span>
+                <Argv argv={command.argv} />
+              </li>
+            ))}
+          </ul>
+        </PreviewSection>
+
+        <PreviewSection title={t`Stop and start detection`}>
+          <Facts>
+            <Fact label={t`Stop`}>
+              {stop.kind === "signal" ? (
+                t`Signal ${stop.signal ?? ""}`
+              ) : (
+                <>
+                  {t`Console command`}{" "}
+                  <code className="font-mono text-xs break-all">{stop.command}</code>
+                </>
+              )}
+            </Fact>
+            <Fact label={t`Stop timeout`}>{t`${definition.stop_timeout_seconds} s`}</Fact>
+            <Fact label={t`Started texts`}>
+              <TextList values={definition.started.substrings} />
+            </Fact>
+            <Fact label={t`Started expressions`}>
+              <TextList values={definition.started.regexes} />
+            </Fact>
+            <Fact label={t`Colour codes`}>
+              {definition.started.strip_ansi ? t`Removed before matching` : t`Kept`}
+            </Fact>
+          </Facts>
+        </PreviewSection>
+
+        <PreviewSection title={t`Install`} className="@4xl:col-span-full">
+          {definition.install === null ? (
+            <p className="text-sm text-muted-foreground">
+              <Trans>This egg has no install script.</Trans>
+            </p>
+          ) : (
+            <>
+              <Facts>
+                <Fact label={t`Installer image`}>
+                  <code className="font-mono text-xs break-all">{definition.install.image}</code>
+                </Fact>
+                <Fact label={t`Shell`}>{definition.install.shell}</Fact>
+                <Fact label={t`Timeout`}>{t`${definition.install.timeout_seconds} s`}</Fact>
+              </Facts>
+              <CodeBlock label={t`Install script`} value={definition.install.script} />
+            </>
+          )}
+        </PreviewSection>
+
+        <PreviewSection title={t`Variables`} className="@4xl:col-span-full">
+          {definition.variables.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              <Trans>This egg has no variables.</Trans>
+            </p>
+          ) : (
+            <ul className="flex flex-col divide-y">
+              {definition.variables.map((variable) => (
+                <li key={variable.env_name} className="flex flex-col gap-2 py-3 first:pt-0">
+                  <span className="font-medium break-words">{variable.name}</span>
+                  <VariableFacts variable={variable} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </PreviewSection>
+
+        <PreviewSection title={t`Config files`} className="@4xl:col-span-full">
+          {definition.config_files.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              <Trans>No config files are patched.</Trans>
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {definition.config_files.map((file) => (
+                <li key={file.path} className="flex flex-col gap-2">
+                  <span className="text-sm">
+                    <code className="font-mono text-xs break-all">{file.path}</code>{" "}
+                    <span className="text-muted-foreground">
+                      ({file.parser}
+                      {file.create ? `, ${t`created if missing`}` : ""})
+                    </span>
+                  </span>
+                  <ul className="flex flex-col gap-1 ps-4 text-sm">
+                    {file.edits.map((edit, index) => (
+                      <li
+                        key={occurrenceKeys(file.edits.map((e) => JSON.stringify(e)))[index]}
+                        className="break-words"
+                      >
+                        <code className="font-mono text-xs break-all">{edit.key}</code> ={" "}
+                        <code className="font-mono text-xs break-all">{edit.value}</code>{" "}
+                        <span className="text-muted-foreground">({edit.type})</span>
+                        {edit.when_current_equals !== null && (
+                          <span className="text-muted-foreground">
+                            {" "}
+                            {t`only when the current value is`}{" "}
+                            <code className="font-mono text-xs break-all">
+                              {edit.when_current_equals}
+                            </code>
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          )}
+        </PreviewSection>
+
+        {definition.file_denylist.length > 0 && (
+          <PreviewSection title={t`Protected files`} className="@4xl:col-span-full">
+            <TextList values={definition.file_denylist} />
+          </PreviewSection>
+        )}
+      </div>
     </div>
   );
 }
@@ -390,13 +393,13 @@ export function IssueReport({
         const keys = occurrenceKeys(group.map((issue) => JSON.stringify(issue)));
         return (
           <section key={severity} className="flex flex-col gap-2" data-severity={severity}>
-            <h3 className="flex items-center gap-2 text-base font-semibold">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
               {icon[severity]}
               {heading[severity](group.length)}
             </h3>
-            <ul className="flex flex-col divide-y rounded-lg border">
+            <ul className="flex flex-col divide-y border-y">
               {group.map((issue, index) => (
-                <li key={keys[index]} className="flex flex-col gap-1 p-3 text-sm">
+                <li key={keys[index]} className="flex flex-col gap-1 py-3 text-sm">
                   <code className="font-mono text-xs font-medium">{issue.code}</code>
                   <p className="break-words">{issue.detail}</p>
                   <dl className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">

@@ -146,7 +146,7 @@ export function TextAreaField({
         rows={rows}
         onChange={(event) => onChange(event.currentTarget.value)}
         spellCheck={!mono}
-        className={cn(textareaClass, mono && "font-mono whitespace-pre")}
+        className={cn(textareaClass, "grow", mono && "font-mono whitespace-pre")}
         aria-invalid={error !== undefined}
         aria-describedby={describedBy(hint !== undefined && hintId, error !== undefined && errorId)}
       />
@@ -222,7 +222,10 @@ export function CheckboxField({
           {label}
         </Label>
       </div>
-      <FieldText hint={hint} hintId={hintId} error={error} errorId={errorId} />
+      {/* The help starts under the label, not under the box. */}
+      <div className="flex min-w-0 flex-col gap-1 ps-6 empty:hidden">
+        <FieldText hint={hint} hintId={hintId} error={error} errorId={errorId} />
+      </div>
     </div>
   );
 }

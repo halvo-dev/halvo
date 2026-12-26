@@ -14,6 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BackLink } from "@/features/admin/admin-ui";
 import { EggEditor, type SubmitOutcome, useEditorErrors } from "@/features/eggs/egg-editor";
 import { diffVariables } from "@/features/eggs/egg-model";
 import {
@@ -55,6 +56,9 @@ export function ImportPage({ previewId }: { previewId: string | undefined }) {
   const user = useCurrentUser();
   return (
     <>
+      <BackLink to="/admin/eggs">
+        <Trans>All eggs</Trans>
+      </BackLink>
       <PageHeader
         title={previewId === undefined ? t`Import egg` : t`Review import`}
         description={
@@ -188,7 +192,7 @@ function ImportSourceForm() {
             </Alert>
           )}
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-sm font-medium">
+            <legend className="mb-2 text-sm leading-none font-medium">
               <Trans>Source</Trans>
             </legend>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
@@ -483,12 +487,8 @@ function PreviewReview({
       }
     }
     return (
-      <div className="flex flex-col gap-6">
-        <h2
-          ref={editHeadingRef}
-          tabIndex={-1}
-          className={cn("text-xl font-semibold", headingFocusClass)}
-        >
+      <div className="flex flex-col gap-5">
+        <h2 ref={editHeadingRef} tabIndex={-1} className={cn("text-section", headingFocusClass)}>
           <Trans>Edit before saving</Trans>
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -515,7 +515,7 @@ function PreviewReview({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <PreviewSection title={t`Source`}>
         <h2 ref={headingRef} tabIndex={-1} className={cn("sr-only", headingFocusClass)}>
           <Trans>Import preview</Trans>
