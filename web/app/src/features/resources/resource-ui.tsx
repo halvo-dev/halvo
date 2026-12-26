@@ -249,7 +249,7 @@ export function AllocationBar({
       </div>
       <div
         aria-hidden="true"
-        className="relative h-2.5 w-full overflow-hidden rounded-full bg-track"
+        className="relative h-2.5 w-full overflow-hidden rounded-full bg-track forced-color-adjust-none"
       >
         <div
           className={cn(

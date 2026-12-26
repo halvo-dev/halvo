@@ -248,7 +248,10 @@ function RangeBar({ usage }: { usage: RangeUsage }) {
   const pct = (value: number) =>
     `${usage.span === 0 ? 0 : Math.min(100, (value / usage.span) * 100)}%`;
   return (
-    <div aria-hidden="true" className="flex h-2.5 w-full overflow-hidden rounded-full bg-track">
+    <div
+      aria-hidden="true"
+      className="flex h-2.5 w-full overflow-hidden rounded-full bg-track forced-color-adjust-none"
+    >
       <div className="h-full bg-primary" style={{ width: pct(usage.assigned) }} />
       <div className="h-full bg-primary/35" style={{ width: pct(usage.free) }} />
     </div>

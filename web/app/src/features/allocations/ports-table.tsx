@@ -529,7 +529,11 @@ function PortRow({
       aria-selected={selected || undefined}
     >
       <TableCell
-        className={cn(stack.cell, "w-0 pr-0 @max-3xl/ports:w-auto @max-3xl/ports:self-center")}
+        className={cn(
+          stack.cell,
+          "w-0 pr-0 @max-3xl/ports:w-auto @max-3xl/ports:self-center",
+          !editable && "@max-3xl/ports:hidden",
+        )}
       >
         {free && editable ? (
           <input
@@ -545,7 +549,11 @@ function PortRow({
       </TableCell>
       <TableHead
         scope="row"
-        className={cn(stack.cell, "font-normal text-foreground @max-3xl/ports:self-center")}
+        className={cn(
+          stack.cell,
+          "font-normal text-foreground @max-3xl/ports:self-center",
+          !editable && "@max-3xl/ports:col-span-2",
+        )}
       >
         <span className="flex flex-wrap items-center gap-2">
           <span translate="no" className="text-sm font-medium tabular-nums">
