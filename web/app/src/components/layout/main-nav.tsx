@@ -103,7 +103,7 @@ export function useMainNav(): { sections: NavSection<NavEntry>[]; places: NavEnt
     },
     {
       group: "infrastructure",
-      allowed: can("admin.nodes.manage"),
+      allowed: can("admin.nodes.read"),
       entry: { to: "/admin/nodes", label: t`Nodes`, icon: NetworkIcon },
     },
     {

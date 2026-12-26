@@ -81,6 +81,21 @@ describe("grouped main navigation", () => {
     expect(within(nav).queryAllByRole("button")).toEqual([]);
   });
 
+  // listNodes and the node reads ask for admin.nodes.read; a role limited to one node has it there.
+  it.each([
+    ["on every node", { all: true, node_ids: [] }],
+    ["on a single node", { all: false, node_ids: ["node_01jd0000000000000000000001"] }],
+  ])("shows Nodes to a role that may only see nodes, %s", async (_name, scope) => {
+    signIn(makeUser({ root_admin: false }), [{ permission: "admin.nodes.read", scope }]);
+    serveServers();
+    renderApp("/servers");
+    const nav = await mainNav();
+    expect(await within(nav).findByRole("link", { name: "Nodes" })).toHaveAttribute(
+      "href",
+      "/admin/nodes",
+    );
+  });
+
   it("groups the admin pages under disclosure buttons; Access and System start folded", async () => {
     signIn();
     serveServers();
