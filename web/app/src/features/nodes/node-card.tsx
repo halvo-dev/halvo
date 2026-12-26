@@ -213,6 +213,7 @@ export function NodeMeters({
         }
         empty={waiting ?? <span className="text-muted-foreground">{t`No CPU data`}</span>}
       />
+        loading={loading}
       <UsageMeter
         id="memory"
         term={t`Memory`}
@@ -220,6 +221,7 @@ export function NodeMeters({
         usage={bytes(nodeMemoryUsage(node, samples))}
         empty={waiting}
       />
+        loading={loading}
       <UsageMeter
         id="disk"
         term={t`Data disk`}
@@ -227,6 +229,7 @@ export function NodeMeters({
         usage={bytes(nodeDiskUsage(node, samples))}
         empty={waiting}
       />
+        loading={loading}
     </dl>
   );
 }

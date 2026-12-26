@@ -52,6 +52,21 @@ describe("UsageMeter (Task: TASK-0342 AC-06)", () => {
     );
   });
 
+  // Task: TASK-0640. An empty track reads as zero, and unknown is not zero.
+  it("draws no track without a reading, and one while the first reading loads", () => {
+    const unknown = meter(undefined);
+    expect(screen.queryByRole("meter")).toBeNull();
+    expect(screen.getByText("No data")).toBeInTheDocument();
+    expect(unknown.container.querySelector("[data-meter]")).toBeNull();
+    unknown.unmount();
+    const { container } = renderWithProviders(
+      <dl>
+        <UsageMeter term="Memory" usage={undefined} loading empty={<span>loading</span>} />
+      </dl>,
+    );
+    expect(container.querySelector("[data-meter=none]")).toBeInTheDocument();
+  });
+
   it("is no meter without a limit", () => {
     meter({ value: "5 GiB", limit: "no limit", share: undefined });
     expect(screen.queryByRole("meter")).toBeNull();
