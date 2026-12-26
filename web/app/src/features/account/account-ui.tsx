@@ -240,6 +240,7 @@ export function SudoConfirmDialog({
   description,
   confirmLabel,
   pendingLabel,
+  dismissLabel,
   destructive = true,
   onConfirm,
   finalFocus,
@@ -254,6 +255,11 @@ export function SudoConfirmDialog({
   description: ReactNode;
   confirmLabel: string;
   pendingLabel: string;
+  /**
+   * The button that closes without acting; default "Cancel". Name it when the
+   * action itself is a cancel, so the two buttons cannot be confused.
+   */
+  dismissLabel?: string;
   destructive?: boolean;
   onConfirm: () => Promise<void>;
   /** `md` only for a confirmation with options or a typed name (rule 7). */
@@ -317,7 +323,7 @@ export function SudoConfirmDialog({
         )}
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="outline" />}>
-            <Trans>Cancel</Trans>
+            {dismissLabel ?? <Trans>Cancel</Trans>}
           </AlertDialogClose>
           <Button
             size="wrap"

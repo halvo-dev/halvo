@@ -95,3 +95,80 @@ describe("SudoConfirmDialog with a sudo retry", () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 });
+
+function CancelHarness({
+  request,
+  dismissLabel,
+}: {
+  request: Promise<void>;
+  dismissLabel?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Cancel transfer</Button>
+      <SudoConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Cancel the transfer?"
+        description="The server stays stopped."
+        confirmLabel="Cancel transfer"
+        pendingLabel="Canceling…"
+        {...(dismissLabel !== undefined ? { dismissLabel } : {})}
+        onConfirm={() => request}
+      />
+    </>
+  );
+}
+
+describe("SudoConfirmDialog dismiss text", () => {
+  it.each([
+    { dismissLabel: undefined, name: "Cancel" },
+    { dismissLabel: "Keep running", name: "Keep running" },
+  ])("$name closes, waits while pending and returns the focus", async ({ dismissLabel, name }) => {
+    serveAuthState(makeAuthState());
+    let finish: () => void = () => undefined;
+    const request = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    renderWithProviders(
+      <SudoProvider>
+        <CancelHarness
+          request={request}
+          {...(dismissLabel !== undefined ? { dismissLabel } : {})}
+        />
+      </SudoProvider>,
+    );
+    const user = userEvent.setup();
+    const trigger = screen.getByRole("button", { name: "Cancel transfer" });
+    const closed = () =>
+      waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+    await user.click(trigger);
+    let dialog = await screen.findByRole("alertdialog");
+    expect(
+      within(dialog)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual([name, "Cancel transfer"]);
+    await waitFor(() => expect(within(dialog).getByRole("button", { name })).toHaveFocus());
+    await user.keyboard("{Enter}");
+    await closed();
+    expect(trigger).toHaveFocus();
+
+    await user.click(trigger);
+    await screen.findByRole("alertdialog");
+    await user.keyboard("{Escape}");
+    await closed();
+    expect(trigger).toHaveFocus();
+
+    await user.click(trigger);
+    dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel transfer" }));
+    await user.click(within(dialog).getByRole("button", { name }));
+    await user.keyboard("{Escape}");
+    expect(dialog).toBeInTheDocument();
+    finish();
+    await closed();
+  });
+});

@@ -259,6 +259,8 @@ describe("admin server transfer section", () => {
       name: "Cancel the transfer of Lobby?",
     });
     expect(dialog).toHaveTextContent("the server stays stopped on its current node");
+    expect(within(dialog).getByRole("button", { name: "Keep running" })).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
     await user.click(within(dialog).getByRole("button", { name: "Cancel transfer" }));
     await waitFor(() => expect(cancels).toBe(1));
     expect(await within(section).findByText("The transfer is being canceled.")).toBeVisible();
@@ -451,6 +453,8 @@ describe("/admin/transfers and batches", () => {
     await user.click(screen.getByRole("button", { name: "Cancel the batch" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Cancel the batch?" });
     expect(dialog).toHaveTextContent("Transfers that are already being committed finish.");
+    expect(within(dialog).getByRole("button", { name: "Keep running" })).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
     await user.click(within(dialog).getByRole("button", { name: "Cancel the batch" }));
     expect(await screen.findByText("The batch is being canceled.")).toBeVisible();
     // Only the committing transfer is left: nothing can be canceled any more.

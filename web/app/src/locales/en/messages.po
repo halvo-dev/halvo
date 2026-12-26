@@ -9694,6 +9694,11 @@ msgstr "Keep free ({gib}, optional)"
 msgid "Keep panel logs for (days)"
 msgstr "Keep panel logs for (days)"
 
+#: src/features/transfers/transfer-pages.tsx
+#: src/features/transfers/transfer-section.tsx
+msgid "Keep running"
+msgstr "Keep running"
+
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Keep the backups"
 msgstr "Keep the backups"
@@ -9711,6 +9716,7 @@ msgid "Keep the old words until the rotation is done: until then some repositori
 msgstr "Keep the old words until the rotation is done: until then some repositories open only with the old words and some only with the new ones."
 
 #: src/components/upload-tray/leave-guard.tsx
+#: src/components/upload-tray/upload-tray.tsx
 msgid "Keep uploading"
 msgstr "Keep uploading"
 
