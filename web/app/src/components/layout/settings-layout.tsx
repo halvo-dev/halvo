@@ -8,6 +8,7 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { ChevronDownIcon, CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import {
+  Children,
   type ComponentProps,
   type ReactNode,
   type RefObject,
@@ -250,12 +251,12 @@ export function SettingsSection({
       data-settings-section={id}
     >
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="flex max-w-prose min-w-0 flex-col gap-1">
+        <div className="flex max-w-[72ch] min-w-0 flex-col gap-1">
           <h2 id={headingId} className="text-section break-words">
             {title}
           </h2>
           {description !== undefined && description !== null && (
-            <div className="max-w-[56ch] text-sm break-words text-muted-foreground">
+            <div className="text-sm text-pretty break-words text-muted-foreground">
               {description}
             </div>
           )}
@@ -280,38 +281,78 @@ export function SettingsPanel({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
+const rowClass =
+  "grid min-w-0 gap-x-8 gap-y-2 px-4 py-3.5 transition-shadow duration-200 data-dirty:shadow-[inset_2px_0_0_var(--primary)] sm:px-[1.4375rem] @2xl/settings:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] motion-reduce:transition-none";
+const rowDescriptionClass =
+  "flex min-w-0 flex-col gap-1.5 text-sm break-words text-muted-foreground";
+
+function hasContent(node: ReactNode): boolean {
+  return node !== undefined && node !== null && node !== false;
+}
+
 /**
  * One setting: what it is (label, description, lock tags) on the left, the
  * control and its messages on the right; stacked while its panel is narrower
  * than 42 rem (a container query, so the half-width columns of the mail page
  * stack too): below that, badges and help text would break every few words.
+ *
+ * A switch goes into `toggle` (`SettingsToggle`): it is small enough to stay
+ * beside its label in a narrow panel too, at the right edge, with the
+ * description and `children` (messages, reset) below both.
  */
 export function SettingsRow({
   label,
   description,
+  toggle,
   children,
   className,
   ...props
 }: {
   label: ReactNode;
   description?: ReactNode;
+  toggle?: ReactNode;
   children?: ReactNode;
 } & Omit<ComponentProps<"div">, "children">) {
-  return (
-    <div
-      className={cn(
-        "grid min-w-0 gap-x-8 gap-y-2 px-4 py-3.5 transition-shadow duration-200 data-dirty:shadow-[inset_2px_0_0_var(--primary)] sm:px-[1.4375rem] @2xl/settings:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] motion-reduce:transition-none",
-        className,
-      )}
-      {...props}
-    >
-      <div className="flex min-w-0 flex-col gap-1.5">
-        {label}
-        {description !== undefined && description !== null && description !== false && (
-          <div className="flex min-w-0 flex-col gap-1.5 text-sm break-words text-muted-foreground">
-            {description}
+  if (toggle !== undefined) {
+    // No messages, no second line: `false` and `null` children do not count.
+    const messages = Children.toArray(children).length > 0;
+    return (
+      <div
+        className={cn(
+          rowClass,
+          "grid-cols-[minmax(0,1fr)_auto]",
+          messages && "@2xl/settings:grid-rows-[auto_1fr]",
+          className,
+        )}
+        {...props}
+      >
+        {/* Narrow: label and description are items of the grid themselves, so
+            the description runs below the switch over the full width. */}
+        <div
+          className={cn(
+            "contents @2xl/settings:flex @2xl/settings:min-w-0 @2xl/settings:flex-col @2xl/settings:gap-1.5",
+            messages && "@2xl/settings:row-span-2",
+          )}
+        >
+          <div className="min-w-0 self-center @2xl/settings:self-auto">{label}</div>
+          {hasContent(description) && (
+            <div className={cn(rowDescriptionClass, "order-last col-span-full")}>{description}</div>
+          )}
+        </div>
+        <div className="min-w-0 self-center @2xl/settings:self-start">{toggle}</div>
+        {messages && (
+          <div className="order-last col-span-full flex min-w-0 flex-col gap-2 @2xl/settings:col-span-1 @2xl/settings:col-start-2">
+            {children}
           </div>
         )}
+      </div>
+    );
+  }
+  return (
+    <div className={cn(rowClass, className)} {...props}>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        {label}
+        {hasContent(description) && <div className={rowDescriptionClass}>{description}</div>}
       </div>
       {children !== undefined && <div className="flex min-w-0 flex-col gap-2">{children}</div>}
     </div>
@@ -344,6 +385,21 @@ export function SettingsSwitch({
       )}
       {...props}
     />
+  );
+}
+
+/**
+ * The switch of a `SettingsRow` with its state as a word. In a narrow panel
+ * the word stands before the switch, so the switches line up at the right edge.
+ */
+export function SettingsToggle({ checked, ...props }: ComponentProps<typeof SettingsSwitch>) {
+  return (
+    <div className="flex min-h-6 flex-row-reverse items-center gap-3 @2xl/settings:min-h-10 @2xl/settings:flex-row">
+      <SettingsSwitch checked={checked} {...props} />
+      <span aria-hidden="true" className="text-sm text-muted-foreground">
+        {checked ? <Trans>On</Trans> : <Trans>Off</Trans>}
+      </span>
+    </div>
   );
 }
 

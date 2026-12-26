@@ -23,12 +23,13 @@ import {
   SettingsRow,
   SettingsSaveBar,
   SettingsSection,
-  SettingsSwitch,
+  SettingsToggle,
 } from "@/components/layout/settings-layout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DisclosureSummary } from "@/features/admin/admin-ui";
 import { useDirtyForms } from "@/features/admin-settings/settings-frame";
 import {
   type CatalogEntry,
@@ -65,6 +66,14 @@ export function controlId(formId: string, key: SettingKey): string {
   return `${formId}-${key.replaceAll(".", "-")}`;
 }
 
+/** Focuses a control; a closed disclosure around it opens first (its fields take no focus). */
+function focusControl(id: string) {
+  const control = document.getElementById(id);
+  const closed = control?.closest<HTMLDetailsElement>("details:not([open])");
+  if (closed !== null && closed !== undefined) closed.open = true;
+  control?.focus();
+}
+
 /** The page-wide drafts of every settings section (one save bar per page). */
 interface SettingsDrafts {
   /** The prefix of every control ID on the page. */
@@ -82,6 +91,12 @@ function useSettingsDrafts(): SettingsDrafts {
   const value = useContext(SettingsDraftsContext);
   if (value === undefined) throw new Error("SettingsForm needs a SettingsDraftScope");
   return value;
+}
+
+/** What the control of a non-secret key shows right now, unsaved changes included. */
+export function useShownSetting(settings: SettingsList, key: SettingKey): string | boolean {
+  const { drafts } = useSettingsDrafts();
+  return shownValue(catalogEntry(key), findSetting(settings, key), drafts.get(key));
 }
 
 /**
@@ -142,7 +157,7 @@ export function SettingsDraftScope({
     if (!focusAfterErrors.current || errors.size === 0) return;
     focusAfterErrors.current = false;
     const first = keys.find((key) => errors.has(key));
-    if (first !== undefined) document.getElementById(controlId(formId, first))?.focus();
+    if (first !== undefined) focusControl(controlId(formId, first));
   }, [errors, keys, formId]);
 
   // The bar hides after a save or a discard; focus goes back to the first
@@ -151,7 +166,7 @@ export function SettingsDraftScope({
     if (dirty || focusAfterSave.current === undefined) return;
     const key = focusAfterSave.current;
     focusAfterSave.current = undefined;
-    document.getElementById(controlId(formId, key))?.focus({ preventScroll: false });
+    focusControl(controlId(formId, key));
   }, [dirty, formId]);
 
   function setDraft(key: SettingKey, draft: Draft | undefined) {
@@ -310,7 +325,8 @@ export function SettingsForm({
   description,
   keys,
   settings,
-  footer,
+  columns,
+  more,
 }: {
   /** The section's name; its DOM ID is `settings-<form>` (the nav target). */
   form: string;
@@ -318,9 +334,24 @@ export function SettingsForm({
   description?: ReactNode;
   keys: readonly SettingKey[];
   settings: SettingsList;
-  footer?: ReactNode;
+  /** Two columns in a wide panel: for short rows such as a list of switches. */
+  columns?: boolean;
+  /** Keys that do not count right now, behind a disclosure after the others. */
+  more?: { label: ReactNode; keys: readonly SettingKey[] };
 }) {
   const scope = useSettingsDrafts();
+  const field = (key: SettingKey) => (
+    <SettingField
+      key={key}
+      formId={scope.formId}
+      entry={catalogEntry(key)}
+      setting={findSetting(settings, key)}
+      draft={scope.drafts.get(key)}
+      error={scope.errors.get(key)}
+      onDraft={(draft) => scope.setDraft(key, draft)}
+      readOnly={!scope.canManage}
+    />
+  );
   return (
     <SettingsSection id={`settings-${form}`} title={title} description={description}>
       <form
@@ -335,21 +366,77 @@ export function SettingsForm({
         {/* Enter in a text field submits; the visible action is the save bar.
             First, so that the last row is the last child and draws no hairline. */}
         <button type="submit" hidden />
-        {keys.map((key) => (
-          <SettingField
-            key={key}
-            formId={scope.formId}
-            entry={catalogEntry(key)}
-            setting={findSetting(settings, key)}
-            draft={scope.drafts.get(key)}
-            error={scope.errors.get(key)}
-            onDraft={(draft) => scope.setDraft(key, draft)}
-            readOnly={!scope.canManage}
-          />
-        ))}
+        {columns === true ? (
+          <div className="grid min-w-0 @4xl/settings:grid-cols-2">
+            {keys.map((key, index) => (
+              // Each cell is its own panel for the row's container query.
+              <div
+                key={key}
+                className={cn(
+                  "@container/settings min-w-0",
+                  index > 0 && "border-t",
+                  index === 1 && "@4xl/settings:border-t-0",
+                  index % 2 === 0 && "@4xl/settings:border-r",
+                )}
+              >
+                {field(key)}
+              </div>
+            ))}
+          </div>
+        ) : (
+          keys.map(field)
+        )}
+        {more !== undefined && more.keys.length > 0 && (
+          <MoreSettings label={more.label} keys={more.keys} settings={settings}>
+            {more.keys.map(field)}
+          </MoreSettings>
+        )}
       </form>
-      {footer}
     </SettingsSection>
+  );
+}
+
+/**
+ * Fields that do not count right now, closed so that the form shows what
+ * matters. It opens by itself, and only then, when one of them has a stored
+ * value, an unsaved change or a new error, so nothing hides in it unseen.
+ */
+function MoreSettings({
+  label,
+  keys,
+  settings,
+  children,
+}: {
+  label: ReactNode;
+  keys: readonly SettingKey[];
+  settings: SettingsList;
+  children: ReactNode;
+}) {
+  const { drafts, errors } = useSettingsDrafts();
+  const notable = keys.filter((key) => {
+    const setting = findSetting(settings, key);
+    return (setting !== undefined && setting.source !== "default") || drafts.has(key);
+  });
+  const [open, setOpen] = useState(notable.length > 0);
+  const [seen, setSeen] = useState({ notable, errors });
+  // Compared while rendering, so the fields are there before an error takes the focus.
+  const changed = notable.join(" ") !== seen.notable.join(" ") || errors !== seen.errors;
+  if (changed) {
+    setSeen({ notable, errors });
+    const added = notable.some((key) => !seen.notable.includes(key));
+    const failed = errors !== seen.errors && keys.some((key) => errors.has(key));
+    if (added || failed) setOpen(true);
+  }
+  return (
+    <details
+      className="group/disclosure min-w-0"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      data-more-settings=""
+    >
+      <DisclosureSummary className="mx-4 my-1.5 sm:mx-[1.4375rem]">{label}</DisclosureSummary>
+      <div className="flex min-w-0 flex-col divide-y border-t">{children}</div>
+    </details>
   );
 }
 
@@ -474,28 +561,24 @@ function SettingField({
   );
 
   let input: ReactNode;
+  let toggle: ReactNode;
   const common = {
     id,
     "aria-describedby": described,
     "aria-invalid": error !== undefined,
   };
   if (entry.type === "bool") {
-    input = (
-      <div className="flex min-h-10 items-center gap-3">
-        <SettingsSwitch
-          {...common}
-          checked={shown === true}
-          // Locked controls stay focusable (like the read-only text fields),
-          // so the lock explanation is reachable with the keyboard.
-          aria-disabled={locked || undefined}
-          onChange={(event) => {
-            if (!locked) onDraft(event.currentTarget.checked);
-          }}
-        />
-        <span aria-hidden="true" className="text-sm text-muted-foreground">
-          {shown === true ? t`On` : t`Off`}
-        </span>
-      </div>
+    toggle = (
+      <SettingsToggle
+        {...common}
+        checked={shown === true}
+        // Locked controls stay focusable (like the read-only text fields),
+        // so the lock explanation is reachable with the keyboard.
+        aria-disabled={locked || undefined}
+        onChange={(event) => {
+          if (!locked) onDraft(event.currentTarget.checked);
+        }}
+      />
     );
   } else if (entry.type === "enum") {
     input = (
@@ -601,6 +684,7 @@ function SettingField({
         </div>
       }
       description={describe}
+      toggle={toggle}
     >
       {input}
       {entry.secret && (

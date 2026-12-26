@@ -78,7 +78,8 @@ const CARD_PAGES = [
   { name: "node-overview", path: `${NODE}?mock=servers`, sideBySide: true },
   { name: "node-settings", path: `${NODE}?tab=settings&mock=servers`, sideBySide: true },
   { name: "account-security", path: "/account/security?mock=servers", sideBySide: true },
-  { name: "mail-settings", path: "/admin/settings/mail?mock=servers", sideBySide: true },
+  // The mail server form is much longer than the cards beside it: no shared edge there.
+  { name: "mail-settings", path: "/admin/settings/mail?mock=servers", sideBySide: false },
   { name: "role-new", path: "/admin/roles/new?mock=servers", sideBySide: true },
   { name: "mount-new", path: "/admin/mounts/new?mock=transfers", sideBySide: true },
 ] as const;

@@ -37,6 +37,28 @@ test.describe("settings rows", () => {
   }
 });
 
+test.describe("switch rows", () => {
+  for (const width of [320, 390, 1024, 1440]) {
+    test(`notification mails at ${width} px: the switch beside its label, at the right edge`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/admin/settings/mail?mock=servers");
+      const rows = page.locator('[data-setting^="mail.notify."]');
+      await expect(rows.first()).toBeVisible();
+      for (const row of await rows.all()) {
+        const frame = await boxOf(row);
+        const label = await boxOf(row.locator("label"));
+        const toggle = await boxOf(row.getByRole("switch"));
+        const middle = toggle.y + toggle.height / 2;
+        expect(middle).toBeGreaterThan(label.y);
+        expect(toggle.x).toBeGreaterThanOrEqual(label.x + label.width);
+        expect(frame.x + frame.width - (toggle.x + toggle.width)).toBeLessThan(26);
+      }
+    });
+  }
+});
+
 test.describe("the action of a tabbed page", () => {
   for (const { path, nav, action } of [
     { path: "/admin/backups/targets", nav: "Backup sections", action: "Add a target" },

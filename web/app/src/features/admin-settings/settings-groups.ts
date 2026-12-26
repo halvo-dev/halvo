@@ -75,6 +75,11 @@ const ORDER: Partial<Record<SettingsSection, readonly SettingKey[]>> = {
     "mail.encryption",
     "mail.username",
     "mail.password",
+    "mail.mailgun_domain",
+    "mail.mailgun_region",
+    "mail.mailgun_api_key",
+    "mail.postmark_token",
+    "mail.mandrill_api_key",
     "mail.from_address",
     "mail.from_name",
     "mail.allow_private_network",
@@ -85,6 +90,37 @@ const ORDER: Partial<Record<SettingsSection, readonly SettingKey[]>> = {
   daemon: ["daemon.connect_timeout", "daemon.request_timeout"],
   backups: ["backups.throttle_limit", "backups.throttle_period"],
 };
+
+/**
+ * The keys that count only for one mail transport (the panel reads no others,
+ * internal/panel/mail). A mail key not named here is shown for every transport,
+ * so a new catalog key is never hidden by accident.
+ */
+const TRANSPORT_KEYS: Readonly<Record<string, readonly SettingKey[]>> = {
+  smtp: [
+    "mail.host",
+    "mail.port",
+    "mail.encryption",
+    "mail.username",
+    "mail.password",
+    "mail.allow_private_network",
+  ],
+  mailgun: ["mail.mailgun_domain", "mail.mailgun_region", "mail.mailgun_api_key"],
+  postmark: ["mail.postmark_token"],
+  mandrill: ["mail.mandrill_api_key"],
+};
+
+/** The mail server keys split by the chosen transport: those that count, and those of the other services. */
+export function mailServerKeys(transport: string): { used: SettingKey[]; other: SettingKey[] } {
+  const elsewhere = new Set(
+    Object.entries(TRANSPORT_KEYS).flatMap(([name, keys]) => (name === transport ? [] : keys)),
+  );
+  const keys = sectionKeys("mail-server");
+  return {
+    used: keys.filter((key) => !elsewhere.has(key)),
+    other: keys.filter((key) => elsewhere.has(key)),
+  };
+}
 
 export function sectionOf(key: string): SettingsSection {
   return RULES.find(([prefix]) => key.startsWith(prefix))?.[1] ?? "general";

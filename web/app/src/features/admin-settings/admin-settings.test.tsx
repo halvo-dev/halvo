@@ -864,6 +864,85 @@ describe("/admin/settings/mail (D11, D14, D19)", () => {
     expect(within(test).getByText(/You have unsaved changes to the mail server/)).toBeVisible();
   });
 
+  describe("fields of the other mail services", () => {
+    async function openMail() {
+      const { user } = renderApp("/admin/settings/mail");
+      const server = await screen.findByRole("region", { name: "Mail server" });
+      const other = server.querySelector("details");
+      if (other === null) throw new Error("no disclosure for the other services");
+      const summary = within(other).getByText("Other mail services");
+      return { user, server, other, summary };
+    }
+
+    it("sit closed behind one line, and every mail key stays on the page", async () => {
+      signIn();
+      serveSettings(makeSettings(configuredMail));
+      const { user, server, other, summary } = await openMail();
+      expect(other).not.toHaveAttribute("open");
+      expect(other).not.toContainElement(within(server).getByLabelText("SMTP server"));
+      expect(other).toContainElement(within(server).getByLabelText("Mailgun sending domain"));
+      expect(other).toContainElement(within(server).getByLabelText("Postmark server token"));
+      for (const entry of settingsCatalog.filter((candidate) =>
+        candidate.key.startsWith("mail."),
+      )) {
+        expect(document.querySelectorAll(`[data-setting="${entry.key}"]`)).toHaveLength(1);
+      }
+      await user.click(summary);
+      expect(other).toHaveAttribute("open");
+    });
+
+    it("follow the chosen transport; stored values of the former one open the line", async () => {
+      signIn();
+      serveSettings(makeSettings(configuredMail));
+      const { user, server, other } = await openMail();
+      await user.selectOptions(within(server).getByLabelText("Mail transport"), "mailgun");
+      expect(other).not.toContainElement(within(server).getByLabelText("Mailgun sending domain"));
+      expect(other).toContainElement(within(server).getByLabelText("SMTP server"));
+      expect(other).toHaveAttribute("open");
+      expect(within(server).getByLabelText("Mail transport")).toHaveFocus();
+    });
+
+    it("are open from the start when one of them has a stored value", async () => {
+      signIn();
+      serveSettings(
+        makeSettings({
+          ...configuredMail,
+          "mail.postmark_token": { has_value: true, source: "environment", locked: true },
+        }),
+      );
+      const { other } = await openMail();
+      expect(other).toHaveAttribute("open");
+    });
+
+    it("open again for a field error and when a discard gives the focus back", async () => {
+      signIn();
+      serveSettings(makeSettings(configuredMail));
+      network.use(
+        onPatch("/api/application/settings", () =>
+          problem("validation_failed", {
+            errors: [{ pointer: "/values/mail.mailgun_domain", code: "setting_invalid" }],
+          }),
+        ),
+      );
+      const { user, server, other, summary } = await openMail();
+      await user.click(summary);
+      const domain = within(server).getByLabelText("Mailgun sending domain");
+      await user.type(domain, "mg.example.com");
+      await user.click(summary);
+      expect(other).not.toHaveAttribute("open");
+      await user.click(saveButton());
+      await waitFor(() => expect(domain).toHaveFocus());
+      expect(other).toHaveAttribute("open");
+      expect(domain).toHaveAccessibleDescription(problemMessage(i18n, "setting_invalid"));
+
+      await user.click(summary);
+      expect(other).not.toHaveAttribute("open");
+      await user.click(within(saveBar()).getByRole("button", { name: "Discard" }));
+      await waitFor(() => expect(domain).toHaveFocus());
+      expect(other).toHaveAttribute("open");
+    });
+  });
+
   // AC: SPEC-0008 AC-14
   it("turns a notification mail off for the instance", async () => {
     signIn();
