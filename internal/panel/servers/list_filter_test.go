@@ -11,6 +11,7 @@ import (
 
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/shared/ids"
 )
 
 // TASK-0534 AC-01: listServers narrows by ownership and search for an
@@ -170,5 +171,25 @@ func TestFilteredListQueryCount(t *testing.T) {
 	plain := cost(large.ID, servers.ListFilter{Limit: 100}, 12)
 	if two != many || others != many || many > plain {
 		t.Fatalf("queries: 2 matches %d, 12 matches %d, 6 shared %d, unfiltered %d", two, many, others, plain)
+	}
+}
+
+// TASK-0534: a key without server.details.read learns nothing from a search,
+// neither from the page nor from its cursor.
+func TestServerListSearchHidesUnreadableMatches(t *testing.T) {
+	t.Parallel()
+	w := newLW(t)
+	for _, name := range []string{"lobby a", "lobby b", "lobby c"} {
+		w.mustCreateWith(nil, map[string]any{"owner_id": w.owner.ID, "name": name})
+	}
+	ctx := context.Background()
+	f := servers.ListFilter{Search: "lobby", Limit: 1}
+	blind := authz.NewKeySubject(w.owner.ID, ids.New(ids.Key), authz.AccountKey, []string{"server.files.read"}, false)
+	if list, next, err := w.p.App.Servers.List(ctx, blind, f); err != nil || len(list) != 0 || next != "" {
+		t.Fatalf("key without server.details.read: %d servers, cursor %q, %v", len(list), next, err)
+	}
+	key := authz.NewKeySubject(w.owner.ID, ids.New(ids.Key), authz.AccountKey, []string{"server.details.read"}, false)
+	if list, next, err := w.p.App.Servers.List(ctx, key, f); err != nil || len(list) != 1 || next != list[0].ID {
+		t.Fatalf("key with server.details.read: %d servers, cursor %q, %v", len(list), next, err)
 	}
 }

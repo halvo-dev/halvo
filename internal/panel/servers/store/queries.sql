@@ -672,6 +672,14 @@ SET png = EXCLUDED.png, sha256 = EXCLUDED.sha256, width = EXCLUDED.width, height
 DELETE FROM servers.server_icons WHERE server_id = $1;
 
 -- TASK-0534
+-- name: BumpGenerationOfInheritedPids :exec
+-- The daemon keeps the PID limit of the spec it has (512 from an older
+-- panel) until a start asks for a newer generation. A server with an open
+-- resource update gets one when the update succeeds.
+UPDATE servers.servers s SET generation = s.generation + 1
+WHERE s.node_id = sqlc.arg(node_id) AND s.pids IS NULL
+  AND NOT EXISTS (SELECT 1 FROM servers.resource_updates u WHERE u.server_id = s.id AND u.state IN ('pending', 'uncertain'));
+
 -- name: FilterVisibleServerIDs :many
 -- One keyset page of the servers the user owns or is a subuser of (D22),
 -- narrowed by ownership (owner, others, all) and a search, a

@@ -913,12 +913,10 @@ type ListFilter struct {
 // server.details.read filter.
 func (s *Service) visiblePage(ctx context.Context, subj authz.Subject, f ListFilter) (list []Server, next string, err error) {
 	search, limit := strings.TrimSpace(f.Search), f.Limit
-	var byID map[string]Server
-	if search == "" && (f.Ownership == "" || f.Ownership == OwnershipAll) {
-		byID, err = s.visibleRows(ctx, subj, f.After, limit+1)
-	} else {
-		byID, err = s.filteredRows(ctx, subj, f, search)
+	if search != "" || f.Ownership != "" && f.Ownership != OwnershipAll {
+		return s.filteredPage(ctx, subj, f, search)
 	}
+	byID, err := s.visibleRows(ctx, subj, f.After, limit+1)
 	if err != nil {
 		return nil, "", err
 	}
@@ -927,13 +925,19 @@ func (s *Service) visiblePage(ctx context.Context, subj authz.Subject, f ListFil
 		order = order[:limit]
 		next = order[limit-1]
 	}
+	list, err = s.readable(ctx, subj, byID, order)
+	return list, next, err
+}
+
+// readable returns the servers of order whose details the subject may read.
+func (s *Service) readable(ctx context.Context, subj authz.Subject, byID map[string]Server, order []string) ([]Server, error) {
 	nodeIDs := make([]string, 0, len(order))
 	for _, id := range order {
 		nodeIDs = append(nodeIDs, byID[id].NodeID)
 	}
 	nodes, err := s.Infra.GetNodes(ctx, nodeIDs)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	now := s.Clock.Now()
 	out := make([]Server, 0, len(order))
@@ -944,7 +948,7 @@ func (s *Service) visiblePage(ctx context.Context, subj authz.Subject, f ListFil
 		}
 		out = append(out, withNode(srv, nodes[srv.NodeID], now))
 	}
-	return out, next, nil
+	return out, nil
 }
 
 // visibleRows loads at least the first limit servers after the ID after that
@@ -977,21 +981,41 @@ func (s *Service) visibleRows(ctx context.Context, subj authz.Subject, after str
 	return byID, s.addRows(ctx, byID, missing)
 }
 
-// filteredRows is visibleRows for a page narrowed by ownership or search
-// (one more server than the page holds). The filter runs in the database,
-// so the cursor and the number of queries stay those of an unfiltered page.
-func (s *Service) filteredRows(ctx context.Context, subj authz.Subject, f ListFilter, search string) (map[string]Server, error) {
+// filteredPage is a page of the servers that match the filter. It fills the
+// page from the servers the subject may read alone, so that neither a short
+// page nor its cursor tells of a match on another one.
+func (s *Service) filteredPage(ctx context.Context, subj authz.Subject, f ListFilter, search string) (list []Server, next string, err error) {
 	p := store.FilterVisibleServerIDsParams{UserID: subj.UserID, After: f.After, Ownership: cmp.Or(f.Ownership, OwnershipAll),
 		Max: int32(f.Limit + 1)} //nolint:gosec // limit ≤ 100
 	if search != "" {
 		p.Pattern = ptr(likeEscaper.Replace(search))
 	}
-	found, err := store.New(s.Pool).FilterVisibleServerIDs(ctx, p)
-	if err != nil {
-		return nil, dbErr("filter servers", err)
+	list = []Server{}
+	for len(list) <= f.Limit {
+		found, err := store.New(s.Pool).FilterVisibleServerIDs(ctx, p)
+		if err != nil {
+			return nil, "", dbErr("filter servers", err)
+		}
+		byID := make(map[string]Server, len(found))
+		if err := s.addRows(ctx, byID, found); err != nil {
+			return nil, "", err
+		}
+		servers, err := s.readable(ctx, subj, byID, slices.Sorted(maps.Keys(byID)))
+		if err != nil {
+			return nil, "", err
+		}
+		list = append(list, servers...)
+		if len(found) < int(p.Max) {
+			break
+		}
+		// Only an API key without server.details.read gets here.
+		p.After, p.Max = found[len(found)-1], 500
 	}
-	byID := make(map[string]Server, len(found))
-	return byID, s.addRows(ctx, byID, found)
+	if len(list) > f.Limit {
+		list = list[:f.Limit]
+		next = list[f.Limit-1].ID
+	}
+	return list, next, nil
 }
 
 // addRows loads the servers idList into byID in one statement; a server

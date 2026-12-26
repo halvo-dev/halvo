@@ -61,9 +61,9 @@ func TestServerBuildKnobsMigration(t *testing.T) {
  (SELECT jsonb_agg(jsonb_build_array(swap_mib, pids, container_settings) ORDER BY command_id) FROM servers.resource_updates))::text`
 	)
 	const (
-		nodeDefaults = `SELECT jsonb_agg(jsonb_build_array(tmpfs_size_mib, tmpfs_exec, pids, dns_servers, bridge_mtu, chown_on_start,
+		nodeDefaults = `SELECT jsonb_agg(jsonb_build_array(tmpfs_size_mib, tmpfs_exec, pids, dns_servers, chown_on_start,
  console_lines_per_second, console_backlog_lines))::text FROM infra.nodes`
-		wantNodeDefaults = `[[100, false, 512, [], null, false, 2000, 500]]`
+		wantNodeDefaults = `[[100, false, 512, [], false, 2000, 500]]`
 	)
 	old := func(n string) {
 		t.Helper()
@@ -94,7 +94,7 @@ func TestServerBuildKnobsMigration(t *testing.T) {
 	if got := text(nodeDefaults); got != wantNodeDefaults {
 		t.Errorf("node defaults %s, want %s", got, wantNodeDefaults)
 	}
-	for _, set := range []string{"tmpfs_size_mib = 0", "tmpfs_size_mib = 4097", "pids = 0", "pids = 32769", "bridge_mtu = 1279", "bridge_mtu = 65536",
+	for _, set := range []string{"tmpfs_size_mib = 0", "tmpfs_size_mib = 4097", "pids = 0", "pids = 32769",
 		"console_lines_per_second = 0", "console_lines_per_second = 20001", "console_backlog_lines = 0", "console_backlog_lines = 5001",
 		"dns_servers = '{192.0.2.1,192.0.2.2,192.0.2.3,192.0.2.4}'"} {
 		_, err := pool.Exec(ctx, `UPDATE infra.nodes SET `+set)
@@ -102,7 +102,7 @@ func TestServerBuildKnobsMigration(t *testing.T) {
 			t.Errorf("infra.nodes %s: got %v, want SQLSTATE 23514", set, err)
 		}
 	}
-	exec(`UPDATE infra.nodes SET tmpfs_size_mib = 4096, tmpfs_exec = true, pids = 32768, bridge_mtu = 65535, chown_on_start = true,
+	exec(`UPDATE infra.nodes SET tmpfs_size_mib = 4096, tmpfs_exec = true, pids = 32768, chown_on_start = true,
  console_lines_per_second = 20000, console_backlog_lines = 5000, dns_servers = '{192.0.2.1,192.0.2.2,192.0.2.3}'`)
 	for _, table := range []string{"servers.servers", "servers.resource_updates"} {
 		for _, set := range []string{"swap_mib = -2", "swap_mib = 65537", "pids = 0", "pids = 32769", "container_settings = '[]'", "container_settings = 'null'"} {

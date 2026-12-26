@@ -10,10 +10,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
+	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
 
@@ -330,5 +332,135 @@ func TestContainerSettingsKeepOffAnOlderTransferTarget(t *testing.T) {
 		t.Fatalf("a refused start stored %d transfers", n)
 	}
 	w.exec(`UPDATE servers.servers SET swap_mib = 0 WHERE id = $1`, w.srv)
+	w.mustStart()
+}
+
+// TASK-0534 AC-02: the update command itself carries swap and PIDs. The
+// daemon takes its generation from the command and never asks for the spec
+// of that generation again.
+func TestContainerSettingsInTheUpdateCommand(t *testing.T) {
+	t.Parallel()
+	w := newRW(t, nil, paneltest.Options{})
+	id := w.mustCreate(map[string]any{"limits": limits(512, 50, 256)})
+	up := w.update(id, map[string]any{"limits": with(limits(512, 50, 256), map[string]any{"swap_mib": 64, "pids": 700})})
+	wantStatus(t, "update", up, http.StatusAccepted, "")
+	stream := w.d.Connect(t)
+	defer stream.Close()
+	if err := stream.Send(paneltest.Heartbeat()); err != nil {
+		t.Fatal(err)
+	}
+	paneltest.Eventually(t, 10*time.Second, "stream registration", func() bool {
+		return w.p.App.Registry.(*nodelink.MemRegistry).Connected(w.d.NodeID) //nolint:forcetypeassert // the default registry
+	})
+	if _, err := w.p.App.Servers.Deliver(context.Background(), commandID(t, up)); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := stream.Next(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := msg.GetCommand().GetUpdateResources().GetLimits(); l.GetSwapMib() != 64 || l.GetPids() != 700 {
+		t.Fatalf("UpdateResources: %v", msg)
+	}
+}
+
+// TASK-0534: naming the same labels in another order, or no labels instead
+// of absent ones, changes nothing.
+func TestContainerSettingsSameLabels(t *testing.T) {
+	t.Parallel()
+	w := newRW(t, nil, paneltest.Options{})
+	for _, c := range []struct{ before, after map[string]any }{
+		{map[string]any{"docker_labels": []any{label("a", "1"), label("b", "2")}}, map[string]any{"docker_labels": []any{label("b", "2"), label("a", "1")}}},
+		{map[string]any{"tmpfs_exec": true}, map[string]any{"tmpfs_exec": true, "docker_labels": []any{}}},
+	} {
+		id := w.mustCreate(map[string]any{"limits": limits(512, 50, 256), "container_settings": c.before})
+		w.exec(`UPDATE servers.servers SET runtime_state = 'running' WHERE id = $1`, id)
+		gen := w.gen(id)
+		up := w.update(id, map[string]any{"limits": limits(512, 50, 512), "container_settings": c.after})
+		wantStatus(t, "update", up, http.StatusAccepted, "")
+		w.succeed(up, nil)
+		if srv := w.server(id); srv["restart_required"] != false || w.gen(id) != gen+1 {
+			t.Errorf("%v: restart required %v, generation %d, want %d", c.after, srv["restart_required"], w.gen(id), gen+1)
+		}
+	}
+}
+
+// TASK-0534: a changed PID default of the node gives every server that
+// inherits it a new generation, so the next start asks for the spec instead
+// of keeping the limit an older panel sent.
+func TestNodePidsReachInheritingServers(t *testing.T) {
+	t.Parallel()
+	w := newRW(t, nil, paneltest.Options{})
+	inherits := w.mustCreate(map[string]any{"limits": limits(512, 50, 256)})
+	own := w.mustCreate(map[string]any{"limits": with(limits(512, 50, 256), map[string]any{"pids": 700})})
+	busy := w.mustCreate(map[string]any{"limits": limits(512, 50, 256)})
+	up := w.update(busy, map[string]any{"limits": limits(512, 50, 512)})
+	wantStatus(t, "open update", up, http.StatusAccepted, "")
+	patch := func(fields map[string]any) {
+		t.Helper()
+		wantStatus(t, "node settings", w.p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/nodes/" + w.d.NodeID, Cookie: w.admin, Body: tagBody(fields)}), http.StatusOK, "")
+	}
+	want := func(what string, gens ...int64) {
+		t.Helper()
+		for i, id := range []string{inherits, own, busy} {
+			if g := w.gen(id); g != gens[i] {
+				t.Errorf("%s: generation %d of server %d, want %d", what, g, i, gens[i])
+			}
+		}
+	}
+	want("before", 1, 1, 1)
+	patch(map[string]any{"pids": 4096})
+	want("changed", 2, 1, 1)
+	patch(map[string]any{"pids": 4096, "chown_on_start": true})
+	want("unchanged", 2, 1, 1)
+	w.succeed(up, nil)
+	want("update done", 2, 1, 2)
+	if s := w.spec(inherits); s.GetLimits().GetPids() != 0 {
+		t.Errorf("spec PIDs %d, want 0 (node default)", s.GetLimits().GetPids())
+	}
+}
+
+// TASK-0534: automatic placement passes over a node that cannot run the
+// container settings, and names the reason when there is no other node.
+func TestDeploySkipsOutdatedNodesForContainerSettings(t *testing.T) {
+	t.Parallel()
+	w := newDW(t)
+	old := w.node("old", 65536, []string{"eu"}, "192.0.2.1", "25565-25569")
+	old.Contract = "v1.10"
+	old.MustHello(t)
+	current := w.node("current", 16384, []string{"eu"}, "192.0.2.2", "25565-25569")
+	eu := map[string]any{"tags": []string{"eu"}}
+	body := deployBody("swap", 512, eu)
+	body["limits"] = with(limits(512, 50, 256), map[string]any{"swap_mib": 64})
+	res := w.create(w.admin, body)
+	wantStatus(t, "deploy with swap", res, http.StatusCreated, "")
+	var c created
+	if res.JSON(t, &c); c.NodeID != current.NodeID {
+		t.Fatalf("deployed to %s, want %s", c.NodeID, current.NodeID)
+	}
+	if c := w.mustDeploy(w.admin, "plain", 512, eu); c.NodeID != old.NodeID {
+		t.Fatalf("without settings deployed to %s, want %s", c.NodeID, old.NodeID)
+	}
+	if _, err := w.p.Pool.Exec(context.Background(), `UPDATE infra.nodes SET maintenance_mode = true WHERE id = $1`, current.NodeID); err != nil {
+		t.Fatal(err)
+	}
+	body["name"] = "swap-2"
+	wantStatus(t, "only an outdated node", w.create(w.admin, body), http.StatusServiceUnavailable, "feature_unavailable")
+}
+
+// TASK-0534: the values of an open resource update count for the target of
+// a transfer as well.
+func TestTransferTargetMustSupportTheOpenUpdate(t *testing.T) {
+	t.Parallel()
+	w := newTW(t)
+	w.dst.Contract = "v1.10"
+	w.dst.MustHello(t)
+	up := w.p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/servers/" + w.srv + "/resources", Cookie: w.admin,
+		Body: map[string]any{"cpu": nil, "jvm": nil, "confirm_unlimited_cpu_contention": false,
+			"expected_generation": w.n(`SELECT generation FROM servers.servers WHERE id = $1`, w.srv), "limits": with(limits(1024, 100, 1024), map[string]any{"swap_mib": 64})}})
+	wantStatus(t, "update", up, http.StatusAccepted, "")
+	wantStatus(t, "older target", w.start(w.srv, nil), http.StatusServiceUnavailable, "transfer_target_unavailable")
+	w.dst.Contract = "v1.11"
+	w.dst.MustHello(t)
 	w.mustStart()
 }

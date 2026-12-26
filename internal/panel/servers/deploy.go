@@ -111,7 +111,18 @@ func (s *Service) placeDeploy(ctx context.Context, tx pgx.Tx, subj authz.Subject
 	auto := AutoSelection{PortStart: d.PortStart, PortEnd: d.PortEnd, Dedicated: d.DedicatedIP, Count: 1}
 	var best *deployCandidate
 	rejections := []problem.DeployRejection{}
+	var outdated error
 	for _, id := range nodes {
+		// A node that cannot run the server's container settings is no
+		// candidate; the contract has no rejection reason for it.
+		node, err := s.Infra.GetNode(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := requireContainerSupport(node, srv); err != nil && node.Online(s.Clock.Now()) {
+			outdated = err
+			continue
+		}
 		free, reason, err := s.probeNode(ctx, tx, subj, id, in, srv, auto)
 		if err != nil {
 			return err
@@ -123,6 +134,9 @@ func (s *Service) placeDeploy(ctx context.Context, tx pgx.Tx, subj authz.Subject
 		if best == nil || free > best.freeMiB {
 			best = &deployCandidate{nodeID: id, freeMiB: free}
 		}
+	}
+	if best == nil && len(rejections) == 0 && outdated != nil {
+		return outdated
 	}
 	if best == nil {
 		return &problem.Error{Code: apierrors.NoDeployableNode, Detail: "No node carries every tag and has room for the server.", DeployRejections: rejections}

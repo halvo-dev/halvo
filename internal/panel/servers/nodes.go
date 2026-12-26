@@ -231,6 +231,11 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 				return err
 			}
 			pushedChanged = append(pushedChanged, container...)
+			if slices.Contains(container, nodesettings.PidsField) {
+				if err := store.New(tx).BumpGenerationOfInheritedPids(ctx, nodeID); err != nil {
+					return dbErr("bump generation of inherited pids", err)
+				}
+			}
 		}
 		r, err := s.Infra.NodeResources(ctx, tx, nodeID)
 		if err != nil {

@@ -257,6 +257,22 @@ func (s *Service) openUpdate(ctx context.Context, tx pgx.Tx, serverID string) (b
 	return len(rows) > 0 && (rows[0].State == updatePending || rows[0].State == updateUncertain), nil
 }
 
+// withOpenUpdate is srv with the values of its open resource update, if any.
+func (s *Service) withOpenUpdate(ctx context.Context, tx pgx.Tx, srv Server) (Server, error) {
+	rows, err := store.New(tx).LatestResourceUpdates(ctx, []string{srv.ID})
+	if err != nil {
+		return Server{}, dbErr("open update", err)
+	}
+	if len(rows) == 0 || rows[0].State != updatePending && rows[0].State != updateUncertain {
+		return srv, nil
+	}
+	u, err := store.New(tx).GetResourceUpdate(ctx, rows[0].CommandID)
+	if err != nil {
+		return Server{}, dbErr("get resource update", err)
+	}
+	return updateServer(srv, u), nil
+}
+
 // admit runs the memory, disk and CPU admission of a create (old is the
 // zero Server with only ID and NodeID) or an update of old to next, in the
 // caller's transaction that holds the node and server rows, and plans and

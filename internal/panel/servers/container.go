@@ -70,8 +70,13 @@ func ValidDockerLabelValue(value string) bool {
 	return len(value) <= MaxDockerLabelValue && !strings.ContainsRune(value, 0)
 }
 
+// equal reports whether both give the container the same settings: the order
+// of the labels has no meaning, and no labels are the same as absent ones.
 func (c ContainerSettings) equal(o ContainerSettings) bool {
-	return (c.DockerLabels == nil) == (o.DockerLabels == nil) && slices.Equal(c.DockerLabels, o.DockerLabels) &&
+	byKey := func(l []DockerLabel) []DockerLabel {
+		return slices.SortedFunc(slices.Values(l), func(a, b DockerLabel) int { return strings.Compare(a.Key, b.Key) })
+	}
+	return slices.Equal(byKey(c.DockerLabels), byKey(o.DockerLabels)) &&
 		eqPtr32(c.TmpfsSizeMiB, o.TmpfsSizeMiB) &&
 		(c.TmpfsExec == nil) == (o.TmpfsExec == nil) && (c.TmpfsExec == nil || *c.TmpfsExec == *o.TmpfsExec)
 }

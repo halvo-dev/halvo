@@ -17,10 +17,13 @@ import (
 
 // The node defaults for containers (contracts/openapi/panel.yaml NodeSettings).
 const (
-	TmpfsSizeField           = "tmpfs_size_mib"
-	TmpfsExecField           = "tmpfs_exec"
-	PidsField                = "pids"
-	DNSServersField          = "dns_servers"
+	TmpfsSizeField  = "tmpfs_size_mib"
+	TmpfsExecField  = "tmpfs_exec"
+	PidsField       = "pids"
+	DNSServersField = "dns_servers"
+	// BridgeMTUField cannot be set yet: the daemon refuses every start on a
+	// node whose existing bridge has another MTU, and NodeSettingsUpdate has
+	// no value that goes back to Docker's default.
 	BridgeMTUField           = "bridge_mtu"
 	ChownOnStartField        = "chown_on_start"
 	ConsoleLinesField        = "console_lines_per_second"
@@ -28,8 +31,6 @@ const (
 	MaxTmpfsSizeMiB          = 4096
 	MaxPids                  = 32768
 	MaxDNSServers            = 3
-	MinBridgeMTU             = 1280
-	MaxBridgeMTU             = 65535
 	MaxConsoleLines          = 20000
 	MaxConsoleBacklog        = 5000
 	DefaultTmpfsSizeMiB      = 100
@@ -47,9 +48,7 @@ type Container struct {
 	TmpfsExec    bool
 	Pids         int32
 	// DNSServers are canonical addresses; empty keeps Docker's resolvers.
-	DNSServers []string
-	// BridgeMTU is 0 for Docker's default.
-	BridgeMTU           int32
+	DNSServers          []string
 	ChownOnStart        bool
 	ConsoleLines        int32
 	ConsoleBacklogLines int32
@@ -64,7 +63,6 @@ type ContainerUpdate struct {
 	TmpfsExec           *bool
 	Pids                *int32
 	DNSServers          *[]string
-	BridgeMTU           *int32
 	ChownOnStart        *bool
 	ConsoleLines        *int32
 	ConsoleBacklogLines *int32
@@ -75,7 +73,6 @@ func (u ContainerUpdate) merge(c Container) Container {
 	keep(&c.TmpfsExec, u.TmpfsExec)
 	keep(&c.Pids, u.Pids)
 	keep(&c.DNSServers, u.DNSServers)
-	keep(&c.BridgeMTU, u.BridgeMTU)
 	keep(&c.ChownOnStart, u.ChownOnStart)
 	keep(&c.ConsoleLines, u.ConsoleLines)
 	keep(&c.ConsoleBacklogLines, u.ConsoleBacklogLines)
@@ -98,7 +95,6 @@ func (c Container) changedFrom(old Container) []string {
 		{TmpfsExecField, c.TmpfsExec != old.TmpfsExec},
 		{PidsField, c.Pids != old.Pids},
 		{DNSServersField, !slices.Equal(c.DNSServers, old.DNSServers)},
-		{BridgeMTUField, c.BridgeMTU != old.BridgeMTU},
 		{ChownOnStartField, c.ChownOnStart != old.ChownOnStart},
 		{ConsoleLinesField, c.ConsoleLines != old.ConsoleLines},
 		{ConsoleBacklogField, c.ConsoleBacklogLines != old.ConsoleBacklogLines},
@@ -121,7 +117,6 @@ func (u ContainerUpdate) validate() (ContainerUpdate, error) {
 	}{
 		{TmpfsSizeField, u.TmpfsSizeMiB, 1, MaxTmpfsSizeMiB},
 		{PidsField, u.Pids, 1, MaxPids},
-		{BridgeMTUField, u.BridgeMTU, MinBridgeMTU, MaxBridgeMTU},
 		{ConsoleLinesField, u.ConsoleLines, 1, MaxConsoleLines},
 		{ConsoleBacklogField, u.ConsoleBacklogLines, 1, MaxConsoleBacklog},
 	} {
@@ -145,8 +140,8 @@ func (u ContainerUpdate) validate() (ContainerUpdate, error) {
 var refusedResolverRanges = [...]netip.Prefix{netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("::/96")}
 
 // canonicalDNSServers applies the address rules of the daemon
-// (internal/daemon/network ContainerDNS), which refuses the whole settings
-// snapshot for a resolver it does not accept.
+// (internal/daemon/network ContainerDNS), which does not use a resolver that
+// breaks them.
 func canonicalDNSServers(servers []string) ([]string, bool) {
 	if len(servers) > MaxDNSServers {
 		return nil, false
@@ -205,9 +200,9 @@ func refuseProtectedDNS(ctx context.Context, tx pgx.Tx, nodeID string, servers [
 // ReadContainer reads the stored container defaults of a node.
 func ReadContainer(ctx context.Context, q db.DBTX, nodeID string) (Container, error) {
 	var c Container
-	err := q.QueryRow(ctx, `SELECT tmpfs_size_mib, tmpfs_exec, pids, dns_servers, coalesce(bridge_mtu, 0), chown_on_start,
+	err := q.QueryRow(ctx, `SELECT tmpfs_size_mib, tmpfs_exec, pids, dns_servers, chown_on_start,
 console_lines_per_second, console_backlog_lines FROM infra.nodes WHERE id = $1`, nodeID).
-		Scan(&c.TmpfsSizeMiB, &c.TmpfsExec, &c.Pids, &c.DNSServers, &c.BridgeMTU, &c.ChownOnStart, &c.ConsoleLines, &c.ConsoleBacklogLines)
+		Scan(&c.TmpfsSizeMiB, &c.TmpfsExec, &c.Pids, &c.DNSServers, &c.ChownOnStart, &c.ConsoleLines, &c.ConsoleBacklogLines)
 	return c, err
 }
 
@@ -224,7 +219,6 @@ func (c Container) addTo(s *daemonv1.NodeSettings) {
 	s.TmpfsExec = c.TmpfsExec
 	s.Pids = override(c.Pids, DefaultPids)
 	s.DnsServers = c.DNSServers
-	s.BridgeMtu = override(c.BridgeMTU, 0)
 	s.ChownOnStart = c.ChownOnStart
 	s.ConsoleLinesPerSecond = override(c.ConsoleLines, DefaultConsoleLines)
 	s.ConsoleBacklogLines = override(c.ConsoleBacklogLines, DefaultConsoleBacklog)
@@ -256,8 +250,8 @@ func SetContainerTx(ctx context.Context, tx pgx.Tx, nodeID string, update Contai
 		return nil, nil
 	}
 	_, err = tx.Exec(ctx, `UPDATE infra.nodes SET tmpfs_size_mib = $2, tmpfs_exec = $3, pids = $4, dns_servers = $5,
-bridge_mtu = NULLIF($6::integer, 0), chown_on_start = $7, console_lines_per_second = $8, console_backlog_lines = $9,
+chown_on_start = $6, console_lines_per_second = $7, console_backlog_lines = $8,
 settings_revision = settings_revision + 1 WHERE id = $1`,
-		nodeID, next.TmpfsSizeMiB, next.TmpfsExec, next.Pids, next.DNSServers, next.BridgeMTU, next.ChownOnStart, next.ConsoleLines, next.ConsoleBacklogLines)
+		nodeID, next.TmpfsSizeMiB, next.TmpfsExec, next.Pids, next.DNSServers, next.ChownOnStart, next.ConsoleLines, next.ConsoleBacklogLines)
 	return changed, err
 }

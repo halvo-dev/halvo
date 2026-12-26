@@ -253,9 +253,14 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 	if !runtime.ValidContainerDefaults(validated) {
 		return c.applied, runtime.Failure("validation_failed")
 	}
+	// A resolver the node must not use, such as an address of this host, is
+	// dropped like a refused container access: the panel cannot know the
+	// addresses of the host, and refusing the snapshot would stop every start
+	// on the node and hold back the security fields.
 	dns, err := c.guard.ValidateDNS(validated)
 	if err != nil {
-		return c.applied, runtime.Failure("validation_failed")
+		dns, refusal = nil, network.ErrAccessProtected
+		c.guard.ReportRefusedDNS()
 	}
 	validated.DnsServers = nil
 	for _, addr := range dns {

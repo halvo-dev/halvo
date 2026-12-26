@@ -119,16 +119,12 @@ func withView(out *openapi.Node, v servers.NodeView) {
 		OverAllowed: a.OverAllowed}
 }
 
-// withContainer adds the container defaults (TASK-0534). bridge_mtu is absent
-// while the node uses Docker's default.
+// withContainer adds the container defaults (TASK-0534). An absent
+// bridge_mtu is Docker's default.
 func withContainer(out *openapi.NodeSettings, c nodesettings.Container) {
 	tmpfs, pids, lines, backlog := int(c.TmpfsSizeMiB), int(c.Pids), int(c.ConsoleLines), int(c.ConsoleBacklogLines)
 	out.TmpfsSizeMib, out.TmpfsExec, out.Pids, out.DnsServers = &tmpfs, &c.TmpfsExec, &pids, &c.DNSServers
 	out.ChownOnStart, out.ConsoleLinesPerSecond, out.ConsoleBacklogLines = &c.ChownOnStart, &lines, &backlog
-	if c.BridgeMTU != 0 {
-		mtu := int(c.BridgeMTU)
-		out.BridgeMtu = &mtu
-	}
 }
 
 func intPtr(v *int64) *int {
@@ -235,7 +231,6 @@ func parseContainer(f *jsonbody.Fields, obj jsonbody.Object) nodesettings.Contai
 	}{
 		{nodesettings.TmpfsSizeField, &u.TmpfsSizeMiB, 1, nodesettings.MaxTmpfsSizeMiB},
 		{nodesettings.PidsField, &u.Pids, 1, nodesettings.MaxPids},
-		{nodesettings.BridgeMTUField, &u.BridgeMTU, nodesettings.MinBridgeMTU, nodesettings.MaxBridgeMTU},
 		{nodesettings.ConsoleLinesField, &u.ConsoleLines, 1, nodesettings.MaxConsoleLines},
 		{nodesettings.ConsoleBacklogField, &u.ConsoleBacklogLines, 1, nodesettings.MaxConsoleBacklog},
 	} {
@@ -254,6 +249,9 @@ func parseContainer(f *jsonbody.Fields, obj jsonbody.Object) nodesettings.Contai
 				f.Add("/"+v.name, apierrors.ValidationFailed)
 			}
 		}
+	}
+	if obj[nodesettings.BridgeMTUField] != nil {
+		f.Add("/"+nodesettings.BridgeMTUField, apierrors.ValidationFailed)
 	}
 	if raw := obj[nodesettings.DNSServersField]; raw != nil {
 		list, ok := raw.([]any)

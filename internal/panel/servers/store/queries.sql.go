@@ -216,6 +216,21 @@ func (q *Queries) BumpGenerationOfEgg(ctx context.Context, eggID *string) error 
 	return err
 }
 
+const bumpGenerationOfInheritedPids = `-- name: BumpGenerationOfInheritedPids :exec
+UPDATE servers.servers s SET generation = s.generation + 1
+WHERE s.node_id = $1 AND s.pids IS NULL
+  AND NOT EXISTS (SELECT 1 FROM servers.resource_updates u WHERE u.server_id = s.id AND u.state IN ('pending', 'uncertain'))
+`
+
+// TASK-0534
+// The daemon keeps the PID limit of the spec it has (512 from an older
+// panel) until a start asks for a newer generation. A server with an open
+// resource update gets one when the update succeeds.
+func (q *Queries) BumpGenerationOfInheritedPids(ctx context.Context, nodeID string) error {
+	_, err := q.db.Exec(ctx, bumpGenerationOfInheritedPids, nodeID)
+	return err
+}
+
 const bumpGrantGeneration = `-- name: BumpGrantGeneration :one
 UPDATE servers.servers SET grant_generation = grant_generation + 1 WHERE id = $1
 RETURNING node_id, grant_generation
@@ -724,7 +739,6 @@ type FilterVisibleServerIDsParams struct {
 	Max       int32
 }
 
-// TASK-0534
 // One keyset page of the servers the user owns or is a subuser of (D22),
 // narrowed by ownership (owner, others, all) and a search, a
 // case-insensitive substring: the name of every such server, and only for
