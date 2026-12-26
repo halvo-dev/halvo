@@ -131,7 +131,7 @@ func run(ctx context.Context) error {
 		_ = panel.River.Stop(stop)
 	}()
 	control := &probeServer{panel: panel, pool: pool, fixture: fixture, record: record,
-		database: cfg.DatabaseURL, masterPath: cfg.MasterKeyFile, dir: dir, servers: servers}
+		database: cfg.DatabaseURL, masterPath: cfg.MasterKeyFile, dir: dir, servers: servers, logger: logger}
 	if err := control.start(ctx); err != nil {
 		return failed("control-listener", err)
 	}

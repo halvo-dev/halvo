@@ -118,14 +118,14 @@ var alwaysJobs = []string{"go-lint"}
 // says that `go lint` alone checks the path.
 var pathRules = []rule{
 	{globs{"web/app/**", "!web/app/docs/**", "!web/app/**/*.md", "!web/app/e2e/**", "!web/app/src/**/*.test.ts", "!web/app/src/**/*.test.tsx"},
-		jobs("web", "a11y", e2eJobs), "the SPA: its checks, the accessibility gate and every browser test"},
+		jobs("web", "a11y", e2eJobs), "the SPA: its checks, its browser suite (a11y) and the end-to-end tests"},
 	{globs{"web/app/src/**/*.test.ts", "web/app/src/**/*.test.tsx"}, jobs("web"), "SPA unit tests"},
-	{globs{"web/app/e2e/**"}, jobs("web", "a11y", "release-gates"), "mocked browser tests: linted by web checks, helpers used by the accessibility gate and its fixtures"},
+	{globs{"web/app/e2e/**"}, jobs("web", "a11y", "release-gates"), "mocked browser tests: linted by web checks, run by a11y, helpers used by the fixtures of release-gates"},
 	{globs{"internal/panel/eggs/defaults/**"}, jobs("web"), "SPA tests read the default eggs"},
 
 	{globs{"test/e2e/**", "!test/e2e/**/*.md", "!test/e2e/a11y/**", "!test/e2e/**/*.test.ts"}, jobs(e2eJobs, "a11y"), "end-to-end specs and their harness"},
 	{globs{"test/e2e/**/*.test.ts"}, jobs("e2e"), "harness unit tests"},
-	{globs{"test/e2e/a11y/**"}, jobs("a11y", "release-gates"), "the accessibility gate and its fixtures"},
+	{globs{"test/e2e/a11y/**"}, jobs("a11y", "release-gates"), "the config of the browser suite, and the fixtures of release-gates"},
 	{globs{"test/images/**", "test/eggs/**"}, jobs(e2eJobs, "daemon-root"), "images and eggs of the end-to-end and Docker tests"},
 	{globs{"deploy/demo/**", "deploy/dev/**"}, jobs(e2eJobs), "compositions that share the end-to-end build"},
 

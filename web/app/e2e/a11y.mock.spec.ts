@@ -226,7 +226,7 @@ const states: PageState[] = [
         page.getByRole("region", { name: "Uploads" }).getByText("Uploaded"),
       ).toBeVisible();
       await page.getByRole("button", { name: "Actions for broken.zip" }).click();
-      await page.getByRole("menuitem", { name: "Extract" }).click();
+      await page.getByRole("menuitem", { name: "Extract" }).click({ scroll: "none" });
       await page.getByRole("button", { name: "Extract" }).click();
       await expect(
         page.getByRole("region", { name: "File operations" }).getByText("Extract: Failed"),
@@ -238,7 +238,7 @@ const states: PageState[] = [
     open: async (page) => {
       await page.goto(`${FILES}?path=.&mock=servers`);
       await page.getByRole("button", { name: "Actions for ops.json" }).click();
-      await page.getByRole("menuitem", { name: "Move" }).click();
+      await page.getByRole("menuitem", { name: "Move" }).click({ scroll: "none" });
       await expect(page.getByRole("dialog")).toBeVisible();
     },
   },
@@ -247,7 +247,7 @@ const states: PageState[] = [
     open: async (page) => {
       await page.goto(`${FILES}?path=.&mock=servers`);
       await page.getByRole("button", { name: "Actions for huge-world" }).click();
-      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await page.getByRole("menuitem", { name: "Delete" }).click({ scroll: "none" });
       await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
       await expect(page.getByRole("alert")).toBeVisible();
     },

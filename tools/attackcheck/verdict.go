@@ -43,7 +43,7 @@ var fullRunRefs = map[string]*regexp.Regexp{
 
 // gatesJobs are the planned jobs of release-gates.yml: they are in the plan of
 // a run of ci.yml, but not among its jobs.
-var gatesJobs = []string{"a11y", "release-gates"}
+var gatesJobs = []string{"release-gates"}
 
 type ciVerdict struct {
 	Repository string `json:"repository"`

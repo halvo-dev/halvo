@@ -17,7 +17,7 @@ function row(page: Page, name: string) {
 
 async function action(page: Page, entry: string, item: string) {
   await page.getByRole("button", { name: `Actions for ${entry}` }).click();
-  await page.getByRole("menuitem", { name: item }).click();
+  await page.getByRole("menuitem", { name: item }).click({ scroll: "none" });
 }
 
 // AC: SPEC-0003 AC-41
@@ -155,7 +155,7 @@ test("SFTP details with an IPv6 node and copy buttons (§ 7.8, D37)", async ({ p
     .getByRole("region", { name: "State and controls" })
     .getByRole("button", { name: /^More / })
     .click();
-  await page.getByRole("menuitem", { name: "Connection (SFTP)" }).click();
+  await page.getByRole("menuitem", { name: "Connection (SFTP)" }).click({ scroll: "none" });
   await expect(page).toHaveURL(/\/servers\/srv_01jd0000000000000000000002\/settings$/);
   const sftp = page
     .getByRole("region", { name: "About this server" })

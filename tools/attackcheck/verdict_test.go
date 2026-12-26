@@ -30,7 +30,7 @@ func seal(t *testing.T, root, dir, commit string, change ...func(*ciVerdict)) {
 		v.Plan["go-lint"], v.Jobs["go-lint"] = true, "success"
 	}
 	// The plan also names the jobs of release-gates.yml.
-	v.Plan["a11y"], v.Plan["release-gates"] = true, true
+	v.Plan["release-gates"] = true
 	if v.Files, err = resultDigests(dir, func(job string) bool { _, ok := v.Jobs[job]; return ok }); err != nil {
 		t.Fatal(err)
 	}
@@ -147,6 +147,9 @@ func TestVerdictOrigin(t *testing.T) {
 		{"no attempt", func(v *ciVerdict) { v.Attempt = 0 }, "the attempt 0"},
 		{"no repository", func(v *ciVerdict) { v.Repository = "" }, "belongs to the repository"},
 		{"planned job without a result", func(v *ciVerdict) { v.Plan["dbhost"] = true }, "no result of the planned job dbhost"},
+		// TASK-0630: the browser suite of the web app is a job of ci.yml.
+		{"browser suite without a result", func(v *ciVerdict) { delete(v.Jobs, "a11y") }, "no result of the planned job a11y"},
+		{"red browser suite", func(v *ciVerdict) { v.Jobs["a11y"] = "failure" }, `CI job a11y ended as "failure"`},
 		{"mapped job without a result", func(v *ciVerdict) {
 			delete(v.Plan, "go")
 			delete(v.Jobs, "go")
@@ -156,7 +159,7 @@ func TestVerdictOrigin(t *testing.T) {
 			v := ciVerdict{
 				Repository: releaseRepository, Commit: commit, Event: "push", Ref: "refs/heads/main", RunID: 7, Attempt: 1, Full: true,
 				Plan: map[string]bool{"go": true, "web": true, "a11y": true, "release-gates": true},
-				Jobs: map[string]string{"changes": "success", "go": "success", "web": "success"},
+				Jobs: map[string]string{"changes": "success", "go": "success", "web": "success", "a11y": "success"},
 			}
 			tc.change(&v)
 			err := v.problem(commit, map[string]proofJob{"go": {}})
@@ -169,7 +172,7 @@ func TestVerdictOrigin(t *testing.T) {
 
 // Task: TASK-0627 AC-06
 func TestWriteVerdict(t *testing.T) {
-	const fullPlan = `"changes":{"result":"success","outputs":{"full":"true","jobs":"{\"go\":true,\"web\":true,\"a11y\":true}"}}`
+	const fullPlan = `"changes":{"result":"success","outputs":{"full":"true","jobs":"{\"go\":true,\"web\":true,\"a11y\":true,\"release-gates\":true}"}},"a11y":{"result":"success"}`
 	for _, tc := range []struct{ name, needs, event, want string }{
 		{"green full run", `{` + fullPlan + `,"go":{"result":"success"},"web":{"result":"success"},"bot-licenses":{"result":"success"}}`, "push", ""},
 		{"event-only job", `{` + fullPlan + `,"go":{"result":"success"},"web":{"result":"success"},"bot-licenses":{"result":"skipped"}}`, "workflow_dispatch", ""},

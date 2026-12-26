@@ -76,7 +76,8 @@ The required `lint and test` check waits for every job of `ci.yml` that the CI
 plan can start, except the web tests; `web checks` waits for those. Both compare
 their jobs with the plan of their run: a job must have succeeded, or the plan
 must have left it out. Any other skipped, failed or cancelled job fails the
-check. The accessibility and license checks of `release gates` and the AC
+check. The browser suite of the web app with its accessibility checks (job
+`a11y`) is one of these jobs. The license checks of `release gates` and the AC
 coverage are not behind a required check ([what the required checks report](../dev/ci.md#what-the-required-checks-report)).
 
 AC coverage (`tools/accheck`) and threat ownership, structural threat rows and

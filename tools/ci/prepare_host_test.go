@@ -380,12 +380,14 @@ func TestDownloadHelpersRetryThreeTimes(t *testing.T) {
 		{[]string{"apt-install.sh", "jq"}, "--download-only"},
 		{[]string{"apt-install.sh", "--update"}, " update"},
 		{[]string{"install-chromium.sh"}, "exec playwright install chromium"},
+		{[]string{"install-chromium.sh", "webkit", "firefox"}, "exec playwright install webkit"},
+		{[]string{"install-chromium.sh", "webkit", "firefox"}, "exec playwright install firefox"},
 	} {
 		for failures, want := range map[int]struct {
 			attempts int
 			ok       bool
 		}{0: {1, true}, 2: {3, true}, 3: {3, false}} {
-			t.Run(fmt.Sprintf("%s/%d failures", strings.Join(tc.script, " "), failures), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/%s/%d failures", strings.Join(tc.script, " "), strings.TrimSpace(tc.download), failures), func(t *testing.T) {
 				bin := t.TempDir()
 				calls := filepath.Join(bin, "calls")
 				mockCommands(t, bin, map[string]string{
@@ -407,6 +409,10 @@ case "$*" in *"%[2]s"*) test "$(grep -c -- "%[2]s" "%[1]s")" -gt %[3]d ;; esac`,
 				}
 				if got := strings.Count(string(data), tc.download); got != want.attempts {
 					t.Errorf("%d download attempts, want %d\n%s", got, want.attempts, data)
+				}
+				// A browser that failed three times ends the script before the next one.
+				if next := strings.Contains(string(data), "install firefox"); len(tc.script) == 3 && strings.HasSuffix(tc.download, "webkit") && next != want.ok {
+					t.Errorf("went on to the next browser: %v, want %v\n%s", next, want.ok, data)
 				}
 				if tc.script[len(tc.script)-1] == "jq" {
 					if installed := strings.Contains(string(data), "\nenv DEBIAN_FRONTEND=noninteractive apt-get "); installed != want.ok {

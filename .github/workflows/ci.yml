@@ -110,7 +110,7 @@ jobs:
   # lists the other jobs that are not in needs, each with its reason.
   go:
     name: lint and test
-    needs: [changes, go-lint, go-tests-1, go-tests-2, go-tests-3, go-release, go-attack, restic-shared, restic-panel, restic-daemon-root, dbhost, daemon-root, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers, install-scripts, release-evidence]
+    needs: [changes, go-lint, go-tests-1, go-tests-2, go-tests-3, go-release, go-attack, restic-shared, restic-panel, restic-daemon-root, dbhost, a11y, daemon-root, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers, install-scripts, release-evidence]
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!cancelled())
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 5
@@ -118,7 +118,7 @@ jobs:
       # TASK-0627: a job counts when it succeeded, or when it was skipped and
       # the plan of this run left it out. Every other result, a job without a
       # decision, a planned job that is missing here and a missing plan fail
-      # the check. release-gates and a11y are jobs of release-gates.yml.
+      # the check. release-gates is a job of release-gates.yml.
       - name: Compare every job with the CI plan
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -128,7 +128,7 @@ jobs:
             .changes.result == "success" and
             ((.changes.outputs.jobs | fromjson) as $plan | del(.changes) |
               length > 0 and
-              keys == (($plan | keys) - ["web", "release-gates", "a11y"]) and
+              keys == (($plan | keys) - ["web", "release-gates"]) and
               all(to_entries[];
                 ($plan[.key] == true and .value.result == "success") or
                 ($plan[.key] == false and .value.result == "skipped")))
@@ -737,6 +737,58 @@ jobs:
         with:
           name: ac-results-web
           path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  # The whole browser suite of the SPA, not only accessibility checks: every
+  # *.mock.spec.ts and *.prod.spec.ts of web/app, the release routes, and the
+  # editor tests again in WebKit and Firefox (docs/dev/ci.md). It moved here
+  # from release-gates.yml, so that `lint and test` can require it (TASK-0630).
+  # Playwright splits one test list, so no test can fall between the parts.
+  a11y:
+    name: accessibility (part ${{ matrix.shard }})
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['a11y'])
+    runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 5
+      - run: bash tools/ci/install-chromium.sh
+        timeout-minutes: 35
+      # HALVO_A11Y_ENGINES puts the WebKit and Firefox tests first in the list,
+      # so they are in part 1. Without its browser a test fails.
+      - name: Install WebKit and Firefox
+        if: matrix.shard == '1/2'
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh webkit firefox
+      - run: task a11y SHARD=${{ matrix.shard }}
+        env:
+          HALVO_A11Y_ENGINES: all
+      # Mock data only: no panel, daemon or account is behind these tests.
+      - name: Upload the report and the traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-report-${{ strategy.job-index }}
+          path: .task/release-gates/a11y-report
           retention-days: 7
           if-no-files-found: warn
 
@@ -1753,7 +1805,7 @@ jobs:
   # commit with HEAD.
   ac-coverage:
     name: acceptance-criteria coverage
-    needs: [changes, go, go-lint, go-tests-1, go-tests-2, go-tests-3, go-release, go-attack, restic-shared, restic-panel, restic-daemon-root, dbhost, bot-licenses, web-gate, web, release-evidence, daemon-root, install-scripts, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers]
+    needs: [changes, go, go-lint, go-tests-1, go-tests-2, go-tests-3, go-release, go-attack, restic-shared, restic-panel, restic-daemon-root, dbhost, bot-licenses, web-gate, web, a11y, release-evidence, daemon-root, install-scripts, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers]
     # Reduced draft runs cannot provide full D15/D24 evidence. TASK-0350: it
     # also runs when a test job failed or was skipped (!cancelled()), so a
     # required check never passes as "skipped" because evidence is missing;

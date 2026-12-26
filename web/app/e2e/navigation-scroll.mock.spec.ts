@@ -55,7 +55,7 @@ for (const { name, width, height } of LAYOUTS) {
     test("a link with a hash still goes to its target", async ({ page }) => {
       const row = await openScrolled(page, "/admin/servers?mock=servers-many");
       await row.getByRole("button", { name: /^Actions for / }).click();
-      await page.getByRole("menuitem", { name: "Open admin settings" }).click();
+      await page.getByRole("menuitem", { name: "Open admin settings" }).click({ scroll: "none" });
       await expect(page).toHaveURL(/\/settings#server-admin$/);
       // The settings page hands the focus on from the heading to the section.
       await expect(page.locator("#server-admin")).toBeFocused();

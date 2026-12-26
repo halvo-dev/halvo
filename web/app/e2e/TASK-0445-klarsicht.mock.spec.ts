@@ -538,7 +538,7 @@ test("contrast choice syncs across tabs and is independent of the selected schem
   await toggleContrast(page);
   await expect(other.locator("html")).toHaveClass(/klarsicht/);
   await openTheme(page);
-  await page.getByRole("menuitemradio", { name: "Hell", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Hell", exact: true }).click({ scroll: "none" });
   await expect(page.locator("html")).not.toHaveClass(/dark/);
   await expect(page.locator("html")).toHaveClass(/klarsicht/);
   await expect(other.locator("html")).not.toHaveClass(/dark/);
