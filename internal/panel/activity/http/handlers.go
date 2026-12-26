@@ -71,9 +71,12 @@ func (h *Handlers) ListServerActivity(w http.ResponseWriter, r *http.Request, se
 	}
 }
 
-// ListAccountActivity lists the caller's own activity.
+// ListAccountActivity lists the caller's own activity, filtered by event and,
+// with admin.activity.ips, by IP.
 func (h *Handlers) ListAccountActivity(w http.ResponseWriter, r *http.Request, params openapi.ListAccountActivityParams) {
-	out, err := h.reader.Account(r.Context(), authz.SubjectFrom(r.Context()), activity.Query{Cursor: params.Cursor, Limit: params.Limit})
+	out, err := h.reader.Account(r.Context(), authz.SubjectFrom(r.Context()), activity.AccountQuery{
+		Query: activity.Query{Event: params.Event, Cursor: params.Cursor, Limit: params.Limit}, IP: params.Ip,
+	})
 	if !h.fail(w, r, err) {
 		jsonbody.Write(w, http.StatusOK, out)
 	}

@@ -185,7 +185,9 @@ WITH keys AS (
     (SELECT e.occurred_at, e.id FROM activity.events e
      WHERE e.actor_id = $2::text AND e.actor_kind = 'user' AND e.event <> 'auth:login.failed'
        AND (e.scope <> 'admin' OR $3::boolean)
-       AND ($4::timestamptz IS NULL OR (e.occurred_at, e.id) < ($4::timestamptz, $5::bigint))
+       AND ($4::text IS NULL OR e.event = $4::text)
+       AND ($5::inet IS NULL OR e.ip = $5::inet)
+       AND ($6::timestamptz IS NULL OR (e.occurred_at, e.id) < ($6::timestamptz, $7::bigint))
      ORDER BY e.occurred_at DESC, e.id DESC
      LIMIT $1::bigint)
     UNION
@@ -193,7 +195,9 @@ WITH keys AS (
      JOIN activity.events e ON e.occurred_at = s.occurred_at AND e.id = s.event_id
      WHERE s.subject_type = 'user' AND s.subject_id = $2::text
        AND e.scope = 'account' AND e.event <> 'auth:login.failed'
-       AND ($4::timestamptz IS NULL OR (s.occurred_at, s.event_id) < ($4::timestamptz, $5::bigint))
+       AND ($4::text IS NULL OR e.event = $4::text)
+       AND ($5::inet IS NULL OR e.ip = $5::inet)
+       AND ($6::timestamptz IS NULL OR (s.occurred_at, s.event_id) < ($6::timestamptz, $7::bigint))
      ORDER BY s.occurred_at DESC, s.event_id DESC
      LIMIT $1::bigint)
 )
@@ -210,6 +214,8 @@ type ListAccountEventsParams struct {
 	Max          int64
 	UserID       string
 	IncludeAdmin bool
+	Event        *string
+	Ip           *netip.Addr
 	BeforeAt     *time.Time
 	BeforeID     *int64
 }
@@ -231,12 +237,15 @@ type ListAccountEventsRow struct {
 // as two index-driven branches (events_actor, event_subjects_subject) merged
 // by key. auth:login.failed is never shown to its subject (no enumeration,
 // both branches); admin:* audit events only with include_admin
-// (admin.audit.read, Terms).
+// (admin.audit.read, Terms). TASK-0540: the exact event and IP filters apply
+// in both branches, before their limits, so a page is never short of matches.
 func (q *Queries) ListAccountEvents(ctx context.Context, arg ListAccountEventsParams) ([]ListAccountEventsRow, error) {
 	rows, err := q.db.Query(ctx, listAccountEvents,
 		arg.Max,
 		arg.UserID,
 		arg.IncludeAdmin,
+		arg.Event,
+		arg.Ip,
 		arg.BeforeAt,
 		arg.BeforeID,
 	)
