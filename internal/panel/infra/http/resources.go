@@ -104,6 +104,7 @@ func withView(out *openapi.Node, v servers.NodeView) {
 	out.Settings.SftpMaxSessionsPerUserServer = &sftpUserSessions
 	out.Settings.SftpMaxAuthenticatingConnectionsPerIp = &sftpPreAuth
 	out.Settings.SftpKeyOnly = &v.UploadSFTP.SFTPKeyOnly
+	withContainer(out.Settings, v.Container)
 	// SPEC-0014 D70 (TASK-0183).
 	out.MaintenanceMode = &v.MaintenanceMode
 	// SPEC-0010 D46 (TASK-0093).
@@ -116,6 +117,14 @@ func withView(out *openapi.Node, v servers.NodeView) {
 		DiskUsedBytes: intPtr(a.DiskUsedBytes), MemoryAllocatedMib: int(a.MemoryAllocatedMiB), MemoryAllowedMib: intPtr(a.MemoryAllowedMiB),
 		MemoryReserveMib: int(a.MemoryReserveMiB), MemoryTotalMib: intPtr(a.MemoryTotalMiB), UnlimitedDiskServers: a.UnlimitedDiskServers,
 		OverAllowed: a.OverAllowed}
+}
+
+// withContainer adds the container defaults (TASK-0534). An absent
+// bridge_mtu is Docker's default.
+func withContainer(out *openapi.NodeSettings, c nodesettings.Container) {
+	tmpfs, pids, lines, backlog := int(c.TmpfsSizeMiB), int(c.Pids), int(c.ConsoleLines), int(c.ConsoleBacklogLines)
+	out.TmpfsSizeMib, out.TmpfsExec, out.Pids, out.DnsServers = &tmpfs, &c.TmpfsExec, &pids, &c.DNSServers
+	out.ChownOnStart, out.ConsoleLinesPerSecond, out.ConsoleBacklogLines = &c.ChownOnStart, &lines, &backlog
 }
 
 func intPtr(v *int64) *int {
@@ -211,12 +220,67 @@ func optInt32(f *jsonbody.Fields, obj jsonbody.Object, name string, lo, hi int64
 	return &i
 }
 
+// parseContainer reads the container defaults (TASK-0534); absent or null
+// keeps a value. The address rules of dns_servers are checked on saving.
+func parseContainer(f *jsonbody.Fields, obj jsonbody.Object) nodesettings.ContainerUpdate {
+	var u nodesettings.ContainerUpdate
+	for _, v := range []struct {
+		name   string
+		dst    **int32
+		lo, hi int64
+	}{
+		{nodesettings.TmpfsSizeField, &u.TmpfsSizeMiB, 1, nodesettings.MaxTmpfsSizeMiB},
+		{nodesettings.PidsField, &u.Pids, 1, nodesettings.MaxPids},
+		{nodesettings.ConsoleLinesField, &u.ConsoleLines, 1, nodesettings.MaxConsoleLines},
+		{nodesettings.ConsoleBacklogField, &u.ConsoleBacklogLines, 1, nodesettings.MaxConsoleBacklog},
+	} {
+		if obj[v.name] != nil {
+			*v.dst = optInt32(f, obj, v.name, v.lo, v.hi)
+		}
+	}
+	for _, v := range []struct {
+		name string
+		dst  **bool
+	}{{nodesettings.TmpfsExecField, &u.TmpfsExec}, {nodesettings.ChownOnStartField, &u.ChownOnStart}} {
+		if raw := obj[v.name]; raw != nil {
+			if b, ok := raw.(bool); ok {
+				*v.dst = &b
+			} else {
+				f.Add("/"+v.name, apierrors.ValidationFailed)
+			}
+		}
+	}
+	if obj[nodesettings.BridgeMTUField] != nil {
+		f.Add("/"+nodesettings.BridgeMTUField, apierrors.ValidationFailed)
+	}
+	if raw := obj[nodesettings.DNSServersField]; raw != nil {
+		list, ok := raw.([]any)
+		if !ok || len(list) > nodesettings.MaxDNSServers {
+			f.Add("/"+nodesettings.DNSServersField, apierrors.ValidationFailed)
+			return u
+		}
+		servers := make([]string, 0, len(list))
+		for _, item := range list {
+			s, ok := item.(string)
+			if !ok {
+				f.Add("/"+nodesettings.DNSServersField, apierrors.ValidationFailed)
+				return u
+			}
+			servers = append(servers, s)
+		}
+		u.DNSServers = &servers
+	}
+	return u
+}
+
 // ParseNodeSettings reads a NodeSettingsUpdate strictly. Null keeps a value
 // unless the individual field permits clearing.
 func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	var f jsonbody.Fields
 	f.Only("", obj, "disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib", "auto_allocation", "backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "sftp_read_only", "macvlan", "maintenance_mode",
-		"tags", nodesettings.UploadLimitField, nodesettings.SFTPUserSessionsField, nodesettings.SFTPPreAuthField, nodesettings.SFTPKeyOnlyField)
+		"tags", nodesettings.UploadLimitField, nodesettings.SFTPUserSessionsField, nodesettings.SFTPPreAuthField, nodesettings.SFTPKeyOnlyField,
+		nodesettings.TmpfsSizeField, nodesettings.TmpfsExecField, nodesettings.PidsField, nodesettings.DNSServersField,
+		nodesettings.BridgeMTUField, nodesettings.ChownOnStartField, nodesettings.ConsoleLinesField, nodesettings.ConsoleBacklogField)
 	u := servers.SettingsUpdate{
 		DiskOverallocationPercent:   optInt32(&f, obj, "disk_overallocation_percent", 0, infra.MaxOverallocationPercent),
 		MemoryOverallocationPercent: optInt32(&f, obj, "memory_overallocation_percent", 0, infra.MaxOverallocationPercent),
@@ -239,6 +303,7 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 			f.Add("/"+nodesettings.SFTPKeyOnlyField, apierrors.ValidationFailed)
 		}
 	}
+	u.Container = parseContainer(&f, obj)
 	for _, v := range []struct {
 		name string
 		dst  **int64
@@ -296,7 +361,7 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 		u.Macvlan == nil && obj["macvlan"] == nil && u.MaintenanceMode == nil && obj["maintenance_mode"] == nil && u.Tags == nil && obj["tags"] == nil &&
 		u.AutoAllocation == nil && u.SftpReadOnly == nil && obj["sftp_read_only"] == nil && u.BackupUploadLimitKiB == nil && u.BackupDownloadLimitKiB == nil && u.BackupLocalMaxBytes == nil && obj["disk_overallocation_percent"] == nil && obj["memory_overallocation_percent"] == nil &&
 		obj["reserved_shared_cores"] == nil && obj["memory_reserve_mib"] == nil && obj["auto_allocation"] == nil &&
-		u.UploadSFTP == (nodesettings.UploadSFTPUpdate{}) {
+		u.UploadSFTP == (nodesettings.UploadSFTPUpdate{}) && u.Container == (nodesettings.ContainerUpdate{}) {
 		f.Add("", apierrors.ValidationFailed)
 	}
 	return u, f.Err()

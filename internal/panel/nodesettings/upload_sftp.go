@@ -95,6 +95,23 @@ func (s UploadSFTP) validate() error {
 	return nil
 }
 
+// refuseUnsupported refuses non-default values that the node cannot apply.
+func refuseUnsupported(overrides []string, version string, supported bool, unsupported []string) error {
+	for _, field := range overrides {
+		if !supported {
+			p := problem.New(apierrors.FeatureUnavailable, "A non-default value for "+field+" requires a NodeLink "+version+" or newer Hello.")
+			p.Reason = "node_outdated"
+			return p
+		}
+		if slices.Contains(unsupported, field) {
+			p := problem.New(apierrors.FeatureUnavailable, "The node reports that it cannot apply "+field+".")
+			p.Reason = "feature_unavailable"
+			return p
+		}
+	}
+	return nil
+}
+
 // ReadUploadSFTP reads the stored values for the API view and the wire snapshot.
 func ReadUploadSFTP(ctx context.Context, q db.DBTX, nodeID string) (UploadSFTP, error) {
 	var s UploadSFTP
@@ -111,17 +128,8 @@ func SetUploadSFTPTx(ctx context.Context, tx pgx.Tx, nodeID string, update Uploa
 	if err := requested.validate(); err != nil {
 		return nil, err
 	}
-	for _, field := range requested.Overrides() {
-		if !supported {
-			p := problem.New(apierrors.FeatureUnavailable, "A non-default value for "+field+" requires a NodeLink v1.12 or newer Hello.")
-			p.Reason = "node_outdated"
-			return nil, p
-		}
-		if slices.Contains(unsupported, field) {
-			p := problem.New(apierrors.FeatureUnavailable, "The node reports that it cannot apply "+field+".")
-			p.Reason = "feature_unavailable"
-			return nil, p
-		}
+	if err := refuseUnsupported(requested.Overrides(), "v1.12", supported, unsupported); err != nil {
+		return nil, err
 	}
 	old, err := ReadUploadSFTP(ctx, tx, nodeID)
 	if err != nil {

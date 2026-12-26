@@ -42,7 +42,6 @@ const (
 
 // Limits of server specs and install results (D39, § Contract delta).
 const (
-	serverPids   = 512
 	mib          = 1 << 20
 	MaxSpecBytes = 1 << 20
 	// P2: reserve more than the maximum wire size of 16 access entries,

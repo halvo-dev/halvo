@@ -215,7 +215,7 @@ func TestListIconsWithoutQueryPerServer(t *testing.T) {
 		count int
 	}{{small.ID, 1}, {w.owner.ID, 8}} {
 		icons.Store(0)
-		list, _, err := svc.List(ctx(), authz.Subject{UserID: c.owner}, "", 100)
+		list, _, err := svc.List(ctx(), authz.Subject{UserID: c.owner}, servers.ListFilter{Limit: 100})
 		if err != nil || len(list) != c.count {
 			t.Fatalf("list: %d servers, %v", len(list), err)
 		}

@@ -505,6 +505,9 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	if pre.NodeID == in.TargetNodeID {
 		return Transfer{}, problem.Validation(problem.Field("/target_node_id", apierrors.ValidationFailed))
 	}
+	if !containerSupported(node, pre) {
+		return Transfer{}, errTargetUnavailable
+	}
 	// An unlocked pre-check, so a second transfer is refused as such and not
 	// by the target allocations its first one holds; repeated under the
 	// server row lock below.
@@ -552,6 +555,15 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	c := s.lockedCheck(ctx, tx)
 	if err := c.check(subj, permissions.AdminServersTransfer, authz.AdminNode(in.TargetNodeID)); err != nil {
 		return Transfer{}, denied(err)
+	}
+	// Again under the server row lock and with an open resource update, which
+	// may succeed during the transfer.
+	next, err := s.withOpenUpdate(ctx, tx, srv)
+	if err != nil {
+		return Transfer{}, err
+	}
+	if !containerSupported(node, srv) || !containerSupported(node, next) {
+		return Transfer{}, errTargetUnavailable
 	}
 	// Review L6: the caller was authorized on the node it read without a
 	// lock; a server that moved since then is a retry. The same holds for a

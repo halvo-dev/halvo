@@ -58,6 +58,8 @@ type NodeView struct {
 	SftpReadOnly      bool
 	SftpReadOnlyState string
 	UploadSFTP        nodesettings.UploadSFTP
+	// Container are the node's container defaults (TASK-0534).
+	Container nodesettings.Container
 	// Macvlan is the node's macvlan pool, nil without one (SPEC-0013 D1).
 	Macvlan *infra.MacvlanPool
 	// MaintenanceMode is Node.maintenance_mode (SPEC-0014 D70).
@@ -82,6 +84,9 @@ func (s *Service) nodeView(ctx context.Context, dbtx db.DBTX, nodeID string) (No
 	v := NodeView{Resources: r, Usage: u}
 	if v.SftpReadOnly, v.SftpReadOnlyState, err = nodesettings.SftpReadOnlyState(ctx, dbtx, nodeID); err != nil {
 		return NodeView{}, err
+	}
+	if v.Container, err = nodesettings.ReadContainer(ctx, dbtx, nodeID); err != nil {
+		return NodeView{}, dbErr("node container defaults", err)
 	}
 	if v.UploadSFTP, err = nodesettings.ReadUploadSFTP(ctx, dbtx, nodeID); err != nil {
 		return NodeView{}, err
@@ -140,6 +145,7 @@ func (s *Service) nodeView(ctx context.Context, dbtx db.DBTX, nodeID string) (No
 // SettingsUpdate is a NodeSettingsUpdate: nil keeps a value.
 type SettingsUpdate struct {
 	UploadSFTP                  nodesettings.UploadSFTPUpdate
+	Container                   nodesettings.ContainerUpdate
 	BackupUploadLimitKiB        *int64
 	BackupDownloadLimitKiB      *int64
 	BackupLocalMaxBytes         *int64
@@ -209,16 +215,26 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 		if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
 			return err
 		}
-		var uploadSFTPChanged []string
-		if upd.UploadSFTP != (nodesettings.UploadSFTPUpdate{}) {
+		var pushedChanged []string
+		if upd.UploadSFTP != (nodesettings.UploadSFTPUpdate{}) || upd.Container != (nodesettings.ContainerUpdate{}) {
 			node, err := s.Infra.GetNode(ctx, tx, nodeID)
 			if err != nil {
 				return err
 			}
 			unsupported, _ := s.Infra.UnsupportedNodeSettings(node)
-			uploadSFTPChanged, err = nodesettings.SetUploadSFTPTx(ctx, tx, nodeID, upd.UploadSFTP, node.SupportsUploadSFTP(), unsupported)
+			pushedChanged, err = nodesettings.SetUploadSFTPTx(ctx, tx, nodeID, upd.UploadSFTP, node.SupportsUploadSFTP(), unsupported)
 			if err != nil {
 				return err
+			}
+			container, err := nodesettings.SetContainerTx(ctx, tx, nodeID, upd.Container, node.LastSeenAt != nil && node.Current(), unsupported)
+			if err != nil {
+				return err
+			}
+			pushedChanged = append(pushedChanged, container...)
+			if slices.Contains(container, nodesettings.PidsField) {
+				if err := store.New(tx).BumpGenerationOfInheritedPids(ctx, nodeID); err != nil {
+					return dbErr("bump generation of inherited pids", err)
+				}
 			}
 		}
 		r, err := s.Infra.NodeResources(ctx, tx, nodeID)
@@ -341,7 +357,9 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 			activity.Field("macvlan", macvlanChanged),
 			activity.Field("tags", tagsChanged),
 			activity.Field("maintenance_mode", maintenanceChanged))
-		changed = append(changed, uploadSFTPChanged...)
+		// The contract lists at most 20 names (contracts/activity.yaml).
+		changed = append(changed, pushedChanged...)
+		changed = changed[:min(len(changed), 20)]
 		if len(changed) > 0 {
 			p, err := activity.Properties(genactivity.AdminNodeUpdateProperties{Changed: changed})
 			if err != nil {

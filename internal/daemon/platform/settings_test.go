@@ -117,6 +117,17 @@ func TestNodeContainerKnobSettings(t *testing.T) {
 			}
 		})
 	}
+	// A DNS server on this host is dropped; the rest of the snapshot applies.
+	base.SettingsRevision++
+	base.PullDisabled = !base.PullDisabled
+	local := proto.CloneOf(base)
+	local.DnsServers = []string{"192.0.2.53", settingsAddress(t)}
+	if revision, err := c.Apply(ctx, local); revision != base.SettingsRevision || err != nil || c.guard.Require() != nil {
+		t.Fatalf("apply with a local DNS server = %d, %v (%v)", revision, err, c.guard.Require())
+	}
+	if stored, err := db.NodeSettings(ctx); err != nil || !proto.Equal(stored, base) || !errors.Is(c.guard.AccessStatus(), network.ErrAccessProtected) {
+		t.Fatalf("stored = %v, want %v, status %v, err = %v", stored, base, c.guard.AccessStatus(), err)
+	}
 	mtu := proto.CloneOf(base)
 	mtu.SettingsRevision++
 	mtu.BridgeMtu = 1400

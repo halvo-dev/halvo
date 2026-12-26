@@ -141,6 +141,12 @@ func (g *Guard) ReportStaleSettings(received, applied uint64) {
 	g.logger().Warn("ignoring stale node settings", "received_settings_revision", received, "applied_settings_revision", applied)
 }
 
+// ReportRefusedDNS logs that containers keep Docker's resolvers because the
+// configured ones are not allowed.
+func (g *Guard) ReportRefusedDNS() {
+	g.logger().Warn("node DNS servers refused; containers use Docker's resolvers", "error_code", ErrAccessProtected.Error())
+}
+
 // VerifySettings forces read-back even when the exception set is unchanged.
 func (g *Guard) VerifySettings(ctx context.Context) error {
 	// GetServer may have almost exhausted its two-second RPC budget. Kernel
