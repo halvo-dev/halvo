@@ -193,10 +193,13 @@ function AboutServer({ server }: { server: Server }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:gap-x-8 xl:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 max-[22.4375rem]:gap-x-3 sm:gap-x-8 md:grid-cols-4">
           <Fact term={t`Address`}>
             {primary !== null && primary !== undefined ? (
-              <span translate="no" className="break-all select-all">
+              <span
+                translate="no"
+                className="break-all select-all max-[22.4375rem]:text-[0.8125rem]"
+              >
                 {formatAddress(primary.ip, primary.port)}
               </span>
             ) : (
@@ -282,7 +285,7 @@ function AboutSftp({ sftp }: { sftp: UseQueryResult<SftpDetails> }) {
           <SftpConnectionFacts
             details={details}
             facts={["address", "host", "port", "username"]}
-            className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4"
+            className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-[repeat(3,auto)_minmax(0,1fr)]"
           />
           {details.host_key_fingerprint !== null && (
             <dl>
@@ -478,7 +481,13 @@ function RenameForm({ server }: { server: Server }) {
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={pending} aria-busy={pending}>
+          {/* The accent marks the save that has something to save (DESIGN.md). */}
+          <Button
+            type="submit"
+            variant={dirty || pending ? "default" : "outline"}
+            disabled={pending}
+            aria-busy={pending}
+          >
             {pending ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}
           </Button>
           <p role="status" className="text-sm">

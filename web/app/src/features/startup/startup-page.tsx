@@ -570,7 +570,7 @@ function StartupEditor({ source }: { source: Source }) {
           {t`An image of the egg`}
         </label>
         {!useCustom && (
-          <div className="flex max-w-md flex-col gap-2 pl-6">
+          <div className="flex min-w-0 flex-col gap-2 pl-6">
             <Label htmlFor={imageId}>{t`Image`}</Label>
             <select
               id={imageId}
@@ -629,7 +629,7 @@ function StartupEditor({ source }: { source: Source }) {
     );
   } else if (canImage) {
     imageField = (
-      <div className="flex max-w-md flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2">
         <Label htmlFor={imageId}>{t`Docker image`}</Label>
         <select
           id={imageId}
@@ -684,7 +684,7 @@ function StartupEditor({ source }: { source: Source }) {
             </AdminFieldsNote>
           )}
           {source.kind === "admin" && (
-            <div className="flex max-w-md flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2">
               <Label htmlFor={eggId}>{t`Egg`}</Label>
               <select
                 id={eggId}
@@ -724,7 +724,7 @@ function StartupEditor({ source }: { source: Source }) {
             </div>
           )}
           {source.kind === "admin" ? (
-            <div className="flex max-w-md flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2">
               <Label htmlFor={startupId}>{t`Startup command`}</Label>
               <select
                 id={startupId}

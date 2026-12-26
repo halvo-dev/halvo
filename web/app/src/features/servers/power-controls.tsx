@@ -278,7 +278,7 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
   const canCopyId =
     header === true && (hasAdmin || canPerform(user, "server.details.read", server));
   const noPower = (
-    <p className="text-sm text-muted-foreground" data-power="none" role="status">
+    <p className="text-sm text-balance text-muted-foreground" data-power="none" role="status">
       <Trans>You do not have permission to start or stop this server.</Trans>
     </p>
   );
@@ -310,7 +310,11 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
   return (
     <div className="flex min-w-0 flex-col gap-1.5 lg:max-w-md lg:items-end lg:text-end">
       <div
-        className="flex min-w-0 flex-wrap items-center gap-2"
+        className={cn(
+          "flex min-w-0 flex-wrap items-center gap-2",
+          // Three buttons keep one row on the narrowest phones without their icons.
+          inRow === 3 && "max-[22.4375rem]:[&>button>svg]:hidden",
+        )}
         data-power-toggle={showStart ? (showStop ? "both" : "start") : showStop ? "stop" : "none"}
       >
         {showStart && (
@@ -382,7 +386,7 @@ export function PowerControls({ server, header }: { server: Server; header?: boo
             id={reasonId}
             role="status"
             className={cn(
-              "text-sm text-muted-foreground",
+              "text-sm text-balance text-muted-foreground",
               // On a phone the incident callout right below says the same with
               // the next step; here the sentence stays as the buttons' description.
               header === true &&
@@ -714,7 +718,10 @@ export function LastCommandStatus({
     <p
       role="status"
       data-command-status={command.status}
-      className={cn("w-full text-sm", failed ? "text-destructive" : "text-muted-foreground")}
+      className={cn(
+        "w-full text-sm text-balance",
+        failed ? "text-destructive" : "text-muted-foreground",
+      )}
     >
       <span className="font-medium">{t`Last command: ${action}, ${status}.`}</span>
       {failed && detail !== undefined && (
@@ -743,7 +750,7 @@ export function ErrorCodeDisclosure({ code }: { code: string }) {
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((value) => !value)}
-        className="rounded-sm text-xs text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="relative rounded-sm text-xs text-muted-foreground underline decoration-dotted after:absolute after:-inset-x-2 after:-inset-y-1.5 pointer-coarse:after:-inset-y-3.5 underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         {t`Error code`}
       </button>{" "}

@@ -1264,7 +1264,13 @@ function CommandInput({
       <Label htmlFor={`${id}-command`} className="sr-only">
         <Trans>Console command</Trans>
       </Label>
-      <div className="relative flex min-w-0 items-center gap-2">
+      <div
+        className={cn(
+          "relative flex min-w-0 items-center gap-2",
+          // A narrow row breaks before the start button, not after every word.
+          startAction !== undefined && "@max-md:flex-wrap",
+        )}
+      >
         <TerminalIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />
         <Input
           ref={inputRef}
@@ -1300,7 +1306,10 @@ function CommandInput({
           aria-describedby={describedBy === "" ? undefined : describedBy}
         />
         {disabledReason !== undefined && (
-          <p id={hintId} className="min-w-0 flex-1 px-1 py-2 text-sm text-muted-foreground">
+          <p
+            id={hintId}
+            className="min-w-0 flex-1 basis-40 px-1 py-2 text-sm text-muted-foreground"
+          >
             {disabledReason}
           </p>
         )}
@@ -1312,6 +1321,8 @@ function CommandInput({
           aria-label={t`Send`}
           title={t`Send`}
           disabled={!enabled}
+          // Nothing to send beside "Start server": a narrow row keeps the space for the text.
+          className={cn(!enabled && startAction !== undefined && "@max-md:hidden")}
         >
           <CornerDownLeftIcon aria-hidden="true" />
         </Button>

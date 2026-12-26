@@ -377,6 +377,7 @@ export function LastExitSummary({ server }: { server: Server }) {
   // A normal stop or a kill after a crash is the newest event; the crash stays
   // below it, since not everyone may read the activity log.
   const earlierCrash = showCrash ? undefined : crash;
+  const exitCodeText = (code: number) => t`Exit code ${code}`;
   const when = showCrash ? crash.at : exit?.occurred_at;
   const code = showCrash ? crash.exit_code : exit?.exit_code;
   const outcome =
@@ -394,13 +395,16 @@ export function LastExitSummary({ server }: { server: Server }) {
       : t`Last crash`;
   return (
     // Below sm the links take a line of their own under the text.
-    <div className="rounded-[10px] border bg-panel px-3 py-2 text-sm sm:px-4" data-exit-history="">
+    <div className="rounded-lg border bg-panel px-3 py-2 text-sm sm:px-4" data-exit-history="">
       <p
-        className="flex min-w-0 flex-wrap items-start gap-x-2.5 gap-y-1 [overflow-wrap:anywhere] sm:flex-nowrap"
+        className="flex min-w-0 flex-wrap items-start gap-x-2.5 gap-y-1 [overflow-wrap:anywhere] sm:flex-nowrap sm:pointer-coarse:items-center"
         data-last-exit={exit?.reason}
         data-last-crash={showCrash ? crash.decision : undefined}
       >
-        <HistoryIcon aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
+        <HistoryIcon
+          aria-hidden="true"
+          className="mt-1 size-4 sm:pointer-coarse:mt-0 shrink-0 text-muted-foreground"
+        />
         <span className="min-w-0 flex-1 py-0.5">
           {outcome !== undefined && outcome.kind !== "scheduled" && (
             <>
@@ -420,7 +424,7 @@ export function LastExitSummary({ server }: { server: Server }) {
           {code != null && (
             <>
               {" · "}
-              {t`Exit code ${code}`}
+              {exitCodeText(code)}
             </>
           )}
           {showCrash && (outcome === undefined || outcome.kind === "scheduled") && (
@@ -464,7 +468,7 @@ export function LastExitSummary({ server }: { server: Server }) {
           {earlierCrash.oom ? " · " : " "}
           {time(earlierCrash.at)}
           {" · "}
-          {t`Exit code ${earlierCrash.exit_code}`}
+          {exitCodeText(earlierCrash.exit_code)}
           {" · "}
           {/* It has run since, so its restart is no longer a plan. */}
           {earlierCrash.decision === "restarted"
