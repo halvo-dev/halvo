@@ -127,7 +127,7 @@ export function CreateNodeForm({
   }
 
   const submit = (
-    <Button type="submit" aria-busy={pending} disabled={pending}>
+    <Button type="submit" aria-busy={pending} aria-disabled={pending}>
       {pending ? <Trans>Creating…</Trans> : (submitLabel ?? <Trans>Create node</Trans>)}
     </Button>
   );

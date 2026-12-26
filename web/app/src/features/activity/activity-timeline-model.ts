@@ -74,11 +74,26 @@ const catalogSubjects = new Map<string, readonly string[]>(
 type Subject = AnyActivityEvent["subjects"][number];
 
 /**
- * The subject an event is about: the most specific subject type the catalog
- * lists for it (the last one, e.g. the backup of `[server, backup]`), or the
- * last subject of an event this build does not know.
+ * Events whose sentence is not about their last subject type: "created Lobby"
+ * names the server, not the egg it was created from.
+ */
+const MAIN_TYPES: readonly { match: RegExp; type: Subject["type"] }[] = [
+  { match: /^admin:server\./, type: "server" },
+  { match: /^admin:(node\.|allocation\.|update\.node-)/, type: "node" },
+  { match: /^admin:user\./, type: "user" },
+  { match: /^server:database\./, type: "database" },
+  { match: /^server:task\./, type: "schedule" },
+];
+
+/**
+ * The subject an event is about: usually the most specific subject type the
+ * catalog lists for it (the last one, e.g. the backup of `[server, backup]`),
+ * or the last subject of an event this build does not know.
  */
 export function mainSubject(event: AnyActivityEvent): Subject | undefined {
+  const main = MAIN_TYPES.find(({ match }) => match.test(event.event));
+  const direct = event.subjects.find((subject) => subject.type === main?.type);
+  if (direct !== undefined) return direct;
   const types = catalogSubjects.get(event.event as ActivityName);
   if (types !== undefined) {
     for (const type of types.toReversed()) {

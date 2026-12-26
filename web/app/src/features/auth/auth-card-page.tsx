@@ -28,7 +28,7 @@ export function AuthCardPage({
   /** The document title; needed when `title` is not a string. */
   documentTitle?: string;
   description?: ReactNode;
-  /** The sign-in steps show the fox, every other page the calmer crop. */
+  /** The fox beside the card; the tall sign-in card takes `sign-in`. */
   crop?: PanoramaCrop;
   /**
    * Keeps the card's top edge where it is when the content grows, for a form
@@ -49,7 +49,7 @@ export function AuthCardPage({
           : "justify-end pt-[28svh] min-[581px]:justify-center min-[581px]:pt-8",
       )}
     >
-      <PanoramaScene crop={cropProp ?? "calm"} />
+      <PanoramaScene crop={cropProp ?? "fox"} />
       {documentTitle !== undefined && <title>{`${documentTitle} · ${BRAND_NAME}`}</title>}
       <div data-slot="auth-card" className="panorama-card w-full max-w-[420px]">
         <p className="mb-5 flex min-[581px]:mb-8">

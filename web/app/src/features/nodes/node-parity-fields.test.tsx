@@ -129,7 +129,7 @@ describe("general node details (TASK-0593 AC-01)", () => {
 
     const description = await screen.findByLabelText("Description");
     await user.type(description, "Frankfurt, Ryzen 9");
-    const isPublic = screen.getByRole("checkbox", { name: /Public: automatic placement/ });
+    const isPublic = screen.getByRole("switch", { name: /Public: automatic placement/ });
     expect(isPublic).toBeChecked();
     await user.click(isPublic);
     const alias = screen.getByLabelText("SFTP alias");
@@ -253,7 +253,7 @@ describe("SFTP and upload settings (TASK-0593 AC-01)", () => {
     await user.type(sessions, "4");
     await user.clear(upload);
     await user.type(upload, "2048");
-    await user.click(screen.getByRole("checkbox", { name: "SFTP with SSH keys only" }));
+    await user.click(screen.getByRole("switch", { name: "SFTP with SSH keys only" }));
     await user.click(screen.getByRole("button", { name: "Save SFTP and uploads" }));
     await screen.findByText("The SFTP and upload settings were saved.");
     expect(bodies).toEqual([{ ...NULLS, upload_limit_mib: 2048, sftp_key_only: true }]);
@@ -275,7 +275,7 @@ describe("SFTP and upload settings (TASK-0593 AC-01)", () => {
     });
     network.use(onPatch("/api/application/nodes/{node_id}", () => problem("feature_unavailable")));
     const { user } = renderApp(SETTINGS);
-    const keyOnly = await screen.findByRole("checkbox", { name: "SFTP with SSH keys only" });
+    const keyOnly = await screen.findByRole("switch", { name: "SFTP with SSH keys only" });
     expect(keyOnly).toBeChecked();
     expect(keyOnly).toHaveAccessibleDescription(/does not support this setting/);
     const upload = screen.getByLabelText("Upload limit per file (MiB)");
@@ -300,7 +300,7 @@ describe("SFTP and upload settings (TASK-0593 AC-01)", () => {
     await user.tab();
     expect(screen.getByLabelText("SFTP logins in progress per IP address")).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole("checkbox", { name: "SFTP with SSH keys only" })).toHaveFocus();
+    expect(screen.getByRole("switch", { name: "SFTP with SSH keys only" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: "Save SFTP and uploads" })).toHaveFocus();
   });

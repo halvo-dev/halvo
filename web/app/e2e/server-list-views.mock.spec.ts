@@ -8,6 +8,7 @@ import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } fr
 // mock's FIXED_NOW, so the clock is pinned there to see them as fresh.
 
 const FIXED_NOW = new Date("2026-11-23T10:00:00Z");
+const LOBBY_ID = "srv_01jd0000000000000000000001";
 const SURVIVAL_ID = "srv_01jd0000000000000000000002";
 
 async function open(page: Page, path: string) {
@@ -195,15 +196,21 @@ test.describe("card and table views (TASK-0587 AC-01, AC-02)", () => {
     await expect(card.locator("[data-row-meta]")).toHaveText(rowMeta);
     await expect(card.locator("[data-card-address] button [translate=no]")).toHaveText(rowAddress);
     expect(await card.locator("[data-advisories]").allTextContents()).toEqual(rowAdvisories);
+    // Survival is offline: one sentence and its limits instead of two dashes.
+    await expect(card).toContainText("No live values while the server is not running.");
+    await expect(card).toContainText("Limits: CPU 200%, memory 4 GiB");
+    await expect(card.locator("[data-usage=disk]")).toBeVisible();
     for (const usage of ["cpu", "memory", "disk"]) {
-      await expect(card.locator(`[data-usage="${usage}"]`)).toBeVisible();
+      await expect(
+        page.locator(`[data-server-card="${LOBBY_ID}"] [data-usage=${usage}]`),
+      ).toBeVisible();
     }
     await expect(card.getByRole("button", { name: /^More actions for Survival/ })).toBeVisible();
     await expect(card.getByRole("group", { name: /^Actions for Survival/ })).toBeVisible();
     // The whole card leads to the server: the name link's overlay takes a
     // click on the card body (`force` clicks there instead of refusing the
     // covered element).
-    await card.locator("[data-usage=cpu]").click({ force: true });
+    await card.locator("[data-usage=disk]").click({ force: true });
     await expect(page).toHaveURL(new RegExp(`/servers/${SURVIVAL_ID}`));
   });
 });

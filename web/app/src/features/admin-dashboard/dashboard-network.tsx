@@ -1,11 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronRightIcon } from "lucide-react";
-import { type ReactNode, useId, useSyncExternalStore } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { UsageHistoryChart } from "@/components/charts/usage-history-chart";
 import { LoadError } from "@/components/load-error";
-import { Card, CardContent } from "@/components/ui/card";
 import { selectClass } from "@/components/ui/control";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -17,7 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { UsageLevelIcon, usageLevel } from "@/components/ui/usage-meter";
-import { DashboardPanel, WidgetLink } from "@/features/admin-dashboard/dashboard-panel";
+import { DashboardPanel } from "@/features/admin-dashboard/dashboard-panel";
 import {
   DASHBOARD_NODES,
   latestReading,
@@ -95,7 +93,7 @@ export function useDashboardNodes(list: NodeOptions, selected: string, now: numb
   };
 }
 
-type DashboardNodes = ReturnType<typeof useDashboardNodes>;
+export type DashboardNodes = ReturnType<typeof useDashboardNodes>;
 
 function SampleAge({ at, now }: { at: number; now: number }) {
   const { i18n } = useLingui();
@@ -217,8 +215,10 @@ export function ResourceUsage({
   const several = list.nodes.length > 1;
   const readingNodes = formatNumber(contributors.size, i18n.locale);
   const totalNodes = formatNumber(list.nodes.length, i18n.locale);
+  // A node whose answer is still on its way is not missing: the line would come
+  // and go, and everything below the panel would jump with it.
   const missing = charted
-    .filter((entry) => !contributors.has(entry.node.id))
+    .filter((entry) => !entry.loading && !contributors.has(entry.node.id))
     .map((entry) => entry.node.name);
   const percent = (number: number) => formatPercent(number, i18n.locale, 0);
   const point = (at: number, reading: Reading | undefined) => ({
@@ -370,56 +370,13 @@ export function UsageSkeleton({ children }: { children?: ReactNode }) {
   );
 }
 
-export function DashboardNodesTable({ nodes }: { nodes: DashboardNodes }) {
-  const { t } = useLingui();
-  const heading = useId();
-  // Without a node the setup list and the usage panel already say so.
-  if (
-    !nodes.list.allowed ||
-    (!nodes.list.loading && !nodes.list.failed && nodes.shown.length === 0)
-  )
-    return null;
-  // One line: the table is the panel's only content, so its disclosure is the
-  // head, with the way to the node page at the other end.
-  return (
-    <Card role="region" aria-labelledby={heading} className="relative min-w-0 py-2.5">
-      <h2 id={heading} className="sr-only">{t`Nodes`}</h2>
-      <CardContent className="min-w-0">
-        {nodes.shown.length === 0 ? (
-          <p className="flex min-h-8 items-center pr-32 text-sm text-muted-foreground">
-            {nodes.list.failed ? t`The nodes could not be loaded` : t`Loading the nodes…`}
-          </p>
-        ) : (
-          <details className="group min-w-0" data-widget="nodes">
-            <summary className="inline-flex min-h-8 max-w-[calc(100%-6rem)] cursor-pointer list-none items-center gap-1.5 rounded-sm text-sm font-medium hover:text-primary pointer-coarse:-my-1.5 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
-              <ChevronRightIcon
-                aria-hidden="true"
-                className="size-4 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-              />
-              <Trans>Show the nodes as a table</Trans>
-            </summary>
-            <div className="mt-2 min-w-0">
-              <NodesTable nodes={nodes} />
-            </div>
-          </details>
-        )}
-        <div className="absolute top-2.5 right-(--card-inset) flex h-8 items-center">
-          <WidgetLink to="/admin/nodes">
-            <Trans>All nodes</Trans>
-          </WidgetLink>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
 /** The nodes as a table: state, CPU, memory and daemon version, numbers right-aligned. */
 export function NodesTable({ nodes }: { nodes: DashboardNodes }) {
   const { t, i18n } = useLingui();
   const units = useSyncExternalStore(subscribeUnitSystem, getUnitSystem);
   const { readings, shown, from, to, now } = nodes;
   return (
-    <div className="relative -mx-1 overflow-x-auto px-1">
+    <div className="relative overflow-x-auto">
       <Table aria-label={t`Nodes`} className="min-w-[36rem]" data-nodes-table="">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -438,7 +395,7 @@ export function NodesTable({ nodes }: { nodes: DashboardNodes }) {
             const memory = latestReading(buckets, "memory") ?? storedMemory(node);
             return (
               <TableRow key={node.id} data-node-row={node.id}>
-                <th scope="row" className="px-3 py-2.5 text-left align-middle font-normal">
+                <th scope="row" className="table-inset py-2.5 text-left align-middle font-normal">
                   <Link
                     to="/admin/nodes/$nodeId"
                     params={{ nodeId: node.id }}

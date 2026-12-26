@@ -252,11 +252,11 @@ export function CreatePortsDialog({
           )}
           <DialogFooter>
             <DialogClose
-              render={<Button variant="outline" aria-busy={pending} disabled={pending} />}
+              render={<Button variant="outline" aria-busy={pending} aria-disabled={pending} />}
             >
               <Trans>Cancel</Trans>
             </DialogClose>
-            <Button type="submit" aria-busy={pending} disabled={pending}>
+            <Button type="submit" aria-busy={pending} aria-disabled={pending}>
               <PlusIcon aria-hidden="true" />
               {pending ? <Trans>Creating…</Trans> : <Trans>Create ports</Trans>}
             </Button>

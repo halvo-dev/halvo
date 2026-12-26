@@ -8,7 +8,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon, InfoIcon, TriangleAlertIcon, XIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   type Banner,
@@ -32,25 +32,16 @@ const severityClass: Record<Banner["severity"], string> = {
 export function BannerList() {
   const { t } = useLingui();
   const query = useQuery(bannersQueryOptions);
-  const listRef = useRef<HTMLUListElement>(null);
+  // Here and not in the banner: that one is gone when the focus moves.
   const returnFocus = useFocusReturn();
   const banners = query.data?.data ?? [];
   // A failed read shows nothing: banners are notices, never a blocker.
   if (banners.length === 0) return null;
-  /** WCAG 2.4.3: the pressed button goes with its banner; the next one, or the page title, follows. */
-  function onGone(id: string) {
-    const items = [...(listRef.current?.children ?? [])] as HTMLElement[];
-    const index = items.findIndex((item) => item.dataset.bannerId === id);
-    const next = [...items.slice(index + 1), ...items.slice(0, Math.max(index, 0)).reverse()]
-      .map((item) => item.querySelector("button"))
-      .filter((button) => button !== null);
-    returnFocus(...next.map((current) => ({ current })), pageHeading);
-  }
   return (
     <section aria-label={t`Announcements`} className="mb-6">
-      <ul ref={listRef} className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-2">
         {banners.map((banner) => (
-          <BannerItem key={banner.id} banner={banner} onGone={() => onGone(banner.id)} />
+          <BannerItem key={banner.id} banner={banner} returnFocus={returnFocus} />
         ))}
       </ul>
     </section>
@@ -105,7 +96,13 @@ export function BannerPreview({
   );
 }
 
-function BannerItem({ banner, onGone }: { banner: Banner; onGone: () => void }) {
+function BannerItem({
+  banner,
+  returnFocus,
+}: {
+  banner: Banner;
+  returnFocus: ReturnType<typeof useFocusReturn>;
+}) {
   const { t, i18n } = useLingui();
   const queryClient = useQueryClient();
   const textOf = useBannerText();
@@ -120,8 +117,17 @@ function BannerItem({ banner, onGone }: { banner: Banner; onGone: () => void }) 
         ? t`Warning:`
         : t`Information:`;
 
-  async function dismiss() {
+  async function dismiss(button: HTMLElement) {
     if (pending) return;
+    // The banner goes away with its button: the next banner's button takes the
+    // focus, else the one before, else the page's heading (WCAG 2.4.3).
+    const buttons = [
+      ...(button.closest("ul")?.querySelectorAll<HTMLElement>("[data-banner-dismiss]") ?? []),
+    ];
+    const index = buttons.indexOf(button);
+    const neighbours = [buttons[index + 1], buttons[index - 1]].map((element) => ({
+      current: element ?? null,
+    }));
     setPending(true);
     setError(undefined);
     try {
@@ -130,7 +136,6 @@ function BannerItem({ banner, onGone }: { banner: Banner; onGone: () => void }) 
           params: { path: { banner_id: banner.id } },
         }),
       );
-      onGone();
       queryClient.setQueryData(
         notificationKeys.banners,
         (current: { data: Banner[] } | undefined) =>
@@ -138,10 +143,10 @@ function BannerItem({ banner, onGone }: { banner: Banner; onGone: () => void }) 
             ? current
             : { data: current.data.filter((candidate) => candidate.id !== banner.id) },
       );
+      returnFocus(...neighbours, pageHeading);
     } catch (failure) {
       // 409: the banner became critical meanwhile; 404: it is gone. Either way reload.
       if (isApiError(failure) && (failure.status === 409 || failure.status === 404)) {
-        onGone();
         await queryClient.invalidateQueries({ queryKey: notificationKeys.banners });
       } else {
         setError(failureText(i18n, failure, t`The banner could not be dismissed. Try again.`));
@@ -182,7 +187,8 @@ function BannerItem({ banner, onGone }: { banner: Banner; onGone: () => void }) 
           aria-busy={pending}
           aria-disabled={pending}
           aria-label={t`Dismiss: ${text}`}
-          onClick={() => void dismiss()}
+          data-banner-dismiss=""
+          onClick={(event) => void dismiss(event.currentTarget)}
         >
           <XIcon aria-hidden="true" />
         </Button>

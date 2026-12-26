@@ -66,19 +66,13 @@ jobs:
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 5
     outputs:
-      install_scripts: ${{ steps.plan.outputs.install_scripts }}
-      daemon_root: ${{ steps.plan.outputs.daemon_root }}
-      e2e: ${{ steps.plan.outputs.e2e }}
-      distro: ${{ steps.plan.outputs.distro }}
-      root_matrix: ${{ steps.plan.outputs.root_matrix }}
-      tier_matrix: ${{ steps.plan.outputs.tier_matrix }}
       egg_userns: ${{ steps.plan.outputs.egg_userns }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - name: Plan matrices and draft path filters
+      # The paths above decide whether this workflow runs, also for drafts.
+      - name: Plan the matrix
         id: plan
         run: bash tools/release/ci-plan.sh >> "$GITHUB_OUTPUT"
 
@@ -86,7 +80,7 @@ jobs:
     needs: changes
     name: online eggs (userns-remap ${{ matrix.userns }})
     # TASK-0247: AppArmor and full host hardening in the halvo-root VM, not halvo-ci.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.changes.outputs.e2e == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.HALVO_ROOT_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 120
     strategy:

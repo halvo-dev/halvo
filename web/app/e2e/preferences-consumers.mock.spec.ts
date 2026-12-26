@@ -56,7 +56,9 @@ async function visibleLinkNames(nav: Locator): Promise<string[]> {
   await expect(
     nav.locator('[data-badge="health"]').filter({ visible: true }).first(),
   ).toBeVisible();
-  return (await nav.getByRole("link").allInnerTexts()).map((name) => name.trim());
+  // The failed-checks shortcut under a list that scrolls is no entry of its own.
+  const links = nav.locator("a:not([data-nav-failed-checks])").filter({ visible: true });
+  return (await links.allInnerTexts()).map((name) => name.trim());
 }
 
 test("the top bar shows the sidebar's entries, switches without a reload and works by keyboard", async ({

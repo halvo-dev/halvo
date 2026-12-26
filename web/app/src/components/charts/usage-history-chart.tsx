@@ -310,7 +310,8 @@ export function UsageHistoryChart({
           "flex min-h-5 flex-wrap items-center text-muted-foreground tabular-nums",
           large ? "gap-x-6 gap-y-1 pb-2 text-sm" : "gap-x-3 text-xs",
         )}
-        aria-live="polite"
+        // Speaks while the reader moves through the chart, not at every poll.
+        aria-live={cursor === undefined ? "off" : "polite"}
         data-history-readout=""
       >
         {readout !== undefined && at !== undefined ? (

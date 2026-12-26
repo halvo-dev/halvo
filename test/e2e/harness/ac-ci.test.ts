@@ -24,7 +24,16 @@ it("pull requests run the deterministic E2E suites in parallel with Go and web c
   assert.match(job("go-lint"), /- run: task gen:check\n\s+- run: task lint\n/);
   const gate = job("go");
   assert.match(gate, /name: lint and test\n/);
-  assert.match(gate, /needs: \[go-lint, go-tests-1, go-tests-2, go-tests-3, go-attack\]/);
+  const needs = /^ {4}needs: \[(.+)\]$/m.exec(gate)?.[1]?.split(", ") ?? [];
+  // The plan, and every job of ci.yml that follows it, except the web tests
+  // behind `web checks` (TASK-0627). tools/ci checks the gate's decisions.
+  const planned = [...ci.matchAll(/^ {4}if: .*\(fromJSON\(needs\.changes\.outputs\.jobs\)\['([\w-]+)'\]\)$/gm)].map(
+    ([, name]) => name as string,
+  );
+  for (const name of ["go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack", "e2e", "e2e-tiers"]) {
+    assert.ok(planned.includes(name), `ci.yml has the planned job ${name}`);
+  }
+  assert.deepEqual([...needs].sort(), ["changes", ...planned.filter((name) => name !== "web")].sort());
   for (const shard of [1, 2, 3]) {
     assert.match(job(`go-tests-${shard}`), /- run: go run \.\/tools\/ci\/testselect go -- \S+/);
   }

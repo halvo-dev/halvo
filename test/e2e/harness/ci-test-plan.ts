@@ -149,7 +149,9 @@ export function assertSelfHostedGoCachePolicy(workflows: Workflow[] = [plan().wo
     for (const step of job.steps) {
       if (!step.uses?.startsWith("actions/setup-go@")) continue;
       const cache = step.with?.cache?.replaceAll(/\s/g, "");
-      assert.ok(cache === "false" || cache === "${{runner.environment!='self-hosted'}}", `${name}: self-hosted Go caches must remain local`);
+      // TASK-0627: ci.yml also leaves the cache out when the CI plan says so.
+      const hosted = ["${{runner.environment!='self-hosted'}}", "${{runner.environment!='self-hosted'&&needs.changes.outputs.go_cache=='true'}}"];
+      assert.ok(cache === "false" || hosted.includes(cache ?? ""), `${name}: self-hosted Go caches must remain local`);
     }
   }
 }

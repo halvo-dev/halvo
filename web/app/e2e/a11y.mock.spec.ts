@@ -76,7 +76,8 @@ const states: PageState[] = [
     name: "/admin/nodes with the enrollment command",
     open: async (page) => {
       await page.goto("/admin/nodes?mock=servers");
-      await pressButton(page, "New enrollment token for node-1");
+      await pressButton(page, "Actions for node-1");
+      await page.getByRole("menuitem", { name: "New enrollment token" }).press("Enter");
       await expect(page.getByTestId("enrollment-command")).toBeVisible();
     },
   },
@@ -159,6 +160,7 @@ const states: PageState[] = [
     name: "node page with facts, cores, allocation and settings",
     open: async (page) => {
       await page.goto(`${NODE}?mock=servers`);
+      await page.locator("[data-node-details] summary").click();
       await expect(page.getByText("Hard disk quotas active")).toBeVisible();
       await page.getByRole("tab", { name: "Settings" }).click();
       await page.getByLabel("Memory reserve for the host (MiB)").fill("1");
@@ -335,7 +337,8 @@ test.describe("reflow at 320 CSS px with long German text", () => {
     [
       "/admin/nodes?mock=servers",
       async (page) => {
-        await pressButton(page, "Neues Registrierungstoken für node-1");
+        await pressButton(page, "Aktionen für node-1");
+        await page.getByRole("menuitem", { name: "Neues Registrierungstoken" }).press("Enter");
         await expect(page.getByTestId("enrollment-command")).toBeVisible();
       },
     ],
@@ -398,6 +401,7 @@ test.describe("reflow at 320 CSS px with long German text", () => {
     [
       `${NODE}?mock=servers`,
       async (page) => {
+        await page.locator("[data-node-details] summary").click();
         await expect(page.getByText("Harte Speicherquoten aktiv")).toBeVisible();
       },
     ],
@@ -466,7 +470,8 @@ test("pages without the console cause no CSP violation at all", async ({ page })
   await expect(page.getByRole("link", { name: "Lobby" })).toBeVisible();
   await openNavGroup(page, "Infrastructure");
   await followLink(page, "Nodes");
-  await pressButton(page, "New enrollment token for node-1");
+  await pressButton(page, "Actions for node-1");
+  await page.getByRole("menuitem", { name: "New enrollment token" }).press("Enter");
   await expect(page.getByTestId("enrollment-command")).toBeVisible();
   // TASK-0280: the commands show in a modal dialog; Esc closes it.
   await page.keyboard.press("Escape");

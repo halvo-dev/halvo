@@ -25,32 +25,31 @@ import { cn } from "@/lib/utils";
 export const serverRowsContainer = "@container/servers min-w-0";
 
 /**
- * A server row on a phone (below 40 rem): the name with the whole width and the
- * row menu, then the state and one named usage value. Shared by both server
- * lists and the dashboard; a longer state moves the value to its own line.
+ * A server row on a phone (below 40 rem), 66 to 90 px high: the name and one
+ * line of facts beside the row menu, then the state and one named usage value.
+ * The quick actions are in the row menu only. Shared by both server lists and
+ * the dashboard; a longer state moves the value to its own line.
  */
 export const phoneRow = {
   table: "@max-[40rem]/servers:block",
   head: "@max-[40rem]/servers:hidden",
   body: "@max-[40rem]/servers:block",
-  // The touch line of quick actions (`touchLineClass`) takes the row's bottom.
-  row: "@max-[40rem]/servers:flex @max-[40rem]/servers:flex-wrap @max-[40rem]/servers:items-center @max-[40rem]/servers:gap-x-3 @max-[40rem]/servers:gap-y-2 @max-[40rem]/servers:px-4 @max-[40rem]/servers:py-3 @max-[40rem]/servers:has-data-[touch-line]:pb-13",
+  row: "@max-[40rem]/servers:flex @max-[40rem]/servers:flex-wrap @max-[40rem]/servers:items-center @max-[40rem]/servers:gap-x-3 @max-[40rem]/servers:gap-y-1.5 @max-[40rem]/servers:px-4 @max-[40rem]/servers:py-2",
   server:
     "@max-[40rem]/servers:order-1 @max-[40rem]/servers:block @max-[40rem]/servers:min-w-0 @max-[40rem]/servers:w-auto @max-[40rem]/servers:grow @max-[40rem]/servers:basis-[calc(100%-3.5rem)] @max-[40rem]/servers:p-0",
-  menu: "@max-[40rem]/servers:order-2 @max-[40rem]/servers:-mr-2 @max-[40rem]/servers:block @max-[40rem]/servers:w-auto @max-[40rem]/servers:self-start @max-[40rem]/servers:p-0",
+  menu: "@max-[40rem]/servers:order-2 @max-[40rem]/servers:-my-1 @max-[40rem]/servers:-mr-2 @max-[40rem]/servers:block @max-[40rem]/servers:w-auto @max-[40rem]/servers:self-start @max-[40rem]/servers:p-0",
   state:
     "@max-[40rem]/servers:order-3 @max-[40rem]/servers:block @max-[40rem]/servers:w-auto @max-[40rem]/servers:min-w-0 @max-[40rem]/servers:grow @max-[40rem]/servers:p-0",
   usage:
-    "@max-[40rem]/servers:order-4 @max-[40rem]/servers:block @max-[40rem]/servers:w-40 @max-[40rem]/servers:p-0",
+    "@max-[40rem]/servers:order-4 @max-[40rem]/servers:block @max-[40rem]/servers:w-auto @max-[40rem]/servers:min-w-40 @max-[40rem]/servers:grow-[99] @max-[40rem]/servers:basis-40 @max-[40rem]/servers:p-0 @max-[40rem]/servers:empty:hidden",
 } as const;
 
-/** Touch screens: the quick actions as a line of the row, on a phone its last one. */
-export const touchLineClass =
-  "mt-1 -ml-3 @max-[40rem]/servers:absolute @max-[40rem]/servers:bottom-1 @max-[40rem]/servers:left-1 @max-[40rem]/servers:m-0";
+/** Touch screens with a table: the quick actions as a line of the row. On a phone they are in its menu. */
+export const touchLineClass = "mt-1 -ml-3 @max-[40rem]/servers:hidden";
 
 /** The name link (24 px target, also beside the copy button); its `::after` covers the nearest `relative` ancestor (row or card). */
 export const serverNameLinkClass =
-  "min-h-6 max-w-full min-w-0 content-center rounded-sm text-[15px] leading-5 font-[560] break-words hyphens-manual text-foreground after:absolute after:inset-0 after:content-[''] hover:text-primary @max-[40rem]/servers:text-sm";
+  "min-h-6 max-w-full min-w-0 content-center rounded-sm text-[15px] leading-5 font-[560] break-words hyphens-manual text-foreground after:absolute after:inset-0 after:content-[''] hover:text-primary @max-[40rem]/servers:min-h-5 @max-[40rem]/servers:basis-full @max-[40rem]/servers:text-sm";
 
 /** The picture, the name as the row's link, and the lines below it. */
 export function ServerNameCell({
@@ -58,6 +57,7 @@ export function ServerNameCell({
   name,
   target,
   secondary,
+  compact,
   children,
 }: {
   serverId: string;
@@ -66,13 +66,20 @@ export function ServerNameCell({
   target?: "server" | "admin" | undefined;
   /** The muted second line, e.g. the software. */
   secondary?: ReactNode;
+  /** A low row (long lists): a smaller picture, centred on the name and its second line. */
+  compact?: boolean | undefined;
   /** More lines: the address, notices, a status line. */
   children?: ReactNode;
 }) {
   return (
     <div className="flex min-w-0 items-start gap-3">
-      <ServerThumb serverId={serverId} className="@max-[46rem]/servers:hidden" />
-      <div className="flex min-w-0 flex-1 flex-col items-start">
+      <ServerThumb
+        serverId={serverId}
+        size={compact === true ? "sm" : "md"}
+        className={cn("@max-[46rem]/servers:hidden", compact === true && "mt-2")}
+      />
+      {/* On a phone the facts and notices share one line below the name. */}
+      <div className="flex min-w-0 flex-1 flex-col items-start @max-[40rem]/servers:flex-row @max-[40rem]/servers:flex-wrap @max-[40rem]/servers:gap-x-2">
         {target === "admin" ? (
           <Link to="/admin/servers/$serverId" params={{ serverId }} className={serverNameLinkClass}>
             {name}
@@ -83,7 +90,7 @@ export function ServerNameCell({
           </Link>
         )}
         {secondary !== undefined && (
-          <span className="max-w-full text-[13px] leading-[1.125rem] break-words text-muted-foreground">
+          <span className="max-w-full min-w-0 text-[13px] leading-[1.125rem] break-words text-muted-foreground has-[>[data-row-id]]:@max-[40rem]/servers:hidden">
             {secondary}
           </span>
         )}
@@ -108,6 +115,7 @@ export function ServerFacts({
   node,
   access,
   uptime,
+  whole,
   nodeClassName,
 }: {
   software?: string | undefined;
@@ -116,11 +124,20 @@ export function ServerFacts({
   access?: { kind: string; text: string } | undefined;
   /** The uptime in words, for a table without room for its column. */
   uptime?: RowUptime | undefined;
+  /** A line that may be cut says all of it in its tooltip. */
+  whole?: boolean | undefined;
   /** Hides the node where the table shows it in a column. */
   nodeClassName?: string | undefined;
 }) {
   return (
-    <span data-row-meta="">
+    <span
+      data-row-meta=""
+      title={
+        whole === true
+          ? [software, node, access?.text, uptime?.text].filter(Boolean).join(" · ")
+          : undefined
+      }
+    >
       {software}
       {node !== undefined && (
         <span className={nodeClassName} data-row-node="">
@@ -136,9 +153,8 @@ export function ServerFacts({
         </>
       )}
       {uptime !== undefined && (
-        // Its own line on a phone, so the skeleton knows the row's height.
-        <span className="@max-[40rem]/servers:block @min-[66rem]/servers:hidden" data-row-uptime="">
-          <span className="@max-[40rem]/servers:hidden">{" · "}</span>
+        <span className="@min-[76rem]/servers:hidden" data-row-uptime="">
+          {" · "}
           <time dateTime={uptime.since} title={uptime.title} className="whitespace-nowrap">
             {uptime.text}
           </time>
@@ -220,18 +236,22 @@ export function ServerUsageCell({
   const dim = kind === "stale";
   const limitText = usage !== undefined ? usage.limit : limit;
   const share = finiteShare(usage?.share);
-  // A value without a limit has no scale: no track that would claim one.
-  const scale = usage === undefined || share !== undefined;
   return (
     <span
       data-usage={id ?? metric}
       data-reading={kind}
-      className="flex min-w-0 flex-col items-start text-sm @max-[40rem]/servers:text-[13px]"
+      className={cn(
+        "flex min-w-0 flex-col items-start text-sm @max-[40rem]/servers:text-[13px]",
+        // A phone row says the age beside the value, not on a line of its own.
+        phoneLabel !== undefined &&
+          "@max-[40rem]/servers:grid @max-[40rem]/servers:grid-cols-[1fr_auto] @max-[40rem]/servers:items-baseline @max-[40rem]/servers:gap-x-1.5",
+      )}
     >
       {label !== undefined && (
         <span className="text-xs leading-4 text-muted-foreground">{label}</span>
       )}
-      <span className="leading-5 whitespace-nowrap tabular-nums">
+      {/* Value and limit break apart rather than run into the next column (WCAG 1.4.12). */}
+      <span className="leading-5 tabular-nums *:whitespace-nowrap @max-[40rem]/servers:whitespace-nowrap">
         {phoneLabel !== undefined && (
           <span className="mr-1.5 hidden text-xs text-muted-foreground @max-[40rem]/servers:inline">
             {phoneLabel}
@@ -247,24 +267,36 @@ export function ServerUsageCell({
           empty={<UsageDash label={kind === "offline" ? t`Offline` : t`No live values`} />}
         />
         {limitText !== undefined && (
-          <span className="text-[0.93em] text-muted-foreground @max-[54rem]/servers:sr-only">
+          <>
             {" "}
-            {limitText}
-          </span>
+            <span className="text-[0.93em] text-muted-foreground @max-[54rem]/servers:sr-only">
+              {limitText}
+            </span>
+          </>
         )}
       </span>
-      {scale ? (
+      {/* No value or no limit, no scale: an empty track would read as "0 %". */}
+      {share !== undefined ? (
         <UsageBar
           share={share}
           metric={metric}
           dim={dim}
-          className={cn("mt-1", wide !== true && "max-w-[110px] @max-[40rem]/servers:max-w-none")}
+          className={cn(
+            "mt-1 @max-[40rem]/servers:col-span-full",
+            wide !== true && "max-w-[110px] @max-[40rem]/servers:max-w-none",
+          )}
         />
       ) : (
-        <span aria-hidden="true" className="mt-1 block h-[5px]" />
+        <span aria-hidden="true" className="mt-1 block h-[5px] @max-[40rem]/servers:hidden" />
       )}
       {reading?.kind === "stale" && (
-        <span className="mt-0.5 text-xs leading-4 text-muted-foreground">
+        <span
+          className={cn(
+            "mt-0.5 text-xs leading-4 text-muted-foreground",
+            phoneLabel !== undefined &&
+              "@max-[40rem]/servers:col-start-2 @max-[40rem]/servers:row-start-1 @max-[40rem]/servers:mt-0",
+          )}
+        >
           {t`${reading.age} old`}
         </span>
       )}

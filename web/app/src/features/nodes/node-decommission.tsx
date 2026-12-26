@@ -10,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { PowerOffIcon, Trash2Icon } from "lucide-react";
 import { type ComponentProps, useId, useRef, useState } from "react";
+import { SettingsPanel, SettingsSection } from "@/components/layout/settings-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,13 +18,14 @@ import { SudoConfirmDialog } from "@/features/account/account-ui";
 import { adminKeys } from "@/features/admin-servers/admin-queries";
 import { useSudo } from "@/features/auth/sudo";
 import { LostNodeRepositories } from "@/features/backups/move-repository";
-import { PreviewSection } from "@/features/eggs/egg-preview";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import { nodeKeys } from "@/features/nodes/node-queries";
+import { plainRowClass } from "@/features/nodes/node-settings-ui";
 import { ApiError, api, type Node, type Schemas, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
 import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 type Result = Schemas["NodeDecommissionResult"];
 
@@ -42,42 +44,51 @@ function DecommissionSection({ node }: { node: Node }) {
   const deletable = decommissioned || node.status === "pending_enrollment";
   const when = decommissioned ? formatDateTime(node.decommissioned_at as string, i18n.locale) : "";
   return (
-    <PreviewSection title={t`Decommission node`}>
-      <div className="flex flex-col gap-4" data-decommissioned={decommissioned ? "yes" : "no"}>
-        {decommissioned ? (
-          <p className="text-sm">
-            <Trans>
-              This node was decommissioned on {when}. Its daemon can only connect again after a new
-              enrollment. Delete the node once nothing is left on it.
-            </Trans>
+    <SettingsSection id="node-decommission" title={t`Decommission node`} framed={false}>
+      <SettingsPanel className="border-danger-line">
+        <div
+          className={cn(plainRowClass, "flex flex-col gap-4")}
+          data-decommissioned={decommissioned ? "yes" : "no"}
+        >
+          {decommissioned ? (
+            <p className="text-sm">
+              <Trans>
+                This node was decommissioned on {when}. Its daemon can only connect again after a
+                new enrollment. Delete the node once nothing is left on it.
+              </Trans>
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              <Trans>
+                Use this only when the node's host is permanently gone. Decommissioning locks the
+                node out and deletes all of its servers in the panel, so their owners can delete
+                their accounts and the node can be removed.
+              </Trans>
+            </p>
+          )}
+          {online && !decommissioned && (
+            <p className="text-sm" data-decommission-online="">
+              <Trans>
+                The node is online. Stop its daemon first: a node that still answers is not lost,
+                and its servers can be moved or deleted normally.
+              </Trans>
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <DecommissionDialog
+              node={node}
+              disabled={online && !decommissioned}
+              onDone={setResult}
+            />
+            {deletable && <DeleteNodeDialog node={node} />}
+          </div>
+          <p role="status" className="text-sm empty:sr-only" data-decommission-status="">
+            {result !== undefined && <ResultText result={result} />}
           </p>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            <Trans>
-              Use this only when the node's host is permanently gone. Decommissioning locks the node
-              out and deletes all of its servers in the panel, so their owners can delete their
-              accounts and the node can be removed.
-            </Trans>
-          </p>
-        )}
-        {online && !decommissioned && (
-          <p className="text-sm" data-decommission-online="">
-            <Trans>
-              The node is online. Stop its daemon first: a node that still answers is not lost, and
-              its servers can be moved or deleted normally.
-            </Trans>
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-3">
-          <DecommissionDialog node={node} disabled={online && !decommissioned} onDone={setResult} />
-          {deletable && <DeleteNodeDialog node={node} />}
+          {(decommissioned || result !== undefined) && <LostNodeRepositories nodeId={node.id} />}
         </div>
-        <p role="status" className="text-sm" data-decommission-status="">
-          {result !== undefined && <ResultText result={result} />}
-        </p>
-        {(decommissioned || result !== undefined) && <LostNodeRepositories nodeId={node.id} />}
-      </div>
-    </PreviewSection>
+      </SettingsPanel>
+    </SettingsSection>
   );
 }
 

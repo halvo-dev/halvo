@@ -2,7 +2,7 @@
 // cleanup of the containers the daemon created during the run.
 
 import { usernsRemapFrom } from "./datafs.ts";
-import { capture, run } from "./proc.ts";
+import { capture, run, withRetries } from "./proc.ts";
 import { COMPOSE_FILE, REPO_ROOT } from "./run-state.ts";
 
 export const POSTGRES_PASSWORD_ENV = "HALVO_DEV_POSTGRES_PASSWORD";
@@ -12,9 +12,23 @@ function composeArgs(project: string, ...rest: string[]): string[] {
 }
 
 /** Starts PostgreSQL and returns its loopback address (`127.0.0.1:<port>`). */
-export async function startPostgres(project: string, password: string): Promise<string> {
+export async function startPostgres(
+  project: string,
+  password: string,
+  retryDelayMs = 5_000,
+): Promise<string> {
   // The password reaches compose only through its environment.
   const env = { ...process.env, [POSTGRES_PASSWORD_ENV]: password };
+  // Only the download is repeated: Docker Hub answers 502 now and then. A
+  // container that does not start must fail the run at once.
+  await withRetries(3, retryDelayMs, () =>
+    run("docker", composeArgs(project, "pull", "--policy", "missing", "postgres"), {
+      cwd: REPO_ROOT,
+      env,
+      log: "compose.log",
+      timeoutMs: 180_000,
+    }),
+  );
   await run(
     "docker",
     composeArgs(project, "up", "--detach", "--wait", "--wait-timeout", "120", "postgres"),

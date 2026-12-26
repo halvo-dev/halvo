@@ -48,22 +48,20 @@ test.describe("viewport budget at 1280×800 (rule 1)", () => {
     ]) {
       expect(await top(page, selector), selector).toBeLessThan(800);
     }
-    // Everything else stays on the page, below the servers.
+    // The states stand in the head of the servers, everything else below them.
     const servers = await top(page, "[data-server-row]");
-    for (const selector of [
-      "[data-widget=health]",
-      "[data-widget=users]",
-      "[data-widget=servers]",
-      "[data-widget=nodes]",
-    ]) {
+    await expect(page.locator("[data-widget=servers]")).toBeVisible();
+    expect(await top(page, "[data-widget=servers]")).toBeLessThan(servers);
+    for (const selector of ["[data-widget=health]", "[data-widget=users]", "[data-widget=nodes]"]) {
       await expect(page.locator(selector)).toBeVisible();
       expect(await top(page, selector), selector).toBeGreaterThan(servers);
     }
     // The node table is one click away (rule 5).
-    const table = page.locator("[data-widget=nodes]");
-    await expect(table.getByRole("table")).toBeHidden();
-    await table.locator("summary").click();
-    await expect(table.getByRole("table")).toBeVisible();
+    const nodes = page.getByRole("button", { name: "Show the nodes as a table" });
+    const table = page.getByRole("table", { name: "Nodes" });
+    await expect(table).toBeHidden();
+    await nodes.click();
+    await expect(table).toBeVisible();
   });
 
   // Task: TASK-0305 AC-01
@@ -226,7 +224,7 @@ test.describe("reduced motion", () => {
   // Task: TASK-0305 AC-03
   test("the disclosure chevrons do not animate", async ({ page }) => {
     await page.goto("/admin?mock=servers");
-    const chevron = page.locator("[data-widget=nodes] summary svg");
+    const chevron = page.locator("[data-widget=nodes] button svg");
     await expect(chevron).toBeVisible();
     // The app's reduced-motion rule leaves 0.01 ms, the conventional "off".
     const duration = await chevron.evaluate(

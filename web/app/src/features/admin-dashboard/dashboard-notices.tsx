@@ -157,7 +157,12 @@ function NoticeList({ data }: { data: AdminDashboard }) {
               withoutMfa === 1
                 ? t`1 admin has no second factor`
                 : t`${n(withoutMfa)} admins have no second factor`,
-            body: <Trans>Ask these admins to add a second factor to protect their accounts.</Trans>,
+            body: (
+              <Trans>
+                A stolen password is enough to take over these accounts. Ask them to add a second
+                factor, or require one for admins in the security settings.
+              </Trans>
+            ),
             action: step(
               canPerform(user, "admin.settings.manage"),
               <Link to="/admin/settings" hash="sign-in" className={stepClass}>

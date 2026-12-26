@@ -129,7 +129,8 @@ test.describe("desktop: sticky header and independent sidebar", () => {
       "Management",
     ]);
     await expect(sidebar.getByRole("button", { expanded: false })).toHaveCount(2);
-    expect(await sidebar.getByRole("link").count()).toBe(13);
+    // The failed-checks shortcut at the foot is no entry: it stands there only while the list scrolls.
+    expect(await sidebar.locator("a:not([data-nav-failed-checks])").count()).toBe(13);
 
     const access = sidebar.getByRole("button", { name: "Access" });
     await access.focus();
@@ -242,7 +243,7 @@ test.describe("long German labels in the sidebar (206, 234 and 258 px)", () => {
     // At this width every entry stays on one line.
     const heights = () =>
       sidebar
-        .getByRole("link")
+        .locator("a:not([data-nav-failed-checks])")
         .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height));
     for (const height of await heights()) expect(height).toBeLessThanOrEqual(40);
 
@@ -269,16 +270,17 @@ test.describe("a low window (1280 × 640)", () => {
   test("every entry, Settings and the account menu are reachable by keyboard", async ({ page }) => {
     await page.goto("/servers?mock=servers");
     const nav = page.getByRole("navigation", { name: "Main" });
-    const links = nav.getByRole("link");
+    const links = nav.locator("a:not([data-nav-failed-checks])");
     await expect(links).toHaveCount(13);
     await openAllNavGroups(nav);
     await expect(links).toHaveCount(19);
-    const total = await links.count();
+    // With the failed-checks shortcut, which stands at the foot beside Settings.
+    const total = await nav.getByRole("link").count();
     await links.first().focus();
     const list = await box(nav.locator("[data-nav-scroll]"));
     const bottom = (list?.y ?? 0) + (list?.height ?? 0);
     const reached = new Set<string>();
-    // 19 links, 4 group headings and the account block.
+    // 20 links, 4 group headings and the account block.
     for (let step = 0; step < total + 4; step += 1) {
       const focused = nav.locator("a:focus");
       if ((await focused.count()) === 1) {
@@ -287,7 +289,7 @@ test.describe("a low window (1280 × 640)", () => {
         reached.add(name);
         // Nothing hides behind the foot.
         const rect = await box(focused);
-        if (name !== "Settings") {
+        if (name !== "Settings" && name !== "1 check failed") {
           expect((rect?.y ?? 0) + (rect?.height ?? 0), name).toBeLessThanOrEqual(bottom + 1);
         }
       }

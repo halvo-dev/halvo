@@ -52,6 +52,8 @@ describe("node page reachability check (audit J-10)", () => {
     serveNode(makeResourceNode());
     renderApp(`/admin/nodes/${NODE_ID}`);
     const region = await section();
+    // TASK-0640 Q2: the check is one of the folded technical details.
+    await userEvent.click(screen.getByText("Technical details"));
     const button = within(region).getByRole("button", { name: "Check reachability" });
     await userEvent.click(button);
     const alert = await within(region).findByRole("alert");

@@ -56,9 +56,11 @@ or a Playwright test with its file and declaration line.
 `go run ./tools/attackcheck -release -results /path/to/ci-artifacts` also
 requires a passing proving test for every priority-h row. The artifact root
 must contain `commit.txt` with the full candidate HEAD SHA, written by the
-coordinator after downloading artifacts from that SHA's CI run, and
-`ac-results-go/` with the existing accheck TSV or raw `go test -json` reports,
-or `ac-results-e2e*/` with accheck TSV or Playwright JSON reports.
+coordinator after downloading artifacts from that SHA's CI run, `ci-verdict/`
+with the verdict of a green full run on it
+([Release evidence](../dev/ci.md#release-evidence)), and the job artifacts
+`ac-results-JOB/` or `ac-results-JOB--LEG/` with accheck TSV, raw
+`go test -json` or Playwright JSON reports.
 The candidate worktree must be clean; otherwise its files are not the tested
 commit even when HEAD has the expected hash.
 The checker verifies the CI `go` job still runs `task test` over all packages.

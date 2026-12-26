@@ -87,9 +87,10 @@ describe("/admin/servers one layout (TASK-0278, TASK-0432)", () => {
     );
     const { container } = renderApp("/admin/servers");
     await screen.findByRole("table");
-    // Every state column stays, zeros included (TASK-0432 AC-04).
-    expect(container.querySelector('[data-summary="installing"] dd')).toHaveTextContent("0");
-    expect(container.querySelector('[data-summary="error"] dd')).toHaveTextContent("0");
+    // The admin list has no install state: no place says "0" about something it does not know.
+    expect(container.querySelector('[data-summary="installing"]')).toBeNull();
+    expect(container.querySelector('[data-summary="error"]')).toBeNull();
+    expect(container.querySelector('[data-summary="unknown"]')).toBeNull();
     expect(container.querySelector('[data-summary="running"] dd')).toHaveTextContent("2");
     expect(container.querySelector('[data-summary="starting"] dd')).toHaveTextContent("2");
     expect(container.querySelector('[data-summary="offline"] dd')).toHaveTextContent("1");

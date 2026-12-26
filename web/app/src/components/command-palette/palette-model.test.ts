@@ -149,13 +149,26 @@ describe("sectionsForQuery", () => {
     expect(keys("", ["section:srv_lobby:files", "server:gone"], "srv_creative")).toEqual([
       ["recent", ["section:srv_lobby:files"]],
       ["actions", ["power:srv_creative:restart", "power:srv_creative:stop"]],
+      [
+        "servers",
+        ["server:srv_lobby", "server:srv_creative", "server:srv_survival", "server:srv_proxy"],
+      ],
+      ["pages", ["page:/admin", "page:/admin/nodes"]],
     ]);
-    // Nothing visited and no server open: the first servers.
+    // Nothing visited and no server open: the first servers and the pages.
     expect(keys("")).toEqual([
       [
         "servers",
         ["server:srv_lobby", "server:srv_creative", "server:srv_survival", "server:srv_proxy"],
       ],
+      ["pages", ["page:/admin", "page:/admin/nodes"]],
+    ]);
+    // A target stands once: visited ones are not repeated in their own group.
+    const visited = keys("", ["server:srv_lobby", "page:/admin"]);
+    expect(visited).toEqual([
+      ["recent", ["server:srv_lobby", "page:/admin"]],
+      ["servers", ["server:srv_creative", "server:srv_survival", "server:srv_proxy"]],
+      ["pages", ["page:/admin/nodes"]],
     ]);
     expect(keys("minecraft")).toEqual([]);
   });

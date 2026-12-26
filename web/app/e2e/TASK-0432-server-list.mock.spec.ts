@@ -428,7 +428,31 @@ for (const { path, count, who } of LOAD_CASES) {
 test.describe("touch screens", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
+  // Phones: the row menu has them, so a list of servers fits on the screen.
   for (const width of [390, 320]) {
+    test(`has the quick actions in the row menu at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await open(page, "/servers?mock=servers");
+      const row = page.locator('[data-server-row="srv_01jd0000000000000000000001"]');
+      expect((await row.boundingBox())?.height ?? 0).toBeLessThanOrEqual(90);
+      const trigger = row.locator("[data-row-menu]");
+      expect((await trigger.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await trigger.click();
+      await expect(page.getByRole("menu")).toBeVisible();
+      await waitForAnimations(page);
+      for (const name of ["Open console", "Stop", "Open files"]) {
+        const item = page.getByRole("menuitem", { name, exact: true });
+        await expect(item).toBeVisible();
+        expect((await item.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      }
+      await page.keyboard.press("Escape");
+      await expectNoHorizontalScroll(page);
+      await waitForAnimations(page);
+      await expectNoAxeViolations(page);
+    });
+  }
+
+  for (const width of [1024, 768]) {
     test(`keeps the quick actions visible in each row at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await open(page, "/servers?mock=servers");

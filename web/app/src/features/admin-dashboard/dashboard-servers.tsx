@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useSyncExternalStore } from "react";
 import { LoadError } from "@/components/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
+import { type MapState, StateLabel } from "@/components/ui/state-mark";
 import {
   Table,
   TableBody,
@@ -85,6 +86,7 @@ const HISTORY_RANGE = "1h";
 export function DashboardServers({
   application,
   total,
+  counts,
   announced,
   now,
   className,
@@ -92,6 +94,8 @@ export function DashboardServers({
   /** Every server the caller administers; otherwise their own and shared ones. */
   application: boolean;
   total: number | undefined;
+  /** The panel's own counts of the same servers. */
+  counts: Schemas["ServerStateCounts"] | undefined;
   /** The banner already names the caller's own servers, so an empty list does not repeat it. */
   announced?: boolean;
   now: number;
@@ -99,11 +103,43 @@ export function DashboardServers({
 }) {
   const { t } = useLingui();
   const n = useNumber();
+  const adminRow = useAdminRowState();
+  const clientRow = useServerState();
+  const admin = useQuery({
+    queryKey: ADMIN_LIST_KEY,
+    queryFn: () =>
+      unwrap(api.GET("/api/application/servers", { params: { query: { limit: ROW_LIMIT } } })),
+    enabled: application,
+    retry: false,
+  });
+  const client = useInfiniteQuery({
+    ...filteredServerListQueryOptions({ pageSize: ROW_LIMIT }),
+    enabled: !application,
+  });
+  const adminServers = admin.data?.data;
+  const clientServers = client.data?.pages[0]?.data;
   const title = application ? t`Servers` : t`Your servers`;
+  // With every server in the table the head counts what the rows say. The
+  // admin list has no install state, so the panel's own counts could name a
+  // state that no row shows; they stand in only where the table is an excerpt.
+  const rows = application ? adminServers?.map(adminRow) : clientServers?.map(clientRow);
+  const complete = rows !== undefined && total !== undefined && rows.length >= total;
+  const failed = application ? admin.isError : client.isError;
+  // Until the rows are there, a short list could still turn out complete.
+  const excerpt = rows !== undefined || failed || (total ?? 0) > ROW_LIMIT;
   return (
     <DashboardPanel
       title={title}
       count={total === undefined ? undefined : n(total)}
+      facts={
+        total === 0 || rows?.length === 0 ? undefined : (
+          <StateSummary
+            label={t`Server states`}
+            rows={complete ? rows : undefined}
+            counts={excerpt ? counts : undefined}
+          />
+        )
+      }
       action={
         <WidgetLink to={application ? "/admin/servers" : "/servers"} label={t`View all: ${title}`}>
           <Trans>View all</Trans>
@@ -113,67 +149,91 @@ export function DashboardServers({
       flush
     >
       {application ? (
-        <AdminRows total={total} now={now} />
+        <ServerListStatus query={admin} count={adminServers?.length} total={total}>
+          <Rows uptime={false}>
+            {adminServers?.slice(0, ROW_LIMIT).map((server) => (
+              <AdminRow key={server.id} server={server} now={now} />
+            ))}
+          </Rows>
+        </ServerListStatus>
+      ) : // The counts may already say that there is no server.
+      total === 0 || clientServers?.length === 0 ? (
+        <p
+          className="px-(--card-inset) py-4 text-sm text-muted-foreground"
+          data-empty="client-servers"
+        >
+          {announced === true ? (
+            <Trans>An admin can create one for you.</Trans>
+          ) : (
+            <Trans>You have no servers yet. An admin can create one for you.</Trans>
+          )}
+        </p>
       ) : (
-        <ClientRows total={total} announced={announced === true} now={now} />
+        <ServerListStatus query={client} count={clientServers?.length} total={total} uptime>
+          <Rows uptime>
+            {clientServers?.slice(0, ROW_LIMIT).map((server) => (
+              <ClientRow key={server.id} server={server} now={now} />
+            ))}
+          </Rows>
+        </ServerListStatus>
       )}
     </DashboardPanel>
   );
 }
 
-function AdminRows({ total, now }: { total: number | undefined; now: number }) {
-  const list = useQuery({
-    queryKey: ADMIN_LIST_KEY,
-    queryFn: () =>
-      unwrap(api.GET("/api/application/servers", { params: { query: { limit: ROW_LIMIT } } })),
-    retry: false,
-  });
+const STATE_ORDER: readonly MapState[] = ["running", "starting", "installing", "error", "offline"];
+
+/** The states above zero beside the panel's title; its line is kept while they load. */
+function StateSummary({
+  label,
+  rows,
+  counts,
+}: {
+  label: string;
+  rows: readonly { state: MapState; label: string }[] | undefined;
+  counts: Schemas["ServerStateCounts"] | undefined;
+}) {
+  const { t } = useLingui();
+  const n = useNumber();
+  const entries = new Map<string, { state: MapState; label: string; value: number }>();
+  const add = (state: MapState, name: string, value: number) => {
+    const before = entries.get(name)?.value ?? 0;
+    if (value > 0) entries.set(name, { state, label: name, value: before + value });
+  };
+  if (rows !== undefined) for (const row of rows) add(row.state, row.label, 1);
+  else if (counts !== undefined) {
+    add("running", t`Running`, counts.running);
+    add("starting", t`Starting or stopping`, counts.starting + counts.stopping);
+    add("installing", t`Installing`, counts.installing);
+    add("error", t`Suspended`, counts.suspended);
+    add("offline", t`Offline`, counts.offline);
+    add("offline", t`State unknown`, counts.unknown);
+  }
+  const shown = [...entries.values()].sort(
+    (a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state),
+  );
+  if (shown.length === 0) return <StateSummarySpace />;
   return (
-    <ServerListStatus query={list} count={list.data?.data.length} total={total}>
-      <Rows uptime={false}>
-        {list.data?.data.slice(0, ROW_LIMIT).map((server) => (
-          <AdminRow key={server.id} server={server} now={now} />
-        ))}
-      </Rows>
-    </ServerListStatus>
+    <ul
+      aria-label={label}
+      data-widget="servers"
+      className="flex min-h-5 min-w-0 flex-wrap gap-x-4 gap-y-1"
+    >
+      {shown.map((entry) => (
+        <li key={entry.label} data-count={entry.state} className="flex items-baseline gap-1.5">
+          <StateLabel state={entry.state} pulse={false} className="text-muted-foreground">
+            {entry.label}
+          </StateLabel>
+          <span className="text-[13px] font-[650] tabular-nums">{n(entry.value)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function ClientRows({
-  total,
-  announced,
-  now,
-}: {
-  total: number | undefined;
-  announced: boolean;
-  now: number;
-}) {
-  const list = useInfiniteQuery(filteredServerListQueryOptions({ pageSize: ROW_LIMIT }));
-  const rows = list.data?.pages[0]?.data;
-  // The counts may already say that there is no server.
-  if (total === 0 || rows?.length === 0) {
-    return (
-      <p
-        className="px-(--card-inset) py-4 text-sm text-muted-foreground"
-        data-empty="client-servers"
-      >
-        {announced ? (
-          <Trans>An admin can create one for you.</Trans>
-        ) : (
-          <Trans>You have no servers yet. An admin can create one for you.</Trans>
-        )}
-      </p>
-    );
-  }
-  return (
-    <ServerListStatus query={list} count={rows?.length} total={total} uptime>
-      <Rows uptime>
-        {rows?.slice(0, ROW_LIMIT).map((server) => (
-          <ClientRow key={server.id} server={server} now={now} />
-        ))}
-      </Rows>
-    </ServerListStatus>
-  );
+/** Keeps the line of the states on a phone, so the rows do not move when they arrive. */
+export function StateSummarySpace() {
+  return <span aria-hidden="true" className="block h-5" />;
 }
 
 function ServerListStatus({
@@ -292,10 +352,23 @@ const SERVER_STATE = {
   suspended: msg`Suspended`,
 };
 
-function AdminRow({ server, now }: { server: AdminServerListItem; now: number }) {
-  const { t, i18n } = useLingui();
-  const user = useCurrentUser();
+/** What a row of the admin list says about its server. */
+function useAdminRowState(): (server: AdminServerListItem) => { state: MapState; label: string } {
+  const { i18n } = useLingui();
   const deletionLabel = useDeletionStateLabel();
+  return (server) => {
+    if (server.deletion_state !== null) {
+      return { state: "error", label: deletionLabel(server.deletion_state) };
+    }
+    const mark = serverMark(server);
+    return { state: mark.state, label: i18n._(SERVER_STATE[mark.label]) };
+  };
+}
+
+function AdminRow({ server, now }: { server: AdminServerListItem; now: number }) {
+  const { t } = useLingui();
+  const user = useCurrentUser();
+  const state = useAdminRowState()(server);
   const canRead = canPerform(user, "admin.servers.read", { nodeId: server.node_id });
   const history = useQuery({
     queryKey: ["admin-servers", "history", server.id, server.node_id, HISTORY_RANGE] as const,
@@ -315,7 +388,6 @@ function AdminRow({ server, now }: { server: AdminServerListItem; now: number })
     running,
     now,
   );
-  const mark = serverMark(server);
   return (
     <TableRow className={cn("relative", phoneRow.row)} data-server-row={server.id}>
       <TableCell className={cn(NAME_CELL, phoneRow.server)}>
@@ -330,14 +402,7 @@ function AdminRow({ server, now }: { server: AdminServerListItem; now: number })
         </ServerNameCell>
       </TableCell>
       <TableCell className={phoneRow.state}>
-        <ServerStateCell
-          state={server.deletion_state === null ? mark.state : "error"}
-          label={
-            server.deletion_state === null
-              ? i18n._(SERVER_STATE[mark.label])
-              : deletionLabel(server.deletion_state)
-          }
-        />
+        <ServerStateCell {...state} />
       </TableCell>
       <UsageCells usage={usage} pending={history.isLoading} failed={history.isError} />
       <TableCell className={cn("px-1 text-right @min-[47rem]/servers:pr-4", phoneRow.menu)}>

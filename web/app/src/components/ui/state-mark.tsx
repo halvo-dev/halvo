@@ -104,7 +104,11 @@ const labelColor: Record<MapState, string> = {
   offline: "text-muted-foreground",
 }
 
-/** The tinted capsule of a state (Alpenglow); each pair is contrast-checked. */
+/**
+ * The tinted capsule of a state (Alpenglow); each pair is contrast-checked. The
+ * tints are close to the page and to a hovered row, so a fine line in the
+ * state's colour draws the capsule on every ground, without taking space.
+ */
 const pillColor: Record<MapState, string> = {
   running: "bg-success-soft text-success",
   starting: "bg-warning-soft text-warning",
@@ -142,7 +146,7 @@ function StateLabel({
         // wrap inside it, never past its edge; a column that shows states is
         // wide enough for one line at the usual widths.
         pill
-          ? ["rounded-[14px] px-2.5 py-1 break-words", pillColor[state]]
+          ? ["rounded-[14px] px-2.5 py-1 break-words inset-ring inset-ring-current/25", pillColor[state]]
           : ["break-words", labelColor[state]],
         className
       )}

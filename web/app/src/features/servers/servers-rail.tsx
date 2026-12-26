@@ -1,32 +1,17 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  ActivityIcon,
-  ArchiveIcon,
-  ExternalLinkIcon,
-  FolderIcon,
-  LightbulbIcon,
-  type LucideIcon,
-  PlayIcon,
-  SquareIcon,
-  TriangleAlertIcon,
-  UsersIcon,
-  XIcon,
-} from "lucide-react";
-import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
+import { ExternalLinkIcon, LightbulbIcon, XIcon } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
 import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
-import { EventList, EventRow, type EventTone } from "@/components/ui/event-row";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
-  type AnyActivityEvent,
-  activityLabel,
-  actorLabel,
-} from "@/features/activity/activity-model";
+  type RecentEvent,
+  RecentEvents,
+  RecentEventsSkeleton,
+} from "@/features/activity/recent-events";
 import { api, type Server, unwrap } from "@/lib/api";
 import { regionFocusClass } from "@/lib/focus";
-import { formatDateTime, formatListTime, getMinute, subscribeMinute } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -52,12 +37,6 @@ export const railKeys = {
   admin: ["admin", "activity", "servers-rail"] as const,
 };
 
-interface RailEvent {
-  event: AnyActivityEvent;
-  /** The server the event belongs to, when the list knows it. */
-  server: Pick<Server, "id" | "name"> | undefined;
-}
-
 /** The rail of `/servers`: activity of the user's servers and a tip. */
 export function ServersRail({ servers }: { servers: readonly Server[] }) {
   const user = useCurrentUser();
@@ -78,7 +57,7 @@ export function ServersRail({ servers }: { servers: readonly Server[] }) {
   });
   const pending = results.some((result) => result.isPending);
   const failed = results.find((result) => result.isError);
-  const events: RailEvent[] = results
+  const events: RecentEvent[] = results
     .flatMap((result, index) =>
       (result.data?.data ?? []).map((event) => ({ event, server: readable[index] })),
     )
@@ -156,7 +135,7 @@ export function AdminServersRail({ servers }: { servers: readonly Pick<Server, "
     retry: false,
   });
   const byId = new Map(servers.map((server) => [server.id, server]));
-  const events: RailEvent[] = (activity.data?.data ?? []).map((event) => {
+  const events: RecentEvent[] = (activity.data?.data ?? []).map((event) => {
     const subject = event.subjects.find((entry) => entry.type === "server");
     const id = subject?.id ?? undefined;
     const known = id !== undefined && id !== null ? byId.get(id) : undefined;
@@ -290,17 +269,6 @@ function storeDismissed(userId: string, tip: string) {
   }
 }
 
-/** The icon and tint of an event, by its catalog name; decorative. */
-function eventLook(name: string): { icon: LucideIcon; tone: EventTone } {
-  if (/fail|crash|kill/.test(name)) return { icon: TriangleAlertIcon, tone: "warning" };
-  if (/power\.(start|restart)/.test(name)) return { icon: PlayIcon, tone: "success" };
-  if (name.includes("power.")) return { icon: SquareIcon, tone: "neutral" };
-  if (name.includes("backup")) return { icon: ArchiveIcon, tone: "info" };
-  if (/file|sftp/.test(name)) return { icon: FolderIcon, tone: "accent" };
-  if (/user|member/.test(name)) return { icon: UsersIcon, tone: "neutral" };
-  return { icon: ActivityIcon, tone: "neutral" };
-}
-
 function ActivityPanel({
   pending,
   error,
@@ -311,13 +279,11 @@ function ActivityPanel({
   pending: boolean;
   error: unknown;
   onRetry: () => void;
-  events: RailEvent[];
+  events: RecentEvent[];
   /** Whose events: every listed server, the first few of them, or the audit log. */
   scope: "all" | "some" | "admin";
 }) {
-  const { t, i18n } = useLingui();
-  // TASK-0438 AC-02: list times without seconds, on the shared minute clock.
-  const now = useSyncExternalStore(subscribeMinute, getMinute, getMinute);
+  const { t } = useLingui();
   return (
     <section
       aria-labelledby="servers-rail-activity"
@@ -347,12 +313,7 @@ function ActivityPanel({
           <p role="status" className="sr-only">
             {t`Loading the activity…`}
           </p>
-          {[0, 1, 2].map((key) => (
-            <div key={key} className="flex flex-col gap-1.5">
-              <Skeleton className="h-4 w-4/5" />
-              <Skeleton className="h-3 w-24" />
-            </div>
-          ))}
+          <RecentEventsSkeleton rows={RAIL_EVENTS} />
         </div>
       ) : error !== null ? (
         <LoadError
@@ -368,35 +329,7 @@ function ActivityPanel({
           <Trans>No activity yet. Starts, stops, file changes and backups appear here.</Trans>
         </p>
       ) : (
-        <EventList aria-label={t`Recent activity`}>
-          {events.map(({ event, server }) => {
-            const { icon: Icon, tone } = eventLook(event.event);
-            return (
-              <EventRow
-                key={`${server?.id ?? ""}-${event.id}`}
-                icon={<Icon />}
-                tone={tone}
-                title={
-                  <span data-activity-event={event.event}>
-                    <span className="hyphens-none [overflow-wrap:anywhere]">
-                      {actorLabel(i18n, event.actor, event.event)}
-                    </span>{" "}
-                    <span className="font-normal">{activityLabel(event.event, i18n.locale)}</span>
-                  </span>
-                }
-                subject={server?.name}
-                time={
-                  <time
-                    dateTime={event.occurred_at}
-                    title={formatDateTime(event.occurred_at, i18n.locale)}
-                  >
-                    {formatListTime(event.occurred_at, i18n.locale, now)}
-                  </time>
-                }
-              />
-            );
-          })}
-        </EventList>
+        <RecentEvents label={t`Recent activity`} events={events} />
       )}
     </section>
   );

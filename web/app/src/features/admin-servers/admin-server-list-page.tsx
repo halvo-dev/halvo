@@ -28,7 +28,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useMenuCopy } from "@/components/ui/copy-button";
 import { CountBadge } from "@/components/ui/count-badge";
-import { DropdownMenuItem, DropdownMenuLinkItem } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuLinkItem,
+} from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Label } from "@/components/ui/label";
 import { LoadMoreButton } from "@/components/ui/load-more";
@@ -61,7 +66,6 @@ import {
   type ServerTableColumn,
   ServerTableRow,
 } from "@/features/servers/server-list";
-import type { ServerTone } from "@/features/servers/server-overview-model";
 import { useAllPages } from "@/features/servers/server-queries";
 import { RowCopyStatus, useCopyAddressItem } from "@/features/servers/server-quick-actions";
 import { ServerStateCell } from "@/features/servers/server-row-cells";
@@ -544,7 +548,12 @@ function AdminServerResults({
     >
       <RememberListShape
         storeKey={shapeKey}
-        shape={{ rows: Math.max(servers.length, 1), roomy: false, usage: false }}
+        shape={{
+          rows: Math.max(servers.length, 1),
+          roomy: false,
+          usage: false,
+          unknown: servers.some((server) => runtimePlace[server.runtime_state] === "unknown"),
+        }}
       />
       <AdminServerListBody
         servers={servers}
@@ -705,30 +714,29 @@ function AdminServerListBody({
   );
 }
 
-/** The admin list's runtime states as the summary strip's map states. */
-const runtimeTone: Record<AdminServerListItem["runtime_state"], ServerTone> = {
+/** The admin list's runtime states as the places of the summary strip. */
+const runtimePlace: Record<
+  AdminServerListItem["runtime_state"],
+  "running" | "starting" | "offline" | "unknown"
+> = {
   running: "running",
   starting: "starting",
   stopping: "starting",
   offline: "offline",
-  unknown: "offline",
+  unknown: "unknown",
 };
 
 /**
  * TASK-0278 AC-01, TASK-0432 AC-04: the summary strip of the admin list. The
- * list item carries only the runtime state, so the strip shows the state
- * counts; usage totals would need one request per server (left out, TASK-0432).
+ * list item carries only the runtime state, so the strip counts only what the
+ * rows say: "installing" and "failed" are left out, a zero there would claim
+ * that no server needs help. Usage totals would need one request per server
+ * (left out, TASK-0432).
  */
 function AdminServerOverview({ servers }: { servers: AdminServerListItem[] }) {
   if (servers.length === 0) return null;
-  const counts: Record<ServerTone, number> = {
-    running: 0,
-    starting: 0,
-    installing: 0,
-    error: 0,
-    offline: 0,
-  };
-  for (const server of servers) counts[runtimeTone[server.runtime_state]] += 1;
+  const counts = { running: 0, starting: 0, offline: 0, unknown: 0 };
+  for (const server of servers) counts[runtimePlace[server.runtime_state]] += 1;
   return <ServerSummaryStrip counts={counts} />;
 }
 
@@ -884,7 +892,8 @@ function AdminServerRow({
               </Trans>
             </span>
             {server.external_id !== null && (
-              <span className="text-xs break-all text-muted-foreground">
+              // On a phone it is in the row menu, with the server ID.
+              <span className="text-xs break-all text-muted-foreground @max-[40rem]/servers:hidden">
                 {t`External ID: ${server.external_id}`}
               </span>
             )}
@@ -951,11 +960,22 @@ export function AdminServerRowMenu({
             <Trans>Open console</Trans>
           </DropdownMenuLinkItem>
         )}
-        {/* The row's link covers the ID, so it cannot be selected there. */}
-        <DropdownMenuItem onClick={() => copyId.copy(server.id)}>
-          <CopyIcon aria-hidden="true" />
-          <Trans>Copy the server ID</Trans>
-        </DropdownMenuItem>
+        {/* The row's link covers the ID, so it cannot be selected there; a phone
+            row does not show it at all, so the group names it. */}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="max-w-60 md:hidden" data-menu-ids="">
+            <span translate="no" className="block font-mono text-xs break-all">
+              {server.id}
+            </span>
+            {server.external_id !== null && (
+              <span className="block break-all">{t`External ID: ${server.external_id}`}</span>
+            )}
+          </DropdownMenuLabel>
+          <DropdownMenuItem onClick={() => copyId.copy(server.id)}>
+            <CopyIcon aria-hidden="true" />
+            <Trans>Copy the server ID</Trans>
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
         {copyAddress.item}
       </RowMenu>
       {canEdit && (

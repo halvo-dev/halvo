@@ -1,10 +1,15 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ReactNode } from "react";
-import { ActivitySkeleton } from "@/features/admin-dashboard/dashboard-activity";
+import { RecentEventsSkeleton } from "@/features/activity/recent-events";
+import { ACTIVITY_ITEMS } from "@/features/admin-dashboard/dashboard-activity";
 import { dashboardColumns } from "@/features/admin-dashboard/dashboard-columns";
 import { UsageSkeleton } from "@/features/admin-dashboard/dashboard-network";
 import { DashboardPanel } from "@/features/admin-dashboard/dashboard-panel";
-import { placeholderRows, ServerRowsSkeleton } from "@/features/admin-dashboard/dashboard-servers";
+import {
+  placeholderRows,
+  ServerRowsSkeleton,
+  StateSummarySpace,
+} from "@/features/admin-dashboard/dashboard-servers";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 
@@ -19,7 +24,7 @@ export function DashboardLoading() {
   const usage = canPerform(user, "admin.nodes.read");
   const activity = canPerform(user, "admin.audit.read");
   const application = canPerform(user, "admin.servers.read");
-  const columns = dashboardColumns({ usage, activity, states: false });
+  const columns = dashboardColumns({ usage, activity });
   return (
     <div aria-busy="true" data-dashboard="loading">
       <p role="status" className="sr-only">{t`Loading the dashboard…`}</p>
@@ -31,6 +36,7 @@ export function DashboardLoading() {
         )}
         <DashboardPanel
           title={application ? t`Servers` : t`Your servers`}
+          facts={<StateSummarySpace />}
           action={<LinkSpace />}
           className={columns.servers}
           flush
@@ -43,7 +49,7 @@ export function DashboardLoading() {
             action={<LinkSpace />}
             className={columns.activity}
           >
-            <ActivitySkeleton />
+            <RecentEventsSkeleton rows={ACTIVITY_ITEMS} />
           </DashboardPanel>
         )}
       </div>

@@ -69,8 +69,8 @@ function fillClass(level: UsageLevel, metric: UsageMetric | undefined): string {
 }
 
 /**
- * The bar alone (0–100 of the limit). Without a share it is the bare track,
- * which list cells use to keep their rows even. Decorative.
+ * The bar alone (0–100 of the limit), decorative. Draw it only with a share: a
+ * bare track reads as "0 %".
  */
 export function UsageBar({
   share,
@@ -258,10 +258,8 @@ export function UsageMeter({
             />
             <UsageBar share={share} metric={metric} peak={usage?.peak} dim={dim} />
           </>
-        ) : usage?.limit === undefined ? (
-          <UsageBar share={undefined} />
         ) : (
-          // A reading without a limit has no scale: no track that would claim one.
+          // No reading or no limit, no scale: an empty track would claim "0 %".
           <span aria-hidden="true" className="block h-[5px]" />
         )}
       </dd>

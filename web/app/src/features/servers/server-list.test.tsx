@@ -192,7 +192,7 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
     const fact = within(rowOf("Lobby")).getByText("Running for 29 min");
     expect(fact).toHaveAttribute("datetime", "2026-11-23T09:31:00Z");
     // Never beside the column (@container queries: checked in the browser, e2e).
-    expect(fact.closest("[data-row-uptime]")).toHaveClass("@min-[66rem]/servers:hidden");
+    expect(fact.closest("[data-row-uptime]")).toHaveClass("@min-[76rem]/servers:hidden");
     expect(rowOf("Lab").querySelector("[data-row-uptime]")).toBeNull();
   });
 

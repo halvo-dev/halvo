@@ -8,6 +8,7 @@ export function DashboardPanel({
   title,
   count,
   note,
+  facts,
   action,
   children,
   className,
@@ -19,6 +20,8 @@ export function DashboardPanel({
   count?: string | undefined;
   /** A muted line under the title. */
   note?: ReactNode;
+  /** Beside the title, on a line of its own on a phone. */
+  facts?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
   className?: string | undefined;
@@ -52,6 +55,9 @@ export function DashboardPanel({
             </p>
           )}
         </div>
+        {facts !== undefined && (
+          <div className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1">{facts}</div>
+        )}
         {action}
       </CardHeader>
       <CardContent className={cn("min-w-0", flush && "px-0", fill && "flex flex-1 flex-col")}>

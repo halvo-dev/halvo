@@ -21,6 +21,8 @@ import {
   rangeSize,
   validatePool,
 } from "@/features/nodes/macvlan-model";
+import { useMayManageNode } from "@/features/nodes/node-access";
+import { useNodeDraft } from "@/features/nodes/node-drafts";
 import { nodeKeys } from "@/features/nodes/node-queries";
 import { ApiError, api, type Node, type Schemas, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
@@ -61,6 +63,9 @@ export function MacvlanPoolForm({ node }: { node: Node }) {
   const [status, setStatus] = useState<"none" | "saved" | "removed">("none");
   const [pending, setPending] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const editable = useMayManageNode(node.id);
+  const stored = draftOf(current);
+  useNodeDraft(FIELDS.some((field) => draft[field] !== stored[field]) && !pending);
 
   function label(field: PoolField): string {
     switch (field) {
@@ -185,7 +190,7 @@ export function MacvlanPoolForm({ node }: { node: Node }) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || !editable) return;
     const problems = validatePool(draft);
     const next: Partial<Record<PoolField, string>> = {};
     for (const field of FIELDS) {
@@ -216,6 +221,8 @@ export function MacvlanPoolForm({ node }: { node: Node }) {
     await send(pool);
   }
 
+  // Nothing to read without a pool, and nothing to set up without the permission.
+  if (!editable && current === null) return null;
   return (
     <PreviewSection title={t`Macvlan network`}>
       <div className="flex max-w-3xl flex-col gap-4">
@@ -266,7 +273,7 @@ export function MacvlanPoolForm({ node }: { node: Node }) {
                       const value = event.currentTarget.value;
                       setDraft((previous) => ({ ...previous, [field]: value }));
                     }}
-                    disabled={locked}
+                    disabled={locked || !editable}
                     inputMode="decimal"
                     autoComplete="off"
                     spellCheck={false}
@@ -286,7 +293,7 @@ export function MacvlanPoolForm({ node }: { node: Node }) {
               );
             })}
           </div>
-          {!locked && (
+          {!locked && editable && (
             <div className="flex flex-wrap gap-3">
               <Button
                 size="wrap"
