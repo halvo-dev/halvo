@@ -60,14 +60,14 @@ the SPA (200).
 | Change | Jobs besides `go lint` | Minutes |
 |---|---|---|
 | documents | shards 1 and 3 | 23 |
-| one SPA component | shards 1 and 3, web tests, all E2E jobs, accessibility | 185 |
+| one SPA component | shards 1 and 3, web tests, all E2E jobs, the browser suite (job `a11y`) | 185 |
 | one SPA unit test | shards 1 and 3, web tests, release evidence | 36 |
-| one E2E spec | shards 1 and 3, all E2E jobs (the changed spec and the smoke flow), accessibility, release evidence | 182 |
+| one E2E spec | shards 1 and 3, all E2E jobs (the changed spec and the smoke flow), the browser suite, release evidence | 182 |
 | one daemon package | the shards, release tool, attack, database host, daemon root, all E2E jobs | 201 |
 | one test file of it | the shards, attack, database host, daemon root, release evidence | 76 |
 | one panel package | as for the daemon, and restic panel, release gates | 220 |
 | the release tool | shards 1 and 3, release tool, attack | 53 |
-| security-critical path, migration, contract, installer, workflow, lockfile, unknown path | every job | 303 |
+| security-critical path, migration, contract, installer, workflow, lockfile, unknown path | every job | 305 |
 
 E2E jobs count with their full time here, so an E2E spec costs less than shown.
 Shard 3 holds the repository's own checks, which read documents and all sources,
@@ -118,20 +118,22 @@ Three jobs split the packages by measured time, and `tools/release`, a module of
 its own, runs in the job `go tests (release tool)`. `times.json` holds the seconds
 of every package. `TestShardsAreBalanced` fails when a shard has more than 125 %
 or less than 75 % of an even share, and a full shard that takes 40 % more or less
-than expected prints a warning. To renew the times from full runs:
+than expected prints a warning. To renew the times, take at least three full
+runs of `main`. The command prints the file with the median per package, so one
+slow runner does not count: the same shard took 8 to 14 minutes in four runs.
 
 ```sh
-gh run view <run id> --log > run.log
-go run ./tools/ci/testselect times -source '<run id>, <date>' run.log
+gh run view <run id> --log > run-1.log   # and the others
+go run ./tools/ci/testselect times -source '<run ids>, <date>' run-*.log
 ```
 
-On 2026-12-25 the split was:
+On 2026-12-26 the split was:
 
 | Shard | Packages | Package seconds | Of an even share |
 |---|---|---|---|
-| 1 | `cmd`, `deploy`, `internal/daemon`, `internal/panel/auth`, `internal/shared`, `test` | 1209 | 111 % |
-| 2 | the rest of `internal/panel` | 924 | 85 % |
-| 3 | `gen`, `tools`, `internal/panel/httpapi` | 1131 | 104 % |
+| 1 | `cmd`, `deploy`, `internal/daemon`, `internal/panel/auth`, `internal/shared`, `test` | 1158 | 97 % |
+| 2 | the rest of `internal/panel` | 1161 | 97 % |
+| 3 | `gen`, `tools`, `internal/panel/httpapi` | 1266 | 106 % |
 
 The shards test three packages at a time (`-p=3`). Seconds of the test step on
 the hosted runner (4 cores, 16 GiB), two runs each, without a build cache except

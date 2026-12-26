@@ -71,7 +71,8 @@ cancelled. A skipped job must therefore not hide a missing test.
 - `lint and test` (job `go`) covers every job of `ci.yml` that the plan can
   start, except the web tests: Go lint, the three shards, the release tool,
   attack, the Restic, database host and daemon root tests, all end-to-end
-  jobs, the install scripts and `release evidence`.
+  jobs, [the browser suite of the web app](#the-browser-suite-of-the-web-app),
+  the install scripts and `release evidence`.
 - `web checks` (job `web-gate`) covers the web tests.
 - Both always run, read the plan of their own run and compare their jobs with
   it. A job passes if it succeeded, or if it was skipped and the plan left it
@@ -83,7 +84,7 @@ No required check covers these jobs. Look at them before you merge:
 
 | Job | Why it is outside |
 |---|---|
-| accessibility and license checks, online eggs | they belong to the workflows `release gates` and `e2e-eggs`; a required check sees only the jobs of its own workflow |
+| license checks and gate tests of `release gates`, online eggs | they belong to the workflows `release gates` and `e2e-eggs`; a required check sees only the jobs of its own workflow |
 | `acceptance-criteria coverage` | waits for `lint and test` and every test job, has no entry in the plan, and drafts skip it |
 | `bot license audit` | never runs on a pull request; `release gates` audits the same licenses there |
 | `fresh-VM` | never runs on a pull request, and waits for `lint and test` |
@@ -115,6 +116,36 @@ with the same head commit and different base branches would share them, so do
 not open a second one for a commit. The plan runs with the code of the pull
 request, which can therefore change its own plan; review changes to
 `tools/ci/testselect` and `.github/workflows` with that in mind.
+
+### The browser suite of the web app
+
+The job `a11y` of `ci.yml` is shown as `accessibility (part 1/2)` and
+`(part 2/2)`, but it runs **every** browser test of `web/app/e2e`, not only the
+accessibility checks (`task a11y`, [its README](../../test/e2e/a11y/README.md)):
+
+| Tests | Number (2026-12-26) | Browser |
+|---|---|---|
+| `*.mock.spec.ts`, against the app with mocked data | 1703 | Chromium |
+| `*.prod.spec.ts`, against the production build | 17 | Chromium |
+| `test/e2e/a11y/routes.spec.ts`, every release route | 21 | Chromium |
+| `editor.mock.spec.ts` again | 7 + 7 | WebKit and Firefox |
+
+- It runs for every change of the web app except its documents and unit tests,
+  for changes of the end-to-end tests, and in every full run. It is behind
+  `lint and test`, so a red test blocks the merge. There are no retries.
+- Playwright splits one list of tests into the parts. `HALVO_A11Y_ENGINES=all`
+  adds the WebKit and Firefox tests at its beginning, so part 1 runs them and
+  installs these browsers. The variable must be the same in every part. A test
+  without its browser fails.
+- After a failure the artifact `browser-report-0` (part 1) or `browser-report-1`
+  (part 2) holds Playwright's report with the traces of the failed tests for
+  seven days. Unpack it and run `pnpm exec playwright show-report <directory>`
+  in `web/app`. It holds mock data only.
+- The project `mock-en-XA` runs in no job yet.
+- `lint and test` waits for this job. In 30 runs of December 2026 the slower part
+  took 14 to 22 minutes, and the slowest end-to-end job takes 18 to 19. So a pull
+  request for the web app has its result after about 19 to 23 minutes, plus the
+  time it waits for runners.
 
 ### Edited pull requests
 
@@ -156,7 +187,7 @@ Use these scripts for new steps. Each makes three attempts:
 | Script | Downloads | Limits per attempt |
 |---|---|---|
 | `tools/ci/apt-install.sh` | Ubuntu packages | lists 90 s, packages 450 s |
-| `tools/ci/install-chromium.sh` | Playwright's Chromium | its packages through `apt-install.sh`, browser 180 s |
+| `tools/ci/install-chromium.sh` | Playwright's Chromium, and the browsers named as arguments (`webkit firefox`) | their packages through `apt-install.sh`, each browser 180 s |
 | `tools/ci/prepare-host.sh` | Docker, if the image's is too old | lists 90 s, packages 240 s |
 
 - The limits let a slow mirror finish. In 137 green runs of December 2026 the
