@@ -113,7 +113,8 @@ func shardDrift(job string, took time.Duration, t recordedTimes) string {
 var packageTime = regexp.MustCompile(`\sok\s+github\.com/halvo/halvo/(\S+)\s+([0-9.]+)s(?:\s|$)`)
 
 // timesCommand prints times.json with the package times of one or more logs
-// of full runs (`gh run view <id> --log`), the mean per package.
+// of full runs (`gh run view <id> --log`), the median per package: one slow
+// runner then does not move the split.
 func timesCommand(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("times", flag.ContinueOnError)
 	source := fs.String("source", "", "where the logs come from: run IDs and date")
@@ -138,12 +139,8 @@ func timesCommand(args []string, out io.Writer) error {
 	}
 	t.Source, t.Packages = *source, map[string]int{}
 	for dir, seconds := range measured {
-		sum := 0.0
-		for _, s := range seconds {
-			sum += s
-		}
-		if mean := int(math.Round(sum / float64(len(seconds)))); mean > 0 {
-			t.Packages[dir] = mean
+		if s := int(math.Round(median(seconds))); s > 0 {
+			t.Packages[dir] = s
 		}
 	}
 	data, err := json.MarshalIndent(t, "", "  ")
@@ -152,6 +149,15 @@ func timesCommand(args []string, out io.Writer) error {
 	}
 	_, err = fmt.Fprintf(out, "%s\n", data)
 	return err
+}
+
+func median(values []float64) float64 {
+	sorted := slices.Sorted(slices.Values(values))
+	half := len(sorted) / 2
+	if len(sorted)%2 == 1 {
+		return sorted[half]
+	}
+	return (sorted[half-1] + sorted[half]) / 2
 }
 
 func readPackageTimes(name string, measured map[string][]float64) error {
