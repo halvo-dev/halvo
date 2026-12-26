@@ -188,25 +188,20 @@ function HealthSkeleton() {
           <Skeleton className="h-4 w-48 max-w-full" />
         </div>
       </div>
-      {[["a", "b"], ["c"]].map((rows) => (
-        <div key={rows.join()} className="flex flex-col gap-2">
-          <Skeleton className="h-5 w-36" />
-          <div className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
-            {rows.map((key) => (
-              <div
-                key={key}
-                className="flex flex-col gap-2 px-4 py-3.5 sm:px-[23px] sm:flex-row sm:gap-6"
-              >
-                <div className="flex w-52 flex-col gap-1.5">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-3.5 w-16" />
-                </div>
-                <Skeleton className="h-4 w-full max-w-md" />
+      <div className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
+        {["a", "b", "c"].map((key) => (
+          <div key={key} className="flex flex-col gap-4 px-4 py-4 sm:px-[23px]">
+            <Skeleton className="h-4 w-36" />
+            <div className="flex flex-col gap-2 sm:flex-row sm:gap-6">
+              <div className="flex w-52 flex-col gap-1.5">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-3.5 w-16" />
               </div>
-            ))}
+              <Skeleton className="h-4 w-full max-w-md" />
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
@@ -232,9 +227,12 @@ function Report({ report, runButton }: { report: HealthReport; runButton: ReactN
   return (
     <>
       <Summary report={report} runButton={runButton} />
-      {groups.map((group) => (
-        <GroupSection key={group.id} group={group} />
-      ))}
+      {/* One list with the areas as its sections, not a frame per area. */}
+      <div className="flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card">
+        {groups.map((group) => (
+          <GroupSection key={group.id} group={group} />
+        ))}
+      </div>
     </>
   );
 }
@@ -340,16 +338,19 @@ function GroupSection({ group }: { group: HealthGroup }) {
   return (
     <section
       aria-labelledby={`${id}-title`}
-      className="flex min-w-0 flex-col gap-2"
+      className="flex min-w-0 flex-col pb-1.5"
       data-group={group.id}
       data-status={group.status}
     >
-      <h2 id={`${id}-title`} className="text-section break-words">
+      <h2
+        id={`${id}-title`}
+        className="px-4 pt-4 pb-1 text-[13px] leading-5 font-medium break-words text-muted-foreground sm:px-[23px]"
+      >
         {title}
       </h2>
-      <div className="flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card">
+      <div className="flex min-w-0 flex-col">
         {group.attention.length > 0 && (
-          <ul aria-label={title} className="flex min-w-0 flex-col divide-y">
+          <ul aria-label={title} className="flex min-w-0 flex-col">
             {group.attention.map((check) => (
               <CheckRow key={check.id} check={check} />
             ))}
@@ -408,7 +409,7 @@ function CheckRow({ check }: { check: HealthCheck }) {
   const showLink = link !== undefined && canPerform(user, link.permission);
   return (
     <li
-      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-1.5 px-4 py-3.5 sm:px-[23px] sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]"
+      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-1.5 px-4 py-2.5 sm:px-[23px] sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]"
       data-check={check.id}
     >
       <div className="flex min-w-0 flex-col gap-1">

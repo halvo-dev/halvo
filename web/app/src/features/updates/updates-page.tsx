@@ -351,7 +351,7 @@ function InstalledSection({
           {pending ? t`Checking…` : t`Check for updates now`}
         </Button>
       )}
-      <div role="status" aria-live="polite" className="text-sm">
+      <div role="status" aria-live="polite" className="text-sm empty:sr-only">
         {message !== undefined && (
           <p className={message.ok ? undefined : "text-destructive"}>{message.text}</p>
         )}
@@ -557,7 +557,7 @@ function AvailableSection({
             </div>
           )
         )}
-        <div role="status" aria-live="polite" className="text-sm">
+        <div role="status" aria-live="polite" className="text-sm empty:sr-only">
           {started !== undefined && <p>{started}</p>}
         </div>
       </div>
@@ -634,7 +634,10 @@ function NodeRow({
   }
 
   return (
-    <li className="flex min-w-0 items-start gap-3 py-3" data-node-update={node.node_id}>
+    <li
+      className="flex min-w-0 items-start gap-3 py-3 first:pt-0 last:pb-0"
+      data-node-update={node.node_id}
+    >
       {labelled ? (
         <input
           ref={boxRef}
@@ -820,7 +823,7 @@ function NodesSection({ overview, canManage }: { overview: UpdateOverview; canMa
           <span className="text-sm text-muted-foreground">{t`${countText} chosen`}</span>
         </div>
       )}
-      <div role="status" aria-live="polite" className="text-sm">
+      <div role="status" aria-live="polite" className="text-sm empty:sr-only">
         {message !== undefined && <p>{message}</p>}
       </div>
       <SudoConfirmDialog
@@ -870,7 +873,11 @@ function HistorySection({ overview }: { overview: UpdateOverview }) {
             const what = run.target === "panel" ? t`Panel` : t`Node ${node}`;
             const to = run.to_version;
             return (
-              <li key={run.id} className="flex min-w-0 flex-col gap-1 py-3" data-history={run.id}>
+              <li
+                key={run.id}
+                className="flex min-w-0 flex-col gap-1 py-3 first:pt-0 last:pb-0"
+                data-history={run.id}
+              >
                 <p className="flex min-w-0 flex-wrap items-center gap-2">
                   <Link
                     to="/admin/updates/runs/$runId"
