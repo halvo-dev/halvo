@@ -3271,13 +3271,13 @@ msgstr "Alle Anmeldeanbieter"
 msgid "All sources"
 msgstr "Alle Quellen"
 
-#: src/features/setup/setup-page.tsx
-msgid "All steps"
-msgstr "Alle Schritte"
-
 #: src/features/backups/admin-backups-page.tsx
 msgid "All states"
 msgstr "Alle Status"
+
+#: src/features/setup/setup-page.tsx
+msgid "All steps"
+msgstr "Alle Schritte"
 
 #: src/features/backups/admin-backups-page.tsx
 msgid "All targets"
