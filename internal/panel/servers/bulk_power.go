@@ -28,6 +28,10 @@ const MaxNodePowerTargets = 1000
 // installing, in a transfer, ...) refuses the whole action. The commands
 // reach the node through the outbox. Application routes are exempt from the
 // client maintenance gate (SPEC-0014 D70).
+//
+// An application API key holds no server grants. It needs admin.nodes.power
+// itself, and its creator the server grant on every target; the commands and
+// events carry the key.
 func (s *Service) NodePower(ctx context.Context, subj authz.Subject, nodeID, action string) (int, error) {
 	perm, ok := PowerPermission(action)
 	if !ok {
@@ -64,9 +68,13 @@ func (s *Service) NodePower(ctx context.Context, subj authz.Subject, nodeID, act
 		if len(targets) == 0 {
 			return nil
 		}
+		var grants *authz.Subject
+		if creator, ok := subj.Creator(); ok {
+			grants = &creator
+		}
 		for _, id := range targets {
 			// D76: a root admin's stop and kill reach suspended servers.
-			c := powerCall{serverID: id, nodeID: nodeID, action: action, cmdID: ids.New(ids.Command), perm: perm, application: true,
+			c := powerCall{serverID: id, nodeID: nodeID, action: action, cmdID: ids.New(ids.Command), perm: perm, application: true, grants: grants,
 				suspendedStop: (action == ActionStop || action == ActionKill) && subj.RootAdmin}
 			if err := s.powerTx(ctx, tx, subj, c); err != nil {
 				return refusedTarget(id, err)

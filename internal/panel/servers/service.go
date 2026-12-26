@@ -1127,6 +1127,9 @@ type powerCall struct {
 	system                          bool // no grant checks, the system actor
 	application                     bool // an application route: exempt from the client maintenance gate
 	suspendedStop                   bool // D76: may stop a suspended server
+	// grants holds the server grants instead of the caller: the creator of
+	// an application key (NodePower). nil is the caller.
+	grants *authz.Subject
 }
 
 // powerTx queues one power command in tx after every check on the locked
@@ -1157,7 +1160,11 @@ func (s *Service) powerTx(ctx context.Context, tx pgx.Tx, subj authz.Subject, c 
 	}
 	// S-01, D15, D30: decide again on the locked row with fresh grants.
 	if !c.system {
-		if err := s.recheckPower(ctx, tx, subj, srv, c.perm, c.suspendedStop); err != nil {
+		holder := subj
+		if c.grants != nil {
+			holder = *c.grants
+		}
+		if err := s.recheckPower(ctx, tx, holder, srv, c.perm, c.suspendedStop); err != nil {
 			return err
 		}
 		if !c.application {

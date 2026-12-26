@@ -168,3 +168,66 @@ func TestNodePowerRefusals(t *testing.T) {
 	offline := w.p.EnrollNode("offline")
 	wantStatus(t, "offline node", w.nodePower(w.admin, offline.NodeID, map[string]any{"action": "stop"}), http.StatusConflict, "node_offline")
 }
+
+// TASK-0537: an application key needs admin.nodes.power itself and its
+// creator the power grant on every server; it never acts as a root admin.
+func TestNodePowerApplicationKey(t *testing.T) {
+	t.Parallel()
+	w, owner, srv := powerWorld(t)
+	creator := w.p.CreateUser("creator", true)
+	key := func(scopes ...permissions.Permission) (id string, power func(action string) paneltest.Response) {
+		t.Helper()
+		res := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/api-keys", Cookie: w.p.SudoLogin(creator),
+			Body: map[string]any{"description": "power", "scopes": scopes}})
+		wantStatus(t, "create key", res, http.StatusCreated, "")
+		var out struct {
+			ID  string `json:"id"`
+			Key string `json:"key"`
+		}
+		res.JSON(t, &out)
+		return out.ID, func(action string) paneltest.Response {
+			return w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/nodes/" + w.d.NodeID + "/power",
+				Headers: map[string]string{"Authorization": "Bearer " + out.Key}, Body: map[string]any{"action": action}})
+		}
+	}
+	_, reads := key(permissions.AdminNodesRead)
+	wantStatus(t, "a key without admin.nodes.power", reads("stop"), http.StatusForbidden, "forbidden")
+	id, power := key(permissions.AdminNodesPower)
+	before := activitytest.LastID(t, w.p.Pool)
+	wantStatus(t, "the key of a root admin", power("stop"), http.StatusAccepted, "")
+	if n := w.commands("stop"); n != 2 {
+		t.Fatalf("%d stop commands, want 2", n)
+	}
+	activitytest.AssertOne(t, w.p.Pool, genactivity.AdminNodePower, activitytest.After(before), activitytest.Actor(genactivity.APIKeyActor, id))
+
+	w.exec("UPDATE servers.servers SET suspended_at = now() WHERE id = $1", srv[0])
+	wantStatus(t, "a suspended server", power("stop"), http.StatusConflict, "server_suspended")
+	w.exec("UPDATE servers.servers SET suspended_at = NULL WHERE id = $1", srv[0])
+
+	// The creator loses the root flag and keeps the node permission.
+	name := "node power"
+	role, err := w.p.App.Roles.Create(t.Context(), paneltest.Subject(w.p.CreateUser("root2", true)), authz.RoleInput{Name: &name,
+		Permissions: &[]string{string(permissions.AdminNodesPower), string(permissions.AdminApiKeysManage)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.p.App.Roles.AssignRoles(t.Context(), paneltest.Subject(w.p.CreateUser("root3", true)), creator.ID, []string{role.ID}); err != nil {
+		t.Fatal(err)
+	}
+	w.exec("UPDATE auth.users SET root_admin = false WHERE id = $1", creator.ID)
+	wantStatus(t, "a creator without server grants", power("kill"), http.StatusForbidden, "forbidden")
+	ownerS := w.p.Login(owner)
+	for i, server := range srv {
+		res := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/client/servers/" + server + "/subusers", Cookie: ownerS,
+			Body: map[string]any{"email": creator.Email, "permissions": []permissions.Permission{permissions.ServerPowerStop}}})
+		wantStatus(t, "subuser", res, http.StatusCreated, "")
+		if i == 0 {
+			wantStatus(t, "a grant on one server only", power("kill"), http.StatusForbidden, "forbidden")
+		}
+	}
+	if n := w.commands("kill"); n != 0 {
+		t.Fatalf("a refused action queued %d commands", n)
+	}
+	wantStatus(t, "a grant on every server", power("kill"), http.StatusAccepted, "")
+	wantStatus(t, "another action than granted", power("start"), http.StatusForbidden, "forbidden")
+}
