@@ -50,12 +50,25 @@ export const dialogTitleClass =
 export const dialogDescriptionClass = "max-w-[70ch] text-sm break-words text-muted-foreground"
 
 /**
+ * The actions of a dialog or side sheet, in the order of the markup, so the Tab
+ * order is the order on the screen (WCAG 2.4.3). From `sm` one row at the end.
+ * Below it they share the width and wrap when their labels are long: Cancel
+ * stands left of the action or above it, a label longer than the row breaks,
+ * and a status text beside the buttons takes its own line. The descendant
+ * selectors also reach an action inside a `display: contents` slot.
+ */
+export const actionRowClass =
+  "flex flex-wrap gap-2 max-sm:[&_:is(a,button)]:h-auto max-sm:[&_:is(a,button)]:min-h-11 max-sm:[&_:is(a,button)]:max-w-full max-sm:[&_:is(a,button)]:grow max-sm:[&_:is(a,button)]:py-2 max-sm:[&_:is(a,button)]:whitespace-normal max-sm:[&>div]:basis-full sm:flex-nowrap sm:justify-end"
+
+/**
  * The action row sticks to the bottom and reaches into the bottom padding.
  * While the popup scrolls (`data-overflowing`) a hairline separates it from
  * the content passing beneath.
  */
-export const dialogFooterClass =
-  "sticky -bottom-(--dialog-pad-end) z-10 -mb-(--dialog-pad-end) flex flex-col-reverse gap-2 border-t border-transparent bg-popover pt-3 pb-(--dialog-pad-end) sm:flex-row sm:justify-end in-data-overflowing:border-border"
+export const dialogFooterClass = cn(
+  "sticky -bottom-(--dialog-pad-end) z-10 -mb-(--dialog-pad-end) border-t border-transparent bg-popover pt-3 pb-(--dialog-pad-end) in-data-overflowing:border-border",
+  actionRowClass
+)
 
 /**
  * Marks the popup with `data-overflowing` while its content is taller than

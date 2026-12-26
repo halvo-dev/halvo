@@ -6,7 +6,7 @@ import { XIcon } from "lucide-react"
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "./button"
-import { useOverflowing } from "./dialog-layout"
+import { actionRowClass, useOverflowing } from "./dialog-layout"
 
 // TASK-0302 (density rule 7): details, logs, long or multi-step forms and
 // filters open in a side sheet instead of a large modal. A Base UI Dialog
@@ -197,7 +197,8 @@ function SideSheetFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="side-sheet-footer"
       className={cn(
-        "flex shrink-0 flex-col-reverse gap-2 border-t px-[22px] pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end",
+        "shrink-0 border-t px-[22px] pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+        actionRowClass,
         className
       )}
       {...props}
