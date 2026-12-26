@@ -5,6 +5,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type FormEvent, useId, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,7 +17,6 @@ import {
 } from "@/features/admin-servers/admin-server-sections";
 import { PreviewSection } from "@/features/eggs/egg-preview";
 import { checkboxClass } from "@/features/eggs/form-fields";
-import { Pill } from "@/features/resources/resource-ui";
 import { formatAddress, MacvlanBadge } from "@/features/servers/server-ui";
 import { type AdminServer, ApiError, api, unwrap } from "@/lib/api";
 import { failureText, pointerErrors } from "@/lib/form-errors";
@@ -185,7 +185,7 @@ export function AllocationsEditor({
           aria-describedby={primaryError !== undefined ? `${assignedId}-error` : undefined}
           className="flex min-w-0 flex-col gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <legend className="mb-1 text-sm font-medium">{t`Assigned allocations`}</legend>
+          <legend className="mb-2 text-sm leading-none font-medium">{t`Assigned allocations`}</legend>
           {current.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               <Trans>
@@ -193,60 +193,66 @@ export function AllocationsEditor({
               </Trans>
             </p>
           ) : (
-            <ul className="flex flex-col gap-2">
-              {current.map((allocation) => {
-                const address = formatAddress(allocation.ip, allocation.port);
-                const removing = remove.has(allocation.id);
-                return (
-                  <li key={allocation.id} className="flex flex-wrap items-center gap-3">
-                    <label className="flex min-w-0 items-center gap-2 text-sm">
-                      <input
-                        type="radio"
-                        name={`${formId}-primary`}
-                        className={checkboxClass}
-                        checked={effectivePrimary === allocation.id}
-                        disabled={removing}
-                        onChange={() => setPrimary(allocation.id)}
-                      />
-                      <span translate="no" className="tabular-nums font-mono break-all">
-                        {address}
-                      </span>
-                      <span className="sr-only">{t`primary`}</span>
-                    </label>
-                    {allocation.alias !== null && (
-                      <span className="text-sm break-all text-muted-foreground">
+            <>
+              <p className="text-sm text-muted-foreground">
+                <Trans>
+                  The selected radio button marks the primary allocation players connect to.
+                </Trans>
+              </p>
+              {/* One grid for all rows, so aliases, states and "Remove" stand in columns. */}
+              <ul className="divide-y border-y sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+                {current.map((allocation) => {
+                  const address = formatAddress(allocation.ip, allocation.port);
+                  const removing = remove.has(allocation.id);
+                  return (
+                    <li
+                      key={allocation.id}
+                      className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 py-1 sm:col-span-full sm:grid sm:grid-cols-subgrid"
+                    >
+                      <label className="flex min-h-8 min-w-0 items-center gap-2 text-sm pointer-coarse:min-h-11">
+                        <input
+                          type="radio"
+                          name={`${formId}-primary`}
+                          className={checkboxClass}
+                          checked={effectivePrimary === allocation.id}
+                          disabled={removing}
+                          onChange={() => setPrimary(allocation.id)}
+                        />
+                        <span translate="no" className="tabular-nums font-mono break-all">
+                          {address}
+                        </span>
+                        <span className="sr-only">{t`primary`}</span>
+                      </label>
+                      <span className="min-w-0 text-sm wrap-anywhere text-muted-foreground max-sm:ps-6 max-sm:empty:hidden">
                         {allocation.alias}
                       </span>
-                    )}
-                    <MacvlanBadge kind={allocation.kind} />
-                    {allocation.running && (
-                      <Pill tone="busy">{t`Bound by the running container`}</Pill>
-                    )}
-                    <label className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        className={checkboxClass}
-                        checked={removing}
-                        onChange={(event) => {
-                          const next = new Set(remove);
-                          if (event.currentTarget.checked) next.add(allocation.id);
-                          else next.delete(allocation.id);
-                          setRemove(next);
-                        }}
-                        aria-label={t`Remove ${address}`}
-                      />
-                      <Trans>Remove</Trans>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
+                      <span className="flex flex-wrap items-center gap-2 max-sm:empty:hidden">
+                        <MacvlanBadge kind={allocation.kind} />
+                        {allocation.running && (
+                          <Badge dot tone="success">{t`In use by the running server`}</Badge>
+                        )}
+                      </span>
+                      <label className="flex min-h-8 items-center gap-2 text-sm max-sm:ms-auto pointer-coarse:min-h-11">
+                        <input
+                          type="checkbox"
+                          className={checkboxClass}
+                          checked={removing}
+                          onChange={(event) => {
+                            const next = new Set(remove);
+                            if (event.currentTarget.checked) next.add(allocation.id);
+                            else next.delete(allocation.id);
+                            setRemove(next);
+                          }}
+                          aria-label={t`Remove ${address}`}
+                        />
+                        <Trans>Remove</Trans>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
-          <p className="text-sm text-muted-foreground">
-            <Trans>
-              The selected radio button marks the primary allocation players connect to.
-            </Trans>
-          </p>
           {primaryError !== undefined && (
             <p id={`${assignedId}-error`} className="text-sm break-words text-destructive">
               {primaryError}
@@ -260,7 +266,7 @@ export function AllocationsEditor({
           aria-describedby={addError !== "" ? `${addId}-error` : undefined}
           className="flex min-w-0 flex-col gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <legend className="mb-1 text-sm font-medium">{t`Add free allocations of the node`}</legend>
+          <legend className="mb-2 text-sm leading-none font-medium">{t`Add free allocations of the node`}</legend>
           {!canListFree ? (
             <p className="text-sm text-muted-foreground">
               <Trans>You need permission to manage nodes to see their free allocations.</Trans>
@@ -280,12 +286,12 @@ export function AllocationsEditor({
               </Trans>
             </p>
           ) : (
-            <ul className="flex max-h-72 flex-col gap-2 overflow-y-auto overscroll-contain rounded-lg border p-2">
+            <ul className="grid max-h-72 gap-x-6 gap-y-1 overflow-y-auto overscroll-contain rounded-lg border px-3 py-2 sm:grid-cols-2">
               {freeAllocations.map((allocation) => {
                 const address = formatAddress(allocation.ip, allocation.port);
                 return (
                   <li key={allocation.id}>
-                    <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+                    <label className="flex min-h-7 min-w-0 items-center gap-2 text-sm pointer-coarse:min-h-11">
                       <input
                         type="checkbox"
                         className={checkboxClass}
@@ -297,12 +303,16 @@ export function AllocationsEditor({
                           setAdd(next);
                         }}
                       />
-                      <span translate="no" className="tabular-nums font-mono break-all">
-                        {address}
+                      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                        <span translate="no" className="tabular-nums font-mono break-all">
+                          {address}
+                        </span>
+                        {allocation.alias !== null && (
+                          <span className="wrap-anywhere text-muted-foreground">
+                            {allocation.alias}
+                          </span>
+                        )}
                       </span>
-                      {allocation.alias !== null && (
-                        <span className="break-all text-muted-foreground">{allocation.alias}</span>
-                      )}
                     </label>
                   </li>
                 );
@@ -345,55 +355,57 @@ export function AllocationsEditor({
           )}
         </fieldset>
 
-        <div className="flex max-w-md flex-col gap-2">
-          <Label htmlFor={limitId}>{t`Allocation limit for the owner`}</Label>
-          <Input
-            id={limitId}
-            inputMode="numeric"
-            value={limit}
-            onChange={(event) => setLimit(event.currentTarget.value)}
-            className="h-10"
-            aria-invalid={errors.has("/allocation_limit")}
-            aria-describedby={`${limitId}-hint${errors.has("/allocation_limit") ? ` ${limitId}-error` : ""}`}
-          />
-          <p id={`${limitId}-hint`} className="text-sm text-muted-foreground">
-            <Trans>
-              How many allocations the owner and subusers may have in total, the primary included (0
-              to 100). Empty: they cannot add any themselves. Admin additions are not limited.
-            </Trans>
-          </p>
-          {errors.has("/allocation_limit") && (
-            <p id={`${limitId}-error`} className="text-sm text-destructive">
-              {errors.get("/allocation_limit")}
-            </p>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={forceId} className="w-fit cursor-pointer leading-snug">
-            <input
-              id={forceId}
-              type="checkbox"
-              className={checkboxClass}
-              checked={force}
-              onChange={(event) => setForce(event.currentTarget.checked)}
-              aria-invalid={errors.has("/force_outgoing_ip")}
-              aria-describedby={`${forceId}-hint${errors.has("/force_outgoing_ip") ? ` ${forceId}-error` : ""}`}
+        <div className="grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-x-8">
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor={limitId}>{t`Allocation limit for the owner`}</Label>
+            <Input
+              id={limitId}
+              inputMode="numeric"
+              value={limit}
+              onChange={(event) => setLimit(event.currentTarget.value)}
+              className="h-10"
+              aria-invalid={errors.has("/allocation_limit")}
+              aria-describedby={`${limitId}-hint${errors.has("/allocation_limit") ? ` ${limitId}-error` : ""}`}
             />
-            {t`Force the outgoing IP`}
-          </Label>
-          <p id={`${forceId}-hint`} className="text-sm text-muted-foreground">
-            <Trans>
-              Traffic from the server leaves the node from the primary allocation's address. Needs a
-              primary on a concrete address that is not loopback; only that address family is
-              forced.
-            </Trans>
-          </p>
-          {errors.has("/force_outgoing_ip") && (
-            <p id={`${forceId}-error`} className="text-sm break-words text-destructive">
-              {errors.get("/force_outgoing_ip")}
+            <p id={`${limitId}-hint`} className="text-sm text-muted-foreground">
+              <Trans>
+                How many allocations the owner and subusers may have in total, the primary included
+                (0 to 100). Empty: they cannot add any themselves. Admin additions are not limited.
+              </Trans>
             </p>
-          )}
+            {errors.has("/allocation_limit") && (
+              <p id={`${limitId}-error`} className="text-sm text-destructive">
+                {errors.get("/allocation_limit")}
+              </p>
+            )}
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1 lg:pt-8">
+            <Label htmlFor={forceId} className="w-fit cursor-pointer leading-snug">
+              <input
+                id={forceId}
+                type="checkbox"
+                className={checkboxClass}
+                checked={force}
+                onChange={(event) => setForce(event.currentTarget.checked)}
+                aria-invalid={errors.has("/force_outgoing_ip")}
+                aria-describedby={`${forceId}-hint${errors.has("/force_outgoing_ip") ? ` ${forceId}-error` : ""}`}
+              />
+              {t`Force the outgoing IP`}
+            </Label>
+            <p id={`${forceId}-hint`} className="ps-6 text-sm text-muted-foreground">
+              <Trans>
+                Traffic from the server leaves the node from the primary allocation's address. Needs
+                a primary on a concrete address that is not loopback; only that address family is
+                forced.
+              </Trans>
+            </p>
+            {errors.has("/force_outgoing_ip") && (
+              <p id={`${forceId}-error`} className="text-sm break-words text-destructive">
+                {errors.get("/force_outgoing_ip")}
+              </p>
+            )}
+          </div>
         </div>
 
         {formError !== undefined && (
@@ -416,7 +428,7 @@ export function AllocationsEditor({
             </p>
           )}
         </AdminServerSaveRow>
-        <p role="status" className="text-sm">
+        <p role="status" className="text-sm empty:sr-only">
           {status}
         </p>
       </form>

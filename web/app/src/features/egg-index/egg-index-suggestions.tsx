@@ -116,7 +116,7 @@ export function EggIndexSuggestions({ installedNames }: { installedNames: readon
         </div>
         <Link
           to="/admin/egg-index"
-          className="group/link inline-flex items-center gap-1 rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4"
+          className="group/link inline-flex items-center gap-1 rounded-sm py-0.5 text-sm font-medium pointer-coarse:py-3 text-primary hover:underline hover:underline-offset-4"
         >
           <Trans>All eggs in the index</Trans>
           <ArrowRightIcon

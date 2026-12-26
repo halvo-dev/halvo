@@ -123,11 +123,11 @@ function CrashPolicyForm({
       data-crash-policy=""
     >
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-medium">{t`Crash policy`}</legend>
+        <legend className="mb-2 text-sm leading-none font-medium">{t`Crash policy`}</legend>
         <label className="flex min-h-10 items-start gap-2 text-sm">
           <input
             type="checkbox"
-            className="mt-0.5 size-4 accent-primary"
+            className="mt-0.5 size-4 shrink-0 accent-primary"
             checked={enabled}
             onChange={(event) => setEnabled(event.currentTarget.checked)}
           />
@@ -141,7 +141,7 @@ function CrashPolicyForm({
         <label className="flex min-h-10 items-start gap-2 text-sm">
           <input
             type="checkbox"
-            className="mt-0.5 size-4 accent-primary"
+            className="mt-0.5 size-4 shrink-0 accent-primary"
             checked={cleanExit}
             onChange={(event) => setCleanExit(event.currentTarget.checked)}
           />
@@ -167,7 +167,7 @@ function CrashPolicyForm({
         >
           {pending ? <Trans>Saving…</Trans> : <Trans>Save crash policy</Trans>}
         </Button>
-        <p role="status" className="text-sm">
+        <p role="status" className="text-sm empty:sr-only">
           {status}
         </p>
       </AdminServerSaveRow>
@@ -311,7 +311,7 @@ function IoWeightForm({
               {error}
             </p>
           )}
-          <p role="status" className="text-sm">
+          <p role="status" className="text-sm empty:sr-only">
             {status}
           </p>
         </form>

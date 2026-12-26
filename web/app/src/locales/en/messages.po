@@ -100,6 +100,10 @@ msgstr "(last {0})"
 msgid "(last reading <0/>)"
 msgstr "(last reading <0/>)"
 
+#: src/features/mounts/mount-editor.tsx
+msgid "(letters outside ASCII count as 2 to 4 bytes)"
+msgstr "(letters outside ASCII count as 2 to 4 bytes)"
+
 #: src/features/notifications/notification-center.tsx
 msgid "(marks it as read)"
 msgstr "(marks it as read)"
@@ -196,6 +200,11 @@ msgstr "{0, plural, one {# assigned} other {# assigned}}"
 msgid "{0, plural, one {# comes back} other {# come back}}"
 msgstr "{0, plural, one {# comes back} other {# come back}}"
 
+#. placeholder {0}: state.egg_count
+#: src/features/egg-index/egg-index.tsx
+msgid "{0, plural, one {# egg} other {# eggs}}"
+msgstr "{0, plural, one {# egg} other {# eggs}}"
+
 #. placeholder {0}: day.count
 #: src/features/activity/activity-event-list.tsx
 msgid "{0, plural, one {# entry} other {# entries}}"
@@ -255,6 +264,11 @@ msgstr "{0, plural, one {# port moves from {ip} to {to}.} other {# ports move fr
 #: src/features/allocations/ports-table.tsx
 msgid "{0, plural, one {# port} other {# ports}}"
 msgstr "{0, plural, one {# port} other {# ports}}"
+
+#. placeholder {0}: status.repositories_without_recovery
+#: src/features/backups/recovery-page.tsx
+msgid "{0, plural, one {# repository has no recovery key yet} other {# repositories have no recovery key yet}}"
+msgstr "{0, plural, one {# repository has no recovery key yet} other {# repositories have no recovery key yet}}"
 
 #. placeholder {0}: servers.length
 #: src/features/admin-servers/admin-server-list-page.tsx
@@ -681,11 +695,6 @@ msgstr "{0} over the limit"
 #: src/features/account/api-keys-page.tsx
 msgid "{0} permissions"
 msgstr "{0} permissions"
-
-#. placeholder {0}: n(status.repositories_without_recovery)
-#: src/features/backups/recovery-page.tsx
-msgid "{0} repositories have no recovery key yet"
-msgstr "{0} repositories have no recovery key yet"
 
 #. placeholder {0}: definition.install.timeout_seconds
 #. placeholder {0}: definition.startup_timeout_seconds
@@ -1306,6 +1315,10 @@ msgstr "{count, plural, one {# failed backup} other {# failed backups}} ({list})
 msgid "{count, plural, one {# failed restore} other {# failed restores}} ({list})"
 msgstr "{count, plural, one {# failed restore} other {# failed restores}} ({list})"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "{count, plural, one {# field needs attention} other {# fields need attention}}"
+msgstr "{count, plural, one {# field needs attention} other {# fields need attention}}"
+
 #: src/features/activity/activity-event-list.tsx
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, one {# file} other {# files}}"
@@ -1371,8 +1384,8 @@ msgid "{count, plural, one {The last restore skipped # absolute symbolic link be
 msgstr "{count, plural, one {The last restore skipped # absolute symbolic link because absolute links cannot be restored safely. Recreate it yourself if the server needs it.} other {The last restore skipped # absolute symbolic links because absolute links cannot be restored safely. Recreate them yourself if the server needs them.}}"
 
 #: src/features/backups/admin-backups-page.tsx
-msgid "{count} backups loaded; sorting covers these."
-msgstr "{count} backups loaded; sorting covers these."
+msgid "{count} backups loaded; sorting and totals cover these."
+msgstr "{count} backups loaded; sorting and totals cover these."
 
 #: src/features/backups/admin-backups-page.tsx
 msgid "{count} backups shown."
@@ -1383,14 +1396,6 @@ msgstr "{count} backups shown."
 msgid "{count} checks passed"
 msgstr "{count} checks passed"
 
-#: src/features/egg-index/egg-index.tsx
-msgid "{count} eggs"
-msgstr "{count} eggs"
-
-#: src/features/egg-index/egg-index.tsx
-msgid "{count} eggs · fetched {fetched}"
-msgstr "{count} eggs · fetched {fetched}"
-
 #: src/features/setup/setup-bundled-eggs.tsx
 msgid "{count} eggs were imported."
 msgstr "{count} eggs were imported."
@@ -1398,10 +1403,6 @@ msgstr "{count} eggs were imported."
 #: src/features/files/operations-panel.tsx
 msgid "{count} entries, {processed}"
 msgstr "{count} entries, {processed}"
-
-#: src/features/eggs/egg-editor.tsx
-msgid "{count} fields need attention"
-msgstr "{count} fields need attention"
 
 #: src/components/incident-callout.tsx
 msgid "{count} nodes are not reporting right now"
@@ -1468,6 +1469,10 @@ msgstr "{done} of {total} files"
 #: src/features/backups/backup-ui.tsx
 msgid "{done} processed; the total size is still being measured."
 msgstr "{done} processed; the total size is still being measured."
+
+#: src/features/egg-index/egg-index.tsx
+msgid "{eggs} · fetched {fetched}"
+msgstr "{eggs} · fetched {fetched}"
 
 #: src/components/upload-tray/upload-tray.tsx
 msgid "{failed} of {total} uploads failed"
@@ -2595,6 +2600,7 @@ msgstr "access"
 
 #: src/features/admin-users/user-page.tsx
 #: src/features/eggs/egg-preview.tsx
+#: src/features/mounts/mount-editor.tsx
 #: src/features/startup/startup-page.tsx
 msgid "Access"
 msgstr "Access"
@@ -3139,7 +3145,6 @@ msgstr "Alias (optional)"
 #: src/features/admin-logs/logs-page.tsx
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/allocations/ports-table.tsx
-#: src/features/backups/admin-backups-page.tsx
 #: src/features/console/console-panel.tsx
 #: src/features/servers/server-list-toolbar.tsx
 #: src/features/webhooks/delivery-log.tsx
@@ -3164,6 +3169,7 @@ msgid "All {total} nodes are online."
 msgstr "All {total} nodes are online."
 
 #: src/features/backups/admin-backups-nav.tsx
+#: src/features/servers/create-server-page.tsx
 msgid "All backups"
 msgstr "All backups"
 
@@ -3176,7 +3182,10 @@ msgid "All current files are replaced: afterwards the server holds exactly the f
 msgstr "All current files are replaced: afterwards the server holds exactly the files of the backup. Files created since then are lost."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
+#: src/features/egg-index/egg-index-page.tsx
 #: src/features/eggs/egg-page.tsx
+#: src/features/eggs/import-page.tsx
+#: src/features/eggs/new-egg-page.tsx
 msgid "All eggs"
 msgstr "All eggs"
 
@@ -3238,6 +3247,7 @@ msgstr "All server permissions"
 #: src/components/layout/main-nav.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/backups/admin-backups-page.tsx
+#: src/features/servers/create-server-page.tsx
 msgid "All servers"
 msgstr "All servers"
 
@@ -3256,6 +3266,10 @@ msgstr "All sign-in providers"
 #: src/features/egg-index/egg-index.tsx
 msgid "All sources"
 msgstr "All sources"
+
+#: src/features/backups/admin-backups-page.tsx
+msgid "All states"
+msgstr "All states"
 
 #: src/features/backups/admin-backups-page.tsx
 msgid "All targets"
@@ -3884,10 +3898,6 @@ msgstr "Back to sign-in"
 msgid "Back to the backups"
 msgstr "Back to the backups"
 
-#: src/features/egg-index/egg-index-page.tsx
-msgid "Back to the eggs"
-msgstr "Back to the eggs"
-
 #: src/features/files/editor-page.tsx
 msgid "Back to the folder"
 msgstr "Back to the folder"
@@ -4202,10 +4212,6 @@ msgstr "Bots and apps"
 msgid "Bound"
 msgstr "Bound"
 
-#: src/features/admin-servers/allocations-editor.tsx
-msgid "Bound by the running container"
-msgstr "Bound by the running container"
-
 #: src/features/backups/backup-targets-page.tsx
 msgid "Bound nodes"
 msgstr "Bound nodes"
@@ -4457,9 +4463,10 @@ msgstr "changed"
 msgid "Changed"
 msgstr "Changed"
 
+#. placeholder {0}: formatListTime(egg.updated_at, i18n.locale, now)
 #: src/features/eggs/egg-list-page.tsx
-msgid "Changed <0>{updated}</0>"
-msgstr "Changed <0>{updated}</0>"
+msgid "Changed <0>{0}</0>"
+msgstr "Changed <0>{0}</0>"
 
 #. placeholder {0}: diff.changed.length
 #: src/features/eggs/import-page.tsx
@@ -5062,8 +5069,8 @@ msgid "Compare again"
 msgstr "Compare again"
 
 #: src/features/backups/recovery-page.tsx
-msgid "Compare the fingerprint with the one printed when the words were created. To replace the words, run halvo recovery rotate on the panel host."
-msgstr "Compare the fingerprint with the one printed when the words were created. To replace the words, run halvo recovery rotate on the panel host."
+msgid "Compare the fingerprint with the one printed when the words were created. To replace the words, run <0>halvo recovery rotate</0> on the panel host."
+msgstr "Compare the fingerprint with the one printed when the words were created. To replace the words, run <0>halvo recovery rotate</0> on the panel host."
 
 #: src/features/settings/settings-page.tsx
 msgid "Compare the host key fingerprint when your SFTP client connects for the first time."
@@ -5817,6 +5824,10 @@ msgstr "Create webhook"
 msgid "Created"
 msgstr "Created"
 
+#: src/features/backups/recovery-page.tsx
+msgid "Created before the recovery words. The panel adds the key in the background; a repository on a node gets it at its next backup."
+msgstr "Created before the recovery words. The panel adds the key in the background; a repository on a node gets it at its next backup."
+
 #: src/features/eggs/egg-preview.tsx
 msgid "created if missing"
 msgstr "created if missing"
@@ -6260,7 +6271,6 @@ msgstr "Defaults for every user until they choose their own."
 #: src/features/backups/suspicious-page.tsx
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/databases/database-list.tsx
-#: src/features/egg-index/egg-index.tsx
 #: src/features/files/file-browser.tsx
 #: src/features/files/file-dialogs.tsx
 #: src/features/schedules/schedules-page.tsx
@@ -9225,7 +9235,6 @@ msgid "Import a Pterodactyl or Pelican egg. You see everything it contains befor
 msgstr "Import a Pterodactyl or Pelican egg. You see everything it contains before anything is saved."
 
 #: src/features/admin-dashboard/dashboard-notices.tsx
-#: src/features/eggs/egg-list-page.tsx
 msgid "Import an egg"
 msgstr "Import an egg"
 
@@ -9348,6 +9357,7 @@ msgstr "In use"
 msgid "In use by {0}"
 msgstr "In use by {0}"
 
+#: src/features/admin-servers/allocations-editor.tsx
 #: src/features/network/network-page.tsx
 msgid "In use by the running server"
 msgstr "In use by the running server"
@@ -10712,8 +10722,8 @@ msgstr "Logo and favicon"
 #. placeholder {2}: n(bytes.total)
 #. placeholder {3}: n(MOUNT_LIMITS.pathBytes)
 #: src/features/mounts/mount-editor.tsx
-msgid "Longest part: {0} of {1} bytes · whole path: {2} of {3} bytes (letters outside ASCII count as 2 to 4 bytes)."
-msgstr "Longest part: {0} of {1} bytes · whole path: {2} of {3} bytes (letters outside ASCII count as 2 to 4 bytes)."
+msgid "Longest part: {0} of {1} bytes · whole path: {2} of {3} bytes"
+msgstr "Longest part: {0} of {1} bytes · whole path: {2} of {3} bytes"
 
 #: src/features/nodes/node-decommission.tsx
 msgid "loses every backup that is stored on the node itself."
@@ -11370,6 +11380,10 @@ msgstr "Name of this panel"
 msgid "Name on the sign-in page"
 msgstr "Name on the sign-in page"
 
+#: src/features/admin-servers/owner-picker.tsx
+msgid "Name or email"
+msgstr "Name or email"
+
 #: src/features/nodes/node-enroll-dialog.tsx
 msgid "Name the machine and give the address of its daemon. Next you get the command that installs and enrolls it."
 msgstr "Name the machine and give the address of its daemon. Next you get the command that installs and enrolls it."
@@ -11822,8 +11836,8 @@ msgid "No effect for your account: SFTP accepts only your SSH keys."
 msgstr "No effect for your account: SFTP accepts only your SSH keys."
 
 #: src/features/egg-index/egg-index.tsx
-msgid "No egg is listed. Turn on a source or wait until it was fetched."
-msgstr "No egg is listed. Turn on a source or wait until it was fetched."
+msgid "No egg is listed"
+msgstr "No egg is listed"
 
 #: src/features/admin-servers/admin-server-create-summary.tsx
 msgid "No egg selected."
@@ -13308,10 +13322,6 @@ msgstr "Open the batch"
 msgid "Open the certificate file and install the profile under Settings › General › VPN & Device Management."
 msgstr "Open the certificate file and install the profile under Settings › General › VPN & Device Management."
 
-#: src/features/eggs/egg-list-page.tsx
-msgid "Open the egg index"
-msgstr "Open the egg index"
-
 #: src/features/admin-health/health-model.ts
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/admin-users/user-page.tsx
@@ -14747,6 +14757,10 @@ msgid "Repositories on the node"
 msgstr "Repositories on the node"
 
 #: src/features/backups/recovery-page.tsx
+msgid "Repositories without a recovery key"
+msgstr "Repositories without a recovery key"
+
+#: src/features/backups/recovery-page.tsx
 #: src/features/backups/suspicious-page.tsx
 msgid "Repository"
 msgstr "Repository"
@@ -16124,6 +16138,7 @@ msgstr "Server, page or action"
 #: src/features/eggs/egg-list-page.tsx
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
+#: src/features/servers/create-server-page.tsx
 #: src/features/servers/server-cards.tsx
 #: src/features/servers/server-list.tsx
 #: src/features/servers/servers-page.tsx
@@ -16317,8 +16332,8 @@ msgid "Set up the pool"
 msgstr "Set up the pool"
 
 #: src/features/backups/recovery-page.tsx
-msgid "Set up the recovery words so that these repositories get a recovery key."
-msgstr "Set up the recovery words so that these repositories get a recovery key."
+msgid "Set up the recovery words to add the missing recovery keys."
+msgstr "Set up the recovery words to add the missing recovery keys."
 
 #: src/features/setup/setup-steps.tsx
 msgid "Set up the second factor"
@@ -19908,10 +19923,6 @@ msgstr "The notifications could not be loaded."
 msgid "The notifications could not be marked as read."
 msgstr "The notifications could not be marked as read."
 
-#: src/features/backups/admin-backups-table.tsx
-msgid "The numbers cover the backups loaded so far."
-msgstr "The numbers cover the backups loaded so far."
-
 #: src/features/webhooks/secret-panel.tsx
 msgid "The old secret no longer works: every delivery from now on, including retries, is signed with this one. Copy it now; it is shown only this once."
 msgstr "The old secret no longer works: every delivery from now on, including retries, is signed with this one. Copy it now; it is shown only this once."
@@ -21815,10 +21826,6 @@ msgstr "They keep running if you leave this server. Choose Cancel to stay on thi
 msgid "They lose access at once. Every open console, file and SFTP session of this server ends; other users reconnect automatically."
 msgstr "They lose access at once. Every open console, file and SFTP session of this server ends; other users reconnect automatically."
 
-#: src/features/backups/recovery-page.tsx
-msgid "They were created before the recovery words. The panel adds the key in the background; repositories on a node get it at their next backup."
-msgstr "They were created before the recovery words. The panel adds the key in the background; repositories on a node get it at their next backup."
-
 #: src/features/setup/setup-steps.tsx
 msgid "This account becomes the root admin. After this step you sign in with it; if sign-in needs a second factor, you set it up right then."
 msgstr "This account becomes the root admin. After this step you sign in with it; if sign-in needs a second factor, you set it up right then."
@@ -22625,6 +22632,10 @@ msgstr "Turn off maintenance mode"
 msgid "Turn on"
 msgstr "Turn on"
 
+#: src/features/egg-index/egg-index.tsx
+msgid "Turn on a source or wait until it was fetched."
+msgstr "Turn on a source or wait until it was fetched."
+
 #: src/features/account/factors-section.tsx
 msgid "Turn on codes by email"
 msgstr "Turn on codes by email"
@@ -22966,8 +22977,8 @@ msgid "Up to 10 tasks. A failed task stops the run unless it continues on failur
 msgstr "Up to 10 tasks. A failed task stops the run unless it continues on failure."
 
 #: src/features/transfers/transfer-pages.tsx
-msgid "Up to 100 servers. Each one gets as many allocations on the target node as it has now. Only as many transfers per node run at the same time as the setting \"Concurrent transfers per node\" allows; the others wait."
-msgstr "Up to 100 servers. Each one gets as many allocations on the target node as it has now. Only as many transfers per node run at the same time as the setting \"Concurrent transfers per node\" allows; the others wait."
+msgid "Up to 100 servers. Each one gets as many allocations on the target node as it has now. Only as many transfers per node run at the same time as the setting “Concurrent transfers per node” allows; the others wait."
+msgstr "Up to 100 servers. Each one gets as many allocations on the target node as it has now. Only as many transfers per node run at the same time as the setting “Concurrent transfers per node” allows; the others wait."
 
 #: src/features/webhooks/header-editor.tsx
 msgid "Up to 16 headers are sent with every delivery, for example an API key of the receiver. Values are stored encrypted and never shown again."
@@ -23178,8 +23189,8 @@ msgid "Uploads to {names} are still running"
 msgstr "Uploads to {names} are still running"
 
 #: src/features/eggs/egg-editor.tsx
-msgid "Uppercase letters, digits and underscores, for example SERVER_JARFILE."
-msgstr "Uppercase letters, digits and underscores, for example SERVER_JARFILE."
+msgid "Uppercase letters, digits and underscores."
+msgstr "Uppercase letters, digits and underscores."
 
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/servers/server-cards.tsx
@@ -23855,10 +23866,6 @@ msgstr "Without category"
 msgid "Without it, only users who linked the provider in their account settings can sign in."
 msgstr "Without it, only users who linked the provider in their account settings can sign in."
 
-#: src/features/backups/recovery-page.tsx
-msgid "Without recovery key"
-msgstr "Without recovery key"
-
 #: src/features/setup/setup-steps.tsx
 msgid "Without recovery words, encrypted backups cannot be restored if the master key is lost. The dashboard keeps reminding you until they are set up."
 msgstr "Without recovery words, encrypted backups cannot be restored if the master key is lost. The dashboard keeps reminding you until they are set up."
@@ -24270,6 +24277,10 @@ msgstr "You do not have permission to see the sign-in providers."
 #: src/features/startup/startup-page.tsx
 msgid "You do not have permission to see the startup settings of this server."
 msgstr "You do not have permission to see the startup settings of this server."
+
+#: src/features/transfers/transfer-section.tsx
+msgid "You do not have permission to see the transfers of this server."
+msgstr "You do not have permission to see the transfers of this server."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "You do not have permission to see the users."

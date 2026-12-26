@@ -135,7 +135,7 @@ const states: PageState[] = [
     open: async (page) => {
       await openImportPreview(page, "error");
       await page.getByRole("button", { name: "Edit before saving" }).click();
-      await expect(page.getByText("1 fields need attention")).toBeVisible();
+      await expect(page.getByText("1 field needs attention")).toBeVisible();
     },
   },
   {

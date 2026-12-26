@@ -92,6 +92,7 @@ export function EggPage({
   } else {
     body = (
       <>
+        <EggOrigin record={query.data} />
         <ReimportWarning record={query.data} />
         <EggDetails
           record={query.data}
@@ -162,10 +163,36 @@ function ReimportWarning({ record }: { record: EggRecord }) {
   );
 }
 
-function EggMeta({ record }: { record: EggRecord }) {
-  const { t, i18n } = useLingui();
-  const servers = record.server_count;
+/** Under the facts of the page header: the last change and where the egg came from. */
+function EggOrigin({ record }: { record: EggRecord }) {
+  const { i18n } = useLingui();
+  const source = record.source;
   const updated = formatDateTime(record.updated_at, i18n.locale);
+  return (
+    <p className="-mt-4 mb-5 text-sm break-words text-muted-foreground">
+      <Trans>Updated {updated}</Trans>
+      {source !== null && (
+        <>
+          {" · "}
+          {source.update_url !== null ? (
+            <Trans>
+              Source: <span className="wrap-anywhere">{source.update_url}</span>, imported{" "}
+              {formatDateTime(source.imported_at, i18n.locale)}.
+            </Trans>
+          ) : (
+            <Trans>
+              Imported {formatDateTime(source.imported_at, i18n.locale)}, without a source URL.
+            </Trans>
+          )}
+        </>
+      )}
+    </p>
+  );
+}
+
+function EggMeta({ record }: { record: EggRecord }) {
+  const { t } = useLingui();
+  const servers = record.server_count;
   return (
     <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm">
       <span>{t`Version ${record.version}`}</span>
@@ -173,7 +200,6 @@ function EggMeta({ record }: { record: EggRecord }) {
       <span>
         {record.source !== null ? t`Imported from ${record.source.format}` : t`Created in Halvo`}
       </span>
-      <span>{t`Updated ${updated}`}</span>
     </span>
   );
 }
@@ -292,7 +318,7 @@ function EggDetails({
   tab: EggEditorTab | undefined;
   onTab: ((tab: EggEditorTab) => void) | undefined;
 }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const user = useCurrentUser();
   const queryClient = useQueryClient();
   const { fromError } = useEditorErrors();
@@ -321,30 +347,14 @@ function EggDetails({
     setEditorKey((key) => key + 1);
   }
 
-  const source = record.source;
-
   return (
     <div className="flex flex-col gap-4">
-      {source !== null && (
-        // Belongs to the facts of the page header above it.
-        <p className="-mt-4 text-sm break-words text-muted-foreground">
-          {source.update_url !== null ? (
-            <Trans>
-              Source: <span className="break-all">{source.update_url}</span>, imported{" "}
-              {formatDateTime(source.imported_at, i18n.locale)}.
-            </Trans>
-          ) : (
-            <Trans>
-              Imported {formatDateTime(source.imported_at, i18n.locale)}, without a source URL.
-            </Trans>
-          )}
-        </p>
-      )}
       <EggEditor
         key={editorKey}
         initial={base.definition}
         tab={tab}
         onTab={onTab}
+        quietUntilChanged
         submitLabel={t`Save changes`}
         pendingLabel={t`Saving…`}
         status={

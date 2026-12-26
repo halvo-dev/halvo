@@ -146,7 +146,7 @@ export function TextAreaField({
         rows={rows}
         onChange={(event) => onChange(event.currentTarget.value)}
         spellCheck={!mono}
-        className={cn(textareaClass, mono && "font-mono whitespace-pre")}
+        className={cn(textareaClass, "grow", mono && "font-mono whitespace-pre")}
         aria-invalid={error !== undefined}
         aria-describedby={describedBy(hint !== undefined && hintId, error !== undefined && errorId)}
       />
@@ -205,13 +205,13 @@ export function CheckboxField({
   const { id, error, errorId, hintId } = useField(pointer);
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <div className="flex items-center gap-2">
+      <div className="flex items-start gap-2">
         <input
           id={id}
           type="checkbox"
           checked={checked}
           onChange={(event) => onChange(event.currentTarget.checked)}
-          className={checkboxClass}
+          className={cn(checkboxClass, "mt-0.5")}
           aria-invalid={error !== undefined}
           aria-describedby={describedBy(
             hint !== undefined && hintId,
@@ -222,7 +222,10 @@ export function CheckboxField({
           {label}
         </Label>
       </div>
-      <FieldText hint={hint} hintId={hintId} error={error} errorId={errorId} />
+      {/* The help starts under the label, not under the box. */}
+      <div className="flex min-w-0 flex-col gap-1 ps-6 empty:hidden">
+        <FieldText hint={hint} hintId={hintId} error={error} errorId={errorId} />
+      </div>
     </div>
   );
 }

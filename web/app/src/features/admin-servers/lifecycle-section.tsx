@@ -4,7 +4,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { BanIcon, CheckIcon, CircleAlertIcon, PlayIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Label } from "@/components/ui/label";
@@ -81,11 +81,37 @@ export function LifecycleSection({
     canPerform(user, "admin.servers.delete", admin.server) && admin.deletion?.state !== "forced";
   if (!canSuspend && !canInstallState && !canDelete) return null;
   return (
-    <PreviewSection title={t`Status and deletion`}>
+    <PreviewSection title={t`Status and deletion`} className="border-destructive/40">
       {canSuspend && <SuspensionControl admin={admin} onChanged={onChanged} />}
       {canInstallState && <InstallStateControl admin={admin} onChanged={onChanged} />}
       {canDelete && <DeleteControl admin={admin} onChanged={onChanged} />}
     </PreviewSection>
+  );
+}
+
+/** One action of the section: what it does on the left, its buttons on the right. */
+function ActionRow({
+  title,
+  text,
+  actions,
+  children,
+}: {
+  title: string;
+  text: ReactNode;
+  actions: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2 not-first:border-t not-first:pt-4">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-3">
+        <div className="flex min-w-0 max-w-prose grow basis-80 flex-col gap-1">
+          <h3 className="text-sm font-semibold">{title}</h3>
+          <p className="text-sm text-muted-foreground">{text}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">{actions}</div>
+      </div>
+      {children}
+    </div>
   );
 }
 
@@ -127,50 +153,53 @@ function SuspensionControl({
   }
 
   return (
-    <div className="flex flex-col items-start gap-2">
-      <h3 className="font-medium">{t`Suspension`}</h3>
-      <p className="text-sm text-muted-foreground">
-        {suspended
+    <ActionRow
+      title={t`Suspension`}
+      text={
+        suspended
           ? t`The server is suspended: it cannot start, and owners and subusers can only look at it.`
-          : t`Suspending stops the server, ends every open session and blocks every action of owners and subusers.`}
-      </p>
-      <ConfirmDialog
-        trigger={
-          suspended ? (
-            <>
-              <PlayIcon aria-hidden="true" />
-              <Trans>Unsuspend</Trans>
-            </>
-          ) : (
-            <>
-              <BanIcon aria-hidden="true" />
-              <Trans>Suspend</Trans>
-            </>
-          )
-        }
-        triggerVariant={suspended ? "outline" : "destructive"}
-        title={suspended ? t`Unsuspend ${server.name}?` : t`Suspend ${server.name}?`}
-        description={
-          suspended ? (
-            <Trans>
-              The owner and subusers get their permissions back. The server is not started.
-            </Trans>
-          ) : (
-            <Trans>
-              A running server is stopped, every console, file and SFTP session ends, and the owner
-              and subusers can only look at the server until you unsuspend it.
-            </Trans>
-          )
-        }
-        confirmLabel={suspended ? t`Unsuspend` : t`Suspend`}
-        pendingLabel={t`Saving…`}
-        destructive={!suspended}
-        onConfirm={toggle}
-      />
-      <p role="status" className="text-sm">
+          : t`Suspending stops the server, ends every open session and blocks every action of owners and subusers.`
+      }
+      actions={
+        <ConfirmDialog
+          trigger={
+            suspended ? (
+              <>
+                <PlayIcon aria-hidden="true" />
+                <Trans>Unsuspend</Trans>
+              </>
+            ) : (
+              <>
+                <BanIcon aria-hidden="true" />
+                <Trans>Suspend</Trans>
+              </>
+            )
+          }
+          triggerVariant={suspended ? "outline" : "destructive"}
+          title={suspended ? t`Unsuspend ${server.name}?` : t`Suspend ${server.name}?`}
+          description={
+            suspended ? (
+              <Trans>
+                The owner and subusers get their permissions back. The server is not started.
+              </Trans>
+            ) : (
+              <Trans>
+                A running server is stopped, every console, file and SFTP session ends, and the
+                owner and subusers can only look at the server until you unsuspend it.
+              </Trans>
+            )
+          }
+          confirmLabel={suspended ? t`Unsuspend` : t`Suspend`}
+          pendingLabel={t`Saving…`}
+          destructive={!suspended}
+          onConfirm={toggle}
+        />
+      }
+    >
+      <p role="status" className="text-sm empty:sr-only">
         {status}
       </p>
-    </div>
+    </ActionRow>
   );
 }
 
@@ -207,51 +236,54 @@ function InstallStateControl({
   }
 
   return (
-    <div className="flex flex-col items-start gap-2 border-t pt-4">
-      <h3 className="font-medium">{t`Install state`}</h3>
-      <p className="text-sm text-muted-foreground">
+    <ActionRow
+      title={t`Install state`}
+      text={
         <Trans>
           Override the install state when an install failed for reasons outside Halvo, or to block
           the start of a broken server.
         </Trans>
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <ConfirmDialog
-          trigger={
-            <>
-              <CheckIcon aria-hidden="true" />
-              <Trans>Mark as installed</Trans>
-            </>
-          }
-          triggerDisabled={installing || admin.install.state === "succeeded"}
-          triggerDescribedBy={installing ? reasonId : undefined}
-          title={t`Mark ${server.name} as installed?`}
-          description={
-            <Trans>The server can start without running the install script again.</Trans>
-          }
-          confirmLabel={t`Mark as installed`}
-          pendingLabel={t`Saving…`}
-          onConfirm={() => set(true)}
-        />
-        <ConfirmDialog
-          trigger={
-            <>
-              <XIcon aria-hidden="true" />
-              <Trans>Mark as failed</Trans>
-            </>
-          }
-          triggerDisabled={installing || admin.install.state === "failed"}
-          triggerDescribedBy={installing ? reasonId : undefined}
-          title={t`Mark ${server.name} as failed?`}
-          description={
-            <Trans>The server cannot start until it is reinstalled or marked as installed.</Trans>
-          }
-          confirmLabel={t`Mark as failed`}
-          pendingLabel={t`Saving…`}
-          destructive
-          onConfirm={() => set(false)}
-        />
-      </div>
+      }
+      actions={
+        <>
+          <ConfirmDialog
+            trigger={
+              <>
+                <CheckIcon aria-hidden="true" />
+                <Trans>Mark as installed</Trans>
+              </>
+            }
+            triggerDisabled={installing || admin.install.state === "succeeded"}
+            triggerDescribedBy={installing ? reasonId : undefined}
+            title={t`Mark ${server.name} as installed?`}
+            description={
+              <Trans>The server can start without running the install script again.</Trans>
+            }
+            confirmLabel={t`Mark as installed`}
+            pendingLabel={t`Saving…`}
+            onConfirm={() => set(true)}
+          />
+          <ConfirmDialog
+            trigger={
+              <>
+                <XIcon aria-hidden="true" />
+                <Trans>Mark as failed</Trans>
+              </>
+            }
+            triggerDisabled={installing || admin.install.state === "failed"}
+            triggerDescribedBy={installing ? reasonId : undefined}
+            title={t`Mark ${server.name} as failed?`}
+            description={
+              <Trans>The server cannot start until it is reinstalled or marked as installed.</Trans>
+            }
+            confirmLabel={t`Mark as failed`}
+            pendingLabel={t`Saving…`}
+            destructive
+            onConfirm={() => set(false)}
+          />
+        </>
+      }
+    >
       {installing && (
         <p id={reasonId} className="text-sm text-muted-foreground">
           <Trans>
@@ -259,10 +291,10 @@ function InstallStateControl({
           </Trans>
         </p>
       )}
-      <p role="status" className="text-sm">
+      <p role="status" className="text-sm empty:sr-only">
         {status}
       </p>
-    </div>
+    </ActionRow>
   );
 }
 
@@ -320,84 +352,87 @@ function DeleteControl({
   }
 
   return (
-    <div className="flex flex-col items-start gap-2 border-t pt-4">
-      <h3 className="font-medium">{t`Delete`}</h3>
-      <p className="text-sm text-muted-foreground">
+    <ActionRow
+      title={t`Delete`}
+      text={
         <Trans>
           Deleting removes the server, its files and its subusers on the node. Owners and subusers
           lose access at once.
         </Trans>
-      </p>
-      <ConfirmDialog
-        trigger={
-          <>
-            <Trash2Icon aria-hidden="true" />
-            {failed ? <Trans>Retry the deletion</Trans> : <Trans>Delete server</Trans>}
-          </>
-        }
-        triggerVariant="destructive"
-        title={t`Delete ${name}?`}
-        description={
-          <Trans>
-            The server “{name}” and all its files are deleted on the node. This cannot be undone.
-          </Trans>
-        }
-        confirmLabel={force ? t`Force delete` : t`Delete`}
-        pendingLabel={t`Deleting…`}
-        destructive
-        onConfirm={remove}
-        onOpenChange={(open) => {
-          if (!open) {
-            setForce(false);
-            setKeepBackups(true);
+      }
+      actions={
+        <ConfirmDialog
+          trigger={
+            <>
+              <Trash2Icon aria-hidden="true" />
+              {failed ? <Trans>Retry the deletion</Trans> : <Trans>Delete server</Trans>}
+            </>
           }
-        }}
-      >
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={keepId} className="w-fit cursor-pointer leading-snug">
-            <input
-              id={keepId}
-              type="checkbox"
-              className={checkboxClass}
-              checked={keepBackups}
-              onChange={(event) => setKeepBackups(event.currentTarget.checked)}
-              aria-describedby={`${keepId}-hint`}
-            />
-            {t`Keep the backups`}
-          </Label>
-          <p id={`${keepId}-hint`} className="text-sm text-muted-foreground">
-            {keepBackups ? (
-              <Trans>
-                The backups stay in the backup list as backups of a deleted server; admins can
-                restore them or create a new server from them.
-              </Trans>
-            ) : (
-              <Trans>All backups of the server are deleted too. This cannot be undone.</Trans>
-            )}
-          </p>
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={forceId} className="w-fit cursor-pointer leading-snug">
-            <input
-              id={forceId}
-              type="checkbox"
-              className={checkboxClass}
-              checked={force}
-              onChange={(event) => setForce(event.currentTarget.checked)}
-              aria-describedby={`${forceId}-hint`}
-            />
-            {t`Force the deletion`}
-          </Label>
-          <p id={`${forceId}-hint`} className="text-sm text-muted-foreground">
+          triggerVariant="destructive"
+          title={t`Delete ${name}?`}
+          description={
             <Trans>
-              Releases the allocations and subusers now, even if the node is offline or the deletion
-              failed. The panel keeps asking the node to remove the data; until then the node may
-              still hold files and a container of this server.
+              The server “{name}” and all its files are deleted on the node. This cannot be undone.
             </Trans>
-          </p>
-        </div>
-      </ConfirmDialog>
-      <p role="status" className="text-sm">
+          }
+          confirmLabel={force ? t`Force delete` : t`Delete`}
+          pendingLabel={t`Deleting…`}
+          destructive
+          onConfirm={remove}
+          onOpenChange={(open) => {
+            if (!open) {
+              setForce(false);
+              setKeepBackups(true);
+            }
+          }}
+        >
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={keepId} className="w-fit cursor-pointer leading-snug">
+              <input
+                id={keepId}
+                type="checkbox"
+                className={checkboxClass}
+                checked={keepBackups}
+                onChange={(event) => setKeepBackups(event.currentTarget.checked)}
+                aria-describedby={`${keepId}-hint`}
+              />
+              {t`Keep the backups`}
+            </Label>
+            <p id={`${keepId}-hint`} className="ps-6 text-sm text-muted-foreground">
+              {keepBackups ? (
+                <Trans>
+                  The backups stay in the backup list as backups of a deleted server; admins can
+                  restore them or create a new server from them.
+                </Trans>
+              ) : (
+                <Trans>All backups of the server are deleted too. This cannot be undone.</Trans>
+              )}
+            </p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={forceId} className="w-fit cursor-pointer leading-snug">
+              <input
+                id={forceId}
+                type="checkbox"
+                className={checkboxClass}
+                checked={force}
+                onChange={(event) => setForce(event.currentTarget.checked)}
+                aria-describedby={`${forceId}-hint`}
+              />
+              {t`Force the deletion`}
+            </Label>
+            <p id={`${forceId}-hint`} className="ps-6 text-sm text-muted-foreground">
+              <Trans>
+                Releases the allocations and subusers now, even if the node is offline or the
+                deletion failed. The panel keeps asking the node to remove the data; until then the
+                node may still hold files and a container of this server.
+              </Trans>
+            </p>
+          </div>
+        </ConfirmDialog>
+      }
+    >
+      <p role="status" className="text-sm empty:sr-only">
         {status}
       </p>
       {admin.deletion?.state === "pending" && (
@@ -406,6 +441,6 @@ function DeleteControl({
           <Trans>A deletion is already running; force it if the node does not finish.</Trans>
         </p>
       )}
-    </div>
+    </ActionRow>
   );
 }

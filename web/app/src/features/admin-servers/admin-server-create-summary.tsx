@@ -259,7 +259,7 @@ export function CreateServerSummary({
           <h3 className="text-xs font-semibold text-muted-foreground">
             <Trans>Resulting limits</Trans>
           </h3>
-          <dl className="flex flex-col gap-1.5">
+          <dl className="grid min-w-0 grid-cols-1 gap-x-10 gap-y-1.5 sm:max-xl:grid-cols-2 lg:max-xl:grid-cols-3">
             <Limit term={t`RAM`}>{amount(draft.memoryMib, mib)}</Limit>
             <Limit term={t`CPU`}>
               {draft.unlimitedCpu

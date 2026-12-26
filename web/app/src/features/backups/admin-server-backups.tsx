@@ -117,7 +117,7 @@ export function AdminServerBackups({
               {error}
             </p>
           )}
-          <p role="status" className="text-sm">
+          <p role="status" className="text-sm empty:sr-only">
             {status}
           </p>
         </form>

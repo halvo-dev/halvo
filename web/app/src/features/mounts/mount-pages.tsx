@@ -129,14 +129,17 @@ export function MountsPage() {
                           </Link>
                           <MountBadges mount={mount} />
                         </p>
-                        <p className="min-w-0 text-sm break-all text-muted-foreground">
+                        <p className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
                           <code translate="no" className="font-mono text-xs">
                             {mount.source_path}
-                          </code>
-                          {" → "}
-                          <code translate="no" className="font-mono text-xs">
-                            {mount.target_path}
-                          </code>
+                          </code>{" "}
+                          {/* The arrow stays with the path it points to. */}
+                          <span className="inline-block max-w-full">
+                            {"→ "}
+                            <code translate="no" className="font-mono text-xs">
+                              {mount.target_path}
+                            </code>
+                          </span>
                         </p>
                         <p className="text-sm break-words text-muted-foreground">
                           <ScopeText mount={mount} />
