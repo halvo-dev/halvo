@@ -7,7 +7,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
@@ -39,32 +39,33 @@ export function ServerDatabasesPage({ serverId }: { serverId: string }) {
  * TASK-0435: with the admin sections shown, the admin section (host choice,
  * limit; no passwords, D22) takes the place of the owner's list, so the tab
  * never lists the databases twice. On a server of their own an admin turns
- * the admin sections off to see the owner's list with its passwords.
+ * the admin sections off to see the owner's list with its passwords. The
+ * owner's list also stands in when the admin data could not be loaded, below
+ * the error, for a viewer who may read it. The group keeps its place in the
+ * tree, so its switch keeps the focus.
  */
 function DatabasesTab({ server }: { server: Server }) {
   const user = useCurrentUser();
   const view = useAdminView(server);
   const adminList = view.enabled && canPerform(user, "admin.servers.databases", server);
-  const group = (
-    <AdminGroup view={view} first={adminList}>
-      {(loaded) => (
-        <AdminServerSection id="server-databases" report={view.report}>
-          <AdminServerDatabases
-            admin={loaded}
-            deleting={view.deleting}
-            onChanged={view.onChanged}
-          />
-        </AdminServerSection>
-      )}
-    </AdminGroup>
-  );
-  if (adminList || (view.allowed && !canPerform(user, "server.databases.read", server))) {
-    return group;
-  }
+  const canRead = canPerform(user, "server.databases.read", server);
+  const adminFailed = view.enabled && view.state.isError;
+  const ownerList = !adminList && (canRead || !view.allowed);
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <ServerDatabases server={server} />
-      {group}
+      {ownerList && <ServerDatabases server={server} />}
+      <AdminGroup key="admin" view={view} first={!ownerList}>
+        {(loaded) => (
+          <AdminServerSection id="server-databases" report={view.report}>
+            <AdminServerDatabases
+              admin={loaded}
+              deleting={view.deleting}
+              onChanged={view.onChanged}
+            />
+          </AdminServerSection>
+        )}
+      </AdminGroup>
+      {adminList && adminFailed && canRead && <ServerDatabases server={server} />}
     </div>
   );
 }
@@ -97,6 +98,7 @@ function ServerDatabases({ server }: { server: Server }) {
   const [status, setStatus] = useState("");
   const fullId = useId();
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: databaseKeys.server(server.id) });
@@ -128,6 +130,7 @@ function ServerDatabases({ server }: { server: Server }) {
             TASK-0306: the explanation sits behind an info button. */}
         <SectionHead
           id={headingId}
+          headingRef={headingRef}
           title={t`Databases`}
           count={
             !disabled &&
@@ -240,6 +243,7 @@ function ServerDatabases({ server }: { server: Server }) {
             serverName={server.name}
             databases={databases}
             listKey={databaseKeys.server(server.id)}
+            focusAfterRemoval={headingRef}
             actions={{
               rotate: canPerform(user, "server.databases.update", server),
               delete: canPerform(user, "server.databases.delete", server),

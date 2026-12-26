@@ -13,20 +13,20 @@ export function ServerMountsPage({ serverId }: { serverId: string }) {
 
 function MountsTab({ server }: { server: Server }) {
   const view = useAdminView(server);
-  const group = (
-    <AdminGroup view={view} first={view.enabled}>
-      {(admin) => (
-        <AdminServerSection id="server-mounts" report={view.report}>
-          <AdminServerMounts admin={admin} deleting={view.deleting} onChanged={view.onChanged} />
-        </AdminServerSection>
-      )}
-    </AdminGroup>
-  );
-  if (view.enabled) return group;
+  // The owner's list also stands in, below the error, when the admin data could
+  // not be loaded. The group keeps its place in the tree, so its switch keeps
+  // the focus.
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <ServerMountsSection server={server} />
-      {group}
+      {!view.enabled && <ServerMountsSection server={server} />}
+      <AdminGroup key="admin" view={view} first={view.enabled}>
+        {(admin) => (
+          <AdminServerSection id="server-mounts" report={view.report}>
+            <AdminServerMounts admin={admin} deleting={view.deleting} onChanged={view.onChanged} />
+          </AdminServerSection>
+        )}
+      </AdminGroup>
+      {view.enabled && view.state.isError && <ServerMountsSection server={server} />}
     </div>
   );
 }

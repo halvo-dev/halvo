@@ -108,6 +108,12 @@ import { rowToggle } from "@/features/servers/row-toggle";
 import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { isRestoring, serverKeys } from "@/features/servers/server-queries";
+import {
+  type FocusTarget,
+  type RemovalFocus,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { ApiError, api, type Backup, type Server, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import {
@@ -180,6 +186,8 @@ function ServerBackups({ server }: { server: Server }) {
   const blockedId = useId();
   const activeNoteId = useId();
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const removal = useRemovalFocus(headingRef);
   // TASK-0456 review B2/B4: one restore start per server at a time, and one
   // status line that every restore dialog (rows and the way back) reports to
   // and moves focus to after a start.
@@ -244,6 +252,7 @@ function ServerBackups({ server }: { server: Server }) {
             primary action on the right. */}
           <SectionHead
             id={headingId}
+            headingRef={headingRef}
             title={t`Backups`}
             count={
               limit !== undefined &&
@@ -351,6 +360,7 @@ function ServerBackups({ server }: { server: Server }) {
               backups={backups}
               restoring={restoring}
               blockedId={blockedId}
+              removal={removal}
               onChanged={refresh}
             />
           )}
@@ -482,12 +492,14 @@ function BackupTable({
   backups,
   restoring,
   blockedId,
+  removal,
   onChanged,
 }: {
   server: Server;
   backups: readonly Backup[];
   restoring: boolean;
   blockedId: string;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
 }) {
   const { t } = useLingui();
@@ -524,6 +536,7 @@ function BackupTable({
                 backups={backups}
                 restoring={restoring}
                 blockedId={blockedId}
+                removal={removal}
                 onChanged={onChanged}
               />
             ))}
@@ -551,6 +564,7 @@ function BackupRow({
   backups,
   restoring,
   blockedId,
+  removal,
   onChanged,
 }: {
   server: Server;
@@ -558,6 +572,7 @@ function BackupRow({
   backups: readonly Backup[];
   restoring: boolean;
   blockedId: string;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
 }) {
   const { t, i18n } = useLingui();
@@ -572,6 +587,8 @@ function BackupRow({
   const activeId = useId();
   const detailsId = useId();
   const menuRef = useRef<HTMLButtonElement>(null);
+  const afterRemoval = useRowRemovalFocus(removal, menuRef);
+  const flow = use(RestoreFlowContext);
   const [expanded, setExpanded] = useState(false);
   const [dialog, setDialog] = useState<"edit" | "delete" | undefined>(undefined);
   const succeeded = backup.state === "succeeded";
@@ -703,51 +720,53 @@ function BackupRow({
               </span>
             </button>
             {hasMenu && (
-              <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
-                {offerDownload && (
-                  <DropdownMenuItem
-                    disabled={download.state.kind === "preparing"}
-                    onClick={() => void download.prepare()}
-                  >
-                    <DownloadIcon aria-hidden="true" />
-                    {download.state.kind === "preparing" ? (
-                      <Trans>Preparing…</Trans>
-                    ) : (
-                      <Trans>Download</Trans>
-                    )}
-                  </DropdownMenuItem>
-                )}
-                {canDelete && !running && (
-                  <DropdownMenuItem onClick={() => setDialog("edit")}>
-                    {backup.locked ? (
-                      <LockIcon aria-hidden="true" />
-                    ) : (
-                      <PencilIcon aria-hidden="true" />
-                    )}
-                    <Trans>Rename or lock</Trans>
-                  </DropdownMenuItem>
-                )}
-                {canDelete && (offerDownload || !running) && <DropdownMenuSeparator />}
-                {canDelete && (
-                  <DropdownMenuItem
-                    variant="destructive"
-                    disabled={deleteBlocked}
-                    aria-describedby={
-                      active
-                        ? activeId
-                        : backup.locked
-                          ? lockedId
-                          : restoring
-                            ? blockedId
-                            : undefined
-                    }
-                    onClick={() => setDialog("delete")}
-                  >
-                    <Trash2Icon aria-hidden="true" />
-                    <Trans>Delete</Trans>
-                  </DropdownMenuItem>
-                )}
-              </RowMenu>
+              <span className="contents" {...removal.control(backup.id)}>
+                <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
+                  {offerDownload && (
+                    <DropdownMenuItem
+                      disabled={download.state.kind === "preparing"}
+                      onClick={() => void download.prepare()}
+                    >
+                      <DownloadIcon aria-hidden="true" />
+                      {download.state.kind === "preparing" ? (
+                        <Trans>Preparing…</Trans>
+                      ) : (
+                        <Trans>Download</Trans>
+                      )}
+                    </DropdownMenuItem>
+                  )}
+                  {canDelete && !running && (
+                    <DropdownMenuItem onClick={() => setDialog("edit")}>
+                      {backup.locked ? (
+                        <LockIcon aria-hidden="true" />
+                      ) : (
+                        <PencilIcon aria-hidden="true" />
+                      )}
+                      <Trans>Rename or lock</Trans>
+                    </DropdownMenuItem>
+                  )}
+                  {canDelete && (offerDownload || !running) && <DropdownMenuSeparator />}
+                  {canDelete && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={deleteBlocked}
+                      aria-describedby={
+                        active
+                          ? activeId
+                          : backup.locked
+                            ? lockedId
+                            : restoring
+                              ? blockedId
+                              : undefined
+                      }
+                      onClick={() => setDialog("delete")}
+                    >
+                      <Trash2Icon aria-hidden="true" />
+                      <Trans>Delete</Trans>
+                    </DropdownMenuItem>
+                  )}
+                </RowMenu>
+              </span>
             )}
           </span>
           {canDelete && !running && !deleting && (
@@ -764,10 +783,14 @@ function BackupRow({
             <DeleteBackup
               server={server}
               backup={backup}
-              onDeleted={onChanged}
+              onDeleted={async () => {
+                removal.removed(backup.id);
+                flow.announce(t`The deletion of “${name}” has started.`);
+                await onChanged();
+              }}
               open={dialog === "delete"}
               onOpenChange={(open) => setDialog(open ? "delete" : undefined)}
-              finalFocus={menuRef}
+              finalFocus={afterRemoval}
             />
           )}
         </TableCell>
@@ -1339,7 +1362,7 @@ function DeleteBackup({
   onDeleted: () => Promise<void>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  finalFocus: RefObject<HTMLElement | null>;
+  finalFocus: FocusTarget;
 }) {
   const { t, i18n } = useLingui();
   const name = backup.name;

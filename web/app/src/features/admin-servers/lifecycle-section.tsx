@@ -189,7 +189,7 @@ function SuspensionControl({
               </Trans>
             )
           }
-          confirmLabel={suspended ? t`Unsuspend` : t`Suspend`}
+          confirmLabel={suspended ? t`Unsuspend server` : t`Suspend server`}
           pendingLabel={t`Saving…`}
           destructive={!suspended}
           onConfirm={toggle}
@@ -375,7 +375,7 @@ function DeleteControl({
               The server “{name}” and all its files are deleted on the node. This cannot be undone.
             </Trans>
           }
-          confirmLabel={force ? t`Force delete` : t`Delete`}
+          confirmLabel={force ? t`Force delete server` : t`Delete server`}
           pendingLabel={t`Deleting…`}
           destructive
           onConfirm={remove}

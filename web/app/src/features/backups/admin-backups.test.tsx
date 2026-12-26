@@ -676,6 +676,7 @@ describe("admin server page backups (AC-29, D18, D29)", () => {
     await user.type(limit, "1001");
     await user.click(within(backups).getByRole("button", { name: "Save the limit" }));
     expect(limit).toHaveAccessibleDescription(/Enter a whole number from 0 to 1,000\./);
+    expect(limit).toHaveFocus();
     await user.clear(limit);
     await user.type(limit, "0");
     await user.click(within(backups).getByRole("button", { name: "Save the limit" }));
@@ -695,7 +696,7 @@ describe("admin server page backups (AC-29, D18, D29)", () => {
     expect(keep).toHaveAccessibleDescription(
       "All backups of the server are deleted too. This cannot be undone.",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await user.click(within(dialog).getByRole("button", { name: "Delete server" }));
     await waitFor(() => expect(calls).toEqual(["?force=false&keep_backups=false"]));
   });
 });

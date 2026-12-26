@@ -193,7 +193,7 @@ export function Progress({ label, permille }: { label: string; permille: number 
         aria-label={label}
         max={1000}
         value={Math.min(1000, Math.max(0, permille))}
-        className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted accent-primary [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
+        className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted accent-primary [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Canvas] forced-colors:forced-color-adjust-none forced-colors:[&::-moz-progress-bar]:bg-[Highlight] forced-colors:[&::-webkit-progress-bar]:bg-[Canvas] forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
       />
       <span className="shrink-0 text-xs tabular-nums">{percent}</span>
     </div>

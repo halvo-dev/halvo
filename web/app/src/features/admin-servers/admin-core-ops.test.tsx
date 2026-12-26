@@ -425,7 +425,7 @@ describe("/admin/servers/$serverId lifecycle (D28, D30, D32)", () => {
     const force = within(dialog).getByLabelText("Force the deletion");
     expect(force).toHaveAccessibleDescription(/Releases the allocations and subusers now/);
     await user.click(force);
-    await user.click(within(dialog).getByRole("button", { name: "Force delete" }));
+    await user.click(within(dialog).getByRole("button", { name: "Force delete server" }));
     await waitFor(() => expect(calls).toEqual(["?force=true&keep_backups=true"]));
   });
 
@@ -463,7 +463,7 @@ describe("/admin/servers/$serverId lifecycle (D28, D30, D32)", () => {
       within(await screen.findByRole("alertdialog", { name: "Suspend Lobby?" })).getByRole(
         "button",
         {
-          name: "Suspend",
+          name: "Suspend server",
         },
       ),
     );

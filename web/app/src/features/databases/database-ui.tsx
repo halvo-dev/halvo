@@ -93,7 +93,15 @@ export function useOperationKindLabel() {
 }
 
 /** The progress line of one operation (D53): phase, retries of `unknown`, failures. */
-export function OperationLine({ operation }: { operation: DatabaseOperation }) {
+export function OperationLine({
+  operation,
+  named: namedProp,
+}: {
+  operation: DatabaseOperation;
+  /** False beside the database's state, which already says what is being done. */
+  named?: boolean;
+}) {
+  const named = namedProp ?? true;
   const { t, i18n } = useLingui();
   const phaseLabel = usePhaseLabel();
   const kindLabel = useOperationKindLabel();
@@ -104,8 +112,17 @@ export function OperationLine({ operation }: { operation: DatabaseOperation }) {
   const attempt = operation.attempt;
   switch (operation.state) {
     case "pending":
-      return <p className="text-sm text-muted-foreground">{t`${kind}: waiting to start…`}</p>;
+      return (
+        <p className="text-sm text-muted-foreground">
+          {named ? t`${kind}: waiting to start…` : t`Waiting to start…`}
+        </p>
+      );
     case "running":
+      if (!named) {
+        return phase === undefined ? null : (
+          <p className="text-sm text-muted-foreground">{t`Last step: ${phase}`}</p>
+        );
+      }
       return (
         <p className="text-sm text-muted-foreground">
           {phase !== undefined ? t`${kind}: ${phase}…` : t`${kind}…`}
@@ -116,6 +133,15 @@ export function OperationLine({ operation }: { operation: DatabaseOperation }) {
         operation.next_attempt_at !== null
           ? formatDateTime(operation.next_attempt_at, i18n.locale)
           : undefined;
+      if (!named) {
+        return (
+          <p className="text-sm break-words" data-operation-state="unknown">
+            {next !== undefined
+              ? t`The database host did not confirm the last step. Attempt ${attempt}; the panel tries again at ${next}.`
+              : t`The database host did not confirm the last step. Attempt ${attempt}; the panel tries again.`}
+          </p>
+        );
+      }
       return (
         <p className="text-sm break-words" data-operation-state="unknown">
           {next !== undefined
@@ -214,7 +240,7 @@ export function CurrentOperation({
   if (query.data === undefined) return null;
   return (
     <div role="status" data-operation={query.data.id}>
-      <OperationLine operation={query.data} />
+      <OperationLine operation={query.data} named={false} />
     </div>
   );
 }
