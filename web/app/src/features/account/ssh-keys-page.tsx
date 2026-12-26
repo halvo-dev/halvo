@@ -4,6 +4,7 @@
 // the account (D72). The password SFTP switch needs no sudo (D23, access class
 // `account_settings`). SSH public keys are no secrets, but the pasted line
 // stays in the form only and is never written to storage or a URL (T-B07).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlertIcon, KeyRoundIcon, PlusIcon, Trash2Icon } from "lucide-react";
@@ -40,6 +41,7 @@ import {
   SectionCard,
   SudoConfirmDialog,
 } from "@/features/account/account-ui";
+import { stackedLines } from "@/features/admin/admin-ui";
 import { useSudo } from "@/features/auth/sudo";
 import { textareaClass } from "@/features/eggs/form-fields";
 import { type RemovalFocus, useRemovalFocus } from "@/lib/action-focus";
@@ -138,8 +140,8 @@ export function AccountSshKeysPage() {
   return (
     <>
       <PageHeader title={t`SSH keys`} meta={user?.username} tabs={<AccountNav />} />
-      <div className="grid min-w-0 gap-6 min-[100rem]:grid-cols-[minmax(0,1fr)_20rem] min-[100rem]:items-start">
-        <div className="flex min-w-0 flex-col gap-6">
+      <div className="grid min-w-0 gap-5 min-[100rem]:grid-cols-[minmax(0,1fr)_20rem] min-[100rem]:items-start">
+        <div className="flex min-w-0 flex-col gap-5">
           <SshKeysSection adding={adding} setAdding={setAdding} />
         </div>
         <aside aria-label={t`SFTP sign-in`} className="min-w-0">
@@ -349,17 +351,8 @@ function SshKeysSection({
   );
 }
 
-// The stacked layout (MWG responsive-table, as on the admin backups list):
-// below 40 rem of container width the head row is hidden and every cell names
-// its column through `data-label`.
-const stack = {
-  table: "@max-2xl/ssh:block",
-  head: "@max-2xl/ssh:hidden",
-  body: "@max-2xl/ssh:block",
-  row: "@max-2xl/ssh:grid @max-2xl/ssh:grid-cols-2 @max-2xl/ssh:gap-x-4 @max-2xl/ssh:gap-y-3 @max-2xl/ssh:px-4 @max-2xl/ssh:py-3.5",
-  cell: "@max-2xl/ssh:block @max-2xl/ssh:min-w-0 @max-2xl/ssh:p-0 @max-2xl/ssh:pointer-coarse:py-0 @max-2xl/ssh:text-left @max-2xl/ssh:whitespace-normal @max-2xl/ssh:before:block @max-2xl/ssh:before:text-xs @max-2xl/ssh:before:font-normal @max-2xl/ssh:before:text-muted-foreground @max-2xl/ssh:before:content-[attr(data-label)]",
-  wide: "@max-2xl/ssh:col-span-2",
-} as const;
+// Below 48 rem of container width a key is two or three lines of text.
+const stack = stackedLines;
 
 /** Characters of the fingerprint that always stay visible at its end. */
 const FINGERPRINT_TAIL = 8;
@@ -376,7 +369,7 @@ function SshKeysTable({
   const { t } = useLingui();
   const captionId = useId();
   return (
-    <div className="@container/ssh min-w-0">
+    <div className="@container/rows min-w-0">
       <TableFrame role="region" aria-labelledby={captionId} tabIndex={0}>
         <Table className={stack.table}>
           <TableCaption id={captionId} className="sr-only">
@@ -423,48 +416,46 @@ function KeyRow({
         scope="row"
         className={cn(
           stack.cell,
-          stack.wide,
+          stack.name,
+          stack.besideOne,
           "max-w-80 min-w-40 py-3 text-sm font-medium whitespace-normal hyphens-manual text-foreground",
         )}
       >
         <span className="break-words">{sshKey.name}</span>
       </TableHead>
-      <TableCell data-label={t`Type`} className={cn(stack.cell, "whitespace-nowrap")}>
+      <TableCell className={cn(stack.cell, "whitespace-nowrap")}>
         <Badge>{typeLabel(sshKey.type)}</Badge>
       </TableCell>
-      <TableCell data-label={t`Fingerprint`} className={cn(stack.cell, stack.wide)}>
+      <TableCell className={stack.cell}>
         {/* Truncated in the middle on wide tables (the start and the end are what
             people compare); the whole text stays in the DOM for copying and
             screen readers, and wraps in full in the stacked layout. */}
         <span
           translate="no"
           title={fingerprint}
-          className="flex max-w-64 min-w-0 font-mono text-[0.8125rem] @max-2xl/ssh:block @max-2xl/ssh:max-w-none @max-2xl/ssh:break-all"
+          className="flex max-w-64 min-w-0 font-mono text-[0.8125rem] @max-3xl/rows:block @max-3xl/rows:max-w-none @max-3xl/rows:break-all"
         >
-          <span className="truncate @max-2xl/ssh:overflow-visible @max-2xl/ssh:whitespace-normal">
+          <span className="truncate @max-3xl/rows:overflow-visible @max-3xl/rows:whitespace-normal">
             {fingerprint.slice(0, cut)}
           </span>
           <span className="shrink-0">{fingerprint.slice(cut)}</span>
         </span>
       </TableCell>
-      <TableCell data-label={t`Added`} className={cn(stack.cell, "whitespace-nowrap")}>
+      <TableCell data-label={t`Added`} className={cn(stack.cell, stack.named, "whitespace-nowrap")}>
         <time dateTime={sshKey.created_at} title={formatDateTime(sshKey.created_at, i18n.locale)}>
           {formatDateMinute(sshKey.created_at, i18n.locale)}
         </time>
       </TableCell>
-      <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-2xl/ssh:w-auto")}>
+      <TableCell className={cn(stack.cell, stack.actions)}>
         <span className="flex justify-end">
           <Button
             {...removal.control(sshKey.id)}
             variant="ghost"
             aria-label={t`Remove SSH key ${sshKey.name}`}
-            className="size-10 px-0 text-muted-foreground hover:text-destructive @max-2xl/ssh:w-auto @max-2xl/ssh:px-2.5"
+            className="size-10 px-0 text-muted-foreground hover:text-destructive"
             onClick={onRemove}
           >
             <Trash2Icon aria-hidden="true" />
-            <span aria-hidden="true" className="hidden @max-2xl/ssh:inline">
-              {t`Remove`}
-            </span>
           </Button>
         </span>
       </TableCell>

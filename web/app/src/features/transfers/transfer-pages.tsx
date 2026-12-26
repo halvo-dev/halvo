@@ -16,7 +16,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import {
-  stackedTable,
   Table,
   TableBody,
   TableCaption,
@@ -35,6 +34,7 @@ import {
   ListSkeleton,
   NoAccess,
   rowLinkClass,
+  stackedLines,
   useNumber,
 } from "@/features/admin/admin-ui";
 import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
@@ -83,7 +83,7 @@ import { useCurrentUser } from "@/lib/session";
 import { useEditedFormGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
-const stack = stackedTable;
+const stack = stackedLines;
 
 const FILTERS = TRANSFER_FILTERS;
 
@@ -235,7 +235,7 @@ export function TransfersPage({
                                   scope="row"
                                   className={cn(
                                     stack.cell,
-                                    stack.wide,
+                                    stack.name,
                                     "min-w-44 py-2 text-sm font-normal whitespace-normal text-foreground",
                                   )}
                                 >
@@ -244,7 +244,7 @@ export function TransfersPage({
                                     name={serverName(transfer.server_id)}
                                   />
                                 </TableHead>
-                                <TableCell data-label={t`State`} className={stack.cell}>
+                                <TableCell className={stack.cell}>
                                   <TransferStateBadge state={transfer.state} />
                                   {/* P-12 (TASK-0298): a streaming transfer shows its bar. */}
                                   {percent !== undefined && transfer.state === "streaming" && (
@@ -256,15 +256,14 @@ export function TransfersPage({
                                     </div>
                                   )}
                                 </TableCell>
-                                <TableCell
-                                  data-label={t`Nodes`}
-                                  className={cn(stack.cell, "break-words")}
-                                >
+                                <TableCell className={cn(stack.cell, "break-words")}>
                                   {t`From ${source} to ${target}`}
                                 </TableCell>
                                 <TableCell
-                                  data-label={t`Started`}
-                                  className={cn(stack.cell, "whitespace-nowrap")}
+                                  className={cn(
+                                    stack.cell,
+                                    "whitespace-nowrap @max-3xl/rows:text-muted-foreground",
+                                  )}
                                 >
                                   <time dateTime={transfer.created_at}>
                                     {formatDateTime(transfer.created_at, i18n.locale)}
@@ -273,7 +272,6 @@ export function TransfersPage({
                                 <TableCell
                                   className={cn(
                                     stack.cell,
-                                    stack.wide,
                                     "whitespace-nowrap @max-3xl/rows:empty:hidden",
                                   )}
                                 >
@@ -281,7 +279,7 @@ export function TransfersPage({
                                     <Link
                                       to="/admin/transfers/batches/$batchId"
                                       params={{ batchId: transfer.batch_id }}
-                                      className="inline-block rounded-sm py-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline pointer-coarse:py-2.5"
+                                      className="inline-block rounded-sm py-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline @max-3xl/rows:text-[13px] pointer-coarse:py-2.5 pointer-coarse:@max-3xl/rows:py-1"
                                     >
                                       <Trans>Open the batch</Trans>
                                     </Link>

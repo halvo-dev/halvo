@@ -89,7 +89,7 @@ function RecoveryStatusView() {
   const n = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {!status.configured ? (
         <Alert data-notice="recovery-not-configured">
           <TriangleAlertIcon aria-hidden="true" />

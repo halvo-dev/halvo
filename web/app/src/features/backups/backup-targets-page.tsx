@@ -267,8 +267,10 @@ function TargetRow({
           scope="row"
           className={cn(
             stack.cell,
-            stack.wide,
-            "min-w-44 py-2 text-sm font-normal whitespace-normal text-foreground",
+            stack.name,
+            // Three actions stand beside the name here.
+            canManage && "@max-3xl/backups:pr-34 pointer-coarse:@max-3xl/backups:pr-37",
+            "min-w-44 py-2 text-sm font-normal @max-3xl/backups:text-sm whitespace-normal text-foreground",
           )}
         >
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -287,13 +289,10 @@ function TargetRow({
           </span>
           <TestResult test={test} />
         </TableHead>
-        <TableCell
-          data-label={t`Kind`}
-          className={cn(stack.cell, "whitespace-nowrap text-muted-foreground")}
-        >
+        <TableCell className={cn(stack.cell, "whitespace-nowrap text-muted-foreground")}>
           {kindLabel(target.kind)}
         </TableCell>
-        <TableCell data-label={t`Used`} className={cn(stack.cell, "whitespace-nowrap")}>
+        <TableCell className={cn(stack.cell, "whitespace-nowrap")}>
           {target.used_bytes !== null ? (
             <span className="flex flex-col gap-1">
               <span className="text-balance tabular-nums">
@@ -303,20 +302,23 @@ function TargetRow({
               </span>
               {/* P-12 (TASK-0298): the usage bar repeats the figure (decorative). */}
               {target.max_bytes !== null && target.max_bytes > 0 && (
-                <Meter value={(target.used_bytes / target.max_bytes) * 100} className="w-24" />
+                <Meter
+                  value={(target.used_bytes / target.max_bytes) * 100}
+                  className="w-24 @max-3xl/backups:hidden"
+                />
               )}
             </span>
           ) : (
             <span className="text-muted-foreground">{t`Not measured yet`}</span>
           )}
         </TableCell>
-        <TableCell data-label={t`Repositories`} numeric className={stack.cell}>
+        <TableCell numeric className={cn(stack.cell, stack.away)}>
           {n(target.repository_count)}
         </TableCell>
-        <TableCell data-label={t`Bound nodes`} numeric className={stack.cell}>
+        <TableCell numeric className={cn(stack.cell, stack.away)}>
           {n(target.node_ids.length)}
         </TableCell>
-        <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/backups:w-auto")}>
+        <TableCell className={cn(stack.cell, stack.actions, "w-0 py-1.5")}>
           <span className="flex items-center justify-end gap-1">
             {canManage && <TargetDialog target={target} />}
             <button
@@ -325,10 +327,7 @@ function TargetRow({
               aria-controls={detailsId}
               aria-label={t`Details of ${name}`}
               onClick={() => setExpanded((open) => !open)}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon" }),
-                "size-10 @max-3xl/backups:w-auto @max-3xl/backups:gap-1.5 @max-3xl/backups:px-2.5",
-              )}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-10")}
             >
               <ChevronDownIcon
                 aria-hidden="true"
@@ -337,9 +336,6 @@ function TargetRow({
                   expanded && "rotate-180",
                 )}
               />
-              <span aria-hidden="true" className="hidden @max-3xl/backups:inline">
-                {t`Details`}
-              </span>
             </button>
             {canManage && (
               <span className="contents" {...removal.control(target.id)}>
@@ -441,10 +437,18 @@ function TestResult({ test }: { test: TestState }) {
 function TargetDetails({ target }: { target: BackupTarget }) {
   const { t, i18n } = useLingui();
   const bytes = (value: number) => formatBytes(value, i18n.locale);
+  const n = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
   return (
     <div className="flex min-w-0 flex-col gap-3 text-sm" data-slot="target-details">
       {target.kind === "node_local" && <NodeLocalWarning />}
       {target.allow_private_network && <PrivateNetworkWarning />}
+      {/* The stacked list leaves these two columns to the details. */}
+      <div className="@3xl/backups:hidden">
+        <Facts>
+          <Fact label={t`Repositories`}>{n(target.repository_count)}</Fact>
+          <Fact label={t`Bound nodes`}>{n(target.node_ids.length)}</Fact>
+        </Facts>
+      </div>
       <Facts>
         {target.root !== null && (
           <Fact label={t`Directory`}>
@@ -798,7 +802,11 @@ function TargetDialog({ target }: { target?: BackupTarget }) {
         {...(editing ? { "aria-label": t`Edit ${name}` } : {})}
         render={
           editing ? (
-            <Button variant="outline" size="sm" className="pointer-coarse:h-11" />
+            <Button
+              variant="outline"
+              size="sm"
+              className="pointer-coarse:h-11 @max-3xl/backups:size-10 @max-3xl/backups:border-transparent @max-3xl/backups:bg-transparent @max-3xl/backups:px-0 pointer-coarse:@max-3xl/backups:size-11"
+            />
           ) : (
             <Button />
           )
@@ -807,7 +815,9 @@ function TargetDialog({ target }: { target?: BackupTarget }) {
         {editing ? (
           <>
             <PencilIcon aria-hidden="true" />
-            <Trans>Edit</Trans>
+            <span className="@max-3xl/backups:hidden">
+              <Trans>Edit</Trans>
+            </span>
           </>
         ) : (
           <>

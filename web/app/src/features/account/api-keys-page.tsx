@@ -46,6 +46,7 @@ import {
   QueryFrame,
   SudoConfirmDialog,
 } from "@/features/account/account-ui";
+import { stackedLines } from "@/features/admin/admin-ui";
 import { useSudo } from "@/features/auth/sudo";
 import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
 import { permissionDescription, useGroupLabel } from "@/features/subusers/permission-matrix";
@@ -259,8 +260,8 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
   return (
     <>
       {kind === "application" && <ApplicationKeysHeader action={headerAction} />}
-      <div className="grid min-w-0 gap-6 min-[100rem]:grid-cols-[minmax(0,1fr)_18rem] min-[100rem]:items-start">
-        <div className="flex min-w-0 flex-col gap-6">
+      <div className="grid min-w-0 gap-5 min-[100rem]:grid-cols-[minmax(0,1fr)_18rem] min-[100rem]:items-start">
+        <div className="flex min-w-0 flex-col gap-5">
           {created !== undefined && (
             <NewKeyPanel
               created={created}
@@ -443,17 +444,8 @@ function formatDay(iso: string, locale: string): string {
   }).format(date);
 }
 
-// The stacked layout (MWG responsive-table, as on the admin backups list):
-// below 48 rem of container width the head row is hidden and every cell names
-// its column through `data-label`.
-const stack = {
-  table: "@max-3xl/keys:block",
-  head: "@max-3xl/keys:hidden",
-  body: "@max-3xl/keys:block",
-  row: "@max-3xl/keys:grid @max-3xl/keys:grid-cols-2 @max-3xl/keys:gap-x-4 @max-3xl/keys:gap-y-3 @max-3xl/keys:px-4 @max-3xl/keys:py-3.5",
-  cell: "@max-3xl/keys:block @max-3xl/keys:min-w-0 @max-3xl/keys:p-0 @max-3xl/keys:pointer-coarse:py-0 @max-3xl/keys:text-left @max-3xl/keys:whitespace-normal @max-3xl/keys:before:block @max-3xl/keys:before:text-xs @max-3xl/keys:before:font-normal @max-3xl/keys:before:text-muted-foreground @max-3xl/keys:before:content-[attr(data-label)]",
-  wide: "@max-3xl/keys:col-span-2",
-} as const;
+// Below 48 rem of container width a key is two or three lines of text.
+const stack = stackedLines;
 
 function KeysTable({
   keys,
@@ -471,7 +463,7 @@ function KeysTable({
   // One clock for every row of a render, so neighbouring rows agree.
   const now = Date.now();
   return (
-    <div className="@container/keys min-w-0">
+    <div className="@container/rows min-w-0">
       <TableFrame role="region" aria-labelledby={captionId} tabIndex={0}>
         <Table className={stack.table}>
           <TableCaption id={captionId} className="sr-only">
@@ -535,7 +527,8 @@ function KeyRow({
         scope="row"
         className={cn(
           stack.cell,
-          stack.wide,
+          stack.name,
+          canManage && stack.besideOne,
           "max-w-60 min-w-44 py-3 text-sm font-normal whitespace-normal hyphens-manual text-foreground",
         )}
       >
@@ -551,17 +544,20 @@ function KeyRow({
           </span>
         </span>
       </TableHead>
-      <TableCell data-label={t`Permissions`} className={cn(stack.cell, "min-w-32 hyphens-manual")}>
+      <TableCell className={cn(stack.cell, "min-w-32 hyphens-manual")}>
         <ScopeSummary apiKey={apiKey} />
       </TableCell>
-      <TableCell data-label={t`Addresses`} className={cn(stack.cell, "hyphens-manual")}>
+      <TableCell className={cn(stack.cell, "hyphens-manual")}>
         <AddressSummary ips={apiKey.allowed_ips} name={description} />
       </TableCell>
-      <TableCell data-label={t`Last used`} className={cn(stack.cell, "whitespace-nowrap")}>
+      <TableCell
+        data-label={t`Last used`}
+        className={cn(stack.cell, stack.named, "whitespace-nowrap")}
+      >
         {apiKey.last_used_at === null ? (
           <span className={muted}>{t`Never`}</span>
         ) : (
-          <span className="flex flex-col gap-0.5">
+          <span className="flex flex-col gap-0.5 @max-3xl/rows:inline-flex @max-3xl/rows:flex-row @max-3xl/rows:flex-wrap @max-3xl/rows:items-baseline @max-3xl/rows:gap-x-2">
             <ListTime at={apiKey.last_used_at} />
             {apiKey.last_used_ip !== null && (
               <span translate="no" className={cn("text-xs tabular-nums", muted)}>
@@ -571,11 +567,14 @@ function KeyRow({
           </span>
         )}
       </TableCell>
-      <TableCell data-label={t`Expires`} className={cn(stack.cell, "whitespace-nowrap")}>
+      <TableCell
+        data-label={t`Expires`}
+        className={cn(stack.cell, stack.named, "whitespace-nowrap")}
+      >
         {apiKey.expires_at === null ? (
           <span className={muted}>{t`Never`}</span>
         ) : (
-          <span className="flex flex-col items-start gap-0.5">
+          <span className="flex flex-col items-start gap-0.5 @max-3xl/rows:inline-flex @max-3xl/rows:flex-row @max-3xl/rows:flex-wrap @max-3xl/rows:items-center @max-3xl/rows:gap-x-2">
             <time
               dateTime={apiKey.expires_at}
               title={formatDateTime(apiKey.expires_at, i18n.locale)}
@@ -592,19 +591,16 @@ function KeyRow({
         )}
       </TableCell>
       {canManage && (
-        <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/keys:w-auto")}>
+        <TableCell className={cn(stack.cell, stack.actions)}>
           <span className="flex justify-end">
             <Button
               {...removal.control(apiKey.id)}
               variant="ghost"
               aria-label={t`Delete API key ${description}`}
-              className="size-10 px-0 text-muted-foreground hover:text-destructive @max-3xl/keys:w-auto @max-3xl/keys:px-2.5"
+              className="size-10 px-0 text-muted-foreground hover:text-destructive"
               onClick={onRemove}
             >
               <Trash2Icon aria-hidden="true" />
-              <span aria-hidden="true" className="hidden @max-3xl/keys:inline">
-                {t`Delete`}
-              </span>
             </Button>
           </span>
         </TableCell>
@@ -815,7 +811,7 @@ function UsageRail({ kind }: { kind: Kind }) {
               href={docsHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-6 max-w-full items-center gap-1.5 self-start rounded-sm text-sm pointer-coarse:min-h-11 font-medium break-words text-primary hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex min-h-6 max-w-full items-center gap-1.5 self-start rounded-sm text-sm pointer-coarse:-mb-3 pointer-coarse:min-h-11 font-medium break-words text-primary hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <Trans>Documentation</Trans>
               <ExternalLinkIcon aria-hidden="true" className="size-3.5 shrink-0" />

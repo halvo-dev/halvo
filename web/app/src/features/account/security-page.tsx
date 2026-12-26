@@ -21,7 +21,7 @@ export function AccountSecurityPage() {
   return (
     <>
       <PageHeader title={t`Account security`} meta={user?.username} tabs={<AccountNav />} />
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-5">
         {oauthError !== undefined && (
           <FailureAlert title={t`The external account could not be used`}>
             <p>

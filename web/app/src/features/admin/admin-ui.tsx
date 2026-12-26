@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type MapState, StateLabel } from "@/components/ui/state-mark";
 import {
+  stackedTable,
   Table,
   TableBody,
   TableCell,
@@ -93,6 +94,33 @@ export function AdminQueryFrame<T>({
     </QueryFrame>
   );
 }
+
+/**
+ * `stackedTable` as a list on narrow screens: below 48 rem a row is its name
+ * (with the actions in the corner beside it) and one wrapping line of values.
+ * A value that does not explain itself carries its column name in front
+ * (`named` with `data-label`); a value that is missing, or that the details
+ * repeat, is `away`.
+ */
+export const stackedLines = {
+  ...stackedTable,
+  row: "@max-3xl/rows:relative @max-3xl/rows:flex @max-3xl/rows:flex-wrap @max-3xl/rows:items-center @max-3xl/rows:gap-x-3 @max-3xl/rows:gap-y-1 @max-3xl/rows:px-4 @max-3xl/rows:py-3",
+  cell: "@max-3xl/rows:block @max-3xl/rows:w-auto @max-3xl/rows:min-w-0 @max-3xl/rows:max-w-full @max-3xl/rows:p-0 pointer-coarse:@max-3xl/rows:p-0 @max-3xl/rows:text-left @max-3xl/rows:text-[13px] @max-3xl/rows:whitespace-normal",
+  named:
+    "@max-3xl/rows:before:mr-1.5 @max-3xl/rows:before:text-muted-foreground @max-3xl/rows:before:content-[attr(data-label)]",
+  /** The first line; add `besideOne` or `besideThree` for the actions in the corner. */
+  name: "@max-3xl/rows:-order-1 @max-3xl/rows:w-full @max-3xl/rows:text-sm",
+  besideOne: "@max-3xl/rows:pr-12 pointer-coarse:@max-3xl/rows:pr-13",
+  besideThree: "@max-3xl/rows:pr-34 pointer-coarse:@max-3xl/rows:pr-37",
+  actions:
+    "w-0 py-1.5 @max-3xl/rows:absolute @max-3xl/rows:top-1 @max-3xl/rows:right-2 @max-3xl/rows:w-auto",
+  /** An action with a text in the table that is only its icon in the corner. */
+  cornerButton:
+    "@max-3xl/rows:size-10 @max-3xl/rows:border-transparent @max-3xl/rows:bg-transparent @max-3xl/rows:px-0 pointer-coarse:@max-3xl/rows:size-11",
+  away: "@max-3xl/rows:hidden",
+  toggle: "size-10",
+  toggleLabel: "hidden",
+} as const;
 
 /** Small "x of y" or count text with the locale's digits. */
 export function useNumber(): (value: number) => string {
