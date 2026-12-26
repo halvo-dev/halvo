@@ -40,9 +40,9 @@ export function useDeactivatedReasonText(): (
   };
 }
 
-export function WebhookBadges({ webhook }: { webhook: Webhook }) {
+/** The state beside a webhook's name; its format is a fact below ({@link WebhookFormat}). */
+export function WebhookStateBadge({ webhook }: { webhook: Webhook }) {
   const { t } = useLingui();
-  const typeLabel = useWebhookTypeLabel();
   return (
     <span className="flex flex-wrap items-center gap-2">
       {webhook.active ? (
@@ -62,8 +62,6 @@ export function WebhookBadges({ webhook }: { webhook: Webhook }) {
           {t`Off`}
         </Pill>
       )}
-      <Pill>{typeLabel(webhook.type)}</Pill>
-      {webhook.payload_template !== null && <Pill>{t`Custom template`}</Pill>}
     </span>
   );
 }
@@ -187,6 +185,20 @@ export function TechnicalDetails({
         <Facts>{children}</Facts>
       </div>
     </Disclosure>
+  );
+}
+
+/** The format of the messages, and whether an own template replaces the standard one. */
+export function WebhookFormat({ webhook }: { webhook: Webhook }) {
+  const { t } = useLingui();
+  const typeLabel = useWebhookTypeLabel();
+  return (
+    <>
+      <span className="block">{typeLabel(webhook.type)}</span>
+      {webhook.payload_template !== null && (
+        <span className="block text-xs font-normal text-muted-foreground">{t`Custom template`}</span>
+      )}
+    </>
   );
 }
 

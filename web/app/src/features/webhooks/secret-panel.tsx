@@ -3,6 +3,7 @@
 // response, never in the query cache, storage or a URL, and is gone when the
 // panel is closed or the page is left. The text says how receivers verify.
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useBlocker } from "@tanstack/react-router";
 import { KeyRoundIcon } from "lucide-react";
 import { useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,33 @@ import { cn } from "@/lib/utils";
 
 // Passed as a value: angle brackets in a message would be parsed as tags.
 const signatureHeader = "X-Halvo-Signature: v1=<hex>; kid=<version>";
+
+/**
+ * Asks before the page is left while the secret is still on it: it cannot be
+ * shown again. Like the guard of an unsaved form (`useUnsavedChangesGuard`):
+ * a question on a navigation, the browser's own prompt on reload or close. A
+ * navigation that only changes the search (the filter of the deliveries below)
+ * keeps the panel and does not ask. The guard knows only that a secret is
+ * shown, never the secret.
+ */
+function useSecretGuard(): { release: () => void } {
+  const { t } = useLingui();
+  const shown = useRef(true);
+  useBlocker({
+    shouldBlockFn: ({ current, next }) => {
+      if (!shown.current || current.pathname === next.pathname) return false;
+      return !window.confirm(
+        t`Leave without storing the signing secret? It cannot be shown again.`,
+      );
+    },
+    enableBeforeUnload: () => shown.current,
+  });
+  return {
+    release: () => {
+      shown.current = false;
+    },
+  };
+}
 
 export function SecretPanel({
   secret,
@@ -37,12 +65,13 @@ export function SecretPanel({
   const inputRef = useRef<HTMLInputElement>(null);
   const kid = new Intl.NumberFormat(i18n.locale).format(version);
   useDeferredHeadingFocus(headingRef, panelRef);
+  const guard = useSecretGuard();
 
   return (
     <section
       ref={panelRef}
       aria-labelledby={`${id}-heading`}
-      className="flex min-w-0 flex-col gap-4 rounded-xl border border-warning-solid/50 bg-warning-soft p-4"
+      className="flex min-w-0 flex-col gap-4 rounded-xl border border-warning-solid/50 bg-warning-soft px-4 py-4 sm:px-[23px] sm:py-5"
       data-secret-panel=""
     >
       <h2
@@ -111,7 +140,10 @@ export function SecretPanel({
         size="wrap"
         type="button"
         className="max-w-full self-start text-left"
-        onClick={onDone}
+        onClick={() => {
+          guard.release();
+          onDone();
+        }}
       >
         {doneLabel}
       </Button>
