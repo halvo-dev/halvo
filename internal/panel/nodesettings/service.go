@@ -294,6 +294,11 @@ FROM infra.nodes WHERE id = $1 FOR UPDATE`, node, DefaultSFTPUserSessions, Defau
 	if subnet != nil && gateway != nil && ipRange != nil {
 		st.Macvlan = &daemonv1.MacvlanPool{Subnet: *subnet, Gateway: *gateway, IpRange: *ipRange}
 	}
+	container, err := ReadContainer(ctx, tx, node)
+	if err != nil {
+		return out, err
+	}
+	container.addTo(st)
 	var payload []byte
 	if err := tx.QueryRow(ctx, `SELECT tuples FROM infra.panel_protection WHERE singleton`).Scan(&payload); err != nil {
 		return out, err
