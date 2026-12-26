@@ -96,6 +96,18 @@ describe("UsageHistoryChart", () => {
     expect(clockFormat("de", "UTC").format(at)).toBe("09:22");
   });
 
+  it("announces the readout only while the reader moves through the chart", async () => {
+    const user = userEvent.setup();
+    const { container } = chart(true);
+    const readout = container.querySelector("[data-history-readout]");
+    expect(readout).toHaveAttribute("aria-live", "off");
+    await user.tab();
+    await user.keyboard("{ArrowLeft}");
+    expect(readout).toHaveAttribute("aria-live", "polite");
+    await user.tab();
+    expect(readout).toHaveAttribute("aria-live", "off");
+  });
+
   it('says "now" to screen readers only and shows the time while a cursor is active', async () => {
     const user = userEvent.setup();
     const { container } = chart(true);

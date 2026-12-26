@@ -283,14 +283,16 @@ export function sectionsForQuery(
         item.target.serverId === currentServerId &&
         !shown.has(item.key),
     );
-    const opening = [
+    // What was visited comes first; the first servers and the pages of the main
+    // navigation follow, so an empty field shows what the palette can open.
+    const first = (group: "servers" | "pages") =>
+      items.filter((item) => item.group === group && !shown.has(item.key)).slice(0, GROUP_LIMIT);
+    return [
       { group: "recent" as const, items: recentItems },
       { group: "actions" as const, items: actions },
+      { group: "servers" as const, items: first("servers") },
+      { group: "pages" as const, items: first("pages") },
     ].filter((section) => section.items.length > 0);
-    // Nothing visited yet: the first servers, so the list is never blank.
-    if (opening.length > 0) return opening;
-    const servers = items.filter((item) => item.group === "servers").slice(0, GROUP_LIMIT);
-    return servers.length > 0 ? [{ group: "servers", items: servers }] : [];
   }
   const rank = (item: PaletteItem) => {
     const index = recent.indexOf(item.key);
