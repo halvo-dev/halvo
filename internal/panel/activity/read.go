@@ -48,6 +48,13 @@ type Query struct {
 	Limit  *int64
 }
 
+// AccountQuery adds the IP filter of the account activity (TASK-0540).
+type AccountQuery struct {
+	Query
+	// IP is an exact IPv4 or IPv6 address; it needs admin.activity.ips.
+	IP *string
+}
+
 // AdminQuery adds the admin filters.
 type AdminQuery struct {
 	Query
@@ -238,6 +245,35 @@ func ipString(ip *netip.Addr) *string {
 
 func (rd *Reader) seesIPs(ctx context.Context, sub authz.Subject) bool {
 	return rd.Authz.Has(ctx, sub, permissions.AdminActivityIps, authz.Admin())
+}
+
+// checkIPFilter refuses the IP filter without admin.activity.ips (D4). The
+// refusal depends on the grant alone, never on the address or on stored
+// events: a filtered result, even an empty one, would confirm an address
+// that the event itself hides.
+func (rd *Reader) checkIPFilter(ctx context.Context, sub authz.Subject) error {
+	err := rd.Authz.Check(ctx, sub, permissions.AdminActivityIps, authz.Admin())
+	if errors.Is(err, authz.ErrDenied) {
+		return problem.New(apierrors.Forbidden, "")
+	}
+	return err
+}
+
+// maxIPChars is the longest text form of an address (an IPv4-mapped IPv6
+// address written in full), the contract's maxLength.
+const maxIPChars = 45
+
+// parseIP reads an address in any notation as the form the events store:
+// IPv4-mapped IPv6 is IPv4. A zone is local to a host and never stored.
+func parseIP(s string) (netip.Addr, bool) {
+	if len(s) > maxIPChars {
+		return netip.Addr{}, false
+	}
+	a, err := netip.ParseAddr(s)
+	if err != nil || a.Zone() != "" {
+		return netip.Addr{}, false
+	}
+	return a.Unmap(), true
 }
 
 func notFound() error { return problem.New(apierrors.NotFound, "") }
@@ -436,14 +472,26 @@ func (rd *Reader) globalList(ctx context.Context, q *store.Queries, rows []row, 
 // (D4, D5): auth:login.failed is never shown to its subject, and admin:*
 // audit events only to holders of admin.audit.read. The IP of an
 // event sub performed is shown; other actors' IPs only to holders of
-// admin.activity.ips.
-func (rd *Reader) Account(ctx context.Context, sub authz.Subject, in Query) (openapi.ActivityList, error) {
+// admin.activity.ips, and only they may filter by IP.
+func (rd *Reader) Account(ctx context.Context, sub authz.Subject, in AccountQuery) (openapi.ActivityList, error) {
 	if !sub.Authenticated() {
 		return openapi.ActivityList{}, problem.New(apierrors.Unauthorized, "")
 	}
-	in.Event = nil
+	if in.IP != nil {
+		if err := rd.checkIPFilter(ctx, sub); err != nil {
+			return openapi.ActivityList{}, err
+		}
+	}
 	var fields []problem.FieldError
 	pg := in.parse(&fields)
+	var ip *netip.Addr
+	if in.IP != nil {
+		if a, ok := parseIP(*in.IP); ok {
+			ip = &a
+		} else {
+			fields = append(fields, problem.Field("/ip", apierrors.ValidationFailed))
+		}
+	}
 	if len(fields) > 0 {
 		return openapi.ActivityList{}, problem.Validation(fields...)
 	}
@@ -451,7 +499,9 @@ func (rd *Reader) Account(ctx context.Context, sub authz.Subject, in Query) (ope
 	beforeAt, beforeID := pg.bounds()
 	// Audit events only for holders of admin.audit.read (Terms, D4).
 	includeAdmin := rd.Authz.Has(ctx, sub, permissions.AdminAuditRead, authz.Admin())
-	list, err := q.ListAccountEvents(ctx, store.ListAccountEventsParams{UserID: sub.UserID, IncludeAdmin: includeAdmin, BeforeAt: beforeAt, BeforeID: beforeID, Max: int64(pg.limit) + 1})
+	list, err := q.ListAccountEvents(ctx, store.ListAccountEventsParams{
+		UserID: sub.UserID, IncludeAdmin: includeAdmin, Event: in.Event, Ip: ip, BeforeAt: beforeAt, BeforeID: beforeID, Max: int64(pg.limit) + 1,
+	})
 	if err != nil {
 		return openapi.ActivityList{}, fmt.Errorf("activity: account events: %w", err)
 	}
@@ -480,7 +530,7 @@ func (rd *Reader) AccountExport(ctx context.Context, sub authz.Subject, maxEvent
 		cursor *string
 	)
 	for {
-		list, err := rd.Account(ctx, sub, Query{Cursor: cursor, Limit: &limit})
+		list, err := rd.Account(ctx, sub, AccountQuery{Query: Query{Cursor: cursor, Limit: &limit}})
 		if err != nil {
 			return nil, false, err
 		}

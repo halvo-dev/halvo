@@ -63,11 +63,14 @@ LIMIT sqlc.arg(max)::bigint;
 -- as two index-driven branches (events_actor, event_subjects_subject) merged
 -- by key. auth:login.failed is never shown to its subject (no enumeration,
 -- both branches); admin:* audit events only with include_admin
--- (admin.audit.read, Terms).
+-- (admin.audit.read, Terms). TASK-0540: the exact event and IP filters apply
+-- in both branches, before their limits, so a page is never short of matches.
 WITH keys AS (
     (SELECT e.occurred_at, e.id FROM activity.events e
      WHERE e.actor_id = sqlc.arg(user_id)::text AND e.actor_kind = 'user' AND e.event <> 'auth:login.failed'
        AND (e.scope <> 'admin' OR sqlc.arg(include_admin)::boolean)
+       AND (sqlc.narg(event)::text IS NULL OR e.event = sqlc.narg(event)::text)
+       AND (sqlc.narg(ip)::inet IS NULL OR e.ip = sqlc.narg(ip)::inet)
        AND (sqlc.narg(before_at)::timestamptz IS NULL OR (e.occurred_at, e.id) < (sqlc.narg(before_at)::timestamptz, sqlc.narg(before_id)::bigint))
      ORDER BY e.occurred_at DESC, e.id DESC
      LIMIT sqlc.arg(max)::bigint)
@@ -76,6 +79,8 @@ WITH keys AS (
      JOIN activity.events e ON e.occurred_at = s.occurred_at AND e.id = s.event_id
      WHERE s.subject_type = 'user' AND s.subject_id = sqlc.arg(user_id)::text
        AND e.scope = 'account' AND e.event <> 'auth:login.failed'
+       AND (sqlc.narg(event)::text IS NULL OR e.event = sqlc.narg(event)::text)
+       AND (sqlc.narg(ip)::inet IS NULL OR e.ip = sqlc.narg(ip)::inet)
        AND (sqlc.narg(before_at)::timestamptz IS NULL OR (s.occurred_at, s.event_id) < (sqlc.narg(before_at)::timestamptz, sqlc.narg(before_id)::bigint))
      ORDER BY s.occurred_at DESC, s.event_id DESC
      LIMIT sqlc.arg(max)::bigint)

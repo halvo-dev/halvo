@@ -48,6 +48,7 @@ import (
 	eggshttp "github.com/halvo/halvo/internal/panel/eggs/http"
 	infrahttp "github.com/halvo/halvo/internal/panel/infra/http"
 	mailhttp "github.com/halvo/halvo/internal/panel/mail/http"
+	"github.com/halvo/halvo/internal/panel/permcatalog"
 	platformhttp "github.com/halvo/halvo/internal/panel/platform/http"
 	"github.com/halvo/halvo/internal/panel/platform/icon"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
@@ -168,6 +169,7 @@ type (
 	databasesOps = databaseshttp.Handlers
 	adminOps     = adminhttp.Handlers
 	platformOps  = platformhttp.Handlers
+	permOps      = permcatalog.Handlers
 )
 
 // operations implements openapi.ServerInterface by embedding the module
@@ -185,6 +187,7 @@ type operations struct {
 	*databasesOps
 	*adminOps
 	*platformOps
+	*permOps
 	// SPEC-0015 D36–D41 contract stubs (TASK-0450, spec0015_wow_stubs.go).
 	*wowStubs
 	version string
@@ -232,7 +235,7 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Platform == nil {
 		cfg.Platform = platformhttp.New(cfg.Logger)
 	}
-	ops := &operations{activityOps: cfg.Activity, mailOps: cfg.Mail, webhooksOps: cfg.Webhooks, authOps: cfg.Auth, infraOps: cfg.Infra, serversOps: cfg.Servers, eggsOps: cfg.Eggs, backupsOps: cfg.Backups, schedulesOps: cfg.Schedules, databasesOps: cfg.Databases, adminOps: cfg.Admin, platformOps: cfg.Platform, wowStubs: &wowStubs{logger: cfg.Logger}, version: cfg.Version}
+	ops := &operations{activityOps: cfg.Activity, mailOps: cfg.Mail, webhooksOps: cfg.Webhooks, authOps: cfg.Auth, infraOps: cfg.Infra, serversOps: cfg.Servers, eggsOps: cfg.Eggs, backupsOps: cfg.Backups, schedulesOps: cfg.Schedules, databasesOps: cfg.Databases, adminOps: cfg.Admin, platformOps: cfg.Platform, permOps: permcatalog.New(), wowStubs: &wowStubs{logger: cfg.Logger}, version: cfg.Version}
 
 	api := http.NewServeMux()
 	table, err := newRouteTable(api, cfg.Auth, cfg.SessionLimit, cfg.Logger)

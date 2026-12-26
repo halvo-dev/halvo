@@ -57,6 +57,13 @@ func (h *Handlers) list(w http.ResponseWriter, r *http.Request, sc webhooks.Scop
 	}
 }
 
+func (h *Handlers) events(w http.ResponseWriter, r *http.Request, sc webhooks.Scope) {
+	names, err := h.svc.Events(r.Context(), subject(r), sc)
+	if !h.fail(w, r, err) {
+		jsonbody.Write(w, http.StatusOK, openapi.WebhookEventCatalog{Events: names})
+	}
+}
+
 // body authorizes the write before it reads the request body.
 func (h *Handlers) body(w http.ResponseWriter, r *http.Request, sc webhooks.Scope) (jsonbody.Object, bool) {
 	if h.fail(w, r, h.svc.CheckManage(r.Context(), subject(r), sc)) {
@@ -144,6 +151,11 @@ func (h *Handlers) ListAdminWebhooks(w http.ResponseWriter, r *http.Request, p o
 	h.list(w, r, global(), page(p.Cursor, p.Limit))
 }
 
+// ListAdminWebhookEvents lists the events a global webhook can subscribe to.
+func (h *Handlers) ListAdminWebhookEvents(w http.ResponseWriter, r *http.Request) {
+	h.events(w, r, global())
+}
+
 // CreateAdminWebhook creates a global webhook.
 func (h *Handlers) CreateAdminWebhook(w http.ResponseWriter, r *http.Request) {
 	h.create(w, r, global())
@@ -182,6 +194,11 @@ func (h *Handlers) ListAdminWebhookDeliveries(w http.ResponseWriter, r *http.Req
 // ListServerWebhooks lists a server's webhooks.
 func (h *Handlers) ListServerWebhooks(w http.ResponseWriter, r *http.Request, s openapi.ServerID, p openapi.ListServerWebhooksParams) {
 	h.list(w, r, server(s), page(p.Cursor, p.Limit))
+}
+
+// ListServerWebhookEvents lists the events a server webhook can subscribe to.
+func (h *Handlers) ListServerWebhookEvents(w http.ResponseWriter, r *http.Request, s openapi.ServerID) {
+	h.events(w, r, server(s))
 }
 
 // CreateServerWebhook creates a server webhook.

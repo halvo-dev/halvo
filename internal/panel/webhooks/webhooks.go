@@ -233,6 +233,18 @@ func subscribable(name, scope string) bool {
 	return scope == ScopeGlobal || d.Scope == "server" && strings.HasPrefix(name, "server:")
 }
 
+// events lists the names a webhook of scope may subscribe to, in catalog
+// order.
+func events(scope string) []string {
+	out := []string{}
+	for _, name := range genactivity.All() {
+		if subscribable(string(name), scope) {
+			out = append(out, string(name))
+		}
+	}
+	return out
+}
+
 // Pool-level helpers.
 
 func inTx(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) error {

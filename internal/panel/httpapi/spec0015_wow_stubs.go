@@ -22,18 +22,6 @@ func (s *wowStubs) CreateConsoleLogToken(w http.ResponseWriter, r *http.Request,
 	s.notImplemented(w, r)
 }
 
-func (s *wowStubs) ListPermissions(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) ListAdminWebhookEvents(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) ListServerWebhookEvents(w http.ResponseWriter, r *http.Request, _ openapi.ServerID) {
-	s.notImplemented(w, r)
-}
-
 func (s *wowStubs) BulkUpdateNodeAllocationIP(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
 	s.notImplemented(w, r)
 }
