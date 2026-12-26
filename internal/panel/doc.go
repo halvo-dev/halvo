@@ -15,7 +15,9 @@
 //
 //  1. infra.nodes (the node row: FOR UPDATE, the UPDATE of Hello and
 //     Enroll, or FOR SHARE for message processing, GetServer and the
-//     command sweep);
+//     command sweep; a message that updates the node row itself, i.e. a
+//     resource report, the node runtime and the backup directory usage,
+//     takes it FOR NO KEY UPDATE);
 //  2. infra.enrollment_tokens (Enroll, IssueEnrollmentToken);
 //  3. nodelink.event_cursors;
 //  4. eggs.eggs (FOR SHARE in server create after the node row and in
@@ -59,6 +61,19 @@
 // one (Hello applies one command entry, which can update its server,
 // before it locks the next command) because no other transaction of that
 // node can run concurrently with an exclusive node lock.
+//
+// The node row is taken once, first, in the strongest mode the transaction
+// needs; it is never upgraded. FOR SHARE does not exclude another FOR SHARE,
+// so a transaction that locks a server row under it and then updates the
+// node row deadlocks with one that holds the node row FOR SHARE and waits
+// for that server row (a backup create, a power start). FOR NO KEY UPDATE is
+// the mode of the UPDATE itself: unlike FOR UPDATE it lets a transaction
+// that holds a server row insert a row referencing the node (a stop's
+// command).
+//
+// Tests: TestBackupCreateVersusResourceReportLockOrder,
+// TestNodeRowWritersOfOneNodeSerialize,
+// TestResourceReportLetsAStopQueueItsCommand.
 //
 // Revocation commands (authz.revocation_commands) are locked like
 // servers.commands: after the node row, filtered by the node inside the
