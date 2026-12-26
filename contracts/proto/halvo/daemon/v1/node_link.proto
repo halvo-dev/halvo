@@ -81,6 +81,48 @@ message SystemInfo {
   // layer of package-mode installers, chosen once at daemon start; unset on
   // daemons below v1.13 (no writable installers).
   InstallerScratch installer_scratch = 19;
+  // SPEC-0017 D14, D15 (TASK-0512, v1.13): start-time facts of the asserted
+  // node, informative only. UNSPECIFIED: a daemon below v1.13.
+  DaemonDeployment deployment = 20;
+  DockerMode docker_mode = 21;
+  // SPEC-0017 D13 (TASK-0512, v1.13): the data directories as resolved once
+  // at daemon start; ≤ 5, each kind at most once.
+  repeated DataDirectory data_directories = 22;
+}
+
+// SPEC-0017 D14 (TASK-0512, v1.13): how halvod is installed. In image mode
+// the self-update is disabled and the operator updates with Compose.
+enum DaemonDeployment {
+  DAEMON_DEPLOYMENT_UNSPECIFIED = 0;
+  DAEMON_DEPLOYMENT_NATIVE = 1;
+  DAEMON_DEPLOYMENT_IMAGE = 2;
+}
+
+// SPEC-0017 D15 (TASK-0512, v1.13): which Docker daemon runs the servers
+// (--docker-mode). ROOTLESS excludes macvlan, egress_ip and the host mode.
+enum DockerMode {
+  DOCKER_MODE_UNSPECIFIED = 0;
+  DOCKER_MODE_ROOT = 1;
+  DOCKER_MODE_ROOTLESS = 2;
+}
+
+// SPEC-0017 D13 (TASK-0512, v1.13): the flag a data directory comes from.
+enum DataDirectoryKind {
+  DATA_DIRECTORY_KIND_UNSPECIFIED = 0; // never sent
+  DATA_DIRECTORY_KIND_STATE = 1; // --state-dir
+  DATA_DIRECTORY_KIND_SERVERS = 2; // --servers-dir
+  DATA_DIRECTORY_KIND_BACKUPS = 3; // --backups-dir
+  DATA_DIRECTORY_KIND_INSTALL_LOGS = 4; // --install-log-dir
+  DATA_DIRECTORY_KIND_UPDATES = 5; // --update-dir
+}
+
+// SPEC-0017 D13 (TASK-0512, v1.13): a report, never an instruction; the panel
+// cannot change a host path (T-P04). Both paths are absolute, UTF-8 and
+// 1–4096 bytes; they are equal when no symlink is involved.
+message DataDirectory {
+  DataDirectoryKind kind = 1;
+  string path = 2; // as configured
+  string resolved_path = 3; // the directory in use since the daemon's start
 }
 
 // SPEC-0002 D69 (TASK-0510, v1.13): the installer scratch budget
@@ -174,6 +216,16 @@ message ServerObservation {
 // daemon rolled back from v1.13 still has it in its journal) and applies the
 // rest of the result; a stream message or a Hello command entry with any other
 // v1.13 field is dropped, and so are SystemInfo 19 and HelloRequest 16–17.
+// TASK-0512 amends the reserved v1.13 additively (SPEC-0017 D9, D13–D15):
+// NodeSettings 34 (daemon), NodeSettingsOutcome 2–3, NodeRuntimeReport 10–13,
+// SystemInfo 20–22, NodeResources 10–15, ServerResources 19–20, Command
+// 52–54, CommandResult 24–26 and ConnectRequest 27. For a node below v1.13 the
+// panel strips NodeSettings 34 from every snapshot and shows the daemon
+// settings as unsupported there; from such a node it strips NodeRuntimeReport
+// 10–13, NodeResources 10–15, ServerResources 19–20 and SystemInfo 20–22 and
+// drops an outcome that says anything but applied, so a rejection is never
+// read as an acknowledgement. Command 52–54 never go to it (503
+// feature_unavailable).
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -501,6 +553,9 @@ message ConnectRequest {
     // SPEC-0014 D2, D7, D23, D37, D59 (v1.10): the node's runtime state, sent
     // after every connect and on every change; a sample, not sequenced.
     NodeRuntimeReport node_runtime = 26;
+    // TASK-0512 (v1.13): a part of the text of a running CollectDiagnostics;
+    // accepted only for a command the panel sent to this node (S-04).
+    DiagnosticsChunk diagnostics_chunk = 27;
   }
 }
 
@@ -592,6 +647,12 @@ message Command {
     ReleaseSharedServer release_shared_server = 49;
     AdoptSharedServer adopt_shared_server = 50;
     UnreleaseSharedServer unrelease_shared_server = 51;
+    // TASK-0512 (v1.13): node-scoped, each sent only on the asserted node's own
+    // stream (S-04) and never to a node below v1.13; its result is accepted
+    // only from that node. They touch no server and take no power lock.
+    ReadDockerDiskUsage read_docker_disk_usage = 52;
+    PruneImages prune_images = 53;
+    CollectDiagnostics collect_diagnostics = 54;
   }
 }
 
@@ -747,6 +808,11 @@ message CommandResult {
   ReleaseSharedServerOutcome release_shared_server = 21;
   AdoptSharedServerOutcome adopt_shared_server = 22;
   UnreleaseSharedServerOutcome unrelease_shared_server = 23;
+  // TASK-0512 (v1.13): set only for the matching successful command 52–54,
+  // also in Hello CommandStatus.result.
+  ReadDockerDiskUsageOutcome read_docker_disk_usage = 24;
+  PruneImagesOutcome prune_images = 25;
+  CollectDiagnosticsOutcome collect_diagnostics = 26;
 }
 
 // The result of one install attempt (SPEC-0002 D13, D39).
@@ -1145,6 +1211,11 @@ message NodeRuntimeReport {
   // and pull_max_redirects; never container_access, protected_tuples, sftp_read_only or pull_disabled
   // (always applied: fail closed, or only restricting, D67). Empty while
   // remote settings are enabled.
+  // SPEC-0017 D9 (TASK-0512) extends the set on v1.13, then ≤ 64 distinct
+  // names: --no-remote-settings also locks NodeSettings 17–25 and every
+  // DaemonSettings field (by its field name), and each of these fields that
+  // the operator set locally (a flag or its HALVOD_* key) is locked on its own
+  // while remote settings are enabled.
   repeated string locked_fields = 4;
   // SPEC-0012 D54 (S-14, ADR-0030), additive v1.10: the result of matching
   // the node's runtime versions against the signed advisory list. Sent with
@@ -1162,6 +1233,59 @@ message NodeRuntimeReport {
   // distinct names from fields 17–33 on v1.13 (TASK-0511). The panel
   // intersects this stream's report with non-default desired values.
   repeated string unsupported_node_settings = 9;
+  // SPEC-0017 D9 (TASK-0512, v1.13): the values in force on the asserted node,
+  // one row per setting: the operator-tunable NodeSettings fields, every
+  // DaemonSettings field and the daemon's local flags. ≤ 128 rows, each key
+  // at most once, ≤ 64 KiB in total. Informative: the panel never applies a
+  // reported value.
+  repeated EffectiveDaemonSetting daemon_settings = 10;
+  // SPEC-0017 D9 (TASK-0512, v1.13): the outcome of the last settings revision
+  // the daemon processed, also when it came with Hello and has no command
+  // result, and after a rollback. Unset until the first one.
+  NodeSettingsOutcome node_settings_outcome = 11;
+  // TASK-0512 (v1.13): whether the kernel accounts swap per cgroup, so that a
+  // server's swap limit is enforced. UNSPECIFIED: unknown.
+  SwapAccounting swap_accounting = 12;
+  // TASK-0512 (v1.13): the addresses of the node's own interfaces, ≤ 64, sorted
+  // by interface and address, without loopback and link-local addresses and
+  // without the bridges of Docker and Halvo. Suggestions for the allocation
+  // form only; they never change what the daemon binds. More are not reported.
+  repeated InterfaceAddress interface_addresses = 13;
+}
+
+// TASK-0512 (v1.13).
+message InterfaceAddress {
+  string interface = 1; // 1–15 bytes, printable ASCII
+  string address = 2; // ≤ 45 bytes, literal canonical IPv4 or IPv6, no zone
+}
+
+// TASK-0512 (v1.13): the panel warns only for UNSUPPORTED, never without a
+// report.
+enum SwapAccounting {
+  SWAP_ACCOUNTING_UNSPECIFIED = 0;
+  SWAP_ACCOUNTING_SUPPORTED = 1;
+  SWAP_ACCOUNTING_UNSUPPORTED = 2;
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13): where a value in force comes from.
+enum DaemonSettingSource {
+  DAEMON_SETTING_SOURCE_UNSPECIFIED = 0; // never sent
+  DAEMON_SETTING_SOURCE_DEFAULT = 1;
+  DAEMON_SETTING_SOURCE_ENV = 2; // the env file or the environment
+  DAEMON_SETTING_SOURCE_FLAG = 3;
+  DAEMON_SETTING_SOURCE_REMOTE = 4; // the panel's NodeSettings
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13): one row of the effective view.
+message EffectiveDaemonSetting {
+  // The NodeSettings or DaemonSettings field name, or for a local row the flag
+  // name with underscores (state_dir for --state-dir); ≤ 64 bytes, [a-z0-9_].
+  string key = 1;
+  // The value as its flag is written, list entries separated by commas;
+  // ≤ 16 KiB of printable text. Unset for a secret (S-13): the daemon reports
+  // that row with its source only.
+  optional string value = 2;
+  DaemonSettingSource source = 3;
 }
 
 // SPEC-0012 D54: the installed runtime versions as reported (Docker's
@@ -1488,6 +1612,11 @@ message ServerResources {
   // but lo), since the container start; 0 without a running container.
   uint64 network_rx_bytes = 17;
   uint64 network_tx_bytes = 18;
+  // TASK-0512 (v1.13): the sums of rbytes and wbytes over every device in the
+  // io.stat of the container's cgroup, since the container start. Absent
+  // without a running container or without the io controller.
+  optional uint64 io_read_bytes = 19;
+  optional uint64 io_write_bytes = 20;
 }
 
 enum CpuBurstState {
@@ -1510,6 +1639,39 @@ message NodeResources {
   // the last hour in memory for GET /api/application/nodes/{node_id}/stats.
   uint32 cpu_usage_permille = 8;
   uint64 memory_total_bytes = 9;
+  // TASK-0512 (v1.13): the load averages of /proc/loadavg, 1000 = load 1.0, and
+  // the swap of /proc/meminfo; 0 swap_total_bytes: the node has no swap. Absent
+  // when the daemon could not read them.
+  optional uint32 load_avg1_permille = 10;
+  optional uint32 load_avg5_permille = 11;
+  optional uint32 load_avg15_permille = 12;
+  optional uint64 swap_total_bytes = 13;
+  optional uint64 swap_used_bytes = 14;
+  // TASK-0512 (v1.13): one entry per mount that holds a directory Halvo uses,
+  // ≤ 32, sorted by mount_point. Left out of a report that would exceed 64 KiB
+  // with them.
+  repeated NodeDisk disks = 15;
+}
+
+// TASK-0512 (v1.13): what the panel shows a disk for.
+enum NodeDiskPurpose {
+  NODE_DISK_PURPOSE_UNSPECIFIED = 0;
+  NODE_DISK_PURPOSE_ROOT = 1; // /
+  NODE_DISK_PURPOSE_DATA = 2; // the servers directory
+  NODE_DISK_PURPOSE_BACKUPS = 3;
+  NODE_DISK_PURPOSE_ARCHIVES = 4;
+  NODE_DISK_PURPOSE_LOGS = 5;
+  NODE_DISK_PURPOSE_TEMP = 6;
+  NODE_DISK_PURPOSE_DOCKER = 7; // Docker's data directory
+}
+
+// TASK-0512 (v1.13): never a device name. used_bytes are the blocks in use as df
+// shows them; the reserve for root does not count as used.
+message NodeDisk {
+  string mount_point = 1; // absolute, ≤ 255 bytes; a longer one is not reported
+  uint64 total_bytes = 2;
+  uint64 used_bytes = 3;
+  repeated NodeDiskPurpose purposes = 4; // 1–7, distinct
 }
 
 // At most 64 KiB and one report per 10 s per node; samples are droppable.
@@ -1585,6 +1747,8 @@ message NodeSettings {
   // (::/96), IPv4-mapped addresses and protected destinations (SPEC-0007 D41).
   // Empty uses Docker's defaults. S-15 restrictions still apply.
   repeated string dns_servers = 20;
+  // 0 is Docker's default, as bridge_mtu 0 in the panel API (TASK-0512). An
+  // existing bridge keeps its MTU until its network is recreated.
   uint32 bridge_mtu = 21; // 1280–65535; default is Docker's bridge MTU.
   bool chown_on_start = 22; // Default false; confined to the server's own root.
   uint32 console_lines_per_second = 23; // 1–20000, default 2000, burst twice the rate.
@@ -1610,6 +1774,81 @@ message NodeSettings {
   optional uint64 backup_export_max_bytes = 32;
   // SPEC-0006 D125 (TASK-0511, v1.13).
   BackupArchiveDigest backup_archive_digest = 33; // UNSPECIFIED = on download.
+  // SPEC-0017 D9 (TASK-0512, v1.13): the panel-editable daemon settings. Unset
+  // is the same as an empty block: every row has its local value or default.
+  DaemonSettings daemon = 34;
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13): the remote rows of the daemon settings
+// table that no older NodeSettings field carries. NodeSettings 17–24 and 25
+// (upload_limit_mib) are remote rows of the same table and stay where they
+// are; they follow the same locks and rejection rules. Never a host path, an
+// executable, a secret, a trust root, a subnet or a free-form key (T-P04,
+// T-P08). An absent field, or UNSPECIFIED, means the daemon's default.
+//
+// The daemon validates the block against the host and applies all of it or
+// nothing. On a failure it keeps the values in force, persists the revision as
+// seen and answers with NodeSettingsOutcome REJECTED. When the NodeLink does
+// not return within 5 minutes after it applied a block, it goes back to the
+// previous block and reports ROLLED_BACK. A locked field
+// (NodeRuntimeReport.locked_fields) keeps its local value and never rejects
+// the block.
+message DaemonSettings {
+  // The data-path listener (--listen), default ":8443": "[address]:port" with
+  // a literal IP address of the host or none for all, ≤ 64 bytes, port
+  // 1–65535. Refused: a port of an allocation, of the other listener, of the
+  // ACME HTTP-01 listener or of a panel on this host. The daemon binds the new
+  // listener first and closes the old one after 10 minutes (S-08).
+  optional string listen = 1;
+  // The SFTP listener (--sftp-listen), default ":2022", as listen; the empty
+  // string disables SFTP.
+  optional string sftp_listen = 2;
+  DaemonLogLevel log_level = 3; // --log-level
+  optional uint32 log_max_size_mib = 4; // --log-max-size of a container log: 1–100 MiB, default 10.
+  optional uint32 log_max_file = 5; // --log-max-file: 1–10 segments, default 3.
+  // --installer-memory: 256–16384 MiB and at most the node's RAM, default 1024.
+  optional uint32 installer_memory_mib = 6;
+  // --timezone: an IANA zone name of 1–64 bytes that exists in the host's
+  // zoneinfo; never a path: no leading "/", no "." or ".." segment (S-12).
+  // Absent: the host's zone.
+  optional string timezone = 7;
+  optional bool cpu_burst = 8; // --cpu-burst, default true.
+  optional uint32 disk_check_interval_seconds = 9; // --disk-check-interval: 10–3600, default 60.
+  DaemonSearchSkip search_skip = 10; // --search-skip; unset: the daemon's default list.
+  optional uint32 pull_timeout_seconds = 11; // --pull-timeout: 60–86400, default 3600.
+  optional uint64 pull_max_bytes = 12; // --pull-max-bytes: 1 MiB–1 TiB, default 10 GiB.
+  // SPEC-0017 D10: the peers whose forwarded client address counts; ≤ 64
+  // canonical CIDRs, never a /0. Empty (default): the socket peer. SFTP always
+  // uses the socket peer. Only a human root admin changes 13–15.
+  repeated string trusted_proxies = 13;
+  DaemonEdge edge = 14;
+  // SPEC-0017 D11: ≤ 16 exact "https://host[:port]" origins of ≤ 255 bytes, no
+  // wildcard and no path. They get CORS on the token endpoints without
+  // credentials and pass the WebSocket Origin check, and never reach a
+  // download-session endpoint.
+  repeated string extra_origins = 15;
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13): the directory names the file search never
+// enters. A set but empty list skips none.
+message DaemonSearchSkip {
+  repeated string names = 1; // ≤ 32 basenames of 1–255 bytes, without "/", never "." or ".."
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13).
+enum DaemonLogLevel {
+  DAEMON_LOG_LEVEL_UNSPECIFIED = 0; // the default, info
+  DAEMON_LOG_LEVEL_DEBUG = 1;
+  DAEMON_LOG_LEVEL_INFO = 2;
+  DAEMON_LOG_LEVEL_WARN = 3;
+  DAEMON_LOG_LEVEL_ERROR = 4;
+}
+
+// SPEC-0017 D10 (TASK-0512, v1.13): CLOUDFLARE reads CF-Connecting-IP, only
+// behind a trusted proxy.
+enum DaemonEdge {
+  DAEMON_EDGE_UNSPECIFIED = 0; // none
+  DAEMON_EDGE_CLOUDFLARE = 1;
 }
 
 // SPEC-0014 D78 (TASK-0511, v1.13): one private pull target. host is an IPv4
@@ -1658,8 +1897,34 @@ message ApplyNodeSettings {
 // may exceed the requested revision; never reports an unapplied revision.
 // As with locked_fields, unsupported overrides do not prevent acknowledgement
 // of the supported settings.
+// SPEC-0017 D9 (TASK-0512, v1.13): with status REJECTED or ROLLED_BACK
+// settings_revision is the revision the daemon persisted as seen, although its
+// daemon block is not in force; every other field of that snapshot is applied.
+// The retry loop ends with every status.
 message NodeSettingsOutcome {
   uint64 settings_revision = 1;
+  NodeSettingsStatus status = 2;
+  // Set only with REJECTED: ≤ 32 fields, each at most once.
+  repeated RejectedNodeSetting rejected_fields = 3;
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13).
+enum NodeSettingsStatus {
+  NODE_SETTINGS_STATUS_UNSPECIFIED = 0; // a daemon below v1.13: applied
+  NODE_SETTINGS_STATUS_APPLIED = 1;
+  // The daemon refused the block and kept its previous values.
+  NODE_SETTINGS_STATUS_REJECTED = 2;
+  // The block was in force, but the NodeLink did not return within 5 minutes.
+  NODE_SETTINGS_STATUS_ROLLED_BACK = 3;
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13): one refused field.
+message RejectedNodeSetting {
+  string field = 1; // a DaemonSettings or NodeSettings field name, ≤ 64 bytes
+  // A code of contracts/errors.yaml: daemon_address_unavailable,
+  // daemon_port_in_use, daemon_timezone_unknown or
+  // daemon_setting_out_of_range. The panel reads any other code as internal.
+  string code = 2;
 }
 
 // Every known server, including stopped servers: storage facts stay populated.
@@ -2483,6 +2748,66 @@ enum UnreleaseSharedServerState {
 message UnreleaseSharedServerOutcome {
   uint32 attempt = 1;
   UnreleaseSharedServerState state = 2;
+}
+
+// TASK-0512 (v1.13): what Docker uses on the asserted node, as docker system df
+// counts it. Read only; the daemon answers within 60 s or fails the command.
+message ReadDockerDiskUsage {}
+
+message ReadDockerDiskUsageOutcome {
+  uint64 containers_bytes = 1; // the writable layers of all containers
+  uint32 images_total = 2;
+  uint32 images_active = 3; // used by at least one container
+  uint64 images_bytes = 4; // shared layers count once
+  uint64 build_cache_bytes = 5;
+  google.protobuf.Timestamp measured_at = 6;
+}
+
+// TASK-0512 (v1.13): remove the images that no container and no server on the
+// asserted node uses, like halvod maintenance image-prune (SPEC-0014 D24).
+// Never a container, a volume or the build cache. A redelivered command_id
+// returns the journaled result without another prune.
+message PruneImages {
+  bool dry_run = 1; // only report what would be removed
+}
+
+message PruneImagesOutcome {
+  bool dry_run = 1; // as requested
+  uint32 images_removed = 2; // with dry_run: that would be removed
+  uint64 reclaimed_bytes = 3;
+  // The first 100 of them, sorted: the tag, or the image ID without one. An
+  // image Docker refuses to remove is neither listed nor counted.
+  repeated string images = 4; // ≤ 100, each ≤ 512 bytes
+}
+
+// TASK-0512 (v1.13, SPEC-0010 D58): collect the diagnostics bundle of the
+// asserted node: versions, the daemon's checks, its settings in force, the
+// container list and its log tail. The daemon redacts the text before it
+// leaves the node (S-13) and never writes it to its journal.
+message CollectDiagnostics {
+  // Also name the panel URL and the node's addresses; without it they are
+  // redacted.
+  bool include_endpoints = 1;
+  bool include_logs = 2;
+  uint32 log_lines = 3; // 1–500; 0 only without include_logs
+}
+
+// TASK-0512 (v1.13): the text travels before the result in ascending,
+// gapless chunks of one stream. The panel checks size and digest against the
+// outcome; a command whose text did not arrive whole, for example because the
+// result came with Hello after a reconnect, ends as failed.
+message DiagnosticsChunk {
+  string command_id = 1;
+  uint64 offset = 2; // 0–1 MiB
+  bytes data = 3; // 1 B <= len <= 256 KiB
+}
+
+message CollectDiagnosticsOutcome {
+  uint64 size_bytes = 1; // ≤ 1 MiB of UTF-8; the log tail is cut to fit
+  string sha256 = 2; // 64 lowercase hex characters, of the whole text
+  // What was redacted, for example trusted_proxies or log_tokens; never a
+  // value.
+  repeated string redacted = 3; // ≤ 64 distinct names, each ≤ 64 bytes of [a-z0-9_]
 }
 
 // SPEC-0012 D15, D16, D17, D34, D38(8), D38(11) (v1.9 amendment, D41):

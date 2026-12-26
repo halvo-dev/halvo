@@ -24,6 +24,167 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// SPEC-0017 D14 (TASK-0512, v1.13): how halvod is installed. In image mode
+// the self-update is disabled and the operator updates with Compose.
+type DaemonDeployment int32
+
+const (
+	DaemonDeployment_DAEMON_DEPLOYMENT_UNSPECIFIED DaemonDeployment = 0
+	DaemonDeployment_DAEMON_DEPLOYMENT_NATIVE      DaemonDeployment = 1
+	DaemonDeployment_DAEMON_DEPLOYMENT_IMAGE       DaemonDeployment = 2
+)
+
+// Enum value maps for DaemonDeployment.
+var (
+	DaemonDeployment_name = map[int32]string{
+		0: "DAEMON_DEPLOYMENT_UNSPECIFIED",
+		1: "DAEMON_DEPLOYMENT_NATIVE",
+		2: "DAEMON_DEPLOYMENT_IMAGE",
+	}
+	DaemonDeployment_value = map[string]int32{
+		"DAEMON_DEPLOYMENT_UNSPECIFIED": 0,
+		"DAEMON_DEPLOYMENT_NATIVE":      1,
+		"DAEMON_DEPLOYMENT_IMAGE":       2,
+	}
+)
+
+func (x DaemonDeployment) Enum() *DaemonDeployment {
+	p := new(DaemonDeployment)
+	*p = x
+	return p
+}
+
+func (x DaemonDeployment) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DaemonDeployment) Descriptor() protoreflect.EnumDescriptor {
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[0].Descriptor()
+}
+
+func (DaemonDeployment) Type() protoreflect.EnumType {
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[0]
+}
+
+func (x DaemonDeployment) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DaemonDeployment.Descriptor instead.
+func (DaemonDeployment) EnumDescriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{0}
+}
+
+// SPEC-0017 D15 (TASK-0512, v1.13): which Docker daemon runs the servers
+// (--docker-mode). ROOTLESS excludes macvlan, egress_ip and the host mode.
+type DockerMode int32
+
+const (
+	DockerMode_DOCKER_MODE_UNSPECIFIED DockerMode = 0
+	DockerMode_DOCKER_MODE_ROOT        DockerMode = 1
+	DockerMode_DOCKER_MODE_ROOTLESS    DockerMode = 2
+)
+
+// Enum value maps for DockerMode.
+var (
+	DockerMode_name = map[int32]string{
+		0: "DOCKER_MODE_UNSPECIFIED",
+		1: "DOCKER_MODE_ROOT",
+		2: "DOCKER_MODE_ROOTLESS",
+	}
+	DockerMode_value = map[string]int32{
+		"DOCKER_MODE_UNSPECIFIED": 0,
+		"DOCKER_MODE_ROOT":        1,
+		"DOCKER_MODE_ROOTLESS":    2,
+	}
+)
+
+func (x DockerMode) Enum() *DockerMode {
+	p := new(DockerMode)
+	*p = x
+	return p
+}
+
+func (x DockerMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DockerMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[1].Descriptor()
+}
+
+func (DockerMode) Type() protoreflect.EnumType {
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[1]
+}
+
+func (x DockerMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DockerMode.Descriptor instead.
+func (DockerMode) EnumDescriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{1}
+}
+
+// SPEC-0017 D13 (TASK-0512, v1.13): the flag a data directory comes from.
+type DataDirectoryKind int32
+
+const (
+	DataDirectoryKind_DATA_DIRECTORY_KIND_UNSPECIFIED  DataDirectoryKind = 0 // never sent
+	DataDirectoryKind_DATA_DIRECTORY_KIND_STATE        DataDirectoryKind = 1 // --state-dir
+	DataDirectoryKind_DATA_DIRECTORY_KIND_SERVERS      DataDirectoryKind = 2 // --servers-dir
+	DataDirectoryKind_DATA_DIRECTORY_KIND_BACKUPS      DataDirectoryKind = 3 // --backups-dir
+	DataDirectoryKind_DATA_DIRECTORY_KIND_INSTALL_LOGS DataDirectoryKind = 4 // --install-log-dir
+	DataDirectoryKind_DATA_DIRECTORY_KIND_UPDATES      DataDirectoryKind = 5 // --update-dir
+)
+
+// Enum value maps for DataDirectoryKind.
+var (
+	DataDirectoryKind_name = map[int32]string{
+		0: "DATA_DIRECTORY_KIND_UNSPECIFIED",
+		1: "DATA_DIRECTORY_KIND_STATE",
+		2: "DATA_DIRECTORY_KIND_SERVERS",
+		3: "DATA_DIRECTORY_KIND_BACKUPS",
+		4: "DATA_DIRECTORY_KIND_INSTALL_LOGS",
+		5: "DATA_DIRECTORY_KIND_UPDATES",
+	}
+	DataDirectoryKind_value = map[string]int32{
+		"DATA_DIRECTORY_KIND_UNSPECIFIED":  0,
+		"DATA_DIRECTORY_KIND_STATE":        1,
+		"DATA_DIRECTORY_KIND_SERVERS":      2,
+		"DATA_DIRECTORY_KIND_BACKUPS":      3,
+		"DATA_DIRECTORY_KIND_INSTALL_LOGS": 4,
+		"DATA_DIRECTORY_KIND_UPDATES":      5,
+	}
+)
+
+func (x DataDirectoryKind) Enum() *DataDirectoryKind {
+	p := new(DataDirectoryKind)
+	*p = x
+	return p
+}
+
+func (x DataDirectoryKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DataDirectoryKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[2].Descriptor()
+}
+
+func (DataDirectoryKind) Type() protoreflect.EnumType {
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[2]
+}
+
+func (x DataDirectoryKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DataDirectoryKind.Descriptor instead.
+func (DataDirectoryKind) EnumDescriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{2}
+}
+
 // SPEC-0002 D69: kernel = the StorageOpt size probe succeeded (for example
 // overlay2 on xfs with pquota), writes beyond the budget fail with ENOSPC;
 // measured = SizeRw and the data-root's free space are read every 5 s and
@@ -61,11 +222,11 @@ func (x InstallerScratchMode) String() string {
 }
 
 func (InstallerScratchMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[0].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[3].Descriptor()
 }
 
 func (InstallerScratchMode) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[0]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[3]
 }
 
 func (x InstallerScratchMode) Number() protoreflect.EnumNumber {
@@ -74,7 +235,7 @@ func (x InstallerScratchMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InstallerScratchMode.Descriptor instead.
 func (InstallerScratchMode) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{0}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{3}
 }
 
 type ServerState int32
@@ -116,11 +277,11 @@ func (x ServerState) String() string {
 }
 
 func (ServerState) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[1].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[4].Descriptor()
 }
 
 func (ServerState) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[1]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[4]
 }
 
 func (x ServerState) Number() protoreflect.EnumNumber {
@@ -129,7 +290,7 @@ func (x ServerState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ServerState.Descriptor instead.
 func (ServerState) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{1}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{4}
 }
 
 // SPEC-0009 D42: how an SFTP grant was authenticated; carried from the first
@@ -168,11 +329,11 @@ func (x SftpAuthMethod) String() string {
 }
 
 func (SftpAuthMethod) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[2].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[5].Descriptor()
 }
 
 func (SftpAuthMethod) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[2]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[5]
 }
 
 func (x SftpAuthMethod) Number() protoreflect.EnumNumber {
@@ -181,7 +342,7 @@ func (x SftpAuthMethod) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SftpAuthMethod.Descriptor instead.
 func (SftpAuthMethod) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{2}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{5}
 }
 
 type CommandOutcome int32
@@ -217,11 +378,11 @@ func (x CommandOutcome) String() string {
 }
 
 func (CommandOutcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[3].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[6].Descriptor()
 }
 
 func (CommandOutcome) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[3]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[6]
 }
 
 func (x CommandOutcome) Number() protoreflect.EnumNumber {
@@ -230,7 +391,7 @@ func (x CommandOutcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CommandOutcome.Descriptor instead.
 func (CommandOutcome) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{3}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{6}
 }
 
 type StopSignal int32
@@ -274,11 +435,11 @@ func (x StopSignal) String() string {
 }
 
 func (StopSignal) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[4].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[7].Descriptor()
 }
 
 func (StopSignal) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[4]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[7]
 }
 
 func (x StopSignal) Number() protoreflect.EnumNumber {
@@ -287,7 +448,7 @@ func (x StopSignal) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StopSignal.Descriptor instead.
 func (StopSignal) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{4}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{7}
 }
 
 type ConfigParser int32
@@ -345,11 +506,11 @@ func (x ConfigParser) String() string {
 }
 
 func (ConfigParser) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[5].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[8].Descriptor()
 }
 
 func (ConfigParser) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[5]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[8]
 }
 
 func (x ConfigParser) Number() protoreflect.EnumNumber {
@@ -358,7 +519,7 @@ func (x ConfigParser) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ConfigParser.Descriptor instead.
 func (ConfigParser) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{5}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{8}
 }
 
 type ConfigValueType int32
@@ -400,11 +561,11 @@ func (x ConfigValueType) String() string {
 }
 
 func (ConfigValueType) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[6].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[9].Descriptor()
 }
 
 func (ConfigValueType) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[6]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[9]
 }
 
 func (x ConfigValueType) Number() protoreflect.EnumNumber {
@@ -413,7 +574,7 @@ func (x ConfigValueType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ConfigValueType.Descriptor instead.
 func (ConfigValueType) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{6}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{9}
 }
 
 type InstallShell int32
@@ -452,11 +613,11 @@ func (x InstallShell) String() string {
 }
 
 func (InstallShell) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[7].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[10].Descriptor()
 }
 
 func (InstallShell) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[7]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[10]
 }
 
 func (x InstallShell) Number() protoreflect.EnumNumber {
@@ -465,7 +626,7 @@ func (x InstallShell) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InstallShell.Descriptor instead.
 func (InstallShell) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{7}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{10}
 }
 
 // SPEC-0002 D68: WRITABLE (package mode) adds only the container layer,
@@ -504,11 +665,11 @@ func (x InstallRootfs) String() string {
 }
 
 func (InstallRootfs) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[8].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[11].Descriptor()
 }
 
 func (InstallRootfs) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[8]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[11]
 }
 
 func (x InstallRootfs) Number() protoreflect.EnumNumber {
@@ -517,7 +678,7 @@ func (x InstallRootfs) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InstallRootfs.Descriptor instead.
 func (InstallRootfs) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{8}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{11}
 }
 
 // SPEC-0002 D63, D64: SHELL runs the image's own entrypoint with STARTUP =
@@ -556,11 +717,11 @@ func (x StartupMode) String() string {
 }
 
 func (StartupMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[9].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[12].Descriptor()
 }
 
 func (StartupMode) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[9]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[12]
 }
 
 func (x StartupMode) Number() protoreflect.EnumNumber {
@@ -569,7 +730,7 @@ func (x StartupMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StartupMode.Descriptor instead.
 func (StartupMode) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{9}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{12}
 }
 
 // SPEC-0014 D1, D37, D63 (v1.10): the daemon's decision after an exit.
@@ -616,11 +777,11 @@ func (x RestartDecision) String() string {
 }
 
 func (RestartDecision) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[10].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[13].Descriptor()
 }
 
 func (RestartDecision) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[10]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[13]
 }
 
 func (x RestartDecision) Number() protoreflect.EnumNumber {
@@ -629,7 +790,7 @@ func (x RestartDecision) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RestartDecision.Descriptor instead.
 func (RestartDecision) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{10}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{13}
 }
 
 // SPEC-0014 D23, D37, D49 (v1.10): whether the server's io_weight is in force.
@@ -673,11 +834,11 @@ func (x IoWeightState) String() string {
 }
 
 func (IoWeightState) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[11].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[14].Descriptor()
 }
 
 func (IoWeightState) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[11]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[14]
 }
 
 func (x IoWeightState) Number() protoreflect.EnumNumber {
@@ -686,7 +847,114 @@ func (x IoWeightState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use IoWeightState.Descriptor instead.
 func (IoWeightState) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{11}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{14}
+}
+
+// TASK-0512 (v1.13): the panel warns only for UNSUPPORTED, never without a
+// report.
+type SwapAccounting int32
+
+const (
+	SwapAccounting_SWAP_ACCOUNTING_UNSPECIFIED SwapAccounting = 0
+	SwapAccounting_SWAP_ACCOUNTING_SUPPORTED   SwapAccounting = 1
+	SwapAccounting_SWAP_ACCOUNTING_UNSUPPORTED SwapAccounting = 2
+)
+
+// Enum value maps for SwapAccounting.
+var (
+	SwapAccounting_name = map[int32]string{
+		0: "SWAP_ACCOUNTING_UNSPECIFIED",
+		1: "SWAP_ACCOUNTING_SUPPORTED",
+		2: "SWAP_ACCOUNTING_UNSUPPORTED",
+	}
+	SwapAccounting_value = map[string]int32{
+		"SWAP_ACCOUNTING_UNSPECIFIED": 0,
+		"SWAP_ACCOUNTING_SUPPORTED":   1,
+		"SWAP_ACCOUNTING_UNSUPPORTED": 2,
+	}
+)
+
+func (x SwapAccounting) Enum() *SwapAccounting {
+	p := new(SwapAccounting)
+	*p = x
+	return p
+}
+
+func (x SwapAccounting) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SwapAccounting) Descriptor() protoreflect.EnumDescriptor {
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[15].Descriptor()
+}
+
+func (SwapAccounting) Type() protoreflect.EnumType {
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[15]
+}
+
+func (x SwapAccounting) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SwapAccounting.Descriptor instead.
+func (SwapAccounting) EnumDescriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{15}
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13): where a value in force comes from.
+type DaemonSettingSource int32
+
+const (
+	DaemonSettingSource_DAEMON_SETTING_SOURCE_UNSPECIFIED DaemonSettingSource = 0 // never sent
+	DaemonSettingSource_DAEMON_SETTING_SOURCE_DEFAULT     DaemonSettingSource = 1
+	DaemonSettingSource_DAEMON_SETTING_SOURCE_ENV         DaemonSettingSource = 2 // the env file or the environment
+	DaemonSettingSource_DAEMON_SETTING_SOURCE_FLAG        DaemonSettingSource = 3
+	DaemonSettingSource_DAEMON_SETTING_SOURCE_REMOTE      DaemonSettingSource = 4 // the panel's NodeSettings
+)
+
+// Enum value maps for DaemonSettingSource.
+var (
+	DaemonSettingSource_name = map[int32]string{
+		0: "DAEMON_SETTING_SOURCE_UNSPECIFIED",
+		1: "DAEMON_SETTING_SOURCE_DEFAULT",
+		2: "DAEMON_SETTING_SOURCE_ENV",
+		3: "DAEMON_SETTING_SOURCE_FLAG",
+		4: "DAEMON_SETTING_SOURCE_REMOTE",
+	}
+	DaemonSettingSource_value = map[string]int32{
+		"DAEMON_SETTING_SOURCE_UNSPECIFIED": 0,
+		"DAEMON_SETTING_SOURCE_DEFAULT":     1,
+		"DAEMON_SETTING_SOURCE_ENV":         2,
+		"DAEMON_SETTING_SOURCE_FLAG":        3,
+		"DAEMON_SETTING_SOURCE_REMOTE":      4,
+	}
+)
+
+func (x DaemonSettingSource) Enum() *DaemonSettingSource {
+	p := new(DaemonSettingSource)
+	*p = x
+	return p
+}
+
+func (x DaemonSettingSource) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DaemonSettingSource) Descriptor() protoreflect.EnumDescriptor {
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[16].Descriptor()
+}
+
+func (DaemonSettingSource) Type() protoreflect.EnumType {
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[16]
+}
+
+func (x DaemonSettingSource) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DaemonSettingSource.Descriptor instead.
+func (DaemonSettingSource) EnumDescriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{16}
 }
 
 type RuntimeComponent int32
@@ -728,11 +996,11 @@ func (x RuntimeComponent) String() string {
 }
 
 func (RuntimeComponent) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[12].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[17].Descriptor()
 }
 
 func (RuntimeComponent) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[12]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[17]
 }
 
 func (x RuntimeComponent) Number() protoreflect.EnumNumber {
@@ -741,7 +1009,7 @@ func (x RuntimeComponent) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RuntimeComponent.Descriptor instead.
 func (RuntimeComponent) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{12}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{17}
 }
 
 type AdvisorySeverity int32
@@ -783,11 +1051,11 @@ func (x AdvisorySeverity) String() string {
 }
 
 func (AdvisorySeverity) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[13].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[18].Descriptor()
 }
 
 func (AdvisorySeverity) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[13]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[18]
 }
 
 func (x AdvisorySeverity) Number() protoreflect.EnumNumber {
@@ -796,7 +1064,7 @@ func (x AdvisorySeverity) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AdvisorySeverity.Descriptor instead.
 func (AdvisorySeverity) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{13}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{18}
 }
 
 // SPEC-0012 D54: the state of the advisory list the result comes from.
@@ -843,11 +1111,11 @@ func (x AdvisoryListState) String() string {
 }
 
 func (AdvisoryListState) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[14].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[19].Descriptor()
 }
 
 func (AdvisoryListState) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[14]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[19]
 }
 
 func (x AdvisoryListState) Number() protoreflect.EnumNumber {
@@ -856,7 +1124,7 @@ func (x AdvisoryListState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AdvisoryListState.Descriptor instead.
 func (AdvisoryListState) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{14}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{19}
 }
 
 // SPEC-0013 D1: BRIDGE is the default; UNSPECIFIED is read as BRIDGE.
@@ -893,11 +1161,11 @@ func (x NetworkMode) String() string {
 }
 
 func (NetworkMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[15].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[20].Descriptor()
 }
 
 func (NetworkMode) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[15]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[20]
 }
 
 func (x NetworkMode) Number() protoreflect.EnumNumber {
@@ -906,7 +1174,7 @@ func (x NetworkMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NetworkMode.Descriptor instead.
 func (NetworkMode) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{15}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{20}
 }
 
 // SPEC-0013 D10 (P-UI-04): the egg feature ids of SPEC-0002's EggFeature.
@@ -958,11 +1226,11 @@ func (x EggFeature) String() string {
 }
 
 func (EggFeature) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[16].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[21].Descriptor()
 }
 
 func (EggFeature) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[16]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[21]
 }
 
 func (x EggFeature) Number() protoreflect.EnumNumber {
@@ -971,7 +1239,7 @@ func (x EggFeature) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EggFeature.Descriptor instead.
 func (EggFeature) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{16}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{21}
 }
 
 // SPEC-0004 resources contract. All enum UNSPECIFIED values are rejected unless
@@ -1013,11 +1281,11 @@ func (x DiskQuotaMode) String() string {
 }
 
 func (DiskQuotaMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[17].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[22].Descriptor()
 }
 
 func (DiskQuotaMode) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[17]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[22]
 }
 
 func (x DiskQuotaMode) Number() protoreflect.EnumNumber {
@@ -1026,7 +1294,7 @@ func (x DiskQuotaMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DiskQuotaMode.Descriptor instead.
 func (DiskQuotaMode) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{17}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{22}
 }
 
 type UserlandProxy int32
@@ -1065,11 +1333,11 @@ func (x UserlandProxy) String() string {
 }
 
 func (UserlandProxy) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[18].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[23].Descriptor()
 }
 
 func (UserlandProxy) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[18]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[23]
 }
 
 func (x UserlandProxy) Number() protoreflect.EnumNumber {
@@ -1078,7 +1346,7 @@ func (x UserlandProxy) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use UserlandProxy.Descriptor instead.
 func (UserlandProxy) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{18}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{23}
 }
 
 type ThpMode int32
@@ -1120,11 +1388,11 @@ func (x ThpMode) String() string {
 }
 
 func (ThpMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[19].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[24].Descriptor()
 }
 
 func (ThpMode) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[19]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[24]
 }
 
 func (x ThpMode) Number() protoreflect.EnumNumber {
@@ -1133,7 +1401,7 @@ func (x ThpMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ThpMode.Descriptor instead.
 func (ThpMode) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{19}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{24}
 }
 
 type NodeCheckId int32
@@ -1195,11 +1463,11 @@ func (x NodeCheckId) String() string {
 }
 
 func (NodeCheckId) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[20].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[25].Descriptor()
 }
 
 func (NodeCheckId) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[20]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[25]
 }
 
 func (x NodeCheckId) Number() protoreflect.EnumNumber {
@@ -1208,7 +1476,7 @@ func (x NodeCheckId) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NodeCheckId.Descriptor instead.
 func (NodeCheckId) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{20}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{25}
 }
 
 // TASK-0240: the firewall manager the firewall check found active.
@@ -1245,11 +1513,11 @@ func (x FirewallManager) String() string {
 }
 
 func (FirewallManager) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[21].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[26].Descriptor()
 }
 
 func (FirewallManager) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[21]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[26]
 }
 
 func (x FirewallManager) Number() protoreflect.EnumNumber {
@@ -1258,7 +1526,7 @@ func (x FirewallManager) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FirewallManager.Descriptor instead.
 func (FirewallManager) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{21}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{26}
 }
 
 type CheckStatus int32
@@ -1297,11 +1565,11 @@ func (x CheckStatus) String() string {
 }
 
 func (CheckStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[22].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[27].Descriptor()
 }
 
 func (CheckStatus) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[22]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[27]
 }
 
 func (x CheckStatus) Number() protoreflect.EnumNumber {
@@ -1310,7 +1578,7 @@ func (x CheckStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CheckStatus.Descriptor instead.
 func (CheckStatus) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{22}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{27}
 }
 
 type EggRuntime int32
@@ -1346,11 +1614,11 @@ func (x EggRuntime) String() string {
 }
 
 func (EggRuntime) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[23].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[28].Descriptor()
 }
 
 func (EggRuntime) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[23]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[28]
 }
 
 func (x EggRuntime) Number() protoreflect.EnumNumber {
@@ -1359,7 +1627,7 @@ func (x EggRuntime) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EggRuntime.Descriptor instead.
 func (EggRuntime) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{23}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{28}
 }
 
 type CpuMode int32
@@ -1395,11 +1663,11 @@ func (x CpuMode) String() string {
 }
 
 func (CpuMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[24].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[29].Descriptor()
 }
 
 func (CpuMode) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[24]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[29]
 }
 
 func (x CpuMode) Number() protoreflect.EnumNumber {
@@ -1408,7 +1676,7 @@ func (x CpuMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CpuMode.Descriptor instead.
 func (CpuMode) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{24}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{29}
 }
 
 type JvmMode int32
@@ -1447,11 +1715,11 @@ func (x JvmMode) String() string {
 }
 
 func (JvmMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[25].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[30].Descriptor()
 }
 
 func (JvmMode) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[25]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[30]
 }
 
 func (x JvmMode) Number() protoreflect.EnumNumber {
@@ -1460,7 +1728,7 @@ func (x JvmMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use JvmMode.Descriptor instead.
 func (JvmMode) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{25}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{30}
 }
 
 type ExitReason int32
@@ -1515,11 +1783,11 @@ func (x ExitReason) String() string {
 }
 
 func (ExitReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[26].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[31].Descriptor()
 }
 
 func (ExitReason) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[26]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[31]
 }
 
 func (x ExitReason) Number() protoreflect.EnumNumber {
@@ -1528,7 +1796,7 @@ func (x ExitReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ExitReason.Descriptor instead.
 func (ExitReason) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{26}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{31}
 }
 
 type DiskState int32
@@ -1570,11 +1838,11 @@ func (x DiskState) String() string {
 }
 
 func (DiskState) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[27].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[32].Descriptor()
 }
 
 func (DiskState) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[27]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[32]
 }
 
 func (x DiskState) Number() protoreflect.EnumNumber {
@@ -1583,7 +1851,7 @@ func (x DiskState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DiskState.Descriptor instead.
 func (DiskState) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{27}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{32}
 }
 
 type DiskSource int32
@@ -1619,11 +1887,11 @@ func (x DiskSource) String() string {
 }
 
 func (DiskSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[28].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[33].Descriptor()
 }
 
 func (DiskSource) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[28]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[33]
 }
 
 func (x DiskSource) Number() protoreflect.EnumNumber {
@@ -1632,7 +1900,7 @@ func (x DiskSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DiskSource.Descriptor instead.
 func (DiskSource) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{28}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{33}
 }
 
 type CpuBurstState int32
@@ -1671,11 +1939,11 @@ func (x CpuBurstState) String() string {
 }
 
 func (CpuBurstState) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[29].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[34].Descriptor()
 }
 
 func (CpuBurstState) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[29]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[34]
 }
 
 func (x CpuBurstState) Number() protoreflect.EnumNumber {
@@ -1684,7 +1952,176 @@ func (x CpuBurstState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CpuBurstState.Descriptor instead.
 func (CpuBurstState) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{29}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{34}
+}
+
+// TASK-0512 (v1.13): what the panel shows a disk for.
+type NodeDiskPurpose int32
+
+const (
+	NodeDiskPurpose_NODE_DISK_PURPOSE_UNSPECIFIED NodeDiskPurpose = 0
+	NodeDiskPurpose_NODE_DISK_PURPOSE_ROOT        NodeDiskPurpose = 1 // /
+	NodeDiskPurpose_NODE_DISK_PURPOSE_DATA        NodeDiskPurpose = 2 // the servers directory
+	NodeDiskPurpose_NODE_DISK_PURPOSE_BACKUPS     NodeDiskPurpose = 3
+	NodeDiskPurpose_NODE_DISK_PURPOSE_ARCHIVES    NodeDiskPurpose = 4
+	NodeDiskPurpose_NODE_DISK_PURPOSE_LOGS        NodeDiskPurpose = 5
+	NodeDiskPurpose_NODE_DISK_PURPOSE_TEMP        NodeDiskPurpose = 6
+	NodeDiskPurpose_NODE_DISK_PURPOSE_DOCKER      NodeDiskPurpose = 7 // Docker's data directory
+)
+
+// Enum value maps for NodeDiskPurpose.
+var (
+	NodeDiskPurpose_name = map[int32]string{
+		0: "NODE_DISK_PURPOSE_UNSPECIFIED",
+		1: "NODE_DISK_PURPOSE_ROOT",
+		2: "NODE_DISK_PURPOSE_DATA",
+		3: "NODE_DISK_PURPOSE_BACKUPS",
+		4: "NODE_DISK_PURPOSE_ARCHIVES",
+		5: "NODE_DISK_PURPOSE_LOGS",
+		6: "NODE_DISK_PURPOSE_TEMP",
+		7: "NODE_DISK_PURPOSE_DOCKER",
+	}
+	NodeDiskPurpose_value = map[string]int32{
+		"NODE_DISK_PURPOSE_UNSPECIFIED": 0,
+		"NODE_DISK_PURPOSE_ROOT":        1,
+		"NODE_DISK_PURPOSE_DATA":        2,
+		"NODE_DISK_PURPOSE_BACKUPS":     3,
+		"NODE_DISK_PURPOSE_ARCHIVES":    4,
+		"NODE_DISK_PURPOSE_LOGS":        5,
+		"NODE_DISK_PURPOSE_TEMP":        6,
+		"NODE_DISK_PURPOSE_DOCKER":      7,
+	}
+)
+
+func (x NodeDiskPurpose) Enum() *NodeDiskPurpose {
+	p := new(NodeDiskPurpose)
+	*p = x
+	return p
+}
+
+func (x NodeDiskPurpose) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NodeDiskPurpose) Descriptor() protoreflect.EnumDescriptor {
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[35].Descriptor()
+}
+
+func (NodeDiskPurpose) Type() protoreflect.EnumType {
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[35]
+}
+
+func (x NodeDiskPurpose) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NodeDiskPurpose.Descriptor instead.
+func (NodeDiskPurpose) EnumDescriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{35}
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13).
+type DaemonLogLevel int32
+
+const (
+	DaemonLogLevel_DAEMON_LOG_LEVEL_UNSPECIFIED DaemonLogLevel = 0 // the default, info
+	DaemonLogLevel_DAEMON_LOG_LEVEL_DEBUG       DaemonLogLevel = 1
+	DaemonLogLevel_DAEMON_LOG_LEVEL_INFO        DaemonLogLevel = 2
+	DaemonLogLevel_DAEMON_LOG_LEVEL_WARN        DaemonLogLevel = 3
+	DaemonLogLevel_DAEMON_LOG_LEVEL_ERROR       DaemonLogLevel = 4
+)
+
+// Enum value maps for DaemonLogLevel.
+var (
+	DaemonLogLevel_name = map[int32]string{
+		0: "DAEMON_LOG_LEVEL_UNSPECIFIED",
+		1: "DAEMON_LOG_LEVEL_DEBUG",
+		2: "DAEMON_LOG_LEVEL_INFO",
+		3: "DAEMON_LOG_LEVEL_WARN",
+		4: "DAEMON_LOG_LEVEL_ERROR",
+	}
+	DaemonLogLevel_value = map[string]int32{
+		"DAEMON_LOG_LEVEL_UNSPECIFIED": 0,
+		"DAEMON_LOG_LEVEL_DEBUG":       1,
+		"DAEMON_LOG_LEVEL_INFO":        2,
+		"DAEMON_LOG_LEVEL_WARN":        3,
+		"DAEMON_LOG_LEVEL_ERROR":       4,
+	}
+)
+
+func (x DaemonLogLevel) Enum() *DaemonLogLevel {
+	p := new(DaemonLogLevel)
+	*p = x
+	return p
+}
+
+func (x DaemonLogLevel) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DaemonLogLevel) Descriptor() protoreflect.EnumDescriptor {
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[36].Descriptor()
+}
+
+func (DaemonLogLevel) Type() protoreflect.EnumType {
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[36]
+}
+
+func (x DaemonLogLevel) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DaemonLogLevel.Descriptor instead.
+func (DaemonLogLevel) EnumDescriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{36}
+}
+
+// SPEC-0017 D10 (TASK-0512, v1.13): CLOUDFLARE reads CF-Connecting-IP, only
+// behind a trusted proxy.
+type DaemonEdge int32
+
+const (
+	DaemonEdge_DAEMON_EDGE_UNSPECIFIED DaemonEdge = 0 // none
+	DaemonEdge_DAEMON_EDGE_CLOUDFLARE  DaemonEdge = 1
+)
+
+// Enum value maps for DaemonEdge.
+var (
+	DaemonEdge_name = map[int32]string{
+		0: "DAEMON_EDGE_UNSPECIFIED",
+		1: "DAEMON_EDGE_CLOUDFLARE",
+	}
+	DaemonEdge_value = map[string]int32{
+		"DAEMON_EDGE_UNSPECIFIED": 0,
+		"DAEMON_EDGE_CLOUDFLARE":  1,
+	}
+)
+
+func (x DaemonEdge) Enum() *DaemonEdge {
+	p := new(DaemonEdge)
+	*p = x
+	return p
+}
+
+func (x DaemonEdge) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DaemonEdge) Descriptor() protoreflect.EnumDescriptor {
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[37].Descriptor()
+}
+
+func (DaemonEdge) Type() protoreflect.EnumType {
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[37]
+}
+
+func (x DaemonEdge) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DaemonEdge.Descriptor instead.
+func (DaemonEdge) EnumDescriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{37}
 }
 
 // SPEC-0014 D78 (TASK-0511, v1.13): whether a pull may use http://. PRIVATE
@@ -1723,11 +2160,11 @@ func (x PullPlainHttp) String() string {
 }
 
 func (PullPlainHttp) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[30].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[38].Descriptor()
 }
 
 func (PullPlainHttp) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[30]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[38]
 }
 
 func (x PullPlainHttp) Number() protoreflect.EnumNumber {
@@ -1736,7 +2173,7 @@ func (x PullPlainHttp) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PullPlainHttp.Descriptor instead.
 func (PullPlainHttp) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{30}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{38}
 }
 
 // SPEC-0006 D125 (TASK-0511, v1.13): when the SHA-256 of the downloadable
@@ -1772,11 +2209,11 @@ func (x BackupArchiveDigest) String() string {
 }
 
 func (BackupArchiveDigest) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[31].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[39].Descriptor()
 }
 
 func (BackupArchiveDigest) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[31]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[39]
 }
 
 func (x BackupArchiveDigest) Number() protoreflect.EnumNumber {
@@ -1785,7 +2222,62 @@ func (x BackupArchiveDigest) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BackupArchiveDigest.Descriptor instead.
 func (BackupArchiveDigest) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{31}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{39}
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13).
+type NodeSettingsStatus int32
+
+const (
+	NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED NodeSettingsStatus = 0 // a daemon below v1.13: applied
+	NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED     NodeSettingsStatus = 1
+	// The daemon refused the block and kept its previous values.
+	NodeSettingsStatus_NODE_SETTINGS_STATUS_REJECTED NodeSettingsStatus = 2
+	// The block was in force, but the NodeLink did not return within 5 minutes.
+	NodeSettingsStatus_NODE_SETTINGS_STATUS_ROLLED_BACK NodeSettingsStatus = 3
+)
+
+// Enum value maps for NodeSettingsStatus.
+var (
+	NodeSettingsStatus_name = map[int32]string{
+		0: "NODE_SETTINGS_STATUS_UNSPECIFIED",
+		1: "NODE_SETTINGS_STATUS_APPLIED",
+		2: "NODE_SETTINGS_STATUS_REJECTED",
+		3: "NODE_SETTINGS_STATUS_ROLLED_BACK",
+	}
+	NodeSettingsStatus_value = map[string]int32{
+		"NODE_SETTINGS_STATUS_UNSPECIFIED": 0,
+		"NODE_SETTINGS_STATUS_APPLIED":     1,
+		"NODE_SETTINGS_STATUS_REJECTED":    2,
+		"NODE_SETTINGS_STATUS_ROLLED_BACK": 3,
+	}
+)
+
+func (x NodeSettingsStatus) Enum() *NodeSettingsStatus {
+	p := new(NodeSettingsStatus)
+	*p = x
+	return p
+}
+
+func (x NodeSettingsStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NodeSettingsStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[40].Descriptor()
+}
+
+func (NodeSettingsStatus) Type() protoreflect.EnumType {
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[40]
+}
+
+func (x NodeSettingsStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NodeSettingsStatus.Descriptor instead.
+func (NodeSettingsStatus) EnumDescriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{40}
 }
 
 type MigrationPhase int32
@@ -1860,11 +2352,11 @@ func (x MigrationPhase) String() string {
 }
 
 func (MigrationPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[32].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[41].Descriptor()
 }
 
 func (MigrationPhase) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[32]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[41]
 }
 
 func (x MigrationPhase) Number() protoreflect.EnumNumber {
@@ -1873,7 +2365,7 @@ func (x MigrationPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MigrationPhase.Descriptor instead.
 func (MigrationPhase) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{32}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{41}
 }
 
 type ResourceField int32
@@ -1918,11 +2410,11 @@ func (x ResourceField) String() string {
 }
 
 func (ResourceField) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[33].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[42].Descriptor()
 }
 
 func (ResourceField) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[33]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[42]
 }
 
 func (x ResourceField) Number() protoreflect.EnumNumber {
@@ -1931,7 +2423,7 @@ func (x ResourceField) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ResourceField.Descriptor instead.
 func (ResourceField) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{33}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{42}
 }
 
 // SPEC-0006 D44: NodeLink v1.5 backup contracts. Repositories are node-bound (S-04).
@@ -1968,11 +2460,11 @@ func (x RepositoryKind) String() string {
 }
 
 func (RepositoryKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[34].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[43].Descriptor()
 }
 
 func (RepositoryKind) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[34]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[43]
 }
 
 func (x RepositoryKind) Number() protoreflect.EnumNumber {
@@ -1981,7 +2473,7 @@ func (x RepositoryKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RepositoryKind.Descriptor instead.
 func (RepositoryKind) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{34}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{43}
 }
 
 type RestoreMode int32
@@ -2017,11 +2509,11 @@ func (x RestoreMode) String() string {
 }
 
 func (RestoreMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[35].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[44].Descriptor()
 }
 
 func (RestoreMode) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[35]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[44]
 }
 
 func (x RestoreMode) Number() protoreflect.EnumNumber {
@@ -2030,7 +2522,7 @@ func (x RestoreMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RestoreMode.Descriptor instead.
 func (RestoreMode) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{35}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{44}
 }
 
 type StatsMode int32
@@ -2066,11 +2558,11 @@ func (x StatsMode) String() string {
 }
 
 func (StatsMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[36].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[45].Descriptor()
 }
 
 func (StatsMode) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[36]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[45]
 }
 
 func (x StatsMode) Number() protoreflect.EnumNumber {
@@ -2079,7 +2571,7 @@ func (x StatsMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StatsMode.Descriptor instead.
 func (StatsMode) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{36}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{45}
 }
 
 // D83: durable lease events, journaled by the daemon and resent until acked.
@@ -2122,11 +2614,11 @@ func (x LeaseEventKind) String() string {
 }
 
 func (LeaseEventKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[37].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[46].Descriptor()
 }
 
 func (LeaseEventKind) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[37]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[46]
 }
 
 func (x LeaseEventKind) Number() protoreflect.EnumNumber {
@@ -2135,7 +2627,7 @@ func (x LeaseEventKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LeaseEventKind.Descriptor instead.
 func (LeaseEventKind) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{37}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{46}
 }
 
 type RestorePhase int32
@@ -2189,11 +2681,11 @@ func (x RestorePhase) String() string {
 }
 
 func (RestorePhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[38].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[47].Descriptor()
 }
 
 func (RestorePhase) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[38]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[47]
 }
 
 func (x RestorePhase) Number() protoreflect.EnumNumber {
@@ -2202,7 +2694,7 @@ func (x RestorePhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RestorePhase.Descriptor instead.
 func (RestorePhase) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{38}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{47}
 }
 
 // D63
@@ -2239,11 +2731,11 @@ func (x ProgressKind) String() string {
 }
 
 func (ProgressKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[39].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[48].Descriptor()
 }
 
 func (ProgressKind) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[39]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[48]
 }
 
 func (x ProgressKind) Number() protoreflect.EnumNumber {
@@ -2252,7 +2744,7 @@ func (x ProgressKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ProgressKind.Descriptor instead.
 func (ProgressKind) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{39}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{48}
 }
 
 // Panel-synthesized command_expired -> failed (never accepted/written);
@@ -2296,11 +2788,11 @@ func (x ConsoleWriteState) String() string {
 }
 
 func (ConsoleWriteState) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[40].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[49].Descriptor()
 }
 
 func (ConsoleWriteState) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[40]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[49]
 }
 
 func (x ConsoleWriteState) Number() protoreflect.EnumNumber {
@@ -2309,7 +2801,7 @@ func (x ConsoleWriteState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ConsoleWriteState.Descriptor instead.
 func (ConsoleWriteState) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{40}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{49}
 }
 
 // SPEC-0011 D22: the phase of one side of a transfer attempt.
@@ -2361,11 +2853,11 @@ func (x TransferPhase) String() string {
 }
 
 func (TransferPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[41].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[50].Descriptor()
 }
 
 func (TransferPhase) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[41]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[50]
 }
 
 func (x TransferPhase) Number() protoreflect.EnumNumber {
@@ -2374,7 +2866,7 @@ func (x TransferPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TransferPhase.Descriptor instead.
 func (TransferPhase) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{41}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{50}
 }
 
 type TransferSide int32
@@ -2410,11 +2902,11 @@ func (x TransferSide) String() string {
 }
 
 func (TransferSide) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[42].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[51].Descriptor()
 }
 
 func (TransferSide) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[42]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[51]
 }
 
 func (x TransferSide) Number() protoreflect.EnumNumber {
@@ -2423,7 +2915,7 @@ func (x TransferSide) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TransferSide.Descriptor instead.
 func (TransferSide) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{42}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{51}
 }
 
 // SPEC-0011 D37, D41: what the cancel found on the target.
@@ -2463,11 +2955,11 @@ func (x CancelTransferState) String() string {
 }
 
 func (CancelTransferState) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[43].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[52].Descriptor()
 }
 
 func (CancelTransferState) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[43]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[52]
 }
 
 func (x CancelTransferState) Number() protoreflect.EnumNumber {
@@ -2476,7 +2968,7 @@ func (x CancelTransferState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CancelTransferState.Descriptor instead.
 func (CancelTransferState) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{43}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{52}
 }
 
 type UnreleaseSharedServerState int32
@@ -2515,11 +3007,11 @@ func (x UnreleaseSharedServerState) String() string {
 }
 
 func (UnreleaseSharedServerState) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[44].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[53].Descriptor()
 }
 
 func (UnreleaseSharedServerState) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[44]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[53]
 }
 
 func (x UnreleaseSharedServerState) Number() protoreflect.EnumNumber {
@@ -2528,7 +3020,7 @@ func (x UnreleaseSharedServerState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use UnreleaseSharedServerState.Descriptor instead.
 func (UnreleaseSharedServerState) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{44}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{53}
 }
 
 // SPEC-0012 D49(2): a release channel (release.ChannelStable, ChannelBeta).
@@ -2565,11 +3057,11 @@ func (x ReleaseChannel) String() string {
 }
 
 func (ReleaseChannel) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[45].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[54].Descriptor()
 }
 
 func (ReleaseChannel) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[45]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[54]
 }
 
 func (x ReleaseChannel) Number() protoreflect.EnumNumber {
@@ -2578,7 +3070,7 @@ func (x ReleaseChannel) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReleaseChannel.Descriptor instead.
 func (ReleaseChannel) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{45}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{54}
 }
 
 // SPEC-0012 D16: the phases of one daemon update run.
@@ -2639,11 +3131,11 @@ func (x UpdatePhase) String() string {
 }
 
 func (UpdatePhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_halvo_daemon_v1_node_link_proto_enumTypes[46].Descriptor()
+	return file_halvo_daemon_v1_node_link_proto_enumTypes[55].Descriptor()
 }
 
 func (UpdatePhase) Type() protoreflect.EnumType {
-	return &file_halvo_daemon_v1_node_link_proto_enumTypes[46]
+	return &file_halvo_daemon_v1_node_link_proto_enumTypes[55]
 }
 
 func (x UpdatePhase) Number() protoreflect.EnumNumber {
@@ -2652,7 +3144,7 @@ func (x UpdatePhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use UpdatePhase.Descriptor instead.
 func (UpdatePhase) EnumDescriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{46}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{55}
 }
 
 type SystemInfo struct {
@@ -2684,8 +3176,15 @@ type SystemInfo struct {
 	// layer of package-mode installers, chosen once at daemon start; unset on
 	// daemons below v1.13 (no writable installers).
 	InstallerScratch *InstallerScratch `protobuf:"bytes,19,opt,name=installer_scratch,json=installerScratch,proto3" json:"installer_scratch,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// SPEC-0017 D14, D15 (TASK-0512, v1.13): start-time facts of the asserted
+	// node, informative only. UNSPECIFIED: a daemon below v1.13.
+	Deployment DaemonDeployment `protobuf:"varint,20,opt,name=deployment,proto3,enum=halvo.daemon.v1.DaemonDeployment" json:"deployment,omitempty"`
+	DockerMode DockerMode       `protobuf:"varint,21,opt,name=docker_mode,json=dockerMode,proto3,enum=halvo.daemon.v1.DockerMode" json:"docker_mode,omitempty"`
+	// SPEC-0017 D13 (TASK-0512, v1.13): the data directories as resolved once
+	// at daemon start; ≤ 5, each kind at most once.
+	DataDirectories []*DataDirectory `protobuf:"bytes,22,rep,name=data_directories,json=dataDirectories,proto3" json:"data_directories,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SystemInfo) Reset() {
@@ -2851,6 +3350,90 @@ func (x *SystemInfo) GetInstallerScratch() *InstallerScratch {
 	return nil
 }
 
+func (x *SystemInfo) GetDeployment() DaemonDeployment {
+	if x != nil {
+		return x.Deployment
+	}
+	return DaemonDeployment_DAEMON_DEPLOYMENT_UNSPECIFIED
+}
+
+func (x *SystemInfo) GetDockerMode() DockerMode {
+	if x != nil {
+		return x.DockerMode
+	}
+	return DockerMode_DOCKER_MODE_UNSPECIFIED
+}
+
+func (x *SystemInfo) GetDataDirectories() []*DataDirectory {
+	if x != nil {
+		return x.DataDirectories
+	}
+	return nil
+}
+
+// SPEC-0017 D13 (TASK-0512, v1.13): a report, never an instruction; the panel
+// cannot change a host path (T-P04). Both paths are absolute, UTF-8 and
+// 1–4096 bytes; they are equal when no symlink is involved.
+type DataDirectory struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          DataDirectoryKind      `protobuf:"varint,1,opt,name=kind,proto3,enum=halvo.daemon.v1.DataDirectoryKind" json:"kind,omitempty"`
+	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`                                     // as configured
+	ResolvedPath  string                 `protobuf:"bytes,3,opt,name=resolved_path,json=resolvedPath,proto3" json:"resolved_path,omitempty"` // the directory in use since the daemon's start
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DataDirectory) Reset() {
+	*x = DataDirectory{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DataDirectory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DataDirectory) ProtoMessage() {}
+
+func (x *DataDirectory) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DataDirectory.ProtoReflect.Descriptor instead.
+func (*DataDirectory) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *DataDirectory) GetKind() DataDirectoryKind {
+	if x != nil {
+		return x.Kind
+	}
+	return DataDirectoryKind_DATA_DIRECTORY_KIND_UNSPECIFIED
+}
+
+func (x *DataDirectory) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *DataDirectory) GetResolvedPath() string {
+	if x != nil {
+		return x.ResolvedPath
+	}
+	return ""
+}
+
 // SPEC-0002 D69 (TASK-0510, v1.13): the installer scratch budget
 // (--installer-scratch, 256 MiB–64 GiB, default 4 GiB) and how it is enforced.
 type InstallerScratch struct {
@@ -2863,7 +3446,7 @@ type InstallerScratch struct {
 
 func (x *InstallerScratch) Reset() {
 	*x = InstallerScratch{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[1]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2875,7 +3458,7 @@ func (x *InstallerScratch) String() string {
 func (*InstallerScratch) ProtoMessage() {}
 
 func (x *InstallerScratch) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[1]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2888,7 +3471,7 @@ func (x *InstallerScratch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallerScratch.ProtoReflect.Descriptor instead.
 func (*InstallerScratch) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{1}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *InstallerScratch) GetMode() InstallerScratchMode {
@@ -2916,7 +3499,7 @@ type SigningKey struct {
 
 func (x *SigningKey) Reset() {
 	*x = SigningKey{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[2]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2928,7 +3511,7 @@ func (x *SigningKey) String() string {
 func (*SigningKey) ProtoMessage() {}
 
 func (x *SigningKey) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[2]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2941,7 +3524,7 @@ func (x *SigningKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SigningKey.ProtoReflect.Descriptor instead.
 func (*SigningKey) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{2}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SigningKey) GetKid() string {
@@ -2971,7 +3554,7 @@ type EnrollRequest struct {
 
 func (x *EnrollRequest) Reset() {
 	*x = EnrollRequest{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[3]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2983,7 +3566,7 @@ func (x *EnrollRequest) String() string {
 func (*EnrollRequest) ProtoMessage() {}
 
 func (x *EnrollRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[3]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2996,7 +3579,7 @@ func (x *EnrollRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollRequest.ProtoReflect.Descriptor instead.
 func (*EnrollRequest) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{3}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *EnrollRequest) GetEnrollmentToken() string {
@@ -3046,7 +3629,7 @@ type EnrollResponse struct {
 
 func (x *EnrollResponse) Reset() {
 	*x = EnrollResponse{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[4]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3058,7 +3641,7 @@ func (x *EnrollResponse) String() string {
 func (*EnrollResponse) ProtoMessage() {}
 
 func (x *EnrollResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[4]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3071,7 +3654,7 @@ func (x *EnrollResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollResponse.ProtoReflect.Descriptor instead.
 func (*EnrollResponse) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{4}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *EnrollResponse) GetNodeId() string {
@@ -3113,7 +3696,7 @@ type ServerObservation struct {
 
 func (x *ServerObservation) Reset() {
 	*x = ServerObservation{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[5]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3125,7 +3708,7 @@ func (x *ServerObservation) String() string {
 func (*ServerObservation) ProtoMessage() {}
 
 func (x *ServerObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[5]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3138,7 +3721,7 @@ func (x *ServerObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerObservation.ProtoReflect.Descriptor instead.
 func (*ServerObservation) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{5}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ServerObservation) GetServerId() string {
@@ -3201,6 +3784,16 @@ func (x *ServerObservation) GetState() ServerState {
 // daemon rolled back from v1.13 still has it in its journal) and applies the
 // rest of the result; a stream message or a Hello command entry with any other
 // v1.13 field is dropped, and so are SystemInfo 19 and HelloRequest 16–17.
+// TASK-0512 amends the reserved v1.13 additively (SPEC-0017 D9, D13–D15):
+// NodeSettings 34 (daemon), NodeSettingsOutcome 2–3, NodeRuntimeReport 10–13,
+// SystemInfo 20–22, NodeResources 10–15, ServerResources 19–20, Command
+// 52–54, CommandResult 24–26 and ConnectRequest 27. For a node below v1.13 the
+// panel strips NodeSettings 34 from every snapshot and shows the daemon
+// settings as unsupported there; from such a node it strips NodeRuntimeReport
+// 10–13, NodeResources 10–15, ServerResources 19–20 and SystemInfo 20–22 and
+// drops an outcome that says anything but applied, so a rejection is never
+// read as an acknowledgement. Command 52–54 never go to it (503
+// feature_unavailable).
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -3262,7 +3855,7 @@ type HelloRequest struct {
 
 func (x *HelloRequest) Reset() {
 	*x = HelloRequest{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[6]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3274,7 +3867,7 @@ func (x *HelloRequest) String() string {
 func (*HelloRequest) ProtoMessage() {}
 
 func (x *HelloRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[6]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3287,7 +3880,7 @@ func (x *HelloRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HelloRequest.ProtoReflect.Descriptor instead.
 func (*HelloRequest) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{6}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *HelloRequest) GetVersion() string {
@@ -3428,7 +4021,7 @@ type StoragePoolReport struct {
 
 func (x *StoragePoolReport) Reset() {
 	*x = StoragePoolReport{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[7]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3440,7 +4033,7 @@ func (x *StoragePoolReport) String() string {
 func (*StoragePoolReport) ProtoMessage() {}
 
 func (x *StoragePoolReport) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[7]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3453,7 +4046,7 @@ func (x *StoragePoolReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoragePoolReport.ProtoReflect.Descriptor instead.
 func (*StoragePoolReport) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{7}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *StoragePoolReport) GetPoolId() string {
@@ -3516,7 +4109,7 @@ type StoragePoolIdMapping struct {
 
 func (x *StoragePoolIdMapping) Reset() {
 	*x = StoragePoolIdMapping{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[8]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3528,7 +4121,7 @@ func (x *StoragePoolIdMapping) String() string {
 func (*StoragePoolIdMapping) ProtoMessage() {}
 
 func (x *StoragePoolIdMapping) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[8]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3541,7 +4134,7 @@ func (x *StoragePoolIdMapping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoragePoolIdMapping.ProtoReflect.Descriptor instead.
 func (*StoragePoolIdMapping) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{8}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *StoragePoolIdMapping) GetRemapped() bool {
@@ -3605,7 +4198,7 @@ type HelloTruncation struct {
 
 func (x *HelloTruncation) Reset() {
 	*x = HelloTruncation{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[9]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3617,7 +4210,7 @@ func (x *HelloTruncation) String() string {
 func (*HelloTruncation) ProtoMessage() {}
 
 func (x *HelloTruncation) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[9]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3630,7 +4223,7 @@ func (x *HelloTruncation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HelloTruncation.ProtoReflect.Descriptor instead.
 func (*HelloTruncation) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{9}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *HelloTruncation) GetCommandEntries() bool {
@@ -3667,7 +4260,7 @@ type PortBinding struct {
 
 func (x *PortBinding) Reset() {
 	*x = PortBinding{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[10]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3679,7 +4272,7 @@ func (x *PortBinding) String() string {
 func (*PortBinding) ProtoMessage() {}
 
 func (x *PortBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[10]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3692,7 +4285,7 @@ func (x *PortBinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortBinding.ProtoReflect.Descriptor instead.
 func (*PortBinding) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{10}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *PortBinding) GetHostIp() string {
@@ -3735,7 +4328,7 @@ type ServerPorts struct {
 
 func (x *ServerPorts) Reset() {
 	*x = ServerPorts{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[11]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3747,7 +4340,7 @@ func (x *ServerPorts) String() string {
 func (*ServerPorts) ProtoMessage() {}
 
 func (x *ServerPorts) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[11]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3760,7 +4353,7 @@ func (x *ServerPorts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerPorts.ProtoReflect.Descriptor instead.
 func (*ServerPorts) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{11}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ServerPorts) GetServerId() string {
@@ -3804,7 +4397,7 @@ type PortSetRef struct {
 
 func (x *PortSetRef) Reset() {
 	*x = PortSetRef{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[12]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3816,7 +4409,7 @@ func (x *PortSetRef) String() string {
 func (*PortSetRef) ProtoMessage() {}
 
 func (x *PortSetRef) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[12]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3829,7 +4422,7 @@ func (x *PortSetRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortSetRef.ProtoReflect.Descriptor instead.
 func (*PortSetRef) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{12}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PortSetRef) GetGeneration() uint64 {
@@ -3858,7 +4451,7 @@ type SftpInfo struct {
 
 func (x *SftpInfo) Reset() {
 	*x = SftpInfo{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[13]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3870,7 +4463,7 @@ func (x *SftpInfo) String() string {
 func (*SftpInfo) ProtoMessage() {}
 
 func (x *SftpInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[13]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3883,7 +4476,7 @@ func (x *SftpInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SftpInfo.ProtoReflect.Descriptor instead.
 func (*SftpInfo) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{13}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SftpInfo) GetPort() uint32 {
@@ -3917,7 +4510,7 @@ type CommandStatus struct {
 
 func (x *CommandStatus) Reset() {
 	*x = CommandStatus{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[14]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3929,7 +4522,7 @@ func (x *CommandStatus) String() string {
 func (*CommandStatus) ProtoMessage() {}
 
 func (x *CommandStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[14]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3942,7 +4535,7 @@ func (x *CommandStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandStatus.ProtoReflect.Descriptor instead.
 func (*CommandStatus) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{14}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CommandStatus) GetCommandId() string {
@@ -4010,7 +4603,7 @@ type HelloResponse struct {
 
 func (x *HelloResponse) Reset() {
 	*x = HelloResponse{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[15]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4022,7 +4615,7 @@ func (x *HelloResponse) String() string {
 func (*HelloResponse) ProtoMessage() {}
 
 func (x *HelloResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[15]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4035,7 +4628,7 @@ func (x *HelloResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HelloResponse.ProtoReflect.Descriptor instead.
 func (*HelloResponse) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{15}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *HelloResponse) GetSigningKeys() []*SigningKey {
@@ -4112,7 +4705,7 @@ type UserVersion struct {
 
 func (x *UserVersion) Reset() {
 	*x = UserVersion{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[16]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4124,7 +4717,7 @@ func (x *UserVersion) String() string {
 func (*UserVersion) ProtoMessage() {}
 
 func (x *UserVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[16]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4137,7 +4730,7 @@ func (x *UserVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserVersion.ProtoReflect.Descriptor instead.
 func (*UserVersion) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{16}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *UserVersion) GetUserId() string {
@@ -4165,7 +4758,7 @@ type ServerVersion struct {
 
 func (x *ServerVersion) Reset() {
 	*x = ServerVersion{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[17]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4177,7 +4770,7 @@ func (x *ServerVersion) String() string {
 func (*ServerVersion) ProtoMessage() {}
 
 func (x *ServerVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[17]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4190,7 +4783,7 @@ func (x *ServerVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerVersion.ProtoReflect.Descriptor instead.
 func (*ServerVersion) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{17}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ServerVersion) GetServerId() string {
@@ -4224,7 +4817,7 @@ type RevocationEntry struct {
 
 func (x *RevocationEntry) Reset() {
 	*x = RevocationEntry{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[18]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4236,7 +4829,7 @@ func (x *RevocationEntry) String() string {
 func (*RevocationEntry) ProtoMessage() {}
 
 func (x *RevocationEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[18]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4249,7 +4842,7 @@ func (x *RevocationEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevocationEntry.ProtoReflect.Descriptor instead.
 func (*RevocationEntry) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{18}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RevocationEntry) GetSeq() uint64 {
@@ -4310,7 +4903,7 @@ type GetRevocationSnapshotRequest struct {
 
 func (x *GetRevocationSnapshotRequest) Reset() {
 	*x = GetRevocationSnapshotRequest{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[19]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4322,7 +4915,7 @@ func (x *GetRevocationSnapshotRequest) String() string {
 func (*GetRevocationSnapshotRequest) ProtoMessage() {}
 
 func (x *GetRevocationSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[19]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4335,7 +4928,7 @@ func (x *GetRevocationSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRevocationSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetRevocationSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{19}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GetRevocationSnapshotRequest) GetPageToken() string {
@@ -4360,7 +4953,7 @@ type GetRevocationSnapshotResponse struct {
 
 func (x *GetRevocationSnapshotResponse) Reset() {
 	*x = GetRevocationSnapshotResponse{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[20]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4372,7 +4965,7 @@ func (x *GetRevocationSnapshotResponse) String() string {
 func (*GetRevocationSnapshotResponse) ProtoMessage() {}
 
 func (x *GetRevocationSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[20]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4385,7 +4978,7 @@ func (x *GetRevocationSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRevocationSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*GetRevocationSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{20}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetRevocationSnapshotResponse) GetUsers() []*UserVersion {
@@ -4430,7 +5023,7 @@ type AuthenticateSftpRequest struct {
 
 func (x *AuthenticateSftpRequest) Reset() {
 	*x = AuthenticateSftpRequest{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[21]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4442,7 +5035,7 @@ func (x *AuthenticateSftpRequest) String() string {
 func (*AuthenticateSftpRequest) ProtoMessage() {}
 
 func (x *AuthenticateSftpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[21]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4455,7 +5048,7 @@ func (x *AuthenticateSftpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthenticateSftpRequest.ProtoReflect.Descriptor instead.
 func (*AuthenticateSftpRequest) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{21}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *AuthenticateSftpRequest) GetUsername() string {
@@ -4507,7 +5100,7 @@ type AuthenticateSftpKeyRequest struct {
 
 func (x *AuthenticateSftpKeyRequest) Reset() {
 	*x = AuthenticateSftpKeyRequest{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[22]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4519,7 +5112,7 @@ func (x *AuthenticateSftpKeyRequest) String() string {
 func (*AuthenticateSftpKeyRequest) ProtoMessage() {}
 
 func (x *AuthenticateSftpKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[22]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4532,7 +5125,7 @@ func (x *AuthenticateSftpKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthenticateSftpKeyRequest.ProtoReflect.Descriptor instead.
 func (*AuthenticateSftpKeyRequest) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{22}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AuthenticateSftpKeyRequest) GetUsername() string {
@@ -4583,7 +5176,7 @@ type AuthenticateSftpKeyResponse struct {
 
 func (x *AuthenticateSftpKeyResponse) Reset() {
 	*x = AuthenticateSftpKeyResponse{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[23]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4595,7 +5188,7 @@ func (x *AuthenticateSftpKeyResponse) String() string {
 func (*AuthenticateSftpKeyResponse) ProtoMessage() {}
 
 func (x *AuthenticateSftpKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[23]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4608,7 +5201,7 @@ func (x *AuthenticateSftpKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthenticateSftpKeyResponse.ProtoReflect.Descriptor instead.
 func (*AuthenticateSftpKeyResponse) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{23}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *AuthenticateSftpKeyResponse) GetGrant() *AuthenticateSftpResponse {
@@ -4642,7 +5235,7 @@ type AuthenticateSftpResponse struct {
 
 func (x *AuthenticateSftpResponse) Reset() {
 	*x = AuthenticateSftpResponse{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[24]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4654,7 +5247,7 @@ func (x *AuthenticateSftpResponse) String() string {
 func (*AuthenticateSftpResponse) ProtoMessage() {}
 
 func (x *AuthenticateSftpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[24]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4667,7 +5260,7 @@ func (x *AuthenticateSftpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthenticateSftpResponse.ProtoReflect.Descriptor instead.
 func (*AuthenticateSftpResponse) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{24}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *AuthenticateSftpResponse) GetUserId() string {
@@ -4758,7 +5351,7 @@ type SftpLease struct {
 
 func (x *SftpLease) Reset() {
 	*x = SftpLease{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[25]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4770,7 +5363,7 @@ func (x *SftpLease) String() string {
 func (*SftpLease) ProtoMessage() {}
 
 func (x *SftpLease) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[25]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4783,7 +5376,7 @@ func (x *SftpLease) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SftpLease.ProtoReflect.Descriptor instead.
 func (*SftpLease) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{25}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SftpLease) GetSessionId() string {
@@ -4859,7 +5452,7 @@ type RenewSftpSessionsRequest struct {
 
 func (x *RenewSftpSessionsRequest) Reset() {
 	*x = RenewSftpSessionsRequest{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[26]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4871,7 +5464,7 @@ func (x *RenewSftpSessionsRequest) String() string {
 func (*RenewSftpSessionsRequest) ProtoMessage() {}
 
 func (x *RenewSftpSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[26]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4884,7 +5477,7 @@ func (x *RenewSftpSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewSftpSessionsRequest.ProtoReflect.Descriptor instead.
 func (*RenewSftpSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{26}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *RenewSftpSessionsRequest) GetLeases() []*SftpLease {
@@ -4907,7 +5500,7 @@ type SftpLeaseRenewal struct {
 
 func (x *SftpLeaseRenewal) Reset() {
 	*x = SftpLeaseRenewal{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[27]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4919,7 +5512,7 @@ func (x *SftpLeaseRenewal) String() string {
 func (*SftpLeaseRenewal) ProtoMessage() {}
 
 func (x *SftpLeaseRenewal) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[27]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4932,7 +5525,7 @@ func (x *SftpLeaseRenewal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SftpLeaseRenewal.ProtoReflect.Descriptor instead.
 func (*SftpLeaseRenewal) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{27}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SftpLeaseRenewal) GetSessionId() string {
@@ -4973,7 +5566,7 @@ type RenewSftpSessionsResponse struct {
 
 func (x *RenewSftpSessionsResponse) Reset() {
 	*x = RenewSftpSessionsResponse{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[28]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4985,7 +5578,7 @@ func (x *RenewSftpSessionsResponse) String() string {
 func (*RenewSftpSessionsResponse) ProtoMessage() {}
 
 func (x *RenewSftpSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[28]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4998,7 +5591,7 @@ func (x *RenewSftpSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewSftpSessionsResponse.ProtoReflect.Descriptor instead.
 func (*RenewSftpSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{28}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *RenewSftpSessionsResponse) GetRenewals() []*SftpLeaseRenewal {
@@ -5026,6 +5619,7 @@ type ConnectRequest struct {
 	//	*ConnectRequest_UpdateStatus
 	//	*ConnectRequest_ServerRuntime
 	//	*ConnectRequest_NodeRuntime
+	//	*ConnectRequest_DiagnosticsChunk
 	Msg           isConnectRequest_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -5033,7 +5627,7 @@ type ConnectRequest struct {
 
 func (x *ConnectRequest) Reset() {
 	*x = ConnectRequest{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[29]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5045,7 +5639,7 @@ func (x *ConnectRequest) String() string {
 func (*ConnectRequest) ProtoMessage() {}
 
 func (x *ConnectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[29]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5058,7 +5652,7 @@ func (x *ConnectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectRequest.ProtoReflect.Descriptor instead.
 func (*ConnectRequest) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{29}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ConnectRequest) GetMsg() isConnectRequest_Msg {
@@ -5185,6 +5779,15 @@ func (x *ConnectRequest) GetNodeRuntime() *NodeRuntimeReport {
 	return nil
 }
 
+func (x *ConnectRequest) GetDiagnosticsChunk() *DiagnosticsChunk {
+	if x != nil {
+		if x, ok := x.Msg.(*ConnectRequest_DiagnosticsChunk); ok {
+			return x.DiagnosticsChunk
+		}
+	}
+	return nil
+}
+
 type isConnectRequest_Msg interface {
 	isConnectRequest_Msg()
 }
@@ -5251,6 +5854,12 @@ type ConnectRequest_NodeRuntime struct {
 	NodeRuntime *NodeRuntimeReport `protobuf:"bytes,26,opt,name=node_runtime,json=nodeRuntime,proto3,oneof"`
 }
 
+type ConnectRequest_DiagnosticsChunk struct {
+	// TASK-0512 (v1.13): a part of the text of a running CollectDiagnostics;
+	// accepted only for a command the panel sent to this node (S-04).
+	DiagnosticsChunk *DiagnosticsChunk `protobuf:"bytes,27,opt,name=diagnostics_chunk,json=diagnosticsChunk,proto3,oneof"`
+}
+
 func (*ConnectRequest_CommandResult) isConnectRequest_Msg() {}
 
 func (*ConnectRequest_StateChanged) isConnectRequest_Msg() {}
@@ -5277,6 +5886,8 @@ func (*ConnectRequest_ServerRuntime) isConnectRequest_Msg() {}
 
 func (*ConnectRequest_NodeRuntime) isConnectRequest_Msg() {}
 
+func (*ConnectRequest_DiagnosticsChunk) isConnectRequest_Msg() {}
+
 // Panel to daemon on the Connect stream.
 type ConnectResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -5294,7 +5905,7 @@ type ConnectResponse struct {
 
 func (x *ConnectResponse) Reset() {
 	*x = ConnectResponse{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[30]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5306,7 +5917,7 @@ func (x *ConnectResponse) String() string {
 func (*ConnectResponse) ProtoMessage() {}
 
 func (x *ConnectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[30]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5319,7 +5930,7 @@ func (x *ConnectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectResponse.ProtoReflect.Descriptor instead.
 func (*ConnectResponse) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{30}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ConnectResponse) GetMsg() isConnectResponse_Msg {
@@ -5453,6 +6064,9 @@ type Command struct {
 	//	*Command_ReleaseSharedServer
 	//	*Command_AdoptSharedServer
 	//	*Command_UnreleaseSharedServer
+	//	*Command_ReadDockerDiskUsage
+	//	*Command_PruneImages
+	//	*Command_CollectDiagnostics
 	Action        isCommand_Action `protobuf_oneof:"action"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -5460,7 +6074,7 @@ type Command struct {
 
 func (x *Command) Reset() {
 	*x = Command{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[31]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5472,7 +6086,7 @@ func (x *Command) String() string {
 func (*Command) ProtoMessage() {}
 
 func (x *Command) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[31]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5485,7 +6099,7 @@ func (x *Command) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Command.ProtoReflect.Descriptor instead.
 func (*Command) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{31}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *Command) GetCommandId() string {
@@ -5851,6 +6465,33 @@ func (x *Command) GetUnreleaseSharedServer() *UnreleaseSharedServer {
 	return nil
 }
 
+func (x *Command) GetReadDockerDiskUsage() *ReadDockerDiskUsage {
+	if x != nil {
+		if x, ok := x.Action.(*Command_ReadDockerDiskUsage); ok {
+			return x.ReadDockerDiskUsage
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetPruneImages() *PruneImages {
+	if x != nil {
+		if x, ok := x.Action.(*Command_PruneImages); ok {
+			return x.PruneImages
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetCollectDiagnostics() *CollectDiagnostics {
+	if x != nil {
+		if x, ok := x.Action.(*Command_CollectDiagnostics); ok {
+			return x.CollectDiagnostics
+		}
+	}
+	return nil
+}
+
 type isCommand_Action interface {
 	isCommand_Action()
 }
@@ -6041,6 +6682,21 @@ type Command_UnreleaseSharedServer struct {
 	UnreleaseSharedServer *UnreleaseSharedServer `protobuf:"bytes,51,opt,name=unrelease_shared_server,json=unreleaseSharedServer,proto3,oneof"`
 }
 
+type Command_ReadDockerDiskUsage struct {
+	// TASK-0512 (v1.13): node-scoped, each sent only on the asserted node's own
+	// stream (S-04) and never to a node below v1.13; its result is accepted
+	// only from that node. They touch no server and take no power lock.
+	ReadDockerDiskUsage *ReadDockerDiskUsage `protobuf:"bytes,52,opt,name=read_docker_disk_usage,json=readDockerDiskUsage,proto3,oneof"`
+}
+
+type Command_PruneImages struct {
+	PruneImages *PruneImages `protobuf:"bytes,53,opt,name=prune_images,json=pruneImages,proto3,oneof"`
+}
+
+type Command_CollectDiagnostics struct {
+	CollectDiagnostics *CollectDiagnostics `protobuf:"bytes,54,opt,name=collect_diagnostics,json=collectDiagnostics,proto3,oneof"`
+}
+
 func (*Command_CreateServer) isCommand_Action() {}
 
 func (*Command_StartServer) isCommand_Action() {}
@@ -6117,6 +6773,12 @@ func (*Command_AdoptSharedServer) isCommand_Action() {}
 
 func (*Command_UnreleaseSharedServer) isCommand_Action() {}
 
+func (*Command_ReadDockerDiskUsage) isCommand_Action() {}
+
+func (*Command_PruneImages) isCommand_Action() {}
+
+func (*Command_CollectDiagnostics) isCommand_Action() {}
+
 // SPEC-0005 D31, D50: under the power lock, stop with the egg's stop method
 // (kill at the stop timeout), pull the spec and start; journaled with the
 // stop and start phases. Succeeds when the server is running; a successful
@@ -6132,7 +6794,7 @@ type RestartServer struct {
 
 func (x *RestartServer) Reset() {
 	*x = RestartServer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[32]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6144,7 +6806,7 @@ func (x *RestartServer) String() string {
 func (*RestartServer) ProtoMessage() {}
 
 func (x *RestartServer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[32]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6157,7 +6819,7 @@ func (x *RestartServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartServer.ProtoReflect.Descriptor instead.
 func (*RestartServer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{32}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *RestartServer) GetServerId() string {
@@ -6185,7 +6847,7 @@ type KillServer struct {
 
 func (x *KillServer) Reset() {
 	*x = KillServer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[33]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6197,7 +6859,7 @@ func (x *KillServer) String() string {
 func (*KillServer) ProtoMessage() {}
 
 func (x *KillServer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[33]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6210,7 +6872,7 @@ func (x *KillServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KillServer.ProtoReflect.Descriptor instead.
 func (*KillServer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{33}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *KillServer) GetServerId() string {
@@ -6233,7 +6895,7 @@ type DeleteServer struct {
 
 func (x *DeleteServer) Reset() {
 	*x = DeleteServer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[34]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6245,7 +6907,7 @@ func (x *DeleteServer) String() string {
 func (*DeleteServer) ProtoMessage() {}
 
 func (x *DeleteServer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[34]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6258,7 +6920,7 @@ func (x *DeleteServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteServer.ProtoReflect.Descriptor instead.
 func (*DeleteServer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{34}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *DeleteServer) GetServerId() string {
@@ -6290,7 +6952,7 @@ type DeleteServerFiles struct {
 
 func (x *DeleteServerFiles) Reset() {
 	*x = DeleteServerFiles{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[35]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6302,7 +6964,7 @@ func (x *DeleteServerFiles) String() string {
 func (*DeleteServerFiles) ProtoMessage() {}
 
 func (x *DeleteServerFiles) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[35]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6315,7 +6977,7 @@ func (x *DeleteServerFiles) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteServerFiles.ProtoReflect.Descriptor instead.
 func (*DeleteServerFiles) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{35}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *DeleteServerFiles) GetServerId() string {
@@ -6347,7 +7009,7 @@ type DeleteServerFilesOutcome struct {
 
 func (x *DeleteServerFilesOutcome) Reset() {
 	*x = DeleteServerFilesOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[36]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6359,7 +7021,7 @@ func (x *DeleteServerFilesOutcome) String() string {
 func (*DeleteServerFilesOutcome) ProtoMessage() {}
 
 func (x *DeleteServerFilesOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[36]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6372,7 +7034,7 @@ func (x *DeleteServerFilesOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteServerFilesOutcome.ProtoReflect.Descriptor instead.
 func (*DeleteServerFilesOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{36}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *DeleteServerFilesOutcome) GetResults() []*DeletedServerPath {
@@ -6400,7 +7062,7 @@ type DeletedServerPath struct {
 
 func (x *DeletedServerPath) Reset() {
 	*x = DeletedServerPath{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[37]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6412,7 +7074,7 @@ func (x *DeletedServerPath) String() string {
 func (*DeletedServerPath) ProtoMessage() {}
 
 func (x *DeletedServerPath) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[37]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6425,7 +7087,7 @@ func (x *DeletedServerPath) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletedServerPath.ProtoReflect.Descriptor instead.
 func (*DeletedServerPath) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{37}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *DeletedServerPath) GetErrorCode() string {
@@ -6468,7 +7130,7 @@ type RevokeSessions struct {
 
 func (x *RevokeSessions) Reset() {
 	*x = RevokeSessions{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[38]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6480,7 +7142,7 @@ func (x *RevokeSessions) String() string {
 func (*RevokeSessions) ProtoMessage() {}
 
 func (x *RevokeSessions) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[38]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6493,7 +7155,7 @@ func (x *RevokeSessions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSessions.ProtoReflect.Descriptor instead.
 func (*RevokeSessions) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{38}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *RevokeSessions) GetRevocation() *RevocationEntry {
@@ -6513,7 +7175,7 @@ type CommandAccepted struct {
 
 func (x *CommandAccepted) Reset() {
 	*x = CommandAccepted{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[39]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6525,7 +7187,7 @@ func (x *CommandAccepted) String() string {
 func (*CommandAccepted) ProtoMessage() {}
 
 func (x *CommandAccepted) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[39]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6538,7 +7200,7 @@ func (x *CommandAccepted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandAccepted.ProtoReflect.Descriptor instead.
 func (*CommandAccepted) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{39}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *CommandAccepted) GetCommandId() string {
@@ -6565,7 +7227,7 @@ type CreateServer struct {
 
 func (x *CreateServer) Reset() {
 	*x = CreateServer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[40]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6577,7 +7239,7 @@ func (x *CreateServer) String() string {
 func (*CreateServer) ProtoMessage() {}
 
 func (x *CreateServer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[40]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6590,7 +7252,7 @@ func (x *CreateServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateServer.ProtoReflect.Descriptor instead.
 func (*CreateServer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{40}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *CreateServer) GetServerId() string {
@@ -6617,7 +7279,7 @@ type StartServer struct {
 
 func (x *StartServer) Reset() {
 	*x = StartServer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[41]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6629,7 +7291,7 @@ func (x *StartServer) String() string {
 func (*StartServer) ProtoMessage() {}
 
 func (x *StartServer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[41]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6642,7 +7304,7 @@ func (x *StartServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartServer.ProtoReflect.Descriptor instead.
 func (*StartServer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{41}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *StartServer) GetServerId() string {
@@ -6668,7 +7330,7 @@ type StopServer struct {
 
 func (x *StopServer) Reset() {
 	*x = StopServer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[42]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6680,7 +7342,7 @@ func (x *StopServer) String() string {
 func (*StopServer) ProtoMessage() {}
 
 func (x *StopServer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[42]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6693,7 +7355,7 @@ func (x *StopServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopServer.ProtoReflect.Descriptor instead.
 func (*StopServer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{42}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *StopServer) GetServerId() string {
@@ -6716,7 +7378,7 @@ type InstallServer struct {
 
 func (x *InstallServer) Reset() {
 	*x = InstallServer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[43]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6728,7 +7390,7 @@ func (x *InstallServer) String() string {
 func (*InstallServer) ProtoMessage() {}
 
 func (x *InstallServer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[43]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6741,7 +7403,7 @@ func (x *InstallServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallServer.ProtoReflect.Descriptor instead.
 func (*InstallServer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{43}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *InstallServer) GetServerId() string {
@@ -6814,13 +7476,18 @@ type CommandResult struct {
 	ReleaseSharedServer   *ReleaseSharedServerOutcome   `protobuf:"bytes,21,opt,name=release_shared_server,json=releaseSharedServer,proto3" json:"release_shared_server,omitempty"`
 	AdoptSharedServer     *AdoptSharedServerOutcome     `protobuf:"bytes,22,opt,name=adopt_shared_server,json=adoptSharedServer,proto3" json:"adopt_shared_server,omitempty"`
 	UnreleaseSharedServer *UnreleaseSharedServerOutcome `protobuf:"bytes,23,opt,name=unrelease_shared_server,json=unreleaseSharedServer,proto3" json:"unrelease_shared_server,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// TASK-0512 (v1.13): set only for the matching successful command 52–54,
+	// also in Hello CommandStatus.result.
+	ReadDockerDiskUsage *ReadDockerDiskUsageOutcome `protobuf:"bytes,24,opt,name=read_docker_disk_usage,json=readDockerDiskUsage,proto3" json:"read_docker_disk_usage,omitempty"`
+	PruneImages         *PruneImagesOutcome         `protobuf:"bytes,25,opt,name=prune_images,json=pruneImages,proto3" json:"prune_images,omitempty"`
+	CollectDiagnostics  *CollectDiagnosticsOutcome  `protobuf:"bytes,26,opt,name=collect_diagnostics,json=collectDiagnostics,proto3" json:"collect_diagnostics,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CommandResult) Reset() {
 	*x = CommandResult{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[44]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6832,7 +7499,7 @@ func (x *CommandResult) String() string {
 func (*CommandResult) ProtoMessage() {}
 
 func (x *CommandResult) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[44]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6845,7 +7512,7 @@ func (x *CommandResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandResult.ProtoReflect.Descriptor instead.
 func (*CommandResult) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{44}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *CommandResult) GetCommandId() string {
@@ -7009,6 +7676,27 @@ func (x *CommandResult) GetUnreleaseSharedServer() *UnreleaseSharedServerOutcome
 	return nil
 }
 
+func (x *CommandResult) GetReadDockerDiskUsage() *ReadDockerDiskUsageOutcome {
+	if x != nil {
+		return x.ReadDockerDiskUsage
+	}
+	return nil
+}
+
+func (x *CommandResult) GetPruneImages() *PruneImagesOutcome {
+	if x != nil {
+		return x.PruneImages
+	}
+	return nil
+}
+
+func (x *CommandResult) GetCollectDiagnostics() *CollectDiagnosticsOutcome {
+	if x != nil {
+		return x.CollectDiagnostics
+	}
+	return nil
+}
+
 // The result of one install attempt (SPEC-0002 D13, D39).
 type InstallOutcome struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -7024,7 +7712,7 @@ type InstallOutcome struct {
 
 func (x *InstallOutcome) Reset() {
 	*x = InstallOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[45]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7036,7 +7724,7 @@ func (x *InstallOutcome) String() string {
 func (*InstallOutcome) ProtoMessage() {}
 
 func (x *InstallOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[45]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7049,7 +7737,7 @@ func (x *InstallOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallOutcome.ProtoReflect.Descriptor instead.
 func (*InstallOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{45}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *InstallOutcome) GetExitCode() int32 {
@@ -7089,7 +7777,7 @@ type ServerStateChanged struct {
 
 func (x *ServerStateChanged) Reset() {
 	*x = ServerStateChanged{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[46]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7101,7 +7789,7 @@ func (x *ServerStateChanged) String() string {
 func (*ServerStateChanged) ProtoMessage() {}
 
 func (x *ServerStateChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[46]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7114,7 +7802,7 @@ func (x *ServerStateChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerStateChanged.ProtoReflect.Descriptor instead.
 func (*ServerStateChanged) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{46}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ServerStateChanged) GetSeq() uint64 {
@@ -7184,7 +7872,7 @@ type EventAck struct {
 
 func (x *EventAck) Reset() {
 	*x = EventAck{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[47]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7196,7 +7884,7 @@ func (x *EventAck) String() string {
 func (*EventAck) ProtoMessage() {}
 
 func (x *EventAck) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[47]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7209,7 +7897,7 @@ func (x *EventAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventAck.ProtoReflect.Descriptor instead.
 func (*EventAck) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{47}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *EventAck) GetSeq() uint64 {
@@ -7235,7 +7923,7 @@ type Heartbeat struct {
 
 func (x *Heartbeat) Reset() {
 	*x = Heartbeat{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[48]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7247,7 +7935,7 @@ func (x *Heartbeat) String() string {
 func (*Heartbeat) ProtoMessage() {}
 
 func (x *Heartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[48]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7260,7 +7948,7 @@ func (x *Heartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Heartbeat.ProtoReflect.Descriptor instead.
 func (*Heartbeat) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{48}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *Heartbeat) GetSentAt() *timestamppb.Timestamp {
@@ -7279,7 +7967,7 @@ type GetServerRequest struct {
 
 func (x *GetServerRequest) Reset() {
 	*x = GetServerRequest{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[49]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7291,7 +7979,7 @@ func (x *GetServerRequest) String() string {
 func (*GetServerRequest) ProtoMessage() {}
 
 func (x *GetServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[49]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7304,7 +7992,7 @@ func (x *GetServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServerRequest.ProtoReflect.Descriptor instead.
 func (*GetServerRequest) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{49}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *GetServerRequest) GetServerId() string {
@@ -7324,7 +8012,7 @@ type GetServerResponse struct {
 
 func (x *GetServerResponse) Reset() {
 	*x = GetServerResponse{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[50]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7336,7 +8024,7 @@ func (x *GetServerResponse) String() string {
 func (*GetServerResponse) ProtoMessage() {}
 
 func (x *GetServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[50]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7349,7 +8037,7 @@ func (x *GetServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServerResponse.ProtoReflect.Descriptor instead.
 func (*GetServerResponse) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{50}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *GetServerResponse) GetServer() *ServerSpec {
@@ -7380,7 +8068,7 @@ type StopMethod struct {
 
 func (x *StopMethod) Reset() {
 	*x = StopMethod{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[51]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7392,7 +8080,7 @@ func (x *StopMethod) String() string {
 func (*StopMethod) ProtoMessage() {}
 
 func (x *StopMethod) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[51]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7405,7 +8093,7 @@ func (x *StopMethod) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopMethod.ProtoReflect.Descriptor instead.
 func (*StopMethod) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{51}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *StopMethod) GetMethod() isStopMethod_Method {
@@ -7477,7 +8165,7 @@ type NativeStop struct {
 
 func (x *NativeStop) Reset() {
 	*x = NativeStop{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[52]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7489,7 +8177,7 @@ func (x *NativeStop) String() string {
 func (*NativeStop) ProtoMessage() {}
 
 func (x *NativeStop) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[52]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7502,7 +8190,7 @@ func (x *NativeStop) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NativeStop.ProtoReflect.Descriptor instead.
 func (*NativeStop) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{52}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{53}
 }
 
 // A console line moves the server to running if it contains any substring or
@@ -7518,7 +8206,7 @@ type StartedDetection struct {
 
 func (x *StartedDetection) Reset() {
 	*x = StartedDetection{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[53]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7530,7 +8218,7 @@ func (x *StartedDetection) String() string {
 func (*StartedDetection) ProtoMessage() {}
 
 func (x *StartedDetection) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[53]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7543,7 +8231,7 @@ func (x *StartedDetection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartedDetection.ProtoReflect.Descriptor instead.
 func (*StartedDetection) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{53}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *StartedDetection) GetSubstrings() []string {
@@ -7592,7 +8280,7 @@ type ConfigEdit struct {
 
 func (x *ConfigEdit) Reset() {
 	*x = ConfigEdit{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[54]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7604,7 +8292,7 @@ func (x *ConfigEdit) String() string {
 func (*ConfigEdit) ProtoMessage() {}
 
 func (x *ConfigEdit) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[54]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7617,7 +8305,7 @@ func (x *ConfigEdit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigEdit.ProtoReflect.Descriptor instead.
 func (*ConfigEdit) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{54}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ConfigEdit) GetKey() string {
@@ -7676,7 +8364,7 @@ type ConfigFile struct {
 
 func (x *ConfigFile) Reset() {
 	*x = ConfigFile{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[55]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7688,7 +8376,7 @@ func (x *ConfigFile) String() string {
 func (*ConfigFile) ProtoMessage() {}
 
 func (x *ConfigFile) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[55]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7701,7 +8389,7 @@ func (x *ConfigFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigFile.ProtoReflect.Descriptor instead.
 func (*ConfigFile) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{55}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ConfigFile) GetPath() string {
@@ -7755,7 +8443,7 @@ type InstallSpec struct {
 
 func (x *InstallSpec) Reset() {
 	*x = InstallSpec{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[56]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7767,7 +8455,7 @@ func (x *InstallSpec) String() string {
 func (*InstallSpec) ProtoMessage() {}
 
 func (x *InstallSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[56]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7780,7 +8468,7 @@ func (x *InstallSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallSpec.ProtoReflect.Descriptor instead.
 func (*InstallSpec) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{56}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *InstallSpec) GetImage() string {
@@ -7836,7 +8524,7 @@ type ServerLimits struct {
 
 func (x *ServerLimits) Reset() {
 	*x = ServerLimits{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[57]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7848,7 +8536,7 @@ func (x *ServerLimits) String() string {
 func (*ServerLimits) ProtoMessage() {}
 
 func (x *ServerLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[57]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7861,7 +8549,7 @@ func (x *ServerLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerLimits.ProtoReflect.Descriptor instead.
 func (*ServerLimits) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{57}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ServerLimits) GetMemoryBytes() uint64 {
@@ -8027,7 +8715,7 @@ type ServerSpec struct {
 
 func (x *ServerSpec) Reset() {
 	*x = ServerSpec{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[58]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8039,7 +8727,7 @@ func (x *ServerSpec) String() string {
 func (*ServerSpec) ProtoMessage() {}
 
 func (x *ServerSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[58]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8052,7 +8740,7 @@ func (x *ServerSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerSpec.ProtoReflect.Descriptor instead.
 func (*ServerSpec) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{58}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ServerSpec) GetServerId() string {
@@ -8306,7 +8994,7 @@ type CrashPolicy struct {
 
 func (x *CrashPolicy) Reset() {
 	*x = CrashPolicy{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[59]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8318,7 +9006,7 @@ func (x *CrashPolicy) String() string {
 func (*CrashPolicy) ProtoMessage() {}
 
 func (x *CrashPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[59]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8331,7 +9019,7 @@ func (x *CrashPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CrashPolicy.ProtoReflect.Descriptor instead.
 func (*CrashPolicy) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{59}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *CrashPolicy) GetEnabled() bool {
@@ -8379,7 +9067,7 @@ type ServerRuntimeReport struct {
 
 func (x *ServerRuntimeReport) Reset() {
 	*x = ServerRuntimeReport{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[60]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8391,7 +9079,7 @@ func (x *ServerRuntimeReport) String() string {
 func (*ServerRuntimeReport) ProtoMessage() {}
 
 func (x *ServerRuntimeReport) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[60]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8404,7 +9092,7 @@ func (x *ServerRuntimeReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerRuntimeReport.ProtoReflect.Descriptor instead.
 func (*ServerRuntimeReport) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{60}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ServerRuntimeReport) GetServerId() string {
@@ -8479,7 +9167,7 @@ type OrphanContainer struct {
 
 func (x *OrphanContainer) Reset() {
 	*x = OrphanContainer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[61]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8491,7 +9179,7 @@ func (x *OrphanContainer) String() string {
 func (*OrphanContainer) ProtoMessage() {}
 
 func (x *OrphanContainer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[61]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8504,7 +9192,7 @@ func (x *OrphanContainer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrphanContainer.ProtoReflect.Descriptor instead.
 func (*OrphanContainer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{61}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *OrphanContainer) GetContainerId() string {
@@ -8546,6 +9234,11 @@ type NodeRuntimeReport struct {
 	// and pull_max_redirects; never container_access, protected_tuples, sftp_read_only or pull_disabled
 	// (always applied: fail closed, or only restricting, D67). Empty while
 	// remote settings are enabled.
+	// SPEC-0017 D9 (TASK-0512) extends the set on v1.13, then ≤ 64 distinct
+	// names: --no-remote-settings also locks NodeSettings 17–25 and every
+	// DaemonSettings field (by its field name), and each of these fields that
+	// the operator set locally (a flag or its HALVOD_* key) is locked on its own
+	// while remote settings are enabled.
 	LockedFields []string `protobuf:"bytes,4,rep,name=locked_fields,json=lockedFields,proto3" json:"locked_fields,omitempty"`
 	// SPEC-0012 D54 (S-14, ADR-0030), additive v1.10: the result of matching
 	// the node's runtime versions against the signed advisory list. Sent with
@@ -8563,13 +9256,31 @@ type NodeRuntimeReport struct {
 	// distinct names from fields 17–33 on v1.13 (TASK-0511). The panel
 	// intersects this stream's report with non-default desired values.
 	UnsupportedNodeSettings []string `protobuf:"bytes,9,rep,name=unsupported_node_settings,json=unsupportedNodeSettings,proto3" json:"unsupported_node_settings,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// SPEC-0017 D9 (TASK-0512, v1.13): the values in force on the asserted node,
+	// one row per setting: the operator-tunable NodeSettings fields, every
+	// DaemonSettings field and the daemon's local flags. ≤ 128 rows, each key
+	// at most once, ≤ 64 KiB in total. Informative: the panel never applies a
+	// reported value.
+	DaemonSettings []*EffectiveDaemonSetting `protobuf:"bytes,10,rep,name=daemon_settings,json=daemonSettings,proto3" json:"daemon_settings,omitempty"`
+	// SPEC-0017 D9 (TASK-0512, v1.13): the outcome of the last settings revision
+	// the daemon processed, also when it came with Hello and has no command
+	// result, and after a rollback. Unset until the first one.
+	NodeSettingsOutcome *NodeSettingsOutcome `protobuf:"bytes,11,opt,name=node_settings_outcome,json=nodeSettingsOutcome,proto3" json:"node_settings_outcome,omitempty"`
+	// TASK-0512 (v1.13): whether the kernel accounts swap per cgroup, so that a
+	// server's swap limit is enforced. UNSPECIFIED: unknown.
+	SwapAccounting SwapAccounting `protobuf:"varint,12,opt,name=swap_accounting,json=swapAccounting,proto3,enum=halvo.daemon.v1.SwapAccounting" json:"swap_accounting,omitempty"`
+	// TASK-0512 (v1.13): the addresses of the node's own interfaces, ≤ 64, sorted
+	// by interface and address, without loopback and link-local addresses and
+	// without the bridges of Docker and Halvo. Suggestions for the allocation
+	// form only; they never change what the daemon binds. More are not reported.
+	InterfaceAddresses []*InterfaceAddress `protobuf:"bytes,13,rep,name=interface_addresses,json=interfaceAddresses,proto3" json:"interface_addresses,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *NodeRuntimeReport) Reset() {
 	*x = NodeRuntimeReport{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[62]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8581,7 +9292,7 @@ func (x *NodeRuntimeReport) String() string {
 func (*NodeRuntimeReport) ProtoMessage() {}
 
 func (x *NodeRuntimeReport) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[62]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8594,7 +9305,7 @@ func (x *NodeRuntimeReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeRuntimeReport.ProtoReflect.Descriptor instead.
 func (*NodeRuntimeReport) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{62}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *NodeRuntimeReport) GetOrphans() []*OrphanContainer {
@@ -8660,6 +9371,153 @@ func (x *NodeRuntimeReport) GetUnsupportedNodeSettings() []string {
 	return nil
 }
 
+func (x *NodeRuntimeReport) GetDaemonSettings() []*EffectiveDaemonSetting {
+	if x != nil {
+		return x.DaemonSettings
+	}
+	return nil
+}
+
+func (x *NodeRuntimeReport) GetNodeSettingsOutcome() *NodeSettingsOutcome {
+	if x != nil {
+		return x.NodeSettingsOutcome
+	}
+	return nil
+}
+
+func (x *NodeRuntimeReport) GetSwapAccounting() SwapAccounting {
+	if x != nil {
+		return x.SwapAccounting
+	}
+	return SwapAccounting_SWAP_ACCOUNTING_UNSPECIFIED
+}
+
+func (x *NodeRuntimeReport) GetInterfaceAddresses() []*InterfaceAddress {
+	if x != nil {
+		return x.InterfaceAddresses
+	}
+	return nil
+}
+
+// TASK-0512 (v1.13).
+type InterfaceAddress struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Interface     string                 `protobuf:"bytes,1,opt,name=interface,proto3" json:"interface,omitempty"` // 1–15 bytes, printable ASCII
+	Address       string                 `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`     // ≤ 45 bytes, literal canonical IPv4 or IPv6, no zone
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InterfaceAddress) Reset() {
+	*x = InterfaceAddress{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[64]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InterfaceAddress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InterfaceAddress) ProtoMessage() {}
+
+func (x *InterfaceAddress) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[64]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InterfaceAddress.ProtoReflect.Descriptor instead.
+func (*InterfaceAddress) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{64}
+}
+
+func (x *InterfaceAddress) GetInterface() string {
+	if x != nil {
+		return x.Interface
+	}
+	return ""
+}
+
+func (x *InterfaceAddress) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13): one row of the effective view.
+type EffectiveDaemonSetting struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The NodeSettings or DaemonSettings field name, or for a local row the flag
+	// name with underscores (state_dir for --state-dir); ≤ 64 bytes, [a-z0-9_].
+	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// The value as its flag is written, list entries separated by commas;
+	// ≤ 16 KiB of printable text. Unset for a secret (S-13): the daemon reports
+	// that row with its source only.
+	Value         *string             `protobuf:"bytes,2,opt,name=value,proto3,oneof" json:"value,omitempty"`
+	Source        DaemonSettingSource `protobuf:"varint,3,opt,name=source,proto3,enum=halvo.daemon.v1.DaemonSettingSource" json:"source,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EffectiveDaemonSetting) Reset() {
+	*x = EffectiveDaemonSetting{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[65]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EffectiveDaemonSetting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EffectiveDaemonSetting) ProtoMessage() {}
+
+func (x *EffectiveDaemonSetting) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[65]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EffectiveDaemonSetting.ProtoReflect.Descriptor instead.
+func (*EffectiveDaemonSetting) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{65}
+}
+
+func (x *EffectiveDaemonSetting) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *EffectiveDaemonSetting) GetValue() string {
+	if x != nil && x.Value != nil {
+		return *x.Value
+	}
+	return ""
+}
+
+func (x *EffectiveDaemonSetting) GetSource() DaemonSettingSource {
+	if x != nil {
+		return x.Source
+	}
+	return DaemonSettingSource_DAEMON_SETTING_SOURCE_UNSPECIFIED
+}
+
 // SPEC-0012 D54: the installed runtime versions as reported (Docker's
 // /version components and the kernel release), each ≤ 64 bytes of
 // printable text; empty when unknown.
@@ -8675,7 +9533,7 @@ type RuntimeVersions struct {
 
 func (x *RuntimeVersions) Reset() {
 	*x = RuntimeVersions{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[63]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8687,7 +9545,7 @@ func (x *RuntimeVersions) String() string {
 func (*RuntimeVersions) ProtoMessage() {}
 
 func (x *RuntimeVersions) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[63]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8700,7 +9558,7 @@ func (x *RuntimeVersions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeVersions.ProtoReflect.Descriptor instead.
 func (*RuntimeVersions) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{63}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *RuntimeVersions) GetDocker() string {
@@ -8746,7 +9604,7 @@ type RuntimeAdvisoryMatch struct {
 
 func (x *RuntimeAdvisoryMatch) Reset() {
 	*x = RuntimeAdvisoryMatch{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[64]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8758,7 +9616,7 @@ func (x *RuntimeAdvisoryMatch) String() string {
 func (*RuntimeAdvisoryMatch) ProtoMessage() {}
 
 func (x *RuntimeAdvisoryMatch) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[64]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8771,7 +9629,7 @@ func (x *RuntimeAdvisoryMatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeAdvisoryMatch.ProtoReflect.Descriptor instead.
 func (*RuntimeAdvisoryMatch) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{64}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *RuntimeAdvisoryMatch) GetId() string {
@@ -8806,7 +9664,7 @@ type RuntimeComponentMatch struct {
 
 func (x *RuntimeComponentMatch) Reset() {
 	*x = RuntimeComponentMatch{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[65]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8818,7 +9676,7 @@ func (x *RuntimeComponentMatch) String() string {
 func (*RuntimeComponentMatch) ProtoMessage() {}
 
 func (x *RuntimeComponentMatch) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[65]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8831,7 +9689,7 @@ func (x *RuntimeComponentMatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeComponentMatch.ProtoReflect.Descriptor instead.
 func (*RuntimeComponentMatch) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{65}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *RuntimeComponentMatch) GetComponent() RuntimeComponent {
@@ -8874,7 +9732,7 @@ type ServerNetwork struct {
 
 func (x *ServerNetwork) Reset() {
 	*x = ServerNetwork{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[66]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8886,7 +9744,7 @@ func (x *ServerNetwork) String() string {
 func (*ServerNetwork) ProtoMessage() {}
 
 func (x *ServerNetwork) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[66]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8899,7 +9757,7 @@ func (x *ServerNetwork) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerNetwork.ProtoReflect.Descriptor instead.
 func (*ServerNetwork) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{66}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *ServerNetwork) GetMode() NetworkMode {
@@ -8942,7 +9800,7 @@ type MacvlanPool struct {
 
 func (x *MacvlanPool) Reset() {
 	*x = MacvlanPool{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[67]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8954,7 +9812,7 @@ func (x *MacvlanPool) String() string {
 func (*MacvlanPool) ProtoMessage() {}
 
 func (x *MacvlanPool) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[67]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8967,7 +9825,7 @@ func (x *MacvlanPool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MacvlanPool.ProtoReflect.Descriptor instead.
 func (*MacvlanPool) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{67}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *MacvlanPool) GetSubnet() string {
@@ -9015,7 +9873,7 @@ type Mount struct {
 
 func (x *Mount) Reset() {
 	*x = Mount{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[68]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9027,7 +9885,7 @@ func (x *Mount) String() string {
 func (*Mount) ProtoMessage() {}
 
 func (x *Mount) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[68]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9040,7 +9898,7 @@ func (x *Mount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Mount.ProtoReflect.Descriptor instead.
 func (*Mount) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{68}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *Mount) GetMountId() string {
@@ -9085,7 +9943,7 @@ type SkippedMount struct {
 
 func (x *SkippedMount) Reset() {
 	*x = SkippedMount{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[69]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9097,7 +9955,7 @@ func (x *SkippedMount) String() string {
 func (*SkippedMount) ProtoMessage() {}
 
 func (x *SkippedMount) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[69]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9110,7 +9968,7 @@ func (x *SkippedMount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SkippedMount.ProtoReflect.Descriptor instead.
 func (*SkippedMount) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{69}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *SkippedMount) GetMountId() string {
@@ -9137,7 +9995,7 @@ type ErrorDetail struct {
 
 func (x *ErrorDetail) Reset() {
 	*x = ErrorDetail{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[70]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9149,7 +10007,7 @@ func (x *ErrorDetail) String() string {
 func (*ErrorDetail) ProtoMessage() {}
 
 func (x *ErrorDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[70]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9162,7 +10020,7 @@ func (x *ErrorDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErrorDetail.ProtoReflect.Descriptor instead.
 func (*ErrorDetail) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{70}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ErrorDetail) GetCode() string {
@@ -9183,7 +10041,7 @@ type CpuCore struct {
 
 func (x *CpuCore) Reset() {
 	*x = CpuCore{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[71]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9195,7 +10053,7 @@ func (x *CpuCore) String() string {
 func (*CpuCore) ProtoMessage() {}
 
 func (x *CpuCore) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[71]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9208,7 +10066,7 @@ func (x *CpuCore) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CpuCore.ProtoReflect.Descriptor instead.
 func (*CpuCore) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{71}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *CpuCore) GetIndex() uint32 {
@@ -9242,7 +10100,7 @@ type NodeCheck struct {
 
 func (x *NodeCheck) Reset() {
 	*x = NodeCheck{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[72]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9254,7 +10112,7 @@ func (x *NodeCheck) String() string {
 func (*NodeCheck) ProtoMessage() {}
 
 func (x *NodeCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[72]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9267,7 +10125,7 @@ func (x *NodeCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeCheck.ProtoReflect.Descriptor instead.
 func (*NodeCheck) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{72}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *NodeCheck) GetId() NodeCheckId {
@@ -9310,7 +10168,7 @@ type CpuPlacement struct {
 
 func (x *CpuPlacement) Reset() {
 	*x = CpuPlacement{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[73]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9322,7 +10180,7 @@ func (x *CpuPlacement) String() string {
 func (*CpuPlacement) ProtoMessage() {}
 
 func (x *CpuPlacement) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[73]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9335,7 +10193,7 @@ func (x *CpuPlacement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CpuPlacement.ProtoReflect.Descriptor instead.
 func (*CpuPlacement) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{73}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *CpuPlacement) GetMode() CpuMode {
@@ -9367,7 +10225,7 @@ type JvmSettings struct {
 
 func (x *JvmSettings) Reset() {
 	*x = JvmSettings{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[74]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9379,7 +10237,7 @@ func (x *JvmSettings) String() string {
 func (*JvmSettings) ProtoMessage() {}
 
 func (x *JvmSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[74]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9392,7 +10250,7 @@ func (x *JvmSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JvmSettings.ProtoReflect.Descriptor instead.
 func (*JvmSettings) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{74}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *JvmSettings) GetMode() JvmMode {
@@ -9437,7 +10295,7 @@ type JvmPlan struct {
 
 func (x *JvmPlan) Reset() {
 	*x = JvmPlan{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[75]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9449,7 +10307,7 @@ func (x *JvmPlan) String() string {
 func (*JvmPlan) ProtoMessage() {}
 
 func (x *JvmPlan) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[75]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9462,7 +10320,7 @@ func (x *JvmPlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JvmPlan.ProtoReflect.Descriptor instead.
 func (*JvmPlan) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{75}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *JvmPlan) GetProfile() string {
@@ -9528,7 +10386,7 @@ type StartOutcome struct {
 
 func (x *StartOutcome) Reset() {
 	*x = StartOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[76]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9540,7 +10398,7 @@ func (x *StartOutcome) String() string {
 func (*StartOutcome) ProtoMessage() {}
 
 func (x *StartOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[76]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9553,7 +10411,7 @@ func (x *StartOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartOutcome.ProtoReflect.Descriptor instead.
 func (*StartOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{76}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *StartOutcome) GetEffectiveArgv() []string {
@@ -9628,13 +10486,18 @@ type ServerResources struct {
 	// but lo), since the container start; 0 without a running container.
 	NetworkRxBytes uint64 `protobuf:"varint,17,opt,name=network_rx_bytes,json=networkRxBytes,proto3" json:"network_rx_bytes,omitempty"`
 	NetworkTxBytes uint64 `protobuf:"varint,18,opt,name=network_tx_bytes,json=networkTxBytes,proto3" json:"network_tx_bytes,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// TASK-0512 (v1.13): the sums of rbytes and wbytes over every device in the
+	// io.stat of the container's cgroup, since the container start. Absent
+	// without a running container or without the io controller.
+	IoReadBytes   *uint64 `protobuf:"varint,19,opt,name=io_read_bytes,json=ioReadBytes,proto3,oneof" json:"io_read_bytes,omitempty"`
+	IoWriteBytes  *uint64 `protobuf:"varint,20,opt,name=io_write_bytes,json=ioWriteBytes,proto3,oneof" json:"io_write_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ServerResources) Reset() {
 	*x = ServerResources{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[77]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9646,7 +10509,7 @@ func (x *ServerResources) String() string {
 func (*ServerResources) ProtoMessage() {}
 
 func (x *ServerResources) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[77]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9659,7 +10522,7 @@ func (x *ServerResources) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerResources.ProtoReflect.Descriptor instead.
 func (*ServerResources) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{77}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *ServerResources) GetServerId() string {
@@ -9788,6 +10651,20 @@ func (x *ServerResources) GetNetworkTxBytes() uint64 {
 	return 0
 }
 
+func (x *ServerResources) GetIoReadBytes() uint64 {
+	if x != nil && x.IoReadBytes != nil {
+		return *x.IoReadBytes
+	}
+	return 0
+}
+
+func (x *ServerResources) GetIoWriteBytes() uint64 {
+	if x != nil && x.IoWriteBytes != nil {
+		return *x.IoWriteBytes
+	}
+	return 0
+}
+
 type NodeResources struct {
 	state                    protoimpl.MessageState `protogen:"open.v1"`
 	CpuPressureAvg10Permille uint32                 `protobuf:"varint,1,opt,name=cpu_pressure_avg10_permille,json=cpuPressureAvg10Permille,proto3" json:"cpu_pressure_avg10_permille,omitempty"` // 0–1000
@@ -9802,13 +10679,25 @@ type NodeResources struct {
 	// the last hour in memory for GET /api/application/nodes/{node_id}/stats.
 	CpuUsagePermille uint32 `protobuf:"varint,8,opt,name=cpu_usage_permille,json=cpuUsagePermille,proto3" json:"cpu_usage_permille,omitempty"`
 	MemoryTotalBytes uint64 `protobuf:"varint,9,opt,name=memory_total_bytes,json=memoryTotalBytes,proto3" json:"memory_total_bytes,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// TASK-0512 (v1.13): the load averages of /proc/loadavg, 1000 = load 1.0, and
+	// the swap of /proc/meminfo; 0 swap_total_bytes: the node has no swap. Absent
+	// when the daemon could not read them.
+	LoadAvg1Permille  *uint32 `protobuf:"varint,10,opt,name=load_avg1_permille,json=loadAvg1Permille,proto3,oneof" json:"load_avg1_permille,omitempty"`
+	LoadAvg5Permille  *uint32 `protobuf:"varint,11,opt,name=load_avg5_permille,json=loadAvg5Permille,proto3,oneof" json:"load_avg5_permille,omitempty"`
+	LoadAvg15Permille *uint32 `protobuf:"varint,12,opt,name=load_avg15_permille,json=loadAvg15Permille,proto3,oneof" json:"load_avg15_permille,omitempty"`
+	SwapTotalBytes    *uint64 `protobuf:"varint,13,opt,name=swap_total_bytes,json=swapTotalBytes,proto3,oneof" json:"swap_total_bytes,omitempty"`
+	SwapUsedBytes     *uint64 `protobuf:"varint,14,opt,name=swap_used_bytes,json=swapUsedBytes,proto3,oneof" json:"swap_used_bytes,omitempty"`
+	// TASK-0512 (v1.13): one entry per mount that holds a directory Halvo uses,
+	// ≤ 32, sorted by mount_point. Left out of a report that would exceed 64 KiB
+	// with them.
+	Disks         []*NodeDisk `protobuf:"bytes,15,rep,name=disks,proto3" json:"disks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NodeResources) Reset() {
 	*x = NodeResources{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[78]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9820,7 +10709,7 @@ func (x *NodeResources) String() string {
 func (*NodeResources) ProtoMessage() {}
 
 func (x *NodeResources) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[78]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9833,7 +10722,7 @@ func (x *NodeResources) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeResources.ProtoReflect.Descriptor instead.
 func (*NodeResources) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{78}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *NodeResources) GetCpuPressureAvg10Permille() uint32 {
@@ -9899,6 +10788,118 @@ func (x *NodeResources) GetMemoryTotalBytes() uint64 {
 	return 0
 }
 
+func (x *NodeResources) GetLoadAvg1Permille() uint32 {
+	if x != nil && x.LoadAvg1Permille != nil {
+		return *x.LoadAvg1Permille
+	}
+	return 0
+}
+
+func (x *NodeResources) GetLoadAvg5Permille() uint32 {
+	if x != nil && x.LoadAvg5Permille != nil {
+		return *x.LoadAvg5Permille
+	}
+	return 0
+}
+
+func (x *NodeResources) GetLoadAvg15Permille() uint32 {
+	if x != nil && x.LoadAvg15Permille != nil {
+		return *x.LoadAvg15Permille
+	}
+	return 0
+}
+
+func (x *NodeResources) GetSwapTotalBytes() uint64 {
+	if x != nil && x.SwapTotalBytes != nil {
+		return *x.SwapTotalBytes
+	}
+	return 0
+}
+
+func (x *NodeResources) GetSwapUsedBytes() uint64 {
+	if x != nil && x.SwapUsedBytes != nil {
+		return *x.SwapUsedBytes
+	}
+	return 0
+}
+
+func (x *NodeResources) GetDisks() []*NodeDisk {
+	if x != nil {
+		return x.Disks
+	}
+	return nil
+}
+
+// TASK-0512 (v1.13): never a device name. used_bytes are the blocks in use as df
+// shows them; the reserve for root does not count as used.
+type NodeDisk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MountPoint    string                 `protobuf:"bytes,1,opt,name=mount_point,json=mountPoint,proto3" json:"mount_point,omitempty"` // absolute, ≤ 255 bytes; a longer one is not reported
+	TotalBytes    uint64                 `protobuf:"varint,2,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
+	UsedBytes     uint64                 `protobuf:"varint,3,opt,name=used_bytes,json=usedBytes,proto3" json:"used_bytes,omitempty"`
+	Purposes      []NodeDiskPurpose      `protobuf:"varint,4,rep,packed,name=purposes,proto3,enum=halvo.daemon.v1.NodeDiskPurpose" json:"purposes,omitempty"` // 1–7, distinct
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NodeDisk) Reset() {
+	*x = NodeDisk{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[82]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NodeDisk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NodeDisk) ProtoMessage() {}
+
+func (x *NodeDisk) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[82]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NodeDisk.ProtoReflect.Descriptor instead.
+func (*NodeDisk) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{82}
+}
+
+func (x *NodeDisk) GetMountPoint() string {
+	if x != nil {
+		return x.MountPoint
+	}
+	return ""
+}
+
+func (x *NodeDisk) GetTotalBytes() uint64 {
+	if x != nil {
+		return x.TotalBytes
+	}
+	return 0
+}
+
+func (x *NodeDisk) GetUsedBytes() uint64 {
+	if x != nil {
+		return x.UsedBytes
+	}
+	return 0
+}
+
+func (x *NodeDisk) GetPurposes() []NodeDiskPurpose {
+	if x != nil {
+		return x.Purposes
+	}
+	return nil
+}
+
 // At most 64 KiB and one report per 10 s per node; samples are droppable.
 type ResourceReport struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -9913,7 +10914,7 @@ type ResourceReport struct {
 
 func (x *ResourceReport) Reset() {
 	*x = ResourceReport{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[79]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9925,7 +10926,7 @@ func (x *ResourceReport) String() string {
 func (*ResourceReport) ProtoMessage() {}
 
 func (x *ResourceReport) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[79]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9938,7 +10939,7 @@ func (x *ResourceReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceReport.ProtoReflect.Descriptor instead.
 func (*ResourceReport) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{79}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *ResourceReport) GetSampledAt() *timestamppb.Timestamp {
@@ -10037,11 +11038,13 @@ type NodeSettings struct {
 	// unspecified, multicast, 0.0.0.0/8, 255.255.255.255, IPv4-compatible
 	// (::/96), IPv4-mapped addresses and protected destinations (SPEC-0007 D41).
 	// Empty uses Docker's defaults. S-15 restrictions still apply.
-	DnsServers            []string `protobuf:"bytes,20,rep,name=dns_servers,json=dnsServers,proto3" json:"dns_servers,omitempty"`
-	BridgeMtu             uint32   `protobuf:"varint,21,opt,name=bridge_mtu,json=bridgeMtu,proto3" json:"bridge_mtu,omitempty"`                                         // 1280–65535; default is Docker's bridge MTU.
-	ChownOnStart          bool     `protobuf:"varint,22,opt,name=chown_on_start,json=chownOnStart,proto3" json:"chown_on_start,omitempty"`                              // Default false; confined to the server's own root.
-	ConsoleLinesPerSecond uint32   `protobuf:"varint,23,opt,name=console_lines_per_second,json=consoleLinesPerSecond,proto3" json:"console_lines_per_second,omitempty"` // 1–20000, default 2000, burst twice the rate.
-	ConsoleBacklogLines   uint32   `protobuf:"varint,24,opt,name=console_backlog_lines,json=consoleBacklogLines,proto3" json:"console_backlog_lines,omitempty"`         // 1–5000, default 500, always capped at 1 MiB.
+	DnsServers []string `protobuf:"bytes,20,rep,name=dns_servers,json=dnsServers,proto3" json:"dns_servers,omitempty"`
+	// 0 is Docker's default, as bridge_mtu 0 in the panel API (TASK-0512). An
+	// existing bridge keeps its MTU until its network is recreated.
+	BridgeMtu             uint32 `protobuf:"varint,21,opt,name=bridge_mtu,json=bridgeMtu,proto3" json:"bridge_mtu,omitempty"`                                         // 1280–65535; default is Docker's bridge MTU.
+	ChownOnStart          bool   `protobuf:"varint,22,opt,name=chown_on_start,json=chownOnStart,proto3" json:"chown_on_start,omitempty"`                              // Default false; confined to the server's own root.
+	ConsoleLinesPerSecond uint32 `protobuf:"varint,23,opt,name=console_lines_per_second,json=consoleLinesPerSecond,proto3" json:"console_lines_per_second,omitempty"` // 1–20000, default 2000, burst twice the rate.
+	ConsoleBacklogLines   uint32 `protobuf:"varint,24,opt,name=console_backlog_lines,json=consoleBacklogLines,proto3" json:"console_backlog_lines,omitempty"`         // 1–5000, default 500, always capped at 1 MiB.
 	// TASK-0509 (v1.12): unset preserves the legacy behaviour. These fields
 	// never travel to a node below v1.12. Before saving, the panel refuses any
 	// non-default value on a node below v1.12 (feature_unavailable with reason
@@ -10063,13 +11066,16 @@ type NodeSettings struct {
 	BackupExportMaxBytes *uint64 `protobuf:"varint,32,opt,name=backup_export_max_bytes,json=backupExportMaxBytes,proto3,oneof" json:"backup_export_max_bytes,omitempty"`
 	// SPEC-0006 D125 (TASK-0511, v1.13).
 	BackupArchiveDigest BackupArchiveDigest `protobuf:"varint,33,opt,name=backup_archive_digest,json=backupArchiveDigest,proto3,enum=halvo.daemon.v1.BackupArchiveDigest" json:"backup_archive_digest,omitempty"` // UNSPECIFIED = on download.
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// SPEC-0017 D9 (TASK-0512, v1.13): the panel-editable daemon settings. Unset
+	// is the same as an empty block: every row has its local value or default.
+	Daemon        *DaemonSettings `protobuf:"bytes,34,opt,name=daemon,proto3" json:"daemon,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NodeSettings) Reset() {
 	*x = NodeSettings{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[80]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10081,7 +11087,7 @@ func (x *NodeSettings) String() string {
 func (*NodeSettings) ProtoMessage() {}
 
 func (x *NodeSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[80]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10094,7 +11100,7 @@ func (x *NodeSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeSettings.ProtoReflect.Descriptor instead.
 func (*NodeSettings) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{80}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *NodeSettings) GetDiskOverallocationPercent() uint32 {
@@ -10314,6 +11320,247 @@ func (x *NodeSettings) GetBackupArchiveDigest() BackupArchiveDigest {
 	return BackupArchiveDigest_BACKUP_ARCHIVE_DIGEST_UNSPECIFIED
 }
 
+func (x *NodeSettings) GetDaemon() *DaemonSettings {
+	if x != nil {
+		return x.Daemon
+	}
+	return nil
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13): the remote rows of the daemon settings
+// table that no older NodeSettings field carries. NodeSettings 17–24 and 25
+// (upload_limit_mib) are remote rows of the same table and stay where they
+// are; they follow the same locks and rejection rules. Never a host path, an
+// executable, a secret, a trust root, a subnet or a free-form key (T-P04,
+// T-P08). An absent field, or UNSPECIFIED, means the daemon's default.
+//
+// The daemon validates the block against the host and applies all of it or
+// nothing. On a failure it keeps the values in force, persists the revision as
+// seen and answers with NodeSettingsOutcome REJECTED. When the NodeLink does
+// not return within 5 minutes after it applied a block, it goes back to the
+// previous block and reports ROLLED_BACK. A locked field
+// (NodeRuntimeReport.locked_fields) keeps its local value and never rejects
+// the block.
+type DaemonSettings struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The data-path listener (--listen), default ":8443": "[address]:port" with
+	// a literal IP address of the host or none for all, ≤ 64 bytes, port
+	// 1–65535. Refused: a port of an allocation, of the other listener, of the
+	// ACME HTTP-01 listener or of a panel on this host. The daemon binds the new
+	// listener first and closes the old one after 10 minutes (S-08).
+	Listen *string `protobuf:"bytes,1,opt,name=listen,proto3,oneof" json:"listen,omitempty"`
+	// The SFTP listener (--sftp-listen), default ":2022", as listen; the empty
+	// string disables SFTP.
+	SftpListen    *string        `protobuf:"bytes,2,opt,name=sftp_listen,json=sftpListen,proto3,oneof" json:"sftp_listen,omitempty"`
+	LogLevel      DaemonLogLevel `protobuf:"varint,3,opt,name=log_level,json=logLevel,proto3,enum=halvo.daemon.v1.DaemonLogLevel" json:"log_level,omitempty"` // --log-level
+	LogMaxSizeMib *uint32        `protobuf:"varint,4,opt,name=log_max_size_mib,json=logMaxSizeMib,proto3,oneof" json:"log_max_size_mib,omitempty"`            // --log-max-size of a container log: 1–100 MiB, default 10.
+	LogMaxFile    *uint32        `protobuf:"varint,5,opt,name=log_max_file,json=logMaxFile,proto3,oneof" json:"log_max_file,omitempty"`                       // --log-max-file: 1–10 segments, default 3.
+	// --installer-memory: 256–16384 MiB and at most the node's RAM, default 1024.
+	InstallerMemoryMib *uint32 `protobuf:"varint,6,opt,name=installer_memory_mib,json=installerMemoryMib,proto3,oneof" json:"installer_memory_mib,omitempty"`
+	// --timezone: an IANA zone name of 1–64 bytes that exists in the host's
+	// zoneinfo; never a path: no leading "/", no "." or ".." segment (S-12).
+	// Absent: the host's zone.
+	Timezone                 *string           `protobuf:"bytes,7,opt,name=timezone,proto3,oneof" json:"timezone,omitempty"`
+	CpuBurst                 *bool             `protobuf:"varint,8,opt,name=cpu_burst,json=cpuBurst,proto3,oneof" json:"cpu_burst,omitempty"`                                                     // --cpu-burst, default true.
+	DiskCheckIntervalSeconds *uint32           `protobuf:"varint,9,opt,name=disk_check_interval_seconds,json=diskCheckIntervalSeconds,proto3,oneof" json:"disk_check_interval_seconds,omitempty"` // --disk-check-interval: 10–3600, default 60.
+	SearchSkip               *DaemonSearchSkip `protobuf:"bytes,10,opt,name=search_skip,json=searchSkip,proto3" json:"search_skip,omitempty"`                                                     // --search-skip; unset: the daemon's default list.
+	PullTimeoutSeconds       *uint32           `protobuf:"varint,11,opt,name=pull_timeout_seconds,json=pullTimeoutSeconds,proto3,oneof" json:"pull_timeout_seconds,omitempty"`                    // --pull-timeout: 60–86400, default 3600.
+	PullMaxBytes             *uint64           `protobuf:"varint,12,opt,name=pull_max_bytes,json=pullMaxBytes,proto3,oneof" json:"pull_max_bytes,omitempty"`                                      // --pull-max-bytes: 1 MiB–1 TiB, default 10 GiB.
+	// SPEC-0017 D10: the peers whose forwarded client address counts; ≤ 64
+	// canonical CIDRs, never a /0. Empty (default): the socket peer. SFTP always
+	// uses the socket peer. Only a human root admin changes 13–15.
+	TrustedProxies []string   `protobuf:"bytes,13,rep,name=trusted_proxies,json=trustedProxies,proto3" json:"trusted_proxies,omitempty"`
+	Edge           DaemonEdge `protobuf:"varint,14,opt,name=edge,proto3,enum=halvo.daemon.v1.DaemonEdge" json:"edge,omitempty"`
+	// SPEC-0017 D11: ≤ 16 exact "https://host[:port]" origins of ≤ 255 bytes, no
+	// wildcard and no path. They get CORS on the token endpoints without
+	// credentials and pass the WebSocket Origin check, and never reach a
+	// download-session endpoint.
+	ExtraOrigins  []string `protobuf:"bytes,15,rep,name=extra_origins,json=extraOrigins,proto3" json:"extra_origins,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DaemonSettings) Reset() {
+	*x = DaemonSettings{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[85]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DaemonSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DaemonSettings) ProtoMessage() {}
+
+func (x *DaemonSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[85]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DaemonSettings.ProtoReflect.Descriptor instead.
+func (*DaemonSettings) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{85}
+}
+
+func (x *DaemonSettings) GetListen() string {
+	if x != nil && x.Listen != nil {
+		return *x.Listen
+	}
+	return ""
+}
+
+func (x *DaemonSettings) GetSftpListen() string {
+	if x != nil && x.SftpListen != nil {
+		return *x.SftpListen
+	}
+	return ""
+}
+
+func (x *DaemonSettings) GetLogLevel() DaemonLogLevel {
+	if x != nil {
+		return x.LogLevel
+	}
+	return DaemonLogLevel_DAEMON_LOG_LEVEL_UNSPECIFIED
+}
+
+func (x *DaemonSettings) GetLogMaxSizeMib() uint32 {
+	if x != nil && x.LogMaxSizeMib != nil {
+		return *x.LogMaxSizeMib
+	}
+	return 0
+}
+
+func (x *DaemonSettings) GetLogMaxFile() uint32 {
+	if x != nil && x.LogMaxFile != nil {
+		return *x.LogMaxFile
+	}
+	return 0
+}
+
+func (x *DaemonSettings) GetInstallerMemoryMib() uint32 {
+	if x != nil && x.InstallerMemoryMib != nil {
+		return *x.InstallerMemoryMib
+	}
+	return 0
+}
+
+func (x *DaemonSettings) GetTimezone() string {
+	if x != nil && x.Timezone != nil {
+		return *x.Timezone
+	}
+	return ""
+}
+
+func (x *DaemonSettings) GetCpuBurst() bool {
+	if x != nil && x.CpuBurst != nil {
+		return *x.CpuBurst
+	}
+	return false
+}
+
+func (x *DaemonSettings) GetDiskCheckIntervalSeconds() uint32 {
+	if x != nil && x.DiskCheckIntervalSeconds != nil {
+		return *x.DiskCheckIntervalSeconds
+	}
+	return 0
+}
+
+func (x *DaemonSettings) GetSearchSkip() *DaemonSearchSkip {
+	if x != nil {
+		return x.SearchSkip
+	}
+	return nil
+}
+
+func (x *DaemonSettings) GetPullTimeoutSeconds() uint32 {
+	if x != nil && x.PullTimeoutSeconds != nil {
+		return *x.PullTimeoutSeconds
+	}
+	return 0
+}
+
+func (x *DaemonSettings) GetPullMaxBytes() uint64 {
+	if x != nil && x.PullMaxBytes != nil {
+		return *x.PullMaxBytes
+	}
+	return 0
+}
+
+func (x *DaemonSettings) GetTrustedProxies() []string {
+	if x != nil {
+		return x.TrustedProxies
+	}
+	return nil
+}
+
+func (x *DaemonSettings) GetEdge() DaemonEdge {
+	if x != nil {
+		return x.Edge
+	}
+	return DaemonEdge_DAEMON_EDGE_UNSPECIFIED
+}
+
+func (x *DaemonSettings) GetExtraOrigins() []string {
+	if x != nil {
+		return x.ExtraOrigins
+	}
+	return nil
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13): the directory names the file search never
+// enters. A set but empty list skips none.
+type DaemonSearchSkip struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Names         []string               `protobuf:"bytes,1,rep,name=names,proto3" json:"names,omitempty"` // ≤ 32 basenames of 1–255 bytes, without "/", never "." or ".."
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DaemonSearchSkip) Reset() {
+	*x = DaemonSearchSkip{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[86]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DaemonSearchSkip) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DaemonSearchSkip) ProtoMessage() {}
+
+func (x *DaemonSearchSkip) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[86]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DaemonSearchSkip.ProtoReflect.Descriptor instead.
+func (*DaemonSearchSkip) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{86}
+}
+
+func (x *DaemonSearchSkip) GetNames() []string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
+
 // SPEC-0014 D78 (TASK-0511, v1.13): one private pull target. host is an IPv4
 // or IPv6 address, a prefix (IPv4 /8–/32, IPv6 /48–/128) or a DNS name
 // without a wildcard. Addresses and prefixes lie inside RFC 1918, RFC 6598 or
@@ -10328,7 +11575,7 @@ type PullAllowEntry struct {
 
 func (x *PullAllowEntry) Reset() {
 	*x = PullAllowEntry{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[81]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10340,7 +11587,7 @@ func (x *PullAllowEntry) String() string {
 func (*PullAllowEntry) ProtoMessage() {}
 
 func (x *PullAllowEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[81]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10353,7 +11600,7 @@ func (x *PullAllowEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullAllowEntry.ProtoReflect.Descriptor instead.
 func (*PullAllowEntry) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{81}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *PullAllowEntry) GetHost() string {
@@ -10390,7 +11637,7 @@ type ApplyNodeSettings struct {
 
 func (x *ApplyNodeSettings) Reset() {
 	*x = ApplyNodeSettings{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[82]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10402,7 +11649,7 @@ func (x *ApplyNodeSettings) String() string {
 func (*ApplyNodeSettings) ProtoMessage() {}
 
 func (x *ApplyNodeSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[82]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10415,7 +11662,7 @@ func (x *ApplyNodeSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyNodeSettings.ProtoReflect.Descriptor instead.
 func (*ApplyNodeSettings) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{82}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *ApplyNodeSettings) GetNodeSettings() *NodeSettings {
@@ -10430,16 +11677,23 @@ func (x *ApplyNodeSettings) GetNodeSettings() *NodeSettings {
 // may exceed the requested revision; never reports an unapplied revision.
 // As with locked_fields, unsupported overrides do not prevent acknowledgement
 // of the supported settings.
+// SPEC-0017 D9 (TASK-0512, v1.13): with status REJECTED or ROLLED_BACK
+// settings_revision is the revision the daemon persisted as seen, although its
+// daemon block is not in force; every other field of that snapshot is applied.
+// The retry loop ends with every status.
 type NodeSettingsOutcome struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	SettingsRevision uint64                 `protobuf:"varint,1,opt,name=settings_revision,json=settingsRevision,proto3" json:"settings_revision,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	Status           NodeSettingsStatus     `protobuf:"varint,2,opt,name=status,proto3,enum=halvo.daemon.v1.NodeSettingsStatus" json:"status,omitempty"`
+	// Set only with REJECTED: ≤ 32 fields, each at most once.
+	RejectedFields []*RejectedNodeSetting `protobuf:"bytes,3,rep,name=rejected_fields,json=rejectedFields,proto3" json:"rejected_fields,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *NodeSettingsOutcome) Reset() {
 	*x = NodeSettingsOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[83]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10451,7 +11705,7 @@ func (x *NodeSettingsOutcome) String() string {
 func (*NodeSettingsOutcome) ProtoMessage() {}
 
 func (x *NodeSettingsOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[83]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10464,7 +11718,7 @@ func (x *NodeSettingsOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeSettingsOutcome.ProtoReflect.Descriptor instead.
 func (*NodeSettingsOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{83}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *NodeSettingsOutcome) GetSettingsRevision() uint64 {
@@ -10472,6 +11726,76 @@ func (x *NodeSettingsOutcome) GetSettingsRevision() uint64 {
 		return x.SettingsRevision
 	}
 	return 0
+}
+
+func (x *NodeSettingsOutcome) GetStatus() NodeSettingsStatus {
+	if x != nil {
+		return x.Status
+	}
+	return NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED
+}
+
+func (x *NodeSettingsOutcome) GetRejectedFields() []*RejectedNodeSetting {
+	if x != nil {
+		return x.RejectedFields
+	}
+	return nil
+}
+
+// SPEC-0017 D9 (TASK-0512, v1.13): one refused field.
+type RejectedNodeSetting struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Field string                 `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"` // a DaemonSettings or NodeSettings field name, ≤ 64 bytes
+	// A code of contracts/errors.yaml: daemon_address_unavailable,
+	// daemon_port_in_use, daemon_timezone_unknown or
+	// daemon_setting_out_of_range. The panel reads any other code as internal.
+	Code          string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RejectedNodeSetting) Reset() {
+	*x = RejectedNodeSetting{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RejectedNodeSetting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RejectedNodeSetting) ProtoMessage() {}
+
+func (x *RejectedNodeSetting) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RejectedNodeSetting.ProtoReflect.Descriptor instead.
+func (*RejectedNodeSetting) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *RejectedNodeSetting) GetField() string {
+	if x != nil {
+		return x.Field
+	}
+	return ""
+}
+
+func (x *RejectedNodeSetting) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
 }
 
 // Every known server, including stopped servers: storage facts stay populated.
@@ -10503,7 +11827,7 @@ type AppliedResources struct {
 
 func (x *AppliedResources) Reset() {
 	*x = AppliedResources{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[84]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10515,7 +11839,7 @@ func (x *AppliedResources) String() string {
 func (*AppliedResources) ProtoMessage() {}
 
 func (x *AppliedResources) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[84]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10528,7 +11852,7 @@ func (x *AppliedResources) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppliedResources.ProtoReflect.Descriptor instead.
 func (*AppliedResources) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{84}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *AppliedResources) GetServerId() string {
@@ -10681,7 +12005,7 @@ type MigrationStatus struct {
 
 func (x *MigrationStatus) Reset() {
 	*x = MigrationStatus{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[85]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10693,7 +12017,7 @@ func (x *MigrationStatus) String() string {
 func (*MigrationStatus) ProtoMessage() {}
 
 func (x *MigrationStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[85]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10706,7 +12030,7 @@ func (x *MigrationStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MigrationStatus.ProtoReflect.Descriptor instead.
 func (*MigrationStatus) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{85}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *MigrationStatus) GetServerId() string {
@@ -10775,7 +12099,7 @@ type UpdateResources struct {
 
 func (x *UpdateResources) Reset() {
 	*x = UpdateResources{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[86]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10787,7 +12111,7 @@ func (x *UpdateResources) String() string {
 func (*UpdateResources) ProtoMessage() {}
 
 func (x *UpdateResources) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[86]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10800,7 +12124,7 @@ func (x *UpdateResources) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateResources.ProtoReflect.Descriptor instead.
 func (*UpdateResources) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{86}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *UpdateResources) GetServerId() string {
@@ -10865,7 +12189,7 @@ type ResourceUpdateOutcome struct {
 
 func (x *ResourceUpdateOutcome) Reset() {
 	*x = ResourceUpdateOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[87]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10877,7 +12201,7 @@ func (x *ResourceUpdateOutcome) String() string {
 func (*ResourceUpdateOutcome) ProtoMessage() {}
 
 func (x *ResourceUpdateOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[87]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10890,7 +12214,7 @@ func (x *ResourceUpdateOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceUpdateOutcome.ProtoReflect.Descriptor instead.
 func (*ResourceUpdateOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{87}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *ResourceUpdateOutcome) GetAppliedLive() []ResourceField {
@@ -10930,7 +12254,7 @@ type RepositoryAccess struct {
 
 func (x *RepositoryAccess) Reset() {
 	*x = RepositoryAccess{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[88]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10942,7 +12266,7 @@ func (x *RepositoryAccess) String() string {
 func (*RepositoryAccess) ProtoMessage() {}
 
 func (x *RepositoryAccess) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[88]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10955,7 +12279,7 @@ func (x *RepositoryAccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepositoryAccess.ProtoReflect.Descriptor instead.
 func (*RepositoryAccess) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{88}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *RepositoryAccess) GetRepositoryId() string {
@@ -11017,7 +12341,7 @@ type RepositoryInit struct {
 
 func (x *RepositoryInit) Reset() {
 	*x = RepositoryInit{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[89]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11029,7 +12353,7 @@ func (x *RepositoryInit) String() string {
 func (*RepositoryInit) ProtoMessage() {}
 
 func (x *RepositoryInit) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[89]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11042,7 +12366,7 @@ func (x *RepositoryInit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepositoryInit.ProtoReflect.Descriptor instead.
 func (*RepositoryInit) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{89}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *RepositoryInit) GetRecoveryPassword() string {
@@ -11070,7 +12394,7 @@ type RepositoryLease struct {
 
 func (x *RepositoryLease) Reset() {
 	*x = RepositoryLease{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[90]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11082,7 +12406,7 @@ func (x *RepositoryLease) String() string {
 func (*RepositoryLease) ProtoMessage() {}
 
 func (x *RepositoryLease) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[90]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11095,7 +12419,7 @@ func (x *RepositoryLease) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepositoryLease.ProtoReflect.Descriptor instead.
 func (*RepositoryLease) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{90}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *RepositoryLease) GetLeaseId() string {
@@ -11130,7 +12454,7 @@ type BackupServer struct {
 
 func (x *BackupServer) Reset() {
 	*x = BackupServer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[91]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11142,7 +12466,7 @@ func (x *BackupServer) String() string {
 func (*BackupServer) ProtoMessage() {}
 
 func (x *BackupServer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[91]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11155,7 +12479,7 @@ func (x *BackupServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupServer.ProtoReflect.Descriptor instead.
 func (*BackupServer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{91}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *BackupServer) GetBackupId() string {
@@ -11249,7 +12573,7 @@ type RestoreBackup struct {
 
 func (x *RestoreBackup) Reset() {
 	*x = RestoreBackup{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[92]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11261,7 +12585,7 @@ func (x *RestoreBackup) String() string {
 func (*RestoreBackup) ProtoMessage() {}
 
 func (x *RestoreBackup) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[92]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11274,7 +12598,7 @@ func (x *RestoreBackup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreBackup.ProtoReflect.Descriptor instead.
 func (*RestoreBackup) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{92}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *RestoreBackup) GetRestoreId() string {
@@ -11373,7 +12697,7 @@ type CompareBackup struct {
 
 func (x *CompareBackup) Reset() {
 	*x = CompareBackup{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[93]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11385,7 +12709,7 @@ func (x *CompareBackup) String() string {
 func (*CompareBackup) ProtoMessage() {}
 
 func (x *CompareBackup) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[93]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11398,7 +12722,7 @@ func (x *CompareBackup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareBackup.ProtoReflect.Descriptor instead.
 func (*CompareBackup) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{93}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *CompareBackup) GetComparisonId() string {
@@ -11476,7 +12800,7 @@ type CompareTopLevel struct {
 
 func (x *CompareTopLevel) Reset() {
 	*x = CompareTopLevel{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[94]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11488,7 +12812,7 @@ func (x *CompareTopLevel) String() string {
 func (*CompareTopLevel) ProtoMessage() {}
 
 func (x *CompareTopLevel) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[94]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11501,7 +12825,7 @@ func (x *CompareTopLevel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareTopLevel.ProtoReflect.Descriptor instead.
 func (*CompareTopLevel) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{94}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *CompareTopLevel) GetName() string {
@@ -11586,7 +12910,7 @@ type CompareBackupOutcome struct {
 
 func (x *CompareBackupOutcome) Reset() {
 	*x = CompareBackupOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[95]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11598,7 +12922,7 @@ func (x *CompareBackupOutcome) String() string {
 func (*CompareBackupOutcome) ProtoMessage() {}
 
 func (x *CompareBackupOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[95]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11611,7 +12935,7 @@ func (x *CompareBackupOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareBackupOutcome.ProtoReflect.Descriptor instead.
 func (*CompareBackupOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{95}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *CompareBackupOutcome) GetComplete() bool {
@@ -11712,7 +13036,7 @@ type PrepareBackupDownload struct {
 
 func (x *PrepareBackupDownload) Reset() {
 	*x = PrepareBackupDownload{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[96]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11724,7 +13048,7 @@ func (x *PrepareBackupDownload) String() string {
 func (*PrepareBackupDownload) ProtoMessage() {}
 
 func (x *PrepareBackupDownload) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[96]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11737,7 +13061,7 @@ func (x *PrepareBackupDownload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareBackupDownload.ProtoReflect.Descriptor instead.
 func (*PrepareBackupDownload) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{96}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *PrepareBackupDownload) GetDownloadId() string {
@@ -11820,7 +13144,7 @@ type ForgetSnapshots struct {
 
 func (x *ForgetSnapshots) Reset() {
 	*x = ForgetSnapshots{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[97]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11832,7 +13156,7 @@ func (x *ForgetSnapshots) String() string {
 func (*ForgetSnapshots) ProtoMessage() {}
 
 func (x *ForgetSnapshots) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[97]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11845,7 +13169,7 @@ func (x *ForgetSnapshots) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetSnapshots.ProtoReflect.Descriptor instead.
 func (*ForgetSnapshots) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{97}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *ForgetSnapshots) GetRepository() *RepositoryAccess {
@@ -11874,7 +13198,7 @@ type InitRepository struct {
 
 func (x *InitRepository) Reset() {
 	*x = InitRepository{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[98]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11886,7 +13210,7 @@ func (x *InitRepository) String() string {
 func (*InitRepository) ProtoMessage() {}
 
 func (x *InitRepository) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[98]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11899,7 +13223,7 @@ func (x *InitRepository) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InitRepository.ProtoReflect.Descriptor instead.
 func (*InitRepository) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{98}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *InitRepository) GetRepository() *RepositoryAccess {
@@ -11935,7 +13259,7 @@ type AddRecoveryKey struct {
 
 func (x *AddRecoveryKey) Reset() {
 	*x = AddRecoveryKey{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[99]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11947,7 +13271,7 @@ func (x *AddRecoveryKey) String() string {
 func (*AddRecoveryKey) ProtoMessage() {}
 
 func (x *AddRecoveryKey) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[99]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11960,7 +13284,7 @@ func (x *AddRecoveryKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddRecoveryKey.ProtoReflect.Descriptor instead.
 func (*AddRecoveryKey) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{99}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *AddRecoveryKey) GetRepository() *RepositoryAccess {
@@ -12001,7 +13325,7 @@ type RemoveKey struct {
 
 func (x *RemoveKey) Reset() {
 	*x = RemoveKey{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[100]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12013,7 +13337,7 @@ func (x *RemoveKey) String() string {
 func (*RemoveKey) ProtoMessage() {}
 
 func (x *RemoveKey) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[100]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12026,7 +13350,7 @@ func (x *RemoveKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveKey.ProtoReflect.Descriptor instead.
 func (*RemoveKey) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{100}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *RemoveKey) GetRepository() *RepositoryAccess {
@@ -12054,7 +13378,7 @@ type WriteRecoveryFile struct {
 
 func (x *WriteRecoveryFile) Reset() {
 	*x = WriteRecoveryFile{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[101]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12066,7 +13390,7 @@ func (x *WriteRecoveryFile) String() string {
 func (*WriteRecoveryFile) ProtoMessage() {}
 
 func (x *WriteRecoveryFile) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[101]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12079,7 +13403,7 @@ func (x *WriteRecoveryFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteRecoveryFile.ProtoReflect.Descriptor instead.
 func (*WriteRecoveryFile) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{101}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *WriteRecoveryFile) GetRepository() *RepositoryAccess {
@@ -12119,7 +13443,7 @@ type WriteProfileChunk struct {
 
 func (x *WriteProfileChunk) Reset() {
 	*x = WriteProfileChunk{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[102]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12131,7 +13455,7 @@ func (x *WriteProfileChunk) String() string {
 func (*WriteProfileChunk) ProtoMessage() {}
 
 func (x *WriteProfileChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[102]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12144,7 +13468,7 @@ func (x *WriteProfileChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteProfileChunk.ProtoReflect.Descriptor instead.
 func (*WriteProfileChunk) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{102}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *WriteProfileChunk) GetName() string {
@@ -12192,7 +13516,7 @@ type RemoveProfileFile struct {
 
 func (x *RemoveProfileFile) Reset() {
 	*x = RemoveProfileFile{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[103]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12204,7 +13528,7 @@ func (x *RemoveProfileFile) String() string {
 func (*RemoveProfileFile) ProtoMessage() {}
 
 func (x *RemoveProfileFile) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[103]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12217,7 +13541,7 @@ func (x *RemoveProfileFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveProfileFile.ProtoReflect.Descriptor instead.
 func (*RemoveProfileFile) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{103}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *RemoveProfileFile) GetName() string {
@@ -12238,7 +13562,7 @@ type RemoveRecoveryFile struct {
 
 func (x *RemoveRecoveryFile) Reset() {
 	*x = RemoveRecoveryFile{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[104]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12250,7 +13574,7 @@ func (x *RemoveRecoveryFile) String() string {
 func (*RemoveRecoveryFile) ProtoMessage() {}
 
 func (x *RemoveRecoveryFile) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[104]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12263,7 +13587,7 @@ func (x *RemoveRecoveryFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveRecoveryFile.ProtoReflect.Descriptor instead.
 func (*RemoveRecoveryFile) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{104}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *RemoveRecoveryFile) GetRepository() *RepositoryAccess {
@@ -12296,7 +13620,7 @@ type PruneRepository struct {
 
 func (x *PruneRepository) Reset() {
 	*x = PruneRepository{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[105]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12308,7 +13632,7 @@ func (x *PruneRepository) String() string {
 func (*PruneRepository) ProtoMessage() {}
 
 func (x *PruneRepository) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[105]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12321,7 +13645,7 @@ func (x *PruneRepository) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneRepository.ProtoReflect.Descriptor instead.
 func (*PruneRepository) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{105}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *PruneRepository) GetRepository() *RepositoryAccess {
@@ -12340,7 +13664,7 @@ type UnlockRepository struct {
 
 func (x *UnlockRepository) Reset() {
 	*x = UnlockRepository{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[106]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12352,7 +13676,7 @@ func (x *UnlockRepository) String() string {
 func (*UnlockRepository) ProtoMessage() {}
 
 func (x *UnlockRepository) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[106]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12365,7 +13689,7 @@ func (x *UnlockRepository) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnlockRepository.ProtoReflect.Descriptor instead.
 func (*UnlockRepository) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{106}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *UnlockRepository) GetRepository() *RepositoryAccess {
@@ -12386,7 +13710,7 @@ type RepositoryStats struct {
 
 func (x *RepositoryStats) Reset() {
 	*x = RepositoryStats{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[107]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12398,7 +13722,7 @@ func (x *RepositoryStats) String() string {
 func (*RepositoryStats) ProtoMessage() {}
 
 func (x *RepositoryStats) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[107]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12411,7 +13735,7 @@ func (x *RepositoryStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepositoryStats.ProtoReflect.Descriptor instead.
 func (*RepositoryStats) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{107}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *RepositoryStats) GetRepository() *RepositoryAccess {
@@ -12447,7 +13771,7 @@ type SampleRestore struct {
 
 func (x *SampleRestore) Reset() {
 	*x = SampleRestore{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[108]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12459,7 +13783,7 @@ func (x *SampleRestore) String() string {
 func (*SampleRestore) ProtoMessage() {}
 
 func (x *SampleRestore) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[108]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12472,7 +13796,7 @@ func (x *SampleRestore) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SampleRestore.ProtoReflect.Descriptor instead.
 func (*SampleRestore) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{108}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *SampleRestore) GetRepository() *RepositoryAccess {
@@ -12512,7 +13836,7 @@ type DeleteRepository struct {
 
 func (x *DeleteRepository) Reset() {
 	*x = DeleteRepository{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[109]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12524,7 +13848,7 @@ func (x *DeleteRepository) String() string {
 func (*DeleteRepository) ProtoMessage() {}
 
 func (x *DeleteRepository) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[109]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12537,7 +13861,7 @@ func (x *DeleteRepository) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRepository.ProtoReflect.Descriptor instead.
 func (*DeleteRepository) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{109}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *DeleteRepository) GetRepository() *RepositoryAccess {
@@ -12561,7 +13885,7 @@ type ListSnapshots struct {
 
 func (x *ListSnapshots) Reset() {
 	*x = ListSnapshots{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[110]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12573,7 +13897,7 @@ func (x *ListSnapshots) String() string {
 func (*ListSnapshots) ProtoMessage() {}
 
 func (x *ListSnapshots) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[110]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12586,7 +13910,7 @@ func (x *ListSnapshots) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSnapshots.ProtoReflect.Descriptor instead.
 func (*ListSnapshots) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{110}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *ListSnapshots) GetRepository() *RepositoryAccess {
@@ -12638,7 +13962,7 @@ type BackupReceipt struct {
 
 func (x *BackupReceipt) Reset() {
 	*x = BackupReceipt{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[111]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12650,7 +13974,7 @@ func (x *BackupReceipt) String() string {
 func (*BackupReceipt) ProtoMessage() {}
 
 func (x *BackupReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[111]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12663,7 +13987,7 @@ func (x *BackupReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupReceipt.ProtoReflect.Descriptor instead.
 func (*BackupReceipt) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{111}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *BackupReceipt) GetAttemptId() string {
@@ -12721,7 +14045,7 @@ type ManagementOutcome struct {
 
 func (x *ManagementOutcome) Reset() {
 	*x = ManagementOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[112]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12733,7 +14057,7 @@ func (x *ManagementOutcome) String() string {
 func (*ManagementOutcome) ProtoMessage() {}
 
 func (x *ManagementOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[112]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12746,7 +14070,7 @@ func (x *ManagementOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagementOutcome.ProtoReflect.Descriptor instead.
 func (*ManagementOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{112}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *ManagementOutcome) GetKeyId() string {
@@ -12847,7 +14171,7 @@ type BackupDownloadOutcome struct {
 
 func (x *BackupDownloadOutcome) Reset() {
 	*x = BackupDownloadOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[113]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12859,7 +14183,7 @@ func (x *BackupDownloadOutcome) String() string {
 func (*BackupDownloadOutcome) ProtoMessage() {}
 
 func (x *BackupDownloadOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[113]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12872,7 +14196,7 @@ func (x *BackupDownloadOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupDownloadOutcome.ProtoReflect.Descriptor instead.
 func (*BackupDownloadOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{113}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *BackupDownloadOutcome) GetDownloadId() string {
@@ -12928,7 +14252,7 @@ type LeaseEvent struct {
 
 func (x *LeaseEvent) Reset() {
 	*x = LeaseEvent{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[114]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12940,7 +14264,7 @@ func (x *LeaseEvent) String() string {
 func (*LeaseEvent) ProtoMessage() {}
 
 func (x *LeaseEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[114]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12953,7 +14277,7 @@ func (x *LeaseEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaseEvent.ProtoReflect.Descriptor instead.
 func (*LeaseEvent) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{114}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *LeaseEvent) GetLeaseId() string {
@@ -13033,7 +14357,7 @@ type OperationEvent struct {
 
 func (x *OperationEvent) Reset() {
 	*x = OperationEvent{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[115]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13045,7 +14369,7 @@ func (x *OperationEvent) String() string {
 func (*OperationEvent) ProtoMessage() {}
 
 func (x *OperationEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[115]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13058,7 +14382,7 @@ func (x *OperationEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperationEvent.ProtoReflect.Descriptor instead.
 func (*OperationEvent) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{115}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *OperationEvent) GetSeq() uint64 {
@@ -13158,7 +14482,7 @@ type BackupExportProgress struct {
 
 func (x *BackupExportProgress) Reset() {
 	*x = BackupExportProgress{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[116]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13170,7 +14494,7 @@ func (x *BackupExportProgress) String() string {
 func (*BackupExportProgress) ProtoMessage() {}
 
 func (x *BackupExportProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[116]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13183,7 +14507,7 @@ func (x *BackupExportProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupExportProgress.ProtoReflect.Descriptor instead.
 func (*BackupExportProgress) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{116}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *BackupExportProgress) GetDownloadId() string {
@@ -13215,7 +14539,7 @@ type BackupExportReady struct {
 
 func (x *BackupExportReady) Reset() {
 	*x = BackupExportReady{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[117]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13227,7 +14551,7 @@ func (x *BackupExportReady) String() string {
 func (*BackupExportReady) ProtoMessage() {}
 
 func (x *BackupExportReady) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[117]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13240,7 +14564,7 @@ func (x *BackupExportReady) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupExportReady.ProtoReflect.Descriptor instead.
 func (*BackupExportReady) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{117}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *BackupExportReady) GetDownloadId() string {
@@ -13283,7 +14607,7 @@ type OperationEventAck struct {
 
 func (x *OperationEventAck) Reset() {
 	*x = OperationEventAck{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[118]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13295,7 +14619,7 @@ func (x *OperationEventAck) String() string {
 func (*OperationEventAck) ProtoMessage() {}
 
 func (x *OperationEventAck) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[118]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13308,7 +14632,7 @@ func (x *OperationEventAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperationEventAck.ProtoReflect.Descriptor instead.
 func (*OperationEventAck) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{118}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *OperationEventAck) GetSeq() uint64 {
@@ -13340,7 +14664,7 @@ type BackupsDirUsage struct {
 
 func (x *BackupsDirUsage) Reset() {
 	*x = BackupsDirUsage{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[119]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13352,7 +14676,7 @@ func (x *BackupsDirUsage) String() string {
 func (*BackupsDirUsage) ProtoMessage() {}
 
 func (x *BackupsDirUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[119]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13365,7 +14689,7 @@ func (x *BackupsDirUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupsDirUsage.ProtoReflect.Descriptor instead.
 func (*BackupsDirUsage) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{119}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *BackupsDirUsage) GetUsedBytes() uint64 {
@@ -13435,7 +14759,7 @@ type BackupOutcome struct {
 
 func (x *BackupOutcome) Reset() {
 	*x = BackupOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[120]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13447,7 +14771,7 @@ func (x *BackupOutcome) String() string {
 func (*BackupOutcome) ProtoMessage() {}
 
 func (x *BackupOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[120]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13460,7 +14784,7 @@ func (x *BackupOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupOutcome.ProtoReflect.Descriptor instead.
 func (*BackupOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{120}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *BackupOutcome) GetSnapshotId() string {
@@ -13558,7 +14882,7 @@ type RestoreOutcome struct {
 
 func (x *RestoreOutcome) Reset() {
 	*x = RestoreOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[121]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13570,7 +14894,7 @@ func (x *RestoreOutcome) String() string {
 func (*RestoreOutcome) ProtoMessage() {}
 
 func (x *RestoreOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[121]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13583,7 +14907,7 @@ func (x *RestoreOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreOutcome.ProtoReflect.Descriptor instead.
 func (*RestoreOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{121}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *RestoreOutcome) GetPhaseReached() RestorePhase {
@@ -13636,7 +14960,7 @@ type SnapshotInfo struct {
 
 func (x *SnapshotInfo) Reset() {
 	*x = SnapshotInfo{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[122]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13648,7 +14972,7 @@ func (x *SnapshotInfo) String() string {
 func (*SnapshotInfo) ProtoMessage() {}
 
 func (x *SnapshotInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[122]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13661,7 +14985,7 @@ func (x *SnapshotInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnapshotInfo.ProtoReflect.Descriptor instead.
 func (*SnapshotInfo) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{122}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *SnapshotInfo) GetId() string {
@@ -13711,7 +15035,7 @@ type SnapshotList struct {
 
 func (x *SnapshotList) Reset() {
 	*x = SnapshotList{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[123]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13723,7 +15047,7 @@ func (x *SnapshotList) String() string {
 func (*SnapshotList) ProtoMessage() {}
 
 func (x *SnapshotList) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[123]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13736,7 +15060,7 @@ func (x *SnapshotList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnapshotList.ProtoReflect.Descriptor instead.
 func (*SnapshotList) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{123}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *SnapshotList) GetSnapshots() []*SnapshotInfo {
@@ -13783,7 +15107,7 @@ type BackupProgress struct {
 
 func (x *BackupProgress) Reset() {
 	*x = BackupProgress{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[124]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13795,7 +15119,7 @@ func (x *BackupProgress) String() string {
 func (*BackupProgress) ProtoMessage() {}
 
 func (x *BackupProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[124]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13808,7 +15132,7 @@ func (x *BackupProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupProgress.ProtoReflect.Descriptor instead.
 func (*BackupProgress) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{124}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *BackupProgress) GetServerId() string {
@@ -13885,7 +15209,7 @@ type SendConsoleCommand struct {
 
 func (x *SendConsoleCommand) Reset() {
 	*x = SendConsoleCommand{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[125]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13897,7 +15221,7 @@ func (x *SendConsoleCommand) String() string {
 func (*SendConsoleCommand) ProtoMessage() {}
 
 func (x *SendConsoleCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[125]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13910,7 +15234,7 @@ func (x *SendConsoleCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendConsoleCommand.ProtoReflect.Descriptor instead.
 func (*SendConsoleCommand) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{125}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *SendConsoleCommand) GetServerId() string {
@@ -13947,7 +15271,7 @@ type ContainerAccess struct {
 
 func (x *ContainerAccess) Reset() {
 	*x = ContainerAccess{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[126]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13959,7 +15283,7 @@ func (x *ContainerAccess) String() string {
 func (*ContainerAccess) ProtoMessage() {}
 
 func (x *ContainerAccess) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[126]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13972,7 +15296,7 @@ func (x *ContainerAccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerAccess.ProtoReflect.Descriptor instead.
 func (*ContainerAccess) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{126}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *ContainerAccess) GetAddress() string {
@@ -14001,7 +15325,7 @@ type ProtectedTuple struct {
 
 func (x *ProtectedTuple) Reset() {
 	*x = ProtectedTuple{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[127]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14013,7 +15337,7 @@ func (x *ProtectedTuple) String() string {
 func (*ProtectedTuple) ProtoMessage() {}
 
 func (x *ProtectedTuple) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[127]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14026,7 +15350,7 @@ func (x *ProtectedTuple) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProtectedTuple.ProtoReflect.Descriptor instead.
 func (*ProtectedTuple) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{127}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *ProtectedTuple) GetAddress() string {
@@ -14061,7 +15385,7 @@ type ConsoleCommandOutcome struct {
 
 func (x *ConsoleCommandOutcome) Reset() {
 	*x = ConsoleCommandOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[128]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14073,7 +15397,7 @@ func (x *ConsoleCommandOutcome) String() string {
 func (*ConsoleCommandOutcome) ProtoMessage() {}
 
 func (x *ConsoleCommandOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[128]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14086,7 +15410,7 @@ func (x *ConsoleCommandOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConsoleCommandOutcome.ProtoReflect.Descriptor instead.
 func (*ConsoleCommandOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{128}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *ConsoleCommandOutcome) GetState() ConsoleWriteState {
@@ -14116,7 +15440,7 @@ type StringList struct {
 
 func (x *StringList) Reset() {
 	*x = StringList{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[129]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14128,7 +15452,7 @@ func (x *StringList) String() string {
 func (*StringList) ProtoMessage() {}
 
 func (x *StringList) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[129]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14141,7 +15465,7 @@ func (x *StringList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StringList.ProtoReflect.Descriptor instead.
 func (*StringList) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{129}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *StringList) GetValues() []string {
@@ -14168,7 +15492,7 @@ type ActivityProperty struct {
 
 func (x *ActivityProperty) Reset() {
 	*x = ActivityProperty{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[130]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14180,7 +15504,7 @@ func (x *ActivityProperty) String() string {
 func (*ActivityProperty) ProtoMessage() {}
 
 func (x *ActivityProperty) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[130]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14193,7 +15517,7 @@ func (x *ActivityProperty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityProperty.ProtoReflect.Descriptor instead.
 func (*ActivityProperty) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{130}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *ActivityProperty) GetKey() string {
@@ -14297,7 +15621,7 @@ type ActivityEvent struct {
 
 func (x *ActivityEvent) Reset() {
 	*x = ActivityEvent{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[131]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14309,7 +15633,7 @@ func (x *ActivityEvent) String() string {
 func (*ActivityEvent) ProtoMessage() {}
 
 func (x *ActivityEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[131]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14322,7 +15646,7 @@ func (x *ActivityEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityEvent.ProtoReflect.Descriptor instead.
 func (*ActivityEvent) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{131}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *ActivityEvent) GetSeq() uint64 {
@@ -14399,7 +15723,7 @@ type ActivityBatch struct {
 
 func (x *ActivityBatch) Reset() {
 	*x = ActivityBatch{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[132]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14411,7 +15735,7 @@ func (x *ActivityBatch) String() string {
 func (*ActivityBatch) ProtoMessage() {}
 
 func (x *ActivityBatch) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[132]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14424,7 +15748,7 @@ func (x *ActivityBatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityBatch.ProtoReflect.Descriptor instead.
 func (*ActivityBatch) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{132}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *ActivityBatch) GetEpoch() uint64 {
@@ -14474,7 +15798,7 @@ type ActivityAck struct {
 
 func (x *ActivityAck) Reset() {
 	*x = ActivityAck{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[133]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14486,7 +15810,7 @@ func (x *ActivityAck) String() string {
 func (*ActivityAck) ProtoMessage() {}
 
 func (x *ActivityAck) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[133]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14499,7 +15823,7 @@ func (x *ActivityAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityAck.ProtoReflect.Descriptor instead.
 func (*ActivityAck) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{133}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *ActivityAck) GetEpoch() uint64 {
@@ -14575,7 +15899,7 @@ type PrepareTransferIn struct {
 
 func (x *PrepareTransferIn) Reset() {
 	*x = PrepareTransferIn{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[134]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14587,7 +15911,7 @@ func (x *PrepareTransferIn) String() string {
 func (*PrepareTransferIn) ProtoMessage() {}
 
 func (x *PrepareTransferIn) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[134]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14600,7 +15924,7 @@ func (x *PrepareTransferIn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareTransferIn.ProtoReflect.Descriptor instead.
 func (*PrepareTransferIn) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{134}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *PrepareTransferIn) GetTransferId() string {
@@ -14712,7 +16036,7 @@ type TransferOut struct {
 
 func (x *TransferOut) Reset() {
 	*x = TransferOut{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[135]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14724,7 +16048,7 @@ func (x *TransferOut) String() string {
 func (*TransferOut) ProtoMessage() {}
 
 func (x *TransferOut) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[135]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14737,7 +16061,7 @@ func (x *TransferOut) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferOut.ProtoReflect.Descriptor instead.
 func (*TransferOut) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{135}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *TransferOut) GetTransferId() string {
@@ -14822,7 +16146,7 @@ type CommitTransferIn struct {
 
 func (x *CommitTransferIn) Reset() {
 	*x = CommitTransferIn{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[136]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14834,7 +16158,7 @@ func (x *CommitTransferIn) String() string {
 func (*CommitTransferIn) ProtoMessage() {}
 
 func (x *CommitTransferIn) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[136]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14847,7 +16171,7 @@ func (x *CommitTransferIn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitTransferIn.ProtoReflect.Descriptor instead.
 func (*CommitTransferIn) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{136}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *CommitTransferIn) GetTransferId() string {
@@ -14893,7 +16217,7 @@ type CancelTransfer struct {
 
 func (x *CancelTransfer) Reset() {
 	*x = CancelTransfer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[137]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14905,7 +16229,7 @@ func (x *CancelTransfer) String() string {
 func (*CancelTransfer) ProtoMessage() {}
 
 func (x *CancelTransfer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[137]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14918,7 +16242,7 @@ func (x *CancelTransfer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelTransfer.ProtoReflect.Descriptor instead.
 func (*CancelTransfer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{137}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *CancelTransfer) GetTransferId() string {
@@ -14952,7 +16276,7 @@ type TransferProgress struct {
 
 func (x *TransferProgress) Reset() {
 	*x = TransferProgress{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[138]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14964,7 +16288,7 @@ func (x *TransferProgress) String() string {
 func (*TransferProgress) ProtoMessage() {}
 
 func (x *TransferProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[138]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14977,7 +16301,7 @@ func (x *TransferProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferProgress.ProtoReflect.Descriptor instead.
 func (*TransferProgress) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{138}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *TransferProgress) GetTransferId() string {
@@ -15035,7 +16359,7 @@ type PrepareTransferInOutcome struct {
 
 func (x *PrepareTransferInOutcome) Reset() {
 	*x = PrepareTransferInOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[139]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15047,7 +16371,7 @@ func (x *PrepareTransferInOutcome) String() string {
 func (*PrepareTransferInOutcome) ProtoMessage() {}
 
 func (x *PrepareTransferInOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[139]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15060,7 +16384,7 @@ func (x *PrepareTransferInOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareTransferInOutcome.ProtoReflect.Descriptor instead.
 func (*PrepareTransferInOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{139}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *PrepareTransferInOutcome) GetAttempt() uint32 {
@@ -15109,7 +16433,7 @@ type CommitTransferInOutcome struct {
 
 func (x *CommitTransferInOutcome) Reset() {
 	*x = CommitTransferInOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[140]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15121,7 +16445,7 @@ func (x *CommitTransferInOutcome) String() string {
 func (*CommitTransferInOutcome) ProtoMessage() {}
 
 func (x *CommitTransferInOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[140]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15134,7 +16458,7 @@ func (x *CommitTransferInOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitTransferInOutcome.ProtoReflect.Descriptor instead.
 func (*CommitTransferInOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{140}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *CommitTransferInOutcome) GetAttempt() uint32 {
@@ -15176,7 +16500,7 @@ type TransferOutOutcome struct {
 
 func (x *TransferOutOutcome) Reset() {
 	*x = TransferOutOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[141]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15188,7 +16512,7 @@ func (x *TransferOutOutcome) String() string {
 func (*TransferOutOutcome) ProtoMessage() {}
 
 func (x *TransferOutOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[141]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15201,7 +16525,7 @@ func (x *TransferOutOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferOutOutcome.ProtoReflect.Descriptor instead.
 func (*TransferOutOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{141}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *TransferOutOutcome) GetAttempt() uint32 {
@@ -15263,7 +16587,7 @@ type CancelTransferOutcome struct {
 
 func (x *CancelTransferOutcome) Reset() {
 	*x = CancelTransferOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[142]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15275,7 +16599,7 @@ func (x *CancelTransferOutcome) String() string {
 func (*CancelTransferOutcome) ProtoMessage() {}
 
 func (x *CancelTransferOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[142]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15288,7 +16612,7 @@ func (x *CancelTransferOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelTransferOutcome.ProtoReflect.Descriptor instead.
 func (*CancelTransferOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{142}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *CancelTransferOutcome) GetState() CancelTransferState {
@@ -15317,7 +16641,7 @@ type SharedDirectoryIdentity struct {
 
 func (x *SharedDirectoryIdentity) Reset() {
 	*x = SharedDirectoryIdentity{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[143]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15329,7 +16653,7 @@ func (x *SharedDirectoryIdentity) String() string {
 func (*SharedDirectoryIdentity) ProtoMessage() {}
 
 func (x *SharedDirectoryIdentity) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[143]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15342,7 +16666,7 @@ func (x *SharedDirectoryIdentity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SharedDirectoryIdentity.ProtoReflect.Descriptor instead.
 func (*SharedDirectoryIdentity) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{143}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *SharedDirectoryIdentity) GetDevice() uint64 {
@@ -15375,7 +16699,7 @@ type ReleaseSharedServer struct {
 
 func (x *ReleaseSharedServer) Reset() {
 	*x = ReleaseSharedServer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[144]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15387,7 +16711,7 @@ func (x *ReleaseSharedServer) String() string {
 func (*ReleaseSharedServer) ProtoMessage() {}
 
 func (x *ReleaseSharedServer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[144]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15400,7 +16724,7 @@ func (x *ReleaseSharedServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseSharedServer.ProtoReflect.Descriptor instead.
 func (*ReleaseSharedServer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{144}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *ReleaseSharedServer) GetTransferId() string {
@@ -15435,7 +16759,7 @@ type ReleaseSharedServerOutcome struct {
 
 func (x *ReleaseSharedServerOutcome) Reset() {
 	*x = ReleaseSharedServerOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[145]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15447,7 +16771,7 @@ func (x *ReleaseSharedServerOutcome) String() string {
 func (*ReleaseSharedServerOutcome) ProtoMessage() {}
 
 func (x *ReleaseSharedServerOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[145]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15460,7 +16784,7 @@ func (x *ReleaseSharedServerOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseSharedServerOutcome.ProtoReflect.Descriptor instead.
 func (*ReleaseSharedServerOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{145}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *ReleaseSharedServerOutcome) GetAttempt() uint32 {
@@ -15505,7 +16829,7 @@ type AdoptSharedServer struct {
 
 func (x *AdoptSharedServer) Reset() {
 	*x = AdoptSharedServer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[146]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15517,7 +16841,7 @@ func (x *AdoptSharedServer) String() string {
 func (*AdoptSharedServer) ProtoMessage() {}
 
 func (x *AdoptSharedServer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[146]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15530,7 +16854,7 @@ func (x *AdoptSharedServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdoptSharedServer.ProtoReflect.Descriptor instead.
 func (*AdoptSharedServer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{146}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *AdoptSharedServer) GetTransferId() string {
@@ -15584,7 +16908,7 @@ type AdoptSharedServerOutcome struct {
 
 func (x *AdoptSharedServerOutcome) Reset() {
 	*x = AdoptSharedServerOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[147]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15596,7 +16920,7 @@ func (x *AdoptSharedServerOutcome) String() string {
 func (*AdoptSharedServerOutcome) ProtoMessage() {}
 
 func (x *AdoptSharedServerOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[147]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15609,7 +16933,7 @@ func (x *AdoptSharedServerOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdoptSharedServerOutcome.ProtoReflect.Descriptor instead.
 func (*AdoptSharedServerOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{147}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *AdoptSharedServerOutcome) GetAttempt() uint32 {
@@ -15634,7 +16958,7 @@ type UnreleaseSharedServer struct {
 
 func (x *UnreleaseSharedServer) Reset() {
 	*x = UnreleaseSharedServer{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[148]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15646,7 +16970,7 @@ func (x *UnreleaseSharedServer) String() string {
 func (*UnreleaseSharedServer) ProtoMessage() {}
 
 func (x *UnreleaseSharedServer) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[148]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15659,7 +16983,7 @@ func (x *UnreleaseSharedServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnreleaseSharedServer.ProtoReflect.Descriptor instead.
 func (*UnreleaseSharedServer) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{148}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *UnreleaseSharedServer) GetTransferId() string {
@@ -15693,7 +17017,7 @@ type UnreleaseSharedServerOutcome struct {
 
 func (x *UnreleaseSharedServerOutcome) Reset() {
 	*x = UnreleaseSharedServerOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[149]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15705,7 +17029,7 @@ func (x *UnreleaseSharedServerOutcome) String() string {
 func (*UnreleaseSharedServerOutcome) ProtoMessage() {}
 
 func (x *UnreleaseSharedServerOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[149]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15718,7 +17042,7 @@ func (x *UnreleaseSharedServerOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnreleaseSharedServerOutcome.ProtoReflect.Descriptor instead.
 func (*UnreleaseSharedServerOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{149}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *UnreleaseSharedServerOutcome) GetAttempt() uint32 {
@@ -15733,6 +17057,438 @@ func (x *UnreleaseSharedServerOutcome) GetState() UnreleaseSharedServerState {
 		return x.State
 	}
 	return UnreleaseSharedServerState_UNRELEASE_SHARED_SERVER_STATE_UNSPECIFIED
+}
+
+// TASK-0512 (v1.13): what Docker uses on the asserted node, as docker system df
+// counts it. Read only; the daemon answers within 60 s or fails the command.
+type ReadDockerDiskUsage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadDockerDiskUsage) Reset() {
+	*x = ReadDockerDiskUsage{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[157]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadDockerDiskUsage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadDockerDiskUsage) ProtoMessage() {}
+
+func (x *ReadDockerDiskUsage) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[157]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadDockerDiskUsage.ProtoReflect.Descriptor instead.
+func (*ReadDockerDiskUsage) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{157}
+}
+
+type ReadDockerDiskUsageOutcome struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ContainersBytes uint64                 `protobuf:"varint,1,opt,name=containers_bytes,json=containersBytes,proto3" json:"containers_bytes,omitempty"` // the writable layers of all containers
+	ImagesTotal     uint32                 `protobuf:"varint,2,opt,name=images_total,json=imagesTotal,proto3" json:"images_total,omitempty"`
+	ImagesActive    uint32                 `protobuf:"varint,3,opt,name=images_active,json=imagesActive,proto3" json:"images_active,omitempty"` // used by at least one container
+	ImagesBytes     uint64                 `protobuf:"varint,4,opt,name=images_bytes,json=imagesBytes,proto3" json:"images_bytes,omitempty"`    // shared layers count once
+	BuildCacheBytes uint64                 `protobuf:"varint,5,opt,name=build_cache_bytes,json=buildCacheBytes,proto3" json:"build_cache_bytes,omitempty"`
+	MeasuredAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=measured_at,json=measuredAt,proto3" json:"measured_at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ReadDockerDiskUsageOutcome) Reset() {
+	*x = ReadDockerDiskUsageOutcome{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[158]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadDockerDiskUsageOutcome) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadDockerDiskUsageOutcome) ProtoMessage() {}
+
+func (x *ReadDockerDiskUsageOutcome) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[158]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadDockerDiskUsageOutcome.ProtoReflect.Descriptor instead.
+func (*ReadDockerDiskUsageOutcome) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{158}
+}
+
+func (x *ReadDockerDiskUsageOutcome) GetContainersBytes() uint64 {
+	if x != nil {
+		return x.ContainersBytes
+	}
+	return 0
+}
+
+func (x *ReadDockerDiskUsageOutcome) GetImagesTotal() uint32 {
+	if x != nil {
+		return x.ImagesTotal
+	}
+	return 0
+}
+
+func (x *ReadDockerDiskUsageOutcome) GetImagesActive() uint32 {
+	if x != nil {
+		return x.ImagesActive
+	}
+	return 0
+}
+
+func (x *ReadDockerDiskUsageOutcome) GetImagesBytes() uint64 {
+	if x != nil {
+		return x.ImagesBytes
+	}
+	return 0
+}
+
+func (x *ReadDockerDiskUsageOutcome) GetBuildCacheBytes() uint64 {
+	if x != nil {
+		return x.BuildCacheBytes
+	}
+	return 0
+}
+
+func (x *ReadDockerDiskUsageOutcome) GetMeasuredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.MeasuredAt
+	}
+	return nil
+}
+
+// TASK-0512 (v1.13): remove the images that no container and no server on the
+// asserted node uses, like halvod maintenance image-prune (SPEC-0014 D24).
+// Never a container, a volume or the build cache. A redelivered command_id
+// returns the journaled result without another prune.
+type PruneImages struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DryRun        bool                   `protobuf:"varint,1,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"` // only report what would be removed
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PruneImages) Reset() {
+	*x = PruneImages{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[159]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PruneImages) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PruneImages) ProtoMessage() {}
+
+func (x *PruneImages) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[159]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PruneImages.ProtoReflect.Descriptor instead.
+func (*PruneImages) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{159}
+}
+
+func (x *PruneImages) GetDryRun() bool {
+	if x != nil {
+		return x.DryRun
+	}
+	return false
+}
+
+type PruneImagesOutcome struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	DryRun         bool                   `protobuf:"varint,1,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`                      // as requested
+	ImagesRemoved  uint32                 `protobuf:"varint,2,opt,name=images_removed,json=imagesRemoved,proto3" json:"images_removed,omitempty"` // with dry_run: that would be removed
+	ReclaimedBytes uint64                 `protobuf:"varint,3,opt,name=reclaimed_bytes,json=reclaimedBytes,proto3" json:"reclaimed_bytes,omitempty"`
+	// The first 100 of them, sorted: the tag, or the image ID without one. An
+	// image Docker refuses to remove is neither listed nor counted.
+	Images        []string `protobuf:"bytes,4,rep,name=images,proto3" json:"images,omitempty"` // ≤ 100, each ≤ 512 bytes
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PruneImagesOutcome) Reset() {
+	*x = PruneImagesOutcome{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[160]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PruneImagesOutcome) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PruneImagesOutcome) ProtoMessage() {}
+
+func (x *PruneImagesOutcome) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[160]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PruneImagesOutcome.ProtoReflect.Descriptor instead.
+func (*PruneImagesOutcome) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{160}
+}
+
+func (x *PruneImagesOutcome) GetDryRun() bool {
+	if x != nil {
+		return x.DryRun
+	}
+	return false
+}
+
+func (x *PruneImagesOutcome) GetImagesRemoved() uint32 {
+	if x != nil {
+		return x.ImagesRemoved
+	}
+	return 0
+}
+
+func (x *PruneImagesOutcome) GetReclaimedBytes() uint64 {
+	if x != nil {
+		return x.ReclaimedBytes
+	}
+	return 0
+}
+
+func (x *PruneImagesOutcome) GetImages() []string {
+	if x != nil {
+		return x.Images
+	}
+	return nil
+}
+
+// TASK-0512 (v1.13, SPEC-0010 D58): collect the diagnostics bundle of the
+// asserted node: versions, the daemon's checks, its settings in force, the
+// container list and its log tail. The daemon redacts the text before it
+// leaves the node (S-13) and never writes it to its journal.
+type CollectDiagnostics struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Also name the panel URL and the node's addresses; without it they are
+	// redacted.
+	IncludeEndpoints bool   `protobuf:"varint,1,opt,name=include_endpoints,json=includeEndpoints,proto3" json:"include_endpoints,omitempty"`
+	IncludeLogs      bool   `protobuf:"varint,2,opt,name=include_logs,json=includeLogs,proto3" json:"include_logs,omitempty"`
+	LogLines         uint32 `protobuf:"varint,3,opt,name=log_lines,json=logLines,proto3" json:"log_lines,omitempty"` // 1–500; 0 only without include_logs
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *CollectDiagnostics) Reset() {
+	*x = CollectDiagnostics{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[161]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CollectDiagnostics) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CollectDiagnostics) ProtoMessage() {}
+
+func (x *CollectDiagnostics) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[161]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CollectDiagnostics.ProtoReflect.Descriptor instead.
+func (*CollectDiagnostics) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{161}
+}
+
+func (x *CollectDiagnostics) GetIncludeEndpoints() bool {
+	if x != nil {
+		return x.IncludeEndpoints
+	}
+	return false
+}
+
+func (x *CollectDiagnostics) GetIncludeLogs() bool {
+	if x != nil {
+		return x.IncludeLogs
+	}
+	return false
+}
+
+func (x *CollectDiagnostics) GetLogLines() uint32 {
+	if x != nil {
+		return x.LogLines
+	}
+	return 0
+}
+
+// TASK-0512 (v1.13): the text travels before the result in ascending,
+// gapless chunks of one stream. The panel checks size and digest against the
+// outcome; a command whose text did not arrive whole, for example because the
+// result came with Hello after a reconnect, ends as failed.
+type DiagnosticsChunk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CommandId     string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	Offset        uint64                 `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"` // 0–1 MiB
+	Data          []byte                 `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`      // 1 B <= len <= 256 KiB
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiagnosticsChunk) Reset() {
+	*x = DiagnosticsChunk{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[162]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiagnosticsChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiagnosticsChunk) ProtoMessage() {}
+
+func (x *DiagnosticsChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[162]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiagnosticsChunk.ProtoReflect.Descriptor instead.
+func (*DiagnosticsChunk) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{162}
+}
+
+func (x *DiagnosticsChunk) GetCommandId() string {
+	if x != nil {
+		return x.CommandId
+	}
+	return ""
+}
+
+func (x *DiagnosticsChunk) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *DiagnosticsChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+type CollectDiagnosticsOutcome struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SizeBytes uint64                 `protobuf:"varint,1,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"` // ≤ 1 MiB of UTF-8; the log tail is cut to fit
+	Sha256    string                 `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`                         // 64 lowercase hex characters, of the whole text
+	// What was redacted, for example trusted_proxies or log_tokens; never a
+	// value.
+	Redacted      []string `protobuf:"bytes,3,rep,name=redacted,proto3" json:"redacted,omitempty"` // ≤ 64 distinct names, each ≤ 64 bytes of [a-z0-9_]
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CollectDiagnosticsOutcome) Reset() {
+	*x = CollectDiagnosticsOutcome{}
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[163]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CollectDiagnosticsOutcome) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CollectDiagnosticsOutcome) ProtoMessage() {}
+
+func (x *CollectDiagnosticsOutcome) ProtoReflect() protoreflect.Message {
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[163]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CollectDiagnosticsOutcome.ProtoReflect.Descriptor instead.
+func (*CollectDiagnosticsOutcome) Descriptor() ([]byte, []int) {
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{163}
+}
+
+func (x *CollectDiagnosticsOutcome) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *CollectDiagnosticsOutcome) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *CollectDiagnosticsOutcome) GetRedacted() []string {
+	if x != nil {
+		return x.Redacted
+	}
+	return nil
 }
 
 // SPEC-0012 D15, D16, D17, D34, D38(8), D38(11) (v1.9 amendment, D41):
@@ -15775,7 +17531,7 @@ type UpdateDaemon struct {
 
 func (x *UpdateDaemon) Reset() {
 	*x = UpdateDaemon{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[150]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15787,7 +17543,7 @@ func (x *UpdateDaemon) String() string {
 func (*UpdateDaemon) ProtoMessage() {}
 
 func (x *UpdateDaemon) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[150]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15800,7 +17556,7 @@ func (x *UpdateDaemon) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDaemon.ProtoReflect.Descriptor instead.
 func (*UpdateDaemon) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{150}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *UpdateDaemon) GetRunId() string {
@@ -15839,7 +17595,7 @@ type UpdateStatus struct {
 
 func (x *UpdateStatus) Reset() {
 	*x = UpdateStatus{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[151]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15851,7 +17607,7 @@ func (x *UpdateStatus) String() string {
 func (*UpdateStatus) ProtoMessage() {}
 
 func (x *UpdateStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[151]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15864,7 +17620,7 @@ func (x *UpdateStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStatus.ProtoReflect.Descriptor instead.
 func (*UpdateStatus) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{151}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *UpdateStatus) GetRunId() string {
@@ -15929,7 +17685,7 @@ type UpdateDaemonOutcome struct {
 
 func (x *UpdateDaemonOutcome) Reset() {
 	*x = UpdateDaemonOutcome{}
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[152]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15941,7 +17697,7 @@ func (x *UpdateDaemonOutcome) String() string {
 func (*UpdateDaemonOutcome) ProtoMessage() {}
 
 func (x *UpdateDaemonOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[152]
+	mi := &file_halvo_daemon_v1_node_link_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15954,7 +17710,7 @@ func (x *UpdateDaemonOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDaemonOutcome.ProtoReflect.Descriptor instead.
 func (*UpdateDaemonOutcome) Descriptor() ([]byte, []int) {
-	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{152}
+	return file_halvo_daemon_v1_node_link_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *UpdateDaemonOutcome) GetRunId() string {
@@ -16003,7 +17759,7 @@ var File_halvo_daemon_v1_node_link_proto protoreflect.FileDescriptor
 
 const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\n" +
-	"\x1fhalvo/daemon/v1/node_link.proto\x12\x0fhalvo.daemon.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb6\a\n" +
+	"\x1fhalvo/daemon/v1/node_link.proto\x12\x0fhalvo.daemon.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x82\t\n" +
 	"\n" +
 	"SystemInfo\x12\x0e\n" +
 	"\x02os\x18\x01 \x01(\tR\x02os\x12\x12\n" +
@@ -16026,9 +17782,19 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\vbridge_ipv6\x18\x11 \x01(\bR\n" +
 	"bridgeIpv6\x12\x19\n" +
 	"\bapi_port\x18\x12 \x01(\rR\aapiPort\x12N\n" +
-	"\x11installer_scratch\x18\x13 \x01(\v2!.halvo.daemon.v1.InstallerScratchR\x10installerScratchB\x1c\n" +
+	"\x11installer_scratch\x18\x13 \x01(\v2!.halvo.daemon.v1.InstallerScratchR\x10installerScratch\x12A\n" +
+	"\n" +
+	"deployment\x18\x14 \x01(\x0e2!.halvo.daemon.v1.DaemonDeploymentR\n" +
+	"deployment\x12<\n" +
+	"\vdocker_mode\x18\x15 \x01(\x0e2\x1b.halvo.daemon.v1.DockerModeR\n" +
+	"dockerMode\x12I\n" +
+	"\x10data_directories\x18\x16 \x03(\v2\x1e.halvo.daemon.v1.DataDirectoryR\x0fdataDirectoriesB\x1c\n" +
 	"\x1a_docker_data_root_separateB\x17\n" +
-	"\x15_servers_dir_separate\"n\n" +
+	"\x15_servers_dir_separate\"\x80\x01\n" +
+	"\rDataDirectory\x126\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\".halvo.daemon.v1.DataDirectoryKindR\x04kind\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12#\n" +
+	"\rresolved_path\x18\x03 \x01(\tR\fresolvedPath\"n\n" +
 	"\x10InstallerScratch\x129\n" +
 	"\x04mode\x18\x01 \x01(\x0e2%.halvo.daemon.v1.InstallerScratchModeR\x04mode\x12\x1f\n" +
 	"\vlimit_bytes\x18\x02 \x01(\x04R\n" +
@@ -16198,7 +17964,7 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x05perms\x18\x03 \x03(\tR\x05perms\x12D\n" +
 	"\x10lease_expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\"Z\n" +
 	"\x19RenewSftpSessionsResponse\x12=\n" +
-	"\brenewals\x18\x01 \x03(\v2!.halvo.daemon.v1.SftpLeaseRenewalR\brenewals\"\xe4\a\n" +
+	"\brenewals\x18\x01 \x03(\v2!.halvo.daemon.v1.SftpLeaseRenewalR\brenewals\"\xb6\b\n" +
 	"\x0eConnectRequest\x12G\n" +
 	"\x0ecommand_result\x18\x01 \x01(\v2\x1e.halvo.daemon.v1.CommandResultH\x00R\rcommandResult\x12J\n" +
 	"\rstate_changed\x18\x02 \x01(\v2#.halvo.daemon.v1.ServerStateChangedH\x00R\fstateChanged\x12:\n" +
@@ -16212,7 +17978,8 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x11transfer_progress\x18\x16 \x01(\v2!.halvo.daemon.v1.TransferProgressH\x00R\x10transferProgress\x12D\n" +
 	"\rupdate_status\x18\x17 \x01(\v2\x1d.halvo.daemon.v1.UpdateStatusH\x00R\fupdateStatus\x12M\n" +
 	"\x0eserver_runtime\x18\x19 \x01(\v2$.halvo.daemon.v1.ServerRuntimeReportH\x00R\rserverRuntime\x12G\n" +
-	"\fnode_runtime\x18\x1a \x01(\v2\".halvo.daemon.v1.NodeRuntimeReportH\x00R\vnodeRuntimeB\x05\n" +
+	"\fnode_runtime\x18\x1a \x01(\v2\".halvo.daemon.v1.NodeRuntimeReportH\x00R\vnodeRuntime\x12P\n" +
+	"\x11diagnostics_chunk\x18\x1b \x01(\v2!.halvo.daemon.v1.DiagnosticsChunkH\x00R\x10diagnosticsChunkB\x05\n" +
 	"\x03msg\"\xdd\x02\n" +
 	"\x0fConnectResponse\x124\n" +
 	"\acommand\x18\x01 \x01(\v2\x18.halvo.daemon.v1.CommandH\x00R\acommand\x12:\n" +
@@ -16220,7 +17987,7 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\tevent_ack\x18\x03 \x01(\v2\x19.halvo.daemon.v1.EventAckH\x00R\beventAck\x12A\n" +
 	"\factivity_ack\x18\x04 \x01(\v2\x1c.halvo.daemon.v1.ActivityAckH\x00R\vactivityAck\x12T\n" +
 	"\x13operation_event_ack\x18\x14 \x01(\v2\".halvo.daemon.v1.OperationEventAckH\x00R\x11operationEventAckB\x05\n" +
-	"\x03msg\"\x8e\x18\n" +
+	"\x03msg\"\x86\x1a\n" +
 	"\aCommand\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x129\n" +
@@ -16267,7 +18034,10 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x13delete_server_files\x180 \x01(\v2\".halvo.daemon.v1.DeleteServerFilesH\x00R\x11deleteServerFiles\x12Z\n" +
 	"\x15release_shared_server\x181 \x01(\v2$.halvo.daemon.v1.ReleaseSharedServerH\x00R\x13releaseSharedServer\x12T\n" +
 	"\x13adopt_shared_server\x182 \x01(\v2\".halvo.daemon.v1.AdoptSharedServerH\x00R\x11adoptSharedServer\x12`\n" +
-	"\x17unrelease_shared_server\x183 \x01(\v2&.halvo.daemon.v1.UnreleaseSharedServerH\x00R\x15unreleaseSharedServerB\b\n" +
+	"\x17unrelease_shared_server\x183 \x01(\v2&.halvo.daemon.v1.UnreleaseSharedServerH\x00R\x15unreleaseSharedServer\x12[\n" +
+	"\x16read_docker_disk_usage\x184 \x01(\v2$.halvo.daemon.v1.ReadDockerDiskUsageH\x00R\x13readDockerDiskUsage\x12A\n" +
+	"\fprune_images\x185 \x01(\v2\x1c.halvo.daemon.v1.PruneImagesH\x00R\vpruneImages\x12V\n" +
+	"\x13collect_diagnostics\x186 \x01(\v2#.halvo.daemon.v1.CollectDiagnosticsH\x00R\x12collectDiagnosticsB\b\n" +
 	"\x06action\"L\n" +
 	"\rRestartServer\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12\x1e\n" +
@@ -16316,7 +18086,7 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\n" +
 	"generation\x18\x02 \x01(\x04R\n" +
 	"generation\x12\x1c\n" +
-	"\treinstall\x18\x03 \x01(\bR\treinstall\"\xec\f\n" +
+	"\treinstall\x18\x03 \x01(\bR\treinstall\"\xf3\x0e\n" +
 	"\rCommandResult\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x129\n" +
@@ -16345,7 +18115,10 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x13delete_server_files\x18\x14 \x01(\v2).halvo.daemon.v1.DeleteServerFilesOutcomeR\x11deleteServerFiles\x12_\n" +
 	"\x15release_shared_server\x18\x15 \x01(\v2+.halvo.daemon.v1.ReleaseSharedServerOutcomeR\x13releaseSharedServer\x12Y\n" +
 	"\x13adopt_shared_server\x18\x16 \x01(\v2).halvo.daemon.v1.AdoptSharedServerOutcomeR\x11adoptSharedServer\x12e\n" +
-	"\x17unrelease_shared_server\x18\x17 \x01(\v2-.halvo.daemon.v1.UnreleaseSharedServerOutcomeR\x15unreleaseSharedServer\"\x80\x01\n" +
+	"\x17unrelease_shared_server\x18\x17 \x01(\v2-.halvo.daemon.v1.UnreleaseSharedServerOutcomeR\x15unreleaseSharedServer\x12`\n" +
+	"\x16read_docker_disk_usage\x18\x18 \x01(\v2+.halvo.daemon.v1.ReadDockerDiskUsageOutcomeR\x13readDockerDiskUsage\x12F\n" +
+	"\fprune_images\x18\x19 \x01(\v2#.halvo.daemon.v1.PruneImagesOutcomeR\vpruneImages\x12[\n" +
+	"\x13collect_diagnostics\x18\x1a \x01(\v2*.halvo.daemon.v1.CollectDiagnosticsOutcomeR\x12collectDiagnostics\"\x80\x01\n" +
 	"\x0eInstallOutcome\x12 \n" +
 	"\texit_code\x18\x01 \x01(\x05H\x00R\bexitCode\x88\x01\x01\x12\x19\n" +
 	"\blog_tail\x18\x02 \x03(\tR\alogTail\x12#\n" +
@@ -16484,7 +18257,7 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x0fOrphanContainer\x12!\n" +
 	"\fcontainer_id\x18\x01 \x01(\tR\vcontainerId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
-	"\tserver_id\x18\x03 \x01(\tR\bserverId\"\xd4\x04\n" +
+	"\tserver_id\x18\x03 \x01(\tR\bserverId\"\x9e\a\n" +
 	"\x11NodeRuntimeReport\x12:\n" +
 	"\aorphans\x18\x01 \x03(\v2 .halvo.daemon.v1.OrphanContainerR\aorphans\x128\n" +
 	"\x18remote_settings_disabled\x18\x02 \x01(\bR\x16remoteSettingsDisabled\x12.\n" +
@@ -16494,7 +18267,20 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x12runtime_advisories\x18\x06 \x03(\v2%.halvo.daemon.v1.RuntimeAdvisoryMatchR\x11runtimeAdvisories\x12G\n" +
 	"\radvisory_list\x18\a \x01(\x0e2\".halvo.daemon.v1.AdvisoryListStateR\fadvisoryList\x12L\n" +
 	"\x14advisories_issued_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x12advisoriesIssuedAt\x12:\n" +
-	"\x19unsupported_node_settings\x18\t \x03(\tR\x17unsupportedNodeSettings\"u\n" +
+	"\x19unsupported_node_settings\x18\t \x03(\tR\x17unsupportedNodeSettings\x12P\n" +
+	"\x0fdaemon_settings\x18\n" +
+	" \x03(\v2'.halvo.daemon.v1.EffectiveDaemonSettingR\x0edaemonSettings\x12X\n" +
+	"\x15node_settings_outcome\x18\v \x01(\v2$.halvo.daemon.v1.NodeSettingsOutcomeR\x13nodeSettingsOutcome\x12H\n" +
+	"\x0fswap_accounting\x18\f \x01(\x0e2\x1f.halvo.daemon.v1.SwapAccountingR\x0eswapAccounting\x12R\n" +
+	"\x13interface_addresses\x18\r \x03(\v2!.halvo.daemon.v1.InterfaceAddressR\x12interfaceAddresses\"J\n" +
+	"\x10InterfaceAddress\x12\x1c\n" +
+	"\tinterface\x18\x01 \x01(\tR\tinterface\x12\x18\n" +
+	"\aaddress\x18\x02 \x01(\tR\aaddress\"\x8d\x01\n" +
+	"\x16EffectiveDaemonSetting\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x19\n" +
+	"\x05value\x18\x02 \x01(\tH\x00R\x05value\x88\x01\x01\x12<\n" +
+	"\x06source\x18\x03 \x01(\x0e2$.halvo.daemon.v1.DaemonSettingSourceR\x06sourceB\b\n" +
+	"\x06_value\"u\n" +
 	"\x0fRuntimeVersions\x12\x16\n" +
 	"\x06docker\x18\x01 \x01(\tR\x06docker\x12\x1e\n" +
 	"\n" +
@@ -16564,7 +18350,7 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x06cpuset\x18\x04 \x03(\rR\x06cpuset\x12;\n" +
 	"\aapplied\x18\x05 \x01(\v2!.halvo.daemon.v1.AppliedResourcesR\aapplied\x12E\n" +
 	"\x10applied_port_set\x18\x06 \x01(\v2\x1b.halvo.daemon.v1.PortSetRefR\x0eappliedPortSet\x12D\n" +
-	"\x0eskipped_mounts\x18\a \x03(\v2\x1d.halvo.daemon.v1.SkippedMountR\rskippedMounts\"\xe8\x06\n" +
+	"\x0eskipped_mounts\x18\a \x03(\v2\x1d.halvo.daemon.v1.SkippedMountR\rskippedMounts\"\xe1\a\n" +
 	"\x0fServerResources\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12%\n" +
 	"\x0ewindow_seconds\x18\x02 \x01(\rR\rwindowSeconds\x12,\n" +
@@ -16587,8 +18373,12 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\tcpu_burst\x18\x0f \x01(\x0e2\x1e.halvo.daemon.v1.CpuBurstStateR\bcpuBurst\x120\n" +
 	"\x14quota_repair_pending\x18\x10 \x01(\bR\x12quotaRepairPending\x12(\n" +
 	"\x10network_rx_bytes\x18\x11 \x01(\x04R\x0enetworkRxBytes\x12(\n" +
-	"\x10network_tx_bytes\x18\x12 \x01(\x04R\x0enetworkTxBytesB\x12\n" +
-	"\x10_disk_used_bytes\"\xe1\x03\n" +
+	"\x10network_tx_bytes\x18\x12 \x01(\x04R\x0enetworkTxBytes\x12'\n" +
+	"\rio_read_bytes\x18\x13 \x01(\x04H\x01R\vioReadBytes\x88\x01\x01\x12)\n" +
+	"\x0eio_write_bytes\x18\x14 \x01(\x04H\x02R\fioWriteBytes\x88\x01\x01B\x12\n" +
+	"\x10_disk_used_bytesB\x10\n" +
+	"\x0e_io_read_bytesB\x11\n" +
+	"\x0f_io_write_bytes\"\xf8\x06\n" +
 	"\rNodeResources\x12=\n" +
 	"\x1bcpu_pressure_avg10_permille\x18\x01 \x01(\rR\x18cpuPressureAvg10Permille\x12=\n" +
 	"\x1bcpu_pressure_avg60_permille\x18\x02 \x01(\rR\x18cpuPressureAvg60Permille\x124\n" +
@@ -16598,7 +18388,27 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x14data_committed_bytes\x18\x06 \x01(\x04R\x12dataCommittedBytes\x126\n" +
 	"\x17reserve_monitor_tripped\x18\a \x01(\bR\x15reserveMonitorTripped\x12,\n" +
 	"\x12cpu_usage_permille\x18\b \x01(\rR\x10cpuUsagePermille\x12,\n" +
-	"\x12memory_total_bytes\x18\t \x01(\x04R\x10memoryTotalBytes\"\x93\x02\n" +
+	"\x12memory_total_bytes\x18\t \x01(\x04R\x10memoryTotalBytes\x121\n" +
+	"\x12load_avg1_permille\x18\n" +
+	" \x01(\rH\x00R\x10loadAvg1Permille\x88\x01\x01\x121\n" +
+	"\x12load_avg5_permille\x18\v \x01(\rH\x01R\x10loadAvg5Permille\x88\x01\x01\x123\n" +
+	"\x13load_avg15_permille\x18\f \x01(\rH\x02R\x11loadAvg15Permille\x88\x01\x01\x12-\n" +
+	"\x10swap_total_bytes\x18\r \x01(\x04H\x03R\x0eswapTotalBytes\x88\x01\x01\x12+\n" +
+	"\x0fswap_used_bytes\x18\x0e \x01(\x04H\x04R\rswapUsedBytes\x88\x01\x01\x12/\n" +
+	"\x05disks\x18\x0f \x03(\v2\x19.halvo.daemon.v1.NodeDiskR\x05disksB\x15\n" +
+	"\x13_load_avg1_permilleB\x15\n" +
+	"\x13_load_avg5_permilleB\x16\n" +
+	"\x14_load_avg15_permilleB\x13\n" +
+	"\x11_swap_total_bytesB\x12\n" +
+	"\x10_swap_used_bytes\"\xa9\x01\n" +
+	"\bNodeDisk\x12\x1f\n" +
+	"\vmount_point\x18\x01 \x01(\tR\n" +
+	"mountPoint\x12\x1f\n" +
+	"\vtotal_bytes\x18\x02 \x01(\x04R\n" +
+	"totalBytes\x12\x1d\n" +
+	"\n" +
+	"used_bytes\x18\x03 \x01(\x04R\tusedBytes\x12<\n" +
+	"\bpurposes\x18\x04 \x03(\x0e2 .halvo.daemon.v1.NodeDiskPurposeR\bpurposes\"\x93\x02\n" +
 	"\x0eResourceReport\x129\n" +
 	"\n" +
 	"sampled_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tsampledAt\x12\x14\n" +
@@ -16607,7 +18417,7 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\aservers\x18\x04 \x03(\v2 .halvo.daemon.v1.ServerResourcesR\aservers\x12@\n" +
 	"\n" +
 	"migrations\x18\x05 \x03(\v2 .halvo.daemon.v1.MigrationStatusR\n" +
-	"migrations\"\xde\x0e\n" +
+	"migrations\"\x97\x0f\n" +
 	"\fNodeSettings\x12>\n" +
 	"\x1bdisk_overallocation_percent\x18\x01 \x01(\rR\x19diskOverallocationPercent\x12B\n" +
 	"\x1dmemory_overallocation_percent\x18\x02 \x01(\rR\x1bmemoryOverallocationPercent\x122\n" +
@@ -16643,21 +18453,60 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x0fpull_plain_http\x18\x1e \x01(\x0e2\x1e.halvo.daemon.v1.PullPlainHttpR\rpullPlainHttp\x121\n" +
 	"\x12pull_max_redirects\x18\x1f \x01(\rH\x04R\x10pullMaxRedirects\x88\x01\x01\x12:\n" +
 	"\x17backup_export_max_bytes\x18  \x01(\x04H\x05R\x14backupExportMaxBytes\x88\x01\x01\x12X\n" +
-	"\x15backup_archive_digest\x18! \x01(\x0e2$.halvo.daemon.v1.BackupArchiveDigestR\x13backupArchiveDigestB\x13\n" +
+	"\x15backup_archive_digest\x18! \x01(\x0e2$.halvo.daemon.v1.BackupArchiveDigestR\x13backupArchiveDigest\x127\n" +
+	"\x06daemon\x18\" \x01(\v2\x1f.halvo.daemon.v1.DaemonSettingsR\x06daemonB\x13\n" +
 	"\x11_upload_limit_mibB$\n" +
 	"\"_sftp_max_sessions_per_user_serverB-\n" +
 	"+_sftp_max_authenticating_connections_per_ipB\x10\n" +
 	"\x0e_sftp_key_onlyB\x15\n" +
 	"\x13_pull_max_redirectsB\x1a\n" +
 	"\x18_backup_export_max_bytesJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
-	"\":\n" +
+	"\"\x8a\a\n" +
+	"\x0eDaemonSettings\x12\x1b\n" +
+	"\x06listen\x18\x01 \x01(\tH\x00R\x06listen\x88\x01\x01\x12$\n" +
+	"\vsftp_listen\x18\x02 \x01(\tH\x01R\n" +
+	"sftpListen\x88\x01\x01\x12<\n" +
+	"\tlog_level\x18\x03 \x01(\x0e2\x1f.halvo.daemon.v1.DaemonLogLevelR\blogLevel\x12,\n" +
+	"\x10log_max_size_mib\x18\x04 \x01(\rH\x02R\rlogMaxSizeMib\x88\x01\x01\x12%\n" +
+	"\flog_max_file\x18\x05 \x01(\rH\x03R\n" +
+	"logMaxFile\x88\x01\x01\x125\n" +
+	"\x14installer_memory_mib\x18\x06 \x01(\rH\x04R\x12installerMemoryMib\x88\x01\x01\x12\x1f\n" +
+	"\btimezone\x18\a \x01(\tH\x05R\btimezone\x88\x01\x01\x12 \n" +
+	"\tcpu_burst\x18\b \x01(\bH\x06R\bcpuBurst\x88\x01\x01\x12B\n" +
+	"\x1bdisk_check_interval_seconds\x18\t \x01(\rH\aR\x18diskCheckIntervalSeconds\x88\x01\x01\x12B\n" +
+	"\vsearch_skip\x18\n" +
+	" \x01(\v2!.halvo.daemon.v1.DaemonSearchSkipR\n" +
+	"searchSkip\x125\n" +
+	"\x14pull_timeout_seconds\x18\v \x01(\rH\bR\x12pullTimeoutSeconds\x88\x01\x01\x12)\n" +
+	"\x0epull_max_bytes\x18\f \x01(\x04H\tR\fpullMaxBytes\x88\x01\x01\x12'\n" +
+	"\x0ftrusted_proxies\x18\r \x03(\tR\x0etrustedProxies\x12/\n" +
+	"\x04edge\x18\x0e \x01(\x0e2\x1b.halvo.daemon.v1.DaemonEdgeR\x04edge\x12#\n" +
+	"\rextra_origins\x18\x0f \x03(\tR\fextraOriginsB\t\n" +
+	"\a_listenB\x0e\n" +
+	"\f_sftp_listenB\x13\n" +
+	"\x11_log_max_size_mibB\x0f\n" +
+	"\r_log_max_fileB\x17\n" +
+	"\x15_installer_memory_mibB\v\n" +
+	"\t_timezoneB\f\n" +
+	"\n" +
+	"_cpu_burstB\x1e\n" +
+	"\x1c_disk_check_interval_secondsB\x17\n" +
+	"\x15_pull_timeout_secondsB\x11\n" +
+	"\x0f_pull_max_bytes\"(\n" +
+	"\x10DaemonSearchSkip\x12\x14\n" +
+	"\x05names\x18\x01 \x03(\tR\x05names\":\n" +
 	"\x0ePullAllowEntry\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x14\n" +
 	"\x05ports\x18\x02 \x03(\rR\x05ports\"W\n" +
 	"\x11ApplyNodeSettings\x12B\n" +
-	"\rnode_settings\x18\x01 \x01(\v2\x1d.halvo.daemon.v1.NodeSettingsR\fnodeSettings\"B\n" +
+	"\rnode_settings\x18\x01 \x01(\v2\x1d.halvo.daemon.v1.NodeSettingsR\fnodeSettings\"\xce\x01\n" +
 	"\x13NodeSettingsOutcome\x12+\n" +
-	"\x11settings_revision\x18\x01 \x01(\x04R\x10settingsRevision\"\xbc\x06\n" +
+	"\x11settings_revision\x18\x01 \x01(\x04R\x10settingsRevision\x12;\n" +
+	"\x06status\x18\x02 \x01(\x0e2#.halvo.daemon.v1.NodeSettingsStatusR\x06status\x12M\n" +
+	"\x0frejected_fields\x18\x03 \x03(\v2$.halvo.daemon.v1.RejectedNodeSettingR\x0erejectedFields\"?\n" +
+	"\x13RejectedNodeSetting\x12\x14\n" +
+	"\x05field\x18\x01 \x01(\tR\x05field\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\"\xbc\x06\n" +
 	"\x10AppliedResources\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12\x1e\n" +
 	"\n" +
@@ -17159,7 +19008,37 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\tserver_id\x18\x03 \x01(\tR\bserverId\"{\n" +
 	"\x1cUnreleaseSharedServerOutcome\x12\x18\n" +
 	"\aattempt\x18\x01 \x01(\rR\aattempt\x12A\n" +
-	"\x05state\x18\x02 \x01(\x0e2+.halvo.daemon.v1.UnreleaseSharedServerStateR\x05state\"z\n" +
+	"\x05state\x18\x02 \x01(\x0e2+.halvo.daemon.v1.UnreleaseSharedServerStateR\x05state\"\x15\n" +
+	"\x13ReadDockerDiskUsage\"\x9b\x02\n" +
+	"\x1aReadDockerDiskUsageOutcome\x12)\n" +
+	"\x10containers_bytes\x18\x01 \x01(\x04R\x0fcontainersBytes\x12!\n" +
+	"\fimages_total\x18\x02 \x01(\rR\vimagesTotal\x12#\n" +
+	"\rimages_active\x18\x03 \x01(\rR\fimagesActive\x12!\n" +
+	"\fimages_bytes\x18\x04 \x01(\x04R\vimagesBytes\x12*\n" +
+	"\x11build_cache_bytes\x18\x05 \x01(\x04R\x0fbuildCacheBytes\x12;\n" +
+	"\vmeasured_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"measuredAt\"&\n" +
+	"\vPruneImages\x12\x17\n" +
+	"\adry_run\x18\x01 \x01(\bR\x06dryRun\"\x95\x01\n" +
+	"\x12PruneImagesOutcome\x12\x17\n" +
+	"\adry_run\x18\x01 \x01(\bR\x06dryRun\x12%\n" +
+	"\x0eimages_removed\x18\x02 \x01(\rR\rimagesRemoved\x12'\n" +
+	"\x0freclaimed_bytes\x18\x03 \x01(\x04R\x0ereclaimedBytes\x12\x16\n" +
+	"\x06images\x18\x04 \x03(\tR\x06images\"\x81\x01\n" +
+	"\x12CollectDiagnostics\x12+\n" +
+	"\x11include_endpoints\x18\x01 \x01(\bR\x10includeEndpoints\x12!\n" +
+	"\finclude_logs\x18\x02 \x01(\bR\vincludeLogs\x12\x1b\n" +
+	"\tlog_lines\x18\x03 \x01(\rR\blogLines\"]\n" +
+	"\x10DiagnosticsChunk\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\x04R\x06offset\x12\x12\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data\"n\n" +
+	"\x19CollectDiagnosticsOutcome\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x01 \x01(\x04R\tsizeBytes\x12\x16\n" +
+	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12\x1a\n" +
+	"\bredacted\x18\x03 \x03(\tR\bredacted\"z\n" +
 	"\fUpdateDaemon\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x129\n" +
@@ -17179,7 +19058,23 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"to_version\x18\x03 \x01(\tR\ttoVersion\x12A\n" +
 	"\rphase_reached\x18\x04 \x01(\x0e2\x1c.halvo.daemon.v1.UpdatePhaseR\fphaseReached\x12?\n" +
 	"\ffailed_phase\x18\x05 \x01(\x0e2\x1c.halvo.daemon.v1.UpdatePhaseR\vfailedPhase\x12\x16\n" +
-	"\x06detail\x18\x06 \x01(\tR\x06detail*\x86\x01\n" +
+	"\x06detail\x18\x06 \x01(\tR\x06detail*p\n" +
+	"\x10DaemonDeployment\x12!\n" +
+	"\x1dDAEMON_DEPLOYMENT_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18DAEMON_DEPLOYMENT_NATIVE\x10\x01\x12\x1b\n" +
+	"\x17DAEMON_DEPLOYMENT_IMAGE\x10\x02*Y\n" +
+	"\n" +
+	"DockerMode\x12\x1b\n" +
+	"\x17DOCKER_MODE_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10DOCKER_MODE_ROOT\x10\x01\x12\x18\n" +
+	"\x14DOCKER_MODE_ROOTLESS\x10\x02*\xe0\x01\n" +
+	"\x11DataDirectoryKind\x12#\n" +
+	"\x1fDATA_DIRECTORY_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19DATA_DIRECTORY_KIND_STATE\x10\x01\x12\x1f\n" +
+	"\x1bDATA_DIRECTORY_KIND_SERVERS\x10\x02\x12\x1f\n" +
+	"\x1bDATA_DIRECTORY_KIND_BACKUPS\x10\x03\x12$\n" +
+	" DATA_DIRECTORY_KIND_INSTALL_LOGS\x10\x04\x12\x1f\n" +
+	"\x1bDATA_DIRECTORY_KIND_UPDATES\x10\x05*\x86\x01\n" +
 	"\x14InstallerScratchMode\x12&\n" +
 	"\"INSTALLER_SCRATCH_MODE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dINSTALLER_SCRATCH_MODE_KERNEL\x10\x01\x12#\n" +
@@ -17243,7 +19138,17 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x1bIO_WEIGHT_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17IO_WEIGHT_STATE_APPLIED\x10\x01\x12\x1f\n" +
 	"\x1bIO_WEIGHT_STATE_UNSUPPORTED\x10\x02\x12\x1b\n" +
-	"\x17IO_WEIGHT_STATE_PENDING\x10\x03*\xaf\x01\n" +
+	"\x17IO_WEIGHT_STATE_PENDING\x10\x03*q\n" +
+	"\x0eSwapAccounting\x12\x1f\n" +
+	"\x1bSWAP_ACCOUNTING_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19SWAP_ACCOUNTING_SUPPORTED\x10\x01\x12\x1f\n" +
+	"\x1bSWAP_ACCOUNTING_UNSUPPORTED\x10\x02*\xc0\x01\n" +
+	"\x13DaemonSettingSource\x12%\n" +
+	"!DAEMON_SETTING_SOURCE_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dDAEMON_SETTING_SOURCE_DEFAULT\x10\x01\x12\x1d\n" +
+	"\x19DAEMON_SETTING_SOURCE_ENV\x10\x02\x12\x1e\n" +
+	"\x1aDAEMON_SETTING_SOURCE_FLAG\x10\x03\x12 \n" +
+	"\x1cDAEMON_SETTING_SOURCE_REMOTE\x10\x04*\xaf\x01\n" +
 	"\x10RuntimeComponent\x12!\n" +
 	"\x1dRUNTIME_COMPONENT_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18RUNTIME_COMPONENT_DOCKER\x10\x01\x12 \n" +
@@ -17350,14 +19255,38 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x1bCPU_BURST_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17CPU_BURST_STATE_ENABLED\x10\x01\x12\x1c\n" +
 	"\x18CPU_BURST_STATE_DISABLED\x10\x02\x12\x1f\n" +
-	"\x1bCPU_BURST_STATE_UNSUPPORTED\x10\x03*f\n" +
+	"\x1bCPU_BURST_STATE_UNSUPPORTED\x10\x03*\x81\x02\n" +
+	"\x0fNodeDiskPurpose\x12!\n" +
+	"\x1dNODE_DISK_PURPOSE_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16NODE_DISK_PURPOSE_ROOT\x10\x01\x12\x1a\n" +
+	"\x16NODE_DISK_PURPOSE_DATA\x10\x02\x12\x1d\n" +
+	"\x19NODE_DISK_PURPOSE_BACKUPS\x10\x03\x12\x1e\n" +
+	"\x1aNODE_DISK_PURPOSE_ARCHIVES\x10\x04\x12\x1a\n" +
+	"\x16NODE_DISK_PURPOSE_LOGS\x10\x05\x12\x1a\n" +
+	"\x16NODE_DISK_PURPOSE_TEMP\x10\x06\x12\x1c\n" +
+	"\x18NODE_DISK_PURPOSE_DOCKER\x10\a*\xa0\x01\n" +
+	"\x0eDaemonLogLevel\x12 \n" +
+	"\x1cDAEMON_LOG_LEVEL_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16DAEMON_LOG_LEVEL_DEBUG\x10\x01\x12\x19\n" +
+	"\x15DAEMON_LOG_LEVEL_INFO\x10\x02\x12\x19\n" +
+	"\x15DAEMON_LOG_LEVEL_WARN\x10\x03\x12\x1a\n" +
+	"\x16DAEMON_LOG_LEVEL_ERROR\x10\x04*E\n" +
+	"\n" +
+	"DaemonEdge\x12\x1b\n" +
+	"\x17DAEMON_EDGE_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16DAEMON_EDGE_CLOUDFLARE\x10\x01*f\n" +
 	"\rPullPlainHttp\x12\x1f\n" +
 	"\x1bPULL_PLAIN_HTTP_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PULL_PLAIN_HTTP_PRIVATE\x10\x01\x12\x17\n" +
 	"\x13PULL_PLAIN_HTTP_ALL\x10\x02*d\n" +
 	"\x13BackupArchiveDigest\x12%\n" +
 	"!BACKUP_ARCHIVE_DIGEST_UNSPECIFIED\x10\x00\x12&\n" +
-	"\"BACKUP_ARCHIVE_DIGEST_AFTER_BACKUP\x10\x01*\xff\x03\n" +
+	"\"BACKUP_ARCHIVE_DIGEST_AFTER_BACKUP\x10\x01*\xa5\x01\n" +
+	"\x12NodeSettingsStatus\x12$\n" +
+	" NODE_SETTINGS_STATUS_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cNODE_SETTINGS_STATUS_APPLIED\x10\x01\x12!\n" +
+	"\x1dNODE_SETTINGS_STATUS_REJECTED\x10\x02\x12$\n" +
+	" NODE_SETTINGS_STATUS_ROLLED_BACK\x10\x03*\xff\x03\n" +
 	"\x0eMigrationPhase\x12\x1f\n" +
 	"\x1bMIGRATION_PHASE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18MIGRATION_PHASE_DETECTED\x10\x01\x12\x1c\n" +
@@ -17484,494 +19413,542 @@ func file_halvo_daemon_v1_node_link_proto_rawDescGZIP() []byte {
 	return file_halvo_daemon_v1_node_link_proto_rawDescData
 }
 
-var file_halvo_daemon_v1_node_link_proto_enumTypes = make([]protoimpl.EnumInfo, 47)
-var file_halvo_daemon_v1_node_link_proto_msgTypes = make([]protoimpl.MessageInfo, 155)
+var file_halvo_daemon_v1_node_link_proto_enumTypes = make([]protoimpl.EnumInfo, 56)
+var file_halvo_daemon_v1_node_link_proto_msgTypes = make([]protoimpl.MessageInfo, 169)
 var file_halvo_daemon_v1_node_link_proto_goTypes = []any{
-	(InstallerScratchMode)(0),             // 0: halvo.daemon.v1.InstallerScratchMode
-	(ServerState)(0),                      // 1: halvo.daemon.v1.ServerState
-	(SftpAuthMethod)(0),                   // 2: halvo.daemon.v1.SftpAuthMethod
-	(CommandOutcome)(0),                   // 3: halvo.daemon.v1.CommandOutcome
-	(StopSignal)(0),                       // 4: halvo.daemon.v1.StopSignal
-	(ConfigParser)(0),                     // 5: halvo.daemon.v1.ConfigParser
-	(ConfigValueType)(0),                  // 6: halvo.daemon.v1.ConfigValueType
-	(InstallShell)(0),                     // 7: halvo.daemon.v1.InstallShell
-	(InstallRootfs)(0),                    // 8: halvo.daemon.v1.InstallRootfs
-	(StartupMode)(0),                      // 9: halvo.daemon.v1.StartupMode
-	(RestartDecision)(0),                  // 10: halvo.daemon.v1.RestartDecision
-	(IoWeightState)(0),                    // 11: halvo.daemon.v1.IoWeightState
-	(RuntimeComponent)(0),                 // 12: halvo.daemon.v1.RuntimeComponent
-	(AdvisorySeverity)(0),                 // 13: halvo.daemon.v1.AdvisorySeverity
-	(AdvisoryListState)(0),                // 14: halvo.daemon.v1.AdvisoryListState
-	(NetworkMode)(0),                      // 15: halvo.daemon.v1.NetworkMode
-	(EggFeature)(0),                       // 16: halvo.daemon.v1.EggFeature
-	(DiskQuotaMode)(0),                    // 17: halvo.daemon.v1.DiskQuotaMode
-	(UserlandProxy)(0),                    // 18: halvo.daemon.v1.UserlandProxy
-	(ThpMode)(0),                          // 19: halvo.daemon.v1.ThpMode
-	(NodeCheckId)(0),                      // 20: halvo.daemon.v1.NodeCheckId
-	(FirewallManager)(0),                  // 21: halvo.daemon.v1.FirewallManager
-	(CheckStatus)(0),                      // 22: halvo.daemon.v1.CheckStatus
-	(EggRuntime)(0),                       // 23: halvo.daemon.v1.EggRuntime
-	(CpuMode)(0),                          // 24: halvo.daemon.v1.CpuMode
-	(JvmMode)(0),                          // 25: halvo.daemon.v1.JvmMode
-	(ExitReason)(0),                       // 26: halvo.daemon.v1.ExitReason
-	(DiskState)(0),                        // 27: halvo.daemon.v1.DiskState
-	(DiskSource)(0),                       // 28: halvo.daemon.v1.DiskSource
-	(CpuBurstState)(0),                    // 29: halvo.daemon.v1.CpuBurstState
-	(PullPlainHttp)(0),                    // 30: halvo.daemon.v1.PullPlainHttp
-	(BackupArchiveDigest)(0),              // 31: halvo.daemon.v1.BackupArchiveDigest
-	(MigrationPhase)(0),                   // 32: halvo.daemon.v1.MigrationPhase
-	(ResourceField)(0),                    // 33: halvo.daemon.v1.ResourceField
-	(RepositoryKind)(0),                   // 34: halvo.daemon.v1.RepositoryKind
-	(RestoreMode)(0),                      // 35: halvo.daemon.v1.RestoreMode
-	(StatsMode)(0),                        // 36: halvo.daemon.v1.StatsMode
-	(LeaseEventKind)(0),                   // 37: halvo.daemon.v1.LeaseEventKind
-	(RestorePhase)(0),                     // 38: halvo.daemon.v1.RestorePhase
-	(ProgressKind)(0),                     // 39: halvo.daemon.v1.ProgressKind
-	(ConsoleWriteState)(0),                // 40: halvo.daemon.v1.ConsoleWriteState
-	(TransferPhase)(0),                    // 41: halvo.daemon.v1.TransferPhase
-	(TransferSide)(0),                     // 42: halvo.daemon.v1.TransferSide
-	(CancelTransferState)(0),              // 43: halvo.daemon.v1.CancelTransferState
-	(UnreleaseSharedServerState)(0),       // 44: halvo.daemon.v1.UnreleaseSharedServerState
-	(ReleaseChannel)(0),                   // 45: halvo.daemon.v1.ReleaseChannel
-	(UpdatePhase)(0),                      // 46: halvo.daemon.v1.UpdatePhase
-	(*SystemInfo)(nil),                    // 47: halvo.daemon.v1.SystemInfo
-	(*InstallerScratch)(nil),              // 48: halvo.daemon.v1.InstallerScratch
-	(*SigningKey)(nil),                    // 49: halvo.daemon.v1.SigningKey
-	(*EnrollRequest)(nil),                 // 50: halvo.daemon.v1.EnrollRequest
-	(*EnrollResponse)(nil),                // 51: halvo.daemon.v1.EnrollResponse
-	(*ServerObservation)(nil),             // 52: halvo.daemon.v1.ServerObservation
-	(*HelloRequest)(nil),                  // 53: halvo.daemon.v1.HelloRequest
-	(*StoragePoolReport)(nil),             // 54: halvo.daemon.v1.StoragePoolReport
-	(*StoragePoolIdMapping)(nil),          // 55: halvo.daemon.v1.StoragePoolIdMapping
-	(*HelloTruncation)(nil),               // 56: halvo.daemon.v1.HelloTruncation
-	(*PortBinding)(nil),                   // 57: halvo.daemon.v1.PortBinding
-	(*ServerPorts)(nil),                   // 58: halvo.daemon.v1.ServerPorts
-	(*PortSetRef)(nil),                    // 59: halvo.daemon.v1.PortSetRef
-	(*SftpInfo)(nil),                      // 60: halvo.daemon.v1.SftpInfo
-	(*CommandStatus)(nil),                 // 61: halvo.daemon.v1.CommandStatus
-	(*HelloResponse)(nil),                 // 62: halvo.daemon.v1.HelloResponse
-	(*UserVersion)(nil),                   // 63: halvo.daemon.v1.UserVersion
-	(*ServerVersion)(nil),                 // 64: halvo.daemon.v1.ServerVersion
-	(*RevocationEntry)(nil),               // 65: halvo.daemon.v1.RevocationEntry
-	(*GetRevocationSnapshotRequest)(nil),  // 66: halvo.daemon.v1.GetRevocationSnapshotRequest
-	(*GetRevocationSnapshotResponse)(nil), // 67: halvo.daemon.v1.GetRevocationSnapshotResponse
-	(*AuthenticateSftpRequest)(nil),       // 68: halvo.daemon.v1.AuthenticateSftpRequest
-	(*AuthenticateSftpKeyRequest)(nil),    // 69: halvo.daemon.v1.AuthenticateSftpKeyRequest
-	(*AuthenticateSftpKeyResponse)(nil),   // 70: halvo.daemon.v1.AuthenticateSftpKeyResponse
-	(*AuthenticateSftpResponse)(nil),      // 71: halvo.daemon.v1.AuthenticateSftpResponse
-	(*SftpLease)(nil),                     // 72: halvo.daemon.v1.SftpLease
-	(*RenewSftpSessionsRequest)(nil),      // 73: halvo.daemon.v1.RenewSftpSessionsRequest
-	(*SftpLeaseRenewal)(nil),              // 74: halvo.daemon.v1.SftpLeaseRenewal
-	(*RenewSftpSessionsResponse)(nil),     // 75: halvo.daemon.v1.RenewSftpSessionsResponse
-	(*ConnectRequest)(nil),                // 76: halvo.daemon.v1.ConnectRequest
-	(*ConnectResponse)(nil),               // 77: halvo.daemon.v1.ConnectResponse
-	(*Command)(nil),                       // 78: halvo.daemon.v1.Command
-	(*RestartServer)(nil),                 // 79: halvo.daemon.v1.RestartServer
-	(*KillServer)(nil),                    // 80: halvo.daemon.v1.KillServer
-	(*DeleteServer)(nil),                  // 81: halvo.daemon.v1.DeleteServer
-	(*DeleteServerFiles)(nil),             // 82: halvo.daemon.v1.DeleteServerFiles
-	(*DeleteServerFilesOutcome)(nil),      // 83: halvo.daemon.v1.DeleteServerFilesOutcome
-	(*DeletedServerPath)(nil),             // 84: halvo.daemon.v1.DeletedServerPath
-	(*RevokeSessions)(nil),                // 85: halvo.daemon.v1.RevokeSessions
-	(*CommandAccepted)(nil),               // 86: halvo.daemon.v1.CommandAccepted
-	(*CreateServer)(nil),                  // 87: halvo.daemon.v1.CreateServer
-	(*StartServer)(nil),                   // 88: halvo.daemon.v1.StartServer
-	(*StopServer)(nil),                    // 89: halvo.daemon.v1.StopServer
-	(*InstallServer)(nil),                 // 90: halvo.daemon.v1.InstallServer
-	(*CommandResult)(nil),                 // 91: halvo.daemon.v1.CommandResult
-	(*InstallOutcome)(nil),                // 92: halvo.daemon.v1.InstallOutcome
-	(*ServerStateChanged)(nil),            // 93: halvo.daemon.v1.ServerStateChanged
-	(*EventAck)(nil),                      // 94: halvo.daemon.v1.EventAck
-	(*Heartbeat)(nil),                     // 95: halvo.daemon.v1.Heartbeat
-	(*GetServerRequest)(nil),              // 96: halvo.daemon.v1.GetServerRequest
-	(*GetServerResponse)(nil),             // 97: halvo.daemon.v1.GetServerResponse
-	(*StopMethod)(nil),                    // 98: halvo.daemon.v1.StopMethod
-	(*NativeStop)(nil),                    // 99: halvo.daemon.v1.NativeStop
-	(*StartedDetection)(nil),              // 100: halvo.daemon.v1.StartedDetection
-	(*ConfigEdit)(nil),                    // 101: halvo.daemon.v1.ConfigEdit
-	(*ConfigFile)(nil),                    // 102: halvo.daemon.v1.ConfigFile
-	(*InstallSpec)(nil),                   // 103: halvo.daemon.v1.InstallSpec
-	(*ServerLimits)(nil),                  // 104: halvo.daemon.v1.ServerLimits
-	(*ServerSpec)(nil),                    // 105: halvo.daemon.v1.ServerSpec
-	(*CrashPolicy)(nil),                   // 106: halvo.daemon.v1.CrashPolicy
-	(*ServerRuntimeReport)(nil),           // 107: halvo.daemon.v1.ServerRuntimeReport
-	(*OrphanContainer)(nil),               // 108: halvo.daemon.v1.OrphanContainer
-	(*NodeRuntimeReport)(nil),             // 109: halvo.daemon.v1.NodeRuntimeReport
-	(*RuntimeVersions)(nil),               // 110: halvo.daemon.v1.RuntimeVersions
-	(*RuntimeAdvisoryMatch)(nil),          // 111: halvo.daemon.v1.RuntimeAdvisoryMatch
-	(*RuntimeComponentMatch)(nil),         // 112: halvo.daemon.v1.RuntimeComponentMatch
-	(*ServerNetwork)(nil),                 // 113: halvo.daemon.v1.ServerNetwork
-	(*MacvlanPool)(nil),                   // 114: halvo.daemon.v1.MacvlanPool
-	(*Mount)(nil),                         // 115: halvo.daemon.v1.Mount
-	(*SkippedMount)(nil),                  // 116: halvo.daemon.v1.SkippedMount
-	(*ErrorDetail)(nil),                   // 117: halvo.daemon.v1.ErrorDetail
-	(*CpuCore)(nil),                       // 118: halvo.daemon.v1.CpuCore
-	(*NodeCheck)(nil),                     // 119: halvo.daemon.v1.NodeCheck
-	(*CpuPlacement)(nil),                  // 120: halvo.daemon.v1.CpuPlacement
-	(*JvmSettings)(nil),                   // 121: halvo.daemon.v1.JvmSettings
-	(*JvmPlan)(nil),                       // 122: halvo.daemon.v1.JvmPlan
-	(*StartOutcome)(nil),                  // 123: halvo.daemon.v1.StartOutcome
-	(*ServerResources)(nil),               // 124: halvo.daemon.v1.ServerResources
-	(*NodeResources)(nil),                 // 125: halvo.daemon.v1.NodeResources
-	(*ResourceReport)(nil),                // 126: halvo.daemon.v1.ResourceReport
-	(*NodeSettings)(nil),                  // 127: halvo.daemon.v1.NodeSettings
-	(*PullAllowEntry)(nil),                // 128: halvo.daemon.v1.PullAllowEntry
-	(*ApplyNodeSettings)(nil),             // 129: halvo.daemon.v1.ApplyNodeSettings
-	(*NodeSettingsOutcome)(nil),           // 130: halvo.daemon.v1.NodeSettingsOutcome
-	(*AppliedResources)(nil),              // 131: halvo.daemon.v1.AppliedResources
-	(*MigrationStatus)(nil),               // 132: halvo.daemon.v1.MigrationStatus
-	(*UpdateResources)(nil),               // 133: halvo.daemon.v1.UpdateResources
-	(*ResourceUpdateOutcome)(nil),         // 134: halvo.daemon.v1.ResourceUpdateOutcome
-	(*RepositoryAccess)(nil),              // 135: halvo.daemon.v1.RepositoryAccess
-	(*RepositoryInit)(nil),                // 136: halvo.daemon.v1.RepositoryInit
-	(*RepositoryLease)(nil),               // 137: halvo.daemon.v1.RepositoryLease
-	(*BackupServer)(nil),                  // 138: halvo.daemon.v1.BackupServer
-	(*RestoreBackup)(nil),                 // 139: halvo.daemon.v1.RestoreBackup
-	(*CompareBackup)(nil),                 // 140: halvo.daemon.v1.CompareBackup
-	(*CompareTopLevel)(nil),               // 141: halvo.daemon.v1.CompareTopLevel
-	(*CompareBackupOutcome)(nil),          // 142: halvo.daemon.v1.CompareBackupOutcome
-	(*PrepareBackupDownload)(nil),         // 143: halvo.daemon.v1.PrepareBackupDownload
-	(*ForgetSnapshots)(nil),               // 144: halvo.daemon.v1.ForgetSnapshots
-	(*InitRepository)(nil),                // 145: halvo.daemon.v1.InitRepository
-	(*AddRecoveryKey)(nil),                // 146: halvo.daemon.v1.AddRecoveryKey
-	(*RemoveKey)(nil),                     // 147: halvo.daemon.v1.RemoveKey
-	(*WriteRecoveryFile)(nil),             // 148: halvo.daemon.v1.WriteRecoveryFile
-	(*WriteProfileChunk)(nil),             // 149: halvo.daemon.v1.WriteProfileChunk
-	(*RemoveProfileFile)(nil),             // 150: halvo.daemon.v1.RemoveProfileFile
-	(*RemoveRecoveryFile)(nil),            // 151: halvo.daemon.v1.RemoveRecoveryFile
-	(*PruneRepository)(nil),               // 152: halvo.daemon.v1.PruneRepository
-	(*UnlockRepository)(nil),              // 153: halvo.daemon.v1.UnlockRepository
-	(*RepositoryStats)(nil),               // 154: halvo.daemon.v1.RepositoryStats
-	(*SampleRestore)(nil),                 // 155: halvo.daemon.v1.SampleRestore
-	(*DeleteRepository)(nil),              // 156: halvo.daemon.v1.DeleteRepository
-	(*ListSnapshots)(nil),                 // 157: halvo.daemon.v1.ListSnapshots
-	(*BackupReceipt)(nil),                 // 158: halvo.daemon.v1.BackupReceipt
-	(*ManagementOutcome)(nil),             // 159: halvo.daemon.v1.ManagementOutcome
-	(*BackupDownloadOutcome)(nil),         // 160: halvo.daemon.v1.BackupDownloadOutcome
-	(*LeaseEvent)(nil),                    // 161: halvo.daemon.v1.LeaseEvent
-	(*OperationEvent)(nil),                // 162: halvo.daemon.v1.OperationEvent
-	(*BackupExportProgress)(nil),          // 163: halvo.daemon.v1.BackupExportProgress
-	(*BackupExportReady)(nil),             // 164: halvo.daemon.v1.BackupExportReady
-	(*OperationEventAck)(nil),             // 165: halvo.daemon.v1.OperationEventAck
-	(*BackupsDirUsage)(nil),               // 166: halvo.daemon.v1.BackupsDirUsage
-	(*BackupOutcome)(nil),                 // 167: halvo.daemon.v1.BackupOutcome
-	(*RestoreOutcome)(nil),                // 168: halvo.daemon.v1.RestoreOutcome
-	(*SnapshotInfo)(nil),                  // 169: halvo.daemon.v1.SnapshotInfo
-	(*SnapshotList)(nil),                  // 170: halvo.daemon.v1.SnapshotList
-	(*BackupProgress)(nil),                // 171: halvo.daemon.v1.BackupProgress
-	(*SendConsoleCommand)(nil),            // 172: halvo.daemon.v1.SendConsoleCommand
-	(*ContainerAccess)(nil),               // 173: halvo.daemon.v1.ContainerAccess
-	(*ProtectedTuple)(nil),                // 174: halvo.daemon.v1.ProtectedTuple
-	(*ConsoleCommandOutcome)(nil),         // 175: halvo.daemon.v1.ConsoleCommandOutcome
-	(*StringList)(nil),                    // 176: halvo.daemon.v1.StringList
-	(*ActivityProperty)(nil),              // 177: halvo.daemon.v1.ActivityProperty
-	(*ActivityEvent)(nil),                 // 178: halvo.daemon.v1.ActivityEvent
-	(*ActivityBatch)(nil),                 // 179: halvo.daemon.v1.ActivityBatch
-	(*ActivityAck)(nil),                   // 180: halvo.daemon.v1.ActivityAck
-	(*PrepareTransferIn)(nil),             // 181: halvo.daemon.v1.PrepareTransferIn
-	(*TransferOut)(nil),                   // 182: halvo.daemon.v1.TransferOut
-	(*CommitTransferIn)(nil),              // 183: halvo.daemon.v1.CommitTransferIn
-	(*CancelTransfer)(nil),                // 184: halvo.daemon.v1.CancelTransfer
-	(*TransferProgress)(nil),              // 185: halvo.daemon.v1.TransferProgress
-	(*PrepareTransferInOutcome)(nil),      // 186: halvo.daemon.v1.PrepareTransferInOutcome
-	(*CommitTransferInOutcome)(nil),       // 187: halvo.daemon.v1.CommitTransferInOutcome
-	(*TransferOutOutcome)(nil),            // 188: halvo.daemon.v1.TransferOutOutcome
-	(*CancelTransferOutcome)(nil),         // 189: halvo.daemon.v1.CancelTransferOutcome
-	(*SharedDirectoryIdentity)(nil),       // 190: halvo.daemon.v1.SharedDirectoryIdentity
-	(*ReleaseSharedServer)(nil),           // 191: halvo.daemon.v1.ReleaseSharedServer
-	(*ReleaseSharedServerOutcome)(nil),    // 192: halvo.daemon.v1.ReleaseSharedServerOutcome
-	(*AdoptSharedServer)(nil),             // 193: halvo.daemon.v1.AdoptSharedServer
-	(*AdoptSharedServerOutcome)(nil),      // 194: halvo.daemon.v1.AdoptSharedServerOutcome
-	(*UnreleaseSharedServer)(nil),         // 195: halvo.daemon.v1.UnreleaseSharedServer
-	(*UnreleaseSharedServerOutcome)(nil),  // 196: halvo.daemon.v1.UnreleaseSharedServerOutcome
-	(*UpdateDaemon)(nil),                  // 197: halvo.daemon.v1.UpdateDaemon
-	(*UpdateStatus)(nil),                  // 198: halvo.daemon.v1.UpdateStatus
-	(*UpdateDaemonOutcome)(nil),           // 199: halvo.daemon.v1.UpdateDaemonOutcome
-	nil,                                   // 200: halvo.daemon.v1.ServerSpec.EnvironmentEntry
-	nil,                                   // 201: halvo.daemon.v1.ServerSpec.DockerLabelsEntry
-	(*timestamppb.Timestamp)(nil),         // 202: google.protobuf.Timestamp
+	(DaemonDeployment)(0),                 // 0: halvo.daemon.v1.DaemonDeployment
+	(DockerMode)(0),                       // 1: halvo.daemon.v1.DockerMode
+	(DataDirectoryKind)(0),                // 2: halvo.daemon.v1.DataDirectoryKind
+	(InstallerScratchMode)(0),             // 3: halvo.daemon.v1.InstallerScratchMode
+	(ServerState)(0),                      // 4: halvo.daemon.v1.ServerState
+	(SftpAuthMethod)(0),                   // 5: halvo.daemon.v1.SftpAuthMethod
+	(CommandOutcome)(0),                   // 6: halvo.daemon.v1.CommandOutcome
+	(StopSignal)(0),                       // 7: halvo.daemon.v1.StopSignal
+	(ConfigParser)(0),                     // 8: halvo.daemon.v1.ConfigParser
+	(ConfigValueType)(0),                  // 9: halvo.daemon.v1.ConfigValueType
+	(InstallShell)(0),                     // 10: halvo.daemon.v1.InstallShell
+	(InstallRootfs)(0),                    // 11: halvo.daemon.v1.InstallRootfs
+	(StartupMode)(0),                      // 12: halvo.daemon.v1.StartupMode
+	(RestartDecision)(0),                  // 13: halvo.daemon.v1.RestartDecision
+	(IoWeightState)(0),                    // 14: halvo.daemon.v1.IoWeightState
+	(SwapAccounting)(0),                   // 15: halvo.daemon.v1.SwapAccounting
+	(DaemonSettingSource)(0),              // 16: halvo.daemon.v1.DaemonSettingSource
+	(RuntimeComponent)(0),                 // 17: halvo.daemon.v1.RuntimeComponent
+	(AdvisorySeverity)(0),                 // 18: halvo.daemon.v1.AdvisorySeverity
+	(AdvisoryListState)(0),                // 19: halvo.daemon.v1.AdvisoryListState
+	(NetworkMode)(0),                      // 20: halvo.daemon.v1.NetworkMode
+	(EggFeature)(0),                       // 21: halvo.daemon.v1.EggFeature
+	(DiskQuotaMode)(0),                    // 22: halvo.daemon.v1.DiskQuotaMode
+	(UserlandProxy)(0),                    // 23: halvo.daemon.v1.UserlandProxy
+	(ThpMode)(0),                          // 24: halvo.daemon.v1.ThpMode
+	(NodeCheckId)(0),                      // 25: halvo.daemon.v1.NodeCheckId
+	(FirewallManager)(0),                  // 26: halvo.daemon.v1.FirewallManager
+	(CheckStatus)(0),                      // 27: halvo.daemon.v1.CheckStatus
+	(EggRuntime)(0),                       // 28: halvo.daemon.v1.EggRuntime
+	(CpuMode)(0),                          // 29: halvo.daemon.v1.CpuMode
+	(JvmMode)(0),                          // 30: halvo.daemon.v1.JvmMode
+	(ExitReason)(0),                       // 31: halvo.daemon.v1.ExitReason
+	(DiskState)(0),                        // 32: halvo.daemon.v1.DiskState
+	(DiskSource)(0),                       // 33: halvo.daemon.v1.DiskSource
+	(CpuBurstState)(0),                    // 34: halvo.daemon.v1.CpuBurstState
+	(NodeDiskPurpose)(0),                  // 35: halvo.daemon.v1.NodeDiskPurpose
+	(DaemonLogLevel)(0),                   // 36: halvo.daemon.v1.DaemonLogLevel
+	(DaemonEdge)(0),                       // 37: halvo.daemon.v1.DaemonEdge
+	(PullPlainHttp)(0),                    // 38: halvo.daemon.v1.PullPlainHttp
+	(BackupArchiveDigest)(0),              // 39: halvo.daemon.v1.BackupArchiveDigest
+	(NodeSettingsStatus)(0),               // 40: halvo.daemon.v1.NodeSettingsStatus
+	(MigrationPhase)(0),                   // 41: halvo.daemon.v1.MigrationPhase
+	(ResourceField)(0),                    // 42: halvo.daemon.v1.ResourceField
+	(RepositoryKind)(0),                   // 43: halvo.daemon.v1.RepositoryKind
+	(RestoreMode)(0),                      // 44: halvo.daemon.v1.RestoreMode
+	(StatsMode)(0),                        // 45: halvo.daemon.v1.StatsMode
+	(LeaseEventKind)(0),                   // 46: halvo.daemon.v1.LeaseEventKind
+	(RestorePhase)(0),                     // 47: halvo.daemon.v1.RestorePhase
+	(ProgressKind)(0),                     // 48: halvo.daemon.v1.ProgressKind
+	(ConsoleWriteState)(0),                // 49: halvo.daemon.v1.ConsoleWriteState
+	(TransferPhase)(0),                    // 50: halvo.daemon.v1.TransferPhase
+	(TransferSide)(0),                     // 51: halvo.daemon.v1.TransferSide
+	(CancelTransferState)(0),              // 52: halvo.daemon.v1.CancelTransferState
+	(UnreleaseSharedServerState)(0),       // 53: halvo.daemon.v1.UnreleaseSharedServerState
+	(ReleaseChannel)(0),                   // 54: halvo.daemon.v1.ReleaseChannel
+	(UpdatePhase)(0),                      // 55: halvo.daemon.v1.UpdatePhase
+	(*SystemInfo)(nil),                    // 56: halvo.daemon.v1.SystemInfo
+	(*DataDirectory)(nil),                 // 57: halvo.daemon.v1.DataDirectory
+	(*InstallerScratch)(nil),              // 58: halvo.daemon.v1.InstallerScratch
+	(*SigningKey)(nil),                    // 59: halvo.daemon.v1.SigningKey
+	(*EnrollRequest)(nil),                 // 60: halvo.daemon.v1.EnrollRequest
+	(*EnrollResponse)(nil),                // 61: halvo.daemon.v1.EnrollResponse
+	(*ServerObservation)(nil),             // 62: halvo.daemon.v1.ServerObservation
+	(*HelloRequest)(nil),                  // 63: halvo.daemon.v1.HelloRequest
+	(*StoragePoolReport)(nil),             // 64: halvo.daemon.v1.StoragePoolReport
+	(*StoragePoolIdMapping)(nil),          // 65: halvo.daemon.v1.StoragePoolIdMapping
+	(*HelloTruncation)(nil),               // 66: halvo.daemon.v1.HelloTruncation
+	(*PortBinding)(nil),                   // 67: halvo.daemon.v1.PortBinding
+	(*ServerPorts)(nil),                   // 68: halvo.daemon.v1.ServerPorts
+	(*PortSetRef)(nil),                    // 69: halvo.daemon.v1.PortSetRef
+	(*SftpInfo)(nil),                      // 70: halvo.daemon.v1.SftpInfo
+	(*CommandStatus)(nil),                 // 71: halvo.daemon.v1.CommandStatus
+	(*HelloResponse)(nil),                 // 72: halvo.daemon.v1.HelloResponse
+	(*UserVersion)(nil),                   // 73: halvo.daemon.v1.UserVersion
+	(*ServerVersion)(nil),                 // 74: halvo.daemon.v1.ServerVersion
+	(*RevocationEntry)(nil),               // 75: halvo.daemon.v1.RevocationEntry
+	(*GetRevocationSnapshotRequest)(nil),  // 76: halvo.daemon.v1.GetRevocationSnapshotRequest
+	(*GetRevocationSnapshotResponse)(nil), // 77: halvo.daemon.v1.GetRevocationSnapshotResponse
+	(*AuthenticateSftpRequest)(nil),       // 78: halvo.daemon.v1.AuthenticateSftpRequest
+	(*AuthenticateSftpKeyRequest)(nil),    // 79: halvo.daemon.v1.AuthenticateSftpKeyRequest
+	(*AuthenticateSftpKeyResponse)(nil),   // 80: halvo.daemon.v1.AuthenticateSftpKeyResponse
+	(*AuthenticateSftpResponse)(nil),      // 81: halvo.daemon.v1.AuthenticateSftpResponse
+	(*SftpLease)(nil),                     // 82: halvo.daemon.v1.SftpLease
+	(*RenewSftpSessionsRequest)(nil),      // 83: halvo.daemon.v1.RenewSftpSessionsRequest
+	(*SftpLeaseRenewal)(nil),              // 84: halvo.daemon.v1.SftpLeaseRenewal
+	(*RenewSftpSessionsResponse)(nil),     // 85: halvo.daemon.v1.RenewSftpSessionsResponse
+	(*ConnectRequest)(nil),                // 86: halvo.daemon.v1.ConnectRequest
+	(*ConnectResponse)(nil),               // 87: halvo.daemon.v1.ConnectResponse
+	(*Command)(nil),                       // 88: halvo.daemon.v1.Command
+	(*RestartServer)(nil),                 // 89: halvo.daemon.v1.RestartServer
+	(*KillServer)(nil),                    // 90: halvo.daemon.v1.KillServer
+	(*DeleteServer)(nil),                  // 91: halvo.daemon.v1.DeleteServer
+	(*DeleteServerFiles)(nil),             // 92: halvo.daemon.v1.DeleteServerFiles
+	(*DeleteServerFilesOutcome)(nil),      // 93: halvo.daemon.v1.DeleteServerFilesOutcome
+	(*DeletedServerPath)(nil),             // 94: halvo.daemon.v1.DeletedServerPath
+	(*RevokeSessions)(nil),                // 95: halvo.daemon.v1.RevokeSessions
+	(*CommandAccepted)(nil),               // 96: halvo.daemon.v1.CommandAccepted
+	(*CreateServer)(nil),                  // 97: halvo.daemon.v1.CreateServer
+	(*StartServer)(nil),                   // 98: halvo.daemon.v1.StartServer
+	(*StopServer)(nil),                    // 99: halvo.daemon.v1.StopServer
+	(*InstallServer)(nil),                 // 100: halvo.daemon.v1.InstallServer
+	(*CommandResult)(nil),                 // 101: halvo.daemon.v1.CommandResult
+	(*InstallOutcome)(nil),                // 102: halvo.daemon.v1.InstallOutcome
+	(*ServerStateChanged)(nil),            // 103: halvo.daemon.v1.ServerStateChanged
+	(*EventAck)(nil),                      // 104: halvo.daemon.v1.EventAck
+	(*Heartbeat)(nil),                     // 105: halvo.daemon.v1.Heartbeat
+	(*GetServerRequest)(nil),              // 106: halvo.daemon.v1.GetServerRequest
+	(*GetServerResponse)(nil),             // 107: halvo.daemon.v1.GetServerResponse
+	(*StopMethod)(nil),                    // 108: halvo.daemon.v1.StopMethod
+	(*NativeStop)(nil),                    // 109: halvo.daemon.v1.NativeStop
+	(*StartedDetection)(nil),              // 110: halvo.daemon.v1.StartedDetection
+	(*ConfigEdit)(nil),                    // 111: halvo.daemon.v1.ConfigEdit
+	(*ConfigFile)(nil),                    // 112: halvo.daemon.v1.ConfigFile
+	(*InstallSpec)(nil),                   // 113: halvo.daemon.v1.InstallSpec
+	(*ServerLimits)(nil),                  // 114: halvo.daemon.v1.ServerLimits
+	(*ServerSpec)(nil),                    // 115: halvo.daemon.v1.ServerSpec
+	(*CrashPolicy)(nil),                   // 116: halvo.daemon.v1.CrashPolicy
+	(*ServerRuntimeReport)(nil),           // 117: halvo.daemon.v1.ServerRuntimeReport
+	(*OrphanContainer)(nil),               // 118: halvo.daemon.v1.OrphanContainer
+	(*NodeRuntimeReport)(nil),             // 119: halvo.daemon.v1.NodeRuntimeReport
+	(*InterfaceAddress)(nil),              // 120: halvo.daemon.v1.InterfaceAddress
+	(*EffectiveDaemonSetting)(nil),        // 121: halvo.daemon.v1.EffectiveDaemonSetting
+	(*RuntimeVersions)(nil),               // 122: halvo.daemon.v1.RuntimeVersions
+	(*RuntimeAdvisoryMatch)(nil),          // 123: halvo.daemon.v1.RuntimeAdvisoryMatch
+	(*RuntimeComponentMatch)(nil),         // 124: halvo.daemon.v1.RuntimeComponentMatch
+	(*ServerNetwork)(nil),                 // 125: halvo.daemon.v1.ServerNetwork
+	(*MacvlanPool)(nil),                   // 126: halvo.daemon.v1.MacvlanPool
+	(*Mount)(nil),                         // 127: halvo.daemon.v1.Mount
+	(*SkippedMount)(nil),                  // 128: halvo.daemon.v1.SkippedMount
+	(*ErrorDetail)(nil),                   // 129: halvo.daemon.v1.ErrorDetail
+	(*CpuCore)(nil),                       // 130: halvo.daemon.v1.CpuCore
+	(*NodeCheck)(nil),                     // 131: halvo.daemon.v1.NodeCheck
+	(*CpuPlacement)(nil),                  // 132: halvo.daemon.v1.CpuPlacement
+	(*JvmSettings)(nil),                   // 133: halvo.daemon.v1.JvmSettings
+	(*JvmPlan)(nil),                       // 134: halvo.daemon.v1.JvmPlan
+	(*StartOutcome)(nil),                  // 135: halvo.daemon.v1.StartOutcome
+	(*ServerResources)(nil),               // 136: halvo.daemon.v1.ServerResources
+	(*NodeResources)(nil),                 // 137: halvo.daemon.v1.NodeResources
+	(*NodeDisk)(nil),                      // 138: halvo.daemon.v1.NodeDisk
+	(*ResourceReport)(nil),                // 139: halvo.daemon.v1.ResourceReport
+	(*NodeSettings)(nil),                  // 140: halvo.daemon.v1.NodeSettings
+	(*DaemonSettings)(nil),                // 141: halvo.daemon.v1.DaemonSettings
+	(*DaemonSearchSkip)(nil),              // 142: halvo.daemon.v1.DaemonSearchSkip
+	(*PullAllowEntry)(nil),                // 143: halvo.daemon.v1.PullAllowEntry
+	(*ApplyNodeSettings)(nil),             // 144: halvo.daemon.v1.ApplyNodeSettings
+	(*NodeSettingsOutcome)(nil),           // 145: halvo.daemon.v1.NodeSettingsOutcome
+	(*RejectedNodeSetting)(nil),           // 146: halvo.daemon.v1.RejectedNodeSetting
+	(*AppliedResources)(nil),              // 147: halvo.daemon.v1.AppliedResources
+	(*MigrationStatus)(nil),               // 148: halvo.daemon.v1.MigrationStatus
+	(*UpdateResources)(nil),               // 149: halvo.daemon.v1.UpdateResources
+	(*ResourceUpdateOutcome)(nil),         // 150: halvo.daemon.v1.ResourceUpdateOutcome
+	(*RepositoryAccess)(nil),              // 151: halvo.daemon.v1.RepositoryAccess
+	(*RepositoryInit)(nil),                // 152: halvo.daemon.v1.RepositoryInit
+	(*RepositoryLease)(nil),               // 153: halvo.daemon.v1.RepositoryLease
+	(*BackupServer)(nil),                  // 154: halvo.daemon.v1.BackupServer
+	(*RestoreBackup)(nil),                 // 155: halvo.daemon.v1.RestoreBackup
+	(*CompareBackup)(nil),                 // 156: halvo.daemon.v1.CompareBackup
+	(*CompareTopLevel)(nil),               // 157: halvo.daemon.v1.CompareTopLevel
+	(*CompareBackupOutcome)(nil),          // 158: halvo.daemon.v1.CompareBackupOutcome
+	(*PrepareBackupDownload)(nil),         // 159: halvo.daemon.v1.PrepareBackupDownload
+	(*ForgetSnapshots)(nil),               // 160: halvo.daemon.v1.ForgetSnapshots
+	(*InitRepository)(nil),                // 161: halvo.daemon.v1.InitRepository
+	(*AddRecoveryKey)(nil),                // 162: halvo.daemon.v1.AddRecoveryKey
+	(*RemoveKey)(nil),                     // 163: halvo.daemon.v1.RemoveKey
+	(*WriteRecoveryFile)(nil),             // 164: halvo.daemon.v1.WriteRecoveryFile
+	(*WriteProfileChunk)(nil),             // 165: halvo.daemon.v1.WriteProfileChunk
+	(*RemoveProfileFile)(nil),             // 166: halvo.daemon.v1.RemoveProfileFile
+	(*RemoveRecoveryFile)(nil),            // 167: halvo.daemon.v1.RemoveRecoveryFile
+	(*PruneRepository)(nil),               // 168: halvo.daemon.v1.PruneRepository
+	(*UnlockRepository)(nil),              // 169: halvo.daemon.v1.UnlockRepository
+	(*RepositoryStats)(nil),               // 170: halvo.daemon.v1.RepositoryStats
+	(*SampleRestore)(nil),                 // 171: halvo.daemon.v1.SampleRestore
+	(*DeleteRepository)(nil),              // 172: halvo.daemon.v1.DeleteRepository
+	(*ListSnapshots)(nil),                 // 173: halvo.daemon.v1.ListSnapshots
+	(*BackupReceipt)(nil),                 // 174: halvo.daemon.v1.BackupReceipt
+	(*ManagementOutcome)(nil),             // 175: halvo.daemon.v1.ManagementOutcome
+	(*BackupDownloadOutcome)(nil),         // 176: halvo.daemon.v1.BackupDownloadOutcome
+	(*LeaseEvent)(nil),                    // 177: halvo.daemon.v1.LeaseEvent
+	(*OperationEvent)(nil),                // 178: halvo.daemon.v1.OperationEvent
+	(*BackupExportProgress)(nil),          // 179: halvo.daemon.v1.BackupExportProgress
+	(*BackupExportReady)(nil),             // 180: halvo.daemon.v1.BackupExportReady
+	(*OperationEventAck)(nil),             // 181: halvo.daemon.v1.OperationEventAck
+	(*BackupsDirUsage)(nil),               // 182: halvo.daemon.v1.BackupsDirUsage
+	(*BackupOutcome)(nil),                 // 183: halvo.daemon.v1.BackupOutcome
+	(*RestoreOutcome)(nil),                // 184: halvo.daemon.v1.RestoreOutcome
+	(*SnapshotInfo)(nil),                  // 185: halvo.daemon.v1.SnapshotInfo
+	(*SnapshotList)(nil),                  // 186: halvo.daemon.v1.SnapshotList
+	(*BackupProgress)(nil),                // 187: halvo.daemon.v1.BackupProgress
+	(*SendConsoleCommand)(nil),            // 188: halvo.daemon.v1.SendConsoleCommand
+	(*ContainerAccess)(nil),               // 189: halvo.daemon.v1.ContainerAccess
+	(*ProtectedTuple)(nil),                // 190: halvo.daemon.v1.ProtectedTuple
+	(*ConsoleCommandOutcome)(nil),         // 191: halvo.daemon.v1.ConsoleCommandOutcome
+	(*StringList)(nil),                    // 192: halvo.daemon.v1.StringList
+	(*ActivityProperty)(nil),              // 193: halvo.daemon.v1.ActivityProperty
+	(*ActivityEvent)(nil),                 // 194: halvo.daemon.v1.ActivityEvent
+	(*ActivityBatch)(nil),                 // 195: halvo.daemon.v1.ActivityBatch
+	(*ActivityAck)(nil),                   // 196: halvo.daemon.v1.ActivityAck
+	(*PrepareTransferIn)(nil),             // 197: halvo.daemon.v1.PrepareTransferIn
+	(*TransferOut)(nil),                   // 198: halvo.daemon.v1.TransferOut
+	(*CommitTransferIn)(nil),              // 199: halvo.daemon.v1.CommitTransferIn
+	(*CancelTransfer)(nil),                // 200: halvo.daemon.v1.CancelTransfer
+	(*TransferProgress)(nil),              // 201: halvo.daemon.v1.TransferProgress
+	(*PrepareTransferInOutcome)(nil),      // 202: halvo.daemon.v1.PrepareTransferInOutcome
+	(*CommitTransferInOutcome)(nil),       // 203: halvo.daemon.v1.CommitTransferInOutcome
+	(*TransferOutOutcome)(nil),            // 204: halvo.daemon.v1.TransferOutOutcome
+	(*CancelTransferOutcome)(nil),         // 205: halvo.daemon.v1.CancelTransferOutcome
+	(*SharedDirectoryIdentity)(nil),       // 206: halvo.daemon.v1.SharedDirectoryIdentity
+	(*ReleaseSharedServer)(nil),           // 207: halvo.daemon.v1.ReleaseSharedServer
+	(*ReleaseSharedServerOutcome)(nil),    // 208: halvo.daemon.v1.ReleaseSharedServerOutcome
+	(*AdoptSharedServer)(nil),             // 209: halvo.daemon.v1.AdoptSharedServer
+	(*AdoptSharedServerOutcome)(nil),      // 210: halvo.daemon.v1.AdoptSharedServerOutcome
+	(*UnreleaseSharedServer)(nil),         // 211: halvo.daemon.v1.UnreleaseSharedServer
+	(*UnreleaseSharedServerOutcome)(nil),  // 212: halvo.daemon.v1.UnreleaseSharedServerOutcome
+	(*ReadDockerDiskUsage)(nil),           // 213: halvo.daemon.v1.ReadDockerDiskUsage
+	(*ReadDockerDiskUsageOutcome)(nil),    // 214: halvo.daemon.v1.ReadDockerDiskUsageOutcome
+	(*PruneImages)(nil),                   // 215: halvo.daemon.v1.PruneImages
+	(*PruneImagesOutcome)(nil),            // 216: halvo.daemon.v1.PruneImagesOutcome
+	(*CollectDiagnostics)(nil),            // 217: halvo.daemon.v1.CollectDiagnostics
+	(*DiagnosticsChunk)(nil),              // 218: halvo.daemon.v1.DiagnosticsChunk
+	(*CollectDiagnosticsOutcome)(nil),     // 219: halvo.daemon.v1.CollectDiagnosticsOutcome
+	(*UpdateDaemon)(nil),                  // 220: halvo.daemon.v1.UpdateDaemon
+	(*UpdateStatus)(nil),                  // 221: halvo.daemon.v1.UpdateStatus
+	(*UpdateDaemonOutcome)(nil),           // 222: halvo.daemon.v1.UpdateDaemonOutcome
+	nil,                                   // 223: halvo.daemon.v1.ServerSpec.EnvironmentEntry
+	nil,                                   // 224: halvo.daemon.v1.ServerSpec.DockerLabelsEntry
+	(*timestamppb.Timestamp)(nil),         // 225: google.protobuf.Timestamp
 }
 var file_halvo_daemon_v1_node_link_proto_depIdxs = []int32{
-	17,  // 0: halvo.daemon.v1.SystemInfo.disk_quota_mode:type_name -> halvo.daemon.v1.DiskQuotaMode
-	18,  // 1: halvo.daemon.v1.SystemInfo.userland_proxy:type_name -> halvo.daemon.v1.UserlandProxy
-	19,  // 2: halvo.daemon.v1.SystemInfo.transparent_huge_pages:type_name -> halvo.daemon.v1.ThpMode
-	118, // 3: halvo.daemon.v1.SystemInfo.cpu_cores:type_name -> halvo.daemon.v1.CpuCore
-	119, // 4: halvo.daemon.v1.SystemInfo.checks:type_name -> halvo.daemon.v1.NodeCheck
-	48,  // 5: halvo.daemon.v1.SystemInfo.installer_scratch:type_name -> halvo.daemon.v1.InstallerScratch
-	0,   // 6: halvo.daemon.v1.InstallerScratch.mode:type_name -> halvo.daemon.v1.InstallerScratchMode
-	47,  // 7: halvo.daemon.v1.EnrollRequest.system:type_name -> halvo.daemon.v1.SystemInfo
-	49,  // 8: halvo.daemon.v1.EnrollResponse.signing_keys:type_name -> halvo.daemon.v1.SigningKey
-	1,   // 9: halvo.daemon.v1.ServerObservation.state:type_name -> halvo.daemon.v1.ServerState
-	47,  // 10: halvo.daemon.v1.HelloRequest.system:type_name -> halvo.daemon.v1.SystemInfo
-	52,  // 11: halvo.daemon.v1.HelloRequest.servers:type_name -> halvo.daemon.v1.ServerObservation
-	61,  // 12: halvo.daemon.v1.HelloRequest.commands:type_name -> halvo.daemon.v1.CommandStatus
-	60,  // 13: halvo.daemon.v1.HelloRequest.sftp:type_name -> halvo.daemon.v1.SftpInfo
-	131, // 14: halvo.daemon.v1.HelloRequest.applied_resources:type_name -> halvo.daemon.v1.AppliedResources
-	132, // 15: halvo.daemon.v1.HelloRequest.migrations:type_name -> halvo.daemon.v1.MigrationStatus
-	58,  // 16: halvo.daemon.v1.HelloRequest.applied_ports:type_name -> halvo.daemon.v1.ServerPorts
-	56,  // 17: halvo.daemon.v1.HelloRequest.truncation:type_name -> halvo.daemon.v1.HelloTruncation
-	54,  // 18: halvo.daemon.v1.HelloRequest.storage_pool:type_name -> halvo.daemon.v1.StoragePoolReport
-	55,  // 19: halvo.daemon.v1.StoragePoolReport.id_mapping:type_name -> halvo.daemon.v1.StoragePoolIdMapping
-	57,  // 20: halvo.daemon.v1.ServerPorts.ports:type_name -> halvo.daemon.v1.PortBinding
-	91,  // 21: halvo.daemon.v1.CommandStatus.result:type_name -> halvo.daemon.v1.CommandResult
-	202, // 22: halvo.daemon.v1.CommandStatus.execution_deadline:type_name -> google.protobuf.Timestamp
-	49,  // 23: halvo.daemon.v1.HelloResponse.signing_keys:type_name -> halvo.daemon.v1.SigningKey
-	65,  // 24: halvo.daemon.v1.HelloResponse.revocations:type_name -> halvo.daemon.v1.RevocationEntry
-	127, // 25: halvo.daemon.v1.HelloResponse.node_settings:type_name -> halvo.daemon.v1.NodeSettings
-	63,  // 26: halvo.daemon.v1.RevocationEntry.user:type_name -> halvo.daemon.v1.UserVersion
-	64,  // 27: halvo.daemon.v1.RevocationEntry.server:type_name -> halvo.daemon.v1.ServerVersion
-	63,  // 28: halvo.daemon.v1.GetRevocationSnapshotResponse.users:type_name -> halvo.daemon.v1.UserVersion
-	64,  // 29: halvo.daemon.v1.GetRevocationSnapshotResponse.servers:type_name -> halvo.daemon.v1.ServerVersion
-	71,  // 30: halvo.daemon.v1.AuthenticateSftpKeyResponse.grant:type_name -> halvo.daemon.v1.AuthenticateSftpResponse
-	202, // 31: halvo.daemon.v1.AuthenticateSftpResponse.authenticated_at:type_name -> google.protobuf.Timestamp
-	202, // 32: halvo.daemon.v1.AuthenticateSftpResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
-	2,   // 33: halvo.daemon.v1.AuthenticateSftpResponse.auth_method:type_name -> halvo.daemon.v1.SftpAuthMethod
-	202, // 34: halvo.daemon.v1.SftpLease.authenticated_at:type_name -> google.protobuf.Timestamp
-	2,   // 35: halvo.daemon.v1.SftpLease.auth_method:type_name -> halvo.daemon.v1.SftpAuthMethod
-	72,  // 36: halvo.daemon.v1.RenewSftpSessionsRequest.leases:type_name -> halvo.daemon.v1.SftpLease
-	202, // 37: halvo.daemon.v1.SftpLeaseRenewal.lease_expires_at:type_name -> google.protobuf.Timestamp
-	74,  // 38: halvo.daemon.v1.RenewSftpSessionsResponse.renewals:type_name -> halvo.daemon.v1.SftpLeaseRenewal
-	91,  // 39: halvo.daemon.v1.ConnectRequest.command_result:type_name -> halvo.daemon.v1.CommandResult
-	93,  // 40: halvo.daemon.v1.ConnectRequest.state_changed:type_name -> halvo.daemon.v1.ServerStateChanged
-	95,  // 41: halvo.daemon.v1.ConnectRequest.heartbeat:type_name -> halvo.daemon.v1.Heartbeat
-	86,  // 42: halvo.daemon.v1.ConnectRequest.command_accepted:type_name -> halvo.daemon.v1.CommandAccepted
-	126, // 43: halvo.daemon.v1.ConnectRequest.resource_report:type_name -> halvo.daemon.v1.ResourceReport
-	171, // 44: halvo.daemon.v1.ConnectRequest.backup_progress:type_name -> halvo.daemon.v1.BackupProgress
-	179, // 45: halvo.daemon.v1.ConnectRequest.activity_batch:type_name -> halvo.daemon.v1.ActivityBatch
-	162, // 46: halvo.daemon.v1.ConnectRequest.operation_event:type_name -> halvo.daemon.v1.OperationEvent
-	166, // 47: halvo.daemon.v1.ConnectRequest.backups_dir_usage:type_name -> halvo.daemon.v1.BackupsDirUsage
-	185, // 48: halvo.daemon.v1.ConnectRequest.transfer_progress:type_name -> halvo.daemon.v1.TransferProgress
-	198, // 49: halvo.daemon.v1.ConnectRequest.update_status:type_name -> halvo.daemon.v1.UpdateStatus
-	107, // 50: halvo.daemon.v1.ConnectRequest.server_runtime:type_name -> halvo.daemon.v1.ServerRuntimeReport
-	109, // 51: halvo.daemon.v1.ConnectRequest.node_runtime:type_name -> halvo.daemon.v1.NodeRuntimeReport
-	78,  // 52: halvo.daemon.v1.ConnectResponse.command:type_name -> halvo.daemon.v1.Command
-	95,  // 53: halvo.daemon.v1.ConnectResponse.heartbeat:type_name -> halvo.daemon.v1.Heartbeat
-	94,  // 54: halvo.daemon.v1.ConnectResponse.event_ack:type_name -> halvo.daemon.v1.EventAck
-	180, // 55: halvo.daemon.v1.ConnectResponse.activity_ack:type_name -> halvo.daemon.v1.ActivityAck
-	165, // 56: halvo.daemon.v1.ConnectResponse.operation_event_ack:type_name -> halvo.daemon.v1.OperationEventAck
-	202, // 57: halvo.daemon.v1.Command.expires_at:type_name -> google.protobuf.Timestamp
-	87,  // 58: halvo.daemon.v1.Command.create_server:type_name -> halvo.daemon.v1.CreateServer
-	88,  // 59: halvo.daemon.v1.Command.start_server:type_name -> halvo.daemon.v1.StartServer
-	89,  // 60: halvo.daemon.v1.Command.stop_server:type_name -> halvo.daemon.v1.StopServer
-	90,  // 61: halvo.daemon.v1.Command.install_server:type_name -> halvo.daemon.v1.InstallServer
-	85,  // 62: halvo.daemon.v1.Command.revoke_sessions:type_name -> halvo.daemon.v1.RevokeSessions
-	133, // 63: halvo.daemon.v1.Command.update_resources:type_name -> halvo.daemon.v1.UpdateResources
-	81,  // 64: halvo.daemon.v1.Command.delete_server:type_name -> halvo.daemon.v1.DeleteServer
-	79,  // 65: halvo.daemon.v1.Command.restart_server:type_name -> halvo.daemon.v1.RestartServer
-	80,  // 66: halvo.daemon.v1.Command.kill_server:type_name -> halvo.daemon.v1.KillServer
-	138, // 67: halvo.daemon.v1.Command.backup_server:type_name -> halvo.daemon.v1.BackupServer
-	139, // 68: halvo.daemon.v1.Command.restore_backup:type_name -> halvo.daemon.v1.RestoreBackup
-	143, // 69: halvo.daemon.v1.Command.prepare_backup_download:type_name -> halvo.daemon.v1.PrepareBackupDownload
-	144, // 70: halvo.daemon.v1.Command.forget_snapshots:type_name -> halvo.daemon.v1.ForgetSnapshots
-	156, // 71: halvo.daemon.v1.Command.delete_repository:type_name -> halvo.daemon.v1.DeleteRepository
-	157, // 72: halvo.daemon.v1.Command.list_snapshots:type_name -> halvo.daemon.v1.ListSnapshots
-	172, // 73: halvo.daemon.v1.Command.send_console_command:type_name -> halvo.daemon.v1.SendConsoleCommand
-	145, // 74: halvo.daemon.v1.Command.init_repository:type_name -> halvo.daemon.v1.InitRepository
-	146, // 75: halvo.daemon.v1.Command.add_recovery_key:type_name -> halvo.daemon.v1.AddRecoveryKey
-	147, // 76: halvo.daemon.v1.Command.remove_key:type_name -> halvo.daemon.v1.RemoveKey
-	148, // 77: halvo.daemon.v1.Command.write_recovery_file:type_name -> halvo.daemon.v1.WriteRecoveryFile
-	152, // 78: halvo.daemon.v1.Command.prune_repository:type_name -> halvo.daemon.v1.PruneRepository
-	153, // 79: halvo.daemon.v1.Command.unlock_repository:type_name -> halvo.daemon.v1.UnlockRepository
-	154, // 80: halvo.daemon.v1.Command.repository_stats:type_name -> halvo.daemon.v1.RepositoryStats
-	155, // 81: halvo.daemon.v1.Command.sample_restore:type_name -> halvo.daemon.v1.SampleRestore
-	151, // 82: halvo.daemon.v1.Command.remove_recovery_file:type_name -> halvo.daemon.v1.RemoveRecoveryFile
-	129, // 83: halvo.daemon.v1.Command.apply_node_settings:type_name -> halvo.daemon.v1.ApplyNodeSettings
-	181, // 84: halvo.daemon.v1.Command.prepare_transfer_in:type_name -> halvo.daemon.v1.PrepareTransferIn
-	182, // 85: halvo.daemon.v1.Command.transfer_out:type_name -> halvo.daemon.v1.TransferOut
-	183, // 86: halvo.daemon.v1.Command.commit_transfer_in:type_name -> halvo.daemon.v1.CommitTransferIn
-	184, // 87: halvo.daemon.v1.Command.cancel_transfer:type_name -> halvo.daemon.v1.CancelTransfer
-	197, // 88: halvo.daemon.v1.Command.update_daemon:type_name -> halvo.daemon.v1.UpdateDaemon
-	149, // 89: halvo.daemon.v1.Command.write_profile_chunk:type_name -> halvo.daemon.v1.WriteProfileChunk
-	150, // 90: halvo.daemon.v1.Command.remove_profile_file:type_name -> halvo.daemon.v1.RemoveProfileFile
-	140, // 91: halvo.daemon.v1.Command.compare_backup:type_name -> halvo.daemon.v1.CompareBackup
-	82,  // 92: halvo.daemon.v1.Command.delete_server_files:type_name -> halvo.daemon.v1.DeleteServerFiles
-	191, // 93: halvo.daemon.v1.Command.release_shared_server:type_name -> halvo.daemon.v1.ReleaseSharedServer
-	193, // 94: halvo.daemon.v1.Command.adopt_shared_server:type_name -> halvo.daemon.v1.AdoptSharedServer
-	195, // 95: halvo.daemon.v1.Command.unrelease_shared_server:type_name -> halvo.daemon.v1.UnreleaseSharedServer
-	84,  // 96: halvo.daemon.v1.DeleteServerFilesOutcome.results:type_name -> halvo.daemon.v1.DeletedServerPath
-	65,  // 97: halvo.daemon.v1.RevokeSessions.revocation:type_name -> halvo.daemon.v1.RevocationEntry
-	202, // 98: halvo.daemon.v1.CommandAccepted.execution_deadline:type_name -> google.protobuf.Timestamp
-	3,   // 99: halvo.daemon.v1.CommandResult.outcome:type_name -> halvo.daemon.v1.CommandOutcome
-	202, // 100: halvo.daemon.v1.CommandResult.completed_at:type_name -> google.protobuf.Timestamp
-	92,  // 101: halvo.daemon.v1.CommandResult.install:type_name -> halvo.daemon.v1.InstallOutcome
-	123, // 102: halvo.daemon.v1.CommandResult.start:type_name -> halvo.daemon.v1.StartOutcome
-	134, // 103: halvo.daemon.v1.CommandResult.resource_update:type_name -> halvo.daemon.v1.ResourceUpdateOutcome
-	167, // 104: halvo.daemon.v1.CommandResult.backup:type_name -> halvo.daemon.v1.BackupOutcome
-	168, // 105: halvo.daemon.v1.CommandResult.restore:type_name -> halvo.daemon.v1.RestoreOutcome
-	170, // 106: halvo.daemon.v1.CommandResult.snapshots:type_name -> halvo.daemon.v1.SnapshotList
-	159, // 107: halvo.daemon.v1.CommandResult.management:type_name -> halvo.daemon.v1.ManagementOutcome
-	175, // 108: halvo.daemon.v1.CommandResult.console:type_name -> halvo.daemon.v1.ConsoleCommandOutcome
-	130, // 109: halvo.daemon.v1.CommandResult.node_settings:type_name -> halvo.daemon.v1.NodeSettingsOutcome
-	186, // 110: halvo.daemon.v1.CommandResult.prepare_transfer_in:type_name -> halvo.daemon.v1.PrepareTransferInOutcome
-	187, // 111: halvo.daemon.v1.CommandResult.commit_transfer_in:type_name -> halvo.daemon.v1.CommitTransferInOutcome
-	188, // 112: halvo.daemon.v1.CommandResult.transfer_out:type_name -> halvo.daemon.v1.TransferOutOutcome
-	189, // 113: halvo.daemon.v1.CommandResult.cancel_transfer:type_name -> halvo.daemon.v1.CancelTransferOutcome
-	199, // 114: halvo.daemon.v1.CommandResult.update_daemon:type_name -> halvo.daemon.v1.UpdateDaemonOutcome
-	142, // 115: halvo.daemon.v1.CommandResult.compare_backup:type_name -> halvo.daemon.v1.CompareBackupOutcome
-	83,  // 116: halvo.daemon.v1.CommandResult.delete_server_files:type_name -> halvo.daemon.v1.DeleteServerFilesOutcome
-	192, // 117: halvo.daemon.v1.CommandResult.release_shared_server:type_name -> halvo.daemon.v1.ReleaseSharedServerOutcome
-	194, // 118: halvo.daemon.v1.CommandResult.adopt_shared_server:type_name -> halvo.daemon.v1.AdoptSharedServerOutcome
-	196, // 119: halvo.daemon.v1.CommandResult.unrelease_shared_server:type_name -> halvo.daemon.v1.UnreleaseSharedServerOutcome
-	1,   // 120: halvo.daemon.v1.ServerStateChanged.state:type_name -> halvo.daemon.v1.ServerState
-	202, // 121: halvo.daemon.v1.ServerStateChanged.occurred_at:type_name -> google.protobuf.Timestamp
-	26,  // 122: halvo.daemon.v1.ServerStateChanged.exit_reason:type_name -> halvo.daemon.v1.ExitReason
-	202, // 123: halvo.daemon.v1.Heartbeat.sent_at:type_name -> google.protobuf.Timestamp
-	105, // 124: halvo.daemon.v1.GetServerResponse.server:type_name -> halvo.daemon.v1.ServerSpec
-	127, // 125: halvo.daemon.v1.GetServerResponse.node_settings:type_name -> halvo.daemon.v1.NodeSettings
-	4,   // 126: halvo.daemon.v1.StopMethod.signal:type_name -> halvo.daemon.v1.StopSignal
-	99,  // 127: halvo.daemon.v1.StopMethod.native:type_name -> halvo.daemon.v1.NativeStop
-	6,   // 128: halvo.daemon.v1.ConfigEdit.type:type_name -> halvo.daemon.v1.ConfigValueType
-	5,   // 129: halvo.daemon.v1.ConfigFile.parser:type_name -> halvo.daemon.v1.ConfigParser
-	101, // 130: halvo.daemon.v1.ConfigFile.edits:type_name -> halvo.daemon.v1.ConfigEdit
-	7,   // 131: halvo.daemon.v1.InstallSpec.shell:type_name -> halvo.daemon.v1.InstallShell
-	8,   // 132: halvo.daemon.v1.InstallSpec.rootfs:type_name -> halvo.daemon.v1.InstallRootfs
-	200, // 133: halvo.daemon.v1.ServerSpec.environment:type_name -> halvo.daemon.v1.ServerSpec.EnvironmentEntry
-	104, // 134: halvo.daemon.v1.ServerSpec.limits:type_name -> halvo.daemon.v1.ServerLimits
-	98,  // 135: halvo.daemon.v1.ServerSpec.stop:type_name -> halvo.daemon.v1.StopMethod
-	100, // 136: halvo.daemon.v1.ServerSpec.started:type_name -> halvo.daemon.v1.StartedDetection
-	102, // 137: halvo.daemon.v1.ServerSpec.config_files:type_name -> halvo.daemon.v1.ConfigFile
-	103, // 138: halvo.daemon.v1.ServerSpec.install:type_name -> halvo.daemon.v1.InstallSpec
-	23,  // 139: halvo.daemon.v1.ServerSpec.runtime:type_name -> halvo.daemon.v1.EggRuntime
-	120, // 140: halvo.daemon.v1.ServerSpec.cpu:type_name -> halvo.daemon.v1.CpuPlacement
-	121, // 141: halvo.daemon.v1.ServerSpec.jvm:type_name -> halvo.daemon.v1.JvmSettings
-	57,  // 142: halvo.daemon.v1.ServerSpec.ports:type_name -> halvo.daemon.v1.PortBinding
-	115, // 143: halvo.daemon.v1.ServerSpec.mounts:type_name -> halvo.daemon.v1.Mount
-	113, // 144: halvo.daemon.v1.ServerSpec.network:type_name -> halvo.daemon.v1.ServerNetwork
-	16,  // 145: halvo.daemon.v1.ServerSpec.features:type_name -> halvo.daemon.v1.EggFeature
-	106, // 146: halvo.daemon.v1.ServerSpec.crash_policy:type_name -> halvo.daemon.v1.CrashPolicy
-	201, // 147: halvo.daemon.v1.ServerSpec.docker_labels:type_name -> halvo.daemon.v1.ServerSpec.DockerLabelsEntry
-	9,   // 148: halvo.daemon.v1.ServerSpec.startup_mode:type_name -> halvo.daemon.v1.StartupMode
-	202, // 149: halvo.daemon.v1.ServerRuntimeReport.last_crash_at:type_name -> google.protobuf.Timestamp
-	10,  // 150: halvo.daemon.v1.ServerRuntimeReport.restart_decision:type_name -> halvo.daemon.v1.RestartDecision
-	11,  // 151: halvo.daemon.v1.ServerRuntimeReport.io_weight_state:type_name -> halvo.daemon.v1.IoWeightState
-	108, // 152: halvo.daemon.v1.NodeRuntimeReport.orphans:type_name -> halvo.daemon.v1.OrphanContainer
-	110, // 153: halvo.daemon.v1.NodeRuntimeReport.runtime_versions:type_name -> halvo.daemon.v1.RuntimeVersions
-	111, // 154: halvo.daemon.v1.NodeRuntimeReport.runtime_advisories:type_name -> halvo.daemon.v1.RuntimeAdvisoryMatch
-	14,  // 155: halvo.daemon.v1.NodeRuntimeReport.advisory_list:type_name -> halvo.daemon.v1.AdvisoryListState
-	202, // 156: halvo.daemon.v1.NodeRuntimeReport.advisories_issued_at:type_name -> google.protobuf.Timestamp
-	13,  // 157: halvo.daemon.v1.RuntimeAdvisoryMatch.severity:type_name -> halvo.daemon.v1.AdvisorySeverity
-	112, // 158: halvo.daemon.v1.RuntimeAdvisoryMatch.matches:type_name -> halvo.daemon.v1.RuntimeComponentMatch
-	12,  // 159: halvo.daemon.v1.RuntimeComponentMatch.component:type_name -> halvo.daemon.v1.RuntimeComponent
-	15,  // 160: halvo.daemon.v1.ServerNetwork.mode:type_name -> halvo.daemon.v1.NetworkMode
-	20,  // 161: halvo.daemon.v1.NodeCheck.id:type_name -> halvo.daemon.v1.NodeCheckId
-	22,  // 162: halvo.daemon.v1.NodeCheck.status:type_name -> halvo.daemon.v1.CheckStatus
-	21,  // 163: halvo.daemon.v1.NodeCheck.firewall_manager:type_name -> halvo.daemon.v1.FirewallManager
-	24,  // 164: halvo.daemon.v1.CpuPlacement.mode:type_name -> halvo.daemon.v1.CpuMode
-	25,  // 165: halvo.daemon.v1.JvmSettings.mode:type_name -> halvo.daemon.v1.JvmMode
-	122, // 166: halvo.daemon.v1.StartOutcome.jvm:type_name -> halvo.daemon.v1.JvmPlan
-	131, // 167: halvo.daemon.v1.StartOutcome.applied:type_name -> halvo.daemon.v1.AppliedResources
-	59,  // 168: halvo.daemon.v1.StartOutcome.applied_port_set:type_name -> halvo.daemon.v1.PortSetRef
-	116, // 169: halvo.daemon.v1.StartOutcome.skipped_mounts:type_name -> halvo.daemon.v1.SkippedMount
-	27,  // 170: halvo.daemon.v1.ServerResources.disk_state:type_name -> halvo.daemon.v1.DiskState
-	28,  // 171: halvo.daemon.v1.ServerResources.disk_source:type_name -> halvo.daemon.v1.DiskSource
-	202, // 172: halvo.daemon.v1.ServerResources.disk_measured_at:type_name -> google.protobuf.Timestamp
-	29,  // 173: halvo.daemon.v1.ServerResources.cpu_burst:type_name -> halvo.daemon.v1.CpuBurstState
-	202, // 174: halvo.daemon.v1.ResourceReport.sampled_at:type_name -> google.protobuf.Timestamp
-	125, // 175: halvo.daemon.v1.ResourceReport.node:type_name -> halvo.daemon.v1.NodeResources
-	124, // 176: halvo.daemon.v1.ResourceReport.servers:type_name -> halvo.daemon.v1.ServerResources
-	132, // 177: halvo.daemon.v1.ResourceReport.migrations:type_name -> halvo.daemon.v1.MigrationStatus
-	173, // 178: halvo.daemon.v1.NodeSettings.container_access:type_name -> halvo.daemon.v1.ContainerAccess
-	174, // 179: halvo.daemon.v1.NodeSettings.protected_tuples:type_name -> halvo.daemon.v1.ProtectedTuple
-	114, // 180: halvo.daemon.v1.NodeSettings.macvlan:type_name -> halvo.daemon.v1.MacvlanPool
-	128, // 181: halvo.daemon.v1.NodeSettings.pull_private_allowlist:type_name -> halvo.daemon.v1.PullAllowEntry
-	30,  // 182: halvo.daemon.v1.NodeSettings.pull_plain_http:type_name -> halvo.daemon.v1.PullPlainHttp
-	31,  // 183: halvo.daemon.v1.NodeSettings.backup_archive_digest:type_name -> halvo.daemon.v1.BackupArchiveDigest
-	127, // 184: halvo.daemon.v1.ApplyNodeSettings.node_settings:type_name -> halvo.daemon.v1.NodeSettings
-	24,  // 185: halvo.daemon.v1.AppliedResources.cpu_mode:type_name -> halvo.daemon.v1.CpuMode
-	202, // 186: halvo.daemon.v1.AppliedResources.container_started_at:type_name -> google.protobuf.Timestamp
-	17,  // 187: halvo.daemon.v1.AppliedResources.disk_quota_mode:type_name -> halvo.daemon.v1.DiskQuotaMode
-	32,  // 188: halvo.daemon.v1.AppliedResources.migration_phase:type_name -> halvo.daemon.v1.MigrationPhase
-	32,  // 189: halvo.daemon.v1.MigrationStatus.phase:type_name -> halvo.daemon.v1.MigrationPhase
-	202, // 190: halvo.daemon.v1.MigrationStatus.updated_at:type_name -> google.protobuf.Timestamp
-	104, // 191: halvo.daemon.v1.UpdateResources.limits:type_name -> halvo.daemon.v1.ServerLimits
-	120, // 192: halvo.daemon.v1.UpdateResources.cpu:type_name -> halvo.daemon.v1.CpuPlacement
-	121, // 193: halvo.daemon.v1.UpdateResources.jvm:type_name -> halvo.daemon.v1.JvmSettings
-	127, // 194: halvo.daemon.v1.UpdateResources.node_settings:type_name -> halvo.daemon.v1.NodeSettings
-	33,  // 195: halvo.daemon.v1.ResourceUpdateOutcome.applied_live:type_name -> halvo.daemon.v1.ResourceField
-	33,  // 196: halvo.daemon.v1.ResourceUpdateOutcome.on_restart:type_name -> halvo.daemon.v1.ResourceField
-	131, // 197: halvo.daemon.v1.ResourceUpdateOutcome.applied:type_name -> halvo.daemon.v1.AppliedResources
-	34,  // 198: halvo.daemon.v1.RepositoryAccess.kind:type_name -> halvo.daemon.v1.RepositoryKind
-	135, // 199: halvo.daemon.v1.BackupServer.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	136, // 200: halvo.daemon.v1.BackupServer.init:type_name -> halvo.daemon.v1.RepositoryInit
-	137, // 201: halvo.daemon.v1.BackupServer.lease:type_name -> halvo.daemon.v1.RepositoryLease
-	135, // 202: halvo.daemon.v1.RestoreBackup.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	35,  // 203: halvo.daemon.v1.RestoreBackup.mode:type_name -> halvo.daemon.v1.RestoreMode
-	137, // 204: halvo.daemon.v1.RestoreBackup.lease:type_name -> halvo.daemon.v1.RepositoryLease
-	135, // 205: halvo.daemon.v1.CompareBackup.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	137, // 206: halvo.daemon.v1.CompareBackup.lease:type_name -> halvo.daemon.v1.RepositoryLease
-	141, // 207: halvo.daemon.v1.CompareBackupOutcome.top_level:type_name -> halvo.daemon.v1.CompareTopLevel
-	135, // 208: halvo.daemon.v1.PrepareBackupDownload.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	202, // 209: halvo.daemon.v1.PrepareBackupDownload.expires_at:type_name -> google.protobuf.Timestamp
-	137, // 210: halvo.daemon.v1.PrepareBackupDownload.lease:type_name -> halvo.daemon.v1.RepositoryLease
-	135, // 211: halvo.daemon.v1.ForgetSnapshots.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	135, // 212: halvo.daemon.v1.InitRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	135, // 213: halvo.daemon.v1.AddRecoveryKey.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	135, // 214: halvo.daemon.v1.RemoveKey.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	135, // 215: halvo.daemon.v1.WriteRecoveryFile.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	135, // 216: halvo.daemon.v1.RemoveRecoveryFile.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	135, // 217: halvo.daemon.v1.PruneRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	135, // 218: halvo.daemon.v1.UnlockRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	135, // 219: halvo.daemon.v1.RepositoryStats.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	36,  // 220: halvo.daemon.v1.RepositoryStats.mode:type_name -> halvo.daemon.v1.StatsMode
-	135, // 221: halvo.daemon.v1.SampleRestore.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	135, // 222: halvo.daemon.v1.DeleteRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	135, // 223: halvo.daemon.v1.ListSnapshots.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	37,  // 224: halvo.daemon.v1.LeaseEvent.kind:type_name -> halvo.daemon.v1.LeaseEventKind
-	202, // 225: halvo.daemon.v1.LeaseEvent.deadline:type_name -> google.protobuf.Timestamp
-	202, // 226: halvo.daemon.v1.LeaseEvent.at:type_name -> google.protobuf.Timestamp
-	160, // 227: halvo.daemon.v1.OperationEvent.download:type_name -> halvo.daemon.v1.BackupDownloadOutcome
-	161, // 228: halvo.daemon.v1.OperationEvent.lease:type_name -> halvo.daemon.v1.LeaseEvent
-	163, // 229: halvo.daemon.v1.OperationEvent.export_progress:type_name -> halvo.daemon.v1.BackupExportProgress
-	164, // 230: halvo.daemon.v1.OperationEvent.export_ready:type_name -> halvo.daemon.v1.BackupExportReady
-	202, // 231: halvo.daemon.v1.BackupsDirUsage.measured_at:type_name -> google.protobuf.Timestamp
-	158, // 232: halvo.daemon.v1.BackupOutcome.receipt:type_name -> halvo.daemon.v1.BackupReceipt
-	38,  // 233: halvo.daemon.v1.RestoreOutcome.phase_reached:type_name -> halvo.daemon.v1.RestorePhase
-	202, // 234: halvo.daemon.v1.SnapshotInfo.time:type_name -> google.protobuf.Timestamp
-	169, // 235: halvo.daemon.v1.SnapshotList.snapshots:type_name -> halvo.daemon.v1.SnapshotInfo
-	39,  // 236: halvo.daemon.v1.BackupProgress.kind:type_name -> halvo.daemon.v1.ProgressKind
-	40,  // 237: halvo.daemon.v1.ConsoleCommandOutcome.state:type_name -> halvo.daemon.v1.ConsoleWriteState
-	176, // 238: halvo.daemon.v1.ActivityProperty.list:type_name -> halvo.daemon.v1.StringList
-	202, // 239: halvo.daemon.v1.ActivityEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	177, // 240: halvo.daemon.v1.ActivityEvent.properties:type_name -> halvo.daemon.v1.ActivityProperty
-	178, // 241: halvo.daemon.v1.ActivityBatch.events:type_name -> halvo.daemon.v1.ActivityEvent
-	105, // 242: halvo.daemon.v1.PrepareTransferIn.server_spec:type_name -> halvo.daemon.v1.ServerSpec
-	135, // 243: halvo.daemon.v1.PrepareTransferIn.repository:type_name -> halvo.daemon.v1.RepositoryAccess
-	135, // 244: halvo.daemon.v1.CommitTransferIn.repository_credentials:type_name -> halvo.daemon.v1.RepositoryAccess
-	42,  // 245: halvo.daemon.v1.TransferProgress.side:type_name -> halvo.daemon.v1.TransferSide
-	41,  // 246: halvo.daemon.v1.TransferProgress.phase:type_name -> halvo.daemon.v1.TransferPhase
-	41,  // 247: halvo.daemon.v1.PrepareTransferInOutcome.phase_reached:type_name -> halvo.daemon.v1.TransferPhase
-	43,  // 248: halvo.daemon.v1.CancelTransferOutcome.state:type_name -> halvo.daemon.v1.CancelTransferState
-	190, // 249: halvo.daemon.v1.ReleaseSharedServerOutcome.data:type_name -> halvo.daemon.v1.SharedDirectoryIdentity
-	190, // 250: halvo.daemon.v1.ReleaseSharedServerOutcome.recovery:type_name -> halvo.daemon.v1.SharedDirectoryIdentity
-	105, // 251: halvo.daemon.v1.AdoptSharedServer.server_spec:type_name -> halvo.daemon.v1.ServerSpec
-	190, // 252: halvo.daemon.v1.AdoptSharedServer.data:type_name -> halvo.daemon.v1.SharedDirectoryIdentity
-	190, // 253: halvo.daemon.v1.AdoptSharedServer.recovery:type_name -> halvo.daemon.v1.SharedDirectoryIdentity
-	44,  // 254: halvo.daemon.v1.UnreleaseSharedServerOutcome.state:type_name -> halvo.daemon.v1.UnreleaseSharedServerState
-	45,  // 255: halvo.daemon.v1.UpdateDaemon.channel:type_name -> halvo.daemon.v1.ReleaseChannel
-	46,  // 256: halvo.daemon.v1.UpdateStatus.phase:type_name -> halvo.daemon.v1.UpdatePhase
-	46,  // 257: halvo.daemon.v1.UpdateDaemonOutcome.phase_reached:type_name -> halvo.daemon.v1.UpdatePhase
-	46,  // 258: halvo.daemon.v1.UpdateDaemonOutcome.failed_phase:type_name -> halvo.daemon.v1.UpdatePhase
-	53,  // 259: halvo.daemon.v1.NodeLink.Hello:input_type -> halvo.daemon.v1.HelloRequest
-	76,  // 260: halvo.daemon.v1.NodeLink.Connect:input_type -> halvo.daemon.v1.ConnectRequest
-	96,  // 261: halvo.daemon.v1.NodeLink.GetServer:input_type -> halvo.daemon.v1.GetServerRequest
-	68,  // 262: halvo.daemon.v1.NodeLink.AuthenticateSftp:input_type -> halvo.daemon.v1.AuthenticateSftpRequest
-	73,  // 263: halvo.daemon.v1.NodeLink.RenewSftpSessions:input_type -> halvo.daemon.v1.RenewSftpSessionsRequest
-	66,  // 264: halvo.daemon.v1.NodeLink.GetRevocationSnapshot:input_type -> halvo.daemon.v1.GetRevocationSnapshotRequest
-	69,  // 265: halvo.daemon.v1.NodeLink.AuthenticateSftpKey:input_type -> halvo.daemon.v1.AuthenticateSftpKeyRequest
-	50,  // 266: halvo.daemon.v1.EnrollLink.Enroll:input_type -> halvo.daemon.v1.EnrollRequest
-	62,  // 267: halvo.daemon.v1.NodeLink.Hello:output_type -> halvo.daemon.v1.HelloResponse
-	77,  // 268: halvo.daemon.v1.NodeLink.Connect:output_type -> halvo.daemon.v1.ConnectResponse
-	97,  // 269: halvo.daemon.v1.NodeLink.GetServer:output_type -> halvo.daemon.v1.GetServerResponse
-	71,  // 270: halvo.daemon.v1.NodeLink.AuthenticateSftp:output_type -> halvo.daemon.v1.AuthenticateSftpResponse
-	75,  // 271: halvo.daemon.v1.NodeLink.RenewSftpSessions:output_type -> halvo.daemon.v1.RenewSftpSessionsResponse
-	67,  // 272: halvo.daemon.v1.NodeLink.GetRevocationSnapshot:output_type -> halvo.daemon.v1.GetRevocationSnapshotResponse
-	70,  // 273: halvo.daemon.v1.NodeLink.AuthenticateSftpKey:output_type -> halvo.daemon.v1.AuthenticateSftpKeyResponse
-	51,  // 274: halvo.daemon.v1.EnrollLink.Enroll:output_type -> halvo.daemon.v1.EnrollResponse
-	267, // [267:275] is the sub-list for method output_type
-	259, // [259:267] is the sub-list for method input_type
-	259, // [259:259] is the sub-list for extension type_name
-	259, // [259:259] is the sub-list for extension extendee
-	0,   // [0:259] is the sub-list for field type_name
+	22,  // 0: halvo.daemon.v1.SystemInfo.disk_quota_mode:type_name -> halvo.daemon.v1.DiskQuotaMode
+	23,  // 1: halvo.daemon.v1.SystemInfo.userland_proxy:type_name -> halvo.daemon.v1.UserlandProxy
+	24,  // 2: halvo.daemon.v1.SystemInfo.transparent_huge_pages:type_name -> halvo.daemon.v1.ThpMode
+	130, // 3: halvo.daemon.v1.SystemInfo.cpu_cores:type_name -> halvo.daemon.v1.CpuCore
+	131, // 4: halvo.daemon.v1.SystemInfo.checks:type_name -> halvo.daemon.v1.NodeCheck
+	58,  // 5: halvo.daemon.v1.SystemInfo.installer_scratch:type_name -> halvo.daemon.v1.InstallerScratch
+	0,   // 6: halvo.daemon.v1.SystemInfo.deployment:type_name -> halvo.daemon.v1.DaemonDeployment
+	1,   // 7: halvo.daemon.v1.SystemInfo.docker_mode:type_name -> halvo.daemon.v1.DockerMode
+	57,  // 8: halvo.daemon.v1.SystemInfo.data_directories:type_name -> halvo.daemon.v1.DataDirectory
+	2,   // 9: halvo.daemon.v1.DataDirectory.kind:type_name -> halvo.daemon.v1.DataDirectoryKind
+	3,   // 10: halvo.daemon.v1.InstallerScratch.mode:type_name -> halvo.daemon.v1.InstallerScratchMode
+	56,  // 11: halvo.daemon.v1.EnrollRequest.system:type_name -> halvo.daemon.v1.SystemInfo
+	59,  // 12: halvo.daemon.v1.EnrollResponse.signing_keys:type_name -> halvo.daemon.v1.SigningKey
+	4,   // 13: halvo.daemon.v1.ServerObservation.state:type_name -> halvo.daemon.v1.ServerState
+	56,  // 14: halvo.daemon.v1.HelloRequest.system:type_name -> halvo.daemon.v1.SystemInfo
+	62,  // 15: halvo.daemon.v1.HelloRequest.servers:type_name -> halvo.daemon.v1.ServerObservation
+	71,  // 16: halvo.daemon.v1.HelloRequest.commands:type_name -> halvo.daemon.v1.CommandStatus
+	70,  // 17: halvo.daemon.v1.HelloRequest.sftp:type_name -> halvo.daemon.v1.SftpInfo
+	147, // 18: halvo.daemon.v1.HelloRequest.applied_resources:type_name -> halvo.daemon.v1.AppliedResources
+	148, // 19: halvo.daemon.v1.HelloRequest.migrations:type_name -> halvo.daemon.v1.MigrationStatus
+	68,  // 20: halvo.daemon.v1.HelloRequest.applied_ports:type_name -> halvo.daemon.v1.ServerPorts
+	66,  // 21: halvo.daemon.v1.HelloRequest.truncation:type_name -> halvo.daemon.v1.HelloTruncation
+	64,  // 22: halvo.daemon.v1.HelloRequest.storage_pool:type_name -> halvo.daemon.v1.StoragePoolReport
+	65,  // 23: halvo.daemon.v1.StoragePoolReport.id_mapping:type_name -> halvo.daemon.v1.StoragePoolIdMapping
+	67,  // 24: halvo.daemon.v1.ServerPorts.ports:type_name -> halvo.daemon.v1.PortBinding
+	101, // 25: halvo.daemon.v1.CommandStatus.result:type_name -> halvo.daemon.v1.CommandResult
+	225, // 26: halvo.daemon.v1.CommandStatus.execution_deadline:type_name -> google.protobuf.Timestamp
+	59,  // 27: halvo.daemon.v1.HelloResponse.signing_keys:type_name -> halvo.daemon.v1.SigningKey
+	75,  // 28: halvo.daemon.v1.HelloResponse.revocations:type_name -> halvo.daemon.v1.RevocationEntry
+	140, // 29: halvo.daemon.v1.HelloResponse.node_settings:type_name -> halvo.daemon.v1.NodeSettings
+	73,  // 30: halvo.daemon.v1.RevocationEntry.user:type_name -> halvo.daemon.v1.UserVersion
+	74,  // 31: halvo.daemon.v1.RevocationEntry.server:type_name -> halvo.daemon.v1.ServerVersion
+	73,  // 32: halvo.daemon.v1.GetRevocationSnapshotResponse.users:type_name -> halvo.daemon.v1.UserVersion
+	74,  // 33: halvo.daemon.v1.GetRevocationSnapshotResponse.servers:type_name -> halvo.daemon.v1.ServerVersion
+	81,  // 34: halvo.daemon.v1.AuthenticateSftpKeyResponse.grant:type_name -> halvo.daemon.v1.AuthenticateSftpResponse
+	225, // 35: halvo.daemon.v1.AuthenticateSftpResponse.authenticated_at:type_name -> google.protobuf.Timestamp
+	225, // 36: halvo.daemon.v1.AuthenticateSftpResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
+	5,   // 37: halvo.daemon.v1.AuthenticateSftpResponse.auth_method:type_name -> halvo.daemon.v1.SftpAuthMethod
+	225, // 38: halvo.daemon.v1.SftpLease.authenticated_at:type_name -> google.protobuf.Timestamp
+	5,   // 39: halvo.daemon.v1.SftpLease.auth_method:type_name -> halvo.daemon.v1.SftpAuthMethod
+	82,  // 40: halvo.daemon.v1.RenewSftpSessionsRequest.leases:type_name -> halvo.daemon.v1.SftpLease
+	225, // 41: halvo.daemon.v1.SftpLeaseRenewal.lease_expires_at:type_name -> google.protobuf.Timestamp
+	84,  // 42: halvo.daemon.v1.RenewSftpSessionsResponse.renewals:type_name -> halvo.daemon.v1.SftpLeaseRenewal
+	101, // 43: halvo.daemon.v1.ConnectRequest.command_result:type_name -> halvo.daemon.v1.CommandResult
+	103, // 44: halvo.daemon.v1.ConnectRequest.state_changed:type_name -> halvo.daemon.v1.ServerStateChanged
+	105, // 45: halvo.daemon.v1.ConnectRequest.heartbeat:type_name -> halvo.daemon.v1.Heartbeat
+	96,  // 46: halvo.daemon.v1.ConnectRequest.command_accepted:type_name -> halvo.daemon.v1.CommandAccepted
+	139, // 47: halvo.daemon.v1.ConnectRequest.resource_report:type_name -> halvo.daemon.v1.ResourceReport
+	187, // 48: halvo.daemon.v1.ConnectRequest.backup_progress:type_name -> halvo.daemon.v1.BackupProgress
+	195, // 49: halvo.daemon.v1.ConnectRequest.activity_batch:type_name -> halvo.daemon.v1.ActivityBatch
+	178, // 50: halvo.daemon.v1.ConnectRequest.operation_event:type_name -> halvo.daemon.v1.OperationEvent
+	182, // 51: halvo.daemon.v1.ConnectRequest.backups_dir_usage:type_name -> halvo.daemon.v1.BackupsDirUsage
+	201, // 52: halvo.daemon.v1.ConnectRequest.transfer_progress:type_name -> halvo.daemon.v1.TransferProgress
+	221, // 53: halvo.daemon.v1.ConnectRequest.update_status:type_name -> halvo.daemon.v1.UpdateStatus
+	117, // 54: halvo.daemon.v1.ConnectRequest.server_runtime:type_name -> halvo.daemon.v1.ServerRuntimeReport
+	119, // 55: halvo.daemon.v1.ConnectRequest.node_runtime:type_name -> halvo.daemon.v1.NodeRuntimeReport
+	218, // 56: halvo.daemon.v1.ConnectRequest.diagnostics_chunk:type_name -> halvo.daemon.v1.DiagnosticsChunk
+	88,  // 57: halvo.daemon.v1.ConnectResponse.command:type_name -> halvo.daemon.v1.Command
+	105, // 58: halvo.daemon.v1.ConnectResponse.heartbeat:type_name -> halvo.daemon.v1.Heartbeat
+	104, // 59: halvo.daemon.v1.ConnectResponse.event_ack:type_name -> halvo.daemon.v1.EventAck
+	196, // 60: halvo.daemon.v1.ConnectResponse.activity_ack:type_name -> halvo.daemon.v1.ActivityAck
+	181, // 61: halvo.daemon.v1.ConnectResponse.operation_event_ack:type_name -> halvo.daemon.v1.OperationEventAck
+	225, // 62: halvo.daemon.v1.Command.expires_at:type_name -> google.protobuf.Timestamp
+	97,  // 63: halvo.daemon.v1.Command.create_server:type_name -> halvo.daemon.v1.CreateServer
+	98,  // 64: halvo.daemon.v1.Command.start_server:type_name -> halvo.daemon.v1.StartServer
+	99,  // 65: halvo.daemon.v1.Command.stop_server:type_name -> halvo.daemon.v1.StopServer
+	100, // 66: halvo.daemon.v1.Command.install_server:type_name -> halvo.daemon.v1.InstallServer
+	95,  // 67: halvo.daemon.v1.Command.revoke_sessions:type_name -> halvo.daemon.v1.RevokeSessions
+	149, // 68: halvo.daemon.v1.Command.update_resources:type_name -> halvo.daemon.v1.UpdateResources
+	91,  // 69: halvo.daemon.v1.Command.delete_server:type_name -> halvo.daemon.v1.DeleteServer
+	89,  // 70: halvo.daemon.v1.Command.restart_server:type_name -> halvo.daemon.v1.RestartServer
+	90,  // 71: halvo.daemon.v1.Command.kill_server:type_name -> halvo.daemon.v1.KillServer
+	154, // 72: halvo.daemon.v1.Command.backup_server:type_name -> halvo.daemon.v1.BackupServer
+	155, // 73: halvo.daemon.v1.Command.restore_backup:type_name -> halvo.daemon.v1.RestoreBackup
+	159, // 74: halvo.daemon.v1.Command.prepare_backup_download:type_name -> halvo.daemon.v1.PrepareBackupDownload
+	160, // 75: halvo.daemon.v1.Command.forget_snapshots:type_name -> halvo.daemon.v1.ForgetSnapshots
+	172, // 76: halvo.daemon.v1.Command.delete_repository:type_name -> halvo.daemon.v1.DeleteRepository
+	173, // 77: halvo.daemon.v1.Command.list_snapshots:type_name -> halvo.daemon.v1.ListSnapshots
+	188, // 78: halvo.daemon.v1.Command.send_console_command:type_name -> halvo.daemon.v1.SendConsoleCommand
+	161, // 79: halvo.daemon.v1.Command.init_repository:type_name -> halvo.daemon.v1.InitRepository
+	162, // 80: halvo.daemon.v1.Command.add_recovery_key:type_name -> halvo.daemon.v1.AddRecoveryKey
+	163, // 81: halvo.daemon.v1.Command.remove_key:type_name -> halvo.daemon.v1.RemoveKey
+	164, // 82: halvo.daemon.v1.Command.write_recovery_file:type_name -> halvo.daemon.v1.WriteRecoveryFile
+	168, // 83: halvo.daemon.v1.Command.prune_repository:type_name -> halvo.daemon.v1.PruneRepository
+	169, // 84: halvo.daemon.v1.Command.unlock_repository:type_name -> halvo.daemon.v1.UnlockRepository
+	170, // 85: halvo.daemon.v1.Command.repository_stats:type_name -> halvo.daemon.v1.RepositoryStats
+	171, // 86: halvo.daemon.v1.Command.sample_restore:type_name -> halvo.daemon.v1.SampleRestore
+	167, // 87: halvo.daemon.v1.Command.remove_recovery_file:type_name -> halvo.daemon.v1.RemoveRecoveryFile
+	144, // 88: halvo.daemon.v1.Command.apply_node_settings:type_name -> halvo.daemon.v1.ApplyNodeSettings
+	197, // 89: halvo.daemon.v1.Command.prepare_transfer_in:type_name -> halvo.daemon.v1.PrepareTransferIn
+	198, // 90: halvo.daemon.v1.Command.transfer_out:type_name -> halvo.daemon.v1.TransferOut
+	199, // 91: halvo.daemon.v1.Command.commit_transfer_in:type_name -> halvo.daemon.v1.CommitTransferIn
+	200, // 92: halvo.daemon.v1.Command.cancel_transfer:type_name -> halvo.daemon.v1.CancelTransfer
+	220, // 93: halvo.daemon.v1.Command.update_daemon:type_name -> halvo.daemon.v1.UpdateDaemon
+	165, // 94: halvo.daemon.v1.Command.write_profile_chunk:type_name -> halvo.daemon.v1.WriteProfileChunk
+	166, // 95: halvo.daemon.v1.Command.remove_profile_file:type_name -> halvo.daemon.v1.RemoveProfileFile
+	156, // 96: halvo.daemon.v1.Command.compare_backup:type_name -> halvo.daemon.v1.CompareBackup
+	92,  // 97: halvo.daemon.v1.Command.delete_server_files:type_name -> halvo.daemon.v1.DeleteServerFiles
+	207, // 98: halvo.daemon.v1.Command.release_shared_server:type_name -> halvo.daemon.v1.ReleaseSharedServer
+	209, // 99: halvo.daemon.v1.Command.adopt_shared_server:type_name -> halvo.daemon.v1.AdoptSharedServer
+	211, // 100: halvo.daemon.v1.Command.unrelease_shared_server:type_name -> halvo.daemon.v1.UnreleaseSharedServer
+	213, // 101: halvo.daemon.v1.Command.read_docker_disk_usage:type_name -> halvo.daemon.v1.ReadDockerDiskUsage
+	215, // 102: halvo.daemon.v1.Command.prune_images:type_name -> halvo.daemon.v1.PruneImages
+	217, // 103: halvo.daemon.v1.Command.collect_diagnostics:type_name -> halvo.daemon.v1.CollectDiagnostics
+	94,  // 104: halvo.daemon.v1.DeleteServerFilesOutcome.results:type_name -> halvo.daemon.v1.DeletedServerPath
+	75,  // 105: halvo.daemon.v1.RevokeSessions.revocation:type_name -> halvo.daemon.v1.RevocationEntry
+	225, // 106: halvo.daemon.v1.CommandAccepted.execution_deadline:type_name -> google.protobuf.Timestamp
+	6,   // 107: halvo.daemon.v1.CommandResult.outcome:type_name -> halvo.daemon.v1.CommandOutcome
+	225, // 108: halvo.daemon.v1.CommandResult.completed_at:type_name -> google.protobuf.Timestamp
+	102, // 109: halvo.daemon.v1.CommandResult.install:type_name -> halvo.daemon.v1.InstallOutcome
+	135, // 110: halvo.daemon.v1.CommandResult.start:type_name -> halvo.daemon.v1.StartOutcome
+	150, // 111: halvo.daemon.v1.CommandResult.resource_update:type_name -> halvo.daemon.v1.ResourceUpdateOutcome
+	183, // 112: halvo.daemon.v1.CommandResult.backup:type_name -> halvo.daemon.v1.BackupOutcome
+	184, // 113: halvo.daemon.v1.CommandResult.restore:type_name -> halvo.daemon.v1.RestoreOutcome
+	186, // 114: halvo.daemon.v1.CommandResult.snapshots:type_name -> halvo.daemon.v1.SnapshotList
+	175, // 115: halvo.daemon.v1.CommandResult.management:type_name -> halvo.daemon.v1.ManagementOutcome
+	191, // 116: halvo.daemon.v1.CommandResult.console:type_name -> halvo.daemon.v1.ConsoleCommandOutcome
+	145, // 117: halvo.daemon.v1.CommandResult.node_settings:type_name -> halvo.daemon.v1.NodeSettingsOutcome
+	202, // 118: halvo.daemon.v1.CommandResult.prepare_transfer_in:type_name -> halvo.daemon.v1.PrepareTransferInOutcome
+	203, // 119: halvo.daemon.v1.CommandResult.commit_transfer_in:type_name -> halvo.daemon.v1.CommitTransferInOutcome
+	204, // 120: halvo.daemon.v1.CommandResult.transfer_out:type_name -> halvo.daemon.v1.TransferOutOutcome
+	205, // 121: halvo.daemon.v1.CommandResult.cancel_transfer:type_name -> halvo.daemon.v1.CancelTransferOutcome
+	222, // 122: halvo.daemon.v1.CommandResult.update_daemon:type_name -> halvo.daemon.v1.UpdateDaemonOutcome
+	158, // 123: halvo.daemon.v1.CommandResult.compare_backup:type_name -> halvo.daemon.v1.CompareBackupOutcome
+	93,  // 124: halvo.daemon.v1.CommandResult.delete_server_files:type_name -> halvo.daemon.v1.DeleteServerFilesOutcome
+	208, // 125: halvo.daemon.v1.CommandResult.release_shared_server:type_name -> halvo.daemon.v1.ReleaseSharedServerOutcome
+	210, // 126: halvo.daemon.v1.CommandResult.adopt_shared_server:type_name -> halvo.daemon.v1.AdoptSharedServerOutcome
+	212, // 127: halvo.daemon.v1.CommandResult.unrelease_shared_server:type_name -> halvo.daemon.v1.UnreleaseSharedServerOutcome
+	214, // 128: halvo.daemon.v1.CommandResult.read_docker_disk_usage:type_name -> halvo.daemon.v1.ReadDockerDiskUsageOutcome
+	216, // 129: halvo.daemon.v1.CommandResult.prune_images:type_name -> halvo.daemon.v1.PruneImagesOutcome
+	219, // 130: halvo.daemon.v1.CommandResult.collect_diagnostics:type_name -> halvo.daemon.v1.CollectDiagnosticsOutcome
+	4,   // 131: halvo.daemon.v1.ServerStateChanged.state:type_name -> halvo.daemon.v1.ServerState
+	225, // 132: halvo.daemon.v1.ServerStateChanged.occurred_at:type_name -> google.protobuf.Timestamp
+	31,  // 133: halvo.daemon.v1.ServerStateChanged.exit_reason:type_name -> halvo.daemon.v1.ExitReason
+	225, // 134: halvo.daemon.v1.Heartbeat.sent_at:type_name -> google.protobuf.Timestamp
+	115, // 135: halvo.daemon.v1.GetServerResponse.server:type_name -> halvo.daemon.v1.ServerSpec
+	140, // 136: halvo.daemon.v1.GetServerResponse.node_settings:type_name -> halvo.daemon.v1.NodeSettings
+	7,   // 137: halvo.daemon.v1.StopMethod.signal:type_name -> halvo.daemon.v1.StopSignal
+	109, // 138: halvo.daemon.v1.StopMethod.native:type_name -> halvo.daemon.v1.NativeStop
+	9,   // 139: halvo.daemon.v1.ConfigEdit.type:type_name -> halvo.daemon.v1.ConfigValueType
+	8,   // 140: halvo.daemon.v1.ConfigFile.parser:type_name -> halvo.daemon.v1.ConfigParser
+	111, // 141: halvo.daemon.v1.ConfigFile.edits:type_name -> halvo.daemon.v1.ConfigEdit
+	10,  // 142: halvo.daemon.v1.InstallSpec.shell:type_name -> halvo.daemon.v1.InstallShell
+	11,  // 143: halvo.daemon.v1.InstallSpec.rootfs:type_name -> halvo.daemon.v1.InstallRootfs
+	223, // 144: halvo.daemon.v1.ServerSpec.environment:type_name -> halvo.daemon.v1.ServerSpec.EnvironmentEntry
+	114, // 145: halvo.daemon.v1.ServerSpec.limits:type_name -> halvo.daemon.v1.ServerLimits
+	108, // 146: halvo.daemon.v1.ServerSpec.stop:type_name -> halvo.daemon.v1.StopMethod
+	110, // 147: halvo.daemon.v1.ServerSpec.started:type_name -> halvo.daemon.v1.StartedDetection
+	112, // 148: halvo.daemon.v1.ServerSpec.config_files:type_name -> halvo.daemon.v1.ConfigFile
+	113, // 149: halvo.daemon.v1.ServerSpec.install:type_name -> halvo.daemon.v1.InstallSpec
+	28,  // 150: halvo.daemon.v1.ServerSpec.runtime:type_name -> halvo.daemon.v1.EggRuntime
+	132, // 151: halvo.daemon.v1.ServerSpec.cpu:type_name -> halvo.daemon.v1.CpuPlacement
+	133, // 152: halvo.daemon.v1.ServerSpec.jvm:type_name -> halvo.daemon.v1.JvmSettings
+	67,  // 153: halvo.daemon.v1.ServerSpec.ports:type_name -> halvo.daemon.v1.PortBinding
+	127, // 154: halvo.daemon.v1.ServerSpec.mounts:type_name -> halvo.daemon.v1.Mount
+	125, // 155: halvo.daemon.v1.ServerSpec.network:type_name -> halvo.daemon.v1.ServerNetwork
+	21,  // 156: halvo.daemon.v1.ServerSpec.features:type_name -> halvo.daemon.v1.EggFeature
+	116, // 157: halvo.daemon.v1.ServerSpec.crash_policy:type_name -> halvo.daemon.v1.CrashPolicy
+	224, // 158: halvo.daemon.v1.ServerSpec.docker_labels:type_name -> halvo.daemon.v1.ServerSpec.DockerLabelsEntry
+	12,  // 159: halvo.daemon.v1.ServerSpec.startup_mode:type_name -> halvo.daemon.v1.StartupMode
+	225, // 160: halvo.daemon.v1.ServerRuntimeReport.last_crash_at:type_name -> google.protobuf.Timestamp
+	13,  // 161: halvo.daemon.v1.ServerRuntimeReport.restart_decision:type_name -> halvo.daemon.v1.RestartDecision
+	14,  // 162: halvo.daemon.v1.ServerRuntimeReport.io_weight_state:type_name -> halvo.daemon.v1.IoWeightState
+	118, // 163: halvo.daemon.v1.NodeRuntimeReport.orphans:type_name -> halvo.daemon.v1.OrphanContainer
+	122, // 164: halvo.daemon.v1.NodeRuntimeReport.runtime_versions:type_name -> halvo.daemon.v1.RuntimeVersions
+	123, // 165: halvo.daemon.v1.NodeRuntimeReport.runtime_advisories:type_name -> halvo.daemon.v1.RuntimeAdvisoryMatch
+	19,  // 166: halvo.daemon.v1.NodeRuntimeReport.advisory_list:type_name -> halvo.daemon.v1.AdvisoryListState
+	225, // 167: halvo.daemon.v1.NodeRuntimeReport.advisories_issued_at:type_name -> google.protobuf.Timestamp
+	121, // 168: halvo.daemon.v1.NodeRuntimeReport.daemon_settings:type_name -> halvo.daemon.v1.EffectiveDaemonSetting
+	145, // 169: halvo.daemon.v1.NodeRuntimeReport.node_settings_outcome:type_name -> halvo.daemon.v1.NodeSettingsOutcome
+	15,  // 170: halvo.daemon.v1.NodeRuntimeReport.swap_accounting:type_name -> halvo.daemon.v1.SwapAccounting
+	120, // 171: halvo.daemon.v1.NodeRuntimeReport.interface_addresses:type_name -> halvo.daemon.v1.InterfaceAddress
+	16,  // 172: halvo.daemon.v1.EffectiveDaemonSetting.source:type_name -> halvo.daemon.v1.DaemonSettingSource
+	18,  // 173: halvo.daemon.v1.RuntimeAdvisoryMatch.severity:type_name -> halvo.daemon.v1.AdvisorySeverity
+	124, // 174: halvo.daemon.v1.RuntimeAdvisoryMatch.matches:type_name -> halvo.daemon.v1.RuntimeComponentMatch
+	17,  // 175: halvo.daemon.v1.RuntimeComponentMatch.component:type_name -> halvo.daemon.v1.RuntimeComponent
+	20,  // 176: halvo.daemon.v1.ServerNetwork.mode:type_name -> halvo.daemon.v1.NetworkMode
+	25,  // 177: halvo.daemon.v1.NodeCheck.id:type_name -> halvo.daemon.v1.NodeCheckId
+	27,  // 178: halvo.daemon.v1.NodeCheck.status:type_name -> halvo.daemon.v1.CheckStatus
+	26,  // 179: halvo.daemon.v1.NodeCheck.firewall_manager:type_name -> halvo.daemon.v1.FirewallManager
+	29,  // 180: halvo.daemon.v1.CpuPlacement.mode:type_name -> halvo.daemon.v1.CpuMode
+	30,  // 181: halvo.daemon.v1.JvmSettings.mode:type_name -> halvo.daemon.v1.JvmMode
+	134, // 182: halvo.daemon.v1.StartOutcome.jvm:type_name -> halvo.daemon.v1.JvmPlan
+	147, // 183: halvo.daemon.v1.StartOutcome.applied:type_name -> halvo.daemon.v1.AppliedResources
+	69,  // 184: halvo.daemon.v1.StartOutcome.applied_port_set:type_name -> halvo.daemon.v1.PortSetRef
+	128, // 185: halvo.daemon.v1.StartOutcome.skipped_mounts:type_name -> halvo.daemon.v1.SkippedMount
+	32,  // 186: halvo.daemon.v1.ServerResources.disk_state:type_name -> halvo.daemon.v1.DiskState
+	33,  // 187: halvo.daemon.v1.ServerResources.disk_source:type_name -> halvo.daemon.v1.DiskSource
+	225, // 188: halvo.daemon.v1.ServerResources.disk_measured_at:type_name -> google.protobuf.Timestamp
+	34,  // 189: halvo.daemon.v1.ServerResources.cpu_burst:type_name -> halvo.daemon.v1.CpuBurstState
+	138, // 190: halvo.daemon.v1.NodeResources.disks:type_name -> halvo.daemon.v1.NodeDisk
+	35,  // 191: halvo.daemon.v1.NodeDisk.purposes:type_name -> halvo.daemon.v1.NodeDiskPurpose
+	225, // 192: halvo.daemon.v1.ResourceReport.sampled_at:type_name -> google.protobuf.Timestamp
+	137, // 193: halvo.daemon.v1.ResourceReport.node:type_name -> halvo.daemon.v1.NodeResources
+	136, // 194: halvo.daemon.v1.ResourceReport.servers:type_name -> halvo.daemon.v1.ServerResources
+	148, // 195: halvo.daemon.v1.ResourceReport.migrations:type_name -> halvo.daemon.v1.MigrationStatus
+	189, // 196: halvo.daemon.v1.NodeSettings.container_access:type_name -> halvo.daemon.v1.ContainerAccess
+	190, // 197: halvo.daemon.v1.NodeSettings.protected_tuples:type_name -> halvo.daemon.v1.ProtectedTuple
+	126, // 198: halvo.daemon.v1.NodeSettings.macvlan:type_name -> halvo.daemon.v1.MacvlanPool
+	143, // 199: halvo.daemon.v1.NodeSettings.pull_private_allowlist:type_name -> halvo.daemon.v1.PullAllowEntry
+	38,  // 200: halvo.daemon.v1.NodeSettings.pull_plain_http:type_name -> halvo.daemon.v1.PullPlainHttp
+	39,  // 201: halvo.daemon.v1.NodeSettings.backup_archive_digest:type_name -> halvo.daemon.v1.BackupArchiveDigest
+	141, // 202: halvo.daemon.v1.NodeSettings.daemon:type_name -> halvo.daemon.v1.DaemonSettings
+	36,  // 203: halvo.daemon.v1.DaemonSettings.log_level:type_name -> halvo.daemon.v1.DaemonLogLevel
+	142, // 204: halvo.daemon.v1.DaemonSettings.search_skip:type_name -> halvo.daemon.v1.DaemonSearchSkip
+	37,  // 205: halvo.daemon.v1.DaemonSettings.edge:type_name -> halvo.daemon.v1.DaemonEdge
+	140, // 206: halvo.daemon.v1.ApplyNodeSettings.node_settings:type_name -> halvo.daemon.v1.NodeSettings
+	40,  // 207: halvo.daemon.v1.NodeSettingsOutcome.status:type_name -> halvo.daemon.v1.NodeSettingsStatus
+	146, // 208: halvo.daemon.v1.NodeSettingsOutcome.rejected_fields:type_name -> halvo.daemon.v1.RejectedNodeSetting
+	29,  // 209: halvo.daemon.v1.AppliedResources.cpu_mode:type_name -> halvo.daemon.v1.CpuMode
+	225, // 210: halvo.daemon.v1.AppliedResources.container_started_at:type_name -> google.protobuf.Timestamp
+	22,  // 211: halvo.daemon.v1.AppliedResources.disk_quota_mode:type_name -> halvo.daemon.v1.DiskQuotaMode
+	41,  // 212: halvo.daemon.v1.AppliedResources.migration_phase:type_name -> halvo.daemon.v1.MigrationPhase
+	41,  // 213: halvo.daemon.v1.MigrationStatus.phase:type_name -> halvo.daemon.v1.MigrationPhase
+	225, // 214: halvo.daemon.v1.MigrationStatus.updated_at:type_name -> google.protobuf.Timestamp
+	114, // 215: halvo.daemon.v1.UpdateResources.limits:type_name -> halvo.daemon.v1.ServerLimits
+	132, // 216: halvo.daemon.v1.UpdateResources.cpu:type_name -> halvo.daemon.v1.CpuPlacement
+	133, // 217: halvo.daemon.v1.UpdateResources.jvm:type_name -> halvo.daemon.v1.JvmSettings
+	140, // 218: halvo.daemon.v1.UpdateResources.node_settings:type_name -> halvo.daemon.v1.NodeSettings
+	42,  // 219: halvo.daemon.v1.ResourceUpdateOutcome.applied_live:type_name -> halvo.daemon.v1.ResourceField
+	42,  // 220: halvo.daemon.v1.ResourceUpdateOutcome.on_restart:type_name -> halvo.daemon.v1.ResourceField
+	147, // 221: halvo.daemon.v1.ResourceUpdateOutcome.applied:type_name -> halvo.daemon.v1.AppliedResources
+	43,  // 222: halvo.daemon.v1.RepositoryAccess.kind:type_name -> halvo.daemon.v1.RepositoryKind
+	151, // 223: halvo.daemon.v1.BackupServer.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	152, // 224: halvo.daemon.v1.BackupServer.init:type_name -> halvo.daemon.v1.RepositoryInit
+	153, // 225: halvo.daemon.v1.BackupServer.lease:type_name -> halvo.daemon.v1.RepositoryLease
+	151, // 226: halvo.daemon.v1.RestoreBackup.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	44,  // 227: halvo.daemon.v1.RestoreBackup.mode:type_name -> halvo.daemon.v1.RestoreMode
+	153, // 228: halvo.daemon.v1.RestoreBackup.lease:type_name -> halvo.daemon.v1.RepositoryLease
+	151, // 229: halvo.daemon.v1.CompareBackup.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	153, // 230: halvo.daemon.v1.CompareBackup.lease:type_name -> halvo.daemon.v1.RepositoryLease
+	157, // 231: halvo.daemon.v1.CompareBackupOutcome.top_level:type_name -> halvo.daemon.v1.CompareTopLevel
+	151, // 232: halvo.daemon.v1.PrepareBackupDownload.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	225, // 233: halvo.daemon.v1.PrepareBackupDownload.expires_at:type_name -> google.protobuf.Timestamp
+	153, // 234: halvo.daemon.v1.PrepareBackupDownload.lease:type_name -> halvo.daemon.v1.RepositoryLease
+	151, // 235: halvo.daemon.v1.ForgetSnapshots.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	151, // 236: halvo.daemon.v1.InitRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	151, // 237: halvo.daemon.v1.AddRecoveryKey.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	151, // 238: halvo.daemon.v1.RemoveKey.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	151, // 239: halvo.daemon.v1.WriteRecoveryFile.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	151, // 240: halvo.daemon.v1.RemoveRecoveryFile.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	151, // 241: halvo.daemon.v1.PruneRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	151, // 242: halvo.daemon.v1.UnlockRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	151, // 243: halvo.daemon.v1.RepositoryStats.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	45,  // 244: halvo.daemon.v1.RepositoryStats.mode:type_name -> halvo.daemon.v1.StatsMode
+	151, // 245: halvo.daemon.v1.SampleRestore.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	151, // 246: halvo.daemon.v1.DeleteRepository.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	151, // 247: halvo.daemon.v1.ListSnapshots.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	46,  // 248: halvo.daemon.v1.LeaseEvent.kind:type_name -> halvo.daemon.v1.LeaseEventKind
+	225, // 249: halvo.daemon.v1.LeaseEvent.deadline:type_name -> google.protobuf.Timestamp
+	225, // 250: halvo.daemon.v1.LeaseEvent.at:type_name -> google.protobuf.Timestamp
+	176, // 251: halvo.daemon.v1.OperationEvent.download:type_name -> halvo.daemon.v1.BackupDownloadOutcome
+	177, // 252: halvo.daemon.v1.OperationEvent.lease:type_name -> halvo.daemon.v1.LeaseEvent
+	179, // 253: halvo.daemon.v1.OperationEvent.export_progress:type_name -> halvo.daemon.v1.BackupExportProgress
+	180, // 254: halvo.daemon.v1.OperationEvent.export_ready:type_name -> halvo.daemon.v1.BackupExportReady
+	225, // 255: halvo.daemon.v1.BackupsDirUsage.measured_at:type_name -> google.protobuf.Timestamp
+	174, // 256: halvo.daemon.v1.BackupOutcome.receipt:type_name -> halvo.daemon.v1.BackupReceipt
+	47,  // 257: halvo.daemon.v1.RestoreOutcome.phase_reached:type_name -> halvo.daemon.v1.RestorePhase
+	225, // 258: halvo.daemon.v1.SnapshotInfo.time:type_name -> google.protobuf.Timestamp
+	185, // 259: halvo.daemon.v1.SnapshotList.snapshots:type_name -> halvo.daemon.v1.SnapshotInfo
+	48,  // 260: halvo.daemon.v1.BackupProgress.kind:type_name -> halvo.daemon.v1.ProgressKind
+	49,  // 261: halvo.daemon.v1.ConsoleCommandOutcome.state:type_name -> halvo.daemon.v1.ConsoleWriteState
+	192, // 262: halvo.daemon.v1.ActivityProperty.list:type_name -> halvo.daemon.v1.StringList
+	225, // 263: halvo.daemon.v1.ActivityEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	193, // 264: halvo.daemon.v1.ActivityEvent.properties:type_name -> halvo.daemon.v1.ActivityProperty
+	194, // 265: halvo.daemon.v1.ActivityBatch.events:type_name -> halvo.daemon.v1.ActivityEvent
+	115, // 266: halvo.daemon.v1.PrepareTransferIn.server_spec:type_name -> halvo.daemon.v1.ServerSpec
+	151, // 267: halvo.daemon.v1.PrepareTransferIn.repository:type_name -> halvo.daemon.v1.RepositoryAccess
+	151, // 268: halvo.daemon.v1.CommitTransferIn.repository_credentials:type_name -> halvo.daemon.v1.RepositoryAccess
+	51,  // 269: halvo.daemon.v1.TransferProgress.side:type_name -> halvo.daemon.v1.TransferSide
+	50,  // 270: halvo.daemon.v1.TransferProgress.phase:type_name -> halvo.daemon.v1.TransferPhase
+	50,  // 271: halvo.daemon.v1.PrepareTransferInOutcome.phase_reached:type_name -> halvo.daemon.v1.TransferPhase
+	52,  // 272: halvo.daemon.v1.CancelTransferOutcome.state:type_name -> halvo.daemon.v1.CancelTransferState
+	206, // 273: halvo.daemon.v1.ReleaseSharedServerOutcome.data:type_name -> halvo.daemon.v1.SharedDirectoryIdentity
+	206, // 274: halvo.daemon.v1.ReleaseSharedServerOutcome.recovery:type_name -> halvo.daemon.v1.SharedDirectoryIdentity
+	115, // 275: halvo.daemon.v1.AdoptSharedServer.server_spec:type_name -> halvo.daemon.v1.ServerSpec
+	206, // 276: halvo.daemon.v1.AdoptSharedServer.data:type_name -> halvo.daemon.v1.SharedDirectoryIdentity
+	206, // 277: halvo.daemon.v1.AdoptSharedServer.recovery:type_name -> halvo.daemon.v1.SharedDirectoryIdentity
+	53,  // 278: halvo.daemon.v1.UnreleaseSharedServerOutcome.state:type_name -> halvo.daemon.v1.UnreleaseSharedServerState
+	225, // 279: halvo.daemon.v1.ReadDockerDiskUsageOutcome.measured_at:type_name -> google.protobuf.Timestamp
+	54,  // 280: halvo.daemon.v1.UpdateDaemon.channel:type_name -> halvo.daemon.v1.ReleaseChannel
+	55,  // 281: halvo.daemon.v1.UpdateStatus.phase:type_name -> halvo.daemon.v1.UpdatePhase
+	55,  // 282: halvo.daemon.v1.UpdateDaemonOutcome.phase_reached:type_name -> halvo.daemon.v1.UpdatePhase
+	55,  // 283: halvo.daemon.v1.UpdateDaemonOutcome.failed_phase:type_name -> halvo.daemon.v1.UpdatePhase
+	63,  // 284: halvo.daemon.v1.NodeLink.Hello:input_type -> halvo.daemon.v1.HelloRequest
+	86,  // 285: halvo.daemon.v1.NodeLink.Connect:input_type -> halvo.daemon.v1.ConnectRequest
+	106, // 286: halvo.daemon.v1.NodeLink.GetServer:input_type -> halvo.daemon.v1.GetServerRequest
+	78,  // 287: halvo.daemon.v1.NodeLink.AuthenticateSftp:input_type -> halvo.daemon.v1.AuthenticateSftpRequest
+	83,  // 288: halvo.daemon.v1.NodeLink.RenewSftpSessions:input_type -> halvo.daemon.v1.RenewSftpSessionsRequest
+	76,  // 289: halvo.daemon.v1.NodeLink.GetRevocationSnapshot:input_type -> halvo.daemon.v1.GetRevocationSnapshotRequest
+	79,  // 290: halvo.daemon.v1.NodeLink.AuthenticateSftpKey:input_type -> halvo.daemon.v1.AuthenticateSftpKeyRequest
+	60,  // 291: halvo.daemon.v1.EnrollLink.Enroll:input_type -> halvo.daemon.v1.EnrollRequest
+	72,  // 292: halvo.daemon.v1.NodeLink.Hello:output_type -> halvo.daemon.v1.HelloResponse
+	87,  // 293: halvo.daemon.v1.NodeLink.Connect:output_type -> halvo.daemon.v1.ConnectResponse
+	107, // 294: halvo.daemon.v1.NodeLink.GetServer:output_type -> halvo.daemon.v1.GetServerResponse
+	81,  // 295: halvo.daemon.v1.NodeLink.AuthenticateSftp:output_type -> halvo.daemon.v1.AuthenticateSftpResponse
+	85,  // 296: halvo.daemon.v1.NodeLink.RenewSftpSessions:output_type -> halvo.daemon.v1.RenewSftpSessionsResponse
+	77,  // 297: halvo.daemon.v1.NodeLink.GetRevocationSnapshot:output_type -> halvo.daemon.v1.GetRevocationSnapshotResponse
+	80,  // 298: halvo.daemon.v1.NodeLink.AuthenticateSftpKey:output_type -> halvo.daemon.v1.AuthenticateSftpKeyResponse
+	61,  // 299: halvo.daemon.v1.EnrollLink.Enroll:output_type -> halvo.daemon.v1.EnrollResponse
+	292, // [292:300] is the sub-list for method output_type
+	284, // [284:292] is the sub-list for method input_type
+	284, // [284:284] is the sub-list for extension type_name
+	284, // [284:284] is the sub-list for extension extendee
+	0,   // [0:284] is the sub-list for field type_name
 }
 
 func init() { file_halvo_daemon_v1_node_link_proto_init() }
@@ -17980,11 +19957,11 @@ func file_halvo_daemon_v1_node_link_proto_init() {
 		return
 	}
 	file_halvo_daemon_v1_node_link_proto_msgTypes[0].OneofWrappers = []any{}
-	file_halvo_daemon_v1_node_link_proto_msgTypes[18].OneofWrappers = []any{
+	file_halvo_daemon_v1_node_link_proto_msgTypes[19].OneofWrappers = []any{
 		(*RevocationEntry_User)(nil),
 		(*RevocationEntry_Server)(nil),
 	}
-	file_halvo_daemon_v1_node_link_proto_msgTypes[29].OneofWrappers = []any{
+	file_halvo_daemon_v1_node_link_proto_msgTypes[30].OneofWrappers = []any{
 		(*ConnectRequest_CommandResult)(nil),
 		(*ConnectRequest_StateChanged)(nil),
 		(*ConnectRequest_Heartbeat)(nil),
@@ -17998,15 +19975,16 @@ func file_halvo_daemon_v1_node_link_proto_init() {
 		(*ConnectRequest_UpdateStatus)(nil),
 		(*ConnectRequest_ServerRuntime)(nil),
 		(*ConnectRequest_NodeRuntime)(nil),
+		(*ConnectRequest_DiagnosticsChunk)(nil),
 	}
-	file_halvo_daemon_v1_node_link_proto_msgTypes[30].OneofWrappers = []any{
+	file_halvo_daemon_v1_node_link_proto_msgTypes[31].OneofWrappers = []any{
 		(*ConnectResponse_Command)(nil),
 		(*ConnectResponse_Heartbeat)(nil),
 		(*ConnectResponse_EventAck)(nil),
 		(*ConnectResponse_ActivityAck)(nil),
 		(*ConnectResponse_OperationEventAck)(nil),
 	}
-	file_halvo_daemon_v1_node_link_proto_msgTypes[31].OneofWrappers = []any{
+	file_halvo_daemon_v1_node_link_proto_msgTypes[32].OneofWrappers = []any{
 		(*Command_CreateServer)(nil),
 		(*Command_StartServer)(nil),
 		(*Command_StopServer)(nil),
@@ -18045,26 +20023,32 @@ func file_halvo_daemon_v1_node_link_proto_init() {
 		(*Command_ReleaseSharedServer)(nil),
 		(*Command_AdoptSharedServer)(nil),
 		(*Command_UnreleaseSharedServer)(nil),
+		(*Command_ReadDockerDiskUsage)(nil),
+		(*Command_PruneImages)(nil),
+		(*Command_CollectDiagnostics)(nil),
 	}
-	file_halvo_daemon_v1_node_link_proto_msgTypes[45].OneofWrappers = []any{}
 	file_halvo_daemon_v1_node_link_proto_msgTypes[46].OneofWrappers = []any{}
-	file_halvo_daemon_v1_node_link_proto_msgTypes[51].OneofWrappers = []any{
+	file_halvo_daemon_v1_node_link_proto_msgTypes[47].OneofWrappers = []any{}
+	file_halvo_daemon_v1_node_link_proto_msgTypes[52].OneofWrappers = []any{
 		(*StopMethod_Signal)(nil),
 		(*StopMethod_StdinCommand)(nil),
 		(*StopMethod_Native)(nil),
 	}
-	file_halvo_daemon_v1_node_link_proto_msgTypes[54].OneofWrappers = []any{}
-	file_halvo_daemon_v1_node_link_proto_msgTypes[58].OneofWrappers = []any{}
-	file_halvo_daemon_v1_node_link_proto_msgTypes[77].OneofWrappers = []any{}
+	file_halvo_daemon_v1_node_link_proto_msgTypes[55].OneofWrappers = []any{}
+	file_halvo_daemon_v1_node_link_proto_msgTypes[59].OneofWrappers = []any{}
+	file_halvo_daemon_v1_node_link_proto_msgTypes[65].OneofWrappers = []any{}
 	file_halvo_daemon_v1_node_link_proto_msgTypes[80].OneofWrappers = []any{}
+	file_halvo_daemon_v1_node_link_proto_msgTypes[81].OneofWrappers = []any{}
+	file_halvo_daemon_v1_node_link_proto_msgTypes[84].OneofWrappers = []any{}
 	file_halvo_daemon_v1_node_link_proto_msgTypes[85].OneofWrappers = []any{}
-	file_halvo_daemon_v1_node_link_proto_msgTypes[115].OneofWrappers = []any{
+	file_halvo_daemon_v1_node_link_proto_msgTypes[92].OneofWrappers = []any{}
+	file_halvo_daemon_v1_node_link_proto_msgTypes[122].OneofWrappers = []any{
 		(*OperationEvent_Download)(nil),
 		(*OperationEvent_Lease)(nil),
 		(*OperationEvent_ExportProgress)(nil),
 		(*OperationEvent_ExportReady)(nil),
 	}
-	file_halvo_daemon_v1_node_link_proto_msgTypes[130].OneofWrappers = []any{
+	file_halvo_daemon_v1_node_link_proto_msgTypes[137].OneofWrappers = []any{
 		(*ActivityProperty_S)(nil),
 		(*ActivityProperty_I)(nil),
 		(*ActivityProperty_B)(nil),
@@ -18075,8 +20059,8 @@ func file_halvo_daemon_v1_node_link_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_halvo_daemon_v1_node_link_proto_rawDesc), len(file_halvo_daemon_v1_node_link_proto_rawDesc)),
-			NumEnums:      47,
-			NumMessages:   155,
+			NumEnums:      56,
+			NumMessages:   169,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
