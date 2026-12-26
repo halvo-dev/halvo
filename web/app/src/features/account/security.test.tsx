@@ -13,6 +13,7 @@ import {
   serveSudo,
   stubCredentials,
 } from "@/test/auth";
+import { deferred } from "@/test/deferred";
 import { server } from "@/test/msw";
 
 const CODES = Array.from({ length: 10 }, (_, index) => `zyxwv-tsrq${String(index + 2)}`);
@@ -613,4 +614,205 @@ it("marks old-domain passkeys and tells the owner to register a replacement", as
   expect(await screen.findByText("Register again")).toBeInTheDocument();
   expect(screen.getByText(/This passkey belongs to the previous panel domain/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Add passkey" })).toBeEnabled();
+});
+
+describe("dialogs stay while their request runs", () => {
+  it("keeps the TOTP setup open against Cancel and Escape until it can show the error", async () => {
+    serveSecurity();
+    serveSudo();
+    const finished = deferred();
+    server.use(
+      onPost("/api/client/account/mfa/totp/setup", () =>
+        json({
+          secret: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
+          otpauth_uri: "otpauth://totp/Halvo:test?secret=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
+          qr_png: "iVBORw0KGgo=",
+        }),
+      ),
+      onPost("/api/client/account/mfa/totp/confirm", async () => {
+        await finished.promise;
+        return problem("internal");
+      }),
+    );
+    try {
+      const { user } = renderApp("/account/security");
+      await user.click(await screen.findByRole("button", { name: "Set up authenticator app" }));
+      const dialog = await screen.findByRole("dialog", { name: "Set up an authenticator app" });
+      await user.type(within(dialog).getByLabelText("Code from the app"), "123456");
+      await user.click(within(dialog).getByRole("button", { name: "Activate" }));
+      expect(await within(dialog).findByRole("button", { name: "Checking…" })).toBeDisabled();
+
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await user.keyboard("{Escape}");
+
+      finished.resolve();
+      expect(await within(dialog).findByRole("alert")).toBeVisible();
+      // Settled: Cancel works again.
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    } finally {
+      finished.resolve();
+    }
+  });
+
+  it("keeps the passkey dialogs open the same way", async () => {
+    stubCredentials();
+    serveSecurity({ passkeys: [passkey()] });
+    serveSudo();
+    let finished = deferred();
+    server.use(
+      onPost("/api/client/account/passkeys/options", async () => {
+        await finished.promise;
+        return problem("internal");
+      }),
+      onPatch("/api/client/account/passkeys/{passkey_id}", async () => {
+        await finished.promise;
+        return problem("internal");
+      }),
+    );
+    try {
+      const { user } = renderApp("/account/security");
+      for (const [opener, title, action] of [
+        ["Add passkey", "Add a passkey", "Create passkey"],
+        ["Rename passkey Laptop", "Rename passkey", "Save"],
+      ] as const) {
+        finished = deferred();
+        await user.click(await screen.findByRole("button", { name: opener }));
+        const dialog = await screen.findByRole("dialog", { name: title });
+        await user.click(within(dialog).getByRole("button", { name: action }));
+        await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+        await user.keyboard("{Escape}");
+        finished.resolve();
+        expect(await within(dialog).findByRole("alert")).toBeVisible();
+        await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      }
+    } finally {
+      finished.resolve();
+    }
+  });
+});
+
+describe("sudo dialog while the methods load", () => {
+  /** Opens the dialog with the last method list held back until `loaded` resolves. */
+  async function openLoading(mfa = makeMfaStatus()) {
+    serveSecurity({ mfa });
+    serveAuthState(makeAuthState());
+    const loaded = deferred();
+    server.use(
+      onGet("/api/client/account/identities", async () => {
+        await loaded.promise;
+        return json({ data: [] });
+      }),
+    );
+    const { user } = renderApp("/account/security");
+    await user.click(await screen.findByRole("button", { name: "Set up authenticator app" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm it is you" });
+    return { user, dialog, loaded };
+  }
+
+  it("lets a key press that began on Cancel finish after they arrived", async () => {
+    const { user, dialog, loaded } = await openLoading();
+    try {
+      const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+      cancel.focus();
+      expect(cancel).toHaveFocus();
+      await user.keyboard("[Space>]");
+
+      loaded.resolve();
+      await within(dialog).findByLabelText("Password", { selector: "input[type=password]" });
+      expect(within(dialog).getByRole("button", { name: "Cancel" })).toBe(cancel);
+      expect(cancel).toHaveFocus();
+      await user.keyboard("[/Space]");
+
+      await waitFor(() => expect(dialog.isConnected).toBe(false));
+    } finally {
+      loaded.resolve();
+    }
+  });
+
+  it("focuses the first field when nothing in the dialog has the focus yet", async () => {
+    const { dialog, loaded } = await openLoading();
+    try {
+      await waitFor(() => expect(dialog).toHaveFocus());
+      loaded.resolve();
+      const password = await within(dialog).findByLabelText("Password", {
+        selector: "input[type=password]",
+      });
+      await waitFor(() => expect(password).toHaveFocus());
+    } finally {
+      loaded.resolve();
+    }
+  });
+});
+
+describe("entries that differ only in their time", () => {
+  function sameDayTimestamps() {
+    const first = new Date(Date.now() - 7 * 86_400_000);
+    first.setUTCHours(8, 0, 10, 0);
+    const second = new Date(first.getTime() + 30_000);
+    return [first.toISOString(), second.toISOString()];
+  }
+
+  /** The full time of a row, as its `<time dateTime={at}>` shows it. */
+  function shownTime(row: HTMLElement | undefined, at: string | undefined) {
+    const times = [...(row?.querySelectorAll("time") ?? [])];
+    return times.findLast((time) => time.dateTime === at)?.textContent ?? "missing";
+  }
+
+  it("tells two sessions apart in the list and in the confirmation", async () => {
+    const stamps = sameDayTimestamps();
+    serveSecurity({
+      sessions: stamps.map((at, index) => ({
+        id: `ses_01jd000000000000000000000${index + 1}`,
+        device_label: "Chrome on macOS",
+        ip: "203.0.113.24",
+        created_at: at,
+        last_seen_at: at,
+        remember: true,
+        current: false,
+        state: "authenticated",
+        auth_method: "password",
+      })),
+    });
+    serveSudo();
+
+    const { user } = renderApp("/account/security");
+    const list = await screen.findByRole("list", { name: "Sessions" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((row) => row.textContent)).size).toBe(2);
+
+    const signOut = within(rows[1] as HTMLElement).getByRole("button");
+    const time = shownTime(rows[1], stamps[1]);
+    expect(signOut).toHaveAccessibleDescription(expect.stringContaining(time));
+    await user.click(signOut);
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(`Signed in ${time} with`);
+  });
+
+  it("tells two passkeys of the same name apart in the list and in the confirmation", async () => {
+    const stamps = sameDayTimestamps();
+    serveSecurity({
+      passkeys: stamps.map((at, index) =>
+        passkey({
+          id: `pk_01jd000000000000000000000${index + 1}`,
+          name: "My passkey",
+          created_at: at,
+        }),
+      ),
+    });
+    serveSudo();
+
+    const { user } = renderApp("/account/security");
+    const list = await screen.findByRole("list", { name: "Passkeys" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((row) => row.textContent)).size).toBe(2);
+
+    const remove = within(rows[1] as HTMLElement).getByRole("button", { name: /^Remove/ });
+    const time = shownTime(rows[1], stamps[1]);
+    expect(remove).toHaveAccessibleDescription(time);
+    await user.click(remove);
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(`Added ${time}`);
+  });
 });

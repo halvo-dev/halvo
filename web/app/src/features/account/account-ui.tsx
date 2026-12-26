@@ -144,6 +144,20 @@ export function ListTime({ at }: { at: string }) {
 }
 
 /**
+ * The moment that tells two entries of a security list apart (two sign-ins
+ * from the same device, two passkeys of the same name): always in full, in the
+ * row and in the confirmation, never only in a tooltip.
+ */
+export function FullTime({ at, id }: { at: string; id?: string }) {
+  const { i18n } = useLingui();
+  return (
+    <time id={id} dateTime={at}>
+      {formatDateTime(at, i18n.locale)}
+    </time>
+  );
+}
+
+/**
  * The empty state inside a section panel: one quiet line on the sunken
  * surface, sized for a list that has no rows yet.
  */

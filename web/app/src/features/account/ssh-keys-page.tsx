@@ -164,8 +164,9 @@ function SshKeysSection({
   const sudo = useSudo();
   const keys = useQuery(sshKeysQueryOptions);
   const [removing, setRemoving] = useState<SshKey | undefined>(undefined);
-  // Kept after closing so the title does not flash empty during the exit animation.
-  const [removingName, setRemovingName] = useState("");
+  // Kept after closing so the dialog does not flash empty during the exit animation.
+  const [asked, setAsked] = useState<SshKey | undefined>(undefined);
+  const removingName = asked?.name ?? "";
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const addButtonRef = useRef<HTMLButtonElement>(null);
@@ -181,7 +182,7 @@ function SshKeysSection({
     setNotice(undefined);
     try {
       if (await sudo.ensure()) {
-        setRemovingName(key.name);
+        setAsked(key);
         setRemoving(key);
       }
     } catch (error) {
@@ -306,11 +307,21 @@ function SshKeysSection({
         }}
         title={t`Remove the SSH key “${removingName}”?`}
         description={
-          <Trans>
-            The key can no longer be used to sign in to SFTP. For your security every other session
-            of your account must sign in again, and running consoles, file transfers and SFTP
-            connections end.
-          </Trans>
+          <>
+            {asked !== undefined && (
+              // Two keys may carry the same name; the fingerprint tells them apart.
+              <p translate="no" className="font-mono break-all text-foreground">
+                {asked.fingerprint}
+              </p>
+            )}
+            <p>
+              <Trans>
+                The key can no longer be used to sign in to SFTP. For your security every other
+                session of your account must sign in again, and running consoles, file transfers and
+                SFTP connections end.
+              </Trans>
+            </p>
+          </>
         }
         confirmLabel={t`Remove key`}
         pendingLabel={t`Removing…`}
@@ -689,7 +700,14 @@ function AddKeyForm({
           <Button type="submit" aria-busy={pending} disabled={pending}>
             {pending ? t`Adding…` : t`Add key`}
           </Button>
-          <Button type="button" variant="outline" onClick={onCancel}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              // Like ConfirmDialog: the form stays while the request runs, and so does its error.
+              if (!pending) onCancel();
+            }}
+          >
             <Trans>Cancel</Trans>
           </Button>
         </div>

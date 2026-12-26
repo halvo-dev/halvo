@@ -22,6 +22,7 @@ import {
   Badge,
   changeFailureText,
   EmptyNote,
+  FullTime,
   ListTime,
   QueryFrame,
   SectionCard,
@@ -40,6 +41,7 @@ export const PASSKEY_LIMIT = 20;
 
 export function PasskeysSection() {
   const { t, i18n } = useLingui();
+  const id = useId();
   const queryClient = useQueryClient();
   const sudo = useSudo();
   const passkeys = useQuery(passkeysQueryOptions);
@@ -52,6 +54,8 @@ export function PasskeysSection() {
   // Hidden while the sudo dialog asks again in the middle of a dialog (F2).
   const [addHidden, setAddHidden] = useState(false);
   const [renameHidden, setRenameHidden] = useState(false);
+  // Like ConfirmDialog: open while the request runs, so its error stays visible.
+  const [saving, setSaving] = useState(false);
   // WCAG 2.4.3: after the codes, the focus goes to "Add passkey", or the heading at the limit.
   const headingRef = useRef<HTMLHeadingElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
@@ -70,18 +74,21 @@ export function PasskeysSection() {
   }
 
   async function register(name: string) {
-    const result = await sudo.retryInDialog(
-      async () => {
-        const options = await unwrap(api.POST("/api/client/account/passkeys/options"));
-        const credential = await createPasskey(options.public_key);
-        return unwrap(
-          api.POST("/api/client/account/passkeys", {
-            body: { challenge_id: options.challenge_id, credential, name },
-          }),
-        );
-      },
-      { setHidden: setAddHidden, close: () => setAdding(false) },
-    );
+    setSaving(true);
+    const result = await sudo
+      .retryInDialog(
+        async () => {
+          const options = await unwrap(api.POST("/api/client/account/passkeys/options"));
+          const credential = await createPasskey(options.public_key);
+          return unwrap(
+            api.POST("/api/client/account/passkeys", {
+              body: { challenge_id: options.challenge_id, credential, name },
+            }),
+          );
+        },
+        { setHidden: setAddHidden, close: () => setAdding(false) },
+      )
+      .finally(() => setSaving(false));
     if (result === undefined) return;
     setAdding(false);
     setNotice(t`The passkey “${result.passkey.name}” was added.`);
@@ -163,6 +170,7 @@ export function PasskeysSection() {
                           size="icon"
                           className="size-10 text-muted-foreground hover:text-foreground"
                           aria-label={t`Rename passkey ${passkey.name}`}
+                          aria-describedby={`${id}-${passkey.id}`}
                           title={t`Rename`}
                           onClick={() => void withSudo(() => setRenaming(passkey))}
                         >
@@ -174,6 +182,7 @@ export function PasskeysSection() {
                         size="icon"
                         className="size-10 text-muted-foreground hover:text-destructive"
                         aria-label={t`Remove passkey ${passkey.name}`}
+                        aria-describedby={`${id}-${passkey.id}`}
                         title={t`Remove`}
                         onClick={() => void withSudo(() => setRemoving(passkey))}
                       >
@@ -200,7 +209,7 @@ export function PasskeysSection() {
                     )}
                     {" · "}
                     <Trans>
-                      Added <ListTime at={passkey.created_at} />
+                      Added <FullTime id={`${id}-${passkey.id}`} at={passkey.created_at} />
                     </Trans>
                   </p>
                   {passkey.requires_reregistration === true && (
@@ -224,7 +233,12 @@ export function PasskeysSection() {
           )
         }
       </QueryFrame>
-      <Dialog open={adding && !addHidden} onOpenChange={setAdding}>
+      <Dialog
+        open={adding && !addHidden}
+        onOpenChange={(open) => {
+          if (open || !saving) setAdding(open);
+        }}
+      >
         {adding && (
           <DialogContent size="md" keepMounted>
             <DialogTitle>
@@ -251,12 +265,14 @@ export function PasskeysSection() {
       <Dialog
         open={renaming !== undefined && !renameHidden}
         onOpenChange={(open) => {
-          if (!open) setRenaming(undefined);
+          if (!open && !saving) setRenaming(undefined);
         }}
       >
         {renaming !== undefined && (
           <RenameDialog
             passkey={renaming}
+            pending={saving}
+            onPendingChange={setSaving}
             sudoDialog={{ setHidden: setRenameHidden, close: () => setRenaming(undefined) }}
             onRenamed={async () => {
               setRenaming(undefined);
@@ -272,9 +288,20 @@ export function PasskeysSection() {
         }}
         title={t`Remove the passkey “${removing?.name ?? ""}”?`}
         description={
-          <Trans>
-            You can no longer sign in with it. Remove it also from the device if you like.
-          </Trans>
+          <>
+            {removing !== undefined && (
+              <p className="font-medium text-foreground tabular-nums">
+                <Trans>
+                  Added <FullTime at={removing.created_at} />
+                </Trans>
+              </p>
+            )}
+            <p>
+              <Trans>
+                You can no longer sign in with it. Remove it also from the device if you like.
+              </Trans>
+            </p>
+          </>
         }
         confirmLabel={t`Remove`}
         pendingLabel={t`Removing…`}
@@ -296,10 +323,15 @@ export function PasskeysSection() {
 
 function RenameDialog({
   passkey,
+  pending,
+  onPendingChange: setPending,
   onRenamed,
   sudoDialog,
 }: {
   passkey: Passkey;
+  /** The request runs; the dialog around this form then stays open. */
+  pending: boolean;
+  onPendingChange: (pending: boolean) => void;
   onRenamed: () => Promise<void>;
   sudoDialog: { setHidden: (hidden: boolean) => void; close: () => void };
 }) {
@@ -308,7 +340,6 @@ function RenameDialog({
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | undefined>(undefined);
-  const [pending, setPending] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

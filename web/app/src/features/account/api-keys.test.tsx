@@ -6,6 +6,7 @@ import { makeUser } from "@/mocks/fixtures";
 import { json, onDelete, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, serializedQueryCache, signIn } from "@/test/app";
 import { makeAuthState, serveAuthState, serveSudo } from "@/test/auth";
+import { deferred } from "@/test/deferred";
 import { server } from "@/test/msw";
 
 const SECRET = `halvo_k_${"a".repeat(32)}_bcdefgh`;
@@ -379,4 +380,41 @@ describe("application API keys (D17, D24)", () => {
       await screen.findByText("You do not have permission to see application API keys."),
     ).toBeInTheDocument();
   });
+});
+
+it("keeps the create form open against Cancel while the request runs", async () => {
+  signIn();
+  serveSudo();
+  const finished = deferred();
+  server.use(
+    onGet("/api/client/account/api-keys", () => json({ data: [], next_cursor: null })),
+    onPost("/api/client/account/api-keys", async () => {
+      await finished.promise;
+      return problem("internal");
+    }),
+  );
+  try {
+    const { user } = renderApp("/account/api-keys");
+    await user.click(await screen.findByRole("button", { name: "New API key" }));
+    await user.type(screen.getByLabelText("Description"), "CI");
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    finished.resolve();
+    expect(await screen.findByRole("alert")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("heading", { name: "New API key" })).not.toBeInTheDocument();
+  } finally {
+    finished.resolve();
+  }
+});
+
+it("names the prefix in the confirmation, for keys with the same description", async () => {
+  signIn();
+  serveSudo();
+  const keys = [key(), key({ id: "key_01jd0000000000000000000002", prefix: "zyxwvuts" })];
+  server.use(onGet("/api/client/account/api-keys", () => json({ data: keys, next_cursor: null })));
+  const { user } = renderApp("/account/api-keys");
+  const buttons = await screen.findAllByRole("button", { name: "Delete API key Deploy-Skript" });
+  await user.click(buttons[1] as HTMLElement);
+  expect(await screen.findByRole("alertdialog")).toHaveTextContent("halvo_k_zyxwvuts…");
 });

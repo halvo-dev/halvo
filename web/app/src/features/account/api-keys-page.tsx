@@ -194,8 +194,9 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
   // The new key: only here, gone with "Done" or when the page is left.
   const [created, setCreated] = useState<ApiKeyCreated | undefined>(undefined);
   const [removing, setRemoving] = useState<ApiKey | undefined>(undefined);
-  // Kept after closing so the title does not flash empty during the exit animation.
-  const [removingName, setRemovingName] = useState("");
+  // Kept after closing so the dialog does not flash empty during the exit animation.
+  const [asked, setAsked] = useState<ApiKey | undefined>(undefined);
+  const removingName = asked?.description ?? "";
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const all = keys.data?.pages.flatMap((page) => page.data) ?? [];
@@ -210,7 +211,7 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
     setNotice(undefined);
     try {
       if (await sudo.ensure()) {
-        setRemovingName(key.description);
+        setAsked(key);
         setRemoving(key);
       }
     } catch (error) {
@@ -340,11 +341,21 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
         }}
         title={t`Delete the API key “${removingName}”?`}
         description={
-          <Trans>
-            Scripts that use the key stop working at once. For your security every other session of
-            your account must sign in again, and running consoles, file transfers and SFTP
-            connections end.
-          </Trans>
+          <>
+            {asked !== undefined && (
+              // Two keys may carry the same description; the prefix tells them apart.
+              <p translate="no" className="font-mono break-all text-foreground">
+                {keyPrefix(asked)}
+              </p>
+            )}
+            <p>
+              <Trans>
+                Scripts that use the key stop working at once. For your security every other session
+                of your account must sign in again, and running consoles, file transfers and SFTP
+                connections end.
+              </Trans>
+            </p>
+          </>
         }
         confirmLabel={t`Delete key`}
         pendingLabel={t`Deleting…`}
@@ -1050,7 +1061,14 @@ function CreateKeyForm({
           <Button type="submit" aria-busy={pending} disabled={pending}>
             {pending ? t`Creating…` : t`Create key`}
           </Button>
-          <Button type="button" variant="outline" onClick={onCancel}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              // Like ConfirmDialog: the form stays while the request runs, and so does its error.
+              if (!pending) onCancel();
+            }}
+          >
             <Trans>Cancel</Trans>
           </Button>
         </div>
