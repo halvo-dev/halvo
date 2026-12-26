@@ -329,12 +329,13 @@ function PortRow({
       />
       {/* TASK-0312 (rule 11, as the database rows): one primary action and
           the row menu; the primary port can be neither re-made nor removed. */}
-      <div className="flex min-w-0 flex-col items-start gap-2 md:items-end">
+      <div className="flex min-w-0 flex-col items-stretch gap-2 md:items-end">
         {(canUpdate || canDelete) && !allocation.primary && (
-          <div className="flex items-center gap-1 md:justify-end">
+          <div className="flex items-center justify-end gap-1">
             {canUpdate && (
               <Button
                 variant="outline"
+                className="mr-auto md:mr-0"
                 disabled={pending}
                 aria-busy={pending}
                 onClick={() => void makePrimary()}

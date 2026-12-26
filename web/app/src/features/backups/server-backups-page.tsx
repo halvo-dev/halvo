@@ -646,7 +646,15 @@ function BackupRow({
             ? formatBytes(backup.total_bytes, i18n.locale, units)
             : dash}
         </TableCell>
-        <TableCell data-label={t`Created`} className={cn(stack.cell, "whitespace-nowrap")}>
+        <TableCell
+          data-label={t`Created`}
+          className={cn(
+            stack.cell,
+            "whitespace-nowrap",
+            !(succeeded && backup.total_bytes !== null) &&
+              "@min-[22rem]/rows:@max-3xl/rows:col-span-2",
+          )}
+        >
           <time dateTime={backup.created_at}>
             {formatAdminBackupTime(backup.created_at, i18n.locale, timeZone)}
           </time>
@@ -661,14 +669,16 @@ function BackupRow({
         <TableCell className={cn(stack.cell, stack.wide, stack.actions)}>
           <span className={stack.actionsRow}>
             {!deleting && canRestore && succeeded && (
-              <RestoreDialog
-                server={server}
-                backup={backup}
-                backups={backups}
-                disabled={restoring}
-                describedBy={restoring ? blockedId : undefined}
-                onRestored={onChanged}
-              />
+              <span className={rowToggle.mainAction}>
+                <RestoreDialog
+                  server={server}
+                  backup={backup}
+                  backups={backups}
+                  disabled={restoring}
+                  describedBy={restoring ? blockedId : undefined}
+                  onRestored={onChanged}
+                />
+              </span>
             )}
             <button
               type="button"

@@ -526,7 +526,12 @@ function RedeliverDelivery({
 
   const text = pending ? t`Queuing…` : t`Redeliver`;
   return (
-    <span className="flex shrink-0 flex-col items-end gap-1 @max-3xl/rows:items-start">
+    <span
+      className={cn(
+        "flex shrink-0 flex-col items-end gap-1 @max-3xl/rows:-ml-2.5 @max-3xl/rows:items-start",
+        rowToggle.mainAction,
+      )}
+    >
       <Button
         type="button"
         variant="ghost"

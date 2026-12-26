@@ -290,6 +290,7 @@ function DatabaseRow({
               <Button
                 variant="outline"
                 size="sm"
+                className={rowToggle.mainAction}
                 aria-busy={reveal.state.kind === "loading"}
                 aria-disabled={reveal.state.kind === "loading"}
                 aria-expanded={reveal.state.kind === "shown"}

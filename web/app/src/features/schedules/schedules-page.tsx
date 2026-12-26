@@ -448,6 +448,7 @@ function ScheduleRow({
               <Button
                 variant="outline"
                 size="sm"
+                className={rowToggle.mainAction}
                 aria-busy={pending === "run"}
                 disabled={blocked || running}
                 aria-disabled={pending === "run"}
