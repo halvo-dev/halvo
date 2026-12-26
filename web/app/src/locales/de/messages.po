@@ -12623,6 +12623,7 @@ msgstr "Nicht öffentlich"
 msgid "Not reachable"
 msgstr "Nicht erreichbar"
 
+#: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
 msgid "Not remapped"
 msgstr "Nicht umgemappt"
@@ -12800,10 +12801,6 @@ msgstr "jetzt"
 msgid "Now"
 msgstr "Jetzt"
 
-#: src/features/nodes/node-card.tsx
-msgid "now {current} · peak {highest}"
-msgstr "jetzt {current} · Spitze {highest}"
-
 #: src/components/charts/live-chart.tsx
 msgid "now {now}, min {min}, max {most}"
 msgstr "jetzt {now}, min. {min}, max. {most}"
@@ -12878,10 +12875,6 @@ msgstr "offline"
 #: src/features/updates/updates-page.tsx
 msgid "Offline"
 msgstr "Offline"
-
-#: src/features/nodes/node-card.tsx
-msgid "Offline since"
-msgstr "Offline seit"
 
 #: src/features/admin-health/health-model.ts
 #: src/features/nodes/node-page.tsx
@@ -13798,6 +13791,10 @@ msgstr "Payload-Vorlage (JSON)"
 #: src/components/ui/usage-meter.tsx
 msgid "peak {0}"
 msgstr "Höchstwert {0}"
+
+#: src/features/nodes/node-card.tsx
+msgid "1 h: peak {highest}"
+msgstr "1 Std.: max. {highest}"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "PEM, for a provider with its own certificate authority. Empty: the system roots."
@@ -16763,6 +16760,7 @@ msgstr "Signal {0}"
 msgid "Signed"
 msgstr "Signiert"
 
+#. placeholder {0}: methodLabel(revoke.session.auth_method)
 #. placeholder {0}: methodLabel(session.auth_method)
 #: src/features/account/sessions-section.tsx
 msgid "Signed in <0/> with {0}"
@@ -23312,21 +23310,10 @@ msgstr "Benutzer angelegt"
 msgid "User menu"
 msgstr "Benutzermenü"
 
+#: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
 msgid "User namespaces"
 msgstr "User-Namespaces"
-
-#: src/features/nodes/node-card.tsx
-msgid "User namespaces: not remapped"
-msgstr "User-Namespaces: nicht umgemappt"
-
-#: src/features/nodes/node-card.tsx
-msgid "User namespaces: remapped"
-msgstr "User-Namespaces: umgemappt"
-
-#: src/features/nodes/node-card.tsx
-msgid "User namespaces: unknown until the daemon connects"
-msgstr "User-Namespaces: unbekannt, bis sich der Daemon verbindet"
 
 #: src/features/databases/database-ui.tsx
 msgid "user removed"

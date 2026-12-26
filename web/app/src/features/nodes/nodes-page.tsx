@@ -71,13 +71,9 @@ function TagFilter({ value, onChange }: { value: string[]; onChange: (tags: stri
   );
 }
 
-/**
- * `/admin/nodes` (TASK-0280): the nodes as panels with state, usage
- * and CPU line, a quiet summary under the title and, on wide screens, a rail
- * with node activity and notes. Adding a node and showing an enrollment
- * command happen in a dialog (AC-02); the command is shown once and dropped
- * when the dialog closes.
- */
+/** One framed list with hairlines, for one node as for fifty (density rule 4). */
+const nodeListClass = "flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card";
+
 /** At most 16 tags (SPEC-0014 D20), each a non-empty name. */
 function parseTagSearch(value: unknown): string[] {
   if (typeof value !== "string") return [];
@@ -94,6 +90,12 @@ export function validateNodesSearch(search: Record<string, unknown>): {
   return tags.length > 0 ? { tags: tags.join(",") } : {};
 }
 
+/**
+ * `/admin/nodes` (TASK-0280): the nodes as one framed list with state, usage
+ * and CPU line, a quiet summary above it and, below, the node activity and
+ * notes. Adding a node and showing an enrollment command happen in a dialog
+ * (AC-02); the command is shown once and dropped when the dialog closes.
+ */
 export function NodesPage() {
   const { t } = useLingui();
   const queryClient = useQueryClient();
@@ -138,7 +140,8 @@ export function NodesPage() {
           </Button>
         }
       />
-      <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
+      {/* The list takes the width; the rail is a row of two cards under it. */}
+      <div className="flex min-w-0 flex-col gap-5">
         <NodeList
           onAdd={(trigger) => openWith({ kind: "create" }, trigger)}
           onEnrollment={(value, trigger) => openWith({ kind: "enroll", ...value }, trigger)}
@@ -268,7 +271,7 @@ function NodeList({
   let body: ReactNode;
   if (query.isPending) {
     body = (
-      <div aria-busy="true" className="flex min-w-0 flex-col gap-5" data-nodes="loading">
+      <div aria-busy="true" className={nodeListClass} data-nodes="loading">
         <p role="status" className="sr-only">
           {t`Loading nodes…`}
         </p>
@@ -321,20 +324,9 @@ function NodeList({
           }
         />
       ) : (
-        // With 1–3 nodes each card spans the column and shows its details side
-        // by side; more nodes share the column in a grid of compact cards.
-        <ul
-          aria-labelledby={headingId}
-          data-node-cards={nodes.length <= 3 ? "detail" : "grid"}
-          className={cn(
-            "grid min-w-0 gap-5",
-            nodes.length <= 3
-              ? "grid-cols-1"
-              : "grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]",
-          )}
-        >
+        <ul aria-labelledby={headingId} data-node-cards="" className={nodeListClass}>
           {nodes.map((node) => (
-            <li key={node.id} className="flex min-w-0 flex-col">
+            <li key={node.id} className="min-w-0">
               <NodeCard
                 node={node}
                 issuing={issuing !== undefined}
@@ -348,16 +340,14 @@ function NodeList({
 
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
-      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h2 id={headingId} className="text-section">
-          <Trans>All nodes</Trans>
-        </h2>
-        {everything.isSuccess && allNodes.length > 0 ? (
-          <NodeSummary nodes={allNodes} more={everything.hasNextPage} />
-        ) : everything.isPending ? (
-          <Skeleton className="h-4 w-48" />
-        ) : null}
-      </div>
+      <h2 id={headingId} className="sr-only">
+        <Trans>All nodes</Trans>
+      </h2>
+      {everything.isSuccess && allNodes.length > 0 ? (
+        <NodeSummary nodes={allNodes} more={everything.hasNextPage} />
+      ) : everything.isPending ? (
+        <Skeleton className="h-5 w-48" />
+      ) : null}
       {issueError !== undefined && (
         <Alert variant="destructive">
           <CircleAlertIcon aria-hidden="true" />

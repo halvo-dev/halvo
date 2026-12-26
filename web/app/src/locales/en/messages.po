@@ -12623,6 +12623,7 @@ msgstr "Not public"
 msgid "Not reachable"
 msgstr "Not reachable"
 
+#: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
 msgid "Not remapped"
 msgstr "Not remapped"
@@ -12800,10 +12801,6 @@ msgstr "now"
 msgid "Now"
 msgstr "Now"
 
-#: src/features/nodes/node-card.tsx
-msgid "now {current} · peak {highest}"
-msgstr "now {current} · peak {highest}"
-
 #: src/components/charts/live-chart.tsx
 msgid "now {now}, min {min}, max {most}"
 msgstr "now {now}, min {min}, max {most}"
@@ -12878,10 +12875,6 @@ msgstr "offline"
 #: src/features/updates/updates-page.tsx
 msgid "Offline"
 msgstr "Offline"
-
-#: src/features/nodes/node-card.tsx
-msgid "Offline since"
-msgstr "Offline since"
 
 #: src/features/admin-health/health-model.ts
 #: src/features/nodes/node-page.tsx
@@ -13798,6 +13791,10 @@ msgstr "Payload template (JSON)"
 #: src/components/ui/usage-meter.tsx
 msgid "peak {0}"
 msgstr "peak {0}"
+
+#: src/features/nodes/node-card.tsx
+msgid "peak {highest} in 1 h"
+msgstr "peak {highest} in 1 h"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "PEM, for a provider with its own certificate authority. Empty: the system roots."
@@ -16763,6 +16760,7 @@ msgstr "Signal {0}"
 msgid "Signed"
 msgstr "Signed"
 
+#. placeholder {0}: methodLabel(revoke.session.auth_method)
 #. placeholder {0}: methodLabel(session.auth_method)
 #: src/features/account/sessions-section.tsx
 msgid "Signed in <0/> with {0}"
@@ -23312,21 +23310,10 @@ msgstr "user created"
 msgid "User menu"
 msgstr "User menu"
 
+#: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
 msgid "User namespaces"
 msgstr "User namespaces"
-
-#: src/features/nodes/node-card.tsx
-msgid "User namespaces: not remapped"
-msgstr "User namespaces: not remapped"
-
-#: src/features/nodes/node-card.tsx
-msgid "User namespaces: remapped"
-msgstr "User namespaces: remapped"
-
-#: src/features/nodes/node-card.tsx
-msgid "User namespaces: unknown until the daemon connects"
-msgstr "User namespaces: unknown until the daemon connects"
 
 #: src/features/databases/database-ui.tsx
 msgid "user removed"

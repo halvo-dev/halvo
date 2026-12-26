@@ -1,6 +1,6 @@
-// TASK-0280: the nodes page's right rail on wide screens (below the cards on
-// narrow ones): the latest audit events about nodes and two notes with links
-// to the operator guide. Quiet by design: the cards stay the page's subject.
+// TASK-0280: the two quiet cards under the node list: the latest audit events
+// about nodes and two notes with links to the operator guide. Quiet by design:
+// the list stays the page's subject.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -46,7 +46,7 @@ function NodeActivity() {
       action={
         <Link
           to="/admin/activity"
-          className="group/link inline-flex items-center gap-1 rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4"
+          className="group/link inline-flex min-h-6 items-center gap-1 pointer-coarse:min-h-11 rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4"
         >
           <Trans>Audit log</Trans>
           <ChevronRightIcon
@@ -102,7 +102,7 @@ function NodeActivity() {
                   {subject !== null && (
                     <>
                       {" · "}
-                      <span translate="no" className="font-mono break-all text-muted-foreground">
+                      <span translate="no" className="break-words text-muted-foreground">
                         {subject}
                       </span>
                     </>
@@ -132,7 +132,7 @@ function DocsLink({ href, children }: { href: string; children: ReactNode }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex max-w-full items-center gap-1.5 self-start rounded-sm text-sm font-medium break-words text-primary hover:underline hover:underline-offset-4"
+      className="inline-flex min-h-6 max-w-full items-center gap-1.5 self-start pointer-coarse:min-h-11 rounded-sm text-sm font-medium break-words text-primary hover:underline hover:underline-offset-4"
     >
       {children}
       <ExternalLinkIcon aria-hidden="true" className="size-3.5 shrink-0" />
@@ -174,7 +174,10 @@ function NodeTips() {
 
 export function NodesRail() {
   return (
-    <div className="flex min-w-0 flex-col gap-5" data-nodes-rail="">
+    <div
+      className="card-row grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[repeat(auto-fit,minmax(24rem,1fr))]"
+      data-nodes-rail=""
+    >
       <NodeActivity />
       <NodeTips />
     </div>
