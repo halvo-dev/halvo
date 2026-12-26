@@ -34,7 +34,8 @@ test.describe("viewport budget at 1280×800 (rule 1)", () => {
   // Task: TASK-0305 AC-01
   // Alpenglow: the banner's counts, the notices and the usage come first; the
   // servers, health, users and the server states follow below them.
-  test("the dashboard answers how things are without scrolling", async ({ page }) => {
+  test("the dashboard answers how things are without scrolling", async ({ page }, testInfo) => {
+    const text = uiText(testInfo);
     await page.goto("/admin?mock=servers");
     await expect(page.locator("[data-usage-history]")).toBeVisible();
     for (const selector of [
@@ -57,8 +58,8 @@ test.describe("viewport budget at 1280×800 (rule 1)", () => {
       expect(await top(page, selector), selector).toBeGreaterThan(servers);
     }
     // The node table is one click away (rule 5).
-    const nodes = page.getByRole("button", { name: "Show the nodes as a table" });
-    const table = page.getByRole("table", { name: "Nodes" });
+    const nodes = page.getByRole("button", { name: text("Show the nodes as a table") });
+    const table = page.getByRole("table", { name: text("Nodes") });
     await expect(table).toBeHidden();
     await nodes.click();
     await expect(table).toBeVisible();
