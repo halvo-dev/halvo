@@ -110,20 +110,24 @@ func TestDeployCPUCapacity(t *testing.T) {
 			t.Fatalf("%s: %d %s", what, res.Status, res.Body)
 		}
 	}
-	deploy("300 of 400", 300, nil, true)
-	deploy("above the reported CPU", 110, nil, false)
-	deploy("exactly the reported CPU", 100, nil, true)
+	deploy("no capacity", 300, nil, true)
+	deploy("no capacity, above the reported CPU", 200, nil, true)
 	w.patchNode(node, map[string]any{"cpu_overallocation_percent": 50})
-	deploy("500 of 600", 100, nil, true)
-	w.patchNode(node, map[string]any{"cpu_capacity_percent": 200})
+	deploy("an overallocation alone sets no limit", 200, nil, true) // 700
+	w.patchNode(node, map[string]any{"cpu_capacity_percent": 400})
 	deploy("capacity below the use", 10, nil, false)
-	w.patchNode(node, map[string]any{"cpu_capacity_percent": 500, "cpu_overallocation_percent": 0})
+	w.patchNode(node, map[string]any{"cpu_capacity_percent": 500})
+	deploy("above the capacity with its overallocation", 60, nil, false)
+	deploy("exactly it", 50, nil, true) // 750
+	w.patchNode(node, map[string]any{"cpu_capacity_percent": 750, "cpu_overallocation_percent": 0})
 	deploy("full at the configured capacity", 10, nil, false)
-	w.patchNode(node, map[string]any{"cpu_capacity_percent": 600})
+	w.patchNode(node, map[string]any{"cpu_capacity_percent": 850})
 	unlimited := map[string]any{"limits": map[string]any{"memory_mib": 128, "cpu_percent": 100, "disk_mib": 256, "unlimited": map[string]bool{"cpu": true, "disk": false}}}
 	deploy("unlimited CPU has no limit to count", 0, unlimited, true)
 	deploy("the rest", 100, nil, true)
 	deploy("full", 10, nil, false)
+	w.patchNode(node, map[string]any{"cpu_capacity_percent": 0})
+	deploy("the limit is gone", 400, nil, true)
 }
 
 // TASK-0536 AC-01: automatic placement reserves dedicated cores, which it
@@ -222,6 +226,7 @@ func TestDeployCPUCapacityCountsThreads(t *testing.T) {
 	node := w.node("smt", 65536, []string{"eu"}, "192.0.2.1", "25565-25569")
 	node.SystemInfo = system(65536, 2, 2)
 	node.MustHello(t)
+	w.patchNode(node, map[string]any{"cpu_capacity_percent": 400})
 	w.wantDeployable("four threads", "cpu_percent=400", node)
 	body := deployBody("core", 128, map[string]any{"tags": []string{"eu"}})
 	body["limits"], body["cpu"] = limits(128, 100, 256), dedicated(1)
@@ -248,6 +253,7 @@ func TestDeployCPUCapacityDuringModeChange(t *testing.T) {
 	if _, err := w.p.Pool.Exec(t.Context(), `UPDATE servers.servers SET cpu_mode = 'shared', dedicated_cores = NULL, cpu_percent = 100 WHERE id = $1`, c.ID); err != nil {
 		t.Fatal(err)
 	}
+	w.patchNode(node, map[string]any{"cpu_capacity_percent": 400})
 	w.wantDeployable("two of four cores are taken", "cpu_percent=200", node)
 	w.wantDeployable("more than the other two", "cpu_percent=201")
 }
@@ -295,8 +301,11 @@ func TestDeployableNodesListing(t *testing.T) {
 	w.wantDeployable("two tags", "tags=eu,ssd", a)
 	w.wantDeployable("memory", "memory_mib=8192", b, c)
 	w.wantDeployable("memory and tag", "memory_mib=8192&tags=eu", b)
-	w.wantDeployable("CPU at the limit", "cpu_percent=400", a, b, c)
-	w.wantDeployable("CPU above it", "cpu_percent=401")
+	w.wantDeployable("every core of a node", "cpu_percent=400", a, b, c)
+	w.wantDeployable("more than a node has", "cpu_percent=401")
+	w.patchNode(a, map[string]any{"cpu_capacity_percent": 300})
+	w.wantDeployable("CPU at the capacity", "cpu_percent=300", a, b, c)
+	w.wantDeployable("CPU above it", "cpu_percent=301", b, c)
 	w.wantDeployable("no CPU", "cpu_percent=0", a, b, c)
 
 	var paged []string

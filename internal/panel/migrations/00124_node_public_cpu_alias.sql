@@ -1,8 +1,7 @@
 -- TASK-0536: the operator's fields of a node (TASK-0509). They are panel-only:
 -- nothing of them is sent to the node.
 --   public                        automatic placement may use the node.
---   cpu_capacity_percent          100 is one logical core; 0 uses the CPU the
---                                 node reports.
+--   cpu_capacity_percent          100 is one logical core; 0 sets no limit.
 --   cpu_overallocation_percent    extra CPU allowance in percent of it.
 --   sftp_alias                    the host shown in SFTP connection details
 --                                 instead of the host of public_url.

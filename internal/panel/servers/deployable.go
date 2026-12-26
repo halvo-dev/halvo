@@ -18,12 +18,10 @@ import (
 // (deploy.go) and listDeployableNodes (TASK-0536 AC-02).
 
 // allowedCPUPercent is the node's CPU capacity with its overallocation in
-// percent of one logical core; false while the capacity is unknown.
-func allowedCPUPercent(r infra.Resources, p infra.NodeProfile) (int64, bool) {
+// percent of one logical core; false for a node without a capacity, whose CPU
+// is not limited.
+func allowedCPUPercent(p infra.NodeProfile) (int64, bool) {
 	capacity := int64(p.CPUCapacityPercent)
-	if capacity == 0 {
-		capacity = int64(r.LogicalCPUs()) * 100
-	}
 	return capacity * (100 + int64(p.CPUOverallocationPercent)) / 100, capacity > 0
 }
 
@@ -33,9 +31,10 @@ var errCPU = problem.New(apierrors.NodeCapacityExceeded, "The node's CPU allocat
 // shared servers and the dedicated cores together stay within the allowed
 // CPU. A server that changes its CPU mode counts with the larger of both, as
 // in every other claim (D54). An unlimited server has no limit to count, and
-// an unknown capacity is skipped like an unknown disk capacity.
+// a node whose operator set no capacity takes servers whatever their CPU
+// limits are, as before TASK-0536.
 func admitCPU(r infra.Resources, p infra.NodeProfile, cs []claim, rows []*coreRow) error {
-	allowed, ok := allowedCPUPercent(r, p)
+	allowed, ok := allowedCPUPercent(p)
 	if !ok {
 		return nil
 	}

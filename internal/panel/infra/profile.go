@@ -31,7 +31,7 @@ type NodeProfile struct {
 	// SftpAlias replaces the host of the public URL in the SFTP connection
 	// details shown to users.
 	SftpAlias *string
-	// CPUCapacityPercent is 0 for the CPU the node reports.
+	// CPUCapacityPercent is 0 for a node without a CPU limit.
 	CPUCapacityPercent       int32
 	CPUOverallocationPercent int32
 }

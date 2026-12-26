@@ -136,7 +136,7 @@ export function NodeSettingsForm({ node }: { node: Node }) {
       case "memory_overallocation_percent":
         return t`0 to ${n(max)}. Scales the node's RAM, never the memory reserve.`;
       case "cpu_capacity_percent":
-        return t`0 to ${n(max)}. 100 equals one logical core; 0 uses the capacity the node reports.`;
+        return t`0 to ${n(max)}. 100 equals one logical core. Automatic placement stops at this capacity; 0 sets no limit.`;
       case "cpu_overallocation_percent":
         return t`0 to ${n(max)}. Extra shared CPU in percent of the capacity; dedicated cores still need free cores.`;
       case "reserved_shared_cores":
