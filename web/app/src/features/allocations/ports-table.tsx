@@ -180,9 +180,9 @@ export function PortsTable({
           {t`Loading the ports…`}
         </p>
         <div className="flex flex-col divide-y rounded-xl border bg-card">
-          <Skeleton className="m-3 h-4 w-48" />
+          <Skeleton className="mx-4 my-3 h-4 w-48 xl:mx-[23px]" />
           {[0, 1, 2, 3].map((row) => (
-            <div key={row} className="flex items-center gap-4 px-3 py-3">
+            <div key={row} className="flex items-center gap-4 px-4 py-3 xl:px-[23px]">
               <Skeleton className="size-4" />
               <Skeleton className="h-4 w-16" />
               <Skeleton className="h-4 w-32" />
@@ -287,13 +287,13 @@ export function PortsTable({
                       scope="rowgroup"
                       colSpan={7}
                       className={cn(
-                        "px-3 py-2 text-sm text-foreground",
+                        "py-2 text-sm text-foreground",
                         stack.cell,
                         "@max-3xl/ports:px-4 @max-3xl/ports:py-2 @max-3xl/ports:pointer-coarse:py-2",
                       )}
                     >
                       <span className={cn("flex flex-wrap items-center gap-x-3", stack.group)}>
-                        <span translate="no" className="font-mono font-semibold break-all">
+                        <span translate="no" className="font-semibold tabular-nums break-all">
                           {group.ip}
                         </span>
                         <span className="font-normal text-muted-foreground">
@@ -388,7 +388,7 @@ export function PortsTable({
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-5">
       <FilterBar
         label={t`Filter the ports`}
         onReset={filtered && allocations.length > 0 ? reset : undefined}
@@ -530,7 +530,7 @@ function PortRow({
         className={cn(stack.cell, "font-normal text-foreground @max-3xl/ports:self-center")}
       >
         <span className="flex flex-wrap items-center gap-2">
-          <span translate="no" className="font-mono text-sm font-medium tabular-nums">
+          <span translate="no" className="text-sm font-medium tabular-nums">
             <span className="sr-only">{allocation.ip}</span>:{allocation.port}
           </span>
           <MacvlanBadge kind={allocation.kind} />
@@ -577,7 +577,7 @@ function PortRow({
             <Link
               to="/admin/servers/$serverId"
               params={{ serverId: allocation.server_id ?? "" }}
-              className="inline-flex min-h-6 min-w-0 items-center rounded-sm font-medium break-all text-foreground hover:text-primary pointer-coarse:min-h-11"
+              className="inline-flex min-h-6 min-w-0 items-center rounded-sm font-medium break-words hyphens-none text-foreground hover:text-primary pointer-coarse:min-h-11"
             >
               {allocation.server_name ?? allocation.server_id}
             </Link>

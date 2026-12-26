@@ -204,7 +204,7 @@ export function RangeSummary({
   return (
     <div className="flex min-w-0 flex-col gap-3" data-range={current.enabled ? "on" : "off"}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <span translate="no" className="font-mono text-sm tabular-nums">
+        <span translate="no" className="text-sm font-medium tabular-nums">
           {current.port_start}–{current.port_end}
         </span>
         {current.enabled ? (
