@@ -497,6 +497,7 @@ export function createCoreOpsHandlers(ctx: CoreOpsContext): HttpHandler[] {
           primary_allocation: primaryRef(ctx, server.id),
           runtime_state: server.runtime_state,
           suspended: server.suspended ?? false,
+          effective_icon_updated_at: server.effective_icon_updated_at ?? null,
           deletion_state: core.deletion[server.id]?.state ?? null,
         }));
       return json({ data, next_cursor: null });

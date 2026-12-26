@@ -56,7 +56,7 @@ export function ServerThumb({
       decoding="async"
       draggable={false}
       className={cn(
-        "shrink-0 rounded-lg bg-secondary object-cover outline-1 -outline-offset-1 outline-foreground/10 select-none",
+        "shrink-0 rounded-lg bg-secondary object-cover object-top outline-1 -outline-offset-1 outline-foreground/10 select-none",
         size.className,
         className,
       )}

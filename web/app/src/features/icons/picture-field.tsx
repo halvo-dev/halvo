@@ -319,7 +319,7 @@ function PicturePreview({ src }: { src: string | undefined }) {
       alt=""
       width={80}
       height={80}
-      className="size-20 shrink-0 rounded-lg bg-secondary object-cover outline-1 -outline-offset-1 outline-foreground/10"
+      className="size-20 shrink-0 rounded-lg bg-secondary object-cover object-top outline-1 -outline-offset-1 outline-foreground/10"
     />
   );
 }

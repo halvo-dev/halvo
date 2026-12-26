@@ -53,7 +53,7 @@ export function EggPicture({ egg }: { egg: Pick<EggSummary, "id" | "icon_updated
       decoding="async"
       draggable={false}
       onError={onError}
-      className="mt-0.5 size-[38px] shrink-0 rounded-lg bg-secondary object-cover outline-1 -outline-offset-1 outline-foreground/10 select-none"
+      className="mt-0.5 size-[38px] shrink-0 rounded-lg bg-secondary object-cover object-top outline-1 -outline-offset-1 outline-foreground/10 select-none"
     />
   );
 }
