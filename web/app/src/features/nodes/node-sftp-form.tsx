@@ -8,6 +8,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { SettingsToggle } from "@/components/layout/settings-layout";
 import { Input } from "@/components/ui/input";
+import { useMayManageNode } from "@/features/nodes/node-access";
+import { useNodeDraft } from "@/features/nodes/node-drafts";
 import {
   SFTP_PREAUTH_MAX,
   SFTP_PREAUTH_MIN,
@@ -67,6 +69,11 @@ export function NodeSftpForm({ node }: { node: Node }) {
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
+  const editable = useMayManageNode(node.id);
+  const dirty =
+    keyOnly !== (settings?.sftp_key_only ?? false) ||
+    NUMBER_FIELDS.some((field) => values[field] !== String(sftpNumber(settings, field)));
+  useNodeDraft(dirty && !pending);
   useEffect(() => {
     if (focusRequest === 0) return;
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -115,7 +122,7 @@ export function NodeSftpForm({ node }: { node: Node }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || !editable) return;
     setStatus("");
     setFormError(undefined);
     const next: Errors = {};
@@ -243,6 +250,7 @@ export function NodeSftpForm({ node }: { node: Node }) {
                 const value = event.currentTarget.value;
                 setValues((current) => ({ ...current, [field]: value }));
               }}
+              readOnly={!editable}
               autoComplete="off"
               className={numberFieldClass}
               aria-invalid={error !== undefined}
@@ -280,6 +288,7 @@ export function NodeSftpForm({ node }: { node: Node }) {
             id={`${id}-key-only`}
             name="sftp_key_only"
             checked={keyOnly}
+            disabled={!editable}
             onChange={(event) => setKeyOnly(event.currentTarget.checked)}
             aria-describedby={`${id}-key-only-hint${keyOnlyUnapplied !== undefined ? ` ${id}-key-only-unapplied` : ""}`}
           />
@@ -295,21 +304,23 @@ export function NodeSftpForm({ node }: { node: Node }) {
           </p>
         )}
       </FieldRow>
-      <SaveFooter
-        label={<Trans>Save SFTP and uploads</Trans>}
-        pending={pending}
-        error={formError}
-        note={
-          <Trans>
-            The node applies these settings from daemon protocol version 1.12. For an older node,
-            only the default values can be saved.
-          </Trans>
-        }
-      >
-        <p role="status" className="text-sm empty:sr-only">
-          {status}
-        </p>
-      </SaveFooter>
+      {editable && (
+        <SaveFooter
+          label={<Trans>Save SFTP and uploads</Trans>}
+          pending={pending}
+          error={formError}
+          note={
+            <Trans>
+              The node applies these settings from daemon protocol version 1.12. For an older node,
+              only the default values can be saved.
+            </Trans>
+          }
+        >
+          <p role="status" className="text-sm empty:sr-only">
+            {status}
+          </p>
+        </SaveFooter>
+      )}
     </form>
   );
 }

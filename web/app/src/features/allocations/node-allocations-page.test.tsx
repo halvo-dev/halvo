@@ -270,7 +270,15 @@ describe("/admin/nodes/$nodeId/allocations (§ Behavior 1, AC-32, P-09)", () => 
     // Enter in a field submits natively.
     await user.type(ports, "{Enter}");
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(/wildcard address/);
-    await user.click(within(dialog).getByRole("button", { name: "Create ports" }));
+    // TASK-0640 Q2: the button is not disabled while it runs, so a failure leaves the focus on it.
+    const submit = within(dialog).getByRole("button", { name: "Create ports" });
+    submit.focus();
+    answers.splice(2, 0, () => problem("internal"));
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(bodies).toHaveLength(3));
+    expect(await within(dialog).findByRole("alert")).not.toHaveTextContent(/wildcard address/);
+    expect(submit).toHaveFocus();
+    await user.click(submit);
     expect(
       await screen.findByText("Ports created: 10. Skipped because they already existed: 1."),
     ).toBeInTheDocument();

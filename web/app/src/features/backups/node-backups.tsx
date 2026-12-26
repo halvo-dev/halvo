@@ -17,6 +17,8 @@ import { backupKeys, bytesToGibField, GIB } from "@/features/backups/backup-mode
 import { NodeLocalWarning } from "@/features/backups/backup-ui";
 import { selectClass } from "@/features/eggs/form-fields";
 import { LockedNote, lockedFieldsOf } from "@/features/nodes/locked-fields";
+import { useMayManageNode } from "@/features/nodes/node-access";
+import { hasUnsavedInput, useNodeDraft } from "@/features/nodes/node-drafts";
 import { nodeKeys } from "@/features/nodes/node-queries";
 import {
   FieldRow,
@@ -109,6 +111,8 @@ function TargetBinding({ node }: { node: Node }) {
   const [choice, setChoice] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{ error: boolean; text: string } | undefined>(undefined);
+  const stored = targets.data?.data.find((target) => target.node_ids.includes(node.id))?.id ?? "";
+  useNodeDraft(choice !== undefined && choice !== stored && !pending);
   if (!targets.isSuccess) {
     return targets.isError ? (
       <p className="text-sm text-destructive">
@@ -220,19 +224,21 @@ function NodeBackupSettings({ node }: { node: Node }) {
   const gib = inputUnits.gib();
   const id = useId();
   const queryClient = useQueryClient();
-  const user = useCurrentUser();
+  const editable = useMayManageNode(node.id);
   const settings = node.settings;
   const [errors, setErrors] = useState<Partial<Record<SettingField, string>>>({});
   const [message, setMessage] = useState<{ error: boolean; text: string } | undefined>(undefined);
   const [pending, setPending] = useState(false);
-  if (!canPerform(user, "admin.nodes.manage") || settings === undefined) return null;
+  const [dirty, setDirty] = useState(false);
+  useNodeDraft(dirty && !pending);
+  if (settings === undefined) return null;
   const n = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
   // SPEC-0014 D59: the backup limits are locked fields under --no-remote-settings.
   const locked = lockedFieldsOf(node);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || settings === undefined) return;
+    if (pending || !editable || settings === undefined) return;
     const data = new FormData(event.currentTarget);
     const read = (field: SettingField) => String(data.get(field) ?? "").trim();
     const next: Partial<Record<SettingField, string>> = {};
@@ -297,6 +303,7 @@ function NodeBackupSettings({ node }: { node: Node }) {
       );
       queryClient.setQueryData([...nodeKeys.detail(node.id), "resources"], updated);
       void queryClient.invalidateQueries({ queryKey: nodeKeys.detail(node.id) });
+      setDirty(false);
       setMessage({ error: false, text: t`The backup settings were saved.` });
     } catch (error) {
       if (error instanceof ApiError && error.code === "validation_failed") {
@@ -340,7 +347,7 @@ function NodeBackupSettings({ node }: { node: Node }) {
           min={0}
           step={1}
           defaultValue={value}
-          readOnly={isLocked}
+          readOnly={isLocked || !editable}
           autoComplete="off"
           className={numberFieldClass}
           aria-invalid={error !== undefined}
@@ -354,7 +361,12 @@ function NodeBackupSettings({ node }: { node: Node }) {
   return (
     <section aria-label={t`Backup settings of the node`} className="min-w-0">
       <SettingsPanel>
-        <form noValidate onSubmit={(event) => void submit(event)} className={settingsFormClass}>
+        <form
+          noValidate
+          onSubmit={(event) => void submit(event)}
+          onInput={(event) => setDirty(hasUnsavedInput(event.currentTarget))}
+          className={settingsFormClass}
+        >
           {input(
             "backup_upload_limit_kib",
             t`Upload limit (${rate})`,
@@ -373,9 +385,11 @@ function NodeBackupSettings({ node }: { node: Node }) {
             t`For a target on the node; 0 means half of the backups file system.`,
             bytesToGibField(settings.backup_local_max_bytes ?? 0),
           )}
-          <SaveFooter label={<Trans>Save the backup settings</Trans>} pending={pending}>
-            <ResultLine message={message} />
-          </SaveFooter>
+          {editable && (
+            <SaveFooter label={<Trans>Save the backup settings</Trans>} pending={pending}>
+              <ResultLine message={message} />
+            </SaveFooter>
+          )}
         </form>
       </SettingsPanel>
     </section>

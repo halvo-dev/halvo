@@ -478,7 +478,8 @@ export function NodeCard({
   node: Node;
   /** A token request for some node is running (all token buttons wait). */
   issuing: boolean;
-  onNewToken: (node: Node, trigger: HTMLButtonElement) => void;
+  /** Missing when the viewer may not issue enrollment tokens. */
+  onNewToken: ((node: Node, trigger: HTMLButtonElement) => void) | undefined;
 }) {
   const { t } = useLingui();
   const headingId = useId();
@@ -547,17 +548,21 @@ export function NodeCard({
               <SettingsIcon aria-hidden="true" />
               <Trans>Settings</Trans>
             </DropdownMenuLinkItem>
-            <DropdownMenuSeparator />
-            {/* The dialog gives the focus back to the menu button. */}
-            <DropdownMenuItem
-              disabled={issuing}
-              onClick={() => {
-                if (menuRef.current !== null) onNewToken(node, menuRef.current);
-              }}
-            >
-              <KeyRoundIcon aria-hidden="true" />
-              <Trans>New enrollment token</Trans>
-            </DropdownMenuItem>
+            {onNewToken !== undefined && (
+              <>
+                <DropdownMenuSeparator />
+                {/* The dialog gives the focus back to the menu button. */}
+                <DropdownMenuItem
+                  disabled={issuing}
+                  onClick={() => {
+                    if (menuRef.current !== null) onNewToken(node, menuRef.current);
+                  }}
+                >
+                  <KeyRoundIcon aria-hidden="true" />
+                  <Trans>New enrollment token</Trans>
+                </DropdownMenuItem>
+              </>
+            )}
           </RowMenu>
         </div>
 
@@ -565,18 +570,20 @@ export function NodeCard({
           <NodeAttention
             node={node}
             action={
-              <Button
-                variant="outline"
-                size="wrap"
-                aria-disabled={issuing}
-                aria-label={t`New enrollment token for ${nodeName}`}
-                onClick={(event) => {
-                  if (!issuing) onNewToken(node, event.currentTarget);
-                }}
-              >
-                <KeyRoundIcon aria-hidden="true" />
-                <Trans>New enrollment token</Trans>
-              </Button>
+              onNewToken !== undefined && (
+                <Button
+                  variant="outline"
+                  size="wrap"
+                  aria-disabled={issuing}
+                  aria-label={t`New enrollment token for ${nodeName}`}
+                  onClick={(event) => {
+                    if (!issuing) onNewToken(node, event.currentTarget);
+                  }}
+                >
+                  <KeyRoundIcon aria-hidden="true" />
+                  <Trans>New enrollment token</Trans>
+                </Button>
+              )
             }
           />
           {hasReading(node) && <NodeMeters node={node} stats={stats} className={meterColumns} />}

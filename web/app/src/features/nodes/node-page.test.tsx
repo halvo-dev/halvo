@@ -426,7 +426,7 @@ describe("node settings form (SPEC-0004 AC-53)", () => {
       /Only 1 while the core topology is unknown/,
     );
     expect(screen.getByLabelText("Memory reserve for the host (MiB)")).toHaveAccessibleDescription(
-      /Only 1024 while the node's RAM is unknown/,
+      /Only 1,024 while the node's RAM is unknown/,
     );
   });
 

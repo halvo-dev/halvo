@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { SettingsToggle } from "@/components/layout/settings-layout";
 import { Input } from "@/components/ui/input";
+import { useNodeDraft } from "@/features/nodes/node-drafts";
 import {
   checkDescription,
   checkSftpAlias,
@@ -49,6 +50,11 @@ export function NodeGeneralForm({ node }: { node: Node }) {
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
+  const dirty =
+    description !== (node.description ?? "") ||
+    isPublic !== (node.public ?? true) ||
+    alias !== (node.sftp_alias ?? "");
+  useNodeDraft(dirty && !pending);
   useEffect(() => {
     if (focusRequest === 0) return;
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -64,7 +70,7 @@ export function NodeGeneralForm({ node }: { node: Node }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || !editable) return;
     setStatus("");
     setFormError(undefined);
     const next: Errors = {};

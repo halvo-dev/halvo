@@ -2,14 +2,17 @@
 // a list of the groups at the left, rows of label, help and control, and one
 // save per request in the last row of its group. What changes the node as a
 // whole comes last; only decommissioning has the danger border.
-import { useLingui } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { LockIcon } from "lucide-react";
 import {
   SettingsLayout,
   type SettingsNavSection,
   SettingsPanel,
   SettingsSection,
 } from "@/components/layout/settings-layout";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { NodeBackups } from "@/features/backups/node-backups";
+import { useMayEnrollNodes, useMayManageNode } from "@/features/nodes/node-access";
 import { NodeDecommissionSection } from "@/features/nodes/node-decommission";
 import { NodeGeneralForm } from "@/features/nodes/node-general-form";
 import { NodeMaintenanceSection } from "@/features/nodes/node-maintenance";
@@ -23,40 +26,52 @@ import { useCurrentUser } from "@/lib/session";
 export function NodeSettings({ node }: { node: Node }) {
   const { t } = useLingui();
   const user = useCurrentUser();
+  const mayManage = useMayManageNode(node.id);
+  const mayEnroll = useMayEnrollNodes();
   const sections: SettingsNavSection[] = [
     { id: "node-general", title: t`General` },
     { id: "node-capacity", title: t`Capacity` },
     { id: "node-sftp", title: t`SFTP and uploads` },
     { id: "node-backups", title: t`Backups` },
-    { id: "node-panel-address", title: t`Panel address` },
-    { id: "node-maintenance", title: t`Maintenance mode` },
+    ...(mayEnroll ? [{ id: "node-panel-address", title: t`Panel address` }] : []),
+    ...(mayManage ? [{ id: "node-maintenance", title: t`Maintenance mode` }] : []),
     // The section itself is for root admins only.
     ...(user?.root_admin === true
       ? [{ id: "node-decommission", title: t`Decommission node` }]
       : []),
   ];
   return (
-    <SettingsLayout sections={sections} label={t`Settings of this node`}>
-      <SettingsSection id="node-general" title={t`General`} framed={false}>
-        <SettingsPanel>
-          <NodeGeneralForm node={node} />
-        </SettingsPanel>
-        <section aria-label={t`Tags`} className="min-w-0">
+    <div className="flex min-w-0 flex-col gap-5">
+      {!mayManage && (
+        <Alert data-settings-read-only="">
+          <LockIcon aria-hidden="true" />
+          <AlertDescription>
+            <Trans>You can see the settings of this node, but not change them.</Trans>
+          </AlertDescription>
+        </Alert>
+      )}
+      <SettingsLayout sections={sections} label={t`Settings of this node`}>
+        <SettingsSection id="node-general" title={t`General`} framed={false}>
           <SettingsPanel>
-            <NodeTagsForm node={node} />
+            <NodeGeneralForm node={node} />
           </SettingsPanel>
-        </section>
-      </SettingsSection>
-      <SettingsSection id="node-capacity" title={t`Capacity`}>
-        <NodeSettingsForm node={node} />
-      </SettingsSection>
-      <SettingsSection id="node-sftp" title={t`SFTP and uploads`}>
-        <NodeSftpForm node={node} />
-      </SettingsSection>
-      <NodeBackups node={node} />
-      <RepointNode node={node} />
-      <NodeMaintenanceSection node={node} />
-      <NodeDecommissionSection node={node} />
-    </SettingsLayout>
+          <section aria-label={t`Tags`} className="min-w-0">
+            <SettingsPanel>
+              <NodeTagsForm node={node} />
+            </SettingsPanel>
+          </section>
+        </SettingsSection>
+        <SettingsSection id="node-capacity" title={t`Capacity`}>
+          <NodeSettingsForm node={node} />
+        </SettingsSection>
+        <SettingsSection id="node-sftp" title={t`SFTP and uploads`}>
+          <NodeSftpForm node={node} />
+        </SettingsSection>
+        <NodeBackups node={node} />
+        {mayEnroll && <RepointNode node={node} />}
+        {mayManage && <NodeMaintenanceSection node={node} />}
+        <NodeDecommissionSection node={node} />
+      </SettingsLayout>
+    </div>
   );
 }

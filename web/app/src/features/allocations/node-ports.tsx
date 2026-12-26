@@ -19,6 +19,7 @@ import { AutoAllocationForm, RangeSummary } from "@/features/allocations/auto-al
 import { CreatePortsDialog } from "@/features/allocations/create-ports-dialog";
 import { PortsTable } from "@/features/allocations/ports-table";
 import { PreviewSection } from "@/features/eggs/egg-preview";
+import { useMayManageNode } from "@/features/nodes/node-access";
 import type { Node } from "@/lib/api";
 import { headingFocusClass } from "@/lib/focus";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,7 @@ export function NodePorts({
   onFilter: (filter: NodeAllocationFilter) => void;
 }) {
   const { t } = useLingui();
+  const mayManage = useMayManageNode(node.id);
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -57,7 +59,7 @@ export function NodePorts({
             <Trans>Addresses and ports that servers on this node can publish.</Trans>
           </p>
         </div>
-        <CreatePortsDialog node={node} onCreated={setAnnouncement} />
+        {mayManage && <CreatePortsDialog node={node} onCreated={setAnnouncement} />}
       </div>
       <p role="status" className="text-sm break-words empty:sr-only">
         {announcement}
@@ -66,6 +68,7 @@ export function NodePorts({
         <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
           <PortsTable
             node={node}
+            editable={mayManage}
             filter={filter}
             onFilter={onFilter}
             query={query}
@@ -80,7 +83,7 @@ export function NodePorts({
             ) : (
               <RangeSummary node={node} allocations={allLoaded} partial={all.hasNextPage} />
             )}
-            <AutoAllocationForm node={node} />
+            {mayManage && <AutoAllocationForm node={node} />}
           </PreviewSection>
           <Alert>
             <CircleAlertIcon aria-hidden="true" />

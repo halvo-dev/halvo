@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { TagIcon } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { useNodeDraft } from "@/features/nodes/node-drafts";
 import { nodeKeys } from "@/features/nodes/node-queries";
 import { FieldRow, SaveFooter, settingsFormClass } from "@/features/nodes/node-settings-ui";
 import { api, type Node, unwrap } from "@/lib/api";
@@ -62,6 +63,7 @@ export function NodeTagsForm({ node }: { node: Node }) {
   const [pending, setPending] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const editable = canPerform(user, "admin.nodes.manage", { nodeId: node.id });
+  useNodeDraft(value !== current.join(", ") && !pending);
 
   async function submit(event: FormEvent) {
     event.preventDefault();

@@ -1956,9 +1956,24 @@ msgid "0 to {0}. 100 equals one logical core; 0 uses the capacity the node repor
 msgstr "0 to {0}. 100 equals one logical core; 0 uses the capacity the node reports."
 
 #. placeholder {0}: n(max)
+#: src/features/nodes/node-settings-form.tsx
+msgid "0 to {0}. Extra shared CPU in percent of the capacity; dedicated cores still need free cores."
+msgstr "0 to {0}. Extra shared CPU in percent of the capacity; dedicated cores still need free cores."
+
+#. placeholder {0}: n(max)
+#: src/features/nodes/node-settings-form.tsx
+msgid "0 to {0}. How far the disk limits of all servers may exceed the capacity; the disk reserve is never overallocated."
+msgstr "0 to {0}. How far the disk limits of all servers may exceed the capacity; the disk reserve is never overallocated."
+
+#. placeholder {0}: n(max)
 #: src/features/nodes/node-sftp-form.tsx
 msgid "0 to {0}. Largest file a user can upload in the file manager; 0 sets no limit for this node."
 msgstr "0 to {0}. Largest file a user can upload in the file manager; 0 sets no limit for this node."
+
+#. placeholder {0}: n(max)
+#: src/features/nodes/node-settings-form.tsx
+msgid "0 to {0}. Scales the node's RAM, never the memory reserve."
+msgstr "0 to {0}. Scales the node's RAM, never the memory reserve."
 
 #: src/features/backups/admin-server-backups.tsx
 msgid "0 to 1,000 backups the owner and subusers may keep. 0 turns backups off; existing backups stay."
@@ -1975,18 +1990,6 @@ msgstr "0 to 100 databases the owner and subusers may create. 0 turns databases 
 #: src/features/servers/create-server-page.tsx
 msgid "0 to 100 databases the server may have. 0 turns databases off."
 msgstr "0 to 100 databases the server may have. 0 turns databases off."
-
-#: src/features/nodes/node-settings-form.tsx
-msgid "0 to 1000. Extra shared CPU in percent of the capacity; dedicated cores still need free cores."
-msgstr "0 to 1000. Extra shared CPU in percent of the capacity; dedicated cores still need free cores."
-
-#: src/features/nodes/node-settings-form.tsx
-msgid "0 to 1000. How far the disk limits of all servers may exceed the capacity; the disk reserve is never overallocated."
-msgstr "0 to 1000. How far the disk limits of all servers may exceed the capacity; the disk reserve is never overallocated."
-
-#: src/features/nodes/node-settings-form.tsx
-msgid "0 to 1000. Scales the node's RAM, never the memory reserve."
-msgstr "0 to 1000. Scales the node's RAM, never the memory reserve."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "0 to 900 seconds after the previous task finished."
@@ -13210,13 +13213,14 @@ msgstr "online"
 msgid "Online"
 msgstr "Online"
 
+#. placeholder {0}: n(max)
+#: src/features/nodes/node-settings-form.tsx
+msgid "Only {0} while the node's RAM is unknown."
+msgstr "Only {0} while the node's RAM is unknown."
+
 #: src/features/nodes/node-settings-form.tsx
 msgid "Only 1 while the core topology is unknown. Cores that dedicated servers can never take."
 msgstr "Only 1 while the core topology is unknown. Cores that dedicated servers can never take."
-
-#: src/features/nodes/node-settings-form.tsx
-msgid "Only 1024 while the node's RAM is unknown."
-msgstr "Only 1024 while the node's RAM is unknown."
 
 #: src/lib/problem-messages.ts
 msgid "Only a finished backup can be restored or downloaded."
@@ -16603,11 +16607,8 @@ msgstr "SFTP works only with SSH keys for your account"
 msgid "SHA-256"
 msgstr "SHA-256"
 
-#: src/features/nodes/node-usage-panel.tsx
-msgid "Shaded: no samples for {missing} min."
-msgstr "Shaded: no samples for {missing} min."
-
 #: src/components/charts/usage-history-chart.tsx
+#: src/features/nodes/node-usage-panel.tsx
 msgid "Shaded: no samples for {missingMinutes} min."
 msgstr "Shaded: no samples for {missingMinutes} min."
 
@@ -24154,6 +24155,10 @@ msgstr "You can request at most 3 email changes in 24 hours. Try again later."
 #: src/features/notifications/admin-banners-page.tsx
 msgid "You can see the banners but not change them."
 msgstr "You can see the banners but not change them."
+
+#: src/features/nodes/node-settings.tsx
+msgid "You can see the settings of this node, but not change them."
+msgstr "You can see the settings of this node, but not change them."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "You can see this egg but not change it."

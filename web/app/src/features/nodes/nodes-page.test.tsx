@@ -236,8 +236,10 @@ describe("/admin/nodes (AC-46)", () => {
   });
 
   it("keeps enrollment available without permission to read update settings", async () => {
+    // The panel always sends the implied read permission along (authz/admingrants.go).
     signIn(makeUser({ root_admin: false }), [
       { permission: "admin.nodes.manage", scope: { all: true, node_ids: [] } },
+      { permission: "admin.nodes.read", scope: { all: true, node_ids: [] } },
     ]);
     const existing = makeNode({ name: "node-1", status: "offline" });
     const enrollment = makeEnrollment();
@@ -276,6 +278,40 @@ describe("/admin/nodes (AC-46)", () => {
       ),
     );
     expect(screen.getByLabelText("Name")).toHaveFocus();
+  });
+
+  // TASK-0640 Q2: a disabled button would drop the focus to the page while the request runs.
+  it("keeps the focus on the button after a failed submit and sends one request at a time", async () => {
+    signIn();
+    let calls = 0;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      onGet("/api/application/nodes", () => json({ data: [], next_cursor: null })),
+      onPost("/api/application/nodes", async () => {
+        calls += 1;
+        await held;
+        return problem("internal");
+      }),
+    );
+    const { user } = renderApp("/admin/nodes");
+    await user.click(await screen.findByRole("button", { name: "Add a node" }));
+    await user.type(await screen.findByLabelText("Name"), "node-1");
+    await user.type(screen.getByLabelText("Public URL"), "https://node-1.example.com");
+    await user.click(screen.getByRole("button", { name: "Create node" }));
+
+    const pending = await screen.findByRole("button", { name: "Creating…" });
+    expect(pending).toHaveAttribute("aria-disabled", "true");
+    expect(pending).toHaveFocus();
+    await user.click(pending);
+    await user.keyboard("{Enter}");
+    answer();
+    const button = await screen.findByRole("button", { name: "Create node" });
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(button).toHaveFocus();
+    expect(calls).toBe(1);
   });
 
   // AC: SPEC-0001 AC-46

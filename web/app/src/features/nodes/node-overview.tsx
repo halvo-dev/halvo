@@ -43,7 +43,9 @@ import {
 import { useAllPages } from "@/features/servers/server-queries";
 import type { Node, NodeCheck } from "@/lib/api";
 import { formatBytes, formatDateTime, formatMiB } from "@/lib/format";
+import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
+import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 const linkClass =
@@ -316,7 +318,12 @@ function CoreMap({ node }: { node: Node }) {
   const reserved = node.settings?.reserved_shared_cores ?? 1;
   const dedicatable = Math.max(0, free - reserved);
   // Names of every server on the node (admin list, SPEC-0005 D22).
-  const all = useAllPages(useInfiniteQuery(adminServerListQueryOptions("", node.id)));
+  const all = useAllPages(
+    useInfiniteQuery({
+      ...adminServerListQueryOptions("", node.id),
+      enabled: canPerform(useCurrentUser(), "admin.servers.read", { nodeId: node.id }),
+    }),
+  );
   const names = new Map(
     (all.data?.pages.flatMap((page) => page.data) ?? []).map((server) => [server.id, server.name]),
   );
@@ -376,17 +383,15 @@ function CoreMap({ node }: { node: Node }) {
                         {t`(CPUs ${cpus})`}
                       </span>
                     </span>
-                    <Link
-                      to="/admin/servers/$serverId"
-                      params={{ serverId: core.server_id }}
+                    <ServerLink
+                      nodeId={node.id}
+                      serverId={core.server_id}
+                      name={name}
                       className={cn(
-                        "inline-flex min-h-6 min-w-0 items-center rounded-sm font-medium text-primary underline-offset-4 [overflow-wrap:anywhere] hover:underline pointer-coarse:min-h-11",
+                        "min-h-6 min-w-0 rounded-sm font-medium [overflow-wrap:anywhere] pointer-coarse:min-h-11",
                         name === undefined && "font-mono text-xs break-all",
                       )}
-                      translate={name === undefined ? "no" : undefined}
-                    >
-                      {name ?? core.server_id}
-                    </Link>
+                    />
                     <span className="text-xs text-muted-foreground">{role}</span>
                     {core.contention_acknowledged && (
                       // A sentence, not a state: a pill would wrap in the narrow card.
@@ -405,6 +410,45 @@ function CoreMap({ node }: { node: Node }) {
         </>
       )}
     </PreviewSection>
+  );
+}
+
+/** A server by its name, else its ID; a link only for a viewer who may open it. */
+function ServerLink({
+  nodeId,
+  serverId,
+  name,
+  className,
+}: {
+  nodeId: string;
+  serverId: string;
+  name?: string | undefined;
+  className: string;
+}) {
+  const mayOpen = canPerform(useCurrentUser(), "admin.servers.read", { nodeId });
+  const translate = name === undefined ? "no" : undefined;
+  if (!mayOpen) {
+    return (
+      <span
+        className={cn("inline-flex items-center", className, "text-foreground")}
+        translate={translate}
+      >
+        {name ?? serverId}
+      </span>
+    );
+  }
+  return (
+    <Link
+      to="/admin/servers/$serverId"
+      params={{ serverId }}
+      className={cn(
+        "inline-flex items-center text-primary underline-offset-4 hover:underline",
+        className,
+      )}
+      translate={translate}
+    >
+      {name ?? serverId}
+    </Link>
   );
 }
 
@@ -427,13 +471,7 @@ function Migrations({ node }: { node: Node }) {
               className="flex flex-col gap-1.5 py-2 first:pt-0"
             >
               <span className="flex flex-wrap items-center gap-2">
-                <Link
-                  to="/admin/servers/$serverId"
-                  params={{ serverId: migration.server_id }}
-                  className={linkClass}
-                >
-                  {migration.server_id}
-                </Link>
+                <ServerLink nodeId={node.id} serverId={migration.server_id} className={linkClass} />
                 <Pill tone={failed ? "bad" : migration.phase === "done" ? "good" : "busy"}>
                   {phaseLabel(migration.phase)}
                 </Pill>

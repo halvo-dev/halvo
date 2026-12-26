@@ -29,6 +29,8 @@ import {
   useServerAdvisories,
 } from "@/features/servers/server-ui";
 import type { AdminServerListItem, Node } from "@/lib/api";
+import { canPerform } from "@/lib/permissions";
+import { useCurrentUser } from "@/lib/session";
 
 const mapState: Record<AdminServerListItem["runtime_state"], MapState> = {
   running: "running",
@@ -57,7 +59,15 @@ function useColumns(): ServerTableColumn<AdminServerListItem>[] {
   ];
 }
 
+/** The list needs `admin.servers.read`; the tab also opens for the power actions alone. */
 export function NodeServers({ node }: { node: Node }) {
+  const user = useCurrentUser();
+  return canPerform(user, "admin.servers.read", { nodeId: node.id }) ? (
+    <ServerList node={node} />
+  ) : null;
+}
+
+function ServerList({ node }: { node: Node }) {
   const { t } = useLingui();
   const id = useId();
   const columns = useColumns();

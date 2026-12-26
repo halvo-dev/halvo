@@ -3,7 +3,8 @@
 // `/admin/nodes/$nodeId` holds overview, servers and settings (`?tab=`),
 // `/admin/nodes/$nodeId/allocations` the ports; both addresses render this
 // page (route.tsx), so it stays mounted between them. Admins only; the panel
-// answers 403 otherwise and the page shows that.
+// answers 403 otherwise and the page shows that. Without `admin.nodes.manage` the
+// page is for reading: no control that the panel would refuse.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
@@ -22,6 +23,7 @@ import { MacvlanPoolForm } from "@/features/nodes/macvlan-pool-form";
 import { type NodeAccess, useNodeAccess } from "@/features/nodes/node-access";
 import { NodeBulkPower } from "@/features/nodes/node-bulk-power";
 import { MaintenanceBadge } from "@/features/nodes/node-card";
+import { NodeDrafts } from "@/features/nodes/node-drafts";
 import { NodeNotices } from "@/features/nodes/node-notices";
 import { NodeOverview } from "@/features/nodes/node-overview";
 import { nodeQueryOptions } from "@/features/nodes/node-queries";
@@ -51,8 +53,10 @@ export function NodePage({
   onFilter: (filter: NodeAllocationFilter) => void;
 }) {
   const { t } = useLingui();
-  const tab = tabProp ?? "overview";
   const access = useNodeAccess(nodeId);
+  // A link to the servers opens the overview for a viewer who may not see them.
+  const tab =
+    tabProp === undefined || (tabProp === "servers" && !access.servers) ? "overview" : tabProp;
   // The open page decides, not the sum of both: a viewer of the ports only
   // needs the right to the ports, and the other way round.
   const allowed = tab === "ports" ? access.ports : access.node;
@@ -159,6 +163,11 @@ function useTabFocus(tab: NodeTab, onTab: (tab: NodeTab) => void): (next: NodeTa
   };
 }
 
+function mayOpen(access: NodeAccess, tab: NodeTab): boolean {
+  if (tab === "ports") return access.ports;
+  return access.node && (tab !== "servers" || access.servers);
+}
+
 function NoPermission() {
   return (
     <Alert>
@@ -195,34 +204,36 @@ function NodeTabs({
   return (
     // Closer to the header than a panel would be, like the tabs of a server.
     <div className="-mt-3 min-w-0">
-      <AdminTabs
-        label={t`Sections of this node`}
-        tabs={tabs.filter((entry) => (entry.id === "ports" ? access.ports : access.node))}
-        active={tab}
-        onSelect={onTab}
-        notice={access.node ? <NodeNotices node={node} /> : undefined}
-      >
-        {(id) => (
-          <>
-            {id === "overview" && <NodeOverview node={node} />}
-            {id === "ports" && (
-              <>
-                {/* Leaving the ports asks about an unsaved range and drops it, and the
+      <NodeDrafts nodeId={node.id}>
+        <AdminTabs
+          label={t`Sections of this node`}
+          tabs={tabs.filter((entry) => mayOpen(access, entry.id))}
+          active={tab}
+          onSelect={onTab}
+          notice={access.node ? <NodeNotices node={node} /> : undefined}
+        >
+          {(id) => (
+            <>
+              {id === "overview" && <NodeOverview node={node} />}
+              {id === "ports" && (
+                <>
+                  {/* Leaving the ports asks about an unsaved range and drops it, and the
                     table follows the filter of the URL: both live only while open. */}
-                {tab === "ports" && <NodePorts node={node} filter={filter} onFilter={onFilter} />}
-                <MacvlanPoolForm node={node} />
-              </>
-            )}
-            {id === "servers" && (
-              <>
-                <NodeServers node={node} />
-                <NodeBulkPower node={node} />
-              </>
-            )}
-            {id === "settings" && <NodeSettings node={node} />}
-          </>
-        )}
-      </AdminTabs>
+                  {tab === "ports" && <NodePorts node={node} filter={filter} onFilter={onFilter} />}
+                  <MacvlanPoolForm node={node} />
+                </>
+              )}
+              {id === "servers" && (
+                <>
+                  <NodeServers node={node} />
+                  <NodeBulkPower node={node} />
+                </>
+              )}
+              {id === "settings" && <NodeSettings node={node} />}
+            </>
+          )}
+        </AdminTabs>
+      </NodeDrafts>
     </div>
   );
 }

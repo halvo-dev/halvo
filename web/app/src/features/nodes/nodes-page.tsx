@@ -14,6 +14,7 @@ import { StateLabel } from "@/components/ui/state-mark";
 import { FilterBar, filterSearchClass } from "@/features/admin/admin-filters";
 import { LoadError, useNumber } from "@/features/admin/admin-ui";
 import type { CreatedNode } from "@/features/nodes/create-node-form";
+import { useMayEnrollNodes } from "@/features/nodes/node-access";
 import { NodeCard, NodeCardSkeleton } from "@/features/nodes/node-card";
 import { type EnrollDialogContent, NodeEnrollDialog } from "@/features/nodes/node-enroll-dialog";
 import {
@@ -24,7 +25,9 @@ import {
 import { parseTags } from "@/features/nodes/node-remainder";
 import { NodesRail } from "@/features/nodes/nodes-rail";
 import { ApiError, api, isApiError, type Node, unwrap } from "@/lib/api";
+import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
+import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 /** SPEC-0014 D20: filter the node list by tags (a node must carry every one). */
@@ -124,8 +127,10 @@ export function NodesPage() {
   const addButton = useRef<HTMLButtonElement>(null);
 
   // The panel's 403 hides what needs the same permission (S-01: it decides).
-  const list = useInfiniteQuery(nodeListQueryOptions);
-  const forbidden = list.isError && isApiError(list.error, "forbidden");
+  const mayRead = canPerform(useCurrentUser(), "admin.nodes.read");
+  const list = useInfiniteQuery({ ...nodeListQueryOptions, enabled: mayRead });
+  const forbidden = !mayRead || (list.isError && isApiError(list.error, "forbidden"));
+  const mayEnroll = useMayEnrollNodes();
 
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: nodeKeys.list() });
@@ -153,7 +158,8 @@ export function NodesPage() {
         title={t`Nodes`}
         description={<Trans>Machines that run game servers with the Halvo daemon.</Trans>}
         action={
-          !forbidden && (
+          !forbidden &&
+          mayEnroll && (
             <Button
               ref={addButton}
               onClick={(event) => openWith({ kind: "create" }, event.currentTarget)}
@@ -166,10 +172,15 @@ export function NodesPage() {
       />
       {/* The list takes the width; the rail is a row of two cards under it. */}
       <div className="flex min-w-0 flex-col gap-5">
-        <NodeList
-          onAdd={(trigger) => openWith({ kind: "create" }, trigger)}
-          onEnrollment={(value, trigger) => openWith({ kind: "enroll", ...value }, trigger)}
-        />
+        {mayRead ? (
+          <NodeList
+            mayEnroll={mayEnroll}
+            onAdd={(trigger) => openWith({ kind: "create" }, trigger)}
+            onEnrollment={(value, trigger) => openWith({ kind: "enroll", ...value }, trigger)}
+          />
+        ) : (
+          <NoPermission />
+        )}
         {!forbidden && <NodesRail />}
       </div>
       <NodeEnrollDialog
@@ -184,6 +195,17 @@ export function NodesPage() {
         onClosed={() => setContent(undefined)}
       />
     </>
+  );
+}
+
+function NoPermission() {
+  return (
+    <Alert>
+      <CircleAlertIcon aria-hidden="true" />
+      <AlertDescription>
+        <Trans>You do not have permission to manage nodes.</Trans>
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -239,9 +261,12 @@ function NodeSummary({ nodes, more }: { nodes: readonly Node[]; more: boolean })
 }
 
 function NodeList({
+  mayEnroll,
   onAdd,
   onEnrollment,
 }: {
+  /** Adding a node and enrollment tokens; without it the list is for reading. */
+  mayEnroll: boolean;
   onAdd: (trigger: HTMLElement) => void;
   onEnrollment: (value: CreatedNode, trigger: HTMLElement) => void;
 }) {
@@ -305,12 +330,7 @@ function NodeList({
     );
   } else if (query.isError) {
     body = isApiError(query.error, "forbidden") ? (
-      <Alert>
-        <CircleAlertIcon aria-hidden="true" />
-        <AlertDescription>
-          <Trans>You do not have permission to manage nodes.</Trans>
-        </AlertDescription>
-      </Alert>
+      <NoPermission />
     ) : (
       <LoadError
         title={<Trans>Nodes could not be loaded</Trans>}
@@ -346,10 +366,12 @@ function NodeList({
             </Trans>
           }
           action={
-            <Button onClick={(event) => onAdd(event.currentTarget)}>
-              <PlusIcon aria-hidden="true" />
-              <Trans>Add a node</Trans>
-            </Button>
+            mayEnroll && (
+              <Button onClick={(event) => onAdd(event.currentTarget)}>
+                <PlusIcon aria-hidden="true" />
+                <Trans>Add a node</Trans>
+              </Button>
+            )
           }
         />
       ) : (
@@ -359,7 +381,9 @@ function NodeList({
               <NodeCard
                 node={node}
                 issuing={issuing !== undefined}
-                onNewToken={(target, trigger) => void issueToken(target, trigger)}
+                onNewToken={
+                  mayEnroll ? (target, trigger) => void issueToken(target, trigger) : undefined
+                }
               />
             </li>
           ))}

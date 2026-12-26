@@ -67,6 +67,8 @@ import { type RemovalFocus, useRemovalFocus, useRowRemovalFocus } from "@/lib/ac
 import { type Allocation, ApiError, api, type Node, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { failureText } from "@/lib/form-errors";
+import { canPerform } from "@/lib/permissions";
+import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 const stack = {
@@ -82,6 +84,7 @@ const stack = {
 
 export function PortsTable({
   node,
+  editable,
   filter,
   onFilter,
   query,
@@ -89,6 +92,8 @@ export function PortsTable({
   onAnnounce,
 }: {
   node: Node;
+  /** Without it the table is for reading: no selection, no menus, no address change. */
+  editable: boolean;
   filter: NodeAllocationFilter;
   onFilter: (filter: NodeAllocationFilter) => void;
   query: UseInfiniteQueryResult<{ pages: { data: Allocation[] }[] }>;
@@ -224,10 +229,12 @@ export function PortsTable({
         titleAs="h3"
         title={<Trans>No ports yet</Trans>}
         description={
-          <Trans>
-            Servers on this node need ports so players can connect. Create them with "Create ports"
-            above, for example 25565-25600 on the node's address.
-          </Trans>
+          editable ? (
+            <Trans>
+              Servers on this node need ports so players can connect. Create them with "Create
+              ports" above, for example 25565-25600 on the node's address.
+            </Trans>
+          ) : undefined
         }
       />
     );
@@ -254,23 +261,25 @@ export function PortsTable({
               <TableHeader sticky className={stack.head}>
                 <TableRow className="hover:bg-transparent">
                   <TableHead scope="col" className="w-0 pr-0">
-                    <input
-                      type="checkbox"
-                      className={cn(checkboxClass, "align-middle")}
-                      checked={allChecked}
-                      ref={(element) => {
-                        if (element !== null) element.indeterminate = count > 0 && !allChecked;
-                      }}
-                      disabled={selectable.length === 0}
-                      aria-label={t`Select all free ports shown`}
-                      onChange={(event) =>
-                        setSelected(
-                          event.currentTarget.checked
-                            ? new Set(selectable.map((allocation) => allocation.id))
-                            : new Set(),
-                        )
-                      }
-                    />
+                    {editable && (
+                      <input
+                        type="checkbox"
+                        className={cn(checkboxClass, "align-middle")}
+                        checked={allChecked}
+                        ref={(element) => {
+                          if (element !== null) element.indeterminate = count > 0 && !allChecked;
+                        }}
+                        disabled={selectable.length === 0}
+                        aria-label={t`Select all free ports shown`}
+                        onChange={(event) =>
+                          setSelected(
+                            event.currentTarget.checked
+                              ? new Set(selectable.map((allocation) => allocation.id))
+                              : new Set(),
+                          )
+                        }
+                      />
+                    )}
                   </TableHead>
                   <TableHead scope="col">{t`Port`}</TableHead>
                   <TableHead scope="col">{t`Alias`}</TableHead>
@@ -278,7 +287,7 @@ export function PortsTable({
                   <TableHead scope="col">{t`Container`}</TableHead>
                   <TableHead scope="col">{t`Notes`}</TableHead>
                   <TableHead scope="col" className="w-0">
-                    <span className="sr-only">{t`Actions`}</span>
+                    {editable && <span className="sr-only">{t`Actions`}</span>}
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -304,13 +313,15 @@ export function PortsTable({
                           <Plural value={group.assigned} one="# assigned" other="# assigned" />
                         </span>
                         <span className="ml-auto self-center">
-                          <ChangeAddressDialog
-                            node={node}
-                            ip={group.ip}
-                            onChanged={refresh}
-                            onAnnounce={onAnnounce}
-                            doneFocus={headingRef}
-                          />
+                          {editable && (
+                            <ChangeAddressDialog
+                              node={node}
+                              ip={group.ip}
+                              onChanged={refresh}
+                              onAnnounce={onAnnounce}
+                              doneFocus={headingRef}
+                            />
+                          )}
                         </span>
                       </span>
                     </TableHead>
@@ -319,6 +330,7 @@ export function PortsTable({
                     <PortRow
                       key={allocation.id}
                       node={node}
+                      editable={editable}
                       allocation={allocation}
                       selected={selected.has(allocation.id)}
                       onSelect={(on) => toggle(allocation.id, on)}
@@ -461,6 +473,7 @@ export function PortsTable({
 
 function PortRow({
   node,
+  editable,
   allocation,
   selected,
   onSelect,
@@ -469,6 +482,7 @@ function PortRow({
   removal,
 }: {
   node: Node;
+  editable: boolean;
   allocation: Allocation;
   selected: boolean;
   onSelect: (on: boolean) => void;
@@ -477,6 +491,7 @@ function PortRow({
   removal: RemovalFocus;
 }) {
   const { t, i18n } = useLingui();
+  const mayOpenServer = canPerform(useCurrentUser(), "admin.servers.read", { nodeId: node.id });
   const address = formatAddress(allocation.ip, allocation.port);
   const assigned = allocation.server_id !== null;
   const held = allocation.held_by_server_id !== null;
@@ -516,7 +531,7 @@ function PortRow({
       <TableCell
         className={cn(stack.cell, "w-0 pr-0 @max-3xl/ports:w-auto @max-3xl/ports:self-center")}
       >
-        {free ? (
+        {free && editable ? (
           <input
             type="checkbox"
             className={cn(checkboxClass, "align-middle")}
@@ -525,7 +540,7 @@ function PortRow({
             aria-label={t`Select ${address}`}
           />
         ) : (
-          <span className="block size-4" />
+          editable && <span className="block size-4" />
         )}
       </TableCell>
       <TableHead
@@ -577,13 +592,19 @@ function PortRow({
             <span className="text-muted-foreground">
               {allocation.primary ? t`Primary of` : t`Assigned to`}
             </span>
-            <Link
-              to="/admin/servers/$serverId"
-              params={{ serverId: allocation.server_id ?? "" }}
-              className="inline-flex min-h-6 min-w-0 items-center rounded-sm font-medium break-words hyphens-none text-foreground hover:text-primary pointer-coarse:min-h-11"
-            >
-              {allocation.server_name ?? allocation.server_id}
-            </Link>
+            {mayOpenServer ? (
+              <Link
+                to="/admin/servers/$serverId"
+                params={{ serverId: allocation.server_id ?? "" }}
+                className="inline-flex min-h-6 min-w-0 items-center rounded-sm font-medium break-words hyphens-none text-foreground hover:text-primary pointer-coarse:min-h-11"
+              >
+                {allocation.server_name ?? allocation.server_id}
+              </Link>
+            ) : (
+              <span className="min-w-0 font-medium break-words hyphens-none">
+                {allocation.server_name ?? allocation.server_id}
+              </span>
+            )}
           </span>
         ) : (
           <Pill tone="good" data-badge="free">
@@ -622,14 +643,16 @@ function PortRow({
           "w-0 py-1.5 @max-3xl/ports:col-start-3 @max-3xl/ports:row-start-1 @max-3xl/ports:self-center",
         )}
       >
-        <RowActions
-          node={node}
-          allocation={allocation}
-          free={free}
-          onChanged={onChanged}
-          onRemove={remove}
-          removal={removal}
-        />
+        {editable && (
+          <RowActions
+            node={node}
+            allocation={allocation}
+            free={free}
+            onChanged={onChanged}
+            onRemove={remove}
+            removal={removal}
+          />
+        )}
       </TableCell>
     </TableRow>
   );

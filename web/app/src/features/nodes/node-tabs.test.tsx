@@ -67,7 +67,7 @@ describe("who may open which tab", () => {
   });
 
   it("shows only the ports to someone who may only see the ports", async () => {
-    access.override = { node: false, ports: true };
+    access.override = { node: false, ports: true, servers: false };
     signIn();
     const calls = serve();
     renderApp(PORTS);
@@ -81,7 +81,7 @@ describe("who may open which tab", () => {
   });
 
   it("refuses the node page to someone who may only see the ports, without a request", async () => {
-    access.override = { node: false, ports: true };
+    access.override = { node: false, ports: true, servers: false };
     signIn();
     const calls = serve();
     renderApp(PAGE);
@@ -91,7 +91,7 @@ describe("who may open which tab", () => {
   });
 
   it("hides and refuses the ports to someone who may only see the node", async () => {
-    access.override = { node: true, ports: false };
+    access.override = { node: true, ports: false, servers: true };
     signIn();
     const calls = serve();
     const { router } = renderApp(PAGE);
