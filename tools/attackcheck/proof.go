@@ -252,7 +252,7 @@ var reviewedScripts = map[string]string{
 	"bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup jq": aptInstallDigest,
 	"bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs jq":         aptInstallDigest,
 	// It installs its packages through apt-install.sh, reviewed above.
-	"bash tools/ci/install-chromium.sh":                                    "dad2e23b4f8534fe3d54952b1d06440b267d0587448f3512597bb1a35add6e34",
+	"bash tools/ci/install-chromium.sh":                                    "1883ff2bc28598b60d691dc8f7c9c40c82e9903317e75d92960c17caa1fc3d90",
 	`.github/workflows/scripts/docker-userns.sh "$USERNS"`:                 "5742114cbd3816a3bb9a3697c7a9f44587191ee499a19d067dc13843d4222d88",
 	`.github/workflows/scripts/docker-userland-proxy.sh "$USERLAND_PROXY"`: "0c226625c42a1f7ca02624a0ea8a2550998bdef2b9e96e33eff954c7622b3e8e",
 }
