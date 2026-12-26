@@ -62,8 +62,13 @@ import {
   noteDeliberateStop,
   noteStart,
 } from "@/features/console/power-intent";
+import {
+  isPowerPending,
+  sendPower as requestPower,
+  usePowerRequest,
+} from "@/features/servers/power-request";
 import { serverKeys, serverListQueryOptions, useAllPages } from "@/features/servers/server-queries";
-import { ApiError, api, type Server, unwrap } from "@/lib/api";
+import { ApiError, type Server } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
@@ -329,6 +334,11 @@ export default function CommandPalette({
    * opens it; a refusal stays in the palette as an alert line.
    */
   async function sendPower(server: Server, action: PowerAction): Promise<string | undefined> {
+    // One command per server at a time, also when the server page sent the other
+    // one while this confirmation was open (power-request.ts).
+    if (isPowerPending(queryClient, server.id)) {
+      return t`The command could not be sent. Try again.`;
+    }
     if (action !== "start") noteDeliberateStop(server.id);
     // TASK-0442: the server page this opens marks the moment the start brings
     // the server up (console head), as for every other start entry point.
@@ -336,12 +346,7 @@ export default function CommandPalette({
     if (starts) noteStart(server.id);
     return attempt(
       async (): Promise<string | undefined> => {
-        await unwrap(
-          api.POST("/api/client/servers/{server_id}/power", {
-            params: { path: { server_id: server.id } },
-            body: { action },
-          }),
-        );
+        await requestPower(queryClient, server.id, action);
         navigated.current = true;
         void navigate({ to: "/servers/$serverId", params: { serverId: server.id } });
         return undefined;
@@ -373,6 +378,7 @@ export default function CommandPalette({
     }
     const server = item.server;
     if (server === undefined || pending !== undefined) return;
+    if (isPowerPending(queryClient, server.id)) return;
     // Stop asks first, in the shared confirmation: the palette never runs a
     // stop on a single keystroke.
     if (target.action === "stop") {
@@ -394,8 +400,6 @@ export default function CommandPalette({
     setQuery("");
     setFailure(undefined);
   }
-
-  const busy = pending !== undefined;
 
   return (
     <>
@@ -521,8 +525,7 @@ export default function CommandPalette({
                           key={item.key}
                           item={item}
                           tokens={tokens}
-                          pending={pending?.key === item.key}
-                          busy={busy}
+                          pendingKey={pending?.key}
                           stateOf={stateOf}
                           icon={
                             item.target.kind === "page"
@@ -610,16 +613,15 @@ function StopConfirmation({
 function PaletteRow({
   item,
   tokens,
-  pending,
-  busy,
+  pendingKey,
   stateOf,
   icon: Icon,
   onChoose,
 }: {
   item: PaletteItem;
   tokens: string[];
-  pending: boolean;
-  busy: boolean;
+  /** The palette's own command that is on its way. */
+  pendingKey: string | undefined;
   stateOf: (server: Server) => { mark: MapState; label: string };
   icon: LucideIcon | undefined;
   onChoose: () => void;
@@ -627,6 +629,11 @@ function PaletteRow({
   const { t } = useLingui();
   const server = item.server;
   const state = server === undefined ? undefined : stateOf(server);
+  // A command the server page or the list sent blocks this one until it is answered.
+  const request = usePowerRequest(server?.id ?? "");
+  const locked = item.target.kind === "power" && request?.status === "pending";
+  const pending = pendingKey === undefined ? locked : pendingKey === item.key;
+  const busy = pendingKey !== undefined || locked;
   const danger = item.target.kind === "power" && item.target.action === "stop";
   let lead: ReactNode;
   if (item.target.kind === "server" && state !== undefined) {
