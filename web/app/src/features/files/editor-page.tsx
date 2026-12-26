@@ -138,7 +138,7 @@ export function EditorPage({ serverId, path }: { serverId: string; path: string 
       {server.data !== undefined && <NodeMaintenanceBanner server={server.data} />}
       {/* One toolbar row: the way back, then what the open file brings (state,
           options, actions). The link stays mounted while the file loads. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-3 max-sm:gap-y-1.5">
         <Link
           to="/servers/$serverId/files"
           params={{ serverId }}
@@ -146,7 +146,9 @@ export function EditorPage({ serverId, path }: { serverId: string; path: string 
           className={buttonVariants({ variant: "ghost", className: "-ml-2" })}
         >
           <ArrowLeftIcon aria-hidden="true" />
-          <Trans>Back to the folder</Trans>
+          <span className="max-[22.4375rem]:sr-only">
+            <Trans>Back to the folder</Trans>
+          </span>
         </Link>
         {body}
       </div>
@@ -380,7 +382,7 @@ function FileEditor({
         <p
           role="status"
           className={cn(
-            "flex items-center gap-2 text-sm empty:sr-only",
+            "flex items-center gap-2 text-sm empty:sr-only max-sm:order-1",
             dirty ? "font-medium" : "text-muted-foreground",
           )}
         >
@@ -389,13 +391,22 @@ function FileEditor({
           )}
           {dirty ? t`Unsaved changes` : (status ?? "")}
         </p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => void api.download(path, { resumable })}>
+        {/* Phones: one row with the way back; the state and the option below it. */}
+        <div className="flex gap-2 max-sm:ml-auto">
+          <Button
+            variant="outline"
+            className="max-sm:w-10 max-sm:px-0 max-sm:pointer-coarse:w-11"
+            onClick={() => void api.download(path, { resumable })}
+          >
             <DownloadIcon aria-hidden="true" />
-            <Trans>Download</Trans>
+            <span className="max-sm:sr-only">
+              <Trans>Download</Trans>
+            </span>
           </Button>
           {canSave && (
             <Button
+              // The accent marks the save that has something to save (DESIGN.md).
+              variant={dirty || saving ? "default" : "outline"}
               onClick={() => void save()}
               aria-busy={saving}
               disabled={saving || !connected || restoring}
@@ -407,7 +418,10 @@ function FileEditor({
           )}
         </div>
         {/* Last before the text: Tab goes from the option straight into the editor. */}
-        <label htmlFor={toggleId} className="flex min-h-10 items-center gap-2 text-sm">
+        <label
+          htmlFor={toggleId}
+          className="flex min-h-10 items-center gap-2 text-sm max-sm:order-1 max-sm:ml-auto"
+        >
           <input
             id={toggleId}
             type="checkbox"
@@ -418,7 +432,7 @@ function FileEditor({
           <Trans>Tab inserts indentation</Trans>
         </label>
       </div>
-      <div className="flex min-w-0 basis-full flex-col gap-3">
+      <div className="flex min-w-0 basis-full flex-col gap-3 max-sm:order-2">
         {!connected && (
           <ConnectionLostAlert error={lost} onReconnect={onReconnect}>
             <Button

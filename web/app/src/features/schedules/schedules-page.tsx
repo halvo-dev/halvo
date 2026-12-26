@@ -4,6 +4,7 @@
 // the run history (D13, last 50). Actions follow the caller's
 // effective_permissions plus the action permission of every task (D60, D63);
 // the panel decides every request (S-01).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,7 +24,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { InfoPopover } from "@/components/ui/info-popover";
 import { RowMenu } from "@/components/ui/row-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -57,6 +57,8 @@ import {
   TaskSummary,
   useStepStateLabel,
 } from "@/features/schedules/schedule-ui";
+import { rowToggle } from "@/features/servers/row-toggle";
+import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys } from "@/features/servers/server-queries";
 import { ApiError, api, problemCodeFromType, type Server, unwrap } from "@/lib/api";
@@ -131,44 +133,44 @@ function ServerSchedules({ server }: { server: Server }) {
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
       {/* TASK-0303 (density rule 2): the count sits on the heading's line.
           TASK-0306: the explanation sits behind an info button. */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <h2 id={headingId} className="text-section">
-            {t`Schedules`}
-          </h2>
-          {query.isSuccess && (
+      <SectionHead
+        id={headingId}
+        title={t`Schedules`}
+        count={
+          query.isSuccess && (
             <p data-fact="schedule-limit" className="text-muted-foreground tabular-nums">
               {t`${n(schedules.length)} of ${n(SCHEDULES_MAX)} schedules`}
             </p>
-          )}
-          <InfoPopover label={t`About schedules`}>
-            <p className="max-w-[60ch]">
-              <Trans>
-                A schedule runs its tasks at the times of its cron expression: console commands,
-                power actions and backups.
-              </Trans>
-            </p>
-          </InfoPopover>
-        </div>
-        {canCreate && (
-          <div className="flex flex-col items-start gap-1 sm:items-end">
-            <ScheduleDialog
-              server={server}
-              disabled={full}
-              describedBy={full ? fullId : undefined}
-              onSaved={async (saved) => {
-                setStatus(t`The schedule “${saved.name}” was created.`);
-                await refresh();
-              }}
-            />
-            {full && (
-              <p id={fullId} className="text-sm text-muted-foreground">
-                <Trans>The server has the maximum of 20 schedules. Delete one first.</Trans>
-              </p>
-            )}
-          </div>
-        )}
-      </div>
+          )
+        }
+        aboutLabel={t`About schedules`}
+        about={
+          <Trans>
+            A schedule runs its tasks at the times of its cron expression: console commands, power
+            actions and backups.
+          </Trans>
+        }
+        action={
+          canCreate && (
+            <>
+              <ScheduleDialog
+                server={server}
+                disabled={full}
+                describedBy={full ? fullId : undefined}
+                onSaved={async (saved) => {
+                  setStatus(t`The schedule “${saved.name}” was created.`);
+                  await refresh();
+                }}
+              />
+              {full && (
+                <p id={fullId} className="text-sm text-muted-foreground">
+                  <Trans>The server has the maximum of 20 schedules. Delete one first.</Trans>
+                </p>
+              )}
+            </>
+          )
+        }
+      />
       <p role="status" className="text-sm empty:sr-only">
         {status}
       </p>
@@ -366,8 +368,9 @@ function ScheduleRow({
   return (
     <>
       <TableRow data-schedule={schedule.id} className={cn(stack.row, expanded && "border-b-0")}>
-        {/* A long state (paused: permission lost) wraps instead of widening the table. */}
-        <TableCell className={cn(stack.cell, stack.wide, "min-w-36")}>
+        {/* A long state (paused: permission lost) takes one line where the table has the
+            room and wraps in a narrow one instead of widening it. */}
+        <TableCell className={cn(stack.cell, stack.wide, "min-w-36 @5xl/rows:whitespace-nowrap")}>
           <ScheduleStateLabel schedule={schedule} />
         </TableCell>
         <TableHead
@@ -420,12 +423,19 @@ function ScheduleRow({
           {schedule.active && schedule.next_run_at !== null ? (
             <time dateTime={schedule.next_run_at}>{short(schedule.next_run_at)}</time>
           ) : (
-            <span className="text-muted-foreground">
+            <span className="whitespace-normal text-muted-foreground">
               {schedule.active ? t`Not planned` : t`None while paused`}
             </span>
           )}
         </TableCell>
-        <TableCell data-label={t`Last run`} className={cn(stack.cell, "whitespace-nowrap")}>
+        <TableCell
+          data-label={t`Last run`}
+          // Only the skipped states are sentences; they wrap instead of widening the table.
+          className={cn(
+            stack.cell,
+            schedule.last_run_state?.startsWith("skipped") ? "min-w-40" : "whitespace-nowrap",
+          )}
+        >
           {schedule.last_run_state !== null ? (
             <RunStatePill state={schedule.last_run_state} />
           ) : (
@@ -438,15 +448,18 @@ function ScheduleRow({
               <Button
                 variant="outline"
                 size="sm"
+                className={rowToggle.mainAction}
                 aria-busy={pending === "run"}
                 disabled={blocked || running}
                 aria-disabled={pending === "run"}
                 aria-label={`${runText}: ${name}`}
+                title={runText}
                 {...(showBlocked ? { "aria-describedby": reasonId } : {})}
                 onClick={() => void execute()}
               >
                 <PlayIcon aria-hidden="true" />
-                {runText}
+                {/* A table of medium width gives this room to the schedule's name. */}
+                <span className="@3xl/rows:@max-5xl/rows:sr-only">{runText}</span>
               </Button>
             )}
             <button
@@ -455,11 +468,7 @@ function ScheduleRow({
               aria-controls={detailsId}
               aria-label={t`Details of ${name}`}
               onClick={() => setExpanded((open) => !open)}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon" }),
-                stack.toggle,
-                "@max-3xl/rows:first:-ml-2.5",
-              )}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), rowToggle.button)}
             >
               <ChevronDownIcon
                 aria-hidden="true"
@@ -468,7 +477,7 @@ function ScheduleRow({
                   expanded && "rotate-180",
                 )}
               />
-              <span aria-hidden="true" className={stack.toggleLabel}>
+              <span aria-hidden="true" className={rowToggle.label}>
                 {t`Details`}
               </span>
             </button>

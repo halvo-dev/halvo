@@ -126,8 +126,21 @@ function StartupLoading() {
       <p role="status" className="sr-only">
         {t`Loading the startup settings…`}
       </p>
-      <Skeleton aria-hidden="true" className="h-72 w-full rounded-xl" />
-      <Skeleton aria-hidden="true" className="h-72 w-full rounded-xl" />
+      {["image", "variables"].map((panel) => (
+        <div
+          key={panel}
+          aria-hidden="true"
+          className="flex min-w-0 flex-col gap-5 rounded-xl border bg-card px-4 py-5 sm:px-[1.4375rem]"
+        >
+          <Skeleton className="h-5 w-32" />
+          {[0, 1, 2].map((field) => (
+            <div key={field} className="flex flex-col gap-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
@@ -570,7 +583,7 @@ function StartupEditor({ source }: { source: Source }) {
           {t`An image of the egg`}
         </label>
         {!useCustom && (
-          <div className="flex max-w-md flex-col gap-2 pl-6">
+          <div className="flex min-w-0 flex-col gap-2 pl-6">
             <Label htmlFor={imageId}>{t`Image`}</Label>
             <select
               id={imageId}
@@ -629,7 +642,7 @@ function StartupEditor({ source }: { source: Source }) {
     );
   } else if (canImage) {
     imageField = (
-      <div className="flex max-w-md flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2">
         <Label htmlFor={imageId}>{t`Docker image`}</Label>
         <select
           id={imageId}
@@ -684,7 +697,7 @@ function StartupEditor({ source }: { source: Source }) {
             </AdminFieldsNote>
           )}
           {source.kind === "admin" && (
-            <div className="flex max-w-md flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2">
               <Label htmlFor={eggId}>{t`Egg`}</Label>
               <select
                 id={eggId}
@@ -724,7 +737,7 @@ function StartupEditor({ source }: { source: Source }) {
             </div>
           )}
           {source.kind === "admin" ? (
-            <div className="flex max-w-md flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2">
               <Label htmlFor={startupId}>{t`Startup command`}</Label>
               <select
                 id={startupId}

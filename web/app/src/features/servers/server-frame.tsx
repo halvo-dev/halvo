@@ -4,11 +4,12 @@
 // restore banner (SPEC-0006 D32) and the
 // badges of the server header. TASK-0434: the incident callout of a node that
 // does not respond sits between the header and the tabs, on every tab.
+import type { ServerStatusState } from "@halvo/ws-types";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   INCIDENT_POLL_MS,
   IncidentCallout,
@@ -28,6 +29,11 @@ import { NodeTroubleshootingSteps } from "@/features/nodes/node-card";
 import { nodeQueryOptions } from "@/features/nodes/node-queries";
 import { RestartRequiredBadge } from "@/features/resources/resource-ui";
 import { InstallStateBadge } from "@/features/servers/install-state-badge";
+import {
+  LiveStateContext,
+  type ReportLiveState,
+  withLiveState,
+} from "@/features/servers/live-state";
 import { NodeMaintenanceBanner } from "@/features/servers/node-maintenance-banner";
 import { PowerControls } from "@/features/servers/power-controls";
 import { RuntimeNotices } from "@/features/servers/runtime-notices";
@@ -63,6 +69,13 @@ export function ServerFrame({
 }) {
   const { t } = useLingui();
   const query = useFrameServer(serverId);
+  // What the open console reports; another server starts without one.
+  const [live, setLive] = useState<{ serverId: string; state: ServerStatusState } | undefined>();
+  const reportLive = useCallback<ReportLiveState>(
+    (state) => setLive(state === undefined ? undefined : { serverId, state }),
+    [serverId],
+  );
+  const liveState = live?.serverId === serverId ? live.state : undefined;
   // 404 covers both "does not exist" and "not yours" (P-PERM-04, D21).
   const notFound = query.isError && isApiError(query.error, "not_found");
   const title = query.data?.name ?? (notFound ? t`Server not found` : t`Server`);
@@ -115,14 +128,20 @@ export function ServerFrame({
 
   return (
     <>
-      <ServerHeader title={title} server={query.data} pending={query.isPending} action={action} />
+      <ServerHeader
+        title={title}
+        server={query.data}
+        liveState={liveState}
+        pending={query.isPending}
+        action={action}
+      />
       {/* Review B1: keyed by server and node, so an earlier server's recovery
           never shows on the next one. */}
       {query.data !== undefined && (
         <ServerIncident key={`${query.data.id}:${query.data.node_id}`} server={query.data} />
       )}
       {!notFound && <ServerTabs serverId={serverId} server={query.data} />}
-      {body}
+      <LiveStateContext value={reportLive}>{body}</LiveStateContext>
     </>
   );
 }
@@ -255,6 +274,9 @@ function ServerIncident({ server }: { server: Server }) {
   );
 }
 
+/** From this length a name is set one step smaller on phones. */
+const LONG_NAME = 20;
+
 /** One step after the server's name in the breadcrumb (files: "Files", the file name). */
 export interface ServerCrumb {
   label: string;
@@ -273,6 +295,7 @@ export interface ServerCrumb {
 export function ServerHeader({
   title,
   server,
+  liveState,
   serverName: serverNameProp,
   trail: trailProp,
   pending,
@@ -280,6 +303,8 @@ export function ServerHeader({
 }: {
   title: string;
   server: Server | undefined;
+  /** The process state the open console reports, earlier than `server`. */
+  liveState?: ServerStatusState | undefined;
   /** The server is still loading: its picture's place is held. */
   pending?: boolean | undefined;
   /** The name in the breadcrumb; the title by default. */
@@ -291,13 +316,16 @@ export function ServerHeader({
   const serverName = serverNameProp ?? server?.name ?? title;
   const trail = trailProp ?? [];
   const { t } = useLingui();
-  const startedAt = server !== undefined ? runningSince(server) : undefined;
+  const shown = server !== undefined ? withLiveState(server, liveState) : undefined;
+  const startedAt = shown !== undefined ? runningSince(shown) : undefined;
   const heading = (label: string) => (
     <h1
       tabIndex={-1}
       title={label}
       className={cn(
-        "min-w-0 text-[1.625rem]/tight font-[650] tracking-tight [overflow-wrap:anywhere] md:text-[1.875rem]/tight",
+        "min-w-0 font-[650] tracking-tight [overflow-wrap:anywhere] md:text-[1.875rem]/tight",
+        // A long name on a phone takes two lines instead of four.
+        label.length > LONG_NAME ? "text-[1.25rem]/6.5" : "text-[1.5rem]/tight",
         headingFocusClass,
       )}
     >
@@ -309,16 +337,17 @@ export function ServerHeader({
       <title>{`${title} · ${BRAND_NAME}`}</title>
       <section
         aria-label={t`State and controls`}
-        className="relative flex min-w-0 flex-wrap items-start justify-between gap-x-5 gap-y-3 lg:flex-nowrap"
+        className="group/header relative flex min-w-0 flex-wrap items-start justify-between gap-x-5 gap-y-3 lg:flex-nowrap"
         data-state-panel=""
       >
-        <div className="min-w-0 flex-1 basis-full lg:basis-auto">
+        {/* Below lg the menu may stand beside the name (`PowerControls`): keep its place free. */}
+        <div className="min-w-0 flex-1 basis-full max-lg:group-has-data-menu-aside/header:pr-12 lg:basis-auto">
           <div className="flex min-w-0 items-start gap-2.5 sm:gap-3">
             {/* From xl on the way back sits in the page gutter, so the tile starts
                 on the same edge as the tabs and the tiles below. */}
             <nav
               aria-label={t`Breadcrumb`}
-              className="mt-3 -ml-1 shrink-0 xl:absolute xl:mt-0 xl:top-3 xl:-left-7 xl:ml-0"
+              className="mt-2 -ml-1 shrink-0 max-sm:-mr-1.5 sm:mt-3 pointer-coarse:-ml-3.5 pointer-coarse:max-sm:mt-0.5 xl:absolute xl:mt-0 xl:top-3 xl:-left-7 xl:ml-0"
             >
               <Link
                 to="/servers"
@@ -330,10 +359,17 @@ export function ServerHeader({
               </Link>
             </nav>
             {server !== undefined ? (
-              <ServerThumb serverId={server.id} size="lg" className="mt-1.5" />
+              <ServerThumb
+                serverId={server.id}
+                size="lg"
+                className="mt-1 max-sm:size-10 sm:mt-1.5"
+              />
             ) : (
               pending === true && (
-                <Skeleton aria-hidden="true" className="mt-1.5 size-12 rounded-lg" />
+                <Skeleton
+                  aria-hidden="true"
+                  className="mt-1 size-12 rounded-lg max-sm:size-10 sm:mt-1.5"
+                />
               )
             )}
             <div className="min-w-0">
@@ -360,12 +396,12 @@ export function ServerHeader({
               )}
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                 {heading(trail.at(-1)?.label ?? title)}
-                {server !== undefined && (
+                {server !== undefined && shown !== undefined && (
                   <span
                     className="flex flex-wrap items-center gap-x-2 gap-y-1.5"
                     data-header-badges=""
                   >
-                    <ServerStateBadge server={server} />
+                    <ServerStateBadge server={shown} />
                     {startedAt !== undefined && <Uptime key={startedAt} since={startedAt} />}
                     {server.install_state !== undefined && server.install_state !== "succeeded" && (
                       <InstallStateBadge state={server.install_state} />
@@ -379,7 +415,12 @@ export function ServerHeader({
               </div>
               {server !== undefined && (
                 <div className="mt-0.5 min-w-0" data-fact="game-address">
-                  <ServerAddress allocation={server.primary_allocation} className="text-sm" />
+                  {/* On touch the copy target stays 44 px high but no longer
+                      pushes the lines around it apart. */}
+                  <ServerAddress
+                    allocation={server.primary_allocation}
+                    className="text-sm max-sm:text-[13px] pointer-coarse:[&>button]:-my-2.5 pointer-coarse:[&>button]:pb-0"
+                  />
                 </div>
               )}
             </div>

@@ -3,6 +3,7 @@
 // text with an inline edit, set primary, remove and the self-service add from
 // the node's automatic range. Buttons follow the caller's
 // effective_permissions; the panel decides (S-01).
+
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,7 +22,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RowMenu } from "@/components/ui/row-menu";
@@ -30,6 +30,7 @@ import { AdminServerSection } from "@/features/admin-servers/admin-server-sectio
 import { AllocationsEditor } from "@/features/admin-servers/allocations-editor";
 import { AdminSections } from "@/features/eggs/admin-server-page";
 import { Pill } from "@/features/resources/resource-ui";
+import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys } from "@/features/servers/server-queries";
 import { formatAddress, MacvlanBadge } from "@/features/servers/server-ui";
@@ -114,12 +115,12 @@ function ServerNetwork({ server }: { server: Server }) {
         <p role="status" className="sr-only">
           {t`Loading the ports…`}
         </p>
-        <Skeleton className="h-5 w-28" />
+        <SectionHead id={headingId} title={t`Ports`} />
         <div className="flex flex-col divide-y rounded-xl border bg-card">
           {[0, 1].map((row) => (
             <div
               key={row}
-              className="grid grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
+              className="grid grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 md:grid-cols-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
             >
               <Skeleton className="h-4 w-40" />
               <Skeleton className="h-4 w-full max-w-80" />
@@ -132,12 +133,15 @@ function ServerNetwork({ server }: { server: Server }) {
   }
   if (query.isError) {
     return (
-      <LoadError
-        title={<Trans>The ports could not be loaded</Trans>}
-        error={query.error}
-        fallback={t`Try again in a moment.`}
-        onRetry={() => query.refetch()}
-      />
+      <section aria-labelledby={headingId} className="flex flex-col gap-4">
+        <SectionHead id={headingId} title={t`Ports`} />
+        <LoadError
+          title={<Trans>The ports could not be loaded</Trans>}
+          error={query.error}
+          fallback={t`Try again in a moment.`}
+          onRetry={() => query.refetch()}
+        />
+      </section>
     );
   }
 
@@ -149,45 +153,43 @@ function ServerNetwork({ server }: { server: Server }) {
       <section aria-labelledby={headingId} className="flex flex-col gap-4">
         {/* TASK-0312 (density rules 2 and 8): one header row — title, count,
             the help behind an info button, "Add a port" on the right. */}
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 id={headingId} className="text-section">
-                {t`Ports`}
-              </h2>
-              <span className="text-sm text-muted-foreground tabular-nums" data-count="ports">
-                <Plural value={allocations.length} one="# port assigned" other="# ports assigned" />
-              </span>
-            </div>
-            <div className="flex min-w-0 items-center gap-1">
-              <p className="text-sm text-muted-foreground">
-                <Trans>Players connect to the primary port.</Trans>
-              </p>
-              <InfoPopover label={t`About ports`}>
+        <SectionHead
+          id={headingId}
+          title={t`Ports`}
+          count={
+            <span className="text-sm text-muted-foreground tabular-nums" data-count="ports">
+              <Plural value={allocations.length} one="# port assigned" other="# ports assigned" />
+            </span>
+          }
+          aboutLabel={t`About ports`}
+          about={
+            <>
+              <Trans>Players connect to the primary port.</Trans>{" "}
+              <Trans>
+                Additional ports reach the same port number inside the container. Changes apply at
+                the next start or restart.
+              </Trans>{" "}
+              {primary !== undefined ? (
                 <Trans>
-                  Additional ports reach the same port number inside the container. Changes apply at
-                  the next start or restart.
-                </Trans>{" "}
-                {primary !== undefined ? (
-                  <Trans>
-                    Adding a port picks the next free port on {primary.ip} from the node's range, up
-                    to the server's port limit.
-                  </Trans>
-                ) : (
-                  <Trans>Adding a port picks the next free port from the node's range.</Trans>
-                )}
-              </InfoPopover>
-            </div>
-          </div>
-          {canPerform(user, "server.allocations.create", server) && (
-            <AddAllocation
-              server={server}
-              primaryIp={primary?.ip}
-              allocationIds={allocations.map((allocation) => allocation.id).join(",")}
-              onChanged={refresh}
-            />
-          )}
-        </div>
+                  Adding a port picks the next free port on {primary.ip} from the node's range, up
+                  to the server's port limit.
+                </Trans>
+              ) : (
+                <Trans>Adding a port picks the next free port from the node's range.</Trans>
+              )}
+            </>
+          }
+          action={
+            canPerform(user, "server.allocations.create", server) && (
+              <AddAllocation
+                server={server}
+                primaryIp={primary?.ip}
+                allocationIds={allocations.map((allocation) => allocation.id).join(",")}
+                onChanged={refresh}
+              />
+            )
+          }
+        />
         {allocations.length === 0 ? (
           <EmptyState
             data-empty="allocations"
@@ -285,7 +287,7 @@ function PortRow({
 
   return (
     <li
-      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 sm:px-[1.4375rem] md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] md:items-start"
+      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 sm:px-[1.4375rem] md:grid-cols-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] md:items-start"
       data-allocation={allocation.id}
       data-primary={allocation.primary ? "true" : undefined}
     >
@@ -330,12 +332,13 @@ function PortRow({
       />
       {/* TASK-0312 (rule 11, as the database rows): one primary action and
           the row menu; the primary port can be neither re-made nor removed. */}
-      <div className="flex min-w-0 flex-col items-start gap-2 md:items-end">
+      <div className="flex min-w-0 flex-col items-stretch gap-2 md:max-lg:col-span-full lg:items-end">
         {(canUpdate || canDelete) && !allocation.primary && (
-          <div className="flex items-center gap-1 md:justify-end">
+          <div className="flex items-center justify-end gap-1">
             {canUpdate && (
               <Button
                 variant="outline"
+                className="mr-auto lg:mr-0"
                 disabled={pending}
                 aria-busy={pending}
                 onClick={() => void makePrimary()}

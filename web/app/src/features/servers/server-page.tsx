@@ -1,3 +1,4 @@
+import { useContext } from "react";
 import {
   ConsolePanel,
   ConsoleUnavailable,
@@ -7,6 +8,7 @@ import {
 import { ServerMeters } from "@/features/console/server-charts";
 import { useConsoleStats } from "@/features/console/use-console";
 import { LastExitSummary, ServerDiagnostics } from "@/features/resources/server-resources";
+import { LiveStateContext, useDropLiveState } from "@/features/servers/live-state";
 import { StartServerAction } from "@/features/servers/power-controls";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { useStatusRefreshBurst } from "@/features/servers/server-queries";
@@ -34,7 +36,14 @@ function ServerOverview({ server }: { server: Server }) {
 function LiveOverview({ server }: { server: Server }) {
   // REST can receive last_exit and last_crash after the change reaches the socket.
   const onStatus = useStatusRefreshBurst(server.id);
-  const live = useServerConsole(server.id, { onStatus });
+  const reportLive = useContext(LiveStateContext);
+  const live = useServerConsole(server.id, {
+    onStatus: (state) => {
+      onStatus(state);
+      reportLive(state);
+    },
+  });
+  useDropLiveState(live.connection.kind === "open");
   return <OverviewLayout server={server} live={live} />;
 }
 

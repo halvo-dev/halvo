@@ -155,8 +155,9 @@ export function formatUptime(since: string, now: number, locale: string): string
  * What is known after a crash whose policy decided to restart. The daemon
  * records the decision before it tries the start, so the decision alone is
  * only a plan ("scheduled"). "restarted" needs a process that runs and started
- * after the crash; when a person's start or restart came after the crash,
- * that start may be theirs, so the panel only says that it runs again.
+ * after the crash; when a person's start or restart came between the crash and
+ * that start, it may be theirs, so the panel only says that it runs again. A
+ * command given after the process had started cannot have started it.
  */
 export type RestartOutcome =
   | { kind: "scheduled" }
@@ -167,9 +168,10 @@ export function restartOutcome(server: Server, crashAt: string): RestartOutcome 
   const startedAt = runningSince(server);
   if (startedAt === undefined || !(Date.parse(startedAt) > crashed)) return { kind: "scheduled" };
   const command = server.last_command;
+  const commanded = command !== null ? Date.parse(command.created_at) : Number.NaN;
   const byHand =
-    command !== null &&
-    (command.action === "start" || command.action === "restart") &&
-    Date.parse(command.created_at) > crashed;
+    (command?.action === "start" || command?.action === "restart") &&
+    commanded > crashed &&
+    commanded <= Date.parse(startedAt);
   return { kind: byHand ? "running-again" : "restarted", startedAt };
 }

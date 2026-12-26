@@ -47,7 +47,8 @@ describe("/servers/$serverId/subusers (P-UI-10, AC-34)", () => {
         .getAllByRole("columnheader")
         .map((head) => head.textContent),
     ).toEqual(["Person", "May do", "Added", "Actions"]);
-    expect(screen.getByRole("heading", { name: /Subusers\s*1 of 50/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Subusers" })).toBeInTheDocument();
+    expect(screen.getByText("1 of 50")).toBeInTheDocument();
   });
 
   // Task: TASK-0294 AC-01

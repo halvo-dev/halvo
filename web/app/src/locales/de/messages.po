@@ -2522,6 +2522,10 @@ msgstr "Hinweise zu Eggs"
 msgid "About maintenance mode"
 msgstr "Zum Wartungsmodus"
 
+#: src/features/mounts/server-mounts.tsx
+msgid "About mounts"
+msgstr "Über Mounts"
+
 #: src/features/network/network-page.tsx
 msgid "About ports"
 msgstr "Über Ports"
@@ -2533,6 +2537,10 @@ msgstr "Über Zeitpläne"
 #: src/features/subusers/subusers-page.tsx
 msgid "About subusers"
 msgstr "Über Unterbenutzer"
+
+#: src/features/activity/server-activity-page.tsx
+msgid "About the activity"
+msgstr "Über die Aktivität"
 
 #: src/features/admin-health/health-page.tsx
 msgid "About the checks"
@@ -2557,6 +2565,10 @@ msgstr "Über dieses Panel"
 #: src/features/settings/settings-page.tsx
 msgid "About this server"
 msgstr "Über diesen Server"
+
+#: src/features/webhooks/webhook-list.tsx
+msgid "About webhooks"
+msgstr "Über Webhooks"
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "Absolute path, for example /var/lib/halvo/backups."
@@ -3451,6 +3463,10 @@ msgstr "Ein Admin arbeitet am Knoten. Bis die Wartung abgeschlossen ist, können
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "An admin set a custom image for this server, so the egg's images cannot be chosen here. Ask an admin to change the image."
 msgstr "Ein Admin hat für diesen Server ein eigenes Image festgelegt, daher können die Images des Eggs hier nicht gewählt werden. Bitten Sie einen Admin, das Image zu ändern."
+
+#: src/features/resources/server-resources.tsx
+msgid "an automatic restart was scheduled"
+msgstr "ein automatischer Neustart war vorgesehen"
 
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "An egg describes how a game server is installed and started. Import one first."
@@ -13299,7 +13315,7 @@ msgstr "Knoten öffnen"
 
 #: src/features/servers/server-frame.tsx
 msgid "Open node {name}"
-msgstr "Knoten {name} öffnen"
+msgstr "Knoten öffnen: {name}"
 
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 msgid "Open node: {name}"
@@ -23646,6 +23662,7 @@ msgstr "Webhook-ID"
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/servers/server-tabs.tsx
 #: src/features/subusers/permission-matrix.tsx
+#: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Webhooks"
 msgstr "Webhooks"

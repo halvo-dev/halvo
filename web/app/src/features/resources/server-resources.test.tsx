@@ -14,6 +14,7 @@ import { renderApp, signIn } from "@/test/app";
 import { server } from "@/test/msw";
 
 const SERVER_ID = "srv_01jd0000000000000000000001";
+const subuser = makeUser({ id: "usr_01jd0000000000000000000003", root_admin: false });
 const owner = makeUser({ id: "usr_01jd0000000000000000000001", root_admin: false });
 
 function serveServer(value: Server | (() => ReturnType<typeof problem>)) {
@@ -114,6 +115,38 @@ describe("server page resources (SPEC-0004 AC-35)", () => {
     expect(region).not.toHaveTextContent(/crash/i);
     expect(region).toHaveTextContent("137");
     expect(region).toHaveTextContent("No current values: the server is not running.");
+  });
+
+  // Review G3 finding 6: a later normal stop is the newest event, but the last
+  // crash stays on the page for whoever reads the details.
+  it("keeps the last crash on the page after a later normal stop", async () => {
+    signIn(subuser);
+    serveServer(
+      makeResourceServer({
+        access: "subuser",
+        effective_permissions: ["server.details.read"],
+        runtime_state: "offline",
+        resources: null,
+        last_exit: { reason: "stopped", exit_code: 0, occurred_at: "2026-11-23T09:50:00Z" },
+        last_crash: {
+          at: "2026-11-23T09:20:00Z",
+          exit_code: 137,
+          oom: false,
+          decision: "restarted",
+        },
+      }),
+    );
+    const { container } = renderApp(`/servers/${SERVER_ID}`);
+    await resources();
+    const history = container.querySelector("[data-exit-history]");
+    expect(history).toHaveTextContent(/Last exit: Stopped.*Exit code 0/);
+    const crash = container.querySelector('[data-last-crash="restarted"]');
+    expect(crash).toHaveTextContent(/Last crash.*Exit code 137.*automatic restart/i);
+    expect(crash?.querySelector("time")).toHaveAttribute("datetime", "2026-11-23T09:20:00Z");
+    // It ran again and was stopped on purpose: no restart is pending any more.
+    expect(history).not.toHaveTextContent("Automatic restart scheduled");
+    // One crash is named once.
+    expect(container.querySelectorAll("[data-last-crash]")).toHaveLength(1);
   });
 
   // AC: SPEC-0004 AC-35

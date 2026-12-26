@@ -473,7 +473,7 @@ export function ComparisonDisclosure({
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm font-medium [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-sm font-medium pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
         <ChevronRightIcon
           aria-hidden="true"
           className="size-4 transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none"

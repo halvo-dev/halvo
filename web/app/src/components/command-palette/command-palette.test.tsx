@@ -175,6 +175,79 @@ describe("Wegweiser palette", () => {
     expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
   });
 
+  // One request per server at a time, wherever it was sent from (power-request.ts).
+  describe("a command that is still unanswered", () => {
+    /** Holds every power request back until `answer` is called. */
+    function holdPower() {
+      const sent: string[] = [];
+      let answer = () => {};
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      server.use(
+        onPost("/api/client/servers/{server_id}/power", async ({ request }) => {
+          sent.push((await request.json()).action);
+          await answered;
+          return json({ command_id: "cmd_1" }, 202);
+        }),
+      );
+      return { sent, answer };
+    }
+
+    it("from the header blocks the palette until it is answered", async () => {
+      signIn();
+      serve();
+      const { sent, answer } = holdPower();
+      const { user } = renderApp("/servers/srv_lobby");
+      await user.click(await screen.findByRole("button", { name: "Restart" }));
+      await waitFor(() => expect(sent).toEqual(["restart"]));
+
+      await user.keyboard("{Control>}k{/Control}");
+      const dialog = await screen.findByRole("dialog", { name: "Jump to" });
+      await user.type(within(dialog).getByRole("combobox"), "lob sto");
+      const stop = await within(dialog).findByRole("option", {
+        name: named("Stop Lobby, Sending …"),
+      });
+      expect(stop).toHaveAttribute("aria-disabled", "true");
+      await user.click(stop);
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(sent).toEqual(["restart"]);
+
+      // Answered: the same row works again.
+      answer();
+      await user.click(
+        await within(dialog).findByRole("option", { name: named("Stop Lobby, with confirmation") }),
+      );
+      const confirm = await screen.findByRole("alertdialog", { name: "Stop Lobby?" });
+      await user.click(within(confirm).getByRole("button", { name: "Stop" }));
+      await waitFor(() => expect(sent).toEqual(["restart", "stop"]));
+    });
+
+    it("from the palette blocks the header", async () => {
+      signIn();
+      serve();
+      const { sent, answer } = holdPower();
+      const { user } = renderApp("/servers/srv_lobby");
+      await screen.findByRole("button", { name: "Restart" });
+      await user.keyboard("{Control>}k{/Control}");
+      const dialog = await screen.findByRole("dialog", { name: "Jump to" });
+      await user.type(within(dialog).getByRole("combobox"), "lob re");
+      await user.click(await within(dialog).findByRole("option", { name: named("Restart Lobby") }));
+      await waitFor(() => expect(sent).toEqual(["restart"]));
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Jump to" })).toBeNull());
+
+      const restart = screen.getByRole("button", { name: "Restart" });
+      await user.click(restart);
+      expect(sent).toEqual(["restart"]);
+
+      answer();
+      await waitFor(() => expect(restart).not.toHaveAttribute("aria-disabled", "true"));
+      await user.click(restart);
+      await waitFor(() => expect(sent).toEqual(["restart", "restart"]));
+    });
+  });
+
   // Task: TASK-0443 AC-01
   it("speaks German with Sie", async () => {
     signIn();

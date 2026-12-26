@@ -2522,6 +2522,10 @@ msgstr "About eggs"
 msgid "About maintenance mode"
 msgstr "About maintenance mode"
 
+#: src/features/mounts/server-mounts.tsx
+msgid "About mounts"
+msgstr "About mounts"
+
 #: src/features/network/network-page.tsx
 msgid "About ports"
 msgstr "About ports"
@@ -2533,6 +2537,10 @@ msgstr "About schedules"
 #: src/features/subusers/subusers-page.tsx
 msgid "About subusers"
 msgstr "About subusers"
+
+#: src/features/activity/server-activity-page.tsx
+msgid "About the activity"
+msgstr "About the activity"
 
 #: src/features/admin-health/health-page.tsx
 msgid "About the checks"
@@ -2557,6 +2565,10 @@ msgstr "About this panel"
 #: src/features/settings/settings-page.tsx
 msgid "About this server"
 msgstr "About this server"
+
+#: src/features/webhooks/webhook-list.tsx
+msgid "About webhooks"
+msgstr "About webhooks"
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "Absolute path, for example /var/lib/halvo/backups."
@@ -3451,6 +3463,10 @@ msgstr "An admin is working on the node. Until the maintenance has finished you 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "An admin set a custom image for this server, so the egg's images cannot be chosen here. Ask an admin to change the image."
 msgstr "An admin set a custom image for this server, so the egg's images cannot be chosen here. Ask an admin to change the image."
+
+#: src/features/resources/server-resources.tsx
+msgid "an automatic restart was scheduled"
+msgstr "an automatic restart was scheduled"
 
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "An egg describes how a game server is installed and started. Import one first."
@@ -23646,6 +23662,7 @@ msgstr "Webhook ID"
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/servers/server-tabs.tsx
 #: src/features/subusers/permission-matrix.tsx
+#: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Webhooks"
 msgstr "Webhooks"

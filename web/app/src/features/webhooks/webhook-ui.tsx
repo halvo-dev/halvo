@@ -4,8 +4,9 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { CircleCheckIcon, CircleOffIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Facts } from "@/components/facts";
+import { Badge } from "@/components/ui/badge";
 import { Disclosure } from "@/features/admin/admin-ui";
-import { Pill, type Tone } from "@/features/resources/resource-ui";
+import { Pill, type Tone, toneToBadge } from "@/features/resources/resource-ui";
 import type {
   EndpointProblem,
   HeaderProblem,
@@ -14,6 +15,7 @@ import type {
   WebhookDelivery,
   WebhookType,
 } from "@/features/webhooks/webhook-model";
+import { cn } from "@/lib/utils";
 
 export function useWebhookTypeLabel(): (type: WebhookType) => string {
   const { t } = useLingui();
@@ -84,9 +86,10 @@ export function DeliveryStatePill({ state }: { state: WebhookDelivery["state"] }
     canceled: t`Canceled`,
   };
   return (
-    <Pill tone={deliveryTone[state] ?? "neutral"} data-delivery-state={state}>
+    // A state leads with its map symbol, as in the list of webhooks (DESIGN.md).
+    <Badge dot tone={toneToBadge[deliveryTone[state] ?? "neutral"]} data-delivery-state={state}>
       {labels[state] ?? state}
-    </Pill>
+    </Badge>
   );
 }
 
@@ -184,5 +187,23 @@ export function TechnicalDetails({
         <Facts>{children}</Facts>
       </div>
     </Disclosure>
+  );
+}
+
+/** A label above its value, for a grid of facts. */
+export function SummaryFact({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-0.5", className)}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 font-medium break-words">{children}</dd>
+    </div>
   );
 }

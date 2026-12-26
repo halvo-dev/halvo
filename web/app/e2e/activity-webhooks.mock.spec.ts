@@ -479,7 +479,7 @@ test.describe("webhooks with delivery health (P-05)", () => {
     }
   }
 
-  test("detail: summary and actions side by side at 1440, deliveries below, raw data by keyboard", async ({
+  test("detail: summary, then its three actions in one row at 1440, deliveries below, raw data by keyboard", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -488,12 +488,21 @@ test.describe("webhooks with delivery health (P-05)", () => {
     const actions = page.locator('[data-column="actions"]');
     const deliveries = page.locator('[data-column="deliveries"]');
     await expect(deliveries.getByText("7 von 9 erfolgreich")).toBeVisible();
-    const left = await config.boundingBox();
-    const right = await actions.boundingBox();
+    // The summary takes the full width; test, secret and delete share one row
+    // below it, so no half of the page stays empty (TASK-0640, was a rail).
+    const summary = await config.boundingBox();
+    const row = await actions.boundingBox();
     const below = await deliveries.boundingBox();
-    // TASK-0312: the configuration and its actions share the first row; the table spans below.
-    expect(left && right && right.x > left.x + left.width - 1).toBe(true);
-    expect(left && below && below.y >= left.y + left.height).toBe(true);
+    expect(summary && row && row.y >= summary.y + summary.height).toBe(true);
+    expect(summary && row && Math.abs(row.width - summary.width) < 1).toBe(true);
+    const parts = await actions
+      .locator("section")
+      .evaluateAll((sections) =>
+        sections.map((section) => Math.round(section.getBoundingClientRect().top)),
+      );
+    expect(parts).toHaveLength(3);
+    expect(new Set(parts).size).toBe(1);
+    expect(row && below && below.y >= row.y + row.height).toBe(true);
     // Identity, state and the Edit action are visible without scrolling (density rule 1).
     await expect(page.getByRole("button", { name: "Webhook bearbeiten" })).toBeInViewport();
     // The overview names the events; their keys show once the disclosure opens.

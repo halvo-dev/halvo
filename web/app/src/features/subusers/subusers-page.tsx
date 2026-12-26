@@ -17,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RowMenu } from "@/components/ui/row-menu";
@@ -35,6 +34,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { revealFocused } from "@/features/backups/sheet-focus";
 import { Pill } from "@/features/resources/resource-ui";
+import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys } from "@/features/servers/server-queries";
 import {
@@ -145,33 +145,29 @@ function ServerSubusers({ server }: { server: Server }) {
       <section aria-labelledby={headingId} className="flex flex-col gap-4">
         {/* TASK-0306 (density rule 2): heading, count and the explanation
             behind an info button share one row. */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <h2 id={headingId} className="flex flex-wrap items-baseline gap-x-2 text-section">
-              {t`Subusers`}
-              {total !== undefined && (
-                <span className="text-sm font-normal text-muted-foreground tabular-nums">
-                  {t`${total} of 50`}
-                </span>
-              )}
-            </h2>
-            {canPerform(user, "server.subusers.create", server) && (
-              <InfoPopover label={t`About subusers`}>
-                <p className="max-w-[60ch]">
-                  <Trans>
-                    Subusers work on this server with the permissions you give them. The chips show
-                    what each person may do. A server can have up to 50 subusers.
-                  </Trans>
-                </p>
-              </InfoPopover>
-            )}
-          </div>
-          {canPerform(user, "server.subusers.create", server) && (
-            <div className="shrink-0">
+        <SectionHead
+          id={headingId}
+          title={t`Subusers`}
+          count={
+            total !== undefined && (
+              <span className="text-sm text-muted-foreground tabular-nums">{t`${total} of 50`}</span>
+            )
+          }
+          aboutLabel={t`About subusers`}
+          about={
+            canPerform(user, "server.subusers.create", server) ? (
+              <Trans>
+                Subusers work on this server with the permissions you give them. The chips show what
+                each person may do. A server can have up to 50 subusers.
+              </Trans>
+            ) : undefined
+          }
+          action={
+            canPerform(user, "server.subusers.create", server) && (
               <InviteDialog server={server} onChanged={refresh} />
-            </div>
-          )}
-        </div>
+            )
+          }
+        />
         {body}
       </section>
     </div>

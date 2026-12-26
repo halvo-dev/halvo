@@ -583,7 +583,10 @@ export function FileBrowser({
           <caption className="sr-only">{t`Contents of the folder ${path === ROOT_PATH ? "/" : path}`}</caption>
           <TableHeader sticky>
             <tr className="text-left text-xs text-muted-foreground">
-              <th scope="col" className="w-12 py-1.5 ps-3 pe-2">
+              <th
+                scope="col"
+                className="w-12 py-1.5 ps-3 pe-2 pointer-coarse:ps-2 pointer-coarse:pe-0"
+              >
                 <CheckboxHit
                   label={filter === "" ? t`Select all entries` : t`Select all entries shown`}
                   checked={allSelected}
@@ -652,8 +655,7 @@ export function FileBrowser({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <nav aria-label={t`Folder path`} className="min-w-0">
           <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-section">
-            <li className="flex min-w-0 items-center gap-2">
-              <FolderIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+            <li className="flex min-w-0 items-center">
               {crumbs.length === 0 ? (
                 <span aria-current="page">
                   <Trans>Server files</Trans>
@@ -715,7 +717,9 @@ export function FileBrowser({
           </Button>
           {caps.create && (
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" />}>
+              <DropdownMenuTrigger
+                render={<Button variant="outline" className={narrowMenuButton} />}
+              >
                 <PlusIcon aria-hidden="true" />
                 <Trans>New</Trans>
                 <ChevronDownIcon aria-hidden="true" data-icon="inline-end" />
@@ -734,7 +738,7 @@ export function FileBrowser({
           )}
           {(canUpload || canPull) && (
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button />}>
+              <DropdownMenuTrigger render={<Button className={narrowMenuButton} />}>
                 <UploadIcon aria-hidden="true" />
                 <Trans>Upload</Trans>
                 <ChevronDownIcon aria-hidden="true" data-icon="inline-end" />
@@ -906,7 +910,7 @@ export function FileBrowser({
             <XIcon aria-hidden="true" />
             <Trans>Clear selection</Trans>
           </Button>
-          <div className="flex flex-wrap gap-2 max-sm:basis-full sm:ml-auto">
+          <div className="flex flex-wrap gap-2 max-sm:basis-full max-sm:[&>button]:grow max-sm:[&>button]:px-2.5 sm:ml-auto">
             {caps.update && (
               <Button
                 variant="outline"
@@ -1077,6 +1081,13 @@ function SortHeader({
   );
 }
 
+/** The three folder actions keep one row on the narrowest phones without the menu chevrons. */
+const narrowMenuButton = "max-[22.4375rem]:[&_[data-icon=inline-end]]:hidden";
+
+/** A finger may hit anywhere in the height of the row, not only the word. */
+const nameLinkClass =
+  "break-all underline-offset-4 hover:underline pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
+
 /** One row; memoized, so selecting another entry does not re-render it (WEB-12). */
 const EntryRow = memo(function EntryRow({
   entry,
@@ -1132,7 +1143,7 @@ const EntryRow = memo(function EntryRow({
         to="/servers/$serverId/files"
         params={{ serverId }}
         search={{ path }}
-        className="font-medium break-all underline-offset-4 hover:underline"
+        className={cn(nameLinkClass, "font-medium")}
       >
         {entry.name}
       </Link>
@@ -1143,7 +1154,7 @@ const EntryRow = memo(function EntryRow({
         to="/servers/$serverId/files/edit"
         params={{ serverId }}
         search={{ path }}
-        className="break-all underline-offset-4 hover:underline"
+        className={nameLinkClass}
       >
         {entry.name}
       </Link>
@@ -1253,7 +1264,7 @@ const EntryRow = memo(function EntryRow({
         selected && "bg-info-soft hover:bg-info-soft",
       )}
     >
-      <td className="py-1.5 ps-3 pe-2 pointer-coarse:py-2">
+      <td className="py-1.5 ps-3 pe-2 pointer-coarse:ps-2 pointer-coarse:pe-0 pointer-coarse:py-2 sm:pointer-coarse:py-4">
         {entry.addressable && (
           <CheckboxHit
             label={t`Select ${entry.name}`}
@@ -1262,7 +1273,7 @@ const EntryRow = memo(function EntryRow({
           />
         )}
       </td>
-      <td className="min-w-0 py-2 pe-2 pointer-coarse:py-2.5">
+      <td className="min-w-0 py-2 pe-2 pointer-coarse:py-2.5 sm:pointer-coarse:py-4.5">
         <div className="flex min-w-0 items-start gap-2">
           <span className="mt-0.5 text-muted-foreground">{entryIcon(entry)}</span>
           <div className="flex min-w-0 flex-col gap-0.5">
@@ -1293,7 +1304,7 @@ const EntryRow = memo(function EntryRow({
           </div>
         </div>
       </td>
-      <td className="hidden py-2 pe-6 text-right tabular-nums pointer-coarse:py-2.5 sm:table-cell">
+      <td className="hidden py-2 pe-6 text-right tabular-nums pointer-coarse:py-2.5 sm:pointer-coarse:py-4.5 sm:table-cell">
         {sizeLabel ?? (
           <span className="text-muted-foreground">
             <span aria-hidden="true">–</span>
@@ -1301,10 +1312,10 @@ const EntryRow = memo(function EntryRow({
           </span>
         )}
       </td>
-      <td className="hidden py-2 pe-2 whitespace-nowrap text-muted-foreground tabular-nums pointer-coarse:py-2.5 md:table-cell">
+      <td className="hidden py-2 pe-2 whitespace-nowrap text-muted-foreground tabular-nums pointer-coarse:py-2.5 sm:pointer-coarse:py-4.5 md:table-cell">
         {modified}
       </td>
-      <td className="hidden py-2 pe-2 font-mono text-sm text-muted-foreground pointer-coarse:py-2.5 lg:table-cell">
+      <td className="hidden py-2 pe-2 font-mono text-sm text-muted-foreground pointer-coarse:py-2.5 sm:pointer-coarse:py-4.5 lg:table-cell">
         {entry.mode}
       </td>
       <td className="py-1 pe-2 text-right pointer-coarse:py-1.5">

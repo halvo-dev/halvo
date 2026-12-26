@@ -195,7 +195,8 @@ function TableCaption({ className, ...props }: React.ComponentProps<"caption">) 
  * the backup tables use it (TASK-0290/0306). Wrap the `TableFrame` in an
  * element with `stackedTable.container`; below 48 rem of its width the head
  * row is hidden, each row becomes a two-column grid and every cell names its
- * column through `data-label`. `wide` cells take both columns.
+ * column through `data-label`. `wide` cells take both columns. The padding is the
+ * row's: the taller cells of a touch screen (`TableCell`) do not add to it.
  */
 const stackedTable = {
   container: "@container/rows min-w-0",
@@ -203,7 +204,7 @@ const stackedTable = {
   head: "@max-3xl/rows:hidden",
   body: "@max-3xl/rows:block",
   row: "@max-3xl/rows:grid @max-3xl/rows:grid-cols-2 @max-3xl/rows:gap-x-4 @max-3xl/rows:gap-y-2.5 @max-3xl/rows:px-4 @max-3xl/rows:py-3.5",
-  cell: "@max-3xl/rows:block @max-3xl/rows:min-w-0 @max-3xl/rows:p-0 @max-3xl/rows:text-left @max-3xl/rows:whitespace-normal @max-3xl/rows:before:block @max-3xl/rows:before:text-xs @max-3xl/rows:before:font-normal @max-3xl/rows:before:text-muted-foreground @max-3xl/rows:before:content-[attr(data-label)]",
+  cell: "@max-3xl/rows:block @max-3xl/rows:min-w-0 @max-3xl/rows:p-0 pointer-coarse:@max-3xl/rows:p-0 @max-3xl/rows:text-left @max-3xl/rows:whitespace-normal @max-3xl/rows:before:block @max-3xl/rows:before:text-xs @max-3xl/rows:before:font-normal @max-3xl/rows:before:text-muted-foreground @max-3xl/rows:before:content-[attr(data-label)]",
   wide: "@max-3xl/rows:col-span-2",
   /** The actions cell: shrinks to its buttons in the table, full width when stacked. */
   actions: "w-0 py-1.5 @max-3xl/rows:w-auto",

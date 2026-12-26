@@ -9,6 +9,7 @@
 //
 // Below a 48 rem wide container the table stacks into one block per webhook
 // with the column names as labels (MWG `responsive-table`).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -18,6 +19,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  stackedTable,
   Table,
   TableBody,
   TableCaption,
@@ -36,6 +38,7 @@ import {
   ToneState,
 } from "@/features/admin/admin-ui";
 import type { Tone } from "@/features/resources/resource-ui";
+import { SectionHead } from "@/features/servers/section-head";
 import { listDeliveries, listWebhooks } from "@/features/webhooks/webhook-api";
 import {
   deliveryHealth,
@@ -58,15 +61,7 @@ export interface WebhookAccess {
   canManage: boolean;
 }
 
-/** The stacked layout below 48 rem of container width (MWG `responsive-table`). */
-const stack = {
-  table: "@max-3xl/webhooks:block",
-  head: "@max-3xl/webhooks:hidden",
-  body: "@max-3xl/webhooks:block",
-  row: "@max-3xl/webhooks:grid @max-3xl/webhooks:grid-cols-2 @max-3xl/webhooks:gap-x-4 @max-3xl/webhooks:gap-y-3 @max-3xl/webhooks:px-4 @max-3xl/webhooks:py-3.5",
-  cell: "@max-3xl/webhooks:block @max-3xl/webhooks:min-w-0 @max-3xl/webhooks:p-0 @max-3xl/webhooks:text-left @max-3xl/webhooks:whitespace-normal @max-3xl/webhooks:before:mb-0.5 @max-3xl/webhooks:before:block @max-3xl/webhooks:before:text-xs @max-3xl/webhooks:before:font-normal @max-3xl/webhooks:before:text-muted-foreground @max-3xl/webhooks:before:content-[attr(data-label)]",
-  wide: "@max-3xl/webhooks:col-span-2",
-};
+const stack = stackedTable;
 
 const deliveryTone: Record<WebhookDelivery["state"], Tone> = {
   pending: "busy",
@@ -127,6 +122,7 @@ export function WebhookList({
   const { t, i18n } = useLingui();
   const fullId = useId();
   const captionId = useId();
+  const headingId = useId();
   const query = useQuery({
     queryKey: webhookKeys.list(scope),
     queryFn: () => listWebhooks(scope),
@@ -181,22 +177,26 @@ export function WebhookList({
   return (
     <>
       {header?.(newButton)}
-      <section aria-labelledby={captionId} className="flex min-w-0 flex-col gap-4">
+      <section
+        aria-labelledby={header !== undefined ? captionId : headingId}
+        className="flex min-w-0 flex-col gap-4"
+      >
         {header !== undefined ? (
           facts
         ) : (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex min-w-0 max-w-prose flex-col gap-1.5 text-sm">
-              <p className="text-muted-foreground">
-                <Trans>
-                  A webhook sends chosen events of this server as JSON or as a Discord message to a
-                  URL, for example to your Discord channel.
-                </Trans>
-              </p>
-              {facts}
-            </div>
-            {newButton}
-          </div>
+          <SectionHead
+            id={headingId}
+            title={t`Webhooks`}
+            count={facts}
+            aboutLabel={t`About webhooks`}
+            about={
+              <Trans>
+                A webhook sends chosen events of this server as JSON or as a Discord message to a
+                URL, for example to your Discord channel.
+              </Trans>
+            }
+            action={newButton}
+          />
         )}
         {query.isPending ? (
           <LoadingFrame label={t`Loading the webhooks…`}>
@@ -226,7 +226,7 @@ export function WebhookList({
             }
           />
         ) : (
-          <div className="@container/webhooks min-w-0">
+          <div className={stack.container}>
             {/* No region name: the section around it is already the named region. */}
             <TableFrame>
               <Table className={stack.table} aria-labelledby={captionId}>
@@ -294,7 +294,7 @@ function WebhookRow({ scope, webhook }: { scope: WebhookScope; webhook: Webhook 
   const count = webhook.events.length;
   return (
     <TableRow ref={ref} data-webhook={webhook.id} className={stack.row}>
-      <TableHeadCell className={cn(stack.cell, stack.wide, "ps-4 @max-3xl/webhooks:ps-0")}>
+      <TableHeadCell className={cn(stack.cell, stack.wide, "ps-4 @max-3xl/rows:ps-0")}>
         <span className="block min-w-0 max-w-[28rem]">
           <WebhookLink scope={scope} webhookId={webhook.id}>
             {webhook.name}
@@ -314,8 +314,11 @@ function WebhookRow({ scope, webhook }: { scope: WebhookScope; webhook: Webhook 
           )}
         </span>
       </TableHeadCell>
-      <TableCell data-label={t`Endpoint`} className={cn(stack.cell, "max-w-56")}>
-        <Mono className="text-foreground">{endpointHost(webhook.endpoint_display)}</Mono>
+      <TableCell data-label={t`Endpoint`} className={cn(stack.cell, "max-w-56 @3xl/rows:min-w-48")}>
+        {/* A host breaks at its dots and dashes before it breaks inside a word. */}
+        <Mono className="break-normal wrap-anywhere text-foreground">
+          {endpointHost(webhook.endpoint_display)}
+        </Mono>
       </TableCell>
       <TableCell data-label={t`Format`} className={cn(stack.cell, "whitespace-nowrap")}>
         <span className="block">{typeLabel(webhook.type)}</span>
@@ -339,7 +342,7 @@ function WebhookRow({ scope, webhook }: { scope: WebhookScope; webhook: Webhook 
       </TableCell>
       <TableCell
         data-label={t`Last delivery`}
-        className={cn(stack.cell, stack.wide, "pe-4 @max-3xl/webhooks:pe-0")}
+        className={cn(stack.cell, stack.wide, "pe-4 @max-3xl/rows:pe-0")}
       >
         <DeliveryHealthCell scope={scope} webhookId={webhook.id} enabled={near} />
       </TableCell>
@@ -415,15 +418,17 @@ function DeliveryHealthCell({
   const sample = deliveries.slice(0, HEALTH_SAMPLE);
   return (
     <span className="flex min-w-0 flex-col gap-1" data-health={health.last.state}>
-      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm @3xl/rows:flex-col @3xl/rows:items-start">
         <ToneState tone={deliveryTone[health.last.state] ?? "neutral"}>
           {labels[health.last.state] ?? health.last.state}
         </ToneState>
-        <Dot />
+        <span aria-hidden="true" className="@3xl/rows:hidden">
+          <Dot />
+        </span>
         <time
           dateTime={when}
           title={formatDateTime(when, i18n.locale)}
-          className="text-muted-foreground"
+          className="text-muted-foreground @3xl/rows:whitespace-nowrap"
         >
           {age}
         </time>
@@ -431,7 +436,7 @@ function DeliveryHealthCell({
       {health.finished > 0 && (
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
           <HealthStrip deliveries={sample} />
-          <span className="tabular-nums" data-health-rate="">
+          <span className="whitespace-nowrap tabular-nums" data-health-rate="">
             {t`${n(health.succeeded)} of ${n(health.finished)} successful`}
           </span>
         </span>

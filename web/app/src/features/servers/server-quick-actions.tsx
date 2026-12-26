@@ -14,10 +14,11 @@ import {
 import { RowMenu } from "@/components/ui/row-menu";
 import { dropStart, noteStart, peekStart } from "@/features/console/power-intent";
 import { LastCommandStatus } from "@/features/servers/power-controls";
+import { isPowerPending, sendPower, usePowerRequest } from "@/features/servers/power-request";
 import { type AddressAllocation, gameAddress } from "@/features/servers/server-address";
 import { powerBlocks, serverKeys, serverQueryOptions } from "@/features/servers/server-queries";
 import { AdvisoryMenuGroup, type ServerAdvisory } from "@/features/servers/server-ui";
-import { ApiError, api, type Server, unwrap } from "@/lib/api";
+import { ApiError, type Server } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
@@ -96,6 +97,8 @@ export function useQuickPower(server: Server): QuickPower {
     holding && (phase.kind === "sending" || phase.kind === "sent") ? phase.action : current;
   const allowed = holding || allowedNow;
   const blocked = powerBlocks(server)[action] !== undefined;
+  // A request sent on the server's own page is still unanswered.
+  const locked = usePowerRequest(server.id)?.status === "pending";
 
   // The list has no live channel: while a sent command has not reached its
   // state, the row reads the server and the list now and then, for at most a
@@ -143,7 +146,7 @@ export function useQuickPower(server: Server): QuickPower {
   }, [phase, resolved, allowedNow, server.id]);
 
   function send() {
-    if (holding || blocked || !allowed) return;
+    if (holding || blocked || !allowed || isPowerPending(queryClient, server.id)) return;
     const chosen = action;
     // TASK-0442: the shared start note (power-intent.ts), so the console head
     // also knows this viewer started it; its ID arms the row's first light.
@@ -151,12 +154,7 @@ export function useQuickPower(server: Server): QuickPower {
     setPhase({ kind: "sending", action: chosen, id });
     void attempt(
       async () => {
-        const answer = await unwrap(
-          api.POST("/api/client/servers/{server_id}/power", {
-            params: { path: { server_id: server.id } },
-            body: { action: chosen },
-          }),
-        );
+        const answer = await sendPower(queryClient, server.id, chosen);
         setPhase({
           kind: "sent",
           action: chosen,
@@ -192,7 +190,7 @@ export function useQuickPower(server: Server): QuickPower {
   return {
     action,
     allowed,
-    inert: tracking || blocked,
+    inert: tracking || blocked || locked,
     pending: tracking,
     phase,
     send,
