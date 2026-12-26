@@ -74,7 +74,7 @@ export function ServerAddress({
           aria-label={`${label}: ${address.text}`}
           // Above a row's or card's link overlay. The 44 px of a touch screen
           // reach into the space around the line instead of pushing it apart.
-          className="relative z-10 inline-flex min-h-6 min-w-0 items-center gap-1.5 rounded-sm text-left transition-colors select-text hover:text-foreground pointer-coarse:-my-2 pointer-coarse:min-h-11 motion-reduce:transition-none"
+          className="relative z-10 inline-flex min-h-6 min-w-0 items-center gap-1.5 rounded-sm text-left transition-colors select-text hover:text-foreground pointer-coarse:-mt-1 pointer-coarse:-mb-3 pointer-coarse:min-h-11 pointer-coarse:pb-2 motion-reduce:transition-none"
           onClick={() => copy(address.text)}
         >
           <span translate="no" className="min-w-0 wrap-break-word">

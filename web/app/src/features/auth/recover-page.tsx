@@ -63,7 +63,11 @@ export function RecoverPage() {
               <Trans>
                 The link is incomplete, was already used, or has expired. A recovery link works once
                 and for 15 minutes. An administrator of the server can create a new one with the
-                command halvo auth recover.
+                command{" "}
+                <code translate="no" className="font-mono text-[0.8125rem] text-foreground">
+                  halvo auth recover
+                </code>
+                .
               </Trans>
             </p>
           </AuthOutcome>

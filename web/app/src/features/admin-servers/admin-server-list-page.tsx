@@ -645,7 +645,7 @@ function AdminServerListBody({
 }) {
   const filtered = isFiltered(search);
   const reset = (
-    <Button variant="ghost" onClick={onReset}>
+    <Button variant="outline" onClick={onReset}>
       <XIcon aria-hidden="true" />
       <Trans>Reset filters</Trans>
     </Button>
@@ -675,10 +675,12 @@ function AdminServerListBody({
             filtered ? (
               <Trans>No server matches these filters.</Trans>
             ) : (
-              <Trans>There are no servers yet.</Trans>
+              <Trans>No servers yet</Trans>
             )
           }
-          {...(filtered ? { action: reset } : {})}
+          {...(filtered
+            ? { action: reset }
+            : { description: <Trans>The servers of every owner will appear here.</Trans> })}
         />
       ) : (
         <ServerTable columns={columns}>

@@ -5672,10 +5672,6 @@ msgstr "Zeitplan anlegen"
 msgid "Create a schedule to restart, back up or send commands automatically."
 msgstr "Legen Sie einen Zeitplan an, um automatisch neu zu starten, Backups zu machen oder Befehle zu senden."
 
-#: src/features/servers/server-list.tsx
-msgid "Create a server"
-msgstr "Einen Server anlegen"
-
 #: src/features/servers/create-server-page.tsx
 msgid "Create a server from a backup"
 msgstr "Server aus einem Backup anlegen"
@@ -5769,6 +5765,7 @@ msgstr "Zeitplan anlegen"
 #: src/features/admin-dashboard/dashboard-banner.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/servers/create-server-page.tsx
+#: src/features/servers/server-list.tsx
 #: src/features/servers/servers-page.tsx
 msgid "Create server"
 msgstr "Server anlegen"
@@ -12242,6 +12239,7 @@ msgstr "Kein Server nutzt ein altes Loop-Volume."
 
 #: src/features/admin-dashboard/dashboard-banner.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
+#: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/servers/server-list.tsx
 msgid "No servers yet"
 msgstr "Noch keine Server"
@@ -19328,8 +19326,8 @@ msgid "The link is incomplete, was already used or has expired, or the address c
 msgstr "Der Link ist unvollständig, wurde bereits verwendet oder ist abgelaufen, oder die Adresse kann nicht mehr verwendet werden. Ein Bestätigungslink funktioniert einmal und 24 Stunden lang. Fordern Sie die Änderung in Ihrem Konto erneut an."
 
 #: src/features/auth/recover-page.tsx
-msgid "The link is incomplete, was already used, or has expired. A recovery link works once and for 15 minutes. An administrator of the server can create a new one with the command halvo auth recover."
-msgstr "Der Link ist unvollständig, wurde schon verwendet oder ist abgelaufen. Ein Wiederherstellungslink funktioniert einmal und 15 Minuten lang. Eine Administratorin oder ein Administrator des Servers kann mit dem Befehl halvo auth recover einen neuen erstellen."
+msgid "The link is incomplete, was already used, or has expired. A recovery link works once and for 15 minutes. An administrator of the server can create a new one with the command <0>halvo auth recover</0>."
+msgstr "Der Link ist unvollständig, wurde schon verwendet oder ist abgelaufen. Ein Wiederherstellungslink funktioniert einmal und 15 Minuten lang. Eine Administratorin oder ein Administrator des Servers kann mit dem Befehl <0>halvo auth recover</0> einen neuen erstellen."
 
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "The link is incomplete, was already used, or has expired. A reset link works once and for 60 minutes, and a newer link replaces older ones."
@@ -21016,6 +21014,10 @@ msgstr "Die Server konnten nicht geladen werden."
 #: src/features/transfers/transfer-pages.tsx
 msgid "The servers could not be moved. Try again."
 msgstr "Die Server konnten nicht verschoben werden. Versuchen Sie es erneut."
+
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "The servers of every owner will appear here."
+msgstr "Hier erscheinen die Server aller Besitzer."
 
 #: src/components/incident-callout.tsx
 msgid "The servers on it are probably still running; the panel cannot reach them."

@@ -114,7 +114,7 @@ function SetupFrame({ title, children }: { title: string; children: ReactNode })
 }
 
 /** Steps on the left, the current one on the right behind a hairline; one column on phones. */
-const setupGridClass = "grid min-w-0 gap-6 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] md:gap-7";
+const setupGridClass = "grid min-w-0 gap-6 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:gap-7";
 const setupStepClass =
   "flex min-w-0 flex-col gap-4 border-t pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-7";
 
@@ -701,8 +701,8 @@ function StepList({
                 {i18n._(STEP_LABELS[step.step])}
                 <span className="sr-only">{`: ${stateText(step, current)}`}</span>
                 {step.state === "skipped" && (
-                  <span aria-hidden="true" className="text-muted-foreground">
-                    {` · ${t`skipped`}`}
+                  <span aria-hidden="true" className="block text-xs text-muted-foreground">
+                    {t`skipped`}
                   </span>
                 )}
               </span>

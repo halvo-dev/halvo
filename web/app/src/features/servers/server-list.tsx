@@ -986,7 +986,7 @@ function FilteredEmpty({ search, onReset }: { search: ServerListSearch; onReset:
           }
         : {})}
       action={
-        <Button variant="ghost" onClick={onReset}>
+        <Button variant="outline" onClick={onReset}>
           <XIcon aria-hidden="true" />
           <Trans>Reset filters</Trans>
         </Button>
@@ -1158,9 +1158,9 @@ function ServerListEmpty() {
       description={<Trans>Servers you own or were invited to will appear here.</Trans>}
       action={
         canPerform(user, "admin.servers.create") ? (
-          <Link to="/admin/servers/new" className={buttonVariants()}>
+          <Link to="/admin/servers/new" className={buttonVariants({ variant: "outline" })}>
             <PlusIcon aria-hidden="true" />
-            <Trans>Create a server</Trans>
+            <Trans>Create server</Trans>
           </Link>
         ) : undefined
       }
