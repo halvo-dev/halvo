@@ -2,6 +2,7 @@ package icon
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -28,8 +29,13 @@ const (
 	// server and egg icons together.
 	FetchLimit  = 10
 	FetchWindow = 10 * time.Minute
-	MinURLBytes = 9
-	MaxURLBytes = 2048
+	// UploadLimit is the number of uploads per caller and UploadWindow,
+	// server and egg icons together: one user cannot keep the decode slots
+	// of the whole panel busy.
+	UploadLimit  = 30
+	UploadWindow = 10 * time.Minute
+	MinURLBytes  = 9
+	MaxURLBytes  = 2048
 )
 
 // errFetch answers every refused or failed fetch. It says nothing about the
@@ -53,7 +59,8 @@ type Config struct {
 type Service struct {
 	cfg       Config
 	processor *Processor
-	limiter   *ratelimit.Limiter
+	fetches   *ratelimit.Limiter
+	uploads   *ratelimit.Limiter
 	timeout   time.Duration
 }
 
@@ -66,19 +73,41 @@ func New(cfg Config) (*Service, error) {
 		cfg.Logger = slog.Default()
 	}
 	cfg.Public.MaxRedirects = MaxRedirects
-	lim, err := ratelimit.New(cfg.Pool, cfg.Clock, "icon-fetch", FetchLimit, FetchWindow)
+	fetches, err := ratelimit.New(cfg.Pool, cfg.Clock, "icon-fetch", FetchLimit, FetchWindow)
 	if err != nil {
 		return nil, err
 	}
-	return &Service{cfg: cfg, processor: NewProcessor(cfg.Logger), limiter: lim, timeout: FetchTimeout}, nil
+	uploads, err := ratelimit.New(cfg.Pool, cfg.Clock, "icon-upload", UploadLimit, UploadWindow)
+	if err != nil {
+		return nil, err
+	}
+	return &Service{cfg: cfg, processor: NewProcessor(cfg.Logger), fetches: fetches, uploads: uploads, timeout: FetchTimeout}, nil
 }
 
-// Process is Processor.Process with the current time as UpdatedAt, in the
-// precision the database keeps: every answer names the same instant.
-func (s *Service) Process(ctx context.Context, b []byte) (Icon, error) {
+// allow counts one hit of userID (S-09).
+func allow(ctx context.Context, l *ratelimit.Limiter, userID string) error {
+	ok, retry, err := l.Allow(ctx, userID)
+	if err == nil && !ok {
+		err = problem.RateLimited(retry)
+	}
+	return err
+}
+
+// Upload counts one upload of userID and processes the picture b. It runs
+// outside any transaction.
+func (s *Service) Upload(ctx context.Context, userID string, b []byte) (Icon, error) {
 	if s == nil {
 		return Icon{}, errNotWired
 	}
+	if err := allow(ctx, s.uploads, userID); err != nil {
+		return Icon{}, err
+	}
+	return s.process(ctx, b)
+}
+
+// process is Processor.Process with the current time as UpdatedAt, in the
+// precision the database keeps: every answer names the same instant.
+func (s *Service) process(ctx context.Context, b []byte) (Icon, error) {
 	i, err := s.processor.Process(ctx, b)
 	i.UpdatedAt = s.cfg.Clock.Now().UTC().Truncate(time.Microsecond)
 	return i, err
@@ -91,12 +120,8 @@ func (s *Service) Fetch(ctx context.Context, userID, raw string) (Icon, error) {
 	if s == nil {
 		return Icon{}, errNotWired
 	}
-	ok, retry, err := s.limiter.Allow(ctx, userID)
-	if err != nil {
+	if err := allow(ctx, s.fetches, userID); err != nil {
 		return Icon{}, err
-	}
-	if !ok {
-		return Icon{}, problem.RateLimited(retry)
 	}
 	body, reason := s.get(ctx, raw)
 	if reason != "" {
@@ -106,7 +131,32 @@ func (s *Service) Fetch(ctx context.Context, userID, raw string) (Icon, error) {
 		s.cfg.Logger.InfoContext(ctx, "icon fetch failed", "reason", reason)
 		return Icon{}, errFetch
 	}
-	return s.Process(ctx, body)
+	return s.process(ctx, body)
+}
+
+// errOwnAddress refuses an address of the panel or a node.
+var errOwnAddress = errors.New("icon: an address of the panel or a node")
+
+// failure names why a request got no answer, for the log only. It never
+// quotes err: that holds the URL.
+func failure(err error) string {
+	var timeout net.Error
+	if _, dns := errors.AsType[*net.DNSError](err); dns {
+		return "DNS lookup"
+	}
+	_, certificate := errors.AsType[*tls.CertificateVerificationError](err)
+	_, record := errors.AsType[tls.RecordHeaderError](err)
+	switch {
+	case errors.Is(err, safehttp.ErrBlockedAddress), errors.Is(err, errOwnAddress):
+		return "address not allowed"
+	case errors.Is(err, safehttp.ErrRedirect):
+		return "redirect not followed"
+	case certificate, record:
+		return "TLS"
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
+		return "timeout"
+	}
+	return "connection"
 }
 
 // get returns the body at raw, or why there is none, without any part of
@@ -141,7 +191,7 @@ func (s *Service) get(ctx context.Context, raw string) (body []byte, reason stri
 	req.Header.Set("Referer", "https://"+u.Host+"/")
 	res, err := client.Unary().Do(req)
 	if err != nil {
-		return nil, "request"
+		return nil, failure(err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
@@ -176,7 +226,7 @@ func (d ownDialer) DialContext(ctx context.Context, network, address string) (ne
 		return nil, fmt.Errorf("icon: dial: %w", err)
 	}
 	if d.own[ap.Addr().Unmap().WithZone("")] {
-		return nil, errors.New("icon: an address of the panel or a node")
+		return nil, errOwnAddress
 	}
 	if d.next == nil {
 		return (&net.Dialer{Timeout: safehttp.DialTimeout}).DialContext(ctx, network, address)

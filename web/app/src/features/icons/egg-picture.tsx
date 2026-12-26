@@ -2,9 +2,8 @@
 // egg list one step that gives every known game without a picture its own.
 import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useQueryClient } from "@tanstack/react-query";
 import { BoxIcon, ImageIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { SettingsPanel } from "@/components/layout/settings-layout";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
@@ -17,33 +16,24 @@ import {
   SideSheetTitle,
   SideSheetTrigger,
 } from "@/components/ui/side-sheet";
-import { adminKeys } from "@/features/admin-servers/admin-queries";
-import { eggKeys } from "@/features/eggs/egg-queries";
 import { gamePictureFor } from "@/features/icons/game-pictures";
 import { fetchIcon, iconSrc } from "@/features/icons/icon-api";
 import { PictureField } from "@/features/icons/picture-field";
-import { serverKeys } from "@/features/servers/server-queries";
+import { useRefreshPictures } from "@/features/icons/use-refresh-pictures";
+import { useFocusKeeper } from "@/lib/action-focus";
 import { type EggRecord, type EggSummary, isApiError } from "@/lib/api";
+import { headingFocusClass } from "@/lib/focus";
+import { useLoadedPicture } from "@/lib/loaded-picture";
+import { cn } from "@/lib/utils";
 
 /** The panel accepts this many downloads per person in ten minutes. */
 export const PICTURES_AT_ONCE = 10;
 
-/** After a change: the eggs, and every list that shows servers. */
-function useRefreshPictures(): () => Promise<unknown> {
-  const queryClient = useQueryClient();
-  return () =>
-    Promise.all(
-      [eggKeys.all, serverKeys.all, adminKeys.allServers].map((queryKey) =>
-        queryClient.invalidateQueries({ queryKey }),
-      ),
-    );
-}
-
 /** The picture of an egg in a list row; without one the symbol all eggs share. */
 export function EggPicture({ egg }: { egg: Pick<EggSummary, "id" | "icon_updated_at"> }) {
   const src = iconSrc({ kind: "egg", id: egg.id }, egg.icon_updated_at);
-  const [failed, setFailed] = useState<string | undefined>(undefined);
-  if (src === undefined || src === failed) {
+  const { picture, onError } = useLoadedPicture(src);
+  if (picture === undefined) {
     return (
       <span
         aria-hidden="true"
@@ -56,13 +46,13 @@ export function EggPicture({ egg }: { egg: Pick<EggSummary, "id" | "icon_updated
   return (
     <img
       data-slot="egg-picture"
-      src={src}
+      src={picture}
       alt=""
       width={38}
       height={38}
       decoding="async"
       draggable={false}
-      onError={() => setFailed(src)}
+      onError={onError}
       className="mt-0.5 size-[38px] shrink-0 rounded-lg bg-secondary object-cover outline-1 -outline-offset-1 outline-foreground/10 select-none"
     />
   );
@@ -115,12 +105,15 @@ export function MissingPictures({ eggs }: { eggs: readonly EggSummary[] }) {
   const refresh = useRefreshPictures();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ReactNode>(undefined);
+  // The offer goes away together with its button once every picture is there.
+  const resultRef = useRef<HTMLParagraphElement>(null);
+  const keeper = useFocusKeeper(resultRef);
   const open = eggs.flatMap((egg) => {
     const picture = iconSrc({ kind: "egg", id: egg.id }, egg.icon_updated_at);
     const game = picture === undefined ? gamePictureFor(egg) : undefined;
     return game === undefined ? [] : [{ egg, game }];
   });
-  if (open.length === 0 && result === undefined) return null;
+  if (open.length === 0 && result === undefined && !busy) return null;
 
   async function fetchAll() {
     if (busy) return;
@@ -158,7 +151,7 @@ export function MissingPictures({ eggs }: { eggs: readonly EggSummary[] }) {
 
   const count = open.length;
   return (
-    <div data-missing-pictures={count} className="flex min-w-0 flex-col gap-2">
+    <div data-missing-pictures={count} className="flex min-w-0 flex-col gap-2" {...keeper}>
       {count > 0 && (
         <Callout
           variant="info"
@@ -185,7 +178,12 @@ export function MissingPictures({ eggs }: { eggs: readonly EggSummary[] }) {
           }
         />
       )}
-      <p role="status" className="text-sm break-words text-muted-foreground empty:sr-only">
+      <p
+        ref={resultRef}
+        role="status"
+        tabIndex={-1}
+        className={cn("text-sm break-words text-muted-foreground empty:sr-only", headingFocusClass)}
+      >
         {result}
       </p>
     </div>

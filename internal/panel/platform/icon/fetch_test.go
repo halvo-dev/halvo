@@ -234,3 +234,28 @@ func TestFetchLimit(t *testing.T) {
 		t.Errorf("after the window: %v", err)
 	}
 }
+
+// The log says why a fetch failed, which the answer does not.
+//
+// Task: TASK-0571
+func TestFetchFailureReasons(t *testing.T) {
+	e := newFetchEnv(t)
+	e.web.Resolve("node.example", otherAddr)
+	e.web.Route(otherAddr + ":443")
+	e.own = []netip.Addr{netip.MustParseAddr(otherAddr)}
+	for url, want := range map[string]string{
+		"https://127.0.0.1/a.png":                            "address not allowed",
+		"https://node.example/a.png":                         "address not allowed",
+		"https://example.com/to?u=https://192.168.0.1/a.png": "address not allowed",
+		"https://example.com/to?u=http://example.com/a.png":  "redirect not followed",
+		"https://gone.example/a.png":                         "DNS lookup",
+	} {
+		e.logs.Reset()
+		if _, err := e.fetch(url); err == nil {
+			t.Errorf("%s: fetched", url)
+		}
+		if !strings.Contains(e.logs.String(), `reason="`+want+`"`) {
+			t.Errorf("%s: %s, want %q", url, e.logs, want)
+		}
+	}
+}

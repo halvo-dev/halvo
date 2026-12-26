@@ -44,7 +44,7 @@ export const GAME_PICTURES: readonly GamePicture[] = [
   steam("barotrauma", "Barotrauma", 602960, /\bbarotrauma\b/),
   steam("conan-exiles", "Conan Exiles", 440900, /\bconan exiles\b/),
   steam("core-keeper", "Core Keeper", 1621690, /\bcore ?keeper\b/),
-  steam("counter-strike-2", "Counter-Strike 2", 730, /\bcounter-?strike ?2\b|\bcs2\b/),
+  steam("counter-strike-2", "Counter-Strike 2", 730, /\bcounter[- ]?strike ?2\b|\bcs2\b/),
   steam("dayz", "DayZ", 221100, /\bdayz\b/),
   steam("dont-starve-together", "Don't Starve Together", 322330, /\bdon.?t starve\b/),
   steam("eco", "Eco", 382310, /\beco\b/),

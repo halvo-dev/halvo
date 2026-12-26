@@ -311,17 +311,11 @@ func TestServerIconAccess(t *testing.T) {
 		{"root without own access", w.admin, ok, ok},
 		{"subuser without the key", mateSession, ok, no},
 		{"subuser with the key", painterSession, ok, ok},
-		{"admin who reads servers", w.p.Login(reader), 0, 0}, // like getServer, below
+		{"admin who reads servers", w.p.Login(reader), hidden, hidden},
 		{"stranger", stranger, hidden, hidden},
 		{"no session", "", http.StatusUnauthorized, http.StatusUnauthorized},
 	} {
 		server := w.do(c.cookie, http.MethodGet, w.clientPath(srv, ""), nil)
-		if c.read == 0 {
-			c.read, c.change = server.Status, no
-			if server.Status == hidden {
-				c.change = hidden
-			}
-		}
 		if server.Status != c.read {
 			t.Errorf("%s: getServer is %d, want %d", c.name, server.Status, c.read)
 		}
@@ -347,6 +341,57 @@ func TestServerIconAccess(t *testing.T) {
 		}
 	}
 	wantStatus(t, "unknown server", w.do(w.admin, http.MethodGet, w.clientPath(ids.New(ids.Server), "/icon"), nil), hidden, "not_found")
+
+	// The admin list names an icon only to a caller who can read it.
+	w.upload(w.admin, w.eggPath(), 32)
+	listed := func(cookie string) bool {
+		t.Helper()
+		var list struct {
+			Data []struct {
+				Effective *time.Time `json:"effective_icon_updated_at"`
+			} `json:"data"`
+		}
+		w.do(cookie, http.MethodGet, "/api/application/servers", nil).JSON(t, &list)
+		if len(list.Data) != 1 {
+			t.Fatalf("admin list: %d servers", len(list.Data))
+		}
+		return list.Data[0].Effective != nil
+	}
+	readerSession := w.p.Login(reader)
+	if !listed(w.admin) || listed(readerSession) {
+		t.Errorf("listed: root %v, admin who reads servers %v; want true, false", listed(w.admin), listed(readerSession))
+	}
+	w.member(srv, reader, "control.console")
+	if !listed(readerSession) {
+		t.Error("not listed for an admin who is a member")
+	}
+}
+
+// An upload counts against its own limit per caller, for server and egg
+// icons together (S-09): nobody can keep the decoder busy for the others.
+//
+// Task: TASK-0571
+func TestAttackIconUploadLimit(t *testing.T) {
+	t.Parallel()
+	w := newIW(t)
+	srv := w.newServer()
+	path := w.clientPath(srv, "/icon")
+	upload := func(cookie, path string) paneltest.Response {
+		return w.do(cookie, http.MethodPut, path, icontest.WebP(32, 32))
+	}
+	for n := range icon.UploadLimit {
+		if n%2 == 0 {
+			wantStatus(t, "server upload", upload(w.admin, path), http.StatusOK, "")
+		} else {
+			wantStatus(t, "egg upload", upload(w.admin, w.eggPath()), http.StatusOK, "")
+		}
+	}
+	res := upload(w.admin, path)
+	wantStatus(t, "over the limit", res, http.StatusTooManyRequests, "rate_limited")
+	if res.Header.Get("Retry-After") == "" {
+		t.Error("no Retry-After")
+	}
+	wantStatus(t, "another caller", upload(w.ownerSession, path), http.StatusOK, "")
 }
 
 // An icon is panel data: it can change during a transfer and while the node

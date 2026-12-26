@@ -27,6 +27,12 @@ describe("icon addresses", () => {
       "/api/client/servers/srv_1/icon?v=2026-12-26T10%3A00%3A00Z",
     );
   });
+
+  it("has none for a suspended server, whose picture the panel refuses", () => {
+    const server = { id: "srv_1", effective_icon_updated_at: AT };
+    expect(serverIconSrc({ ...server, suspended: true })).toBeUndefined();
+    expect(serverIconSrc({ ...server, suspended: false })).toBeDefined();
+  });
 });
 
 describe("uploads", () => {

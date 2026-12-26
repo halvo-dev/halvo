@@ -176,5 +176,24 @@ describe("the pictures of eggs", () => {
     expect(calls).toBe(PICTURES_AT_ONCE);
     expect(await screen.findByText("There are game pictures for 2 eggs")).toBeInTheDocument();
     expect(document.querySelectorAll('[data-slot="egg-picture"]')).toHaveLength(9);
+    // The rest is still on offer, so the button keeps the focus.
+    expect(screen.getByRole("button", { name: "Use the pictures" })).toHaveFocus();
+  });
+
+  it("moves the focus to the result when the offer is gone", async () => {
+    signIn();
+    const egg = makeEggSummary({ name: "Valheim", tags: [] });
+    network.use(
+      onGet("/api/application/eggs", () => json({ data: [egg], next_cursor: null })),
+      onPost("/api/application/eggs/{egg_id}/icon/fetch", () => {
+        egg.icon_updated_at = AT;
+        return json(INFO);
+      }),
+    );
+    const { user } = renderApp("/admin/eggs");
+    await user.click(await screen.findByRole("button", { name: "Use the pictures" }));
+    const result = await screen.findByText("1 picture was saved.");
+    await waitFor(() => expect(result).toHaveFocus());
+    expect(screen.queryByRole("button", { name: "Use the pictures" })).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ package servers
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,11 +52,50 @@ func effectiveIcon(own *time.Time, eggIcons map[string]time.Time, eggID string) 
 	return nil
 }
 
+// iconReaders returns the servers of rows whose icon subj may read
+// (server.details.read, as Icon): admin.servers.read alone does not show it.
+// The number of statements does not depend on the number of rows (PANEL-05)
+// but on the caller's own memberships among them.
+func (s *Service) iconReaders(ctx context.Context, subj authz.Subject, rows []store.AdminListServersRow) (map[string]bool, error) {
+	reads := func(r authz.Resource) (bool, error) {
+		err := s.Authz.Check(ctx, subj, permissions.ServerDetailsRead, r)
+		if errors.Is(err, authz.ErrDenied) {
+			return false, nil
+		}
+		return err == nil, err
+	}
+	// Only root reads a server without an owner and members.
+	root, err := reads(authz.Server("-", ""))
+	if err != nil {
+		return nil, err
+	}
+	var members map[string]string
+	if !root && s.Subusers != nil {
+		idList := make([]string, 0, len(rows))
+		for _, r := range rows {
+			idList = append(idList, r.ID)
+		}
+		if members, err = s.Subusers.MembershipIDs(ctx, s.Pool, subj.UserID, idList); err != nil {
+			return nil, err
+		}
+	}
+	out := make(map[string]bool, len(rows))
+	for _, r := range rows {
+		if !root && r.OwnerID != subj.UserID && members[r.ID] == "" {
+			continue
+		}
+		if out[r.ID], err = reads(authz.ServerState(r.ID, r.OwnerID, r.SuspendedAt != nil, r.DeletionState != nil)); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // SetIcon stores the picture body as the server's icon
 // (server.settings.change_icon).
 func (s *Service) SetIcon(ctx context.Context, subj authz.Subject, serverID string, body []byte) (icon.Icon, error) {
 	return s.setIcon(ctx, subj, serverID, genactivity.ServerSettingsIconUpdateProperties{Source: "upload"}, func() (icon.Icon, error) {
-		return s.Icons.Process(ctx, body)
+		return s.Icons.Upload(ctx, subj.UserID, body)
 	})
 }
 

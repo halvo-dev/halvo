@@ -19,7 +19,9 @@ describe("game pictures", () => {
     expect(idFor("Rust")).toBe("rust");
     expect(idFor("Rust Autowipe")).toBe("rust");
     expect(idFor("Valheim BepInEx")).toBe("valheim");
-    expect(idFor("CS2")).toBe("counter-strike-2");
+    for (const name of ["CS2", "Counter-Strike 2", "Counter Strike 2", "CounterStrike2"]) {
+      expect(idFor(name)).toBe("counter-strike-2");
+    }
     expect(idFor("Garrys Mod")).toBe("garrys-mod");
   });
 

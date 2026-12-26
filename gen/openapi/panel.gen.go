@@ -6939,7 +6939,7 @@ type AdminServerListItem struct {
 	// DeletionState Null for a normal server; forced tombstones are not listed.
 	DeletionState *DeletionState `json:"deletion_state"`
 
-	// EffectiveIconUpdatedAt TASK-0571 (F2-UI-01): as Server.effective_icon_updated_at.
+	// EffectiveIconUpdatedAt TASK-0571 (F2-UI-01): as Server.effective_icon_updated_at; null also when the caller may not read the icon (getServerIcon answers 404): admin.servers.read alone does not show it.
 	EffectiveIconUpdatedAt *time.Time `json:"effective_icon_updated_at,omitempty"`
 
 	// ExternalId Unique across servers; null clears it (D24).

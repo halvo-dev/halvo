@@ -532,7 +532,8 @@ type AdminListItem struct {
 	RuntimeState              string
 	Suspended                 bool
 	DeletionState             *string
-	// EffectiveIconUpdatedAt is Server.EffectiveIconUpdatedAt.
+	// EffectiveIconUpdatedAt is Server.EffectiveIconUpdatedAt; nil also
+	// when the caller may not read the icon.
 	EffectiveIconUpdatedAt *time.Time
 }
 
@@ -591,11 +592,18 @@ func (s *Service) ListAdmin(ctx context.Context, subj authz.Subject, f AdminList
 	if err != nil {
 		return nil, "", err
 	}
+	seen, err := s.iconReaders(ctx, subj, rows)
+	if err != nil {
+		return nil, "", err
+	}
 	list = make([]AdminListItem, 0, len(rows))
 	for _, r := range rows {
 		it := AdminListItem{ID: r.ID, Name: r.Name, NodeID: r.NodeID, OwnerID: r.OwnerID, ExternalID: r.ExternalID,
 			RuntimeState: r.RuntimeState, Suspended: r.SuspendedAt != nil, DeletionState: r.DeletionState,
-			EffectiveIconUpdatedAt: effectiveIcon(r.IconUpdatedAt, eggIcons, r.EggID)}
+		}
+		if seen[r.ID] {
+			it.EffectiveIconUpdatedAt = effectiveIcon(r.IconUpdatedAt, eggIcons, r.EggID)
+		}
 		srv := Server{ID: r.ID, PrimaryAllocationID: r.PrimaryAllocationID}
 		for _, a := range allocs[r.ID] {
 			if r.PrimaryAllocationID != nil && a.ID == *r.PrimaryAllocationID {

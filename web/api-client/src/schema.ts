@@ -480,7 +480,7 @@ export interface paths {
         get: operations["getEggIcon"];
         /**
          * Upload the egg icon
-         * @description TASK-0510 contract for TASK-0571 (F2-UI-01). The body is the raw image, handled exactly as uploadServerIcon describes (format from the bytes, bounded decode, PNG re-encode, 422 icon_invalid). Replaces an existing icon. Records admin:egg.icon-update with source upload. Until implemented, returns 501.
+         * @description TASK-0510 contract for TASK-0571 (F2-UI-01). The body is the raw image, handled exactly as uploadServerIcon describes (format from the bytes, bounded decode, PNG re-encode, 422 icon_invalid, 429 rate_limited). Replaces an existing icon. Records admin:egg.icon-update with source upload. Until implemented, returns 501.
          */
         put: operations["uploadEggIcon"];
         post?: never;
@@ -1158,7 +1158,7 @@ export interface paths {
         get: operations["getServerIcon"];
         /**
          * Upload the server icon
-         * @description TASK-0510 contract for TASK-0571 (F2-UI-01; Pelican's subuser permission settings.change-icon is server.settings.change_icon). The body is the raw image; its format is detected from its bytes, never from Content-Type or a file name: PNG, JPEG, GIF (first frame) or WebP, at most 1 MiB; SVG and every other format are refused. The body is read into a bounded buffer, image.DecodeConfig checks width, height (each 16–4096) and width × height ≤ 4194304 before image.Decode of the same bytes (2 s CPU deadline, at most 2 concurrent decodes panel-wide); the image is downscaled to fit 512 × 512, re-encoded as PNG without metadata and stored in the database; any failure, including an oversize body or the deadline, is 422 icon_invalid. Replaces an existing icon; panel data only, so it needs no node contact. Records server:settings.icon-update with source upload. Until implemented, returns 501.
+         * @description TASK-0510 contract for TASK-0571 (F2-UI-01; Pelican's subuser permission settings.change-icon is server.settings.change_icon). The body is the raw image; its format is detected from its bytes, never from Content-Type or a file name: PNG, JPEG, GIF (first frame) or WebP, at most 1 MiB; SVG and every other format are refused. The body is read into a bounded buffer, image.DecodeConfig checks width, height (each 16–4096) and width × height ≤ 4194304 before image.Decode of the same bytes (2 s CPU deadline, at most 2 concurrent decodes panel-wide); the image is downscaled to fit 512 × 512, re-encoded as PNG without metadata and stored in the database; any failure, including an oversize body or the deadline, is 422 icon_invalid. Replaces an existing icon; panel data only, so it needs no node contact. At most 30 uploads per caller per 10 minutes, server and egg icons together; 429 rate_limited beyond that, and also when no decode slot is free within 5 s. Records server:settings.icon-update with source upload. Until implemented, returns 501.
          */
         put: operations["uploadServerIcon"];
         post?: never;
@@ -7004,7 +7004,7 @@ export interface components {
             deletion_state: components["schemas"]["DeletionState"] | null;
             /**
              * Format: date-time
-             * @description TASK-0571 (F2-UI-01): as Server.effective_icon_updated_at.
+             * @description TASK-0571 (F2-UI-01): as Server.effective_icon_updated_at; null also when the caller may not read the icon (getServerIcon answers 404): admin.servers.read alone does not show it.
              */
             effective_icon_updated_at?: string | null;
         };

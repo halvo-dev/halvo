@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -189,10 +190,10 @@ func TestAttackIconConcurrencyAndDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := NewProcessor(slog.New(slog.DiscardHandler))
 		release, started := make(chan struct{}), 0
-		p.decode = func(c codec, b []byte) (image.Image, error) {
+		p.decode = func(c codec, r io.Reader, cfg image.Config) (image.Image, error) {
 			started++ // the slots and synctest.Wait order the accesses
 			<-release
-			return c.decode(b)
+			return c.decode(r, cfg)
 		}
 		errs := make(chan error, 3)
 		run := func(ctx context.Context) {
@@ -220,12 +221,52 @@ func TestAttackIconConcurrencyAndDeadline(t *testing.T) {
 		if err := <-errs; !errors.Is(err, context.Canceled) {
 			t.Errorf("canceled while waiting: %v", err)
 		}
+		begin = time.Now()
+		if _, err := p.Process(t.Context(), in); problem.CodeOf(err) != apierrors.RateLimited {
+			t.Errorf("no free slot: %v", err)
+		}
+		if d := time.Since(begin); d != SlotWait {
+			t.Errorf("waited %v for a slot, want %v", d, SlotWait)
+		}
 		close(release)
 		synctest.Wait()
 		if _, err := p.Process(t.Context(), in); err != nil {
 			t.Errorf("after the slots are free again: %v", err)
 		}
 	})
+}
+
+// S-07: pictures that pass every limit but take minutes to decode end soon
+// after the deadline, also when their caller is gone, and leave the slots to
+// others.
+//
+// Task: TASK-0571
+func TestAttackIconManyScans(t *testing.T) {
+	t.Parallel()
+	slow := icontest.ManyScans(MaxSourceBytes)
+	p := NewProcessor(slog.New(slog.DiscardHandler))
+	p.deadline = 200 * time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	errs := make(chan error, MaxConcurrentDecodes)
+	go func() { _, err := p.Process(t.Context(), slow); errs <- err }()
+	go func() { _, err := p.Process(ctx, slow); errs <- err }()
+	time.AfterFunc(50*time.Millisecond, cancel)
+	for range MaxConcurrentDecodes {
+		if err := <-errs; !errors.Is(err, ErrInvalid) && !errors.Is(err, context.Canceled) {
+			t.Fatalf("many scans: %v", err)
+		}
+	}
+	p.deadline = DecodeDeadline
+	if _, err := p.Process(t.Context(), icontest.PNG(t, icontest.Solid(32, 32, red))); err != nil {
+		t.Errorf("a picture after them: %v", err)
+	}
+	for range MaxConcurrentDecodes { // both decodes have ended
+		select {
+		case p.sem <- struct{}{}:
+		case <-time.After(SlotWait):
+			t.Fatal("a decode still holds its slot")
+		}
+	}
 }
 
 // S-07: a decoder that panics refuses its picture and nothing else. More
@@ -238,7 +279,7 @@ func TestAttackIconDecoderPanic(t *testing.T) {
 		var logs bytes.Buffer
 		p := NewProcessor(slog.New(slog.NewTextHandler(&logs, nil)))
 		decode := p.decode
-		p.decode = func(codec, []byte) (image.Image, error) { panic("PICTURE-CANARY") }
+		p.decode = func(codec, io.Reader, image.Config) (image.Image, error) { panic("PICTURE-CANARY") }
 		for range MaxConcurrentDecodes + 1 {
 			if _, err := p.Process(t.Context(), in); !errors.Is(err, ErrInvalid) {
 				t.Fatalf("%v, want icon_invalid", err)

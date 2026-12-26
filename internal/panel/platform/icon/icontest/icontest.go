@@ -96,3 +96,18 @@ func Noise(w, h int) *image.NRGBA {
 	}
 	return img
 }
+
+// ManyScans returns a progressive 2048 × 2048 JPEG of at most size bytes
+// that passes every limit on size and dimensions, but holds one scan over
+// all 65536 blocks for every 18 bytes: decoding 1 MiB of it takes minutes.
+func ManyScans(size int) []byte {
+	b := []byte{0xff, 0xd8,
+		0xff, 0xc2, 0, 11, 8, 2048 >> 8, 0, 2048 >> 8, 0, 1, 1, 0x11, 0, // SOF2, one component
+		0xff, 0xc4, 0, 20, 0x10, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xe0} // DHT: "0" is EOB14
+	// Four end-of-band runs of 16384 blocks (15 zero bits each), then padding.
+	scan := []byte{0xff, 0xda, 0, 8, 1, 1, 0, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0x0f}
+	for len(b)+len(scan)+2 <= size {
+		b = append(b, scan...)
+	}
+	return append(b, 0xff, 0xd9)
+}

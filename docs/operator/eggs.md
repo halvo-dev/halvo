@@ -30,7 +30,9 @@ For a URL, the panel makes the request, not the browser:
 
 - The URL is not stored and not written to the log. Halvo does not fetch the picture again later.
 - Private, loopback, link-local and metadata addresses are refused, and so are the panel's and the nodes' own addresses. At most 3 redirects are followed, under the same rules, and the answer must arrive within 5 seconds.
-- Each user can fetch 10 pictures in 10 minutes, for servers and eggs together. Uploads do not count.
+- Each user can fetch 10 pictures in 10 minutes, for servers and eggs together.
+
+Uploads have a limit of their own: 30 per user in 10 minutes. The panel works on two pictures at a time and gives up on one after 2 seconds, so one user cannot slow it down for the others.
 
 A failed fetch answers `icon_fetch_failed` without the reason, so that nobody can use the panel to look around your network. The reason is in the panel log.
 

@@ -67,7 +67,7 @@ func (s *Service) IconTimes(ctx context.Context, dbtx db.DBTX, eggIDs []string) 
 // SetIcon stores the picture body as the egg's icon (admin.eggs.manage).
 func (s *Service) SetIcon(ctx context.Context, subj authz.Subject, eggID string, body []byte) (icon.Icon, error) {
 	return s.setIcon(ctx, subj, eggID, genactivity.AdminEggIconUpdateProperties{Source: "upload"}, func() (icon.Icon, error) {
-		return s.Icons.Process(ctx, body)
+		return s.Icons.Upload(ctx, subj.UserID, body)
 	})
 }
 

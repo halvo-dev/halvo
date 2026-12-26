@@ -30,11 +30,16 @@ export function iconSrc(
   return `${base}?v=${encodeURIComponent(updatedAt)}`;
 }
 
-/** The picture a server shows: its own, else its egg's; undefined without either. */
+/**
+ * The picture a server shows: its own, else its egg's; undefined without
+ * either, and while the server is suspended: the panel refuses it then.
+ */
 export function serverIconSrc(server: {
   id: string;
   effective_icon_updated_at?: string | null | undefined;
+  suspended?: boolean | undefined;
 }): string | undefined {
+  if (server.suspended === true) return undefined;
   return iconSrc({ kind: "server", id: server.id }, server.effective_icon_updated_at);
 }
 

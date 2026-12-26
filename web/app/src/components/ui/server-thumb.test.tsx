@@ -46,4 +46,12 @@ describe("ServerThumb", () => {
     rerender(<ServerThumb serverId="7d2c9f10" src="/icon?v=2" />);
     expect(image(container)).toHaveAttribute("src", "/icon?v=2");
   });
+
+  it("tries the same image again once the browser is back online", () => {
+    const { container } = render(<ServerThumb serverId="7d2c9f10" src="/icon?v=1" />);
+    fireEvent.error(image(container));
+    expect(image(container)).not.toHaveAttribute("src", "/icon?v=1");
+    fireEvent(window, new Event("online"));
+    expect(image(container)).toHaveAttribute("src", "/icon?v=1");
+  });
 });

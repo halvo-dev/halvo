@@ -20,6 +20,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"log/slog"
 	"runtime/debug"
 	"time"
@@ -44,6 +45,8 @@ const (
 	MaxSide              = 512
 	DecodeDeadline       = 2 * time.Second
 	MaxConcurrentDecodes = 2
+	// SlotWait bounds the wait for one of the decode slots.
+	SlotWait = 5 * time.Second
 )
 
 // ErrInvalid refuses a picture that is not a bounded PNG, JPEG, GIF or WebP,
@@ -60,44 +63,29 @@ type Icon struct {
 
 // codec decodes one format.
 type codec struct {
-	config func([]byte) (image.Config, error)
-	decode func([]byte) (image.Image, error)
+	config func(io.Reader) (image.Config, error)
+	// decode gets the config of the same bytes.
+	decode func(io.Reader, image.Config) (image.Image, error)
 }
 
 func sniff(b []byte) (codec, bool) {
 	switch {
 	case bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")):
-		return codec{
-			func(b []byte) (image.Config, error) { return png.DecodeConfig(bytes.NewReader(b)) },
-			func(b []byte) (image.Image, error) { return png.Decode(bytes.NewReader(b)) },
-		}, true
+		return codec{png.DecodeConfig, func(r io.Reader, _ image.Config) (image.Image, error) { return png.Decode(r) }}, true
 	case bytes.HasPrefix(b, []byte("\xff\xd8\xff")):
-		return codec{
-			func(b []byte) (image.Config, error) { return jpeg.DecodeConfig(bytes.NewReader(b)) },
-			func(b []byte) (image.Image, error) { return jpeg.Decode(bytes.NewReader(b)) },
-		}, true
+		return codec{jpeg.DecodeConfig, func(r io.Reader, _ image.Config) (image.Image, error) { return jpeg.Decode(r) }}, true
 	case bytes.HasPrefix(b, []byte("GIF87a")), bytes.HasPrefix(b, []byte("GIF89a")):
-		return codec{
-			func(b []byte) (image.Config, error) { return gif.DecodeConfig(bytes.NewReader(b)) },
-			firstFrame,
-		}, true
+		return codec{gif.DecodeConfig, firstFrame}, true
 	case len(b) >= 12 && string(b[0:4]) == "RIFF" && string(b[8:12]) == "WEBP":
-		return codec{
-			func(b []byte) (image.Config, error) { return webp.DecodeConfig(bytes.NewReader(b)) },
-			func(b []byte) (image.Image, error) { return webp.Decode(bytes.NewReader(b)) },
-		}, true
+		return codec{webp.DecodeConfig, func(r io.Reader, _ image.Config) (image.Image, error) { return webp.Decode(r) }}, true
 	}
 	return codec{}, false
 }
 
 // firstFrame decodes the first frame of a GIF. A frame can cover a part of
 // the picture only; the rest is transparent.
-func firstFrame(b []byte) (image.Image, error) {
-	cfg, err := gif.DecodeConfig(bytes.NewReader(b))
-	if err != nil {
-		return nil, err
-	}
-	frame, err := gif.Decode(bytes.NewReader(b))
+func firstFrame(r io.Reader, cfg image.Config) (image.Image, error) {
+	frame, err := gif.Decode(r)
 	if err != nil {
 		return nil, err
 	}
@@ -117,15 +105,34 @@ type Processor struct {
 	sem      chan struct{}
 	deadline time.Duration
 	// decode decodes the checked bytes (tests replace it to hold a slot).
-	decode func(c codec, b []byte) (image.Image, error)
+	decode func(c codec, r io.Reader, cfg image.Config) (image.Image, error)
 	logger *slog.Logger
+}
+
+// chunk bounds what a decoder gets from one read.
+const chunk = 512
+
+// untilDone reads from r until ctx ends. A decoder has no deadline of its
+// own, and the pixel limit does not bound its work: a progressive JPEG can
+// walk over the whole picture again for every 18 bytes of input. The small
+// reads keep the work between two looks at ctx short.
+type untilDone struct {
+	ctx context.Context //nolint:containedctx // it lives for one decode
+	r   io.Reader
+}
+
+func (u untilDone) Read(p []byte) (int, error) {
+	if err := u.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return u.r.Read(p[:min(len(p), chunk)])
 }
 
 // NewProcessor returns a processor with MaxConcurrentDecodes slots and the
 // DecodeDeadline.
 func NewProcessor(logger *slog.Logger) *Processor {
 	return &Processor{logger: logger, sem: make(chan struct{}, MaxConcurrentDecodes), deadline: DecodeDeadline,
-		decode: func(c codec, b []byte) (image.Image, error) { return c.decode(b) }}
+		decode: func(c codec, r io.Reader, cfg image.Config) (image.Image, error) { return c.decode(r, cfg) }}
 }
 
 type result struct {
@@ -134,26 +141,34 @@ type result struct {
 }
 
 // Process returns the icon made from the picture b, without UpdatedAt. Every
-// refusal of the picture is ErrInvalid; a canceled ctx returns its error.
+// refusal of the picture is ErrInvalid; a canceled ctx returns its error. It
+// is rate_limited when no slot gets free within SlotWait.
 func (p *Processor) Process(ctx context.Context, b []byte) (Icon, error) {
 	c, ok := sniff(b)
 	if !ok || len(b) > MaxSourceBytes {
 		return Icon{}, ErrInvalid
 	}
-	cfg, err := c.config(b)
+	cfg, err := c.config(bytes.NewReader(b))
 	if err != nil || cfg.Width < MinSourceSide || cfg.Height < MinSourceSide || cfg.Width > MaxSourceSide || cfg.Height > MaxSourceSide ||
 		cfg.Width*cfg.Height > MaxSourcePixels {
 		return Icon{}, ErrInvalid
 	}
+	wait := time.NewTimer(SlotWait)
+	defer wait.Stop()
 	select {
 	case p.sem <- struct{}{}:
+	case <-wait.C:
+		return Icon{}, problem.RateLimited(SlotWait)
 	case <-ctx.Done():
 		return Icon{}, ctx.Err()
 	}
+	work, cancel := context.WithTimeout(ctx, p.deadline)
 	done := make(chan result, 1)
 	go func() {
+		defer cancel()
 		// The slot is free when the work ends, not when the caller gives up:
 		// slow pictures never run more than MaxConcurrentDecodes at a time.
+		// untilDone ends the work soon after the deadline.
 		defer func() { <-p.sem }()
 		// The HTTP server's recover does not cover this goroutine: without
 		// this one, a bug in a decoder would end the panel.
@@ -164,7 +179,7 @@ func (p *Processor) Process(ctx context.Context, b []byte) (Icon, error) {
 				done <- result{err: ErrInvalid}
 			}
 		}()
-		img, err := p.decode(c, b)
+		img, err := p.decode(c, untilDone{work, bytes.NewReader(b)}, cfg)
 		if err != nil || img.Bounds().Dx() != cfg.Width || img.Bounds().Dy() != cfg.Height {
 			done <- result{err: ErrInvalid}
 			return
@@ -172,15 +187,17 @@ func (p *Processor) Process(ctx context.Context, b []byte) (Icon, error) {
 		icon, err := encode(img)
 		done <- result{icon, err}
 	}()
-	timer := time.NewTimer(p.deadline)
-	defer timer.Stop()
 	select {
 	case r := <-done:
+		if err := ctx.Err(); err != nil {
+			return Icon{}, err
+		}
 		return r.icon, r.err
-	case <-timer.C:
+	case <-work.Done():
+		if err := ctx.Err(); err != nil {
+			return Icon{}, err
+		}
 		return Icon{}, ErrInvalid
-	case <-ctx.Done():
-		return Icon{}, ctx.Err()
 	}
 }
 
