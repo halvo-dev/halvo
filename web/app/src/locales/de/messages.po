@@ -696,8 +696,6 @@ msgid "{0} of your {1} servers running"
 msgstr "{0} von Ihren {1} Servern laufen"
 
 #. placeholder {0}: reading.age
-#. placeholder {0}: usage.diskReading.age
-#: src/features/servers/server-list.tsx
 #: src/features/servers/server-row-cells.tsx
 msgid "{0} old"
 msgstr "{0} alt"
@@ -5671,6 +5669,7 @@ msgstr "Gezählt werden nur die geladenen Einträge. Wählen Sie einen Eintrag, 
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-usage-panel.tsx
 #: src/features/resources/resource-ui.tsx
+#: src/features/servers/server-cards.tsx
 #: src/features/servers/server-list.tsx
 #: src/features/settings/settings-page.tsx
 msgid "CPU"
@@ -10260,10 +10259,6 @@ msgstr "Limits"
 msgid "Limits, last sample, last exit, command line and JVM, bridge address"
 msgstr "Limits, letzter Messwert, letztes Beenden, Befehlszeile und JVM, Bridge-Adresse"
 
-#: src/features/servers/server-cards.tsx
-msgid "Limits: CPU {cpu}, memory {memory}"
-msgstr "Limits: CPU {cpu}, Arbeitsspeicher {memory}"
-
 #. placeholder {0}: n(record.index + 1)
 #: src/features/admin-logs/log-table.tsx
 msgid "Line {0}"
@@ -11127,6 +11122,10 @@ msgstr "Passende freie Adressen sind oben in der Auswahl des Host-Ports gekennze
 msgid "Matching users"
 msgstr "Passende Benutzer"
 
+#: src/features/servers/server-cards.tsx
+msgid "max. {value}"
+msgstr "max. {value}"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Maximum"
 msgstr "Maximum"
@@ -11181,6 +11180,7 @@ msgstr "Mitglied seit <0>{since}</0>"
 #: src/features/nodes/node-overview.tsx
 #: src/features/nodes/node-usage-panel.tsx
 #: src/features/resources/server-resources.tsx
+#: src/features/servers/server-cards.tsx
 #: src/features/servers/server-list.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Memory"
@@ -12078,7 +12078,7 @@ msgstr "Keine Zeilen an diesem Tag"
 msgid "no live values"
 msgstr "keine Live-Werte"
 
-#: src/features/servers/server-list.tsx
+#: src/features/servers/server-cards.tsx
 #: src/features/servers/server-row-cells.tsx
 msgid "No live values"
 msgstr "Keine Live-Werte"
@@ -12094,6 +12094,10 @@ msgstr "Keine Live-Werte, solange der Knoten offline ist."
 #: src/features/servers/server-cards.tsx
 msgid "No live values while the server is not running."
 msgstr "Keine Live-Werte, solange der Server nicht läuft."
+
+#: src/features/servers/server-cards.tsx
+msgid "No live values while the server is stopping."
+msgstr "Keine Live-Werte, während der Server stoppt."
 
 #: src/features/console/server-charts.tsx
 msgid "No live values yet. Shown: the panel's last sample from {at}."

@@ -125,14 +125,18 @@ export function UsageBar({
   );
 }
 
-/** Amber or red readings: a warning icon, and the state in words for screen readers. */
+/**
+ * Amber or red readings: a warning icon, and the state in words for screen
+ * readers. It sits in the line of text and never moves the text's baseline or
+ * the height of the line; the caller sets the space after it.
+ */
 export function UsageLevelIcon({ level }: { level: UsageLevel }) {
   if (level === "ok") return null;
   return (
     <>
       <TriangleAlertIcon
         aria-hidden="true"
-        className={cn("-my-0.5 size-3.5 shrink-0", VALUE_TEXT[level])}
+        className={cn("-my-0.5 inline-block size-3.5 shrink-0 align-[-0.125em]", VALUE_TEXT[level])}
       />
       <span className="sr-only">
         {level === "full" ? <Trans>at the limit</Trans> : <Trans>near the limit</Trans>}
@@ -156,29 +160,27 @@ export function UsageText({
   if (usage === undefined) return <>{empty ?? <UsageDash />}</>;
   const level = usageLevel(finiteShare(usage.share));
   return (
-    <span
-      className={cn("inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums", className)}
-    >
-      <UsageLevelIcon level={level} />
-      <span>
-        <span
-          className={cn(
-            "font-medium",
-            dim === true ? "text-muted-foreground" : VALUE_TEXT[level],
-          )}
-        >
-          {usage.value}
-        </span>
-        {usage.limit !== undefined && (
-          <span className="text-[0.93em] text-muted-foreground"> {usage.limit}</span>
+    // Plain inline text: a flex box would take the icon's edge as its baseline
+    // and lift the value above a limit that stands beside it.
+    <span className={cn("whitespace-nowrap tabular-nums", className)}>
+      <span
+        className={cn(
+          "font-medium whitespace-nowrap [&>svg]:mr-1.5",
+          dim === true ? "text-muted-foreground" : VALUE_TEXT[level],
         )}
-        {usage.peakText !== undefined && (
-          <span className="sr-only">
-            {", "}
-            <Trans>peak {usage.peakText}</Trans>
-          </span>
-        )}
+      >
+        <UsageLevelIcon level={level} />
+        {usage.value}
       </span>
+      {usage.limit !== undefined && (
+        <span className="text-[0.93em] text-muted-foreground"> {usage.limit}</span>
+      )}
+      {usage.peakText !== undefined && (
+        <span className="sr-only">
+          {", "}
+          <Trans>peak {usage.peakText}</Trans>
+        </span>
+      )}
     </span>
   );
 }

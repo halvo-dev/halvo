@@ -156,7 +156,7 @@ function MetricBase({
       {percent && " · "}
       <span
         className={cn(
-          "inline-flex items-baseline gap-1",
+          "[&>svg]:mr-1",
           current && usageLevel(share) === "near" && "font-medium text-warning",
           current && usageLevel(share) === "full" && "font-medium text-destructive",
         )}
