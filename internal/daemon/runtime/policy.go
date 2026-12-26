@@ -125,22 +125,31 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 	return p.validateInstall(s)
 }
 
+// unsupportedNodeSettings names the NodeSettings overrides this build cannot
+// apply. It is empty since TASK-0560; a field that arrives with a new contract
+// before its implementation goes here.
+var unsupportedNodeSettings []string
+
 // UnsupportedNodeSettings lists the overrides this build cannot apply.
 // The same list drives filtering and every NodeRuntimeReport (TASK-0508).
-func UnsupportedNodeSettings() []string {
-	return []string{"console_lines_per_second", "console_backlog_lines"}
-}
+func UnsupportedNodeSettings() []string { return slices.Clone(unsupportedNodeSettings) }
 
 // SupportedNodeSettings leaves the caller's snapshot intact. Zero values
 // select today's defaults. Keep the revision and all supported settings,
 // including protection and access changes, even when overrides are refused.
 func SupportedNodeSettings(s *daemonv1.NodeSettings) *daemonv1.NodeSettings {
+	return withoutNodeSettings(s, unsupportedNodeSettings)
+}
+
+// withoutNodeSettings returns s with the named fields cleared, as a copy if
+// one of them was set.
+func withoutNodeSettings(s *daemonv1.NodeSettings, names []string) *daemonv1.NodeSettings {
 	if s == nil {
 		return nil
 	}
 	out := s
 	fields := s.ProtoReflect().Descriptor().Fields()
-	for _, name := range UnsupportedNodeSettings() {
+	for _, name := range names {
 		field := fields.ByName(protoreflect.Name(name))
 		if s.ProtoReflect().Has(field) {
 			if out == s {

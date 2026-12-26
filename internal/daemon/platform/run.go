@@ -20,6 +20,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/archive"
 	"github.com/halvo/halvo/internal/daemon/backup"
 	"github.com/halvo/halvo/internal/daemon/connlimit"
+	"github.com/halvo/halvo/internal/daemon/console"
 	"github.com/halvo/halvo/internal/daemon/enroll"
 	"github.com/halvo/halvo/internal/daemon/fileops"
 	"github.com/halvo/halvo/internal/daemon/fs"
@@ -272,7 +273,11 @@ func Run(ctx context.Context, c config.Config) error {
 	if err != nil {
 		return err
 	}
-	settingsController := &nodeSettingsController{origins: origins, db: db, guard: guard, ownPorts: ownPorts(apiPort, sftpPort), macvlan: macvlans, locked: c.NoRemoteSettings, stateDir: c.StateDir, logger: logger}
+	// TASK-0560: the stored console limits hold for reattached servers until
+	// the first snapshot of the panel.
+	consoleLimits := &console.Limits{}
+	consoleLimits.Set(storedSettings.GetConsoleLinesPerSecond(), storedSettings.GetConsoleBacklogLines())
+	settingsController := &nodeSettingsController{console: consoleLimits, origins: origins, db: db, guard: guard, ownPorts: ownPorts(apiPort, sftpPort), macvlan: macvlans, locked: c.NoRemoteSettings, stateDir: c.StateDir, logger: logger}
 	applySettings := settingsController.Snapshot
 	client.HelloSettings = settingsController.Hello
 	client.Settings = func(ctx context.Context, s *daemonv1.NodeSettings) {
@@ -295,7 +300,7 @@ func Run(ctx context.Context, c config.Config) error {
 	denylists := roots.NewDenylists(logger)
 	// SPEC-0014 D60: the live install output for the install stream.
 	installStream := &install.Stream{}
-	manager, err := server.New(ctx, server.Options{Denylist: denylists.Set, Updates: updateBackend, Backups: backups, Store: db, Runtime: rt, Policy: policy, Admission: admission, GetSpec: client.GetSpec, ApplyNodeSettings: applySettings, NodeSettings: settingsController.Apply, ValidNodeSettings: settingsController.ValidSnapshot, Resources: resourceOptions, Ports: ports, Mounts: mountStager, DeferDelete: true, Activity: recorder, Transfers: transfers, Macvlan: macvlans, Egg: server.EggOptions{
+	manager, err := server.New(ctx, server.Options{ConsoleLimits: consoleLimits, Denylist: denylists.Set, Updates: updateBackend, Backups: backups, Store: db, Runtime: rt, Policy: policy, Admission: admission, GetSpec: client.GetSpec, ApplyNodeSettings: applySettings, NodeSettings: settingsController.Apply, ValidNodeSettings: settingsController.ValidSnapshot, Resources: resourceOptions, Ports: ports, Mounts: mountStager, DeferDelete: true, Activity: recorder, Transfers: transfers, Macvlan: macvlans, Egg: server.EggOptions{
 		Volumes: volumeOps, Images: puller, Network: guard, Tasks: rt, Roots: eggRoots(layouts, dirs, owner, ledger, db.Manifest(), int64(c.DiskReserve)), StateDir: c.StateDir, InstallLogDir: c.InstallLogDir, InstallStream: installStream,
 		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, InstallerMemory: c.InstallerMemory, Timezone: rp.timezone.Name, StateDisk: stateAdmission, LogDisk: logAdmission,
 		Storage: dirs, Facts: func() resources.Facts { return resources.Facts{THPMadvise: facts.THP == resources.THPMadvise} },

@@ -38,6 +38,13 @@ func (b *Bucket) AllowN(now time.Time, n float64) bool {
 	return true
 }
 
+// setRate changes the rate and burst from now on. Tokens earned so far count
+// at the old rate; a smaller burst cuts them.
+func (b *Bucket) setRate(rate, burst float64, now time.Time) {
+	b.AllowN(now, 0)
+	b.rate, b.burst, b.tokens = rate, burst, min(b.tokens, burst)
+}
+
 type subscriber struct {
 	queue   chan ws.ServerMessage
 	dropped int64
@@ -46,6 +53,8 @@ type subscriber struct {
 type Pipeline struct {
 	mu           sync.Mutex
 	now          func() time.Time
+	limits       *Limits
+	applied      limitValues
 	bucket       Bucket
 	lines        []string
 	bytes        int
@@ -58,11 +67,38 @@ type Pipeline struct {
 	detached bool
 }
 
-func NewPipeline(now func() time.Time) *Pipeline {
+// NewPipeline returns an empty pipeline with the default limits.
+func NewPipeline(now func() time.Time) *Pipeline { return NewLimitedPipeline(now, nil) }
+
+// NewLimitedPipeline returns an empty pipeline that follows limits; nil keeps
+// the defaults.
+func NewLimitedPipeline(now func() time.Time, limits *Limits) *Pipeline {
 	if now == nil {
 		now = time.Now
 	}
-	return &Pipeline{now: now, bucket: NewBucket(2000, 4000, now()), state: ws.ServerStatusStateOffline, clients: map[*subscriber]bool{}}
+	v := limits.load()
+	return &Pipeline{now: now, limits: limits, applied: v, bucket: NewBucket(float64(v.perSecond), 2*float64(v.perSecond), now()), state: ws.ServerStatusStateOffline, clients: map[*subscriber]bool{}}
+}
+
+// applyLimits takes over changed limits. Callers hold p.mu.
+func (p *Pipeline) applyLimits(now time.Time) {
+	v := p.limits.load()
+	if v == p.applied {
+		return
+	}
+	if v.perSecond != p.applied.perSecond {
+		p.bucket.setRate(float64(v.perSecond), 2*float64(v.perSecond), now)
+	}
+	p.applied = v
+	p.trim()
+}
+
+// trim drops the oldest lines beyond the backlog limits. Callers hold p.mu.
+func (p *Pipeline) trim() {
+	for len(p.lines) > p.applied.backlog || p.bytes > MaxBacklogBytes {
+		p.bytes -= len(p.lines[0])
+		p.lines = p.lines[1:]
+	}
 }
 
 // Subscribe atomically snapshots backlog before registering live delivery.
@@ -75,12 +111,27 @@ func NewPipeline(now func() time.Time) *Pipeline {
 func (p *Pipeline) Subscribe() (ws.ServerStatusState, []string, <-chan ws.ServerMessage, func()) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := &subscriber{queue: make(chan ws.ServerMessage, 256), last: p.now()}
+	now := p.now()
+	p.applyLimits(now)
+	s := &subscriber{queue: make(chan ws.ServerMessage, 256), last: now}
 	for _, id := range p.features.detected { // ≤ 5 of 256 slots
 		s.queue <- ws.ServerFeatureDetected{Feature: id}
 	}
 	p.clients[s] = true
 	return p.state, append([]string{}, p.lines...), s.queue, func() { p.mu.Lock(); defer p.mu.Unlock(); delete(p.clients, s) }
+}
+
+// Tail returns at most the last n lines of the backlog, oldest first. The
+// backlog lives in memory: it outlives a stop of the server; after a daemon
+// restart it holds what the log of a running container replays. Nil has none.
+func (p *Pipeline) Tail(n int) []string {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.applyLimits(p.now())
+	return append([]string{}, p.lines[max(len(p.lines)-max(n, 0), 0):]...)
 }
 
 // BufferedLines is the number of console lines in the backlog (the count
@@ -202,6 +253,25 @@ func (p *Pipeline) Line(line string) {
 			}
 		}()
 	}
+	p.output(line, now)
+}
+
+// DaemonLine appends one line the daemon wrote itself. It passes the same
+// throttle and bounds as server output but no egg feature detection, because
+// its text can come from a registry (TASK-0560). It never blocks on a client.
+// Nil does nothing.
+func (p *Pipeline) DaemonLine(line string) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.output(line, p.now())
+}
+
+// output throttles, stores and publishes one line. Callers hold p.mu.
+func (p *Pipeline) output(line string, now time.Time) {
+	p.applyLimits(now)
 	if !p.bucket.Allow(now) {
 		p.throttled++
 		if now.Sub(p.lastThrottle) >= time.Second {
@@ -220,10 +290,7 @@ func (p *Pipeline) Line(line string) {
 	}
 	p.lines = append(p.lines, line)
 	p.bytes += len(line)
-	for len(p.lines) > 500 || p.bytes > 1<<20 {
-		p.bytes -= len(p.lines[0])
-		p.lines = p.lines[1:]
-	}
+	p.trim()
 	p.publish(ws.ServerOutput{Lines: []string{line}}, now)
 }
 
