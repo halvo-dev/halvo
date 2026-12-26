@@ -376,8 +376,10 @@ export function PowerControls({
         // The column keeps its width whether its line speaks or not: the name
         // beside it never wraps anew, and the text is never squeezed for a frame.
         hasPower && inRow > 0 && "lg:w-[26.5rem]",
-        // Between phone and desktop the line has room beside the buttons.
-        inRow > 0 && "sm:max-lg:flex-row sm:max-lg:items-center sm:max-lg:gap-3",
+        // Between phone and desktop the line has room beside the buttons; zoomed
+        // in it goes below them, whether it speaks or not.
+        inRow > 0 &&
+          "sm:max-lg:flex-row sm:max-lg:flex-wrap sm:max-lg:items-center sm:max-lg:gap-x-3",
       )}
     >
       <div
@@ -454,7 +456,12 @@ export function PowerControls({
         )}
       </div>
       {/* The line's place is always there, so nothing below moves when it speaks. */}
-      <div className={cn(hasPower && inRow > 0 && "min-h-4 min-w-0 sm:min-h-5")} data-power-line="">
+      <div
+        className={cn(
+          hasPower && inRow > 0 && "min-h-4 min-w-0 sm:min-h-5 sm:max-lg:flex-[1_1_12rem]",
+        )}
+        data-power-line=""
+      >
         {/* A suspended server's banner says it for everybody. */}
         {!hasPower && overview === true && server.suspended !== true && (
           <p className={lineClass} data-power="none" role="status">
