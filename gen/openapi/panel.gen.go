@@ -10227,17 +10227,17 @@ type NodeDaemonSettings struct {
 	// Effective The values in force on the node: the operator-tunable fields of NodeSettings, every daemon setting and the local flags. Null until a node with NodeLink v1.13 or newer reported them.
 	Effective *[]NodeDaemonSettingRow `json:"effective"`
 
-	// OpenListeners Previous listener addresses that still accept connections after a change of listen or sftp_listen.
+	// OpenListeners Previous listener addresses that still accept connections after a change of listen or sftp_listen. The node keeps at most 8 and closes the oldest first.
 	OpenListeners []NodeDaemonOpenListener `json:"open_listeners"`
 
-	// RejectedFields Empty unless status is rejected.
+	// RejectedFields The fields the node refused. With status rejected at least one of them is a field of NodeDaemonSettingsUpdate. A refused field of NodeSettings keeps its previous value on the node and never holds back these settings, so it can also stand here with another status.
 	RejectedFields []RejectedNodeDaemonSetting `json:"rejected_fields"`
 
-	// Status What the node did with the last change. pending: it did not answer yet. applied: configured is in force, except locked fields. rejected: it refused the change and kept its previous values, see rejected_fields. rolled_back: it applied the change, could not reach the panel for 5 minutes and went back to its previous values. A node that never got a change is applied.
+	// Status What the node did with these settings. pending: it did not answer for the last change yet, or it answered without processing them. applied: configured is in force, except locked fields. rejected: it refused them and kept all its previous values, see rejected_fields. rolled_back: it applied them, could not reach the panel for 5 minutes and went back to its previous values; it does not try the same values again, only a changed set. A node that never got a change is applied.
 	Status NodeDaemonSettingsStatus `json:"status"`
 }
 
-// NodeDaemonSettingsStatus What the node did with the last change. pending: it did not answer yet. applied: configured is in force, except locked fields. rejected: it refused the change and kept its previous values, see rejected_fields. rolled_back: it applied the change, could not reach the panel for 5 minutes and went back to its previous values. A node that never got a change is applied.
+// NodeDaemonSettingsStatus What the node did with these settings. pending: it did not answer for the last change yet, or it answered without processing them. applied: configured is in force, except locked fields. rejected: it refused them and kept all its previous values, see rejected_fields. rolled_back: it applied them, could not reach the panel for 5 minutes and went back to its previous values; it does not try the same values again, only a changed set. A node that never got a change is applied.
 type NodeDaemonSettingsStatus string
 
 // NodeDaemonSettingsUpdate SPEC-0017 D9 (TASK-0512). Submit at least one field. An absent field stays unchanged; null goes back to the default of the node.
@@ -10275,7 +10275,7 @@ type NodeDaemonSettingsUpdate struct {
 	// PullTimeoutSeconds Deadline of one pull from a URL in seconds (--pull-timeout). Default 3600. Null goes back to the default.
 	PullTimeoutSeconds *int `json:"pull_timeout_seconds,omitempty"`
 
-	// SearchSkip Directory names the file search never enters (--search-skip); names without a slash, never . or .. An empty list skips none. Default node_modules, .git, cache and logs. Null goes back to the default.
+	// SearchSkip Directory names the file search never enters (--search-skip); names without a slash or comma, never . or .. An empty list skips none. Default node_modules, .git, cache and logs. Null goes back to the default.
 	SearchSkip *[]string `json:"search_skip,omitempty"`
 
 	// SftpListen The SFTP listener (--sftp-listen) as listen; an empty string turns SFTP off. Default :2022. Null goes back to the default.
@@ -10323,7 +10323,7 @@ type NodeDaemonSettingsValues struct {
 	// PullTimeoutSeconds Deadline of one pull from a URL in seconds (--pull-timeout). Default 3600.
 	PullTimeoutSeconds *int `json:"pull_timeout_seconds"`
 
-	// SearchSkip Directory names the file search never enters (--search-skip); names without a slash, never . or .. An empty list skips none. Default node_modules, .git, cache and logs.
+	// SearchSkip Directory names the file search never enters (--search-skip); names without a slash or comma, never . or .. An empty list skips none. Default node_modules, .git, cache and logs.
 	SearchSkip *[]string `json:"search_skip"`
 
 	// SftpListen The SFTP listener (--sftp-listen) as listen; an empty string turns SFTP off. Default :2022.
@@ -10406,14 +10406,19 @@ type NodeDiagnosticsRequest struct {
 	LogLines *int `json:"log_lines,omitempty"`
 }
 
-// NodeDiagnosticsRun TASK-0512 (SPEC-0010 D58); one diagnostics bundle of a node. result is null until state is succeeded.
+// NodeDiagnosticsRun TASK-0512 (SPEC-0010 D58); one diagnostics bundle of a node. result is null until state is succeeded. include_endpoints, include_logs and log_lines are what was requested, or the defaults, in every state.
 type NodeDiagnosticsRun struct {
 	CreatedAt time.Time `json:"created_at"`
 
 	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise.
-	ErrorType  *string          `json:"error_type"`
-	FinishedAt *time.Time       `json:"finished_at"`
-	Result     *NodeDiagnostics `json:"result"`
+	ErrorType        *string    `json:"error_type"`
+	FinishedAt       *time.Time `json:"finished_at"`
+	IncludeEndpoints bool       `json:"include_endpoints"`
+	IncludeLogs      bool       `json:"include_logs"`
+
+	// LogLines Without a meaning when include_logs is false.
+	LogLines int              `json:"log_lines"`
+	Result   *NodeDiagnostics `json:"result"`
 
 	// State TASK-0512; the state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
 	State NodeRunState `json:"state"`
@@ -10488,6 +10493,9 @@ type NodeImagePruneRequest struct {
 // NodeImagePruneRun TASK-0512; one image prune on a node. result is null until state is succeeded.
 type NodeImagePruneRun struct {
 	CreatedAt time.Time `json:"created_at"`
+
+	// DryRun What was requested, in every state.
+	DryRun bool `json:"dry_run"`
 
 	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise.
 	ErrorType  *string         `json:"error_type"`
@@ -11085,7 +11093,7 @@ type Problem struct {
 	// Detail A safe explanation specific to this occurrence.
 	Detail *string `json:"detail,omitempty"`
 
-	// Errors Field errors; present only with validation_failed (422), and with remote_settings_disabled (409) of updateNodeDaemonSettings, one entry per locked field.
+	// Errors Field errors; present only with validation_failed (422), and with remote_settings_disabled (409, one entry per locked field) and daemon_port_in_use (409, the listener) of updateNodeDaemonSettings.
 	Errors   *[]FieldError `json:"errors,omitempty"`
 	Instance *string       `json:"instance,omitempty"`
 	Status   ProblemStatus `json:"status"`
@@ -12855,7 +12863,7 @@ type TelemetryPanel struct {
 	Version       string `json:"version"`
 }
 
-// TelemetryPayloadV1 SPEC-0010 D59 (TASK-0512); everything telemetry sends, as JSON of at most 64 KiB. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error.
+// TelemetryPayloadV1 SPEC-0010 D59 (TASK-0512); everything telemetry sends, as canonical JSON of at most 64 KiB: no white space, object members sorted by name. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error.
 type TelemetryPayloadV1 struct {
 	Counts   TelemetryCounts   `json:"counts"`
 	Features TelemetryFeatures `json:"features"`
@@ -12863,7 +12871,7 @@ type TelemetryPayloadV1 struct {
 	// InstanceId A random UUID, drawn again at every enable; empty in a preview.
 	InstanceId string `json:"instance_id"`
 
-	// Nodes The enrolled nodes in random order, without an ID; at most 200, so that the payload keeps its size limit. counts.nodes is the full number.
+	// Nodes The enrolled nodes without an ID, sorted bytewise by the canonical JSON of each node object, so that the order depends only on what is sent. Only the first 200 in this order; then the last ones are dropped until the canonical JSON of the payload, counted with instance_id and sent_at set, is at most 64 KiB. counts.nodes is the full number.
 	Nodes  []TelemetryNode          `json:"nodes"`
 	Panel  TelemetryPanel           `json:"panel"`
 	Schema TelemetryPayloadV1Schema `json:"schema"`
@@ -12883,7 +12891,7 @@ type TelemetryPreview struct {
 	// LastStatus Null before the first send.
 	LastStatus *TelemetrySendStatus `json:"last_status"`
 
-	// Payload SPEC-0010 D59 (TASK-0512); everything telemetry sends, as JSON of at most 64 KiB. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error.
+	// Payload SPEC-0010 D59 (TASK-0512); everything telemetry sends, as canonical JSON of at most 64 KiB: no white space, object members sorted by name. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error.
 	Payload TelemetryPayloadV1 `json:"payload"`
 
 	// Sha256 SHA-256 of the payload's canonical JSON with instance_id and sent_at empty.

@@ -136,7 +136,7 @@ export interface paths {
         head?: never;
         /**
          * Update node settings
-         * @description Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. TASK-0511 (SPEC-0014 D78, SPEC-0006 D124, D125): pull_private_allowlist, pull_plain_http, pull_max_redirects, backup_export_max_bytes and backup_archive_digest are implemented by TASK-0579 (pull) and TASK-0551 (backup export). A panel without the implementation refuses them with 422 validation_failed. The three pull settings are locked fields under --no-remote-settings. TASK-0512: advertised_ips is implemented by TASK-0580; it is panel-only and needs no node contact. A panel without the implementation refuses it with 422 validation_failed.
+         * @description Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). A change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed), whether or not Node.remote_settings_disabled is true; every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. TASK-0511 (SPEC-0014 D78, SPEC-0006 D124, D125): pull_private_allowlist, pull_plain_http, pull_max_redirects, backup_export_max_bytes and backup_archive_digest are implemented by TASK-0579 (pull) and TASK-0551 (backup export). A panel without the implementation refuses them with 422 validation_failed. The three pull settings are locked fields under --no-remote-settings. TASK-0512: advertised_ips is implemented by TASK-0580; it is panel-only and needs no node contact. A panel without the implementation refuses it with 422 validation_failed.
          */
         patch: operations["updateNodeSettings"];
         trace?: never;
@@ -200,7 +200,7 @@ export interface paths {
         head?: never;
         /**
          * Change the node's daemon settings
-         * @description SPEC-0017 D9 to D11 (TASK-0512 contract, implemented by TASK-0539). Body limit 64 KiB; nothing of a refused update is saved. admin.nodes.manage changes every field except trusted_proxies, edge and extra_origins, which need a human root admin session in sudo mode (403 root_session_required or sudo_required; application keys are refused for them). A value outside its bounds is 422 validation_failed with the field. A field the node keeps at its local value (locked in NodeDaemonSettings.effective) is 409 remote_settings_disabled with one entry in errors per locked field. A node below NodeLink v1.13 cannot take these settings: 503 feature_unavailable with reason node_outdated. The change bumps settings_revision and is pushed with ApplyNodeSettings; the daemon checks it against the host and applies all of it or nothing, which NodeDaemonSettings.status reports. A new port of listen or sftp_listen also changes the node's public address in the same transaction. Records admin:node.daemon_settings.update with the changed field names only.
+         * @description SPEC-0017 D9 to D11 (TASK-0512 contract, implemented by TASK-0539). Body limit 64 KiB; nothing of a refused update is saved. admin.nodes.manage changes every field except trusted_proxies, edge and extra_origins, which need a human root admin session in sudo mode (403 root_session_required or sudo_required; application keys are refused for them). A value outside its bounds is 422 validation_failed with the field. A field the node keeps at its local value (locked in NodeDaemonSettings.effective) is 409 remote_settings_disabled with one entry in errors per locked field. A port of listen or sftp_listen that a port allocation of the node or the other of the two already uses is 409 daemon_port_in_use with the field in errors. A node below NodeLink v1.13 cannot take these settings: 503 feature_unavailable with reason node_outdated. A node on v1.13 or newer whose build reports that it does not support them: 503 feature_unavailable with reason feature_unavailable. The change bumps settings_revision and is pushed with ApplyNodeSettings; the daemon checks it against the host and applies all of it or nothing, which NodeDaemonSettings.status reports. A new port of listen or sftp_listen also changes the node's public address in the same transaction; when the node answers with status rejected or rolled_back, the panel restores the previous public address together with storing that answer. Records admin:node.daemon_settings.update with the changed field names only.
          */
         patch: operations["updateNodeDaemonSettings"];
         trace?: never;
@@ -2451,7 +2451,7 @@ export interface paths {
         head?: never;
         /**
          * Update settings
-         * @description TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction. SPEC-0010 D56, D60 (TASK-0512, implemented by TASK-0543): integrations.* are root_only; turning integrations.paste.enabled on without integrations.paste.url is 422 integration_not_configured, and a change of the switch also records admin:integration.enable or admin:integration.disable.
+         * @description TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction. SPEC-0010 D56, D60 (TASK-0512, implemented by TASK-0543): integrations.* are root_only. A panel without the implementation refuses every change of them, null included, with 422 validation_failed and saves nothing of the update; integrations.telemetry.enabled stays refused with it. With it, turning integrations.paste.enabled on without integrations.paste.url is 422 integration_not_configured, and a change of the switch also records admin:integration.enable or admin:integration.disable.
          */
         patch: operations["updateSettings"];
         trace?: never;
@@ -4389,7 +4389,7 @@ export interface paths {
         };
         /**
          * Preview the telemetry payload
-         * @description SPEC-0010 D59 (TASK-0512 contract, implemented by TASK-0543). Exactly the next payload, whether telemetry is on or off, and its SHA-256. instance_id and sent_at are empty here and in the hashed form, because both are set when a payload is sent. Nothing leaves the instance. Not recorded.
+         * @description SPEC-0010 D59 (TASK-0512 contract, implemented by TASK-0543). Exactly the next payload, whether telemetry is on or off, and its SHA-256. instance_id and sent_at are empty here and in the hashed form, because both are set when a payload is sent. The same data always gives the same payload and SHA-256. Nothing leaves the instance. Not recorded.
          */
         get: operations["getTelemetryPreview"];
         put?: never;
@@ -4411,7 +4411,7 @@ export interface paths {
         put?: never;
         /**
          * Turn telemetry on
-         * @description SPEC-0010 D59 (TASK-0512 contract, implemented by TASK-0543). The only way to turn telemetry on, for a human root admin session in sudo mode (auth_trust). preview_sha256 must be the SHA-256 of a fresh payload (409 preview_stale otherwise); 422 integration_not_configured without integrations.telemetry.url. Every call draws a new random instance ID, so a pause cannot be linked. The panel then sends one payload a day at a random minute and never retries in a loop. Records admin:integration.enable.
+         * @description SPEC-0010 D59 (TASK-0512 contract, implemented by TASK-0543). The only way to turn telemetry on, for a human root admin session in sudo mode (auth_trust). preview_sha256 must be the SHA-256 of a fresh payload (409 preview_stale otherwise); 422 integration_not_configured without integrations.telemetry.url. Every call draws a new random instance ID, so a pause cannot be linked. HALVO_INTEGRATIONS_TELEMETRY_ENABLED can only force telemetry off: with false this is 409 setting_locked; true never starts sending without an enable stored here. The panel then sends one payload a day at a random minute and never retries in a loop. Records admin:integration.enable.
          */
         post: operations["enableTelemetry"];
         delete?: never;
@@ -4431,7 +4431,7 @@ export interface paths {
         put?: never;
         /**
          * Turn telemetry off
-         * @description SPEC-0010 D59 (TASK-0512 contract, implemented by TASK-0543). For a human root admin session in sudo mode (auth_trust). Nothing is sent any more, and the next enable draws a new instance ID. Repeating it is safe. Records admin:integration.disable when it was on.
+         * @description SPEC-0010 D59 (TASK-0512 contract, implemented by TASK-0543). For a human root admin session in sudo mode (auth_trust). Nothing is sent any more, and the next enable draws a new instance ID. Repeating it is safe. No environment variable locks it: HALVO_INTEGRATIONS_TELEMETRY_ENABLED can only force telemetry off. Records admin:integration.disable when it was on.
          */
         post: operations["disableTelemetry"];
         delete?: never;
@@ -5673,7 +5673,7 @@ export interface components {
              * @enum {string}
              */
             code: "allocation_conflict" | "allocation_in_use" | "allocation_limit_reached" | "allocation_unavailable" | "archive_entry_unsafe" | "archive_invalid" | "archive_limit_exceeded" | "authorization_unavailable" | "auto_allocation_unavailable" | "backup_busy" | "backup_failed" | "backup_ignore_invalid" | "backup_interrupted" | "backup_limit_reached" | "backup_locked" | "backup_not_ready" | "backup_repository_busy" | "backup_storage_limit" | "backup_target_in_use" | "backup_target_unavailable" | "backup_timeout" | "backup_too_large" | "backup_wrong_node" | "bad_request" | "command_expired" | "command_lost" | "config_patch_failed" | "config_patch_timeout" | "conflict" | "console_write_uncertain" | "container_access_protected" | "cpu_cores_unavailable" | "cron_invalid" | "cross_origin_rejected" | "database_busy" | "database_cleanup_failed" | "database_host_changed" | "database_host_in_use" | "database_host_unavailable" | "database_host_unreachable" | "database_host_unsupported" | "database_limit_reached" | "disk_allocation_exceeded" | "disk_reserve_exceeded" | "disk_usage_above_limit" | "disk_usage_unknown" | "egg_fetch_failed" | "egg_import_invalid" | "egg_in_use" | "egg_source_invalid" | "egg_update_incompatible" | "enrollment_token_invalid" | "event_buffer_full" | "feature_unavailable" | "file_changed" | "file_exists" | "file_limit_exceeded" | "file_operation_timeout" | "file_too_large" | "file_type_unsupported" | "fixup_timeout" | "forbidden" | "host_requirement_failed" | "idempotency_key_reused" | "image_not_allowed" | "image_pull_failed" | "image_pull_timeout" | "image_too_large" | "image_unavailable" | "install_failed" | "install_state_overridden" | "install_timeout" | "internal" | "invalid_credentials" | "mail_not_configured" | "mail_send_failed" | "message_too_large" | "network_unavailable" | "node_auth_failed" | "node_capacity_exceeded" | "node_full" | "node_offline" | "not_found" | "not_implemented" | "operation_canceled" | "operation_interrupted" | "process_exited" | "provision_timeout" | "quota_exceeded" | "quota_repair_limit_exceeded" | "rate_limited" | "recovery_rotation_running" | "resource_update_timeout" | "restore_incomplete" | "restore_space_insufficient" | "restore_timeout" | "restore_verification_failed" | "runtime_failed" | "schedule_authority_lost" | "schedule_limit_reached" | "schedule_running" | "schedule_step_timeout" | "schedule_task_limit_reached" | "server_busy" | "server_delete_timeout" | "server_deleting" | "server_installing" | "server_must_be_offline" | "server_not_ready" | "server_not_running" | "server_restoring" | "server_suspended" | "session_revoked" | "setting_invalid" | "setting_locked" | "start_canceled" | "start_timeout" | "storage_failed" | "storage_migration_required" | "storage_migration_timeout" | "subuser_limit_reached" | "template_invalid" | "token_expired" | "token_invalid" | "unauthorized" | "user_not_setup_pending" | "validation_failed" | "volume_failed" | "webhook_endpoint_refused" | "webhook_header_protected" | "webhook_header_unknown" | "webhook_limit_reached" | "webhook_template_invalid" | "mfa_required" | "mfa_invalid" | "mfa_locked" | "sudo_required" | "captcha_failed" | "passkey_unavailable" | "passkey_suspect" | "oauth_failed" | "identity_last_login_method" | "api_key_ip_denied" | "api_key_limit_reached" | "ssh_key_invalid" | "ssh_key_exists" | "account_owns_servers" | "last_root_admin" | "email_change_limited" | "api_key_not_allowed" | "challenge_invalid" | "root_session_required" | "identity_provider_in_use" | "account_suspended" | "recovery_ticket_invalid" | "passkey_limit_reached" | "ssh_key_limit_reached" | "username_change_limited" | "mfa_last_factor" | "role_in_use" | "role_permission_not_held" | "role_limit_reached" | "target_not_dominated" | "logs_not_found" | "branding_invalid" | "server_transferring" | "transfer_committing" | "transfer_target_conflict" | "transfer_target_stale_data" | "transfer_target_insufficient" | "transfer_target_unavailable" | "transfer_verification_failed" | "transfer_exists" | "mount_invalid" | "mount_not_allowed" | "mount_shares_filesystem" | "maintenance" | "release_keys_missing" | "release_signature_invalid" | "update_index_expired" | "update_preflight_failed" | "update_in_progress" | "update_unsupported_platform" | "update_panel_first" | "setup_code_invalid" | "setup_completed" | "setup_not_initialized" | "schema_too_new" | "update_index_from_future" | "update_index_rollback" | "release_mismatch" | "release_not_in_index" | "update_state_failed" | "setup_step_done" | "macvlan_unavailable" | "network_guard_failed" | "force_outgoing_ip_macvlan" | "file_denied" | "name_exhausted" | "pull_disabled" | "pull_limit_reached" | "pull_target_forbidden" | "pull_too_large" | "pull_timeout" | "no_deployable_node" | "remote_settings_disabled" | "crash_locked" | "install_log_missing" | "download_session_invalid" | "node_maintenance" | "public_url_root_login_required" | "node_capability_missing" | "icon_invalid" | "icon_fetch_failed" | "transfer_shared_unavailable" | "storage_pool_capacity_exceeded" | "integration_not_configured" | "integration_disabled" | "preview_stale" | "integration_failed" | "daemon_address_unavailable" | "daemon_port_in_use" | "daemon_timezone_unknown" | "daemon_setting_out_of_range";
-            /** @description Field errors; present only with validation_failed (422), and with remote_settings_disabled (409) of updateNodeDaemonSettings, one entry per locked field. */
+            /** @description Field errors; present only with validation_failed (422), and with remote_settings_disabled (409, one entry per locked field) and daemon_port_in_use (409, the listener) of updateNodeDaemonSettings. */
             errors?: components["schemas"]["FieldError"][];
             /** @description SPEC-0014 D21, D65; present only with no_deployable_node (422). */
             deploy_rejections?: components["schemas"]["DeployRejection"][];
@@ -5927,6 +5927,8 @@ export interface components {
         };
         /** @description TASK-0512; one image prune on a node. result is null until state is succeeded. */
         NodeImagePruneRun: {
+            /** @description What was requested, in every state. */
+            dry_run: boolean;
             state: components["schemas"]["NodeRunState"];
             /** @description RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise. */
             error_type: string | null;
@@ -5954,8 +5956,12 @@ export interface components {
             /** @description How many log lines, ignored without include_logs. Absent means 200. */
             log_lines?: number;
         };
-        /** @description TASK-0512 (SPEC-0010 D58); one diagnostics bundle of a node. result is null until state is succeeded. */
+        /** @description TASK-0512 (SPEC-0010 D58); one diagnostics bundle of a node. result is null until state is succeeded. include_endpoints, include_logs and log_lines are what was requested, or the defaults, in every state. */
         NodeDiagnosticsRun: {
+            include_endpoints: boolean;
+            include_logs: boolean;
+            /** @description Without a meaning when include_logs is false. */
+            log_lines: number;
             state: components["schemas"]["NodeRunState"];
             /** @description RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise. */
             error_type: string | null;
@@ -6018,7 +6024,7 @@ export interface components {
             cpu_burst: boolean | null;
             /** @description Interval of the disk measurement in seconds (--disk-check-interval). Default 60. */
             disk_check_interval_seconds: number | null;
-            /** @description Directory names the file search never enters (--search-skip); names without a slash, never . or .. An empty list skips none. Default node_modules, .git, cache and logs. */
+            /** @description Directory names the file search never enters (--search-skip); names without a slash or comma, never . or .. An empty list skips none. Default node_modules, .git, cache and logs. */
             search_skip: string[] | null;
             /** @description Deadline of one pull from a URL in seconds (--pull-timeout). Default 3600. */
             pull_timeout_seconds: number | null;
@@ -6054,7 +6060,7 @@ export interface components {
             cpu_burst?: boolean | null;
             /** @description Interval of the disk measurement in seconds (--disk-check-interval). Default 60. Null goes back to the default. */
             disk_check_interval_seconds?: number | null;
-            /** @description Directory names the file search never enters (--search-skip); names without a slash, never . or .. An empty list skips none. Default node_modules, .git, cache and logs. Null goes back to the default. */
+            /** @description Directory names the file search never enters (--search-skip); names without a slash or comma, never . or .. An empty list skips none. Default node_modules, .git, cache and logs. Null goes back to the default. */
             search_skip?: string[] | null;
             /** @description Deadline of one pull from a URL in seconds (--pull-timeout). Default 3600. Null goes back to the default. */
             pull_timeout_seconds?: number | null;
@@ -6076,13 +6082,13 @@ export interface components {
             /** @description The values in force on the node: the operator-tunable fields of NodeSettings, every daemon setting and the local flags. Null until a node with NodeLink v1.13 or newer reported them. */
             effective: components["schemas"]["NodeDaemonSettingRow"][] | null;
             /**
-             * @description What the node did with the last change. pending: it did not answer yet. applied: configured is in force, except locked fields. rejected: it refused the change and kept its previous values, see rejected_fields. rolled_back: it applied the change, could not reach the panel for 5 minutes and went back to its previous values. A node that never got a change is applied.
+             * @description What the node did with these settings. pending: it did not answer for the last change yet, or it answered without processing them. applied: configured is in force, except locked fields. rejected: it refused them and kept all its previous values, see rejected_fields. rolled_back: it applied them, could not reach the panel for 5 minutes and went back to its previous values; it does not try the same values again, only a changed set. A node that never got a change is applied.
              * @enum {string}
              */
             status: "pending" | "applied" | "rejected" | "rolled_back";
-            /** @description Empty unless status is rejected. */
+            /** @description The fields the node refused. With status rejected at least one of them is a field of NodeDaemonSettingsUpdate. A refused field of NodeSettings keeps its previous value on the node and never holds back these settings, so it can also stand here with another status. */
             rejected_fields: components["schemas"]["RejectedNodeDaemonSetting"][];
-            /** @description Previous listener addresses that still accept connections after a change of listen or sftp_listen. */
+            /** @description Previous listener addresses that still accept connections after a change of listen or sftp_listen. The node keeps at most 8 and closes the oldest first. */
             open_listeners: components["schemas"]["NodeDaemonOpenListener"][];
         };
         /** @description SPEC-0017 D9 (TASK-0512); one value in force on the node. */
@@ -6178,7 +6184,7 @@ export interface components {
             /** @description The sha256 of the preview the admin saw. */
             preview_sha256: string;
         };
-        /** @description SPEC-0010 D59 (TASK-0512); everything telemetry sends, as JSON of at most 64 KiB. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error. */
+        /** @description SPEC-0010 D59 (TASK-0512); everything telemetry sends, as canonical JSON of at most 64 KiB: no white space, object members sorted by name. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error. */
         TelemetryPayloadV1: {
             /** @enum {string} */
             schema: "halvo-telemetry-v1";
@@ -6189,7 +6195,7 @@ export interface components {
             panel: components["schemas"]["TelemetryPanel"];
             counts: components["schemas"]["TelemetryCounts"];
             features: components["schemas"]["TelemetryFeatures"];
-            /** @description The enrolled nodes in random order, without an ID; at most 200, so that the payload keeps its size limit. counts.nodes is the full number. */
+            /** @description The enrolled nodes without an ID, sorted bytewise by the canonical JSON of each node object, so that the order depends only on what is sent. Only the first 200 in this order; then the last ones are dropped until the canonical JSON of the payload, counted with instance_id and sent_at set, is at most 64 KiB. counts.nodes is the full number. */
             nodes: components["schemas"]["TelemetryNode"][];
         };
         TelemetryPanel: {

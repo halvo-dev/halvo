@@ -492,7 +492,7 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 		// TASK-0240 (audit J-10): a report of the daemon's read-only
 		// firewall check, shown to the admin; the panel never sends it.
 		"NodeCheck.firewall_blocked_ports":               "a report of halvod's own inbound ports an active ufw or firewalld does not allow (TASK-0240), read only, never an instruction",
-		"NodeRuntimeReport.unsupported_node_settings":    "read-only daemon report of up to eight allowlisted field names (TASK-0508)",
+		"NodeRuntimeReport.unsupported_node_settings":    "read-only daemon report of allowlisted field names, at most 18 on v1.13 (TASK-0508, TASK-0512)",
 		"NodeSettings.sftp_max_sessions_per_user_server": "numeric SFTP session cap per panel user/server pair, not an OS user selector (TASK-0509)",
 		"NodeSettings.dns_servers":                       "up to three literal container resolvers, no loopback or link-local targets and no firewall changes (TASK-0508 F2-ER-10)",
 		// TASK-0510 (F1-06, v1.13): a flag, not a path; the rendered path is

@@ -2229,11 +2229,13 @@ func (BackupArchiveDigest) EnumDescriptor() ([]byte, []int) {
 type NodeSettingsStatus int32
 
 const (
-	NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED NodeSettingsStatus = 0 // a daemon below v1.13: applied
+	// Below v1.13: applied. From a v1.13 daemon: the block was not processed.
+	NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED NodeSettingsStatus = 0
 	NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED     NodeSettingsStatus = 1
-	// The daemon refused the block and kept its previous values.
+	// The daemon refused the block or a field outside it, see rejected_fields.
 	NodeSettingsStatus_NODE_SETTINGS_STATUS_REJECTED NodeSettingsStatus = 2
-	// The block was in force, but the NodeLink did not return within 5 minutes.
+	// The block was in force, but the NodeLink did not return within 5 minutes;
+	// or it equals the last block this happened to.
 	NodeSettingsStatus_NODE_SETTINGS_STATUS_ROLLED_BACK NodeSettingsStatus = 3
 )
 
@@ -9252,9 +9254,14 @@ type NodeRuntimeReport struct {
 	// TASK-0508 (v1.11): every report lists the NodeSettings overrides this
 	// build cannot apply (feature_unavailable), independent of desired values
 	// and locked_fields. At most 8 distinct names from fields 17–24 on v1.11,
-	// or 12 distinct names from fields 17–28 on v1.12 (TASK-0509), or 17
-	// distinct names from fields 17–33 on v1.13 (TASK-0511). The panel
+	// or 12 distinct names from fields 17–28 on v1.12 (TASK-0509), or 18
+	// distinct names from fields 17–34 on v1.13 (TASK-0511, TASK-0512). The panel
 	// intersects this stream's report with non-default desired values.
+	// SPEC-0017 D9 (TASK-0512): a v1.13 build that does not process
+	// NodeSettings.daemon lists "daemon" in every report; a daemon below v1.13
+	// never sends that name. The panel then refuses the block
+	// (updateNodeDaemonSettings: feature_unavailable with reason
+	// feature_unavailable) and never counts it as applied.
 	UnsupportedNodeSettings []string `protobuf:"bytes,9,rep,name=unsupported_node_settings,json=unsupportedNodeSettings,proto3" json:"unsupported_node_settings,omitempty"`
 	// SPEC-0017 D9 (TASK-0512, v1.13): the values in force on the asserted node,
 	// one row per setting: the operator-tunable NodeSettings fields, every
@@ -11336,18 +11343,26 @@ func (x *NodeSettings) GetDaemon() *DaemonSettings {
 //
 // The daemon validates the block against the host and applies all of it or
 // nothing. On a failure it keeps the values in force, persists the revision as
-// seen and answers with NodeSettingsOutcome REJECTED. When the NodeLink does
-// not return within 5 minutes after it applied a block, it goes back to the
-// previous block and reports ROLLED_BACK. A locked field
-// (NodeRuntimeReport.locked_fields) keeps its local value and never rejects
-// the block.
+// seen and answers with NodeSettingsOutcome REJECTED; it validates the block
+// again with the next revision. When the NodeLink does not return within 5
+// minutes after it applied a block, it goes back to the previous block and
+// reports ROLLED_BACK. A locked field (NodeRuntimeReport.locked_fields) keeps
+// its local value and never rejects the block.
+//
+// Every Hello and every other settings change delivers the block again, so the
+// daemon persists the last block it rolled back and does not apply an equal
+// one (the same fields set to the same values): it keeps the previous block in
+// force and reports ROLLED_BACK for the new revision. The first different
+// block ends this; after it the daemon tries the earlier values again.
 type DaemonSettings struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The data-path listener (--listen), default ":8443": "[address]:port" with
 	// a literal IP address of the host or none for all, ≤ 64 bytes, port
 	// 1–65535. Refused: a port of an allocation, of the other listener, of the
 	// ACME HTTP-01 listener or of a panel on this host. The daemon binds the new
-	// listener first and closes the old one after 10 minutes (S-08).
+	// listener first and closes the old one after 10 minutes (S-08). At most 8
+	// old listeners of listen and sftp_listen together stay open; one more
+	// change closes the oldest at once.
 	Listen *string `protobuf:"bytes,1,opt,name=listen,proto3,oneof" json:"listen,omitempty"`
 	// The SFTP listener (--sftp-listen), default ":2022", as listen; the empty
 	// string disables SFTP.
@@ -11516,10 +11531,11 @@ func (x *DaemonSettings) GetExtraOrigins() []string {
 }
 
 // SPEC-0017 D9 (TASK-0512, v1.13): the directory names the file search never
-// enters. A set but empty list skips none.
+// enters. A set but empty list skips none. No name holds a comma, because the
+// flag and EffectiveDaemonSetting.value separate the names by commas.
 type DaemonSearchSkip struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Names         []string               `protobuf:"bytes,1,rep,name=names,proto3" json:"names,omitempty"` // ≤ 32 basenames of 1–255 bytes, without "/", never "." or ".."
+	Names         []string               `protobuf:"bytes,1,rep,name=names,proto3" json:"names,omitempty"` // ≤ 32 basenames of 1–255 bytes, without "/" or ",", never "." or ".."
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11677,15 +11693,26 @@ func (x *ApplyNodeSettings) GetNodeSettings() *NodeSettings {
 // may exceed the requested revision; never reports an unapplied revision.
 // As with locked_fields, unsupported overrides do not prevent acknowledgement
 // of the supported settings.
-// SPEC-0017 D9 (TASK-0512, v1.13): with status REJECTED or ROLLED_BACK
-// settings_revision is the revision the daemon persisted as seen, although its
-// daemon block is not in force; every other field of that snapshot is applied.
-// The retry loop ends with every status.
+// SPEC-0017 D9 (TASK-0512, v1.13): settings_revision is the revision the daemon
+// persisted as seen, and the retry loop ends with every status.
+//
+// The daemon block and the NodeSettings fields outside it do not hold back each
+// other. A refused field outside the block keeps its previous value, and the
+// block and every other field are still applied. A refused block names at least
+// one DaemonSettings field, and every field outside it is still applied. So
+// after REJECTED the block is in force unless rejected_fields names a
+// DaemonSettings field; after ROLLED_BACK it is not in force.
+//
+// An outcome without a status from a v1.13 daemon means that it did not process
+// the block (it lists "daemon" in unsupported_node_settings). The panel never
+// reads it as APPLIED; the fields outside the block count as applied, as in
+// every outcome of an older daemon.
 type NodeSettingsOutcome struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	SettingsRevision uint64                 `protobuf:"varint,1,opt,name=settings_revision,json=settingsRevision,proto3" json:"settings_revision,omitempty"`
 	Status           NodeSettingsStatus     `protobuf:"varint,2,opt,name=status,proto3,enum=halvo.daemon.v1.NodeSettingsStatus" json:"status,omitempty"`
-	// Set only with REJECTED: ≤ 32 fields, each at most once.
+	// Set only with REJECTED, or with ROLLED_BACK for refused fields outside the
+	// block: ≤ 32 fields, each at most once.
 	RejectedFields []*RejectedNodeSetting `protobuf:"bytes,3,rep,name=rejected_fields,json=rejectedFields,proto3" json:"rejected_fields,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache

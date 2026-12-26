@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -30,7 +31,7 @@ const task0512Node = "/api/application/nodes/{node_id}/"
 // its access class implies and task0512CommonErrors.
 var task0512Operations = []spec0011Operation{
 	{ID: "createNodeDiagnostics", Method: "POST", Path: task0512Node + "diagnostics", Authenticated: true, Permission: "admin.nodes.manage", Class: "account_mutation", Status: 202, Request: "NodeDiagnosticsRequest", Response: "NodeDiagnosticsRun", Errors: []apierrors.Code{"conflict", "cross_origin_rejected", "feature_unavailable", "node_offline", "not_found"}},
-	{ID: "disableTelemetry", Method: "POST", Path: "/api/application/telemetry/disable", Authenticated: true, Permission: "admin.settings.manage", Class: "auth_trust", Status: 204, Errors: []apierrors.Code{"cross_origin_rejected", "setting_locked"}},
+	{ID: "disableTelemetry", Method: "POST", Path: "/api/application/telemetry/disable", Authenticated: true, Permission: "admin.settings.manage", Class: "auth_trust", Status: 204, Errors: []apierrors.Code{"cross_origin_rejected"}},
 	{ID: "downloadNodeDiagnostics", Method: "GET", Path: task0512Node + "diagnostics/download", Authenticated: true, Permission: "admin.nodes.manage", Class: "account_read", Status: 200, Errors: []apierrors.Code{"not_found"}},
 	{ID: "enableTelemetry", Method: "POST", Path: "/api/application/telemetry/enable", Authenticated: true, Permission: "admin.settings.manage", Class: "auth_trust", Status: 204, Request: "TelemetryEnableRequest", Errors: []apierrors.Code{"cross_origin_rejected", "integration_not_configured", "preview_stale", "setting_locked"}},
 	{ID: "getNodeDaemonSettings", Method: "GET", Path: task0512Node + "daemon-settings", Authenticated: true, Permission: "admin.nodes.read", Class: "application", Status: 200, Response: "NodeDaemonSettings", Errors: []apierrors.Code{"not_found"}},
@@ -42,7 +43,7 @@ var task0512Operations = []spec0011Operation{
 	{ID: "getTelemetryPreview", Method: "GET", Path: "/api/application/telemetry/preview", Authenticated: true, Permission: "admin.settings.read", Class: "application", Status: 200, Response: "TelemetryPreview"},
 	{ID: "startNodeDockerDiskUsage", Method: "POST", Path: task0512Node + "docker/disk-usage", Authenticated: true, Permission: "admin.nodes.manage", Class: "application", Status: 202, Response: "NodeDockerDiskUsageRun", Errors: []apierrors.Code{"cross_origin_rejected", "feature_unavailable", "node_offline", "not_found"}},
 	{ID: "startNodeImagePrune", Method: "POST", Path: task0512Node + "docker/image-prune", Authenticated: true, Permission: "admin.nodes.manage", Class: "application", Status: 202, Request: "NodeImagePruneRequest", Response: "NodeImagePruneRun", Errors: []apierrors.Code{"conflict", "cross_origin_rejected", "feature_unavailable", "node_offline", "not_found"}},
-	{ID: "updateNodeDaemonSettings", Method: "PATCH", Path: task0512Node + "daemon-settings", Authenticated: true, Permission: "admin.nodes.manage", Class: "application", Status: 200, Request: "NodeDaemonSettingsUpdate", Response: "NodeDaemonSettings", Errors: []apierrors.Code{"cross_origin_rejected", "feature_unavailable", "not_found", "remote_settings_disabled", "root_session_required", "sudo_required"}},
+	{ID: "updateNodeDaemonSettings", Method: "PATCH", Path: task0512Node + "daemon-settings", Authenticated: true, Permission: "admin.nodes.manage", Class: "application", Status: 200, Request: "NodeDaemonSettingsUpdate", Response: "NodeDaemonSettings", Errors: []apierrors.Code{"cross_origin_rejected", "daemon_port_in_use", "feature_unavailable", "not_found", "remote_settings_disabled", "root_session_required", "sudo_required"}},
 	{ID: "uploadNodeDiagnostics", Method: "POST", Path: task0512Node + "diagnostics/upload", Authenticated: true, Permission: "admin.nodes.manage", Class: "account_mutation", Status: 200, Request: "UploadRequest", Response: "UploadResult", Errors: []apierrors.Code{"cross_origin_rejected", "integration_disabled", "integration_failed", "integration_not_configured", "not_found", "preview_stale"}},
 	{ID: "uploadPanelLog", Method: "POST", Path: "/api/application/logs/{date}/upload", Authenticated: true, Permission: "admin.logs.read", Class: "account_mutation", Status: 200, Request: "UploadRequest", Response: "UploadResult", Errors: []apierrors.Code{"cross_origin_rejected", "integration_disabled", "integration_failed", "integration_not_configured", "logs_not_found", "preview_stale"}},
 }
@@ -211,8 +212,21 @@ func TestTASK0512NodeLinkBoundsAndNodeBinding(t *testing.T) {
 		"--pull-timeout: 60–86400, default 3600.",
 		"--pull-max-bytes: 1 MiB–1 TiB, default 10 GiB.",
 		"≤ 64 canonical CIDRs, never a /0.",
-		"≤ 32 basenames of 1–255 bytes",
+		"≤ 32 basenames of 1–255 bytes, without \"/\" or \",\", never \".\" or \"..\"",
 		"Only a human root admin changes 13–15.",
+		// A build without the daemon settings says so, and is never counted as applied.
+		"or 18 distinct names from fields 17–34 on v1.13 (TASK-0511, TASK-0512).",
+		"a v1.13 build that does not process NodeSettings.daemon lists \"daemon\" in every report; a daemon below v1.13 never sends that name.",
+		"An outcome without a status from a v1.13 daemon means that it did not process the block",
+		"The panel never reads it as APPLIED",
+		"Below v1.13: applied. From a v1.13 daemon: the block was not processed.",
+		// A rolled-back block does not come back with the next snapshot.
+		"the daemon persists the last block it rolled back and does not apply an equal one",
+		"it keeps the previous block in force and reports ROLLED_BACK for the new revision.",
+		"At most 8 old listeners of listen and sftp_listen together stay open",
+		// The block and the fields outside it are independent.
+		"The daemon block and the NodeSettings fields outside it do not hold back each other.",
+		"A refused block names at least one DaemonSettings field",
 		// What the commands never do, and what never leaves the node.
 		"Never a container, a volume or the build cache.",
 		"The daemon redacts the text before it leaves the node (S-13)",
@@ -253,6 +267,13 @@ func TestTASK0512DaemonSettingsMatchTheSpec(t *testing.T) {
 	if !slices.Equal(both, task0512LockedFields) {
 		t.Errorf("NodeSettings 17 to 25 = %v", both)
 	}
+	// NodeSettingsOutcome.rejected_fields tells a refused block from a refused
+	// field outside it by the name alone.
+	for _, name := range fieldNames(file.Messages().ByName("NodeSettings")) {
+		if slices.Contains(daemon, name) {
+			t.Errorf("%s is a field of NodeSettings and of DaemonSettings", name)
+		}
+	}
 	both = append(both, daemon...)
 	for _, name := range both {
 		if remote[name] == "" {
@@ -286,6 +307,20 @@ func TestTASK0512DaemonSettingsMatchTheSpec(t *testing.T) {
 	}
 	for field, limit := range map[string]string{"search_skip": "32", "trusted_proxies": "64", "extra_origins": "16"} {
 		requireTask0509Value(t, lookup(update, field), "maxItems", limit)
+	}
+	// NodeDaemonSettingRow.value separates list entries by commas.
+	for _, schema := range []string{"NodeDaemonSettingsValues", "NodeDaemonSettingsUpdate"} {
+		fields := lookup(lookup(schemas, schema), "properties")
+		for field, accepted := range map[string]string{"search_skip": "node_modules", "extra_origins": "https://panel.example.com:8443"} {
+			pattern := lookup(lookup(lookup(fields, field), "items"), "pattern")
+			if pattern == nil {
+				t.Errorf("%s.%s has no pattern", schema, field)
+				continue
+			}
+			if re, err := regexp.Compile(pattern.Value); err != nil || !re.MatchString(accepted) || re.MatchString(accepted+",x") {
+				t.Errorf("%s.%s: pattern %q must accept %q and refuse a comma (%v)", schema, field, pattern.Value, accepted, err)
+			}
+		}
 	}
 	locked := names(lookup(lookup(schemas, "RemoteSettingsLockedField"), "enum"))
 	if !slices.Equal(locked[len(locked)-len(task0512LockedFields):], task0512LockedFields) {
@@ -327,10 +362,10 @@ func TestTASK0512PanelShapes(t *testing.T) {
 		{"NodeDockerDiskUsageRun", run, run},
 		{"NodeDockerDiskUsage", "containers_bytes images_total images_active images_bytes build_cache_bytes measured_at", "containers_bytes images_total images_active images_bytes build_cache_bytes measured_at"},
 		{"NodeImagePruneRequest", "dry_run", ""},
-		{"NodeImagePruneRun", run, run},
+		{"NodeImagePruneRun", "dry_run " + run, "dry_run " + run},
 		{"NodeImagePrune", "dry_run images_removed reclaimed_bytes images", "dry_run images_removed reclaimed_bytes images"},
 		{"NodeDiagnosticsRequest", "include_endpoints include_logs log_lines", ""},
-		{"NodeDiagnosticsRun", run, run},
+		{"NodeDiagnosticsRun", "include_endpoints include_logs log_lines " + run, "include_endpoints include_logs log_lines " + run},
 		{"NodeDiagnostics", "content bytes sha256 redacted", "content bytes sha256 redacted"},
 		{"NodeInterfaceAddress", "interface address", "interface address"},
 		{"NodeDisk", "mount_point total_bytes used_bytes purposes", "mount_point total_bytes used_bytes purposes"},
@@ -363,13 +398,19 @@ func TestTASK0512PanelShapes(t *testing.T) {
 		{"NodeImagePrune", "images", "maxItems", "100"},
 		{"NodeDiagnosticsRequest", "log_lines", "minimum", "1"},
 		{"NodeDiagnosticsRequest", "log_lines", "maximum", "500"},
+		{"NodeImagePruneRun", "dry_run", "type", "boolean"},
+		{"NodeDiagnosticsRun", "include_endpoints", "type", "boolean"},
+		{"NodeDiagnosticsRun", "include_logs", "type", "boolean"},
+		{"NodeDiagnosticsRun", "log_lines", "type", "integer"},
+		{"NodeDiagnosticsRun", "log_lines", "minimum", "1"},
+		{"NodeDiagnosticsRun", "log_lines", "maximum", "500"},
 		{"NodeDiagnostics", "content", "maxLength", "1048576"},
 		{"NodeDiagnostics", "bytes", "maximum", "1048576"},
 		{"NodeDiagnostics", "sha256", "pattern", "^[0-9a-f]{64}$"},
 		{"NodeDiagnostics", "redacted", "maxItems", "64"},
 		{"NodeDaemonSettings", "effective", "maxItems", "128"},
 		{"NodeDaemonSettings", "rejected_fields", "maxItems", "32"},
-		{"NodeDaemonSettings", "open_listeners", "maxItems", "2"},
+		{"NodeDaemonSettings", "open_listeners", "maxItems", "8"},
 		{"UploadPreview", "content", "maxLength", "1048576"},
 		{"UploadRequest", "content_sha256", "pattern", "^[0-9a-f]{64}$"},
 		{"TelemetryEnableRequest", "preview_sha256", "pattern", "^[0-9a-f]{64}$"},
@@ -410,6 +451,54 @@ func TestTASK0512PanelShapes(t *testing.T) {
 	requireTask0511Absent(t, schemas, "NodeDiagnosticsRequest", "include_endpoints", "Absent means false.")
 	requireTask0511Absent(t, schemas, "NodeDiagnosticsRequest", "include_logs", "Absent means true.")
 	requireTask0511Absent(t, schemas, "NodeDiagnosticsRequest", "log_lines", "Absent means 200.")
+}
+
+// The owner tasks implement these rules from the descriptions alone.
+//
+// Task: TASK-0512 AC-01 AC-04
+func TestTASK0512PanelRules(t *testing.T) {
+	document := loadPanel(t, "contracts/openapi/panel.yaml")
+	schemas := componentSchemas(t, "contracts/openapi/panel.yaml")
+	operation := func(path, method string) *yaml.Node { return lookup(lookup(lookup(document, "paths"), path), method) }
+	property := func(schema, field string) *yaml.Node {
+		return lookup(lookup(lookup(schemas, schema), "properties"), field)
+	}
+	daemonSettings := operation(task0512Node+"daemon-settings", "patch")
+	for _, c := range []struct {
+		name  string
+		node  *yaml.Node
+		wants []string
+	}{
+		{"updateNodeSettings", operation("/api/application/nodes/{node_id}", "patch"), []string{
+			"A change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed), whether or not Node.remote_settings_disabled is true;"}},
+		{"updateNodeDaemonSettings", daemonSettings, []string{
+			"A node below NodeLink v1.13 cannot take these settings: 503 feature_unavailable with reason node_outdated.",
+			"A node on v1.13 or newer whose build reports that it does not support them: 503 feature_unavailable with reason feature_unavailable.",
+			"A port of listen or sftp_listen that a port allocation of the node or the other of the two already uses is 409 daemon_port_in_use with the field in errors.",
+			"when the node answers with status rejected or rolled_back, the panel restores the previous public address"}},
+		{"NodeDaemonSettings.status", property("NodeDaemonSettings", "status"), []string{
+			"or it answered without processing them", "it does not try the same values again"}},
+		{"NodeDaemonSettings.rejected_fields", property("NodeDaemonSettings", "rejected_fields"), []string{
+			"With status rejected at least one of them is a field of NodeDaemonSettingsUpdate.", "never holds back these settings"}},
+		{"TelemetryPayloadV1", lookup(schemas, "TelemetryPayloadV1"), []string{
+			"canonical JSON of at most 64 KiB: no white space, object members sorted by name."}},
+		{"TelemetryPayloadV1.nodes", property("TelemetryPayloadV1", "nodes"), []string{
+			"sorted bytewise by the canonical JSON of each node object", "Only the first 200 in this order; then the last ones are dropped until",
+			"counted with instance_id and sent_at set, is at most 64 KiB."}},
+		{"getTelemetryPreview", operation("/api/application/telemetry/preview", "get"), []string{"The same data always gives the same payload and SHA-256."}},
+		{"enableTelemetry", operation("/api/application/telemetry/enable", "post"), []string{
+			"The only way to turn telemetry on", "can only force telemetry off: with false this is 409 setting_locked; true never starts sending without an enable stored here."}},
+		{"disableTelemetry", operation("/api/application/telemetry/disable", "post"), []string{"No environment variable locks it"}},
+		{"updateSettings", operation("/api/application/settings", "patch"), []string{
+			"A panel without the implementation refuses every change of them, null included, with 422 validation_failed and saves nothing of the update"}},
+	} {
+		description, _ := stringValue(lookup(c.node, "description"))
+		for _, want := range c.wants {
+			if !strings.Contains(description, want) {
+				t.Errorf("%s does not say %q", c.name, want)
+			}
+		}
+	}
 }
 
 // Task: TASK-0512 AC-02 AC-04
