@@ -60,7 +60,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Mono } from "@/features/admin/admin-ui";
+import { Disclosure, Mono } from "@/features/admin/admin-ui";
 import { AdminServerSection } from "@/features/admin-servers/admin-server-sections";
 import {
   adminBackupDurationSeconds,
@@ -871,11 +871,8 @@ function BackupDetails({ backup, lockedHint }: { backup: Backup; lockedHint: boo
           </ul>
         )}
       </div>
-      <details className="group min-w-0">
-        <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <Trans>Technical details</Trans>
-        </summary>
-        <dl className="mt-2 grid min-w-0 gap-x-6 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)]">
+      <Disclosure label={<Trans>Technical details</Trans>}>
+        <dl className="grid pt-2 pl-5.5 min-w-0 gap-x-6 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)]">
           <dt className="text-xs text-muted-foreground">{t`Backup ID`}</dt>
           <dd className="min-w-0">
             <Mono>{backup.id}</Mono>
@@ -889,7 +886,7 @@ function BackupDetails({ backup, lockedHint }: { backup: Backup; lockedHint: boo
             </>
           )}
         </dl>
-      </details>
+      </Disclosure>
     </div>
   );
 }
