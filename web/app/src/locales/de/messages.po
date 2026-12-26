@@ -1852,6 +1852,10 @@ msgstr "<0>Aus</0> (Standard): keine Prüfung."
 msgid "<0>Proof of work</0> (recommended): the visitor's browser solves a small computing task in the background. Everything stays on your panel; no third party is involved."
 msgstr "<0>Proof of Work</0> (empfohlen): Der Browser der Besucherin oder des Besuchers löst im Hintergrund eine kleine Rechenaufgabe. Alles bleibt auf Ihrem Panel; kein Drittanbieter ist beteiligt."
 
+#: src/features/setup/setup-page.tsx
+msgid "<0>sudo halvo setup code</0> shows it in the server's terminal. It is valid for 24 hours."
+msgstr "<0>sudo halvo setup code</0> zeigt ihn im Terminal des Servers an. Er ist 24 Stunden gültig."
+
 #: src/features/backups/admin-server-backups.tsx
 msgid "0 (backups turned off)"
 msgstr "0 (Backups ausgeschaltet)"
@@ -3246,6 +3250,10 @@ msgstr "Alle Anmeldeanbieter"
 #: src/features/egg-index/egg-index.tsx
 msgid "All sources"
 msgstr "Alle Quellen"
+
+#: src/features/setup/setup-page.tsx
+msgid "All steps"
+msgstr "Alle Schritte"
 
 #: src/features/backups/admin-backups-page.tsx
 msgid "All targets"
@@ -5320,8 +5328,8 @@ msgid "Continue"
 msgstr "Weiter"
 
 #: src/features/setup/setup-page.tsx
-msgid "Continue only if the fingerprint your browser shows matches the one sudo halvo setup code printed in the terminal."
-msgstr "Fahren Sie nur fort, wenn der Fingerabdruck, den Ihr Browser anzeigt, mit dem übereinstimmt, den sudo halvo setup code im Terminal ausgegeben hat."
+msgid "Continue only if the fingerprint your browser shows matches the one <0>sudo halvo setup code</0> printed in the terminal."
+msgstr "Fahren Sie nur fort, wenn der Fingerabdruck, den Ihr Browser anzeigt, mit dem übereinstimmt, den <0>sudo halvo setup code</0> im Terminal ausgegeben hat."
 
 #: src/features/setup/setup-steps.tsx
 msgid "Continue signing in"
@@ -14831,7 +14839,7 @@ msgstr "Zweite Faktoren von {0} zurücksetzen?"
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 msgid "Reset these filters"
-msgstr ""
+msgstr "Diese Filter zurücksetzen"
 
 #: src/features/admin-settings/settings-form.tsx
 msgid "Reset to default"
@@ -17566,10 +17574,6 @@ msgstr "erfolgreich"
 #: src/features/schedules/schedule-ui.tsx
 msgid "Succeeded"
 msgstr "Erfolgreich"
-
-#: src/features/setup/setup-page.tsx
-msgid "sudo halvo setup code shows it in the server's terminal. It is valid for 24 hours."
-msgstr "sudo halvo setup code zeigt ihn im Terminal des Servers an. Er ist 24 Stunden gültig."
 
 #: src/features/egg-index/egg-index-suggestions.tsx
 msgid "Suggestions from the egg index are not available: the index cannot be reached right now. You can still import an egg file."
@@ -21079,8 +21083,8 @@ msgid "The setup is complete"
 msgstr "Die Einrichtung ist abgeschlossen"
 
 #: src/features/setup/setup-page.tsx
-msgid "The setup only works over an encrypted connection. Open the address that sudo halvo setup code printed; it starts with https://."
-msgstr "Die Einrichtung funktioniert nur über eine verschlüsselte Verbindung. Öffnen Sie die Adresse, die sudo halvo setup code ausgegeben hat; sie beginnt mit https://."
+msgid "The setup only works over an encrypted connection. Open the address that <0>sudo halvo setup code</0> printed; it starts with https://."
+msgstr "Die Einrichtung funktioniert nur über eine verschlüsselte Verbindung. Öffnen Sie die Adresse, die <0>sudo halvo setup code</0> ausgegeben hat; sie beginnt mit https://."
 
 #: src/features/setup/setup-steps.tsx
 msgid "The setup session ended. Enter the setup code again to continue."
@@ -23819,8 +23823,8 @@ msgid "Without a custom CA the system roots are used."
 msgstr "Ohne eigene CA werden die System-Zertifikate verwendet."
 
 #: src/features/setup/setup-page.tsx
-msgid "Without a domain, Halvo starts with a self-signed certificate, so the browser warns once. Continue only if the certificate fingerprint your browser shows matches the one sudo halvo setup code printed in the terminal. Otherwise someone may be in between: do not enter the code."
-msgstr "Ohne Domain startet Halvo mit einem selbstsignierten Zertifikat, daher warnt der Browser einmal. Fahren Sie nur fort, wenn der Fingerabdruck des Zertifikats, den Ihr Browser anzeigt, mit dem übereinstimmt, den sudo halvo setup code im Terminal ausgegeben hat. Andernfalls sitzt möglicherweise jemand dazwischen: Geben Sie den Code dann nicht ein."
+msgid "Without a domain, Halvo starts with a self-signed certificate, so the browser warns once. Continue only if the certificate fingerprint your browser shows matches the one <0>sudo halvo setup code</0> printed in the terminal. Otherwise someone may be in between: do not enter the code."
+msgstr "Ohne Domain startet Halvo mit einem selbstsignierten Zertifikat, daher warnt der Browser einmal. Fahren Sie nur fort, wenn der Fingerabdruck des Zertifikats, den Ihr Browser anzeigt, mit dem übereinstimmt, den <0>sudo halvo setup code</0> im Terminal ausgegeben hat. Andernfalls sitzt möglicherweise jemand dazwischen: Geben Sie den Code dann nicht ein."
 
 #: src/features/setup/setup-steps.tsx
 msgid "Without a mail server nobody can reset a forgotten password by mail."
