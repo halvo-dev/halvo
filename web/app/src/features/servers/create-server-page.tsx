@@ -21,6 +21,15 @@ import {
   CreateServerSummary,
   type SummaryNode,
 } from "@/features/admin-servers/admin-server-create-summary";
+import { ContainerFields, useContainerErrors } from "@/features/admin-servers/container-fields";
+import {
+  containerCreate,
+  containerFieldForPointer,
+  hasContainerParts,
+  NEW_CONTAINER,
+  nodeDefaults,
+  readContainer,
+} from "@/features/admin-servers/container-model";
 import {
   OwnerPicker,
   ownerTypedButNotPicked,
@@ -310,6 +319,7 @@ function CreateServerForm({
   const problemText = useVariableProblemText();
   const resourceText = useResourceFieldText();
   const flagsText = useExtraFlagsProblemText();
+  const containerErrors = useContainerErrors();
   // Per the chosen node (SPEC-0010 D27, D53); before a node is chosen, any node.
   const onNode = nodeId !== "" ? { nodeId } : undefined;
   const canUnlimited = canPerform(user, "admin.servers.unlimited", onNode);
@@ -422,8 +432,15 @@ function CreateServerForm({
     return String(data.get(`var-${index}`) ?? "");
   }
 
-  function validate(data: FormData): { body?: ServerCreateRequest; errors: Errors } {
-    const next: Errors = {};
+  function validate(data: FormData): {
+    body?: ServerCreateRequest;
+    errors: Errors;
+    /** The label rows of the request, to place an error the panel reports. */
+    labelRows: readonly string[];
+  } {
+    const container = readContainer(data, NEW_CONTAINER);
+    const labelRows = container.rows;
+    const next: Errors = containerErrors(container.problems);
     const name = String(data.get("name") ?? "").trim();
     if (name === "" || [...name].length > NAME_MAX) next.name = fieldText("name");
     if (ownerTypedButNotPicked(data, owner)) {
@@ -473,7 +490,9 @@ function CreateServerForm({
       }
       limits[field] = value;
     }
-    if (selectedEggId === undefined || definition === undefined) return { errors: next };
+    if (selectedEggId === undefined || definition === undefined) {
+      return { errors: next, labelRows };
+    }
 
     const backupLimitRaw = String(data.get("backup_limit") ?? "0").trim();
     const backupLimit = Number(backupLimitRaw);
@@ -511,7 +530,8 @@ function CreateServerForm({
     const jvmRuntime = definition.runtime === "jvm";
     const jvm = jvmRuntime ? readJvm(data) : undefined;
     if (jvm?.problem !== undefined) next.jvm_extra_flags = flagsText(jvm.problem);
-    if (Object.keys(next).length > 0) return { errors: next };
+    if (Object.keys(next).length > 0) return { errors: next, labelRows };
+    const own = containerCreate(container.values);
     const confirm = data.get("confirm_unlimited_cpu_contention") === "on";
     return {
       body: {
@@ -537,7 +557,14 @@ function CreateServerForm({
         // D30: the deprecated enum says "the egg in egg_id"; egg_id carries it.
         egg: "egg_id",
         egg_id: selectedEggId,
-        limits,
+        // TASK-0592: a container setting left alone follows the node and is not sent.
+        ...own,
+        limits: {
+          ...limits,
+          ...own.limits,
+          // SPEC-0004: only what differs from the defaults is sent (shared, auto, no flags).
+          ...(unlimited !== undefined && (unlimited.disk || unlimited.cpu) ? { unlimited } : {}),
+        },
         image_label: imageLabel,
         startup_label: startupLabel,
         container_port: port,
@@ -552,15 +579,12 @@ function CreateServerForm({
         // SPEC-0007 Behavior § 3: absent means 0 (databases turned off).
         ...(databaseLimit > 0 ? { database_limit: databaseLimit } : {}),
         ...(fromBackup !== undefined ? { from_backup_id: fromBackup.id } : {}),
-        // SPEC-0004: only what differs from the defaults is sent (shared, auto, no flags).
-        ...(unlimited !== undefined && (unlimited.disk || unlimited.cpu)
-          ? { limits: { ...limits, unlimited } }
-          : {}),
         ...(dedicated ? { cpu: cpuRequest } : {}),
         ...(jvm !== undefined ? { jvm: jvm.jvm } : {}),
         ...(confirm ? { confirm_unlimited_cpu_contention: true } : {}),
       },
       errors: next,
+      labelRows,
     };
   }
 
@@ -592,7 +616,7 @@ function CreateServerForm({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    const { body, errors: clientErrors } = validate(new FormData(event.currentTarget));
+    const { body, errors: clientErrors, labelRows } = validate(new FormData(event.currentTarget));
     setErrors(clientErrors);
     setFormError(undefined);
     if (body === undefined) {
@@ -629,8 +653,11 @@ function CreateServerForm({
         const mapped: Errors = {};
         let unmapped = false;
         for (const fieldError of error.fieldErrors) {
+          const container = containerFieldForPointer(fieldError.pointer, labelRows);
           const field = fieldForPointer(fieldError.pointer);
-          if (field === undefined) unmapped = true;
+          if (container !== undefined) {
+            Object.assign(mapped, containerErrors({ [container.field]: container.problem }));
+          } else if (field === undefined) unmapped = true;
           else mapped[field] = fieldText(field);
         }
         setErrors(mapped);
@@ -674,6 +701,13 @@ function CreateServerForm({
       } else if (error.code === "disk_allocation_exceeded") {
         setErrors({ disk_mib: problemMessage(i18n, "disk_allocation_exceeded") });
         focusFirstInvalid();
+      } else if (error.code === "feature_unavailable" && hasContainerParts(body)) {
+        // TASK-0592: automatic placement passes over nodes that are too old.
+        setFormError(
+          deploying
+            ? t`No suitable node can apply the container limits: the nodes that fit run an older version. Update a node, or clear the container limits.`
+            : t`The daemon of this node is too old for the container limits. Update the node, select another one, or clear the container limits.`,
+        );
       } else {
         setFormError(
           error.code === "conflict"
@@ -1186,11 +1220,11 @@ function CreateServerForm({
           summary={
             definition?.runtime === "jvm"
               ? canUnlimited
-                ? t`Unlimited resources, Java settings, backups and databases`
-                : t`Java settings, backups and databases`
+                ? t`Unlimited resources, Java settings, backups, databases and container limits`
+                : t`Java settings, backups, databases and container limits`
               : canUnlimited
-                ? t`Unlimited resources, backups and databases`
-                : t`Backups and databases; both off by default`
+                ? t`Unlimited resources, backups, databases and container limits`
+                : t`Backups, databases and container limits`
           }
         >
           {/* TASK-0314 (rule 5): every advanced resource setting sits in this
@@ -1249,6 +1283,12 @@ function CreateServerForm({
               />
             </FormField>
           </div>
+          <ContainerFields
+            formId={id}
+            errors={errors}
+            current={NEW_CONTAINER}
+            defaults={deploying ? undefined : nodeDefaults(node.data?.settings)}
+          />
         </OptionalSection>
       </div>
 

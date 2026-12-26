@@ -357,3 +357,109 @@ describe("/admin/servers/new resources (SPEC-0004 AC-36)", () => {
     expect(screen.getByLabelText("Extra JVM flags")).toHaveFocus();
   });
 });
+
+describe("/admin/servers/new container limits (TASK-0592)", () => {
+  const settings: Schemas["NodeSettings"] = {
+    disk_overallocation_percent: 0,
+    memory_overallocation_percent: 0,
+    reserved_shared_cores: 1,
+    memory_reserve_mib: 1024,
+    pids: 700,
+  };
+
+  // Task: TASK-0592 AC-01
+  it("shows the chosen node's defaults and sends only the fields that are set", async () => {
+    signIn();
+    serveAll(makeResourceNode({ settings }));
+    const bodies = captureCreate();
+    const { user } = renderApp("/admin/servers/new");
+    await start(user);
+    const pids = screen.getByLabelText("Process limit (with threads)");
+    await waitFor(() =>
+      expect(pids).toHaveAccessibleDescription(/follows its node, currently 700/),
+    );
+    const swap = screen.getByLabelText("Swap (MiB)");
+    expect(swap).toHaveAccessibleDescription(/0 turns swap off.*-1 allows unlimited swap/);
+    await user.clear(swap);
+    await user.type(swap, "-1");
+    await user.click(screen.getByRole("button", { name: "Add label" }));
+    await user.type(await screen.findByLabelText("Label name"), "team");
+    await user.click(screen.getByLabelText("Unlimited disk"));
+    await user.click(screen.getByRole("button", { name: "Create server" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.limits).toEqual({
+      memory_mib: 1024,
+      cpu_percent: 100,
+      disk_mib: 2048,
+      swap_mib: -1,
+      unlimited: { cpu: false, disk: true },
+    });
+    expect(bodies[0]?.container_settings).toEqual({ docker_labels: [{ key: "team", value: "" }] });
+  });
+
+  // Task: TASK-0592 AC-01
+  it("sends no container setting that was left alone", async () => {
+    signIn();
+    serveAll();
+    const bodies = captureCreate();
+    const { user } = renderApp("/admin/servers/new");
+    await start(user);
+    await user.click(screen.getByRole("button", { name: "Create server" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.limits).toEqual({ memory_mib: 1024, cpu_percent: 100, disk_mib: 2048 });
+    expect(bodies[0]).not.toHaveProperty("container_settings");
+  });
+
+  // Task: TASK-0592 AC-01
+  it("opens the closed limits at a refused value and maps the panel's pointers", async () => {
+    signIn();
+    serveAll();
+    const bodies = captureCreate(() =>
+      problem("validation_failed", {
+        errors: [{ pointer: "/container_settings/docker_labels/0/key", code: "validation_failed" }],
+      }),
+    );
+    const { user } = renderApp("/admin/servers/new");
+    await start(user);
+    const size = screen.getByLabelText("Size of /tmp (MiB)");
+    const disclosure = size.closest("details");
+    await user.type(size, "4097");
+    disclosure?.removeAttribute("open");
+    await user.click(screen.getByRole("button", { name: "Create server" }));
+    await waitFor(() => expect(size).toHaveFocus());
+    expect(disclosure).toHaveAttribute("open");
+    expect(size).toHaveAccessibleDescription(/Enter a whole number from 1 to 4,096\./);
+    expect(bodies).toHaveLength(0);
+
+    await user.clear(size);
+    await user.click(screen.getByRole("button", { name: "Add label" }));
+    const name = await screen.findByLabelText("Label name");
+    await user.type(name, "team");
+    await user.click(screen.getByRole("button", { name: "Create server" }));
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(name).toHaveAccessibleDescription(/The panel refused this label/);
+  });
+
+  // Task: TASK-0592 AC-01
+  it("explains a node that is too old, and automatic placement without a suitable node", async () => {
+    signIn();
+    serveAll(makeResourceNode({ tags: ["eu"] }));
+    captureCreate(() => problem("feature_unavailable"));
+    const { user } = renderApp("/admin/servers/new");
+    await start(user);
+    const pids = screen.getByLabelText("Process limit (with threads)");
+    await user.type(pids, "900");
+    await user.click(screen.getByRole("button", { name: "Create server" }));
+    expect(
+      await screen.findByText(/The daemon of this node is too old for the container limits/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Automatically on a node with matching tags"));
+    await user.type(screen.getByLabelText(/Node tags/), "eu");
+    expect(pids).toHaveAccessibleDescription(/^Empty: the server follows its node\. Once set/);
+    await user.click(screen.getByRole("button", { name: "Create server" }));
+    expect(
+      await screen.findByText(/No suitable node can apply the container limits/),
+    ).toBeInTheDocument();
+  });
+});
