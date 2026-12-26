@@ -187,18 +187,26 @@ func (p *Processor) Process(ctx context.Context, b []byte) (Icon, error) {
 		icon, err := encode(img)
 		done <- result{icon, err}
 	}()
+	return await(ctx, work, done)
+}
+
+// await returns the result of the work. The work sends its result before it
+// ends its context, so both can be ready at once: a result that is there
+// wins over the end of the work.
+func await(ctx, work context.Context, done <-chan result) (Icon, error) {
+	r := result{err: ErrInvalid} // past the deadline
 	select {
-	case r := <-done:
-		if err := ctx.Err(); err != nil {
-			return Icon{}, err
-		}
-		return r.icon, r.err
+	case r = <-done:
 	case <-work.Done():
-		if err := ctx.Err(); err != nil {
-			return Icon{}, err
+		select {
+		case r = <-done:
+		default:
 		}
-		return Icon{}, ErrInvalid
 	}
+	if err := ctx.Err(); err != nil {
+		return Icon{}, err
+	}
+	return r.icon, r.err
 }
 
 // fit returns the size of a w × h picture that fits MaxSide with its aspect
