@@ -915,30 +915,43 @@ func TestTransferCancelSourceDuringStream(t *testing.T) {
 	ctx := context.Background()
 	_, err := f.claim(t, f.prepare(1, 600000, false))
 	must(t, err)
-	inStream, ended := make(chan struct{}), make(chan struct{})
+	peer := stallingDoer{ready: make(chan struct{}), canceled: make(chan struct{}), release: make(chan struct{})}
 	f.src.peer = func(ctx context.Context, url string, spki []byte) (Doer, error) {
-		return stallingDoer{ready: inStream, ended: ended}, nil
+		return peer, nil
 	}
 	out := make(chan error, 1)
 	go func() {
 		_, err := f.src.svc.Out(ctx, command("transfer-out", time.Hour), f.out(1, f.peer.spki, false), f.limit)
 		out <- err
 	}()
-	<-inStream
+	<-peer.ready
 	j, _ := f.src.db.Transfer(ctx, f.serverID)
 	if budget := time.Until(j.Deadline); budget > 31*time.Minute || budget < 29*time.Minute {
 		t.Fatalf("stream deadline %v, want the 30 min minimum for a small tree", budget)
 	}
-	o, err := f.src.svc.CancelSource(ctx, f.serverID, f.transferID)
-	if err != nil || !o.GetFenceReleased() {
-		t.Fatal(o, err)
+	type result struct {
+		outcome *daemonv1.CancelTransferOutcome
+		err     error
 	}
-	// The request itself says whether it had ended. Out's result reaches the
-	// channel a moment after the fence goes, so it cannot prove the order.
+	canceled := make(chan result, 1)
+	go func() {
+		o, err := f.src.svc.CancelSource(ctx, f.serverID, f.transferID)
+		canceled <- result{o, err}
+	}()
+	// The peer keeps the canceled request open, so the cancel has to wait: a
+	// correct one cannot answer here, however slow the machine is.
+	<-peer.canceled
 	select {
-	case <-ended:
-	default:
-		t.Fatal("the fence was released while the stream still ran")
+	case r := <-canceled:
+		t.Fatal("the fence was released while the stream still ran:", r.outcome, r.err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if !f.src.svc.Fenced(ctx, f.serverID) {
+		t.Fatal("not fenced while the stream still ran")
+	}
+	close(peer.release)
+	if r := <-canceled; r.err != nil || !r.outcome.GetFenceReleased() {
+		t.Fatal(r.outcome, r.err)
 	}
 	select {
 	case err = <-out:
@@ -953,16 +966,15 @@ func TestTransferCancelSourceDuringStream(t *testing.T) {
 	}
 }
 
-// stallingDoer holds the request until its context ends, as a slow peer. The
-// request outlives the cancellation for a moment, so a caller that does not
-// wait for its end is seen.
-type stallingDoer struct{ ready, ended chan struct{} }
+// stallingDoer is a slow peer: it holds the request until its context ends,
+// and then until the test releases it.
+type stallingDoer struct{ ready, canceled, release chan struct{} }
 
 func (s stallingDoer) Do(r *http.Request) (*http.Response, error) {
 	close(s.ready)
 	<-r.Context().Done()
-	time.Sleep(50 * time.Millisecond)
-	close(s.ended)
+	close(s.canceled)
+	<-s.release
 	return nil, r.Context().Err()
 }
 func (s stallingDoer) CloseIdleConnections() {}
