@@ -72,7 +72,7 @@ import {
   useRemovalFocus,
   useRowRemovalFocus,
 } from "@/lib/action-focus";
-import { ApiError, api, type Schemas, unwrap } from "@/lib/api";
+import { ApiError, api, isApiError, type Schemas, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatBytes, formatDateTime, inputUnits } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
@@ -87,21 +87,21 @@ const NAME_MAX = 191;
 export function BackupTargetsPage() {
   const { t } = useLingui();
   const user = useCurrentUser();
-  const allowed = canPerform(user, "admin.backup_targets.manage");
+  const canManage = canPerform(user, "admin.backup_targets.manage");
   return (
     <AdminBackupsFrame
       title={t`Backup targets`}
       description={<Trans>Where the backups of each node are stored.</Trans>}
-      action={allowed ? <TargetDialog /> : undefined}
-      allowed={allowed}
-      noPermission={t`You do not have permission to manage backup targets.`}
+      action={canManage ? <TargetDialog /> : undefined}
+      allowed={canPerform(user, "admin.backup_targets.read")}
+      noPermission={t`You do not have permission to see backup targets.`}
     >
-      <TargetList />
+      <TargetList canManage={canManage} />
     </AdminBackupsFrame>
   );
 }
 
-function TargetList() {
+function TargetList({ canManage }: { canManage: boolean }) {
   const { t } = useLingui();
   const query = useBackupTargets();
   if (query.isPending) {
@@ -131,15 +131,19 @@ function TargetList() {
         icon={<ArchiveIcon />}
         title={<Trans>No backup target yet</Trans>}
         description={
-          <Trans>
-            Backups are unavailable until a target exists. Add one and make it the default, or bind
-            it to nodes on their node pages.
-          </Trans>
+          canManage ? (
+            <Trans>
+              Backups are unavailable until a target exists. Add one and make it the default, or
+              bind it to nodes on their node pages.
+            </Trans>
+          ) : (
+            <Trans>Backups are unavailable until a target exists.</Trans>
+          )
         }
       />
     );
   }
-  return <TargetTable targets={targets} />;
+  return <TargetTable targets={targets} canManage={canManage} />;
 }
 
 /**
@@ -150,7 +154,13 @@ function TargetList() {
  * expansion. Below a 48 rem
  * wide container the table stacks (MWG responsive-table).
  */
-function TargetTable({ targets }: { targets: readonly BackupTarget[] }) {
+function TargetTable({
+  targets,
+  canManage,
+}: {
+  targets: readonly BackupTarget[];
+  canManage: boolean;
+}) {
   const { t } = useLingui();
   const removal = useRemovalFocus(pageHeading);
   const captionId = useId();
@@ -179,7 +189,7 @@ function TargetTable({ targets }: { targets: readonly BackupTarget[] }) {
           </TableHeader>
           <TableBody className={stack.body}>
             {targets.map((target) => (
-              <TargetRow key={target.id} target={target} removal={removal} />
+              <TargetRow key={target.id} target={target} removal={removal} canManage={canManage} />
             ))}
           </TableBody>
         </Table>
@@ -194,7 +204,16 @@ type TestState =
   | { state: "done"; result: Schemas["BackupTargetTestResult"] }
   | { state: "error"; message: string };
 
-function TargetRow({ target, removal }: { target: BackupTarget; removal: RemovalFocus }) {
+function TargetRow({
+  target,
+  removal,
+  canManage,
+}: {
+  target: BackupTarget;
+  removal: RemovalFocus;
+  /** Without it the row only shows the target: no edit, test or delete. */
+  canManage: boolean;
+}) {
   const { t, i18n } = useLingui();
   const queryClient = useQueryClient();
   const kindLabel = useTargetKindLabel();
@@ -299,7 +318,7 @@ function TargetRow({ target, removal }: { target: BackupTarget; removal: Removal
         </TableCell>
         <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/backups:w-auto")}>
           <span className="flex items-center justify-end gap-1">
-            <TargetDialog target={target} />
+            {canManage && <TargetDialog target={target} />}
             <button
               type="button"
               aria-expanded={expanded}
@@ -322,26 +341,28 @@ function TargetRow({ target, removal }: { target: BackupTarget; removal: Removal
                 {t`Details`}
               </span>
             </button>
-            <span className="contents" {...removal.control(target.id)}>
-              <RowMenu
-                label={t`More actions for ${name}`}
-                triggerRef={menuRef}
-                contentClassName="min-w-44"
-              >
-                <DropdownMenuItem
-                  disabled={test.state === "running"}
-                  onClick={() => void runTest()}
+            {canManage && (
+              <span className="contents" {...removal.control(target.id)}>
+                <RowMenu
+                  label={t`More actions for ${name}`}
+                  triggerRef={menuRef}
+                  contentClassName="min-w-44"
                 >
-                  <PlayIcon aria-hidden="true" />
-                  {test.state === "running" ? <Trans>Testing…</Trans> : <Trans>Test</Trans>}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelete(true)}>
-                  <Trash2Icon aria-hidden="true" />
-                  <Trans>Delete</Trans>
-                </DropdownMenuItem>
-              </RowMenu>
-            </span>
+                  <DropdownMenuItem
+                    disabled={test.state === "running"}
+                    onClick={() => void runTest()}
+                  >
+                    <PlayIcon aria-hidden="true" />
+                    {test.state === "running" ? <Trans>Testing…</Trans> : <Trans>Test</Trans>}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelete(true)}>
+                    <Trash2Icon aria-hidden="true" />
+                    <Trans>Delete</Trans>
+                  </DropdownMenuItem>
+                </RowMenu>
+              </span>
+            )}
           </span>
           <ConfirmDialog
             open={confirmDelete}
@@ -699,6 +720,10 @@ function TargetDialog({ target }: { target?: BackupTarget }) {
       } else if (error instanceof ApiError && error.code === "conflict" && editing) {
         setFormError(
           t`The kind cannot be changed while the target holds repositories, or someone else changed the target. Reload and try again.`,
+        );
+      } else if (isApiError(error, "conflict")) {
+        setFormError(
+          t`The target was not created: a target with the same details exists already. Check your entries.`,
         );
       } else {
         setFormError(

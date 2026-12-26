@@ -33,7 +33,6 @@ import { useCurrentUser } from "@/lib/session";
 export function OrphanedDatabasesPage() {
   const { t } = useLingui();
   const user = useCurrentUser();
-  const allowed = canPerform(user, "admin.database_hosts.manage");
   return (
     <DatabaseAdminFrame
       title={t`Orphaned databases`}
@@ -44,15 +43,15 @@ export function OrphanedDatabasesPage() {
           keeps retrying.
         </Trans>
       }
-      allowed={allowed}
-      noPermission={t`You do not have permission to manage database hosts.`}
+      allowed={canPerform(user, "admin.database_hosts.read")}
+      noPermission={t`You do not have permission to see database hosts.`}
     >
-      <OrphanList />
+      <OrphanList canManage={canPerform(user, "admin.database_hosts.manage")} />
     </DatabaseAdminFrame>
   );
 }
 
-function OrphanList() {
+function OrphanList({ canManage }: { canManage: boolean }) {
   const { t } = useLingui();
   const [status, setStatus] = useState("");
   const removal = useRemovalFocus(pageHeading);
@@ -113,7 +112,12 @@ function OrphanList() {
         <ul className="flex flex-col gap-3" aria-label={t`Orphaned databases`}>
           {rows.map((row) => (
             <li key={row.id}>
-              <OrphanCard orphan={row} removal={removal} onStatus={setStatus} />
+              <OrphanCard
+                orphan={row}
+                removal={removal}
+                canManage={canManage}
+                onStatus={setStatus}
+              />
             </li>
           ))}
         </ul>
@@ -130,10 +134,12 @@ function OrphanList() {
 function OrphanCard({
   orphan,
   removal,
+  canManage,
   onStatus,
 }: {
   orphan: OrphanedDatabase;
   removal: RemovalFocus;
+  canManage: boolean;
   onStatus: (status: string) => void;
 }) {
   const { t, i18n } = useLingui();
@@ -191,46 +197,48 @@ function OrphanCard({
           <h2 id={headingId} className="font-mono text-sm font-medium break-all" translate="no">
             {orphan.schema}
           </h2>
-          <div className="flex min-w-0 flex-wrap gap-2">
-            <Button
-              variant="outline"
-              aria-busy={busy}
-              disabled={busy}
-              aria-disabled={pending}
-              aria-label={`${cleanupText}: ${name}`}
-              {...(busy ? { "aria-describedby": busyId } : {})}
-              onClick={() => void cleanup()}
-            >
-              <RotateCwIcon aria-hidden="true" />
-              {cleanupText}
-            </Button>
-            <span className="contents" {...removal.control(orphan.id)}>
-              <ConfirmDialog
-                trigger={
-                  <>
-                    <Trash2Icon aria-hidden="true" />
-                    <Trans>Forget</Trans>
-                  </>
-                }
-                triggerVariant="destructive"
-                triggerLabel={t`Forget: ${name}`}
-                triggerDisabled={busy}
-                triggerDescribedBy={busy ? busyId : undefined}
-                title={t`Forget ${name}?`}
-                description={
-                  <Trans>
-                    The panel removes its record and stops retrying. The database and its user stay
-                    on the host; remove them there by hand.
-                  </Trans>
-                }
-                confirmLabel={t`Forget database`}
-                pendingLabel={t`Removing…`}
-                destructive
-                finalFocus={removal.finalFocus}
-                onConfirm={forget}
-              />
-            </span>
-          </div>
+          {canManage && (
+            <div className="flex min-w-0 flex-wrap gap-2">
+              <Button
+                variant="outline"
+                aria-busy={busy}
+                disabled={busy}
+                aria-disabled={pending}
+                aria-label={`${cleanupText}: ${name}`}
+                {...(busy ? { "aria-describedby": busyId } : {})}
+                onClick={() => void cleanup()}
+              >
+                <RotateCwIcon aria-hidden="true" />
+                {cleanupText}
+              </Button>
+              <span className="contents" {...removal.control(orphan.id)}>
+                <ConfirmDialog
+                  trigger={
+                    <>
+                      <Trash2Icon aria-hidden="true" />
+                      <Trans>Forget</Trans>
+                    </>
+                  }
+                  triggerVariant="destructive"
+                  triggerLabel={t`Forget: ${name}`}
+                  triggerDisabled={busy}
+                  triggerDescribedBy={busy ? busyId : undefined}
+                  title={t`Forget ${name}?`}
+                  description={
+                    <Trans>
+                      The panel removes its record and stops retrying. The database and its user
+                      stay on the host; remove them there by hand.
+                    </Trans>
+                  }
+                  confirmLabel={t`Forget database`}
+                  pendingLabel={t`Removing…`}
+                  destructive
+                  finalFocus={removal.finalFocus}
+                  onConfirm={forget}
+                />
+              </span>
+            </div>
+          )}
         </div>
         {busy && (
           <p id={busyId} className="text-sm text-muted-foreground">

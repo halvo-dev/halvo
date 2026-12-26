@@ -133,7 +133,7 @@ export function useTlsLabel() {
 export function DatabaseHostsPage() {
   const { t } = useLingui();
   const user = useCurrentUser();
-  const allowed = canPerform(user, "admin.database_hosts.manage");
+  const canManage = canPerform(user, "admin.database_hosts.manage");
   const [status, setStatus] = useState("");
   return (
     <DatabaseAdminFrame
@@ -142,22 +142,28 @@ export function DatabaseHostsPage() {
         <Trans>MySQL and MariaDB servers on which game servers get their databases.</Trans>
       }
       action={
-        allowed ? (
+        canManage ? (
           <HostDialog onSaved={(host) => setStatus(t`The host “${host.name}” was added.`)} />
         ) : undefined
       }
-      allowed={allowed}
-      noPermission={t`You do not have permission to manage database hosts.`}
+      allowed={canPerform(user, "admin.database_hosts.read")}
+      noPermission={t`You do not have permission to see database hosts.`}
     >
       <p role="status" className="mb-4 text-sm empty:sr-only">
         {status}
       </p>
-      <HostList onStatus={setStatus} />
+      <HostList canManage={canManage} onStatus={setStatus} />
     </DatabaseAdminFrame>
   );
 }
 
-function HostList({ onStatus }: { onStatus: (status: string) => void }) {
+function HostList({
+  canManage,
+  onStatus,
+}: {
+  canManage: boolean;
+  onStatus: (status: string) => void;
+}) {
   const { t } = useLingui();
   const query = useDatabaseHosts(true);
   const nodes = useAllNodes();
@@ -188,10 +194,14 @@ function HostList({ onStatus }: { onStatus: (status: string) => void }) {
         icon={<DatabaseIcon />}
         title={<Trans>No database host yet</Trans>}
         description={
-          <Trans>
-            Servers cannot get databases until a host exists. Add a MySQL 8.0 or MariaDB 10.6 (or
-            newer) server with an admin user that may create users and databases.
-          </Trans>
+          canManage ? (
+            <Trans>
+              Servers cannot get databases until a host exists. Add a MySQL 8.0 or MariaDB 10.6 (or
+              newer) server with an admin user that may create users and databases.
+            </Trans>
+          ) : (
+            <Trans>Servers cannot get databases until a host exists.</Trans>
+          )
         }
       />
     );
@@ -199,7 +209,7 @@ function HostList({ onStatus }: { onStatus: (status: string) => void }) {
   const nodeList: readonly NodeOption[] = nodes.nodes;
   return (
     <div className="flex flex-col gap-3">
-      <HostTable hosts={hosts} nodes={nodeList} onStatus={onStatus} />
+      <HostTable hosts={hosts} nodes={nodeList} canManage={canManage} onStatus={onStatus} />
       {query.hasNextPage && (
         <LoadMoreButton pending={query.isFetchingNextPage} onLoad={query.fetchNextPage}>
           <Trans>Load more hosts</Trans>
@@ -222,10 +232,12 @@ function nodeName(nodes: readonly NodeOption[], id: string): string {
 function HostTable({
   hosts,
   nodes,
+  canManage,
   onStatus,
 }: {
   hosts: readonly DatabaseHost[];
   nodes: readonly NodeOption[];
+  canManage: boolean;
   onStatus: (status: string) => void;
 }) {
   const { t } = useLingui();
@@ -257,6 +269,7 @@ function HostTable({
                 host={host}
                 nodes={nodes}
                 removal={removal}
+                canManage={canManage}
                 onStatus={onStatus}
               />
             ))}
@@ -271,11 +284,14 @@ function HostRow({
   host,
   nodes,
   removal,
+  canManage,
   onStatus,
 }: {
   host: DatabaseHost;
   nodes: readonly NodeOption[];
   removal: RemovalFocus;
+  /** Without it the row only shows the host: no edit, test or delete. */
+  canManage: boolean;
   onStatus: (status: string) => void;
 }) {
   const { t, i18n } = useLingui();
@@ -364,7 +380,7 @@ function HostRow({
             )}
           </span>
           <span className="block text-xs text-muted-foreground">{`${engine} ${host.version}`}</span>
-          {inUse && (
+          {canManage && inUse && (
             <span id={inUseId} className="sr-only">
               <Trans>The host still has databases; delete them first.</Trans>
             </span>
@@ -400,11 +416,13 @@ function HostRow({
         </TableCell>
         <TableCell className={cn(stack.cell, stack.wide, stack.actions)}>
           <span className={stack.actionsRow}>
-            <HostDialog
-              host={host}
-              compact
-              onSaved={(saved) => onStatus(t`The host “${saved.name}” was saved.`)}
-            />
+            {canManage && (
+              <HostDialog
+                host={host}
+                compact
+                onSaved={(saved) => onStatus(t`The host “${saved.name}” was saved.`)}
+              />
+            )}
             <button
               type="button"
               aria-expanded={expanded}
@@ -424,27 +442,29 @@ function HostRow({
                 {t`Details`}
               </span>
             </button>
-            <span className="contents" {...removal.control(host.id)}>
-              <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
-                <DropdownMenuItem
-                  disabled={test.state === "running"}
-                  onClick={() => void runTest()}
-                >
-                  <PlayIcon aria-hidden="true" />
-                  {test.state === "running" ? <Trans>Testing…</Trans> : <Trans>Test</Trans>}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  disabled={inUse}
-                  aria-describedby={inUse ? inUseId : undefined}
-                  onClick={() => setDeleting(true)}
-                >
-                  <Trash2Icon aria-hidden="true" />
-                  <Trans>Delete</Trans>
-                </DropdownMenuItem>
-              </RowMenu>
-            </span>
+            {canManage && (
+              <span className="contents" {...removal.control(host.id)}>
+                <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
+                  <DropdownMenuItem
+                    disabled={test.state === "running"}
+                    onClick={() => void runTest()}
+                  >
+                    <PlayIcon aria-hidden="true" />
+                    {test.state === "running" ? <Trans>Testing…</Trans> : <Trans>Test</Trans>}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={inUse}
+                    aria-describedby={inUse ? inUseId : undefined}
+                    onClick={() => setDeleting(true)}
+                  >
+                    <Trash2Icon aria-hidden="true" />
+                    <Trans>Delete</Trans>
+                  </DropdownMenuItem>
+                </RowMenu>
+              </span>
+            )}
           </span>
           <ConfirmDialog
             open={deleting}
@@ -512,7 +532,7 @@ function HostRow({
                     <Pill>{t`Private network allowed`}</Pill>
                   </p>
                 )}
-                {inUse && (
+                {canManage && inUse && (
                   <p className="text-sm text-muted-foreground">
                     <Trans>The host still has databases; delete them first.</Trans>
                   </p>

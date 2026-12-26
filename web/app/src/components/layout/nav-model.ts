@@ -14,6 +14,7 @@ export const NAV_PATHS = [
   "/admin/mounts",
   "/admin/eggs",
   "/admin/backups",
+  "/admin/backups/targets",
   "/admin/database-hosts",
   "/admin/users",
   "/admin/roles",
