@@ -59,7 +59,9 @@ tags.
 The draft leg of the filesystem suite keeps quota and user namespace coverage;
 the daemon root leg also runs the systemd update suites.
 `tools/release/ci-plan.sh` prints the matrices for `ci` and `e2e-eggs`. Marking
-a pull request ready, or converting it back, starts a new run.
+a pull request ready, or converting it back, starts a new run. Until that run
+ends, GitHub still shows the `lint and test` result of the draft run on the same
+commit. Do not merge before the new one is there.
 
 ## What the required checks report
 
@@ -213,6 +215,9 @@ A reduced run is never release evidence.
   The one exception are `ac-results-*--internal-notes` files: the maintainer adds
   them for tests that need the internal notes ([beta](../release/beta.md)), and
   no CI run vouches for them.
+- `attackcheck -release` checks the verdict only with the internal notes present.
+  Without them it says that they are missing and exits with 0, which proves
+  nothing about the results.
 
 So a green reduced run on a commit that later gets a tag proves nothing; the
 tag's own run or the one on `main` does. [Release evidence](release-evidence.md)
