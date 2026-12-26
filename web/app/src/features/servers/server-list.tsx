@@ -73,7 +73,7 @@ import {
 } from "@/features/servers/server-ui";
 import { criticalMetric, useServerUsage } from "@/features/servers/server-usage";
 import { ServersRail } from "@/features/servers/servers-rail";
-import { isApiError, type Server } from "@/lib/api";
+import { isApiError, type Node, type Server } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -559,7 +559,11 @@ export function useEggHints(): ReadonlyMap<string, EggHint> {
 }
 
 /** The client list's columns: the node (for viewers who can read nodes), usage and uptime. */
-function useClientColumns(now: number, showNode: boolean): ServerTableColumn<Server>[] {
+function useClientColumns(
+  now: number,
+  showNode: boolean,
+  nodeNames: ReadonlyMap<string, string>,
+): ServerTableColumn<Server>[] {
   const { t } = useLingui();
   const usage = (key: UsageMetric, header: string): ServerTableColumn<Server> => ({
     key,
@@ -576,7 +580,7 @@ function useClientColumns(now: number, showNode: boolean): ServerTableColumn<Ser
             header: t`Node`,
             className: nodeCol,
             skeleton: "w-20",
-            cell: (server: Server) => <NodeName nodeId={server.node_id} />,
+            cell: (server: Server) => <NodeName name={nodeNames.get(server.node_id)} />,
           },
         ]
       : []),
@@ -593,11 +597,17 @@ function useClientColumns(now: number, showNode: boolean): ServerTableColumn<Ser
   ];
 }
 
-/** A node by its name, from the node list every row shares. */
-export function NodeName({ nodeId }: { nodeId: string }) {
+/** Node names by ID, for the rows of a list. */
+export function nodeNamesOf(nodes: readonly Node[]): ReadonlyMap<string, string> {
+  return new Map(nodes.map((node) => [node.id, node.name]));
+}
+
+/**
+ * A node by its name. The list reads the nodes once and passes the name down:
+ * a reader in every row would ask for each page of nodes once per row.
+ */
+export function NodeName({ name }: { name: string | undefined }) {
   const { t } = useLingui();
-  const nodes = useAllNodes();
-  const name = nodes.nodes.find((node) => node.id === nodeId)?.name;
   return name !== undefined ? (
     <span className="break-words">{name}</span>
   ) : (
@@ -680,7 +690,8 @@ export function ServerList({
   const eggs = useEggHints();
   const nodes = useAllNodes();
   const now = Date.now();
-  const columns = useClientColumns(now, nodes.allowed);
+  const nodeNames = nodeNamesOf(nodes.nodes);
+  const columns = useClientColumns(now, nodes.allowed, nodeNames);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const filtered = isServerListFiltered(search);
   const layout = preferences.layout;
@@ -768,7 +779,6 @@ export function ServerList({
   const summary = summarize(servers, now);
   const limits = setsLimits(servers);
   const roomy = servers.length <= ROOMY_LIMIT && !query.hasNextPage;
-  const nodeNames = new Map(nodes.nodes.map((node) => [node.id, node.name]));
   // D22: how the viewer reaches each server, as muted text; when every row
   // is the viewer's own the word is noise and stays out (rule 8).
   const showAccess = servers.some((server) => server.access !== "owner");

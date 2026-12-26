@@ -32,7 +32,7 @@ import { DashboardNotices, hasNotices } from "@/features/admin-dashboard/dashboa
 import { DashboardPanel, WidgetLink } from "@/features/admin-dashboard/dashboard-panel";
 import { DashboardServers } from "@/features/admin-dashboard/dashboard-servers";
 import { StatusPill } from "@/features/admin-health/health-page";
-import { useAllNodes } from "@/features/nodes/node-queries";
+import { type NodeOptions, useAllNodes } from "@/features/nodes/node-queries";
 import { api, type Schemas, unwrap } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -128,7 +128,7 @@ export function DashboardPage() {
         </p>
       )}
       {forbidden ? (
-        <DashboardContent data={undefined} now={now} />
+        <DashboardContent data={undefined} list={nodes} now={now} />
       ) : admin.isPending ? (
         <DashboardLoading />
       ) : (
@@ -140,6 +140,7 @@ export function DashboardPage() {
           {(dashboard) => (
             <DashboardContent
               data={dashboard}
+              list={nodes}
               now={now}
               visitError={
                 visit.status === "error" ? <SinceLastVisitError visit={visit} /> : undefined
@@ -262,10 +263,13 @@ function ServerStates({ counts, className }: { counts: ServerCounts; className?:
 
 function DashboardContent({
   data,
+  list,
   now,
   visitError,
 }: {
   data: AdminDashboard | undefined;
+  /** Every node, read once for the page: each reader pages the list itself. */
+  list: NodeOptions;
   now: number;
   visitError?: ReactNode;
 }) {
@@ -276,9 +280,12 @@ function DashboardContent({
   // The panel returns the counts exactly to callers with admin.servers.read.
   const adminServers = data?.servers !== undefined;
   const client = useClientDashboard(!adminServers);
-  const list = useAllNodes(usage);
   const [selectedNode, selectNode] = useState("");
-  const nodes = useDashboardNodes({ ...list, allowed: usage }, selectedNode, now);
+  const nodes = useDashboardNodes(
+    { ...list, allowed: usage, loading: usage && list.loading },
+    selectedNode,
+    now,
+  );
   // Without a curve the usage panel is short: beside the activity the server
   // states take the rest of the column instead of leaving it empty.
   const short = usage && !nodes.hasHistory && !nodes.loading;
@@ -286,7 +293,7 @@ function DashboardContent({
   const columns = dashboardColumns({ usage, activity: audit, states: states !== undefined });
   return (
     <>
-      {data !== undefined && <DashboardNotices data={data} />}
+      {data !== undefined && <DashboardNotices data={data} nodes={list} />}
       {visitError}
       <div className={columns.grid}>
         {usage && <ResourceUsage nodes={nodes} onSelect={selectNode} />}

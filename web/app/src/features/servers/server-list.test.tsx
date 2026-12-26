@@ -8,6 +8,7 @@ import { FIXED_NOW, makeResourceServer, makeServer, makeUser } from "@/mocks/fix
 import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { server } from "@/test/msw";
+import { pagedNodes } from "@/test/nodes";
 
 describe("/servers (AC-46)", () => {
   // AC: SPEC-0001 AC-46
@@ -752,5 +753,37 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
     const rail = within(await screen.findByRole("complementary", { name: "About these servers" }));
     expect(await rail.findByRole("alert")).toHaveTextContent(/activity|error|went wrong/i);
     expect(rail.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
+// The node list pages. Every reader that pages it on its own asks for the same
+// page again: the list keeps one reader and hands the names to its rows.
+describe("/servers reads the node list once", () => {
+  it("asks for each page of nodes exactly once, however many rows name one", async () => {
+    signIn();
+    const cursors: (string | null)[] = [];
+    const nodes = pagedNodes(cursors);
+    server.use(
+      nodes.handler,
+      onGet("/api/client/servers", () =>
+        json({
+          data: ["1", "2", "3", "4"].map((id) =>
+            makeServer({
+              id: `srv_01jd000000000000000000000${id}`,
+              name: `Server ${id}`,
+              node_id: "node_01jd0000000000000000000003",
+            }),
+          ),
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderApp("/servers");
+    expect(await screen.findAllByRole("link", { name: /^Server \d$/ })).toHaveLength(4);
+    // Every row is mounted before the first page of nodes arrives.
+    nodes.release();
+    const rows = await screen.findAllByRole("row", { name: /node-3/ });
+    expect(rows).toHaveLength(4);
+    expect(cursors).toEqual([null, "page-2", "page-3"]);
   });
 });

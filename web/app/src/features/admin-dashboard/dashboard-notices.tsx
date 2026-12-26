@@ -9,6 +9,7 @@ import { ChevronRightIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useNumber } from "@/features/admin/admin-ui";
 import { DashboardIncidents } from "@/features/admin-dashboard/dashboard-incidents";
+import type { NodeOptions } from "@/features/nodes/node-queries";
 import type { Schemas } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -39,10 +40,10 @@ export function hasNotices(data: AdminDashboard): boolean {
   );
 }
 
-export function DashboardNotices({ data }: { data: AdminDashboard }) {
+export function DashboardNotices({ data, nodes }: { data: AdminDashboard; nodes: NodeOptions }) {
   return (
     <>
-      {data.nodes !== undefined && <DashboardIncidents />}
+      {data.nodes !== undefined && <DashboardIncidents nodes={nodes} />}
       {hasNotices(data) && <NoticeList data={data} />}
     </>
   );
