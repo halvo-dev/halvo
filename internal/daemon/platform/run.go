@@ -479,6 +479,7 @@ func Run(ctx context.Context, c config.Config) error {
 	console.InstallLogDir, console.Installs = c.InstallLogDir, installStream
 	files := &api.Files{Verifier: verifier, Authority: authority, Roots: registry, Ops: operations, Origin: state.PanelOrigin, Origins: origins, SingleUse: db.SingleUse(), Logger: logger}
 	files.Backups = manager
+	files.Console = manager
 	files.Activity = recorder
 	files.WriteFenced = registry.FenceWrites
 	files.TransferFenced = transfers.Fenced

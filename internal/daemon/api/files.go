@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"container/heap"
 	"context"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -92,6 +94,11 @@ type Files struct {
 	TransferFenced func(context.Context, string) bool
 	// Transfers receives the node-to-node transfer stream (SPEC-0011).
 	Transfers TransferReceiver
+	// Console holds the retained console lines (getConsoleLog); nil knows
+	// no server.
+	Console interface {
+		Pipeline(serverID string) (*console.Pipeline, bool)
+	}
 	Verifier  *tokens.DataPathVerifier
 	Authority Authorizer
 	Roots     FileRoots
@@ -269,21 +276,65 @@ func (f *Files) handlers() map[string]opHandler {
 	return handlers
 }
 
-// getConsoleLog is the TASK-0508 contract stub, reached after console.read verification.
+// Bounds of getConsoleLog (contracts/openapi/daemon.yaml).
+const (
+	consoleTailLines = 100
+	consoleTailBytes = 1 << 20
+)
+
+// getConsoleLog answers the last retained console lines, oldest first
+// (TASK-0560; the token is exactly console.read without perms). What is
+// retained is the console backlog, so it also answers after a stop. Not
+// recorded.
 func (f *Files) getConsoleLog(req *request) {
 	query, err := url.ParseQuery(req.r.URL.RawQuery)
 	if err != nil {
 		f.validation(req.w, req.r, "/tail")
 		return
 	}
+	count := consoleTailLines
 	if tail, present := query["tail"]; present {
-		count, err := strconv.Atoi(query.Get("tail"))
-		if len(tail) != 1 || err != nil || count < 1 || count > 100 {
+		count, err = strconv.Atoi(query.Get("tail"))
+		if len(tail) != 1 || err != nil || count < 1 || count > consoleTailLines {
 			f.validation(req.w, req.r, "/tail")
 			return
 		}
 	}
-	f.problem(req.w, req.r, apierrors.NotImplemented, nil, false)
+	var pipeline *console.Pipeline
+	found := false
+	if f.Console != nil {
+		pipeline, found = f.Console.Pipeline(req.serverID)
+	}
+	if !found {
+		f.problem(req.w, req.r, apierrors.NotFound, nil, false)
+		return
+	}
+	body, err := consoleTail(pipeline.Tail(count))
+	if err != nil {
+		f.problem(req.w, req.r, apierrors.Internal, nil, false)
+		return
+	}
+	req.w.Header().Set("Content-Type", "application/json")
+	_, _ = req.w.Write(body)
+}
+
+// consoleTail encodes the newest of lines that fit in consoleTailBytes. The
+// bound is on the encoded answer: escapes make a line up to six times longer.
+func consoleTail(lines []string) ([]byte, error) {
+	const head, end = `{"lines":[`, `]}`
+	size, first := len(head)+len(end), len(lines)
+	encoded := make([][]byte, len(lines))
+	for i := len(lines) - 1; i >= 0; i-- {
+		b, err := json.Marshal(lines[i])
+		if err != nil {
+			return nil, err
+		}
+		if size += len(b) + 1; size > consoleTailBytes {
+			break
+		}
+		encoded[i], first = b, i
+	}
+	return slices.Concat([]byte(head), bytes.Join(encoded[first:], []byte(",")), []byte(end)), nil
 }
 
 func baseHeaders(w http.ResponseWriter) {

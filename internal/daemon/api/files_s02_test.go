@@ -127,6 +127,7 @@ func TestTASK0508ConsoleTailBounds(t *testing.T) {
 		t.Fatal("missing console log endpoint")
 	}
 	h := newFilesHarness(t, withFixture(fx))
+	h.console().Line("console output")
 	for _, query := range []string{"tail=0", "tail=-1", "tail=101", "tail=1000000", "tail=abc", "tail=", "tail=%zz", "tail=1&tail=2"} {
 		req := endpointRequest(t, h, endpoint, fx.Valid.Reveal())
 		req.URL.RawQuery = query
@@ -138,8 +139,8 @@ func TestTASK0508ConsoleTailBounds(t *testing.T) {
 	for _, query := range []string{"", "tail=1", "tail=100"} {
 		req := endpointRequest(t, h, endpoint, fx.Valid.Reveal())
 		req.URL.RawQuery = query
-		if status, body := sendReq(t, h, req); status != http.StatusNotImplemented || !strings.Contains(body, `"not_implemented"`) {
-			t.Errorf("%q: got %d %s, want 501", query, status, body)
+		if status, body := sendReq(t, h, req); status != http.StatusOK || body != `{"lines":["console output"]}` {
+			t.Errorf("%q: got %d %s, want the retained line", query, status, body)
 		}
 	}
 }
@@ -166,6 +167,7 @@ func TestS02NegativeTableFromGeneratedEndpoints(t *testing.T) {
 			}
 			h := newFilesHarness(t, withFixture(fixture))
 			h.write("a.txt", "secret content")
+			h.console().Line("secret content")
 			if len(fixture.Cases) < 10 {
 				t.Fatalf("only %d negative cases", len(fixture.Cases))
 			}
@@ -205,8 +207,8 @@ func TestS02NegativeTableFromGeneratedEndpoints(t *testing.T) {
 			// The control token is accepted: the fixture is wired correctly.
 			status, body := sendReq(t, h, endpointRequest(t, h, ep, fixture.Valid.Reveal()))
 			if ep.OperationID == "getConsoleLog" {
-				if status != http.StatusNotImplemented || !strings.Contains(body, `"not_implemented"`) || h.roots.acquisitions.Load() != 0 {
-					t.Fatalf("console tail stub: %d %s, root acquisitions %d", status, body, h.roots.acquisitions.Load())
+				if status != http.StatusOK || !strings.Contains(body, "secret content") || h.roots.acquisitions.Load() != 0 {
+					t.Fatalf("console tail: %d %s, root acquisitions %d", status, body, h.roots.acquisitions.Load())
 				}
 				return
 			}
