@@ -28,6 +28,7 @@ import {
   useQuickPower,
 } from "@/features/servers/server-quick-actions";
 import {
+  phoneRow,
   ServerNameCell,
   ServerStateCell,
   ServerUptimeCell,
@@ -45,15 +46,11 @@ import { cn } from "@/lib/utils";
 
 const ROW_LIMIT = 5;
 const NAME_CELL = "py-3.5";
-// The status column is as wide as "Status unbekannt" on one line, at each size
-// of the pill and the cell's inset; the other columns come in where there is
-// room for their values beside it. A rarer, longer state ("Löschen
-// fehlgeschlagen") wraps in its cell instead of running into the next one.
-const STATUS_COLUMN =
-  "w-36 whitespace-normal @min-[32rem]/servers:w-39 @min-[40rem]/servers:w-42 @min-[47rem]/servers:w-43";
-const STATUS_CELL = "[&_[data-slot=state-label]]:whitespace-normal";
-const MEMORY_COLUMN = "hidden @min-[22rem]/servers:table-cell";
-const DISK_COLUMN = "hidden @min-[36rem]/servers:table-cell";
+// The status column is as wide as "Status unbekannt" on one line; a rarer,
+// longer state ("Löschen fehlgeschlagen") wraps in its pill. On a phone the row
+// is the server lists' own (`phoneRow`) and memory is its one value.
+const STATUS_COLUMN = "w-42 @min-[47rem]/servers:w-43";
+const DISK_COLUMN = "@max-[40rem]/servers:hidden";
 const CPU_COLUMN = "hidden @min-[42rem]/servers:table-cell";
 const UPTIME_COLUMN = "hidden @min-[50rem]/servers:table-cell";
 
@@ -62,26 +59,21 @@ function Rows({ uptime, children }: { uptime: boolean; children: ReactNode }) {
   const { t } = useLingui();
   return (
     <div className={serverRowsContainer}>
-      <Table
-        aria-label={t`Servers`}
-        className="table-fixed [--table-inset:12px] max-[580px]:[&_td:not(:first-child)]:px-1.5 max-[580px]:[&_th:not(:first-child)]:px-1.5 sm:[--table-inset:23px]"
-      >
-        <TableHeader>
+      <Table aria-label={t`Servers`} className={cn("table-fixed", phoneRow.table)}>
+        <TableHeader className={phoneRow.head}>
           <TableRow>
-            <TableHead className="@min-[32rem]/servers:w-[36%] @min-[42rem]/servers:w-[30%] @min-[47rem]/servers:w-[26%]">{t`Server`}</TableHead>
+            <TableHead className="w-[36%] @min-[42rem]/servers:w-[30%] @min-[47rem]/servers:w-[26%]">{t`Server`}</TableHead>
             <TableHead className={STATUS_COLUMN}>{t`Status`}</TableHead>
             <TableHead className={CPU_COLUMN}>{t`CPU`}</TableHead>
-            <TableHead
-              className={cn(MEMORY_COLUMN, "w-17 whitespace-normal @min-[32rem]/servers:w-auto")}
-            >{t`Memory`}</TableHead>
+            <TableHead>{t`Memory`}</TableHead>
             <TableHead className={DISK_COLUMN}>{t`Disk`}</TableHead>
             {uptime && <TableHead className={UPTIME_COLUMN}>{t`Uptime`}</TableHead>}
-            <TableHead className="w-12 @max-[20rem]/servers:w-10 @min-[47rem]/servers:w-16">
+            <TableHead className="w-12 @min-[47rem]/servers:w-16">
               <span className="sr-only">{t`Actions`}</span>
             </TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>{children}</TableBody>
+        <TableBody className={phoneRow.body}>{children}</TableBody>
       </Table>
     </div>
   );
@@ -107,15 +99,13 @@ export function DashboardServers({
 }) {
   const { t } = useLingui();
   const n = useNumber();
+  const title = application ? t`Servers` : t`Your servers`;
   return (
     <DashboardPanel
-      title={application ? t`Servers` : t`Your servers`}
+      title={title}
       count={total === undefined ? undefined : n(total)}
       action={
-        <WidgetLink
-          to={application ? "/admin/servers" : "/servers"}
-          label={application ? t`View all servers` : t`View all your servers`}
-        >
+        <WidgetLink to={application ? "/admin/servers" : "/servers"} label={t`View all: ${title}`}>
           <Trans>View all</Trans>
         </WidgetLink>
       }
@@ -244,10 +234,10 @@ export function ServerRowsSkeleton({ rows, uptime }: { rows: number; uptime: boo
   return (
     <Rows uptime={uptime}>
       {[0, 1, 2, 3, 4].slice(0, rows).map((key) => (
-        <TableRow key={key}>
-          <TableCell className={NAME_CELL}>
+        <TableRow key={key} className={phoneRow.row}>
+          <TableCell className={cn(NAME_CELL, phoneRow.server)}>
             <div className="flex items-start gap-3">
-              <Skeleton className="size-[38px] shrink-0 rounded-lg @max-[36rem]/servers:hidden" />
+              <Skeleton className="size-[38px] shrink-0 rounded-lg @max-[46rem]/servers:hidden" />
               <div
                 className={cn(
                   "flex min-w-0 flex-1 flex-col gap-2.5",
@@ -261,10 +251,10 @@ export function ServerRowsSkeleton({ rows, uptime }: { rows: number; uptime: boo
               </div>
             </div>
           </TableCell>
-          <TableCell>
+          <TableCell className={phoneRow.state}>
             <Skeleton className="h-6 w-20 max-w-full rounded-full" />
           </TableCell>
-          {[CPU_COLUMN, MEMORY_COLUMN, DISK_COLUMN].map((column) => (
+          {[CPU_COLUMN, phoneRow.usage, DISK_COLUMN].map((column) => (
             <TableCell key={column} className={column}>
               <UsageCellSkeleton />
             </TableCell>
@@ -274,8 +264,8 @@ export function ServerRowsSkeleton({ rows, uptime }: { rows: number; uptime: boo
               <Skeleton className="h-4 w-12 max-w-full" />
             </TableCell>
           )}
-          <TableCell>
-            <span className="block h-[34px]" />
+          <TableCell className={phoneRow.menu}>
+            <span className="block h-[34px] w-[34px] pointer-coarse:size-11" />
           </TableCell>
         </TableRow>
       ))}
@@ -327,8 +317,8 @@ function AdminRow({ server, now }: { server: AdminServerListItem; now: number })
   );
   const mark = serverMark(server);
   return (
-    <TableRow className="relative" data-server-row={server.id}>
-      <TableCell className={NAME_CELL}>
+    <TableRow className={cn("relative", phoneRow.row)} data-server-row={server.id}>
+      <TableCell className={cn(NAME_CELL, phoneRow.server)}>
         <ServerNameCell serverId={server.id} name={server.name}>
           {server.primary_allocation !== null && (
             <ServerAddress
@@ -339,7 +329,7 @@ function AdminRow({ server, now }: { server: AdminServerListItem; now: number })
           )}
         </ServerNameCell>
       </TableCell>
-      <TableCell className={STATUS_CELL}>
+      <TableCell className={phoneRow.state}>
         <ServerStateCell
           state={server.deletion_state === null ? mark.state : "error"}
           label={
@@ -350,7 +340,7 @@ function AdminRow({ server, now }: { server: AdminServerListItem; now: number })
         />
       </TableCell>
       <UsageCells usage={usage} pending={history.isLoading} failed={history.isError} />
-      <TableCell className="px-1 text-right @min-[47rem]/servers:pr-4">
+      <TableCell className={cn("px-1 text-right @min-[47rem]/servers:pr-4", phoneRow.menu)}>
         <div className="relative z-10 inline-flex">
           <AdminServerRowMenu server={server} />
         </div>
@@ -371,8 +361,8 @@ function ClientRow({ server, now }: { server: Server; now: number }) {
   const diskAt = server.resources?.disk_measured_at ?? undefined;
   const diskAge = diskAt !== undefined ? formatUptime(diskAt, now, i18n.locale) : undefined;
   return (
-    <TableRow className="relative" data-server-row={server.id}>
-      <TableCell className={NAME_CELL}>
+    <TableRow className={cn("relative", phoneRow.row)} data-server-row={server.id}>
+      <TableCell className={cn(NAME_CELL, phoneRow.server)}>
         <ServerNameCell serverId={server.id} name={server.name} secondary={server.image_label}>
           {server.primary_allocation !== null && (
             <ServerAddress
@@ -384,7 +374,7 @@ function ClientRow({ server, now }: { server: Server; now: number }) {
           <QuickPowerStatus server={server} phase={power.phase} />
         </ServerNameCell>
       </TableCell>
-      <TableCell className={STATUS_CELL}>
+      <TableCell className={phoneRow.state}>
         <ServerStateCell {...state} />
       </TableCell>
       <UsageCells
@@ -404,7 +394,7 @@ function ClientRow({ server, now }: { server: Server; now: number }) {
           offline={server.runtime_state === "offline"}
         />
       </TableCell>
-      <TableCell className="px-1 text-right @min-[47rem]/servers:pr-4">
+      <TableCell className={cn("px-1 text-right @min-[47rem]/servers:pr-4", phoneRow.menu)}>
         <div className="relative z-10 inline-flex">
           <ServerRowMenu server={server} power={power} label={t`Actions for ${server.name}`} />
         </div>
@@ -486,7 +476,7 @@ function UsageCells({
   const { t } = useLingui();
   const metrics = [
     { key: "cpu", reading: usage.reading, className: CPU_COLUMN },
-    { key: "memory", reading: usage.reading, className: MEMORY_COLUMN },
+    { key: "memory", reading: usage.reading, className: phoneRow.usage },
     { key: "disk", reading: usage.diskReading, className: DISK_COLUMN },
   ] as const;
   return metrics.map(({ key, reading, className }) => (
@@ -500,6 +490,7 @@ function UsageCells({
         <span title={failed ? t`Resource usage could not be loaded.` : undefined}>
           <ServerUsageCell
             metric={key}
+            phoneLabel={key === "memory" ? t`Memory` : undefined}
             usage={usage[key]}
             limit={usage.limits?.[key]}
             reading={reading}

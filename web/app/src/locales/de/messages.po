@@ -1858,6 +1858,10 @@ msgstr "<0>Aus</0> (Standard): keine Prüfung."
 msgid "<0>Proof of work</0> (recommended): the visitor's browser solves a small computing task in the background. Everything stays on your panel; no third party is involved."
 msgstr "<0>Proof of Work</0> (empfohlen): Der Browser der Besucherin oder des Besuchers löst im Hintergrund eine kleine Rechenaufgabe. Alles bleibt auf Ihrem Panel; kein Drittanbieter ist beteiligt."
 
+#: src/features/setup/setup-page.tsx
+msgid "<0>sudo halvo setup code</0> shows it in the server's terminal. It is valid for 24 hours."
+msgstr "<0>sudo halvo setup code</0> zeigt ihn im Terminal des Servers an. Er ist 24 Stunden gültig."
+
 #: src/features/backups/admin-server-backups.tsx
 msgid "0 (backups turned off)"
 msgstr "0 (Backups ausgeschaltet)"
@@ -3266,6 +3270,10 @@ msgstr "Alle Anmeldeanbieter"
 #: src/features/egg-index/egg-index.tsx
 msgid "All sources"
 msgstr "Alle Quellen"
+
+#: src/features/setup/setup-page.tsx
+msgid "All steps"
+msgstr "Alle Schritte"
 
 #: src/features/backups/admin-backups-page.tsx
 msgid "All states"
@@ -5338,8 +5346,8 @@ msgid "Continue"
 msgstr "Weiter"
 
 #: src/features/setup/setup-page.tsx
-msgid "Continue only if the fingerprint your browser shows matches the one sudo halvo setup code printed in the terminal."
-msgstr "Fahren Sie nur fort, wenn der Fingerabdruck, den Ihr Browser anzeigt, mit dem übereinstimmt, den sudo halvo setup code im Terminal ausgegeben hat."
+msgid "Continue only if the fingerprint your browser shows matches the one <0>sudo halvo setup code</0> printed in the terminal."
+msgstr "Fahren Sie nur fort, wenn der Fingerabdruck, den Ihr Browser anzeigt, mit dem übereinstimmt, den <0>sudo halvo setup code</0> im Terminal ausgegeben hat."
 
 #: src/features/setup/setup-steps.tsx
 msgid "Continue signing in"
@@ -5682,10 +5690,6 @@ msgstr "Zeitplan anlegen"
 msgid "Create a schedule to restart, back up or send commands automatically."
 msgstr "Legen Sie einen Zeitplan an, um automatisch neu zu starten, Backups zu machen oder Befehle zu senden."
 
-#: src/features/servers/server-list.tsx
-msgid "Create a server"
-msgstr "Einen Server anlegen"
-
 #: src/features/servers/create-server-page.tsx
 msgid "Create a server from a backup"
 msgstr "Server aus einem Backup anlegen"
@@ -5779,6 +5783,7 @@ msgstr "Zeitplan anlegen"
 #: src/features/admin-dashboard/dashboard-banner.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/servers/create-server-page.tsx
+#: src/features/servers/server-list.tsx
 #: src/features/servers/servers-page.tsx
 msgid "Create server"
 msgstr "Server anlegen"
@@ -6655,6 +6660,10 @@ msgstr "Details unter Ressourcen"
 msgid "Details: {0}"
 msgstr "Details: {0}"
 
+#: src/features/admin-dashboard/dashboard-page.tsx
+msgid "Details: {health}"
+msgstr "Details: {health}"
+
 #: src/features/resources/resource-ui.tsx
 msgid "Detected"
 msgstr "Erkannt"
@@ -6719,11 +6728,6 @@ msgstr "Discovery-URL (optional)"
 #: src/features/settings/settings-page.tsx
 msgid "Disk"
 msgstr "Speicherplatz"
-
-#: src/features/servers/server-list.tsx
-msgctxt "short, narrow table column"
-msgid "Disk"
-msgstr "Speicher"
 
 #: src/features/resources/resource-edit-dialog.tsx
 #: src/features/servers/create-server-page.tsx
@@ -11039,11 +11043,6 @@ msgstr "Mitglied seit <0>{since}</0>"
 msgid "Memory"
 msgstr "Arbeitsspeicher"
 
-#: src/features/servers/server-list.tsx
-msgctxt "short, narrow table column"
-msgid "Memory"
-msgstr "RAM"
-
 #: src/features/nodes/node-page.tsx
 msgid "Memory available"
 msgstr "Verfügbarer Arbeitsspeicher"
@@ -12272,6 +12271,7 @@ msgstr "Kein Server nutzt ein altes Loop-Volume."
 
 #: src/features/admin-dashboard/dashboard-banner.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
+#: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/servers/server-list.tsx
 msgid "No servers yet"
 msgstr "Noch keine Server"
@@ -13293,10 +13293,13 @@ msgstr "Navigation öffnen"
 msgid "Open node"
 msgstr "Knoten öffnen"
 
-#: src/features/admin-dashboard/dashboard-incidents.tsx
 #: src/features/servers/server-frame.tsx
 msgid "Open node {name}"
 msgstr "Knoten {name} öffnen"
+
+#: src/features/admin-dashboard/dashboard-incidents.tsx
+msgid "Open node: {name}"
+msgstr "Knoten öffnen: {name}"
 
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 msgid "Open nodes"
@@ -14834,10 +14837,6 @@ msgstr "für den nächsten Start reserviert"
 msgid "Reserved shared cores"
 msgstr "Reservierte geteilte Kerne"
 
-#: src/features/admin-servers/admin-server-list-page.tsx
-msgid "Reset"
-msgstr "Zurücksetzen"
-
 #: src/features/activity/admin-activity-page.tsx
 #: src/features/admin-logs/logs-page.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
@@ -14863,6 +14862,10 @@ msgstr "Setzen Sie die Filter zurück, um alle Zeilen des Tages zu sehen."
 #: src/features/admin-users/user-page.tsx
 msgid "Reset the second factors of {0}?"
 msgstr "Zweite Faktoren von {0} zurücksetzen?"
+
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "Reset these filters"
+msgstr "Diese Filter zurücksetzen"
 
 #: src/features/admin-settings/settings-form.tsx
 msgid "Reset to default"
@@ -15278,6 +15281,11 @@ msgstr "Prüfungen laufen …"
 #: src/features/admin-health/health-page.tsx
 msgid "Running every check…"
 msgstr "Alle Prüfungen werden ausgeführt …"
+
+#. placeholder {0}: formatUptime(since, now, i18n.locale)
+#: src/features/servers/server-list.tsx
+msgid "Running for {0}"
+msgstr "Läuft seit {0}"
 
 #: src/features/servers/server-quick-actions.tsx
 msgid "Running now."
@@ -17595,10 +17603,6 @@ msgstr "erfolgreich"
 msgid "Succeeded"
 msgstr "Erfolgreich"
 
-#: src/features/setup/setup-page.tsx
-msgid "sudo halvo setup code shows it in the server's terminal. It is valid for 24 hours."
-msgstr "sudo halvo setup code zeigt ihn im Terminal des Servers an. Er ist 24 Stunden gültig."
-
 #: src/features/egg-index/egg-index-suggestions.tsx
 msgid "Suggestions from the egg index are not available: the index cannot be reached right now. You can still import an egg file."
 msgstr "Vorschläge aus dem Egg-Index sind nicht verfügbar: Der Index ist gerade nicht erreichbar. Sie können weiterhin eine Egg-Datei importieren."
@@ -19352,8 +19356,8 @@ msgid "The link is incomplete, was already used or has expired, or the address c
 msgstr "Der Link ist unvollständig, wurde bereits verwendet oder ist abgelaufen, oder die Adresse kann nicht mehr verwendet werden. Ein Bestätigungslink funktioniert einmal und 24 Stunden lang. Fordern Sie die Änderung in Ihrem Konto erneut an."
 
 #: src/features/auth/recover-page.tsx
-msgid "The link is incomplete, was already used, or has expired. A recovery link works once and for 15 minutes. An administrator of the server can create a new one with the command halvo auth recover."
-msgstr "Der Link ist unvollständig, wurde schon verwendet oder ist abgelaufen. Ein Wiederherstellungslink funktioniert einmal und 15 Minuten lang. Eine Administratorin oder ein Administrator des Servers kann mit dem Befehl halvo auth recover einen neuen erstellen."
+msgid "The link is incomplete, was already used, or has expired. A recovery link works once and for 15 minutes. An administrator of the server can create a new one with the command <0>halvo auth recover</0>."
+msgstr "Der Link ist unvollständig, wurde schon verwendet oder ist abgelaufen. Ein Wiederherstellungslink funktioniert einmal und 15 Minuten lang. Eine Administratorin oder ein Administrator des Servers kann mit dem Befehl <0>halvo auth recover</0> einen neuen erstellen."
 
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "The link is incomplete, was already used, or has expired. A reset link works once and for 60 minutes, and a newer link replaces older ones."
@@ -21037,6 +21041,10 @@ msgstr "Die Server konnten nicht geladen werden."
 msgid "The servers could not be moved. Try again."
 msgstr "Die Server konnten nicht verschoben werden. Versuchen Sie es erneut."
 
+#: src/features/admin-servers/admin-server-list-page.tsx
+msgid "The servers of every owner will appear here."
+msgstr "Hier erscheinen die Server aller Besitzer."
+
 #: src/components/incident-callout.tsx
 msgid "The servers on it are probably still running; the panel cannot reach them."
 msgstr "Die Server darauf laufen vermutlich weiter, das Panel erreicht sie nur nicht."
@@ -21103,8 +21111,8 @@ msgid "The setup is complete"
 msgstr "Die Einrichtung ist abgeschlossen"
 
 #: src/features/setup/setup-page.tsx
-msgid "The setup only works over an encrypted connection. Open the address that sudo halvo setup code printed; it starts with https://."
-msgstr "Die Einrichtung funktioniert nur über eine verschlüsselte Verbindung. Öffnen Sie die Adresse, die sudo halvo setup code ausgegeben hat; sie beginnt mit https://."
+msgid "The setup only works over an encrypted connection. Open the address that <0>sudo halvo setup code</0> printed; it starts with https://."
+msgstr "Die Einrichtung funktioniert nur über eine verschlüsselte Verbindung. Öffnen Sie die Adresse, die <0>sudo halvo setup code</0> ausgegeben hat; sie beginnt mit https://."
 
 #: src/features/setup/setup-steps.tsx
 msgid "The setup session ended. Enter the setup code again to continue."
@@ -23485,16 +23493,9 @@ msgid "View all"
 msgstr "Alle anzeigen"
 
 #: src/features/admin-dashboard/dashboard-activity.tsx
-msgid "View all activity"
-msgstr "Alle Aktivitäten anzeigen"
-
 #: src/features/admin-dashboard/dashboard-servers.tsx
-msgid "View all servers"
-msgstr "Alle Server anzeigen"
-
-#: src/features/admin-dashboard/dashboard-servers.tsx
-msgid "View all your servers"
-msgstr "Alle Ihre Server anzeigen"
+msgid "View all: {title}"
+msgstr "Alle anzeigen: {title}"
 
 #: src/features/subusers/permission-summary.tsx
 msgid "View only"
@@ -23839,8 +23840,8 @@ msgid "Without a custom CA the system roots are used."
 msgstr "Ohne eigene CA werden die System-Zertifikate verwendet."
 
 #: src/features/setup/setup-page.tsx
-msgid "Without a domain, Halvo starts with a self-signed certificate, so the browser warns once. Continue only if the certificate fingerprint your browser shows matches the one sudo halvo setup code printed in the terminal. Otherwise someone may be in between: do not enter the code."
-msgstr "Ohne Domain startet Halvo mit einem selbstsignierten Zertifikat, daher warnt der Browser einmal. Fahren Sie nur fort, wenn der Fingerabdruck des Zertifikats, den Ihr Browser anzeigt, mit dem übereinstimmt, den sudo halvo setup code im Terminal ausgegeben hat. Andernfalls sitzt möglicherweise jemand dazwischen: Geben Sie den Code dann nicht ein."
+msgid "Without a domain, Halvo starts with a self-signed certificate, so the browser warns once. Continue only if the certificate fingerprint your browser shows matches the one <0>sudo halvo setup code</0> printed in the terminal. Otherwise someone may be in between: do not enter the code."
+msgstr "Ohne Domain startet Halvo mit einem selbstsignierten Zertifikat, daher warnt der Browser einmal. Fahren Sie nur fort, wenn der Fingerabdruck des Zertifikats, den Ihr Browser anzeigt, mit dem übereinstimmt, den <0>sudo halvo setup code</0> im Terminal ausgegeben hat. Andernfalls sitzt möglicherweise jemand dazwischen: Geben Sie den Code dann nicht ein."
 
 #: src/features/setup/setup-steps.tsx
 msgid "Without a mail server nobody can reset a forgotten password by mail."

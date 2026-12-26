@@ -10,6 +10,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  ChevronDownIcon,
   CircleCheckIcon,
   CircleDashedIcon,
   CircleIcon,
@@ -113,7 +114,7 @@ function SetupFrame({ title, children }: { title: string; children: ReactNode })
 }
 
 /** Steps on the left, the current one on the right behind a hairline; one column on phones. */
-const setupGridClass = "grid min-w-0 gap-6 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] md:gap-7";
+const setupGridClass = "grid min-w-0 gap-6 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:gap-7";
 const setupStepClass =
   "flex min-w-0 flex-col gap-4 border-t pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-7";
 
@@ -352,8 +353,8 @@ function SetupError({ error, onRetry }: { error: unknown; onRetry: () => void })
         title={t`Open the setup over HTTPS`}
         description={
           <Trans>
-            The setup only works over an encrypted connection. Open the address that sudo halvo
-            setup code printed; it starts with https://.
+            The setup only works over an encrypted connection. Open the address that{" "}
+            <Command>sudo halvo setup code</Command> printed; it starts with https://.
           </Trans>
         }
       >
@@ -385,7 +386,7 @@ function NotInitialized({ onRetry }: { onRetry: () => void }) {
     >
       <pre
         translate="no"
-        className="rounded-md border bg-subtle px-3 py-2 font-mono text-sm break-all whitespace-pre-wrap"
+        className="rounded-md border bg-subtle px-3 py-2 font-mono text-sm wrap-anywhere whitespace-pre-wrap"
         data-setup="not-initialized"
       >
         sudo halvo setup code
@@ -469,8 +470,8 @@ function CodeForm({ focusOnMount, onStarted }: { focusOnMount: boolean; onStarte
         title={<Trans>Did your browser warn about the certificate?</Trans>}
         description={
           <Trans>
-            Continue only if the fingerprint your browser shows matches the one sudo halvo setup
-            code printed in the terminal.
+            Continue only if the fingerprint your browser shows matches the one{" "}
+            <Command>sudo halvo setup code</Command> printed in the terminal.
           </Trans>
         }
         detailsLabel={<Trans>Why</Trans>}
@@ -478,9 +479,9 @@ function CodeForm({ focusOnMount, onStarted }: { focusOnMount: boolean; onStarte
           <p>
             <Trans>
               Without a domain, Halvo starts with a self-signed certificate, so the browser warns
-              once. Continue only if the certificate fingerprint your browser shows matches the one
-              sudo halvo setup code printed in the terminal. Otherwise someone may be in between: do
-              not enter the code.
+              once. Continue only if the certificate fingerprint your browser shows matches the one{" "}
+              <Command>sudo halvo setup code</Command> printed in the terminal. Otherwise someone
+              may be in between: do not enter the code.
             </Trans>
           </p>
         }
@@ -489,7 +490,8 @@ function CodeForm({ focusOnMount, onStarted }: { focusOnMount: boolean; onStarte
         title={t`Enter the setup code`}
         description={
           <Trans>
-            sudo halvo setup code shows it in the server's terminal. It is valid for 24 hours.
+            <Command>sudo halvo setup code</Command> shows it in the server's terminal. It is valid
+            for 24 hours.
           </Trans>
         }
       >
@@ -580,6 +582,15 @@ function StepStateIcon({ state, current }: { state: SetupStepState["state"]; cur
   );
 }
 
+/** A command inside a sentence, on one line where the line has room. */
+function Command({ children }: { children: string }) {
+  return (
+    <code translate="no" className="font-mono text-[0.92em] text-foreground">
+      {children}
+    </code>
+  );
+}
+
 const stepClass =
   "relative flex min-h-9 items-center gap-2.5 rounded-md px-2 py-1.5 text-sm before:absolute before:top-[calc(50%+0.625rem)] before:bottom-[calc(-50%+0.625rem)] before:left-[0.9375rem] before:w-px before:bg-border";
 
@@ -601,12 +612,60 @@ function StepList({
           ? t`skipped`
           : t`open`;
   const finished = !codeCurrent && state.current_step === null;
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const currentIndex = codeCurrent
+    ? 0
+    : finished
+      ? state.steps.length + 1
+      : state.steps.findIndex((step) => step.step === state.current_step) + 1;
   return (
     <nav aria-label={t`Setup steps`} className="min-w-0">
+      {/* On a phone the step itself comes first: a bar with one part per step
+          stands for the list, which opens on request. */}
+      <div className="flex min-w-0 items-center justify-between gap-4 md:hidden">
+        <span aria-hidden="true" className="flex min-w-0 flex-1 gap-1" data-setup-progress="">
+          {["done", ...state.steps.map((step) => step.state), "pending"].map((value, index) => (
+            <span
+              key={index === 0 ? "code" : (state.steps[index - 1]?.step ?? "finish")}
+              className={cn(
+                "h-1.5 flex-1 rounded-full",
+                index === currentIndex
+                  ? "bg-primary"
+                  : value === "done"
+                    ? "bg-success"
+                    : value === "skipped"
+                      ? "bg-muted-foreground"
+                      : "bg-track",
+              )}
+            />
+          ))}
+        </span>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={listId}
+          className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-sm text-sm font-medium hover:text-primary pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
+          onClick={() => setOpen((value) => !value)}
+        >
+          <Trans>All steps</Trans>
+          <ChevronDownIcon
+            aria-hidden="true"
+            className={cn(
+              "size-4 transition-transform motion-reduce:transition-none",
+              open && "rotate-180",
+            )}
+          />
+        </button>
+      </div>
       {/* A vertical stepper: a hairline joins the step markers, the current
           step is a raised plate with a hairline, like the current page in the
           sidebar (direction C; reference: Stripe onboarding). */}
-      <ol className="flex min-w-0 flex-col" data-setup-steps>
+      <ol
+        id={listId}
+        className={cn("flex min-w-0 flex-col max-md:mt-3", !open && "max-md:hidden")}
+        data-setup-steps
+      >
         <li
           className={cn(
             stepClass,
@@ -642,8 +701,8 @@ function StepList({
                 {i18n._(STEP_LABELS[step.step])}
                 <span className="sr-only">{`: ${stateText(step, current)}`}</span>
                 {step.state === "skipped" && (
-                  <span aria-hidden="true" className="text-muted-foreground">
-                    {` · ${t`skipped`}`}
+                  <span aria-hidden="true" className="block text-xs text-muted-foreground">
+                    {t`skipped`}
                   </span>
                 )}
               </span>
@@ -740,15 +799,18 @@ function Wizard({
 
   return (
     <div className={setupGridClass}>
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4 max-md:contents">
         <StepList state={state} />
         {expires !== undefined && (
-          <p className="text-xs break-words text-muted-foreground">
+          <p className="text-xs break-words text-muted-foreground max-md:order-last">
             <Trans>This setup session ends at {expires}.</Trans>
           </p>
         )}
       </div>
-      <section aria-labelledby="setup-step-title" className={setupStepClass}>
+      <section
+        aria-labelledby="setup-step-title"
+        className={cn(setupStepClass, "max-md:border-t-0 max-md:pt-0")}
+      >
         <div className="flex min-w-0 flex-col gap-1">
           <p className="text-xs font-medium text-muted-foreground tabular-nums">
             <Trans>

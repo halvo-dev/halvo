@@ -2,9 +2,10 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
-import { type ReactNode, useSyncExternalStore } from "react";
+import { type ReactNode, useId, useSyncExternalStore } from "react";
 import { UsageHistoryChart } from "@/components/charts/usage-history-chart";
 import { LoadError } from "@/components/load-error";
+import { Card, CardContent } from "@/components/ui/card";
 import { selectClass } from "@/components/ui/control";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -260,6 +261,7 @@ export function ResourceUsage({
         ) : undefined
       }
       className={className}
+      fill
     >
       {list.failed ? (
         <LoadError
@@ -269,7 +271,7 @@ export function ResourceUsage({
           onRetry={list.retry}
         />
       ) : nodes.loading && !hasHistory ? (
-        <div aria-busy="true" data-usage-state="loading">
+        <div aria-busy="true" data-usage-state="loading" className="flex flex-1 flex-col">
           <UsageSkeleton>
             <span role="status">
               {list.loading ? t`Loading the nodes…` : t`Loading resource usage…`}
@@ -277,11 +279,12 @@ export function ResourceUsage({
           </UsageSkeleton>
         </div>
       ) : (
-        <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
           {hasHistory ? (
             <UsageHistoryChart
               key={node?.id ?? "all"}
               large
+              fill
               label={t`CPU and memory usage, last hour`}
               from={from}
               to={to}
@@ -302,7 +305,6 @@ export function ResourceUsage({
                   points: buckets.map((bucket) => point(bucket.at, bucket.memory)),
                 },
               ]}
-              className="[&_svg[role=img]]:h-[118px] min-[581px]:[&_svg[role=img]]:h-[138px] min-[1650px]:[&_svg[role=img]]:h-[173px]"
             />
           ) : (
             <p className="text-sm" data-usage-state="empty">
@@ -357,8 +359,9 @@ export function ResourceUsage({
 /** As high as the readout, the chart with its axis, and the line below that replace it. */
 export function UsageSkeleton({ children }: { children?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex h-[182px] flex-col gap-3 min-[581px]:h-[202px] min-[1650px]:h-[237px]">
+    <div className="flex flex-1 flex-col gap-2">
+      {/* The readout, the plot's largest height and the axis: the ceiling of the loaded chart. */}
+      <div className="flex max-h-[22rem] min-h-[182px] flex-1 flex-col gap-3 min-[581px]:min-h-[202px] min-[1650px]:min-h-[237px]">
         <Skeleton className="h-5 w-52 max-w-full shrink-0" />
         <Skeleton className="w-full flex-1" />
       </div>
@@ -369,40 +372,44 @@ export function UsageSkeleton({ children }: { children?: ReactNode }) {
 
 export function DashboardNodesTable({ nodes }: { nodes: DashboardNodes }) {
   const { t } = useLingui();
+  const heading = useId();
   // Without a node the setup list and the usage panel already say so.
   if (
     !nodes.list.allowed ||
     (!nodes.list.loading && !nodes.list.failed && nodes.shown.length === 0)
   )
     return null;
+  // One line: the table is the panel's only content, so its disclosure is the
+  // head, with the way to the node page at the other end.
   return (
-    <DashboardPanel
-      title={t`Nodes`}
-      action={
-        <WidgetLink to="/admin/nodes">
-          <Trans>All nodes</Trans>
-        </WidgetLink>
-      }
-    >
-      {nodes.shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {nodes.list.failed ? t`The nodes could not be loaded` : t`Loading the nodes…`}
-        </p>
-      ) : (
-        <details className="group min-w-0" data-widget="nodes">
-          <summary className="inline-flex min-h-8 max-w-full cursor-pointer list-none items-center gap-1.5 rounded-sm text-sm font-medium text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
-            <ChevronRightIcon
-              aria-hidden="true"
-              className="size-4 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-            />
-            <Trans>Show the nodes as a table</Trans>
-          </summary>
-          <div className="mt-2 min-w-0">
-            <NodesTable nodes={nodes} />
-          </div>
-        </details>
-      )}
-    </DashboardPanel>
+    <Card role="region" aria-labelledby={heading} className="relative min-w-0 py-2.5">
+      <h2 id={heading} className="sr-only">{t`Nodes`}</h2>
+      <CardContent className="min-w-0">
+        {nodes.shown.length === 0 ? (
+          <p className="flex min-h-8 items-center pr-32 text-sm text-muted-foreground">
+            {nodes.list.failed ? t`The nodes could not be loaded` : t`Loading the nodes…`}
+          </p>
+        ) : (
+          <details className="group min-w-0" data-widget="nodes">
+            <summary className="inline-flex min-h-8 max-w-[calc(100%-6rem)] cursor-pointer list-none items-center gap-1.5 rounded-sm text-sm font-medium hover:text-primary pointer-coarse:-my-1.5 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+              <ChevronRightIcon
+                aria-hidden="true"
+                className="size-4 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+              />
+              <Trans>Show the nodes as a table</Trans>
+            </summary>
+            <div className="mt-2 min-w-0">
+              <NodesTable nodes={nodes} />
+            </div>
+          </details>
+        )}
+        <div className="absolute top-2.5 right-(--card-inset) flex h-8 items-center">
+          <WidgetLink to="/admin/nodes">
+            <Trans>All nodes</Trans>
+          </WidgetLink>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

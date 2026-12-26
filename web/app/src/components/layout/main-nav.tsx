@@ -51,6 +51,7 @@ import {
   type GroupState,
   groupNavEntries,
   isGroupOpen,
+  isPageElsewhere,
   type NavCandidate,
   type NavGroupId,
   type NavPath,
@@ -273,14 +274,27 @@ function useGroupState(activeGroup: NavGroupId | undefined) {
 export const navItemClass =
   "flex min-h-10 items-center rounded-md text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:-outline-offset-2 data-[status=active]:bg-primary/12 data-[status=active]:font-semibold data-[status=active]:text-primary motion-reduce:transition-none pointer-coarse:min-h-11 [@media(max-height:56.1875rem)_and_(pointer:fine)]:min-h-9";
 
+/** Marks the entry on a page of its area that lies outside its path; the link itself knows only its path. */
+export function useCurrentElsewhere(to: NavPath): {
+  "data-status"?: "active";
+  "aria-current"?: "page";
+} {
+  const elsewhere = useRouterState({
+    select: (state) => isPageElsewhere(state.location.pathname, to),
+  });
+  return elsewhere ? { "data-status": "active", "aria-current": "page" } : {};
+}
+
 function NavLink({ entry, onNavigate }: { entry: NavEntry; onNavigate?: () => void }) {
   const Icon = entry.icon;
+  const elsewhere = useCurrentElsewhere(entry.to);
   return (
     <Link
       to={entry.to}
       activeOptions={{ exact: entry.exact === true, includeSearch: false }}
       className={cn(navItemClass, "gap-2.5 py-1.5 pr-2 pl-3 leading-snug")}
       onClick={onNavigate}
+      {...elsewhere}
     >
       <Icon aria-hidden="true" className="size-[1.0625rem] shrink-0" strokeWidth={1.75} />
       <span className="min-w-0 flex-1 hyphens-auto break-words">{entry.label}</span>

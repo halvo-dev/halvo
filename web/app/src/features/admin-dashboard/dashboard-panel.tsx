@@ -12,6 +12,7 @@ export function DashboardPanel({
   children,
   className,
   flush,
+  fill,
 }: {
   title: ReactNode;
   /** The number beside the title; not part of the region's name. */
@@ -22,17 +23,15 @@ export function DashboardPanel({
   children: ReactNode;
   className?: string | undefined;
   flush?: boolean;
+  /** The content may take the height of a taller neighbour (a flex column). */
+  fill?: boolean;
 }) {
   const heading = useId();
   return (
     <Card
       role="region"
       aria-labelledby={heading}
-      className={cn(
-        "min-w-0 gap-3 [--card-inset:12px] sm:[--card-inset:23px]",
-        flush && "gap-0 pb-0",
-        className,
-      )}
+      className={cn("min-w-0 gap-3", flush && "gap-0 pb-0", className)}
     >
       <CardHeader
         className={cn(
@@ -55,7 +54,9 @@ export function DashboardPanel({
         </div>
         {action}
       </CardHeader>
-      <CardContent className={cn("min-w-0", flush && "px-0")}>{children}</CardContent>
+      <CardContent className={cn("min-w-0", flush && "px-0", fill && "flex flex-1 flex-col")}>
+        {children}
+      </CardContent>
     </Card>
   );
 }
@@ -72,6 +73,7 @@ export function WidgetLink({
     | "/admin/servers"
     | "/admin/users"
     | "/servers";
+  /** The whole name, starting with the visible words (WCAG 2.5.3 Label in Name). */
   label?: string;
   children: ReactNode;
 }) {
@@ -79,7 +81,7 @@ export function WidgetLink({
     <Link
       to={to}
       aria-label={label}
-      className="inline-flex min-h-6 items-center rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4 pointer-coarse:min-h-11"
+      className="inline-flex min-h-6 items-center rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4 pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
     >
       {children}
     </Link>

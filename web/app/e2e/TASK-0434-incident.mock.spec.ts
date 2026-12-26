@@ -215,7 +215,7 @@ test.describe("German at 390 px", () => {
     await expectNoHorizontalScroll(page);
     await page.goto("/admin?mock=node-outage");
     await expect(incident(page)).toContainText("Knoten node-1 antwortet seit 14 Minuten nicht");
-    await expect(incident(page).getByRole("link", { name: "Knoten node-1 öffnen" })).toBeVisible();
+    await expect(incident(page).getByRole("link", { name: "Knoten öffnen: node-1" })).toBeVisible();
     await expectNoHorizontalScroll(page);
     await shot(page, "dashboard-de-390");
   });

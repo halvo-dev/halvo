@@ -48,10 +48,11 @@ import { OwnerPicker } from "@/features/admin-servers/owner-picker";
 import { adminUserQueryOptions } from "@/features/admin-users/user-queries";
 import { eggOptionsQueryOptions } from "@/features/eggs/egg-queries";
 import { selectClass } from "@/features/eggs/form-fields";
-import { useAllNodes } from "@/features/nodes/node-queries";
+import { type NodeOptions, useAllNodes } from "@/features/nodes/node-queries";
 import { ServerAddress } from "@/features/servers/server-address";
 import {
   NodeName,
+  nodeNamesOf,
   RememberListShape,
   readListShape,
   ServerListLayout,
@@ -128,16 +129,14 @@ export function AdminServerListPage({
   const allowed = canPerform(user, "admin.servers.read");
   const set = (next: Partial<AdminServerSearch>) => onSearch({ ...search, ...next });
   const toolbar = useRef<HTMLDivElement>(null);
+  // One reader for the filter and every row: each reader pages the list itself.
+  const nodes = useAllNodes(allowed);
 
   return (
     <>
       <PageHeader
         title={t`All servers`}
-        description={
-          <span className="block max-sm:max-w-40">
-            <Trans>Administration: servers of every owner.</Trans>
-          </span>
-        }
+        description={<Trans>Administration: servers of every owner.</Trans>}
         action={
           canPerform(user, "admin.servers.create") ? (
             <Link to="/admin/servers/new" className={buttonVariants()}>
@@ -157,10 +156,11 @@ export function AdminServerListPage({
       ) : (
         <div className="flex min-w-0 flex-col gap-5">
           <div ref={toolbar} className="min-w-0">
-            <AdminServerToolbar search={search} set={set} />
+            <AdminServerToolbar search={search} set={set} nodes={nodes} />
           </div>
           <AdminServerResults
             search={search}
+            nodeNames={nodeNamesOf(nodes.nodes)}
             onReset={() => {
               onSearch({});
               // The reset button goes away with the filters: the search takes the focus.
@@ -237,9 +237,11 @@ function panelFilterCount(search: AdminServerSearch): number {
 function AdminServerToolbar({
   search,
   set,
+  nodes,
 }: {
   search: AdminServerSearch;
   set: (next: Partial<AdminServerSearch>) => void;
+  nodes: NodeOptions;
 }) {
   const { t } = useLingui();
   const stateLabel = useStateFilterLabel();
@@ -294,6 +296,7 @@ function AdminServerToolbar({
           id={panelId}
           search={search}
           set={set}
+          nodes={nodes}
           onReset={() => {
             set({ node: undefined, owner: undefined, egg: undefined });
             // "Reset" goes away with the filters: the focus returns to the toggle.
@@ -310,16 +313,17 @@ function FilterPanel({
   id,
   search,
   set,
+  nodes,
   onReset,
 }: {
   id: string;
   search: AdminServerSearch;
   set: (next: Partial<AdminServerSearch>) => void;
+  nodes: NodeOptions;
   onReset: () => void;
 }) {
   const { t } = useLingui();
   const user = useCurrentUser();
-  const nodes = useAllNodes();
   const canReadEggs = canPerform(user, "admin.eggs.read");
   const eggs = useAllPages(useInfiniteQuery({ ...eggOptionsQueryOptions, enabled: canReadEggs }));
   const eggList = eggs.data?.pages.flatMap((page) => page.data) ?? [];
@@ -365,7 +369,7 @@ function FilterPanel({
       {panelFilterCount(search) > 0 && (
         <Button variant="ghost" className="self-start" onClick={onReset}>
           <XIcon aria-hidden="true" />
-          <Trans>Reset</Trans>
+          <Trans>Reset these filters</Trans>
         </Button>
       )}
     </div>
@@ -484,14 +488,16 @@ function OwnerFilter({
 
 function AdminServerResults({
   search,
+  nodeNames,
   onReset,
 }: {
   search: AdminServerSearch;
+  nodeNames: ReadonlyMap<string, string>;
   onReset: () => void;
 }) {
   const { t } = useLingui();
   const user = useCurrentUser();
-  const columns = useAdminColumns();
+  const columns = useAdminColumns(nodeNames);
   // The skeleton's shape is remembered per user and filter (TASK-0432 AC-01).
   const shapeKey = `admin-servers:${user?.id ?? ""}:${JSON.stringify(search)}`;
   const query = useInfiniteQuery(
@@ -543,6 +549,7 @@ function AdminServerResults({
       <AdminServerListBody
         servers={servers}
         columns={columns}
+        nodeNames={nodeNames}
         search={search}
         more={query.hasNextPage}
         loadingMore={query.isFetchingNextPage}
@@ -620,6 +627,7 @@ function ResultLine({
 function AdminServerListBody({
   servers,
   columns,
+  nodeNames,
   search,
   more,
   loadingMore,
@@ -628,6 +636,7 @@ function AdminServerListBody({
 }: {
   servers: AdminServerListItem[];
   columns: readonly ServerTableColumn<AdminServerListItem>[];
+  nodeNames: ReadonlyMap<string, string>;
   search: AdminServerSearch;
   more: boolean;
   loadingMore: boolean;
@@ -636,7 +645,7 @@ function AdminServerListBody({
 }) {
   const filtered = isFiltered(search);
   const reset = (
-    <Button variant="ghost" onClick={onReset}>
+    <Button variant="outline" onClick={onReset}>
       <XIcon aria-hidden="true" />
       <Trans>Reset filters</Trans>
     </Button>
@@ -666,15 +675,22 @@ function AdminServerListBody({
             filtered ? (
               <Trans>No server matches these filters.</Trans>
             ) : (
-              <Trans>There are no servers yet.</Trans>
+              <Trans>No servers yet</Trans>
             )
           }
-          {...(filtered ? { action: reset } : {})}
+          {...(filtered
+            ? { action: reset }
+            : { description: <Trans>The servers of every owner will appear here.</Trans> })}
         />
       ) : (
         <ServerTable columns={columns}>
           {servers.map((server) => (
-            <AdminServerRow key={server.id} server={server} columns={columns} />
+            <AdminServerRow
+              key={server.id}
+              server={server}
+              node={nodeNames.get(server.node_id)}
+              columns={columns}
+            />
           ))}
         </ServerTable>
       )}
@@ -741,7 +757,9 @@ export function RuntimeState({ state }: { state: AdminServerListItem["runtime_st
  * per distinct owner, both cached; without the permission the column shows a
  * dash. What a narrow table drops moves into the row (`note`).
  */
-function useAdminColumns(): ServerTableColumn<AdminServerListItem>[] {
+function useAdminColumns(
+  nodeNames: ReadonlyMap<string, string>,
+): ServerTableColumn<AdminServerListItem>[] {
   const { t } = useLingui();
   return [
     {
@@ -763,7 +781,7 @@ function useAdminColumns(): ServerTableColumn<AdminServerListItem>[] {
       className:
         "w-40 @max-[70rem]/servers:w-30 @max-[60rem]/servers:w-32 @max-[40rem]/servers:hidden",
       skeleton: "w-20",
-      cell: (server) => <NodeName nodeId={server.node_id} />,
+      cell: (server) => <NodeName name={nodeNames.get(server.node_id)} />,
     },
     {
       key: "owner",
@@ -793,16 +811,17 @@ function OwnerName({ ownerId }: { ownerId: string }) {
 
 function AdminServerRow({
   server,
+  node,
   columns,
 }: {
   server: AdminServerListItem;
+  /** The node's name; unknown while the nodes load or without the permission. */
+  node: string | undefined;
   columns: readonly ServerTableColumn<AdminServerListItem>[];
 }) {
   const { t } = useLingui();
   const deletionLabel = useDeletionStateLabel();
   const stateLabel = useRuntimeStateLabel();
-  const nodes = useAllNodes();
-  const node = nodes.nodes.find((entry) => entry.id === server.node_id)?.name;
   const advisories: ServerAdvisory[] = [];
   if (server.deletion_state !== null) {
     const text = deletionLabel(server.deletion_state);

@@ -1,6 +1,6 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link, useMatchRoute } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronDownIcon, CircleAlertIcon } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { PaletteTrigger } from "@/components/command-palette/palette-trigger";
@@ -12,9 +12,11 @@ import {
   PageContext,
   Sidebar,
   SidebarToggle,
+  useCurrentElsewhere,
   useMainNav,
 } from "@/components/layout/main-nav";
 import {
+  belongsTo,
   browserStorage,
   readSidebarHidden,
   writeSidebarHidden,
@@ -61,11 +63,13 @@ function EntryContent({ entry }: { entry: NavEntry }) {
 }
 
 function NavItem({ entry, className }: { entry: NavEntry; className: string }) {
+  const elsewhere = useCurrentElsewhere(entry.to);
   return (
     <Link
       to={entry.to}
       activeOptions={{ exact: entry.exact === true, includeSearch: false }}
       className={className}
+      {...elsewhere}
     >
       <EntryContent entry={entry} />
     </Link>
@@ -104,7 +108,6 @@ export function visibleEntryCount(
  */
 function TopNav({ entries }: { entries: NavEntry[] }) {
   const { t } = useLingui();
-  const matchRoute = useMatchRoute();
   const barRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLUListElement>(null);
   const moreMeasureRef = useRef<HTMLSpanElement>(null);
@@ -140,9 +143,9 @@ function TopNav({ entries }: { entries: NavEntry[] }) {
 
   const shown = entries.slice(0, visible);
   const overflow = entries.slice(visible);
-  const overflowActive = overflow.some(
-    (entry) => matchRoute({ to: entry.to, fuzzy: entry.exact !== true }) !== false,
-  );
+  const overflowActive = useRouterState({
+    select: (state) => overflow.some((entry) => belongsTo(state.location.pathname, entry)),
+  });
   const moreContent = (badges: NavEntry[]) => (
     <>
       <Trans>More</Trans>

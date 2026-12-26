@@ -56,12 +56,15 @@ import {
   useQuickPower,
 } from "@/features/servers/server-quick-actions";
 import {
+  phoneRow,
+  type RowUptime,
   ServerFacts,
   ServerNameCell,
   ServerStateCell,
   ServerUptimeCell,
   ServerUsageCell,
   serverRowsContainer,
+  touchLineClass,
 } from "@/features/servers/server-row-cells";
 import { ServerSummaryStrip } from "@/features/servers/server-summary-strip";
 import {
@@ -73,7 +76,7 @@ import {
 } from "@/features/servers/server-ui";
 import { criticalMetric, useServerUsage } from "@/features/servers/server-usage";
 import { ServersRail } from "@/features/servers/servers-rail";
-import { isApiError, type Server } from "@/lib/api";
+import { isApiError, type Node, type Server } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -92,7 +95,8 @@ import { cn } from "@/lib/utils";
 // The table measures its own container (`serverRowsContainer`), not the
 // window: the navigation can be wide, collapsed or on top. By width it drops
 // the node (it moves into the second line), the uptime and the "/ limit"
-// text; below 40 rem one column shows the most critical usage value, and the
+// text. Below 40 rem a row stops being columns (`phoneRow`): the name has the
+// width, the state and the most critical usage value stand below it, and the
 // address moves into the row menu.
 
 /** A column of the server table between the state and the row menu. */
@@ -122,6 +126,8 @@ export interface ServerRowParts {
    * egg and node names. Only when the list mixes access kinds (TASK-0432).
    */
   access?: { kind: NonNullable<Server["access"]>; text: string } | undefined;
+  /** The uptime for a table that has no room for its column (roomy rows). */
+  uptime?: RowUptime | undefined;
   /** A muted line in mono instead of the facts (the admin list's server ID). */
   metaMono?: string | undefined;
   /** The game address; undefined where the list does not show one in the row. */
@@ -145,8 +151,8 @@ export interface ServerRowParts {
 }
 
 const cellY = {
-  compact: "py-[3px] pointer-coarse:py-[3px] @max-[40rem]/servers:py-2.5",
-  roomy: "py-3 @max-[40rem]/servers:py-2.5",
+  compact: "py-[3px]",
+  roomy: "py-3",
   admin: "py-2.5",
 } as const;
 
@@ -158,17 +164,15 @@ type RowDensity = keyof typeof cellY;
  * The server column takes the rest.
  */
 const col = {
-  server:
-    "pl-[22px] @max-[78rem]/servers:pr-2.5 @max-[40rem]/servers:pr-1.5 @max-[40rem]/servers:pl-3",
+  server: "pl-[22px] @max-[78rem]/servers:pr-2.5",
   // From 60 rem (a 1280 px window) the longest state ("Einrichtung
   // fehlgeschlagen") stays on one line.
   state:
-    "w-40 px-2.5 @min-[60rem]/servers:w-50 @min-[60rem]/servers:px-1.5 @min-[78rem]/servers:w-56 @max-[54rem]/servers:w-32 @max-[28rem]/servers:w-[6.5rem] @max-[28rem]/servers:px-1.5",
+    "w-40 px-2.5 @min-[60rem]/servers:w-50 @min-[60rem]/servers:px-1.5 @min-[78rem]/servers:w-56 @max-[54rem]/servers:w-32",
   // The admin list has only the runtime states, which are shorter.
-  adminState:
-    "w-42 px-2.5 @max-[54rem]/servers:w-32 @max-[28rem]/servers:w-[6.5rem] @max-[28rem]/servers:px-1.5",
-  critical: "w-[5.25rem] px-1.5 @min-[40rem]/servers:hidden @max-[21.5rem]/servers:hidden",
-  actions: "w-14 pr-3 pl-1 @max-[40rem]/servers:w-11 @max-[40rem]/servers:pr-1",
+  adminState: "w-42 px-2.5 @max-[54rem]/servers:w-32",
+  critical: "@min-[40rem]/servers:hidden",
+  actions: "w-14 pr-3 pl-1",
 } as const;
 
 /** The widths of the shared usage, node and uptime columns. */
@@ -221,10 +225,10 @@ export function ServerTable<T>({
       <TableFrame aria-label={pending ? undefined : t`Servers`} aria-hidden={pending || undefined}>
         <Table
           aria-label={pending ? undefined : t`Servers`}
-          className="table-fixed"
+          className={cn("table-fixed", phoneRow.table)}
           data-server-table={pending ? "skeleton" : roomy === true ? "roomy" : "compact"}
         >
-          <TableHeader sticky>
+          <TableHeader sticky className={phoneRow.head}>
             <TableRow className="hover:bg-transparent">
               <TableHead className={col.server}>{t`Server`}</TableHead>
               <TableHead
@@ -241,7 +245,7 @@ export function ServerTable<T>({
               </TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>{children}</TableBody>
+          <TableBody className={phoneRow.body}>{children}</TableBody>
         </Table>
       </TableFrame>
     </div>
@@ -272,21 +276,21 @@ function RowCells<T>({
   const y = cellY[density];
   return (
     <>
-      <TableCell className={cn("min-w-0", y, col.server)}>{server}</TableCell>
-      <TableCell className={cn(y, critical !== undefined ? col.state : col.adminState)}>
+      <TableCell className={cn("min-w-0", y, col.server, phoneRow.server)}>{server}</TableCell>
+      <TableCell
+        className={cn(y, critical !== undefined ? col.state : col.adminState, phoneRow.state)}
+      >
         {state}
-        {/* 320 px and 400 % zoom: no room for a third column. */}
-        {critical !== undefined && (
-          <span className="mt-1 hidden @max-[21.5rem]/servers:block">{critical}</span>
-        )}
       </TableCell>
       {columns.map((column) => (
         <TableCell key={column.key} className={cn(y, column.className)}>
           {cell(column)}
         </TableCell>
       ))}
-      {critical !== undefined && <TableCell className={cn(y, col.critical)}>{critical}</TableCell>}
-      <TableCell className={cn("py-1 pointer-coarse:py-1", col.actions)}>
+      {critical !== undefined && (
+        <TableCell className={cn(y, col.critical, phoneRow.usage)}>{critical}</TableCell>
+      )}
+      <TableCell className={cn("py-1", col.actions, phoneRow.menu)}>
         <div className="flex items-center justify-end">{actions}</div>
       </TableCell>
     </>
@@ -294,7 +298,12 @@ function RowCells<T>({
 }
 
 function hasFacts(parts: ServerRowParts): boolean {
-  return parts.software !== undefined || parts.node !== undefined || parts.access !== undefined;
+  return (
+    parts.software !== undefined ||
+    parts.node !== undefined ||
+    parts.access !== undefined ||
+    parts.uptime !== undefined
+  );
 }
 
 /** One server row; the caller computes its parts (it may use hooks for them). */
@@ -325,6 +334,7 @@ export function ServerTableRow<T>({
         software={parts.software}
         node={parts.node}
         access={parts.access}
+        uptime={parts.uptime}
         nodeClassName={
           // A compact row has room for the software and the address; the node
           // comes back on phones, where the address is in the row menu.
@@ -337,7 +347,7 @@ export function ServerTableRow<T>({
     // `relative` on the row and the link's ::after make the whole row
     // clickable; the accessible name stays the server name. Controls in the
     // row sit above the overlay (z-10).
-    <TableRow className="group/row relative" data-server-row={parts.id}>
+    <TableRow className={cn("group/row relative", phoneRow.row)} data-server-row={parts.id}>
       <RowCells
         density={admin ? "admin" : roomy ? "roomy" : "compact"}
         columns={columns}
@@ -376,7 +386,7 @@ export function ServerTableRow<T>({
               {parts.note}
               {/* Touch screens: the quick actions stay visible, as a line of the row. */}
               {coarse && parts.quickActions !== undefined && (
-                <div className="mt-1 -ml-3" data-quick-actions-place="row">
+                <div className={touchLineClass} data-quick-actions-place="row" data-touch-line="">
                   {parts.quickActions}
                 </div>
               )}
@@ -422,7 +432,7 @@ function UsageBars() {
   return (
     <>
       <Bar line="h-5" width="w-16" />
-      <Skeleton className="mt-1 h-[5px] w-full max-w-[110px]" />
+      <Skeleton className="mt-1 h-[5px] w-full max-w-[110px] @max-[40rem]/servers:max-w-none" />
     </>
   );
 }
@@ -437,7 +447,7 @@ function ServerTableSkeletonRow<T>({
   index,
   variant,
   alias,
-  access,
+  uptime,
 }: {
   columns: readonly ServerTableColumn<T>[];
   roomy: boolean;
@@ -445,19 +455,13 @@ function ServerTableSkeletonRow<T>({
   variant: SkeletonVariant;
   /** The row had an address alias on its own line (roomy rows). */
   alias: boolean;
-  /** The rows name the viewer's access, a second line of the facts on a phone. */
-  access: boolean;
+  /** The row had an uptime, its own line on a phone (roomy rows). */
+  uptime: boolean;
 }) {
   const admin = variant === "admin";
   const coarse = useCoarsePointer();
-  const critical = (
-    <span className="flex flex-col">
-      <Bar line="h-4" width="w-12" />
-      <UsageBars />
-    </span>
-  );
   return (
-    <TableRow className="hover:bg-transparent" data-skeleton-row="">
+    <TableRow className={cn("relative hover:bg-transparent", phoneRow.row)} data-skeleton-row="">
       <RowCells
         density={admin ? "admin" : roomy ? "roomy" : "compact"}
         columns={columns}
@@ -471,7 +475,7 @@ function ServerTableSkeletonRow<T>({
                   <Bar line="h-[1.125rem]" width="w-28" />
                   <Bar
                     line={cn(
-                      "h-6 pointer-coarse:h-11 @max-[40rem]/servers:hidden",
+                      "h-6 pointer-coarse:h-7 @max-[40rem]/servers:hidden",
                       admin && "@min-[60rem]/servers:hidden",
                     )}
                     width="w-32"
@@ -479,23 +483,19 @@ function ServerTableSkeletonRow<T>({
                   {alias && <Bar line="h-4 @max-[40rem]/servers:hidden" width="w-24" />}
                 </>
               ) : (
-                <Bar
-                  line="h-6 pointer-coarse:h-11 @max-[40rem]/servers:h-[1.125rem]"
-                  width="w-40"
-                />
+                <Bar line="h-6 pointer-coarse:h-7 @max-[40rem]/servers:h-[1.125rem]" width="w-40" />
               )}
-              {/* On a phone the access word has its own line. */}
-              {access && <Bar line="hidden h-[1.125rem] @max-[26rem]/servers:flex" width="w-20" />}
+              {uptime && <Bar line="hidden h-[1.125rem] @max-[40rem]/servers:flex" width="w-28" />}
               {coarse && !admin && (
-                <span className="mt-1 flex h-11 items-center">
-                  <Skeleton className="h-6 w-28" />
+                <span className={cn("flex h-11 items-center", touchLineClass)} data-touch-line="">
+                  <Skeleton className="ml-3 h-6 w-28" />
                 </span>
               )}
             </div>
           </div>
         }
         state={<Skeleton className="h-7 w-20 rounded-full @max-[40rem]/servers:h-6" />}
-        critical={admin ? undefined : critical}
+        critical={admin ? undefined : <UsageBars />}
         cell={(column) =>
           column.skeleton === "usage" ? <UsageBars /> : <Bar line="h-5" width={column.skeleton} />
         }
@@ -533,7 +533,7 @@ export function ServerTableSkeleton<T>({
           index={index}
           variant={variant}
           alias={shape.aliases?.[index] === true}
-          access={shape.access === true}
+          uptime={shape.uptimes?.[index] === true}
         />
       ))}
     </ServerTable>
@@ -559,7 +559,11 @@ export function useEggHints(): ReadonlyMap<string, EggHint> {
 }
 
 /** The client list's columns: the node (for viewers who can read nodes), usage and uptime. */
-function useClientColumns(now: number, showNode: boolean): ServerTableColumn<Server>[] {
+function useClientColumns(
+  now: number,
+  showNode: boolean,
+  nodeNames: ReadonlyMap<string, string>,
+): ServerTableColumn<Server>[] {
   const { t } = useLingui();
   const usage = (key: UsageMetric, header: string): ServerTableColumn<Server> => ({
     key,
@@ -576,7 +580,7 @@ function useClientColumns(now: number, showNode: boolean): ServerTableColumn<Ser
             header: t`Node`,
             className: nodeCol,
             skeleton: "w-20",
-            cell: (server: Server) => <NodeName nodeId={server.node_id} />,
+            cell: (server: Server) => <NodeName name={nodeNames.get(server.node_id)} />,
           },
         ]
       : []),
@@ -593,11 +597,17 @@ function useClientColumns(now: number, showNode: boolean): ServerTableColumn<Ser
   ];
 }
 
-/** A node by its name, from the node list every row shares. */
-export function NodeName({ nodeId }: { nodeId: string }) {
+/** Node names by ID, for the rows of a list. */
+export function nodeNamesOf(nodes: readonly Node[]): ReadonlyMap<string, string> {
+  return new Map(nodes.map((node) => [node.id, node.name]));
+}
+
+/**
+ * A node by its name. The list reads the nodes once and passes the name down:
+ * a reader in every row would ask for each page of nodes once per row.
+ */
+export function NodeName({ name }: { name: string | undefined }) {
   const { t } = useLingui();
-  const nodes = useAllNodes();
-  const name = nodes.nodes.find((node) => node.id === nodeId)?.name;
   return name !== undefined ? (
     <span className="break-words">{name}</span>
   ) : (
@@ -622,17 +632,12 @@ function CriticalUsage({ server, now }: { server: Server; now: number }) {
   const { t } = useLingui();
   const usage = useServerUsage(server, now);
   const metric = criticalMetric(usage);
-  // Short names, so they fit the column in every language.
-  const label = {
-    cpu: t`CPU`,
-    memory: t({ message: "Memory", context: "short, narrow table column" }),
-    disk: t({ message: "Disk", context: "short, narrow table column" }),
-  }[metric];
+  const label = { cpu: t`CPU`, memory: t`Memory`, disk: t`Disk` }[metric];
   return (
     <ServerUsageCell
       id="critical"
       metric={metric}
-      label={label}
+      phoneLabel={label}
       usage={usage[metric]}
       limit={usage.limits[metric]}
       reading={metric === "disk" ? usage.diskReading : usage.reading}
@@ -680,7 +685,8 @@ export function ServerList({
   const eggs = useEggHints();
   const nodes = useAllNodes();
   const now = Date.now();
-  const columns = useClientColumns(now, nodes.allowed);
+  const nodeNames = nodeNamesOf(nodes.nodes);
+  const columns = useClientColumns(now, nodes.allowed, nodeNames);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const filtered = isServerListFiltered(search);
   const layout = preferences.layout;
@@ -768,7 +774,6 @@ export function ServerList({
   const summary = summarize(servers, now);
   const limits = setsLimits(servers);
   const roomy = servers.length <= ROOMY_LIMIT && !query.hasNextPage;
-  const nodeNames = new Map(nodes.nodes.map((node) => [node.id, node.name]));
   // D22: how the viewer reaches each server, as muted text; when every row
   // is the viewer's own the word is noise and stays out (rule 8).
   const showAccess = servers.some((server) => server.access !== "owner");
@@ -805,8 +810,12 @@ export function ServerList({
             rows: Math.max(servers.length, 1),
             roomy,
             usage: limits,
-            access: showAccess,
-            ...(roomy ? { aliases: servers.map(hasAlias) } : {}),
+            ...(roomy
+              ? {
+                  aliases: servers.map(hasAlias),
+                  uptimes: servers.map((server) => runningSince(server) !== undefined),
+                }
+              : {}),
           }}
         />
         {servers.length === 0 ? (
@@ -977,7 +986,7 @@ function FilteredEmpty({ search, onReset }: { search: ServerListSearch; onReset:
           }
         : {})}
       action={
-        <Button variant="ghost" onClick={onReset}>
+        <Button variant="outline" onClick={onReset}>
           <XIcon aria-hidden="true" />
           <Trans>Reset filters</Trans>
         </Button>
@@ -1041,7 +1050,7 @@ function ClientServerRow({
   /** TASK-0587: a table row or a card, from the same parts. */
   layout: ServerListView;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const power = useQuickPower(server);
   const advisories = useServerAdvisories()(server);
   const accessText = useAccessText();
@@ -1069,6 +1078,15 @@ function ClientServerRow({
     </span>
   ) : undefined;
   const grid = layout === "grid";
+  const since = runningSince(server);
+  const uptime =
+    roomy && !light.fresh && since !== undefined
+      ? {
+          text: t`Running for ${formatUptime(since, now, i18n.locale)}`,
+          since,
+          title: formatDateTime(since, i18n.locale),
+        }
+      : undefined;
   const parts: ServerRowParts = {
     id: server.id,
     name,
@@ -1076,6 +1094,7 @@ function ClientServerRow({
     software: software === "" ? undefined : software,
     node,
     access,
+    uptime,
     address: <ServerAddress allocation={server.primary_allocation} serverName={name} />,
     advisories,
     critical: <CriticalUsage server={server} now={now} />,
@@ -1139,9 +1158,9 @@ function ServerListEmpty() {
       description={<Trans>Servers you own or were invited to will appear here.</Trans>}
       action={
         canPerform(user, "admin.servers.create") ? (
-          <Link to="/admin/servers/new" className={buttonVariants()}>
+          <Link to="/admin/servers/new" className={buttonVariants({ variant: "outline" })}>
             <PlusIcon aria-hidden="true" />
-            <Trans>Create a server</Trans>
+            <Trans>Create server</Trans>
           </Link>
         ) : undefined
       }
@@ -1156,8 +1175,8 @@ export interface ListShape {
   usage: boolean;
   /** Roomy rows only: which of them have an address alias line. */
   aliases?: readonly boolean[] | undefined;
-  /** The rows name the viewer's access. */
-  access?: boolean | undefined;
+  /** Roomy rows only: which of them say how long the server has been running. */
+  uptimes?: readonly boolean[] | undefined;
 }
 
 const SHAPE_KEY = "halvo.list-shape";
@@ -1182,7 +1201,7 @@ export function readListShape(key: string, usageByDefault: boolean): ListShape {
         ? (all as Record<string, unknown>)[key]
         : undefined;
     if (entry === null || typeof entry !== "object") return fallback;
-    const { rows, roomy, usage, aliases, access } = entry as Record<string, unknown>;
+    const { rows, roomy, usage, aliases, uptimes } = entry as Record<string, unknown>;
     if (typeof rows !== "number" || !Number.isInteger(rows) || rows < 1) return fallback;
     if (typeof roomy !== "boolean" || typeof usage !== "boolean") return fallback;
     return {
@@ -1190,7 +1209,7 @@ export function readListShape(key: string, usageByDefault: boolean): ListShape {
       roomy,
       usage,
       aliases: Array.isArray(aliases) ? aliases.map((alias) => alias === true) : undefined,
-      access: access === true,
+      uptimes: Array.isArray(uptimes) ? uptimes.map((uptime) => uptime === true) : undefined,
     };
   } catch {
     return fallback;

@@ -60,8 +60,8 @@ export function ServerCard({
   return (
     <li className={cardClass} data-slot="card" data-server-card={parts.id}>
       {parts.sweep}
-      <div className="flex min-w-0 items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-col gap-2.5">
+        <div className="min-w-0">
           <ServerNameCell
             serverId={parts.id}
             name={parts.name}
@@ -76,7 +76,8 @@ export function ServerCard({
             </span>
           </ServerNameCell>
         </div>
-        <div className="max-w-[45%] shrink-0">{parts.state}</div>
+        {/* Its own line: the longest state has room beside no name. */}
+        {parts.state}
       </div>
       <AdvisoryLine advisories={parts.advisories ?? []} />
       <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-3">
@@ -111,13 +112,13 @@ function Bar({ line, width }: { line: string; width: string }) {
 function ServerCardSkeleton({ index }: { index: number }) {
   return (
     <li className={cardClass} data-slot="card" data-skeleton-card="">
-      <div className="flex min-w-0 items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-start gap-3">
+      <div className="flex min-w-0 flex-col gap-2.5">
+        <div className="flex min-w-0 items-start gap-3">
           <Skeleton className="size-[38px] shrink-0 rounded-lg" />
           <div className="flex min-w-0 flex-1 flex-col">
             <Bar line="h-5" width={["w-40", "w-52", "w-32", "w-44"][index % 4] ?? "w-40"} />
             <Bar line="h-[1.125rem]" width="w-28" />
-            <Bar line="h-6 pointer-coarse:h-11" width="w-32" />
+            <Bar line="h-6 pointer-coarse:h-7" width="w-32" />
           </div>
         </div>
         <Skeleton className="h-7 w-20 rounded-full" />
