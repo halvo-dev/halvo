@@ -494,4 +494,18 @@ func TestAccessibilityPartsAreComplete(t *testing.T) {
 	}) {
 		t.Error("the a11y job does not install WebKit and Firefox")
 	}
+	// The variable and the browsers have no effect when the config drops the
+	// projects: the suite would lose tests and stay green.
+	config, err := os.ReadFile(filepath.Join("..", "..", "test", "e2e", "a11y", "playwright.config.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`if (process.env.HALVO_A11Y_ENGINES === "all") engines.push("mock-webkit", "mock-firefox");`,
+		"    ...editors,",
+	} {
+		if !slices.Contains(strings.Split(string(config), "\n"), line) {
+			t.Errorf("a11y/playwright.config.ts does not run WebKit and Firefox: it has no line %q", line)
+		}
+	}
 }

@@ -771,18 +771,21 @@ jobs:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 5
-      - run: bash tools/ci/install-chromium.sh
-        timeout-minutes: 35
       # HALVO_A11Y_ENGINES puts the WebKit and Firefox tests first in the list,
       # so they are in part 1. Without its browser a test fails.
-      - name: Install WebKit and Firefox
+      - name: Install Chromium
+        if: matrix.shard != '1/2'
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
+      - name: Install Chromium, WebKit and Firefox
         if: matrix.shard == '1/2'
         timeout-minutes: 35
         run: bash tools/ci/install-chromium.sh webkit firefox
       - run: task a11y SHARD=${{ matrix.shard }}
         env:
           HALVO_A11Y_ENGINES: all
-      # Mock data only: no panel, daemon or account is behind these tests.
+      # Mock data and public data of the commit, the pull request and the run:
+      # no panel, daemon or account is behind these tests.
       - name: Upload the report and the traces of failed tests
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -6,9 +6,9 @@ export const MOCK_PASSWORD = "correct horse battery staple";
 /**
  * TASK-0333: a read that fails with a 5xx shows its error state only after the
  * query client's two retries (src/lib/query-client.ts: 1 s and 2 s backoff,
- * three round trips) on top of the app's cold start. On the release-gates
- * runner with four busy workers the cold start alone took up to 7 s, so the
- * 10 s expect budget left too little for that fixed wait. Only waits for such
+ * three round trips) on top of the app's cold start. On a CI runner
+ * with four busy workers the cold start alone took up to 7 s, so the 10 s
+ * expect budget left too little for that fixed wait. Only waits for such
  * a retried error state use it.
  */
 export const RETRIED_ERROR_TIMEOUT = 20_000;

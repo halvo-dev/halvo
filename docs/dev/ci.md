@@ -140,12 +140,16 @@ accessibility checks (`task a11y`, [its README](../../test/e2e/a11y/README.md)):
 - After a failure the artifact `browser-report-0` (part 1) or `browser-report-1`
   (part 2) holds Playwright's report with the traces of the failed tests for
   seven days. Unpack it and run `pnpm exec playwright show-report <directory>`
-  in `web/app`. It holds mock data only.
+  in `web/app`. It holds mock data and public data of the commit (author with
+  e-mail address, message), the pull request and the run, which Playwright adds.
 - The project `mock-en-XA` runs in no job yet.
-- `lint and test` waits for this job. In 30 runs of December 2026 the slower part
-  took 14 to 22 minutes, and the slowest end-to-end job takes 18 to 19. So a pull
-  request for the web app has its result after about 19 to 23 minutes, plus the
-  time it waits for runners.
+- `lint and test` waits for this job. In its first run in `ci.yml` (51942755772)
+  part 1 took 23 minutes and part 2 took 17; the slowest end-to-end job takes 18
+  to 19. `lint and test` was finished 23.6 minutes after the start of the run. So
+  expect the result of a pull request for the web app after about 24 minutes,
+  plus the time it waits for runners. This is one run, and runners differ: before
+  the traces and the two further browsers the slower part took 14 to 22 minutes
+  in 30 runs.
 
 ### Edited pull requests
 

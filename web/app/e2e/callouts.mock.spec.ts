@@ -164,8 +164,8 @@ async function openDisclosure(page: Page, c: CalloutCase, callout: Locator) {
   return true;
 }
 
-// TASK-0333: three full axe scans in one test outgrew the 60 s budget on the
-// loaded release-gates runner (up to 56 s per case). The light flow and the
+// TASK-0333: three full axe scans in one test outgrew the 60 s budget on a
+// loaded CI runner (up to 56 s per case). The light flow and the
 // dark scan are separate tests now: each keeps at most two scans.
 for (const c of cases) {
   // Task: TASK-0309 AC-01
