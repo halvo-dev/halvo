@@ -104,6 +104,9 @@ describe("/admin/nodes cards (TASK-0280)", () => {
     expect(card.querySelector("[data-usage=memory]")).toHaveTextContent("10 GiB / 32 GiB · 31%");
     expect(card.querySelector("[data-usage=disk]")).toHaveTextContent("90 GiB / 500 GiB · 18%");
     expect(card.querySelector("[data-usage=cpu]")).toHaveTextContent("No CPU data");
+    // TASK-0640 Q2: unknown is not zero, so no empty track; the known values keep their bars.
+    expect(card.querySelector("[data-usage=cpu] [data-meter]")).toBeNull();
+    expect(card.querySelector("[data-usage=memory] [data-meter]")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

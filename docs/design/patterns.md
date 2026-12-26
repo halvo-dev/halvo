@@ -686,7 +686,9 @@ files page.
   readers ("nahe am Limit", "am Limit"); colour is never the only signal.
 - Without a limit: "ohne Limit" and no bar (a track would claim a scale).
   Without a value: a dash with "Keine Daten" for screen readers; server rows
-  say why ("Offline", "keine Live-Werte"); the row keeps its height.
+  say why ("Offline", "keine Live-Werte"). `UsageMeter` draws no bar and no
+  empty track then, because that would read as zero; the row keeps its height.
+  While the first value loads (`loading`) the track stays under the skeleton.
 - Live readings add a tick at the period's peak when it is clearly above the
   value, and the peak in words for screen readers, with the period named
   once. Values that are no longer current are dimmed, and a note says why.

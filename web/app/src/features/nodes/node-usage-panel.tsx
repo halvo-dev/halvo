@@ -1,8 +1,8 @@
 // The usage panel of the node page (TASK-0640 Q2): CPU, memory and data disk,
 // each with its value, its limit and its curve of the last hour in percent of
-// that limit, over one time axis. The panel's
-// samples live in memory (GET …/nodes/{node_id}/stats); without them the
-// meters show the node's last report and a line says why there is no curve.
+// that limit, over one time axis. The panel's samples live in memory
+// (GET …/nodes/{node_id}/stats); without them the meters show the node's last
+// report and a line says why there is no curve.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useSyncExternalStore } from "react";
@@ -152,10 +152,10 @@ const LAST_TICK = 60;
 
 /**
  * One row per metric: its value against the limit in its own unit ("1.4 of 8
- * cores", "10 GiB / 16 GiB") with the least and the most of the hour, and its
- * curve in percent of that limit. Three plots over one time axis and not three
- * lines in one plot: a node often has all three near the same share, where the
- * lines cover each other.
+ * cores", "10 GiB / 16 GiB") and in percent, with the least and the most of the
+ * hour, and its curve in percent of that limit. Three plots over one time axis
+ * and not three lines in one plot: a node often has all three near the same
+ * share, where the lines cover each other.
  */
 function UsageRows({ history }: { history: NodeHistory }) {
   const { t, i18n } = useLingui();
@@ -176,12 +176,12 @@ function UsageRows({ history }: { history: NodeHistory }) {
   ).count;
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <div className="flex min-w-0 flex-col gap-3 @2xl:gap-2">
+      <div className="flex min-w-0 flex-col gap-4">
         <UsageRow
           metric="cpu"
           term={t`CPU`}
           chartLabel={t`CPU usage, last hour`}
-          value={
+          reading={
             latest === undefined
               ? undefined
               : cpus === 0
@@ -200,7 +200,7 @@ function UsageRows({ history }: { history: NodeHistory }) {
           metric="memory"
           term={t`Memory`}
           chartLabel={t`Memory usage, last hour`}
-          value={usage(latest?.memory)}
+          reading={usage(latest?.memory)}
           share={shareOf(latest?.memory)}
           points={minutes.map(({ at, memory }) => ({ at, value: shareOf(memory) }))}
           history={history}
@@ -211,7 +211,7 @@ function UsageRows({ history }: { history: NodeHistory }) {
           metric="disk"
           term={t`Data disk`}
           chartLabel={t`Data disk usage, last hour`}
-          value={usage(latest?.disk)}
+          reading={usage(latest?.disk)}
           share={shareOf(latest?.disk)}
           points={minutes.map(({ at, disk }) => ({ at, value: shareOf(disk) }))}
           history={history}
@@ -259,11 +259,23 @@ function TimeAxis({ from, to }: { from: number; to: number }) {
   );
 }
 
+/**
+ * The chart's own readout. At rest it would repeat the value at the left, so only
+ * screen readers get it. With a cursor (pointer or arrow keys) it shows the value
+ * of that minute: over the plot, or in the free end of the name's line when the
+ * plot stands under the value. It takes no room, so nothing moves.
+ */
+const readoutOnCursor =
+  "[&_[data-history-readout]]:absolute [&_[data-history-readout]]:top-0 [&_[data-history-readout]]:right-0 @2xl:[&_[data-history-readout]]:top-auto @2xl:[&_[data-history-readout]]:bottom-full [&:not(:has([data-history-cursor]))_[data-history-readout]]:sr-only";
+/** Without a single value "no sample" stands where the curve would be. */
+const readoutInPlot =
+  "relative [&_[data-history-readout]]:absolute [&_[data-history-readout]]:inset-x-0 [&_[data-history-readout]]:bottom-4 [&_[data-history-readout]]:justify-center [&_[data-history-readout]>span]:bg-card [&_[data-history-readout]>span]:px-2";
+
 function UsageRow({
   metric,
   term,
   chartLabel,
-  value,
+  reading,
   share,
   points,
   history,
@@ -273,7 +285,8 @@ function UsageRow({
   metric: UsageMetric;
   term: string;
   chartLabel: string;
-  value: string | undefined;
+  /** The value against the limit in its own unit, undefined when unknown. */
+  reading: string | undefined;
   /** 0-100, NaN when unknown. */
   share: number;
   points: readonly HistoryPoint[];
@@ -289,7 +302,7 @@ function UsageRow({
   const most = range === undefined ? "" : format(range.max);
   return (
     <div
-      className={cn("grid min-w-0 gap-x-6 gap-y-1", rowColumns)}
+      className={cn("relative grid min-w-0 gap-x-6 gap-y-3", rowColumns)}
       data-usage={metric}
       data-level={level}
     >
@@ -298,13 +311,21 @@ function UsageRow({
         <dd
           className={cn(
             "inline-flex min-w-0 items-center gap-1.5 font-semibold break-words tabular-nums",
-            value === undefined && "font-normal text-muted-foreground",
+            reading === undefined && "font-normal text-muted-foreground",
             level === "near" && "text-warning-foreground",
             level === "full" && "text-destructive",
           )}
         >
           <UsageLevelIcon level={level} />
-          {value ?? t`No data`}
+          <span className="min-w-0">
+            {reading ?? t`No data`}
+            {reading !== undefined && Number.isFinite(share) && (
+              <span className="font-normal whitespace-nowrap text-muted-foreground">
+                {" · "}
+                {percent(share)}
+              </span>
+            )}
+          </span>
         </dd>
         {range !== undefined && (
           <dd className="text-xs text-muted-foreground tabular-nums">
@@ -312,7 +333,7 @@ function UsageRow({
           </dd>
         )}
       </dl>
-      <div className="flex min-w-0 items-end gap-2.5">
+      <div className="flex min-w-0 items-end gap-2.5 @2xl:relative">
         {/* As high as the plot; half a line over it puts each number on its line. */}
         <span
           aria-hidden="true"
@@ -326,7 +347,10 @@ function UsageRow({
         </span>
         {/* The time axis, the scale and the note on gaps are the panel's, once for all plots. */}
         <UsageHistoryChart
-          className="flex-1 [&_[data-history-gaps]]:hidden [&_figcaption]:hidden [&_svg]:h-14"
+          className={cn(
+            "flex-1 [&_[data-history-gaps]]:hidden [&_figcaption]:hidden [&_svg]:h-14",
+            points.some((point) => Number.isFinite(point.value)) ? readoutOnCursor : readoutInPlot,
+          )}
           label={chartLabel}
           from={history.from}
           to={history.to}

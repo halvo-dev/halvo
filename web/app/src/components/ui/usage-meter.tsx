@@ -204,6 +204,7 @@ export function UsageMeter({
   metric,
   dim,
   empty,
+  loading,
   className,
   id,
 }: {
@@ -213,6 +214,8 @@ export function UsageMeter({
   dim?: boolean | undefined;
   /** What stands in for the value without one (default: a dash, "No data"). */
   empty?: ReactNode | undefined;
+  /** The first reading is on its way (`empty` is its skeleton): the track stands in for the bar. */
+  loading?: boolean | undefined;
   className?: string;
   /** A stable name for tests (`data-usage`). */
   id?: string;
@@ -258,8 +261,11 @@ export function UsageMeter({
             />
             <UsageBar share={share} metric={metric} peak={usage?.peak} dim={dim} />
           </>
+        ) : loading === true ? (
+          <UsageBar share={undefined} />
         ) : (
-          // No reading or no limit, no scale: an empty track would claim "0 %".
+          // No reading, or no limit to measure it against: an empty track would
+          // look like zero. The row keeps its height.
           <span aria-hidden="true" className="block h-[5px]" />
         )}
       </dd>

@@ -12,6 +12,7 @@ import {
   type SettingsList,
   useInstanceSettings,
 } from "@/features/admin-settings/settings-model";
+import { NodeAddress } from "@/features/nodes/node-address";
 import { canPerform } from "@/lib/permissions";
 import { comparableHost, sharesPanelHost } from "@/lib/same-host";
 import { useCurrentUser } from "@/lib/session";
@@ -74,8 +75,8 @@ function SameHostCallout({
 }) {
   const { t } = useLingui();
   const code = (
-    <code translate="no" className="break-all">
-      {host}
+    <code>
+      <NodeAddress address={host} />
     </code>
   );
   return (
