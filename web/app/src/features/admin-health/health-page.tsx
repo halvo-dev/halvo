@@ -380,7 +380,7 @@ function PassedChecks({ checks }: { checks: HealthCheck[] }) {
           <StateMark state="running" />
         </span>
         <span className="min-w-0 break-words">
-          <span className="font-medium">
+          <span className="font-medium hyphens-none">
             {checks.length === 1 ? t`1 check passed` : t`${count} checks passed`}
           </span>
           <span className="text-muted-foreground">

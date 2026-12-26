@@ -103,7 +103,7 @@ export const backupTableStack = {
   row: "@max-3xl/backups:relative @max-3xl/backups:flex @max-3xl/backups:flex-wrap @max-3xl/backups:items-center @max-3xl/backups:gap-x-3 @max-3xl/backups:gap-y-1 @max-3xl/backups:px-4 @max-3xl/backups:py-3",
   cell: "@max-3xl/backups:block @max-3xl/backups:w-auto @max-3xl/backups:min-w-0 @max-3xl/backups:max-w-full @max-3xl/backups:p-0 pointer-coarse:@max-3xl/backups:p-0 @max-3xl/backups:text-left @max-3xl/backups:text-[13px] @max-3xl/backups:whitespace-normal",
   /** The first line; it leaves room for the actions beside it. */
-  name: "@max-3xl/backups:-order-1 @max-3xl/backups:w-full @max-3xl/backups:pr-24 pointer-coarse:@max-3xl/backups:pr-26",
+  name: "@max-3xl/backups:-order-1 @max-3xl/backups:min-h-7 @max-3xl/backups:w-full @max-3xl/backups:pr-24 pointer-coarse:@max-3xl/backups:min-h-8 pointer-coarse:@max-3xl/backups:pr-26",
   actions:
     "@max-3xl/backups:absolute @max-3xl/backups:top-1 @max-3xl/backups:right-2 @max-3xl/backups:w-auto",
   /** Columns that only the details show in the stacked layout. */

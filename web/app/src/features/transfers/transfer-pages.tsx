@@ -279,7 +279,7 @@ export function TransfersPage({
                                     <Link
                                       to="/admin/transfers/batches/$batchId"
                                       params={{ batchId: transfer.batch_id }}
-                                      className="inline-block rounded-sm py-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline @max-3xl/rows:text-[13px] pointer-coarse:py-2.5 pointer-coarse:@max-3xl/rows:py-1"
+                                      className="inline-block rounded-sm py-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline @max-3xl/rows:py-[3px] @max-3xl/rows:text-[13px] pointer-coarse:py-2.5 pointer-coarse:@max-3xl/rows:py-1"
                                     >
                                       <Trans>Open the batch</Trans>
                                     </Link>

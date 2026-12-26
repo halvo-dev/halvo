@@ -21,7 +21,7 @@ const LISTS = [
   ["SSH keys", "/account/ssh-keys?mock=servers", "[data-ssh-key]"],
 ] as const;
 
-/** Buttons and links that lie on each other, or that are too small for a finger. */
+/** Buttons that lie on the name or on a value of the row, or that are too small for a finger. */
 async function touchProblems(page: Page, row: string): Promise<string[]> {
   return page.locator(row).evaluateAll((rows) =>
     rows.flatMap((element) => {
@@ -30,6 +30,16 @@ async function touchProblems(page: Page, row: string): Promise<string[]> {
       );
       const name = element.querySelector("th span, th a")?.getBoundingClientRect();
       const problems: string[] = [];
+      const lines: DOMRect[] = [];
+      for (const cell of element.querySelectorAll("td")) {
+        const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
+          if (text.parentElement?.closest("button, a, .sr-only") != null) continue;
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          lines.push(...range.getClientRects());
+        }
+      }
       for (const control of controls) {
         const box = control.getBoundingClientRect();
         const label = control.getAttribute("aria-label") ?? control.textContent ?? "";
@@ -46,6 +56,14 @@ async function touchProblems(page: Page, row: string): Promise<string[]> {
         ) {
           problems.push(`on the name: ${label}`);
         }
+        const covers = lines.some(
+          (line) =>
+            box.left < line.right - 1 &&
+            line.left < box.right - 1 &&
+            box.top < line.bottom - 1 &&
+            line.top < box.bottom - 1,
+        );
+        if (control.tagName === "BUTTON" && covers) problems.push(`on a value: ${label}`);
       }
       return problems;
     }),

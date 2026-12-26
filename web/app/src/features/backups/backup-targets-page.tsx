@@ -269,7 +269,8 @@ function TargetRow({
             stack.cell,
             stack.name,
             // Three actions stand beside the name here.
-            canManage && "@max-3xl/backups:pr-34 pointer-coarse:@max-3xl/backups:pr-37",
+            canManage &&
+              "@max-3xl/backups:min-h-7 @max-3xl/backups:pr-34 pointer-coarse:@max-3xl/backups:min-h-8 pointer-coarse:@max-3xl/backups:pr-37",
             "min-w-44 py-2 text-sm font-normal @max-3xl/backups:text-sm whitespace-normal text-foreground",
           )}
         >

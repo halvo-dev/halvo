@@ -81,7 +81,10 @@ function matchesFilter(delivery: WebhookDelivery, filter: DeliveryFilter): boole
 
 const stack = {
   ...stackedLines,
-  name: cn(stackedLines.name, "@max-3xl/rows:pr-24 pointer-coarse:@max-3xl/rows:pr-26"),
+  name: cn(
+    stackedLines.name,
+    "@max-3xl/rows:min-h-7 @max-3xl/rows:pr-24 pointer-coarse:@max-3xl/rows:min-h-8 pointer-coarse:@max-3xl/rows:pr-26",
+  ),
   // The two buttons stand in the corner of a stacked row; what "Redeliver"
   // answers follows in the row's own flow, so it never covers a value.
   actions: "w-0 py-1.5 @max-3xl/rows:w-full",
