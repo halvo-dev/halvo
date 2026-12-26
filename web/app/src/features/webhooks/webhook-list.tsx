@@ -259,10 +259,6 @@ export function WebhookList({
   );
 }
 
-// On touch the class takes the target's extra height back with a margin. The
-// padding gives it to the text, so a name of three lines stays off the next one.
-const nameLinkClass = cn(rowLinkClass, "pointer-coarse:py-2.5");
-
 function WebhookLink({
   scope,
   webhookId,
@@ -273,14 +269,14 @@ function WebhookLink({
   children: ReactNode;
 }) {
   return scope.kind === "global" ? (
-    <Link to="/admin/webhooks/$webhookId" params={{ webhookId }} className={nameLinkClass}>
+    <Link to="/admin/webhooks/$webhookId" params={{ webhookId }} className={rowLinkClass}>
       {children}
     </Link>
   ) : (
     <Link
       to="/servers/$serverId/webhooks/$webhookId"
       params={{ serverId: scope.serverId, webhookId }}
-      className={nameLinkClass}
+      className={rowLinkClass}
     >
       {children}
     </Link>
