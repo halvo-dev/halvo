@@ -16,8 +16,8 @@ const LOOKS: Record<UsageMetric, SeriesLook> = {
   disk: { stroke: "stroke-chart-3", stop: "[stop-color:var(--chart-3)]" },
 };
 const ORDER = [LOOKS.cpu, LOOKS.memory] as const;
-/** The second series is dashed too, so the lines differ without colour (WCAG 1.4.1). */
-const SERIES_DASH = [undefined, "6 4"] as const;
+/** The second series is dashed, the third dotted, so the lines differ without colour (WCAG 1.4.1). */
+const SERIES_DASH = [undefined, "6 4", "1.5 4"] as const;
 
 /** The dashes of a grid line. */
 export const GRID_DASH = "3 4";
