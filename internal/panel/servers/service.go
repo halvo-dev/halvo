@@ -532,6 +532,9 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		// SPEC-0014 D21 (S-11): the deploy choice, under the candidates'
 		// node locks in node-ID order, held until commit.
 		if in.Deploy != nil {
+			if err := validateCPU(resourceInput{Limits: srv.Limits, CPU: srv.CPU, JVM: srv.JVM}); err != nil {
+				return err
+			}
 			if err := s.placeDeploy(ctx, tx, subj, deployScope, &in, srv); err != nil {
 				return err
 			}

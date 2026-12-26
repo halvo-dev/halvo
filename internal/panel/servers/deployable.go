@@ -31,21 +31,27 @@ var errCPU = problem.New(apierrors.NodeCapacityExceeded, "The node's CPU allocat
 
 // admitCPU is the CPU admission of automatic placement: the limits of the
 // shared servers and the dedicated cores together stay within the allowed
-// CPU. An unlimited server has no limit to count, and an unknown capacity
-// is skipped like an unknown disk capacity.
+// CPU. A server that changes its CPU mode counts with the larger of both, as
+// in every other claim (D54). An unlimited server has no limit to count, and
+// an unknown capacity is skipped like an unknown disk capacity.
 func admitCPU(r infra.Resources, p infra.NodeProfile, cs []claim, rows []*coreRow) error {
 	allowed, ok := allowedCPUPercent(r, p)
 	if !ok {
 		return nil
 	}
-	var used int64
-	for _, c := range cs {
-		used += c.sharedCPU
-	}
+	dedicated := map[string]int64{}
 	for _, c := range rows {
 		if core, ok := r.Core(c.index); ok {
-			used += int64(len(core.LogicalCPUs)) * 100
+			dedicated[c.server] += int64(len(core.LogicalCPUs)) * 100
 		}
+	}
+	var used int64
+	for _, c := range cs {
+		used += max(c.sharedCPU, dedicated[c.id])
+		delete(dedicated, c.id)
+	}
+	for _, cpu := range dedicated { // a transfer's reservation has no claim here
+		used += cpu
 	}
 	if used > allowed {
 		return errCPU
@@ -76,7 +82,7 @@ func (s *Service) nodeRoom(ctx context.Context, dbtx db.DBTX, node infra.Node, r
 	}
 	allowed, _ := allowedMemoryMiB(r)
 	free = allowed - sumMemory(claims)
-	mine := claim{unlimitedD: true}
+	mine := claim{id: srv.ID, unlimitedD: true}
 	mine.add(values{memoryMiB: int64(srv.Limits.MemoryMiB), cpuPercent: int64(srv.Limits.CPUPercent), diskMiB: int64(srv.Limits.DiskMiB),
 		unlimitedDisk: srv.Limits.UnlimitedDisk, unlimitedCPU: srv.Limits.UnlimitedCPU, mode: srv.CPU.Mode})
 	all := append(claims, mine)

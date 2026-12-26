@@ -43,6 +43,16 @@ func (w *dw) deployable(cookie, query string) (list []string, next string) {
 	return list, next
 }
 
+// reportDisk stores a usage report with the disk capacity of a node.
+func (w *dw) reportDisk(d *paneltest.Daemon, capacity int64) {
+	w.t.Helper()
+	if _, err := w.p.Pool.Exec(w.t.Context(), `INSERT INTO infra.node_usage (node_id, sampled_at, received_at, cpu_pressure_avg10, cpu_pressure_avg60,
+memory_available_bytes, data_capacity_bytes, data_free_bytes, data_committed_bytes, reserve_monitor_tripped)
+VALUES ($1, $2, $2, 0, 0, 1, $3, $3, 0, false)`, d.NodeID, w.p.Clock.Now(), capacity); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
 func (w *dw) wantDeployable(what, query string, nodes ...*paneltest.Daemon) {
 	w.t.Helper()
 	want := []string{}
@@ -159,6 +169,8 @@ func TestDeployableNodesAgreeWithCreate(t *testing.T) {
 		{"cpu", 65536, map[string]any{"cpu_capacity_percent": 150}},
 		{"overcommitted", 65536, map[string]any{"cpu_capacity_percent": 100, "cpu_overallocation_percent": 100}},
 		{"overmemory", 4096, map[string]any{"memory_overallocation_percent": 50}},
+		{"disk", 65536, map[string]any{"disk_overallocation_percent": 10}},
+		{"reserved", 65536, map[string]any{"reserved_shared_cores": 1}},
 		{"private", 65536, map[string]any{"public": false}},
 		{"maintenance", 65536, map[string]any{"maintenance_mode": true}},
 	} {
@@ -166,10 +178,13 @@ func TestDeployableNodesAgreeWithCreate(t *testing.T) {
 		if n.fields != nil {
 			w.patchNode(d, n.fields)
 		}
+		if n.name == "disk" {
+			w.reportDisk(d, 8<<30)
+		}
 	}
 	yes, no := map[string]int{}, map[string]int{}
 	for round, r := range []struct{ mem, cpu, disk int }{
-		{512, 50, 256}, {1024, 60, 512}, {2048, 100, 256}, {256, 40, 256}, {1024, 10, 256}, {512, 10, 1048576}, {128, 10, 256}, {65536, 10, 256},
+		{512, 50, 256}, {1024, 60, 512}, {2048, 100, 256}, {256, 40, 256}, {1024, 10, 256}, {512, 10, 1048576}, {128, 10, 256}, {65536, 10, 256}, {128, 10, 6144}, {128, 10, 2048},
 	} {
 		for name, d := range w.nodes {
 			list, _ := w.deployable(w.admin, fmt.Sprintf("tags=%s&memory_mib=%d&cpu_percent=%d&disk_mib=%d", name, r.mem, r.cpu, r.disk))
@@ -190,7 +205,7 @@ func TestDeployableNodesAgreeWithCreate(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"memory", "cpu", "overcommitted", "overmemory"} {
+	for _, name := range []string{"memory", "cpu", "overcommitted", "overmemory", "disk"} {
 		if yes[name] == 0 || no[name] == 0 {
 			t.Errorf("%s: %d creates and %d refusals; the test needs both", name, yes[name], no[name])
 		}
@@ -198,6 +213,73 @@ func TestDeployableNodesAgreeWithCreate(t *testing.T) {
 	if yes["private"]+yes["maintenance"] != 0 {
 		t.Errorf("created on a skipped node: %v", yes)
 	}
+}
+
+// TASK-0536 AC-01: a dedicated core counts with every thread it has.
+func TestDeployCPUCapacityCountsThreads(t *testing.T) {
+	t.Parallel()
+	w := newDW(t)
+	node := w.node("smt", 65536, []string{"eu"}, "192.0.2.1", "25565-25569")
+	node.SystemInfo = system(65536, 2, 2)
+	node.MustHello(t)
+	w.wantDeployable("four threads", "cpu_percent=400", node)
+	body := deployBody("core", 128, map[string]any{"tags": []string{"eu"}})
+	body["limits"], body["cpu"] = limits(128, 100, 256), dedicated(1)
+	wantStatus(t, "one dedicated core", w.create(w.admin, body), http.StatusCreated, "")
+	w.wantDeployable("the other core", "cpu_percent=200", node)
+	w.wantDeployable("more than the other core", "cpu_percent=201")
+	w.patchNode(node, map[string]any{"cpu_capacity_percent": 300})
+	w.wantDeployable("the rest of the configured capacity", "cpu_percent=100", node)
+	w.wantDeployable("more than the configured capacity", "cpu_percent=101")
+}
+
+// TASK-0536 AC-01: a server that leaves its dedicated cores holds them until
+// its container restarts and counts once, with the larger value.
+func TestDeployCPUCapacityDuringModeChange(t *testing.T) {
+	t.Parallel()
+	w := newDW(t)
+	node := w.node("cpu", 65536, []string{"eu"}, "192.0.2.1", "25565-25569") // 4 cores
+	body := deployBody("changing", 128, map[string]any{"tags": []string{"eu"}})
+	body["limits"], body["cpu"] = limits(128, 200, 256), dedicated(2)
+	res := w.create(w.admin, body)
+	wantStatus(t, "two dedicated cores", res, http.StatusCreated, "")
+	var c created
+	res.JSON(t, &c)
+	if _, err := w.p.Pool.Exec(t.Context(), `UPDATE servers.servers SET cpu_mode = 'shared', dedicated_cores = NULL, cpu_percent = 100 WHERE id = $1`, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	w.wantDeployable("two of four cores are taken", "cpu_percent=200", node)
+	w.wantDeployable("more than the other two", "cpu_percent=201")
+}
+
+// TASK-0536 AC-02: automatic placement checks the CPU input and the
+// contention of unlimited servers with dedicated cores like a create on a
+// named node.
+func TestDeployDedicatedRules(t *testing.T) {
+	t.Parallel()
+	w := newDW(t)
+	node := w.node("cpu", 65536, []string{"eu"}, "192.0.2.1", "25565-25569")
+	body := func(name string, cpu any) map[string]any {
+		b := deployBody(name, 128, map[string]any{"tags": []string{"eu"}})
+		b["limits"] = limits(128, 100, 256)
+		if cpu != nil {
+			b["cpu"] = cpu
+		} else {
+			b["limits"].(map[string]any)["unlimited"] = map[string]bool{"cpu": true, "disk": false}
+		}
+		return b
+	}
+	res := w.create(w.admin, body("no-count", map[string]any{"mode": "dedicated", "dedicated_cores": nil}))
+	wantPointer(t, res, "/cpu/dedicated_cores")
+	wantStatus(t, "dedicated", w.create(w.admin, body("dedicated", dedicated(1))), http.StatusCreated, "")
+	w.wantNoNode(w.create(w.admin, body("unlimited", nil)), map[string]string{node.NodeID: "cpu_cores_unavailable"})
+	confirmed := body("unlimited", nil)
+	confirmed["confirm_unlimited_cpu_contention"] = true
+	wantStatus(t, "confirmed contention", w.create(w.admin, confirmed), http.StatusCreated, "")
+	w.patchNode(node, map[string]any{"reserved_shared_cores": 2})
+	two := body("two", dedicated(2))
+	two["limits"], two["confirm_unlimited_cpu_contention"] = limits(128, 200, 256), true
+	w.wantNoNode(w.create(w.admin, two), map[string]string{node.NodeID: "cpu_cores_unavailable"})
 }
 
 // TASK-0536 AC-02: filters, bounds, paging and the scope of the caller.

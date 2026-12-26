@@ -1,6 +1,7 @@
 package http_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"reflect"
 	"strings"
@@ -57,6 +58,14 @@ func TestNodeProfile(t *testing.T) {
 		return p.Do(paneltest.Request{Method: http.MethodGet, Path: path, Cookie: admin})
 	}
 	wantProfile(t, get(), http.StatusOK, "Rack 7 – Süd", false, "2001:db8::7", 25600.0, 1000.0)
+	var list struct {
+		Data []json.RawMessage `json:"data"`
+	}
+	res := p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/nodes", Cookie: admin})
+	if res.JSON(t, &list); len(list.Data) != 3 {
+		t.Fatalf("node list: %s", res.Body)
+	}
+	wantProfile(t, paneltest.Response{Status: res.Status, Body: list.Data[len(list.Data)-1]}, http.StatusOK, "Rack 7 – Süd", false, "2001:db8::7", 25600.0, 1000.0)
 
 	patch := func(fields map[string]any) paneltest.Response {
 		body := map[string]any{"disk_overallocation_percent": nil, "memory_overallocation_percent": nil, "reserved_shared_cores": nil, "memory_reserve_mib": nil}
