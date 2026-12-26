@@ -10,6 +10,7 @@ import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { isApiError } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +28,10 @@ export function LoadError({
   title: ReactNode;
   /** The failure; its problem text is the cause line. */
   error?: unknown;
-  /** The cause when the error has no text of its own; default "Check your connection and try again." */
+  /**
+   * The cause when the error has no text of its own. Default: "Check your
+   * connection …" only if nothing answered, otherwise that the panel failed.
+   */
   fallback?: string;
   /** A cause of the caller's own instead of the error's text. */
   description?: ReactNode;
@@ -43,7 +47,14 @@ export function LoadError({
   const cause =
     description ??
     (error !== undefined
-      ? failureText(i18n, error, fallback ?? t`Check your connection and try again.`)
+      ? failureText(
+          i18n,
+          error,
+          fallback ??
+            (isApiError(error)
+              ? t`The panel answered with an error. Try again in a moment.`
+              : t`Check your connection and try again.`),
+        )
       : undefined);
   const hasActions = onRetry !== undefined || actions !== undefined;
   if (compact === true) {
